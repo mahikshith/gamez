@@ -33,11 +33,20 @@ export function lessonAsk(key, text, ev) {
   if (spec.g === 'none') return;
   G.lessonQ.push({ key, ev: ev || {}, until: G.t + T.TEACH.wait });
 }
-// the level's opening caption: a ghost-finger demo on the real rings, first two visits only (never under level 1's coach)
+// the level's opening demo: a ghost finger brings a gap to the egg on the real rings (never under level 1's coach).
+// 0.8.20 (the owner: "the ghost finger tutorial is coming for every level"): it shows one move, the same on every level,
+// so it is ONE subject for the whole game: the first two level starts, then never again (it used to be a subject per
+// level, two demos on each of 59 levels). A save from before keeps what it saw: its old per-level meetings count.
+export const LV_ALL = 'lv:all';
 export function lessonLevel() {
-  const G = K.G;
+  const G = K.G, save = K.save;
   if (!G.level || G.teach || !G.level.tip) return;
-  lessonAsk('lv:' + G.level.id, null, { lv: 1 });
+  const met = save.met && typeof save.met === 'object' ? save.met : null;
+  if (met && !(met[LV_ALL] >= T.TEACH.meetings)) {
+    let old = 0; for (const k in met) if (k !== LV_ALL && k.startsWith('lv:')) old += met[k] | 0;
+    if (old) met[LV_ALL] = Math.min(T.TEACH.meetings, Math.max(met[LV_ALL] | 0, old));
+  }
+  lessonAsk(LV_ALL, null, { lv: 1 });
 }
 
 // ---- where the subject is, and the ring of the lesson

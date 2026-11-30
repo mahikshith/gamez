@@ -398,7 +398,12 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
-            @Override public void onPageFinished(WebView v, String url) { lastSafe = ""; pushSafe(); }
+            @Override public void onPageFinished(WebView v, String url) {
+                lastSafe = ""; pushSafe();
+                // 0.8.20: only now, with the page painted, is the window's own picture (the egg on the sky) dropped. Dropped in
+                // onCreate it left nothing behind the still transparent WebView while the page's script was being read.
+                try { getWindow().setBackgroundDrawable(null); } catch (Exception e) { /* keep it */ }
+            }
             // 0.8.10: Android may kill the page's own process when the phone is out of memory (or it can crash). Left
             // unhandled, that closes the whole app in the player's face. The dead view is dropped and the game starts
             // again from the title: progress lives in the page's storage, so nothing is lost but the level in play.
@@ -415,8 +420,7 @@ public class MainActivity extends Activity {
         web.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> { if (r - l != or - ol || bt - t != ob - ot) v.post(this::pushSafe); });
         setContentView(web);
         // 2026-11-20 speed: the WebView covers the window and paints its own background, so the window's background
-        // (a full-screen fill under it on every frame) is dropped. The launch preview still uses the theme colour.
-        w.setBackgroundDrawable(null);
+        // (a full-screen fill under it on every frame) is dropped: in onPageFinished (0.8.20), once the page has painted.
         prefer60Hz();
         money = new Monetization(this, web);
         hideBars();

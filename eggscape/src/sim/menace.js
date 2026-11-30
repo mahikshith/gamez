@@ -10,7 +10,7 @@
 //   HEAT (menaceHeat): a tempo / rest factor from the level's PROGRESS. OPENING (no egg has gone 15 % of its way out yet):
 //     about 0.8, they stalk, look and position; MIDDLE: 1; FINALE (the last egg needed for the target is out on its way,
 //     or the last third of the level's time): about 1.2. It glides (HEAT.tau), never jumps. After a loss it drops a step
-//     (HEAT.cool) for HEAT.coolT s. Villains multiply their travel speed by it and divide their rests by it (never their
+//     (HEAT.cool) for HEAT.coolT s (an egg carried off) or until HEAT.coolAfter s after the breather (0.8.20: an egg eaten). Villains multiply their travel speed by it and divide their rests by it (never their
 //     telegraphs: those stay fair).
 //   MARGIN (0.8.19, the owner: "not just one blunt rule of pushing harder ... it also depends on how the user moves"): the
 //     heat also reads how the run stands: spare (eggs still alive and free minus eggs still needed), recent (a loss in the
@@ -37,7 +37,13 @@
 //     against the level's budget number; what a level constructor checks: "these villains, this budget, this mode".
 import { DYN, DYN_MODE } from '../data/dynamism.js';
 
-export const HEAT = { open: 0.8, mid: 1, fin: 1.2, top: 1.25, edge: 0.9, edgeMid: 0.95, way: 0.15, late: 2 / 3, tau: 1.5, cool: 0.2, coolT: 8 };
+// 0.8.20 (the owner: "a villain has eaten an egg, then the next egg can be easily passed ... the villains don't do anything";
+// his counter: "we should at least provide a buffer"): the buffer is the BREATHER and little more. The heat's step down
+// used to last 8 s (coolT), well past the breather, so the villains dawdled on: for an egg eaten or broken it now ends
+// coolAfter s after the breather (an egg carried off, which the player can still win back, keeps the 8 s),
+// and when the breather ends the sim says so ('menaceBack': main.js shows every crawler look up, hungry again). The edge
+// rules (no rush, near misses and longer telegraphs at the finish for a run one mistake from lost) are as they were.
+export const HEAT = { open: 0.8, mid: 1, fin: 1.2, top: 1.25, edge: 0.9, edgeMid: 0.95, way: 0.15, late: 2 / 3, tau: 1.5, cool: 0.2, coolT: 8, coolAfter: 1 };
 export const MN = { stale: 15, turnT: 1.2 };
 // the margin: a loss this recent (s) counts; behind the clock: time left / time under the way still to go x pace; frantic:
 // this many reversals of a ring's turning (leaky, tau s); on the edge telegraphs x tell, takes reach x near
@@ -48,20 +54,21 @@ export const menaceStyleFor = (L, edge) => (edge ? 'shadow' : (L.id || 0) % AMBU
 
 export const menaceMethods = {
   menaceInit() {
-    this.mn = { heat: HEAT.open, br: 0, cool: 0, lost: 0, tok: {}, turn: {}, losses: [], flips: 0, edge: 0, fin: 0, style: '', st: 0, amb: 0 };
+    this.mn = { heat: HEAT.open, br: 0, cool: 0, lost: 0, dead: 0, tok: {}, turn: {}, losses: [], flips: 0, edge: 0, fin: 0, style: '', st: 0, amb: 0 };
   },
   menaceTokens() { const d = this.level && this.level.dyn; return (d && d.tokens) || (DYN_MODE[this.mode] || DYN_MODE.medium).tokens || 1; },
   // ---------- every sim step (sim.js predStep, before the villains)
   menaceStep(dt) {
     const M = this.mn;
     if (!M || this.state !== 'play') return;
-    if (M.br > 0) M.br = Math.max(0, M.br - dt);
+    if (M.br > 0) { M.br = Math.max(0, M.br - dt); if (M.br === 0 && this.aliveEggs().some((e) => !e.saved && !e.hc && !e.thf)) this.emit('menaceBack', { who: this.menaceWho() }); }
     if (M.cool > 0) M.cool = Math.max(0, M.cool - dt);
     // a loss: an egg taken (in a paw, a sack, a den, jaws) or broken
-    let lost = 0;
-    for (const e of this.eggs) if ((!e.alive && !e.saved) || (e.alive && (e.hc || e.thf))) lost++;
-    if (lost > M.lost) { M.br = (DYN_MODE[this.mode] || DYN_MODE.medium).breather; M.cool = HEAT.coolT; M.losses.push(+this.t.toFixed(3)); if (M.losses.length > 8) M.losses.shift(); }
-    M.lost = lost;
+    let lost = 0, dead = 0;
+    for (const e of this.eggs) { if (!e.alive && !e.saved) { lost++; dead++; } else if (e.alive && (e.hc || e.thf)) lost++; }
+    // (0.8.20: an egg EATEN or broken: the short step down. An egg carried off can still be won back: the long one, as before)
+    if (lost > M.lost) { M.br = (DYN_MODE[this.mode] || DYN_MODE.medium).breather; M.cool = dead > (M.dead | 0) ? M.br + HEAT.coolAfter : HEAT.coolT; M.losses.push(+this.t.toFixed(3)); if (M.losses.length > 8) M.losses.shift(); }
+    M.lost = lost; M.dead = dead;
     for (const id in M.tok) if (this.t - M.tok[id].t > MN.stale) delete M.tok[id];
     M.flips *= Math.exp(-dt / MARGIN.tau);
     M.edge = this.menaceEdge() ? 1 : 0;
@@ -124,7 +131,14 @@ export const menaceMethods = {
     if (!M) return;
     delete M.tok[String(id)];
     if (M.amb === 2) M.amb = 3; // the strike is over: the plain middle from here
-    if (tookEgg && !(M.br > 0)) { M.br = (DYN_MODE[this.mode] || DYN_MODE.medium).breather; M.cool = HEAT.coolT; }
+    if (tookEgg && !(M.br > 0)) { M.br = (DYN_MODE[this.mode] || DYN_MODE.medium).breather; M.cool = HEAT.coolT; } // (an egg that died of it: the step shortens this)
+  },
+  // the heads of the crawling villains in play (snakes, the salamander family): where 'menaceBack' shows them look up
+  menaceWho() {
+    const out = [];
+    for (const S of this.snakes || []) { const h = S && !S.gone && S.inside && S.pts && S.pts[0]; if (h) out.push({ x: +h.x.toFixed(3), y: +h.y.toFixed(3) }); }
+    for (const C of this.sals || []) { const h = C && (!this.salLive || this.salLive(C)) && C.pts && C.pts[0]; if (h) out.push({ x: +h.x.toFixed(3), y: +h.y.toFixed(3) }); }
+    return out;
   },
   menaceHolds(id) { return !!(this.mn && this.mn.tok[String(id)]); },
   // sim.js step, for every ring the PLAYER turns (a villain's own slow crank stays under the moving speed)

@@ -58,6 +58,19 @@ for (const mode of ['easy', 'medium', 'hard']) {
   steps(s, 0.4);
   ok(s.menaceMay('a', 'grab') && s.mn.cool > 0, `${mode}: after the breather (${br} s) moves may start again; the heat is a step down for a while`);
 }
+// 0.8.20: the buffer is the breather and little more: an egg EATEN or broken cools the heat until HEAT.coolAfter s after the
+// breather (it was 8 s); an egg carried off (it can be won back) keeps the 8 s; the breather's end is announced once
+for (const mode of ['easy', 'medium', 'hard']) {
+  const br = DYN_MODE[mode].breather;
+  const s = new Sim(L(40), { mode }); steps(s, 1); s.events.length = 0;
+  s.eggs[0].alive = false; steps(s, 0.05);
+  ok(Math.abs(s.mn.cool - (br + HEAT.coolAfter - 0.05)) < 0.02, `${mode}: an egg eaten: the heat's step down ends ${HEAT.coolAfter} s after the breather (${(br + HEAT.coolAfter).toFixed(1)} s, not ${HEAT.coolT})`);
+  let back = 0, at = 0; steps(s, br + 3, (q) => { for (const ev of q.events) if (ev.type === 'menaceBack') { back++; at = ev.t; } q.events.length = 0; });
+  ok(back === 1 && Math.abs(at - (1.05 + br)) < 0.05 && s.mn.cool === 0, `${mode}: the breather's end is announced once ('menaceBack' at ${at.toFixed(2)} s), and the step down is over soon after`);
+  const c = new Sim(L(40), { mode }); steps(c, 1);
+  c.eggs[0].hc = 1; steps(c, 0.05);
+  ok(Math.abs(c.mn.cool - (HEAT.coolT - 0.05)) < 0.02, `${mode}: an egg carried off: the long step down as before (${HEAT.coolT} s)`);
+}
 
 // ---------- the player's ring turns
 {

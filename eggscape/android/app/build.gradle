@@ -7,8 +7,8 @@ android {
         applicationId 'com.eggscape.game'
         minSdk 24
         targetSdk 34
-        versionCode 27
-        versionName '0.8.19'
+        versionCode 28
+        versionName '0.8.20'
         ndk { abiFilters 'arm64-v8a' }
         // -Punlocked: the separate everything-unlocked test app; it installs beside the normal one under its own id and name
         if (project.hasProperty('unlocked')) { applicationIdSuffix '.unlocked'; versionNameSuffix '-unlocked' }

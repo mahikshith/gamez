@@ -38,6 +38,7 @@ import { drawStore, drawCoin, drawBoosterStrip, drawChest, drawGlassEgg, storeIt
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
 import * as SK from './skip.js'; // 2026-11-23: the pause page's Skip level (one rewarded video)
+import { newPraise, praiseAsk, praiseKindOf, finishKind, drawPraise } from './ui/praise.js'; // 0.8.20: in-level praise
 import { playNudge } from './ui/nudge.js'; // card819: PLAY with no booster ticked
 import { createSpendFx } from './ui/spendfx.js'; // 0.8.17: the spend moments' one family of animations (the Brain picks the moment)
 import { createPurse } from './ui/purse.js'; // 2026-11-23: one coin-gain effect for every place the purse grows
@@ -659,6 +660,7 @@ function startLevel(i, opts = {}) {
   G.burstAt = null;
   G.usedRewind = false;
   G.goals = GL.levelGoals(G.level, G.sim.MD.fuse, i >= 0, G.sim.mode); G.goalOk = [true, true, true];
+  G.praise = newPraise(); G.goalMet = [false, false, false]; G.starWon = null; G.praiseFin = null; // 0.8.20: in-level praise
   G.doubled = false;
   G.held.clear();
   G.keySel = firstGrabbable(0, 1);
@@ -766,7 +768,7 @@ function popup(wx, wy, text, o = {}) {
   const s = toScreen(wx, wy);
   // v3.1: the same label again within 0.5 s (several eggs cracking at once) merges into one: "Crack ×3"
   const key = text.replace(/\s*(\d+\/\d+|×\d+)$/, '');
-  const twin = !o.sub && G.popups.find((p) => p.key === key && !p.sub && p.max - p.life < 0.5);
+  const twin = !o.sub && !o.solo && G.popups.find((p) => p.key === key && !p.sub && p.max - p.life < 0.5);
   if (twin) {
     twin.n++;
     twin.text = key + ' ×' + twin.n;
@@ -4663,6 +4665,7 @@ function handleEvents() {
   const fx = G.fx;
   for (const ev of sim.events) {
     playEv(ev);
+    { const pk = praiseKindOf(ev); if (pk) praise(pk); } // 0.8.20: earned praise (src/ui/praise.js has the rules)
     if (EV_BUZZ[ev.type]) buzz(EV_BUZZ[ev.type]);
     const hurt = EV_HURT[ev.type];
     if (hurt) { fx.shake = Math.max(fx.shake, hurt[0]); if (!EV_BUZZ[ev.type]) buzz(hurt[1]); }
@@ -5349,6 +5352,13 @@ function salEvent(ev, fx) {
 function predEvent(ev, fx) {
   const once = (key, text) => { if (!G.predToast[key]) { G.predToast[key] = 1; lessonAsk(key, text, ev); } }; // first-time villain tips stay ~7 s (tipToast)
   switch (ev.type) {
+    case 'menaceBack': { // 0.8.20: the breather after a lost egg is over (sim/menace.js): every crawler looks up, hungry again
+      const who = ev.who || [];
+      if (!who.length) break;
+      audio.play('snake_hiss', { vol: 0.45, pitch: 1.25 });
+      who.forEach((h) => { fx.wave(h.x, h.y, 0.7, '#ffcf6a', 0.45, 0.06); popup(h.x, h.y + 0.55, '!', { color: '#ffb347', size: 24, life: 0.7, solo: true }); });
+      break;
+    }
     case 'snakeEat':
       audio.play('squish', { intensity: 0.8, pitch: 0.7 });
       if (!ev.chick) fx.chips(ev.x, ev.y, '#f3e8d2', 6, 1.6);
@@ -5671,9 +5681,56 @@ function goalsLive(sim) {
 function watchStars() {
   if (G.screen !== 'play' || !G.sim || G.sim.state !== 'play' || G.li === -1 || !G.goals) return;
   if ((G.goalTick = (G.goalTick || 0) + 1) % 6) return; // ten times a second is plenty
-  const now = goalsLive(G.sim), was = G.goalOk || [true, true, true];
+  const F = GL.facts(G.sim), st = G.goals.map((g) => GL.judge(g, F));
+  const now = st.map((q) => q !== 'lost'), was = G.goalOk || [true, true, true];
   for (let i = 1; i < 3; i++) if (was[i] && !now[i]) starLost(i); // 0.8.18 words818: the HUD star cracks and its goal's icon flies out (no words)
   G.goalOk = now;
+  // 0.8.20: a star whose goal is MET while the level still runs (the target is home, the prize egg is home) lights up in
+  // the top bar at once: it bounces with a ring of sparks and a chime. No words.
+  const met = G.goalMet || (G.goalMet = [false, false, false]);
+  for (let i = 0; i < 3; i++) if (st[i] === 'met' && !met[i]) { met[i] = true; if (G.sim.aliveEggs().length) { G.starWon = { i, t0: G.t, run: G.run }; audio.play('hud_pop', { pitch: 1.5, vol: 0.8 }); audio.play('combo', { intensity: 0.3 }); buzz('tick'); } }
+}
+// ---- 0.8.20 in-level praise (the rules and the strategy: src/ui/praise.js)
+function praise(kind) {
+  const sim = G.sim;
+  if (G.screen !== 'play' || !sim || !G.praise) return null;
+  // never over an egg: where the vault reaches up under the top bar, a banner waits out any egg that is up in its band
+  if (sim.state === 'play' && !G.sideHud) { const lim = praiseTop() + 58 * ui.u; for (const e of sim.aliveEggs()) { const q = e.body.getPosition(), sc = toScreen(q.x, q.y); if (sc.y < lim) return null; } }
+  const B = praiseAsk(G.praise, kind, G.t, { danger: sim.state === 'play' ? sim.danger || 0 : 0, busy: lessonOn() || !!G.teach || !!G.card || fuseIntroOn() });
+  if (!B) return null;
+  if (B.tier === 1) audio.play('hud_pop', { pitch: 1.3, vol: 0.6 });
+  else { if (!kind.startsWith('combo')) audio.play('combo', { intensity: (B.tier - 2) / 2 }); buzz('tick'); }
+  return B;
+}
+// the level's last banner, the moment the last egg is home: a fast finish, else every egg home (praise.js finishKind)
+function watchPraise() {
+  const sim = G.sim;
+  if (G.screen !== 'play' || !sim || sim.state !== 'winning' || G.praiseFin === G.run || G.teach) return;
+  G.praiseFin = G.run;
+  const F = GL.facts(sim), kind = finishKind({ used: F.used, base: G.li >= 0 ? G.level.time || 0 : 0, lost: F.total - F.saved, eggs: F.total });
+  const B = kind && praise(kind);
+  if (B && B.icon && !save.calm) { const np = sim.nest.getPosition(); G.fx.sparkle(np.x, np.y + 0.4, 18, '#fff07a'); camPunch(0.04, np.x, np.y); hen('catch', 2.2); }
+}
+function praiseTop() {
+  const u = ui.u, side = G.sideHud && G.hudCol > 0 && G.sideHudBottom > 0, tr = G.toast && G.toastRect;
+  return side ? (tr ? tr.y + tr.h : G.sideHudBottom) + 6 * u : tr ? tr.y + tr.h + 6 * u : Math.max(G.hudBottom + (G.bossBar || 0) + 10 * u, (G.infoLow || 0) + 8 * u);
+}
+function praiseDraw() {
+  if (!G.praise || !G.praise.cur) return;
+  const u = ui.u, A = ui.A, side = G.sideHud && G.hudCol > 0 && G.sideHudBottom > 0, top = praiseTop();
+  drawPraise(ctx, ui, G.praise, G.t, { cx: side ? A.x + 12 * u + G.hudCol / 2 : A.cx, y: top, maxW: side ? G.hudCol - 8 * u : Math.min(A.w - 40 * u, 420 * u), calm: save.calm });
+}
+const STAR_WON = 0.9;
+function drawStarWon() {
+  const L = G.starWon;
+  if (!L || L.run !== G.run || !G.trayStar || G.t - L.t0 >= STAR_WON) return;
+  const P = G.trayStar[L.i], u = ui.u, a = (G.t - L.t0) / STAR_WON;
+  if (!P) return;
+  const k = save.calm ? 1 : 1 + 0.9 * Math.sin(Math.min(1, a / 0.55) * Math.PI) * (1 - 0.35 * a);
+  ctx.save();
+  if (!save.calm) for (let i = 0; i < 6; i++) { const an = (i / 6) * Math.PI * 2 + 0.4, d = P.r * (1.2 + 2.4 * ss01(a / 0.7)); ctx.globalAlpha = Math.max(0, 1 - a / 0.8); ctx.fillStyle = '#fff3a8'; ctx.beginPath(); ctx.arc(P.x + Math.cos(an) * d, P.y + Math.sin(an) * d, 1.6 * u * (1 - a * 0.6), 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1; drawStar(ctx, P.x, P.y, P.r * k, true, 1, !save.calm && a < 0.5);
+  ctx.restore();
 }
 // 0.8.18 words818 (mykee: "nobody reads text while playing"): a star's goal is lost: no words. The star in the HUD bulges,
 // cracks and greys with a small shake, and the goal's own icon (the level card's and win page's) flies out of it and fades.
@@ -5874,7 +5931,7 @@ function onFail() {
 function update(dt) {
   G.t += dt;
   G.screenT += dt;
-  watchStars();
+  watchStars(); watchPraise();
   if (G.endCard && (G.endCard.t -= dt) <= 0) { // the win / fail card, on game time
     const C = G.endCard;
     G.endCard = null;
@@ -6371,7 +6428,7 @@ function render() {
   if (G.screen === 'play') {
     // the power card owns the top of the screen while it shows
     if (G.card) drawCard();
-    else if (!fuseIntroOn()) { drawPopups(); drawSalTop(ctx); drawToast(); } // the fuse intro holds the tips back (0.8.19: a lashing tongue over the labels)
+    else if (!fuseIntroOn()) { drawPopups(); drawSalTop(ctx); drawToast(); praiseDraw(); } // the fuse intro holds the tips back (0.8.19: a lashing tongue over the labels)
     drawKeyHint();
     drawFuseIntro();
   }
@@ -6870,7 +6927,7 @@ function drawHUD() {
   const key = G.run + '|' + G.li + '|' + G.level.id + '|' + A.x + ',' + A.y + ',' + A.w + ',' + A.h + ',' + W_ + ',' + G.hudBottom + ',' + G.bossBar + '|' + G.henSkinCur + '|' + (save.calm ? 1 : 0) + (V.pause ? 1 : 0) + (V.bump ? 1 : 0) + (V.perk ? 1 : 0) + (settingsMarkOn() ? 1 : 0)
     + '|' + (P ? P.icon : '') + '|' + st.score + '|' + tray + '|' + st.saved + '/' + hudNeed(st) + '|' + (G.goalOk ? G.goalOk.join() : '') + (starLostOn() ? 'L' + G.starLost.i : '') + '|' + timeTxt.length + '|' + (sim.bx && sim.bx.boss ? 1 : 0);
   const Y = hudLayer('top', key, 0, 0, W_, G.hudBottom + 20 * u, () => hudStill(V, timeTxt));
-  drawStarLost(); // 0.8.18 words818: a lost star cracks live over the still layer
+  drawStarLost(); drawStarWon(); // 0.8.18 words818: a lost star cracks live over the still layer (0.8.20: a met star bounces)
   // ---- live: what the layer left out
   const row1 = Y.row1;
   if (V.pause) { ui.button('pause', '', Y.X0, Y.Y0, Y.bs, Y.bs, { kind: 'hud', icon: ICON.pause, iconS: 1.25, round: 15 * u }); setMarkAt(Y.X0, Y.Y0, Y.bs, Y.bs, true); easyMark(Y.X0, Y.Y0, Y.bs); }
@@ -11258,8 +11315,20 @@ function failStars(mx, y, R, s) {
 // pops in on its own beat, ~0.9 s in all. Input is never blocked (hit rects are laid out at their final spot). Calm: instant.
 // 0.8.19 the opening (src/ui/opening.js) plays over the first page: short for a player who has been here before
 function startOpening(img, short = bestTotal() > 0) {
-  G.opening = createOpening({ img, clock: () => G.t, calm: !!save.calm, low: PERF.low, short, sound: (n, o) => audio.play(n, o), logo: (c, x, y, s, enter) => drawLogo(c, 'EGGSCAPE', x, y, s, G.t, enter, FONT, ui.skin && ui.skin.pack && G.screen === 'title' ? (c2, ch, i, sz, n) => logoDress(ui.skin, c2, ch, i, sz, n) : null) });
+  G.opening = createOpening({ img, ...splashPose(img), clock: () => G.t, calm: !!save.calm, low: PERF.low, short, sound: (n, o) => audio.play(n, o), logo: (c, x, y, s, enter) => drawLogo(c, 'EGGSCAPE', x, y, s, G.t, enter, FONT, ui.skin && ui.skin.pack && G.screen === 'title' ? (c2, ch, i, sz, n) => logoDress(ui.skin, c2, ch, i, sz, n) : null) });
   G.startOpening = startOpening; G.homeIntro = 2; G.screenT = 0;
+}
+// 0.8.20: the pose the page's first paint left the egg in (the template's CSS rocks it while the script is read): frozen
+// here and handed to the opening, so the canvas goes on from exactly that picture
+function splashPose(img) {
+  try {
+    if (!img || !img.isConnected) return null;
+    const cam = document.getElementById('splashCam'), ray = document.getElementById('splashFx');
+    for (const el of [img, cam, ray]) if (el) el.style.animationPlayState = 'paused';
+    const mat = (el) => { const m = el && /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform || ''); return m ? m[1].split(',').map(Number) : [1, 0, 0, 1]; };
+    const [a, b, c, d] = mat(img), k = mat(cam);
+    return { pose: { rot: Math.atan2(b, a), sx: Math.hypot(a, b), sy: Math.hypot(c, d) }, pre: { cam: Math.max(1, Math.min(1.5, Math.hypot(k[0], k[1]) || 1)), light: ray ? Math.max(0, Math.min(1, +getComputedStyle(ray).opacity || 0)) : 0 } };
+  } catch (e) { return null; }
 }
 function drawOpening() {
   const op = G.opening;
@@ -12881,11 +12950,11 @@ function frame(now) {
   const raw = last ? now - last : 16, dt = Math.min(0.1, frameDt(raw) / 1000 || 0.016);
   last = now;
   if (G.paused) return;
-  if (takeStep(save, G.screen === 'play' && !!G.sim)) {
+  if (!G.opening && takeStep(save, G.screen === 'play' && !!G.sim)) { // (0.8.20: never during the opening: a quality step resizes the canvas, a hitch in the move)
     if (recIll() && save.gfx === 'auto' && REC.stepOk >= 0) save.gfxStep = REC.stepOk; // a step taken while the drawing is ill is not this phone's own level (src/recover.js)
     setDPR(); persist(); // a quality change lands before this frame draws (no empty frame); Auto remembers it
   }
-  if (REC.want && !G.adBusy && (G.screen !== 'play' || REC.state !== 'ok')) recProbe({ n: gpuProbe() }); // rare: three early on, then on the menus about every two minutes, and whenever the watchdog asks
+  if (REC.want && !G.adBusy && !G.opening && G.t > 3 && (G.screen !== 'play' || REC.state !== 'ok')) recProbe({ n: gpuProbe() }); // rare: three early on, then on the menus about every two minutes, and whenever the watchdog asks
   try {
     { const hs = DR.trialHen(save) || save.wallet.henSkin; if (G.henSkinCur !== hs) { G.henSkinCur = hs; setHenSkin(hs); ui.skin = skinUI(hs); } } // hen + rooster skin (an outfit on trial too), and the menus' theme
     const w0 = performance.now(), b0 = stampStats.builds;
@@ -13179,7 +13248,7 @@ async function boot() {
   // the canvas plays on from it into the page (src/ui/opening.js). Not for a watchdog cure, nor for a driven browser (the QA tools).
   const sp = document.getElementById('splash'), auto = DEV && navigator.webdriver && !/[?&]opening=1/.test(location.search);
   if (!back && !auto) startOpening(sp && sp.querySelector('img'));
-  if (sp) requestAnimationFrame(() => requestAnimationFrame(() => sp.remove()));
+  if (sp) requestAnimationFrame(() => requestAnimationFrame(() => { sp.style.opacity = '0'; setTimeout(() => sp.remove(), 190); })); // (a short cross-fade: the canvas has painted the same picture under it)
   portal.loadingDone();
   last = performance.now();
   requestAnimationFrame(frame);

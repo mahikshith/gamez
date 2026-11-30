@@ -29,28 +29,44 @@ const backOut = (k, c = 1.9) => { k = c01(k); return 1 + (c + 1) * (k - 1) ** 3 
 
 export function createOpening(env) {
   const calm = !!env.calm, low = !!env.low, short = !!env.short;
+  const pre = { cam: 1, light: 0, ...(calm ? null : env.pre) }; // where the page's first paint left the camera and the light (the template's CSS)
   // the beats (s): wobble, the word's first letter and its pace, the push in, the push through and how long it takes
   const B = calm ? { go: 0.55, len: 0.5 }
-    : short ? { wob: 0.3, word: 0.08, pace: 2.6, in0: 0.1, in1: 0.5, zin: 0.3, go: 0.56, len: 0.46 }
-      : { wob: 0.55, word: 0.5, pace: 1.45, in0: 0.38, in1: 1.0, zin: 0.55, go: 1.32, len: 0.6 };
+    : short ? { wob: 0.25, word: 0.03, pace: 4.2, in0: 0, in1: 0.34, zin: 0.3, go: 0.4, len: 0.44 }
+      : pre.cam > 1.15 ? { wob: 0.3, word: 0.03, pace: 3.4, in0: 0, in1: 0.42, zin: 0.5, go: 0.62, len: 0.56 } // (the first paint already pushed in)
+        : { wob: 0.4, word: 0.08, pace: 3, in0: 0.04, in1: 0.56, zin: 0.5, go: 0.76, len: 0.56 };
+  // 0.8.20 (mykee: "waits for 2-3 seconds then screen hangs or stutters and then the transition starts ... the transition
+  // should start immediately"): the move starts in the page's first paint (the template's CSS, while the script is read:
+  // the camera pushes in, light breaks out, the egg rocks), the canvas takes it over as it stands (env.pose, env.pre), the
+  // word drops in and the push through starts well under a second later, and the
+  // first WARM frames draw every effect of the move once under frame 0, so nothing is met for the first time mid-move
+  const WARM = calm ? 0 : 3, pose = env.pose || { rot: 0, sx: 1, sy: 1 };
+  let warmed = 0;
   let t0 = null, done = false, heard = {}, len = B.len, wordFrom = null, skipped = false;
   const now = () => (t0 == null ? 0 : env.clock() - t0);
   const say = (k, name, o) => { if (!heard[k]) { heard[k] = 1; env.sound(name, o); } };
   const api = {
     get done() { return done; },
     covers() { return !done && now() < B.go; },
+    warming() { return !done && warmed < WARM; },
     word() { return !done && !calm; },
-    tap() { if (done || t0 == null || now() >= B.go) return false; t0 = env.clock() - B.go; len = Math.min(len, 0.4); skipped = true; return true; },
+    tap() { if (done || now() >= B.go) return false; if (t0 == null) { warmed = WARM; t0 = env.clock(); } t0 = env.clock() - B.go; len = Math.min(len, 0.4); skipped = true; return true; },
     get state() { return { t: now(), go: B.go, len, done, short, calm }; },
     draw(ctx, W, H, logoAt) {
       if (done) return;
+      if (warmed < WARM) { warmed++; api.paint(ctx, W, H, logoAt, B.go + len * (warmed === 1 ? 0.3 : 0.75), false); api.paint(ctx, W, H, logoAt, 0, false); return; } // (frame 0 is painted over the rehearsal: nothing of it shows)
       if (t0 == null) t0 = env.clock();
-      const t = now(), k = c01((t - B.go) / len);
+      api.paint(ctx, W, H, logoAt, now(), true);
+    },
+    // one frame of the move at t; live false: a rehearsal (no sound, nothing remembered, never the end)
+    paint(ctx, W, H, logoAt, t, live) {
+      const k = c01((t - B.go) / len);
       const S = Math.min(EGG_BOX, Math.min(W, H) * 0.8), cx = W / 2, cy = H / 2;
       const sky = () => { const g = ctx.createLinearGradient(0, 0, 0, H); for (const [p, c] of SKY) g.addColorStop(p, c); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };
+      const ph = 1 - smooth(t / 0.2); // the pose the page's first paint left it in, eased out
       const egg = (rot, sq) => {
         const py = cy + S * 0.34; // it rocks on its base
-        ctx.save(); ctx.translate(cx, py); ctx.rotate(rot); ctx.scale(1 + sq, 1 - sq); ctx.translate(-cx, -py);
+        ctx.save(); ctx.translate(cx, py); ctx.rotate(rot + pose.rot * ph); ctx.scale((1 + sq) * (1 + (pose.sx - 1) * ph), (1 - sq) * (1 + (pose.sy - 1) * ph)); ctx.translate(-cx, -py);
         if (env.img && env.img.naturalWidth) ctx.drawImage(env.img, cx - S / 2, cy - S / 2, S, S);
         ctx.restore();
       };
@@ -59,20 +75,20 @@ export function createOpening(env) {
         sky(); egg(0, 0);
         const cs = wordSize(W, H, S, 1); ctx.globalAlpha *= smooth(t / 0.3); env.logo(ctx, cx, cy + S * 0.36 + cs * 0.8, cs, 9); // (the word comes up softly: frame 0 is the first paint)
         ctx.restore();
-        if (k >= 1) done = true;
+        if (k >= 1 && live) done = true;
         return;
       }
       // ---- the camera: in with an overshoot, a small pull back (anticipation), then through
-      const zin = 1 + B.zin * backOut((t - B.in0) / (B.in1 - B.in0), 2.4);
+      const zin = pre.cam + (1 + B.zin - pre.cam) * backOut((t - B.in0) / (B.in1 - B.in0), 2.4);
       const pull = 1 - 0.05 * smooth((t - (B.go - 0.16)) / 0.16);
       // (a low screen: the egg rises as it grows, to keep room for the word under it)
-      const ws = wordSize(W, H, S, 1 + B.zin), ey = cy - Math.max(0, S * 0.36 * (1 + B.zin) + ws * 1.8 - H / 2) * c01((zin - 1) / B.zin);
+      const ws = wordSize(W, H, S, 1 + B.zin), ey = cy - Math.max(0, S * 0.36 * (1 + B.zin) + ws * 1.8 - H / 2) * c01((zin - 1) / B.zin) * (pre.cam > 1 ? smooth(t / 0.25) : 1);
       const zEnd = Math.max(9, (Math.hypot(W, H) * 0.62) / (S * 0.27));
       const Z = zin * pull * Math.exp(Math.log(zEnd) * k ** 2.4);
       const hole = easeOut(k * 1.7), hx = S * 0.27 * hole * Z, hy = S * 0.31 * hole * Z, hcy = ey + S * 0.02 * Z;
       const wob = B.wob, we = t < wob ? Math.sin(Math.PI * t / wob) : 0;
       const rot = we * 0.12 * Math.sin(t * 21), sq = we * 0.035 * Math.sin(t * 42) + (k <= 0 ? 0.03 * (1 - pull) / 0.05 : 0);
-      const light = smooth((t - wob * 0.45) / 0.4);
+      const light = pre.light + (1 - pre.light) * smooth((t - wob * 0.45) / 0.4);
       const wy = ey + S * 0.36 * zin * pull + ws * 0.8, // (the word stands on the screen, under the egg as it grows)
          enter = skipped ? 9 : (t - B.word) * B.pace;
       ctx.save();
@@ -101,11 +117,12 @@ export function createOpening(env) {
       }
       let flown = true;
       if (hand) {
-        if (!wordFrom) wordFrom = { x: cx, y: wy, s: ws };
+        const from = wordFrom || { x: cx, y: wy, s: ws }; if (live) wordFrom = from;
         const q = c01((t - B.go) / Math.max(len, 0.5)), e = backOut(q, 1.2), m = (a, b) => a + (b - a) * e;
-        env.logo(ctx, m(wordFrom.x, logoAt.x), m(wordFrom.y, logoAt.y), m(wordFrom.s, logoAt.s), 9);
+        env.logo(ctx, m(from.x, logoAt.x), m(from.y, logoAt.y), m(from.s, logoAt.s), 9);
         flown = q >= 1;
       }
+      if (!live) return;
       // ---- the sounds
       if (t > wob * 0.4) say('crack', 'egg_crack', { vol: 0.5 });
       if (!skipped) for (let i = 0; i < 8; i++) if (enter > i * 0.07 + 0.3) say('l' + i, 'score_tick', { vol: 0.3, pitch: 1 + i * 0.09 });
