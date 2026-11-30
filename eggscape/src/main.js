@@ -5312,7 +5312,7 @@ function salEvent(ev, fx) {
       if (!ev.boss) lessonAsk('salLash', null, lashLessonEv(ev)); // move the egg out of his line: turn the ring between (or under it)
       break;
     case 'salLashFling': audio.play('tongue_lick', { vol: 0.9, pitch: 0.8 }); break;
-    case 'salLashStick': audio.play('squish', { vol: 0.6, pitch: 1.5 }); fx.sparkle(ev.x, ev.y, 5, '#ff8fa0'); break;
+    case 'salLashStick': audio.play('squish', { vol: 0.6, pitch: 1.5 }); fx.sparkle(ev.x, ev.y, 5, '#ff8fa0'); if (ev.egg) { const st = eggFx(ev.egg), d = Math.hypot(ev.x - ev.hx, ev.y - ev.hy) || 1; st.nx = (ev.x - ev.hx) / d; st.ny = (ev.y - ev.hy) / d; st.sv += 6; } break; // 0.8.20 the pad lands: the egg squashes along the tongue's line
     case 'salLashStrain': audio.play('motor_tick', { vol: 0.7, pitch: 0.6 }); break;
     case 'salLashBurn': audio.play('ember_hiss', { vol: 0.8, pitch: 1.3 }); audio.play('sal_yelp', { vol: 0.6 }); fx.sparkle(ev.hx, ev.hy, 8, '#ffb347'); break;
     case 'salLashMiss': audio.play('sal_yelp', { vol: 0.35, pitch: 1.35 }); break;
