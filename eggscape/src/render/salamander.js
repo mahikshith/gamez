@@ -317,8 +317,9 @@ function drawSal(ctx, x0, y0, s, t, opts) {
   let hole = null;
   if (opts.dive !== undefined && opts.dive !== null) {
     const q = path(opts.dive);
-    hole = { x: q.x, y: q.y, a: q.a, r: 21 * U };
-    drawPit(ctx, hole, U, t, true);
+    hole = { x: q.x, y: q.y, a: q.a, r: 21 * U * (opts.pit === undefined ? 1 : clamp(opts.pit, 0, 1.3)) }; // 0.8.20 opts.pit: the pool opens and shuts
+    if (hole.r > 0.6) drawPit(ctx, hole, U, t, true);
+    if (opts.pitFx) opts.pitFx(ctx, hole, U);
     ctx.save(); ctx.beginPath(); ctx.rect(-1e4, -1e4, 2e4, 2e4);
     const ca = Math.cos(hole.a), sa = Math.sin(hole.a), L = 1e4;
     ctx.moveTo(hole.x - sa * L, hole.y + ca * L); ctx.lineTo(hole.x - sa * L + ca * L, hole.y + ca * L + sa * L); ctx.lineTo(hole.x + sa * L + ca * L, hole.y - ca * L + sa * L); ctx.lineTo(hole.x + sa * L, hole.y - ca * L);
@@ -402,12 +403,16 @@ function drawSal(ctx, x0, y0, s, t, opts) {
   ctx.restore();
 
   const ca = Math.cos(ha), sa = Math.sin(ha);
+  if (opts.out) { // 0.8.20 where the tongue leaves the mouth: under the tip of the snout, on the head's own line (px, absolute)
+    const d = (19.6 - 4.5 * clamp(P.mouth * (1 - 0.92 * P.swell), 0, 1)) * hs * 1.1;
+    opts.out.mouth = { x: x0 + hcx + ca * d, y: y0 + hcy + sa * d, a: ha };
+  }
   if (P.fire > 0.01) {
     const mx = hcx + ca * (16 + 6 * P.mouth) * hs, my = hcy + sa * (16 + 6 * P.mouth) * hs;
     const tip = drawJet(ctx, mx, my, ha, P.fire, U, t, opts.fireLen || 60, opts.frost);
     if (opts.out) opts.out.fire = { x: tip.x + x0, y: tip.y + y0 };
   }
-  if (hole) { ctx.restore(); drawPit(ctx, hole, U, t, false, opts.dive > 0 && opts.dive < UMAX * U ? 1 : 0); }
+  if (hole) { ctx.restore(); if (hole.r > 0.6) drawPit(ctx, hole, U, t, false, opts.dive > 0 && opts.dive < UMAX * U ? 1 : 0); }
   if (P.steam > 0.01) drawSteam(ctx, U, t, P.steam * (opts.steam !== undefined ? opts.steam : 1));
   if (P.dazed > 0.3) dizzyStars(ctx, hcx, hcy - 12 * U, 32 * U, 11 * U, t, { layer: 'front', size: 10 * U, fade: clamp((P.dazed - 0.3) / 0.4, 0, 1) });
 }
@@ -532,6 +537,13 @@ function drawHead(ctx, t, opts, P, K, cool, lw, fu, ha, glow) {
         ctx.beginPath(); ctx.moveTo(fx - 5, -s1 * 5); ctx.quadraticCurveTo(fx + 1, -s1 * 7, fx + 3.5 + Math.sin(t * 3) * 0.6, -s1 * 4.5);
         ctx.strokeStyle = line; ctx.lineWidth = 5.4 + 2 * lw; ctx.stroke(); ctx.strokeStyle = rgb(K.tongue); ctx.lineWidth = 5.4; ctx.stroke(); ctx.strokeStyle = line;
       }
+    }
+    // 0.8.20 the tongue is home: its tip sweeps once round the lips (opts.lick 0..1; the greedy face's own lick, one pass)
+    const lk1 = clamp(opts.lick || 0, 0, 1);
+    if (lk1 > 0 && lk1 < 1 && greedy <= 0.3 && shock <= 0.4 && sq <= 0.25 && P.dazed <= 0.4) {
+      const s1 = fu, ty = s1 * (-7 + 14 * sstep(lk1)), tx = fx - 2.2 + 2.8 * Math.sin(Math.PI * lk1);
+      ctx.beginPath(); ctx.moveTo(fx - 5, ty * 0.6); ctx.quadraticCurveTo(fx - 1, ty, tx + 1.5, ty);
+      ctx.strokeStyle = line; ctx.lineWidth = 4.6 + 2 * lw; ctx.stroke(); ctx.strokeStyle = rgb(K.tongue); ctx.lineWidth = 4.6; ctx.stroke(); ctx.strokeStyle = line;
     }
   }
 
@@ -721,11 +733,11 @@ function poseOf(C) {
 // 0.8.19 the tongue reads over everything in play (the owner could not see it under the pickup labels): drawn with the
 // creatures, and once more, at the same place, after the labels (drawSalTop, from main.js's popup pass)
 const TOP = [];
-function topTongue(ctx, M, tip, k, t, calm, strain, after) {
-  after.push(() => { drawTongue(ctx, M, tip, k, t, calm, strain); TOP.push({ T: ctx.getTransform(), M, tip, k, t, calm, strain }); });
+function topTongue(ctx, after, S) {
+  after.push(() => { try { drawTongue(ctx, S); } catch (e) { /* art never breaks the frame */ } TOP.push({ T: ctx.getTransform(), S }); });
 }
 export function drawSalTop(ctx) {
-  for (const q of TOP) { ctx.save(); ctx.setTransform(q.T); drawTongue(ctx, q.M, q.tip, q.k, q.t, q.calm, q.strain); ctx.restore(); }
+  for (const q of TOP) { ctx.save(); ctx.setTransform(q.T); try { drawTongue(ctx, q.S); } catch (e) { /* art never breaks the frame */ } ctx.restore(); }
   TOP.length = 0;
 }
 export function drawSalamanders(ctx, sim, t, k, calm = false) {
@@ -736,9 +748,10 @@ export function drawSalamanders(ctx, sim, t, k, calm = false) {
     if (C.sp === 'thornback') { drawThorn20(ctx, sim, C, k, t, calm); continue; } // L20 (render/crystal20.js)
     if (C.sp === 'chameleon') { drawCham26(ctx, sim, C, k, t, calm); continue; } // L26: Sly the orb thief (render/cham26.js)
     if (C.ph === 'wait' || C.ph === 'gone' || C.pts.length < 3) continue;
-    if (C.ph === 'under' || C.ph === 'bubble') { // 0.8.19 in the lava: only the pools show (the exit one bubbles through the tell)
-      const P = sim.salDivePt(C), u = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1;
-      after.push(() => drawDivePool(ctx, P.x, P.y, C.ph === 'bubble' ? 0.35 + 0.65 * sstep(u / 0.35) : 0.25, C.ph === 'bubble' ? u : -1, t, calm, low, C.kind));
+    if (C.ph === 'under' || C.ph === 'bubble') { // 0.8.20 in the lava: the pool he left shuts, a glow runs to the pool he will leave by, and that one opens and bubbles through the whole tell
+      const R0 = ANIM.get(C.id), u = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1, s0 = SAL.svl * C.size * k;
+      const el = C.ph === 'under' ? DIVE.under * u : DIVE.under + C.dur * u; // s since he went under
+      after.push(() => pxSpace(ctx, 0, 0, k, () => drawDiveUnder(ctx, sim, C, R0 && R0.sim === sim ? R0.dvIn : null, s0, el, C.ph === 'bubble' ? u : -1, t, k, calm, low)));
       continue;
     }
     let R = ANIM.get(C.id);
@@ -787,7 +800,7 @@ export function drawSalamanders(ctx, sim, t, k, calm = false) {
     R.lookX += (lx - R.lookX) * Math.min(1, dt * 6); R.lookY += (ly - R.lookY) * Math.min(1, dt * 6);
     const glow = clamp(0.72 + 0.28 * (C.charge || 0) + (C.ph === 'walk' && C.next < 1.2 ? 0.15 * (1 - C.next / 1.2) : 0), 0, 1);
     const du = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1, dg = DIVE.glow / DIVE.sink;
-    const alpha = C.ph === 'in' ? sstep(1 - C.t / C.dur) : C.ph === 'sink' ? 1 - sstep((du - dg) / (1 - dg)) : C.ph === 'rise' ? sstep(du / 0.7) : 1; // 0.8.19 into the lava and out
+    const alpha = C.ph === 'in' ? sstep(1 - C.t / C.dur) : C.ph === 'sink' ? (calm ? 1 - sstep((du - dg) / (1 - dg)) : 1) : C.ph === 'rise' ? (calm ? sstep(du / 0.7) : clamp(du / 0.07, 0, 1)) : 1; // 0.8.19 into the lava and out (0.8.20: acted; Calm keeps the fade)
     const o = {
       ...R.A.opts(), gait: C.odo * k, trail: at, id: 50 + C.id, glow, cool: R.cool, aim: R.aim, fireLen, look: { x: R.lookX, y: R.lookY }, out: R.out, frost: C.kind === 'frost',
     };
@@ -832,36 +845,60 @@ export function drawSalamanders(ctx, sim, t, k, calm = false) {
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h.x, h.y, 0.9 * s, 0, TAU); ctx.fill();
       });
     }
+    // ---- 0.8.20 the tongue's turn this frame (what it is doing, how it comes home), and what his face does about it
+    const TL = lashStep(sim, C, R, t);
+    if (TL.ph === 'fling') o.blend = { ...o.blend, mouth: 0.92 };
+    else if (TL.ph === 'back' && TL.b.kind !== 'slurp') o.blend = { ...o.blend, mouth: Math.max(o.blend.mouth || 0, 0.62) };
+    if (C.ph === 'reel' && !calm) o.gait += (-0.05 * C.ls + 0.012 * Math.sin(t * 37)) * s; // he braces: the feet dig in, slide and scrabble
+    if (R.smackT !== undefined && t >= R.smackT && t - R.smackT < 0.34) { const g = (t - R.smackT) / 0.34; o.shock = Math.max(o.shock || 0, 1 - g); if (g < 0.45) o.blink = 1; } // his own tongue in the face: eyes shut, then wide
+    if (R.lickT !== undefined && t >= R.lickT && t - R.lickT < 0.36 && C.ph === 'miss') { o.lick = (t - R.lickT) / 0.36; o.blend = { ...o.blend, mouth: 0 }; } // home: the mouth shuts with a lick
+    // ---- 0.8.20 the lava dive, acted. sink: the pool opens just ahead of him, he crouches, hops and dives nose first, tail last.
+    // rise: he bursts up out of the exit pool head first (seen from above: short and big), flops out along the floor, lands with a squash
+    let hx = P[0].x, hy = P[0].y, sz = s;
+    if (C.ph === 'sink') {
+      const ahead = 0.3 * s, open = clamp(du / 0.36, 0, 1), v = clamp((du - 0.36) / 0.64, 0, 1), pit = at(-ahead);
+      R.dvIn = rideSet(sim, C, { x: pit.x / k, y: -pit.y / k });
+      if (calm) pxSpace(ctx, 0, 0, k, () => drawDivePit(ctx, pit.x, pit.y, 21 * U * sstep(du / dg), U, t, { whirl: 0.6 }));
+      else {
+        const adv = (ahead + 1.8 * s) * Math.pow(v, 1.9) - 0.07 * s * Math.sin(Math.PI * open) * (1 - v), h = at(-adv);
+        hx = h.x; hy = h.y; sz = s * (1 + 0.15 * Math.sin(Math.PI * clamp(v / 0.42, 0, 1)));
+        o.trail = (d) => at(d - adv); o.gait = C.odo * k + adv; o.dive = adv - ahead; o.pit = backOut(open) * (s / sz);
+        o.pitFx = (c, H) => pitDress(c, H.x, H.y, H.r, { rim: 1 - sstep(du / 0.5), ring: du < 0.5 ? du / 0.5 : -1, whirl: t * 5 });
+        o.look = { x: 1, y: 0 }; o.aim = 0;
+        o.blend = { ...o.blend, crouch: Math.max(o.blend.crouch || 0, 0.9 * Math.sin(Math.PI * open) * (1 - v)), walk: v > 0 ? 1 : 0.2, shake: v > 0.55 ? 1 : 0, mouth: 0 };
+        if (v > 0.25) after.push(() => pxSpace(ctx, 0, 0, k, () => lavaDrops(ctx, pit.x, pit.y, 21 * U, ((v - 0.25) / 0.75) * 0.6, low ? 5 : 8, C.id + 0.2)));
+      }
+    } else if (C.ph === 'rise') {
+      const X = exitPt(sim, C), px0 = X.x * k, py0 = -X.y * k;
+      if (calm) pxSpace(ctx, 0, 0, k, () => drawDivePit(ctx, px0, py0, 21 * U * (1 - sstep((du - 0.4) / 0.6)), U, t, { whirl: 0.6 }));
+      else {
+        const b = clamp(du / 0.28, 0, 1), fl = sstep((du - 0.28) / 0.47), ld = clamp((du - 0.75) / 0.25, 0, 1);
+        const c = lerp(0.3 + 0.06 * b, 1.06, fl) - 0.06 * ld - 0.07 * Math.sin(Math.PI * ld), sc = lerp(lerp(0.5, 1.2, backOut(b)), 1, fl);
+        const h1 = at(0), h2 = at(4), hl = Math.hypot(h1.x - h2.x, h1.y - h2.y) || 1, sh = 13 * U * sc * (1 - fl);
+        const ox = (px0 - h1.x) * (1 - fl) + ((h1.x - h2.x) / hl) * sh, oy = (py0 - h1.y) * (1 - fl) + ((h1.y - h2.y) / hl) * sh; // from the pool to where the sim has his snout
+        hx = h1.x + ox; hy = h1.y + oy; sz = s * sc;
+        o.trail = (d) => { const q = at(d * c); return { x: q.x + ox, y: q.y + oy }; };
+        o.blend = { ...o.blend, rear: Math.max(o.blend.rear || 0, 1 - fl), mouth: Math.max(o.blend.mouth || 0, 0.9) * (1 - ld), swell: Math.max(o.blend.swell || 0, 0.8 * Math.sin(Math.PI * ld)), walk: 0, shake: ld > 0 ? 1 : o.blend.shake };
+        pxSpace(ctx, 0, 0, k, () => drawDivePit(ctx, px0, py0, 21 * U * (1 - sstep((du - 0.2) / 0.5)), U, t, { dome: 1 - b, whirl: t * 6 }));
+        after.push(() => pxSpace(ctx, 0, 0, k, () => lavaDrops(ctx, px0, py0, 21 * U * 1.25, clamp(du / 0.85, 0, 1), low ? 6 : 10, C.id + 0.4)));
+      }
+      R.riseT = t;
+    }
+    if (!calm && R.riseT !== undefined && t - R.riseT < 0.45 && (C.ph !== 'rise' ? t > R.riseT : du > 0.75)) { // he shakes the lava off
+      const g = C.ph === 'rise' ? 0 : (t - R.riseT) / 0.45;
+      if (C.ph !== 'rise') o.blend = { ...o.blend, shake: 1 - g };
+      const tr = o.trail || at;
+      after.push(() => pxSpace(ctx, 0, 0, k, () => shakeDrops(ctx, tr, s, C.ph === 'rise' ? (du - 0.75) * 1.2 : 0.3 + 0.7 * g, low, C.id)));
+    }
     ctx.save();
     ctx.globalAlpha = alpha;
-    pxSpace(ctx, 0, 0, k, () => drawSalamander(ctx, P[0].x, P[0].y, s, frozen ? st.hold : t, { ...o, status: st }));
+    pxSpace(ctx, 0, 0, k, () => drawSalamander(ctx, hx, hy, sz, frozen ? st.hold : t, { ...o, status: st }));
     ctx.restore();
     if (R.flareT !== undefined && t - R.flareT < 0.75) { const u0 = (t - R.flareT) / 0.75; after.push(() => pxSpace(ctx, 0, 0, k, () => drawFlare(ctx, at, s, u0, calm, low))); }
     if (R.puffT !== undefined && t - R.puffT < 1.3) { const u0 = (t - R.puffT) / 1.3, h = at(13 * U); after.push(() => pxSpace(ctx, 0, 0, k, () => drawPuff(ctx, h.x, h.y, s, u0, calm))); }
-    // 0.8.19 the dive: the pool it sinks into (glows first), the one it rises from
-    if (C.ph === 'sink' || C.ph === 'rise') {
-      const h = C.pts[0], P = C.ph === 'rise' ? sim.salDivePt(C) : { x: h.x, y: h.y };
-      after.push(() => drawDivePool(ctx, P.x, P.y, C.ph === 'sink' ? sstep(du / dg) * (1 - 0.3 * sstep((du - 0.7) / 0.3)) : 1 - sstep((du - 0.4) / 0.6), C.ph === 'rise' ? 1 : -1, t, calm, low, C.kind));
-    }
-    // 0.8.19 the tongue: a lock-on ring on the egg through the tell; the tongue flying, stuck, stretching (thinner, trembling)
-    if (C.ph === 'lash' || (C.ph === 'brake' && C.pend === 'lash')) {
-      const e = sim.eggs.find((x) => x.id === C.lj && x.alive && !x.saved), u = C.ph === 'lash' ? du : 0;
-      if (e) after.push(() => lockRing(ctx, e.body.getPosition(), u, t, calm));
-      // 0.8.19 the last of the wind-up: the sticky tip already peeks out of his open jaws, aimed at the egg
-      if (e && u > 0.6) { const M = sim.salMouth(C), q = e.body.getPosition(), d = Math.hypot(q.x - M.x, q.y - M.y) || 1, f = 0.22 * sstep((u - 0.6) / 0.4);
-        topTongue(ctx, M, { x: M.x + (q.x - M.x) / d * f, y: M.y + (q.y - M.y) / d * f }, 0, t, calm, false, after); }
-    }
-    if (C.ph === 'fling' || C.ph === 'reel' || C.ph === 'strain') {
-      const e = sim.eggs.find((x) => x.id === C.lj && x.alive && !x.saved), M = sim.salMouth(C);
-      if (e) {
-        const q = e.body.getPosition(), f = C.ph === 'fling' ? backOut(C.lk) : 1, tip = { x: M.x + (q.x - M.x) * f, y: M.y + (q.y - M.y) * f };
-        R.tg = { x: tip.x, y: tip.y, t };
-        topTongue(ctx, M, tip, C.ph === 'fling' ? 0 : C.ls, t, calm, C.ph === 'strain', after);
-      }
-    } else if (R.tg && t - R.tg.t < 0.18) { // snapped back: it flies home
-      const M = sim.salMouth(C), f = 1 - sstep((t - R.tg.t) / 0.18), tip = { x: M.x + (R.tg.x - M.x) * f, y: M.y + (R.tg.y - M.y) * f };
-      topTongue(ctx, M, tip, 0, t, calm, false, after);
-    }
+    // 0.8.20 the tongue: the lock-on ring through the tell and the coiled tip in his jaws; then it flies, sticks, strains, comes home
+    if (TL.on) lashDraw(ctx, sim, C, R, TL, t, k, du, calm, low, after, (Math.max(0.9, 1.5 * U) * 1.3) / k);
+    if (R.smackT !== undefined && t >= R.smackT && t - R.smackT < 0.2 && R.out.mouth && !calm) { const mo = R.out.mouth, g = (t - R.smackT) / 0.2; after.push(() => pxSpace(ctx, 0, 0, k, () => smackStar(ctx, mo.x, mo.y, 0.2 * s, g))); }
     // the bite's telegraph: a red ring closes on the egg it is about to snap at (0.8.14)
     if (C.ph === 'coil') {
       const e = sim.eggs.find((x) => x.id === C.bj && x.alive && !x.saved), u = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1;
@@ -904,28 +941,209 @@ export function drawSalamanders(ctx, sim, t, k, calm = false) {
   for (const f of after) f();
   for (const C of sim.sals || []) if (C.alT > 0 && C.pts.length > 2 && C.ph !== 'wait' && C.ph !== 'gone') drawAlertMark(ctx, C, k);
 }
-// ---------- 0.8.19 the tongue lash and the lava dive (world space, y up)
-// the tongue: a thick, glossy, slightly sagging strap from the mouth to the tip, a sticky pad on the end. Stretched (k 0..1)
-// it thins and trembles; straining at a stone egg it shudders. Calm: no tremble.
-function drawTongue(ctx, M, tip, k, t, calm, strain) {
-  const dx = tip.x - M.x, dy = tip.y - M.y, L = Math.hypot(dx, dy);
-  if (L < 0.02) return;
-  const nx = -dy / L, ny = dx / L, tr = calm ? 0 : (0.025 * k + (strain ? 0.03 : 0)) * Math.sin(t * 55), sag = 0.12 * (1 - k) * Math.min(1, L / 1.2);
-  // 0.8.19 thick and bright at any zoom: never under ~7.5 CSS px across (plus a ~2.5 px dark outline), the owner's phone
+// ---------- 0.8.20 the tongue lash, redrawn as HIS tongue (world space, metres, y up)
+// The owner on 0.8.19's: "an extended blob ... doesn't go with the existing animation". So: his own pink, his ink line at his
+// weight, a wet broken highlight like the one down his back; it leaves the mouth under the snout (drawSal's out.mouth), thin at
+// the root, a whip with a wave running down it, a cleft sticky pad on the end. It acts in beats: coiled in the jaws (the tell),
+// the flight (stretched), the hit (the pad splats and wraps the egg, a burst), the pull (slack loops, or taut, thin and
+// humming), and the way home (an S; a slap on a wall and a wobble; or a snap back into his own face). No sim number is read
+// differently: only where the picture of it is.
+const EGG_RAD = 0.25, TN = 22, TQ = [];
+for (let i = 0; i <= TN; i++) TQ.push({ x: 0, y: 0, nx: 0, ny: 0, h: 0 });
+const T_LINE = rgb(HOT.line), T_LO = rgb(mixA(HOT.tongue, HOT.mouth, 0.42)), T_HI = rgb(mixA(HOT.tongue, [255, 255, 255], 0.74));
+const SPADE = [[-1.35, -0.4], [-0.75, -0.9], [0.15, -1.05], [0.95, -0.84], [1.45, -0.36], [0.95, 0], [1.45, 0.36], [0.95, 0.84], [0.15, 1.05], [-0.75, 0.9], [-1.35, 0.4]];
+const frac = (v) => v - Math.floor(v);
+// what the tongue is doing this frame: R.L { on, ph: 'lash' | 'fling' | 'reel' | 'strain' | 'back', ... }
+function lashStep(sim, C, R, t) {
+  const L = R.L || (R.L = { on: 0, ph: '' });
+  const ph = C.ph === 'fling' || C.ph === 'reel' || C.ph === 'strain' ? C.ph : C.ph === 'lash' || (C.ph === 'brake' && C.pend === 'lash') ? 'lash' : '';
+  if (ph) {
+    if (!L.on || L.ph === 'back') { L.out = 0; L.maxLen = 0; L.len = 0; L.side = (C.id + Math.round(t * 3)) % 2 ? 1 : -1; L.hitT = undefined; }
+    if ((ph === 'reel' || ph === 'strain') && L.ph !== ph) L.hitT = L.on && L.ph === 'fling' ? t : t - 9;
+    L.on = 1; L.ph = ph; L.egg = C.lj;
+  } else if (L.on && L.ph !== 'back') { // it is coming home: how depends on what ended it
+    if (!L.out || !L.tip) { L.on = 0; L.ph = ''; return L; }
+    const from = L.ph;
+    let kind = 'whip', dur = 0.26, wall = null;
+    if (from === 'lash' || (from === 'reel' && L.len < 0.8)) { kind = 'slurp'; dur = 0.09; } // only the tip was out, or the egg is at his jaws
+    else if (C.ph === 'daze' && (from === 'reel' || from === 'strain')) { kind = 'snap'; dur = 0.13; } // the tug of war lost, or a stone egg: it snaps back in his face
+    else if (C.ph === 'miss' && from === 'fling') { wall = lashWall(sim, C, L.egg); kind = wall ? 'slap' : 'wob'; dur = wall ? 0.46 : 0.36; } // a wall came between: it slaps it
+    L.ph = 'back'; L.b = { kind, dur, t0: t, wall, x: L.tip.x, y: L.tip.y };
+  }
+  if (L.ph === 'back') {
+    const g = (t - L.b.t0) / L.b.dur;
+    if (!(g >= 0 && g < 1)) { L.on = 0; L.ph = ''; if (g >= 1 && g < 3) { if (L.b.kind === 'snap') R.smackT = t; else if (L.b.kind !== 'slurp') R.lickT = t; } }
+  }
+  return L;
+}
+// the wall that came between the mouth and the egg (the sim's own line test), on the mouth's side of it; null: none
+function lashWall(sim, C, id) {
+  try {
+    const e = sim.eggs.find((x) => x.id === id && x.alive && !x.saved), M = sim.salMouth(C);
+    if (!e) return null;
+    const p = e.body.getPosition(), d = Math.hypot(p.x - M.x, p.y - M.y) || 1;
+    let best = null, bd = 1e9;
+    for (const q of sim.salCross(M.x, M.y, p.x, p.y)) {
+      const ring = sim.rings[q.ri], la = Math.atan2(q.y, q.x) - ring.body.getAngle();
+      if (sim.salOpenAt(ring, la - Math.floor(la / TAU) * TAU, LASH.clear)) continue;
+      const dd = Math.hypot(q.x - M.x, q.y - M.y);
+      if (dd < bd) { bd = dd; best = q; }
+    }
+    if (!best || bd < 0.3) return null;
+    const f = Math.max(0.2, bd - RING_TH * 0.6) / d;
+    return { x: M.x + (p.x - M.x) * f, y: M.y + (p.y - M.y) * f };
+  } catch (err) { return null; }
+}
+// this frame's tongue: from where it leaves his mouth to its tip, and how it is shaped (see drawTongue)
+function lashDraw(ctx, sim, C, R, L, t, k, du, calm, low, after, ol) {
+  const mo = R.out && R.out.mouth, M = mo ? { x: mo.x / k, y: -mo.y / k, hx: Math.cos(mo.a), hy: -Math.sin(mo.a) } : sim.salMouth(C);
+  let S = null;
+  if (L.ph !== 'back') {
+    const e = sim.eggs.find((x) => x.id === C.lj && x.alive && !x.saved);
+    if (!e) return;
+    const p = e.body.getPosition(), q = { x: p.x, y: p.y }, dx = q.x - M.x, dy = q.y - M.y, d = Math.hypot(dx, dy) || 1e-6, ux = dx / d, uy = dy / d;
+    e.fear = Math.max(e.fear || 0, 0.3); // the egg sees it coming (its own scared face, as for the frog's tongue)
+    if (L.ph === 'lash') {
+      const u = C.ph === 'lash' ? du : 0;
+      after.push(() => lockRing(ctx, q, u, t, calm));
+      if (u > 0.6) { const f = sstep((u - 0.6) / 0.4), r = Math.min(0.22, d * 0.5) * f; S = { mode: 'peek', f, tip: { x: M.x + ux * r, y: M.y + uy * r } }; } // the last of the wind-up: the tip, rolled up, pushes out of his jaws
+    } else if (L.ph === 'fling') {
+      const r = Math.max(0, d - EGG_RAD * 0.75) * (1 - Math.pow(1 - C.lk, 1.6));
+      L.maxLen = d;
+      S = { mode: 'fly', f: C.lk, tip: { x: M.x + ux * r, y: M.y + uy * r } };
+    } else {
+      L.maxLen = Math.max(L.maxLen || 0, d);
+      const r = Math.max(0, d - EGG_RAD * 0.8);
+      S = { mode: 'stuck', k: C.ph === 'strain' ? 1 : C.ls, strain: C.ph === 'strain', egg: q, hit: t - L.hitT, slack: clamp((1 - d / (L.maxLen || d)) * 1.7, 0, 1), tip: { x: M.x + ux * r, y: M.y + uy * r } };
+    }
+  } else {
+    const b = L.b, g = clamp((t - b.t0) / b.dur, 0, 1), home = (f, ax, ay) => ({ x: ax + (M.x - ax) * f, y: ay + (M.y - ay) * f });
+    const dx = b.x - M.x, dy = b.y - M.y, d = Math.hypot(dx, dy) || 1e-6;
+    if (b.kind === 'snap') S = { mode: 'snap', f: g, tip: home(g * g, b.x, b.y) };
+    else if (b.kind === 'slurp') S = { mode: 'plain', f: g, tip: home(sstep(g), b.x, b.y) };
+    else if (b.kind === 'whip') S = { mode: 'whip', f: g, tip: home(Math.pow(g, 1.7), b.x, b.y) };
+    else if (b.kind === 'wob') { // a whiff: it runs on a little, then wobbles home
+      const g1 = 0.28, ov = 0.16, ex = b.x + (dx / d) * ov, ey = b.y + (dy / d) * ov;
+      S = g < g1 ? { mode: 'fly', f: 1, tip: { x: b.x + (ex - b.x) * Math.sin((Math.PI / 2) * (g / g1)), y: b.y + (ey - b.y) * Math.sin((Math.PI / 2) * (g / g1)) } } : { mode: 'wob', f: (g - g1) / (1 - g1), tip: home(Math.pow((g - g1) / (1 - g1), 1.5), ex, ey) };
+    } else { // the slap: on to the wall, flat against it for a beat, then the recoil
+      const a = 0.07 / b.dur, c = 0.19 / b.dur, W = b.wall;
+      if (g < a) S = { mode: 'fly', f: 1, tip: { x: b.x + (W.x - b.x) * (g / a), y: b.y + (W.y - b.y) * (g / a) } };
+      else if (g < c) S = { mode: 'flat', f: (g - a) / (c - a), hit: (g - a) * b.dur, tip: { x: W.x, y: W.y } };
+      else S = { mode: 'wob', f: (g - c) / (1 - c), hit: (g - a) * b.dur, tip: home(Math.pow((g - c) / (1 - c), 1.5), W.x, W.y) };
+    }
+  }
+  if (!S) return;
+  L.out = 1; L.tip = S.tip; L.len = Math.hypot(S.tip.x - M.x, S.tip.y - M.y);
+  S.M = M; S.t = t; S.calm = calm; S.low = low; S.ol = ol; S.side = L.side || 1;
+  topTongue(ctx, after, S);
+}
+// S: { M {x, y, hx, hy: the head's line}, tip, mode: 'peek' | 'fly' | 'stuck' | 'flat' | 'whip' | 'wob' | 'snap' | 'plain', f 0..1 (the
+// mode's own progress), k 0..1 tension, strain, slack 0..1, egg, hit (s since it landed), t, calm, low, ol (the ink's width), side }
+function drawTongue(ctx, S) {
+  const M = S.M, tip = S.tip, dx = tip.x - M.x, dy = tip.y - M.y, L = Math.hypot(dx, dy);
+  if (!(L > 0.012)) return;
   const T = ctx.getTransform(), px = Math.max(1e-6, Math.hypot(T.a, T.b) / ((typeof devicePixelRatio === 'number' && devicePixelRatio) || 1)); // CSS px per m
-  const cx = M.x + dx * 0.5 + nx * (tr - sag), cy = M.y + dy * 0.5 + ny * (tr - sag) - sag * 0.6, w = Math.max(0.14 * (1 - 0.3 * k), 7.5 / px), ol = Math.max(0.05, 5 / px);
+  const ux = dx / L, uy = dy / L, vx = -uy, vy = ux, t = S.t, calm = S.calm, mode = S.mode, f = S.f || 0, hit = S.hit === undefined ? 9 : S.hit;
+  const k = mode === 'stuck' ? clamp(S.k || 0, 0, 1) : 0, sd = S.side || 1;
+  // it leaves along the head's own line and bends to where it is going (taut: nearly straight)
+  let hx = M.hx === undefined ? ux : M.hx, hy = M.hy === undefined ? uy : M.hy;
+  if (hx * ux + hy * uy < 0.25) { hx = ux; hy = uy; }
+  const hw = 0.9 * (mode === 'stuck' ? 1 - 0.65 * k : 1), cx = M.x + lerp(ux, hx, hw) * L * 0.5, cy = M.y + lerp(uy, hy, hw) * L * 0.5;
+  const sl = (1 - k) * (1 - k), flyA = Math.min(0.17, 0.05 + 0.1 * L);
+  for (let i = 0; i <= TN; i++) {
+    const s = i / TN, a = (1 - s) * (1 - s), b = 2 * s * (1 - s), c = s * s, env = Math.sin(Math.PI * s), q = TQ[i];
+    let lat = 0, sag = 0;
+    if (mode === 'fly') lat = (flyA * (1 - 0.75 * f) * Math.sin(TAU * (1.25 * s - 2.4 * f)) + sd * 0.1 * L * (1 - f)) * env; // a wave runs down it as it unrolls
+    else if (mode === 'stuck') {
+      sag = 0.16 * sl * Math.min(1, L / 1.1) * 4 * s * (1 - s); // slack: it sags
+      lat = 0.12 * (S.slack || 0) * sl * Math.sin(TAU * 1.5 * s - (calm ? 0 : t * 7)) * env; // reeling in: loops of slack
+      if (!calm) lat += (0.01 + 0.03 * k + (S.strain ? 0.012 : 0)) * Math.sin(t * 78) * Math.sin(Math.PI * s * (S.strain ? 2 : 1)); // taut: it hums
+      if (hit < 0.3) lat += 0.07 * (1 - 0.7 * k) * (1 - hit / 0.3) * Math.sin(TAU * (2 * s + hit * 9)) * env; // the hit: a shiver runs back to him
+    } else if (mode === 'whip') lat = sd * L * (0.08 + 0.17 * Math.sin(Math.PI * f)) * Math.sin(TAU * s + f * 5) * Math.pow(env, 0.6); // home in an S
+    else if (mode === 'wob' || mode === 'flat') lat = Math.min(0.2, 0.04 + 0.13 * L) * (mode === 'flat' ? 0.5 + 0.5 * f : Math.exp(-3 * f)) * Math.sin(TAU * 1.5 * s - (mode === 'flat' ? 6 : 16) * f) * env; // the recoil's wobble
+    else if (mode === 'snap') lat = 0.05 * Math.sin(TAU * 2 * s - 25 * f) * env;
+    q.x = a * M.x + b * cx + c * tip.x + vx * lat; q.y = a * M.y + b * cy + c * tip.y + vy * lat - sag;
+  }
+  // width: thin at the root, full through the middle, a neck before the pad; it thins as it is stretched (never under 7 px on screen)
+  const wpx = mode === 'stuck' ? lerp(9.2, 7, k) : mode === 'fly' || mode === 'snap' ? 7.4 : 8.6, wb = Math.max(0.17 * (wpx / 9), wpx / px), wr = Math.max(wb * 0.82, Math.min(wb, 7 / px));
+  for (let i = 0; i <= TN; i++) {
+    const s = i / TN, a = TQ[Math.max(0, i - 1)], b = TQ[Math.min(TN, i + 1)], tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1, q = TQ[i];
+    q.nx = -ty / l; q.ny = tx / l;
+    q.h = 0.5 * (s < 0.3 ? lerp(wr, wb, sstep(s / 0.3)) : s > 0.8 ? lerp(wb, wr, sstep((s - 0.8) / 0.2)) : wb);
+  }
+  const ol = Math.max(S.ol || 0, 1.3 / px), mid = rgb(mixA(HOT.tongue, [255, 64, 80], 0.55 * k)), lxw = LX, lyw = -LY; // the light, y up
+  const shaft = (kk, ox, oy) => {
+    ctx.beginPath();
+    for (let i = 0; i <= TN; i++) { const q = TQ[i]; ctx.lineTo(q.x + q.nx * q.h * kk + ox * q.h, q.y + q.ny * q.h * kk + oy * q.h); }
+    for (let i = TN; i >= 0; i--) { const q = TQ[i]; ctx.lineTo(q.x - q.nx * q.h * kk + ox * q.h, q.y - q.ny * q.h * kk + oy * q.h); }
+    ctx.closePath();
+  };
   ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#4a0614'; ctx.lineWidth = w + ol;
-  ctx.beginPath(); ctx.moveTo(M.x, M.y); ctx.quadraticCurveTo(cx, cy, tip.x, tip.y); ctx.stroke();
-  ctx.strokeStyle = k > 0.6 && !calm ? `rgb(255,${70 - 30 * k},${100 - 40 * k})` : '#ff3d6e'; ctx.lineWidth = w;
-  ctx.beginPath(); ctx.moveTo(M.x, M.y); ctx.quadraticCurveTo(cx, cy, tip.x, tip.y); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,190,205,0.75)'; ctx.lineWidth = w * 0.28;
-  ctx.beginPath(); ctx.moveTo(M.x + nx * w * 0.2, M.y + ny * w * 0.2); ctx.quadraticCurveTo(cx + nx * w * 0.2, cy + ny * w * 0.2, tip.x + nx * w * 0.2, tip.y + ny * w * 0.2); ctx.stroke();
-  const tw = Math.max(0.15, w * 1.25), th = tw * 0.78, ta = Math.atan2(dy, dx); // the sticky pad: a fat blob with a dark rim and a wet glint
-  ctx.fillStyle = '#4a0614'; ctx.beginPath(); ctx.ellipse(tip.x, tip.y, tw + ol / 2, th + ol / 2, ta, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#ff3d6e'; ctx.beginPath(); ctx.ellipse(tip.x, tip.y, tw, th, ta, 0, TAU); ctx.fill();
-  ctx.fillStyle = 'rgba(255,215,228,0.9)'; ctx.beginPath(); ctx.arc(tip.x - nx * th * 0.3 - dx / L * tw * 0.2, tip.y - ny * th * 0.3 - dy / L * tw * 0.2, th * 0.32, 0, TAU); ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  shaft(1, 0, 0); ctx.fillStyle = T_LO; ctx.fill();
+  ctx.save(); ctx.clip();
+  shaft(0.74, lxw * 0.36, lyw * 0.36); ctx.fillStyle = mid; ctx.fill(); // the lit top of it
+  ctx.strokeStyle = T_HI; ctx.lineWidth = wb * 0.2; // wet: a broken highlight
+  for (const [a, b] of [[2, 6], [8, 9], [12, 17]]) { ctx.beginPath(); for (let i = a; i <= b; i++) { const q = TQ[i]; ctx.lineTo(q.x + lxw * q.h * 0.5, q.y + lyw * q.h * 0.5); } ctx.stroke(); }
+  ctx.restore();
+  ctx.strokeStyle = T_LINE; ctx.lineWidth = ol;
+  for (const sg of [1, -1]) { ctx.beginPath(); for (let i = 0; i <= TN; i++) { const q = TQ[i]; ctx.lineTo(q.x + sg * q.nx * q.h, q.y + sg * q.ny * q.h); } ctx.stroke(); }
+  // ---- the end of it
+  const e = TQ[TN], e0 = TQ[TN - 2], ta = Math.atan2(e.y - e0.y, e.x - e0.x), pw = Math.max(0.105, 6.3 / px);
+  const tone = (path, lx, ly, d) => { // the three tones and the ink, as everywhere on him
+    path(); ctx.fillStyle = T_LO; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.translate(lx * d, ly * d); path(); ctx.fillStyle = mid; ctx.fill(); ctx.restore();
+    path(); ctx.strokeStyle = T_LINE; ctx.lineWidth = ol; ctx.stroke();
+  };
+  if (mode === 'stuck' && S.egg) { // stuck: the pad splats and wraps round the near side of the egg
+    const E = S.egg, th0 = Math.atan2(e0.y - E.y, e0.x - E.x), phi = hit < 0.08 ? lerp(0.3, 1.12, hit / 0.08) : 0.8 + 0.32 * Math.exp(-(hit - 0.08) * 13) * Math.cos((hit - 0.08) * 30);
+    const ro = EGG_RAD + 0.05, th = Math.max(0.1, 5.2 / px), ri = ro - th, rm = (ro + ri) / 2;
+    const band = () => {
+      ctx.beginPath(); ctx.arc(E.x, E.y, ro, th0 - phi, th0 + phi);
+      ctx.arc(E.x + Math.cos(th0 + phi) * rm, E.y + Math.sin(th0 + phi) * rm, th / 2, th0 + phi, th0 + phi + Math.PI);
+      ctx.arc(E.x, E.y, ri, th0 + phi, th0 - phi, true);
+      ctx.arc(E.x + Math.cos(th0 - phi) * rm, E.y + Math.sin(th0 - phi) * rm, th / 2, th0 - phi + Math.PI, th0 - phi + TAU);
+      ctx.closePath();
+    };
+    tone(band, lxw, lyw, th * 0.22);
+    const jx = E.x + Math.cos(th0) * (ro + th * 0.1), jy = E.y + Math.sin(th0) * (ro + th * 0.1); // where the shaft swells into it
+    tone(() => { ctx.beginPath(); ctx.ellipse(jx, jy, pw * 0.72, pw * 0.98, th0, 0, TAU); }, lxw, lyw, pw * 0.2);
+    ctx.fillStyle = T_HI; ctx.beginPath(); ctx.ellipse(jx + lxw * pw * 0.3, jy + lyw * pw * 0.3, pw * 0.3, pw * 0.18, -0.6, 0, TAU); ctx.fill();
+  } else if (mode === 'peek') { // the tell: rolled up tight, it pushes out of his jaws
+    const rc = pw * (0.75 + 0.25 * f), sp = (calm ? 0 : -t * 9) + ta;
+    tone(() => { ctx.beginPath(); ctx.arc(e.x, e.y, rc, 0, TAU); }, lxw, lyw, rc * 0.2);
+    ctx.beginPath(); for (let j = 0; j <= 14; j++) { const aa = sp + j * 0.62, rr = rc * 0.78 * (1 - j / 16); ctx.lineTo(e.x + Math.cos(aa) * rr, e.y + Math.sin(aa) * rr); }
+    ctx.strokeStyle = T_LINE; ctx.lineWidth = ol * 0.9; ctx.stroke();
+    ctx.fillStyle = T_HI; ctx.beginPath(); ctx.ellipse(e.x + lxw * rc * 0.45, e.y + lyw * rc * 0.45, rc * 0.26, rc * 0.16, -0.6, 0, TAU); ctx.fill();
+  } else { // the pad: a soft spade with a cleft; long and narrow in flight, flat and wide against a wall
+    const st = mode === 'fly' ? [1.32, 0.8] : mode === 'flat' ? [0.52 + 0.1 * f, 1.6 - 0.2 * f] : mode === 'wob' ? [1 + 0.16 * Math.sin(f * 20) * (1 - f), 1 - 0.16 * Math.sin(f * 20) * (1 - f)] : [1, 1];
+    const ca = Math.cos(ta), sa = Math.sin(ta), llx = lxw * ca + lyw * sa, lly = -lxw * sa + lyw * ca, pts = SPADE.map(([a, b]) => [a * pw * st[0], b * pw * st[1]]);
+    ctx.save(); ctx.translate(e.x + ca * pw * 0.5 * st[0], e.y + sa * pw * 0.5 * st[0]); ctx.rotate(ta);
+    tone(() => { ctx.beginPath(); spline(ctx, pts, true, 0.5); }, llx, lly, pw * 0.2);
+    ctx.fillStyle = T_HI; ctx.beginPath(); ctx.ellipse(llx * pw * 0.42 * st[0], lly * pw * 0.42 * st[1], pw * 0.3, pw * 0.17, Math.atan2(lly, llx) + Math.PI / 2, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  // ---- heat and spit: sparks trail it in flight; a burst and flung drool where it lands; marks of strain when it is taut
+  if (mode === 'fly' && !calm && !S.low) {
+    ctx.fillStyle = '#ffd860';
+    for (let j = 0; j < 3; j++) { const q = TQ[TN - 3 - j * 3], o = (j % 2 ? 1 : -1) * (q.h + (2.5 + j) / px), r = (2.1 - 0.5 * j) / px; ctx.beginPath(); ctx.arc(q.x + q.nx * o, q.y + q.ny * o, r, 0, TAU); ctx.fill(); }
+  }
+  if (hit >= 0 && hit < 0.24 && !calm) {
+    const u = hit / 0.24, bx = S.egg ? S.egg.x + (e0.x - S.egg.x) * 1.0 : e.x, by = S.egg ? S.egg.y + (e0.y - S.egg.y) * 1.0 : e.y, back = Math.atan2(-uy, -ux), n = S.low ? 5 : 7;
+    ctx.strokeStyle = `rgba(255,246,200,${1 - u * u})`; ctx.lineWidth = Math.max(0.03, 2 / px) * (1 - 0.5 * u);
+    for (let j = 0; j < n; j++) { const aa = back + (j - (n - 1) / 2) * 0.44, r0 = pw * (1.5 + 2.2 * u), r1 = r0 + pw * (1.5 - 1.1 * u); ctx.beginPath(); ctx.moveTo(bx + Math.cos(aa) * r0, by + Math.sin(aa) * r0); ctx.lineTo(bx + Math.cos(aa) * r1, by + Math.sin(aa) * r1); ctx.stroke(); }
+    ctx.fillStyle = T_HI; ctx.strokeStyle = T_LINE; ctx.lineWidth = ol * 0.7; // flung drool
+    for (let j = 0; j < 4; j++) { const aa = back + (j - 1.5) * 0.7, dd = pw * (1.2 + 3.4 * u), r = Math.max(0.3 / px, (2.2 / px) * (1 - u)); ctx.beginPath(); ctx.arc(bx + Math.cos(aa) * dd, by + Math.sin(aa) * dd - 0.5 * u * u, r, 0, TAU); ctx.fill(); ctx.stroke(); }
+  }
+  if (mode === 'stuck' && (k > 0.62 || S.strain) && !calm && Math.sin(t * 34) > -0.2) {
+    ctx.strokeStyle = 'rgba(255,246,200,0.92)'; ctx.lineWidth = Math.max(0.02, 1.6 / px);
+    for (const i of [8, 11, 14]) for (const sg of [1, -1]) { const q = TQ[i], o0 = q.h + 2.6 / px, o1 = q.h + (6 + 2 * Math.sin(t * 50 + i)) / px; ctx.beginPath(); ctx.moveTo(q.x + sg * q.nx * o0, q.y + sg * q.ny * o0); ctx.lineTo(q.x + sg * q.nx * o1, q.y + sg * q.ny * o1); ctx.stroke(); }
+  }
+  if (mode === 'stuck' && k < 0.45 && hit > 0.35 && !calm && !S.low) { // slack: a drop of drool lets go of the low point
+    const q = TQ[TN >> 1], cyc = frac(t * 1.15 + sd * 0.3), r = (2.3 / px) * (cyc < 0.25 ? cyc / 0.25 : 1 - 0.5 * (cyc - 0.25));
+    const X = q.x, Y = q.y - q.h - (cyc < 0.25 ? 0 : (cyc - 0.25) * (cyc - 0.25) * 0.55);
+    ctx.fillStyle = T_HI; ctx.strokeStyle = T_LINE; ctx.lineWidth = ol * 0.7; ctx.beginPath(); ctx.arc(X, Y, Math.max(0.2 / px, r), 0, TAU); ctx.fill(); ctx.stroke();
+  }
   ctx.restore();
 }
 // the lock-on: two arcs close on the egg and spin the other way as the tell runs out
@@ -936,23 +1154,121 @@ function lockRing(ctx, q, u, t, calm) {
   for (let j = 0; j < 2; j++) { ctx.beginPath(); ctx.arc(q.x, q.y, r, a0 + j * Math.PI, a0 + j * Math.PI + 1.9); ctx.stroke(); }
   ctx.restore();
 }
-// a lava pool on the floor: a glowing ellipse; bubbling (b 0..1 through the exit tell, -1 none) it heaves and pops
-function drawDivePool(ctx, x, y, s, b, t, calm, low, kind) {
-  if (s <= 0.01) return;
-  const a = Math.atan2(y, x), rx = 0.55 * s, ry = 0.2 * s;
+// his own tongue in his face (px space): a star of impact at the snout
+function smackStar(ctx, x, y, r, g) {
+  const R1 = r * (0.5 + 0.9 * sstep(g)), R0 = R1 * 0.45;
+  ctx.save(); ctx.globalAlpha = 1 - g * g;
+  ctx.beginPath(); for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU + 0.2, rr = i % 2 ? R0 : R1; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath();
+  ctx.fillStyle = '#fff6c8'; ctx.fill(); ctx.strokeStyle = rgb(HOT.line); ctx.lineWidth = Math.max(1, r * 0.07); ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- 0.8.20 the lava dive: the pool he goes into and the pool he comes out of (px space, y down). Both are his own pit
+// (crawlers.js drawPit: the one he leaves a won level by), opening and shutting, dressed with a rim of bright lava, a whirl,
+// rings of heat, bubbles, drops and smoke. Calm: no moving parts. Low: fewer drops and bubbles, no glow gradients of ours.
+const rideSet = (sim, C, w) => { const ring = C.car >= 0 ? sim.rings[C.car] : null; w.ri = ring ? C.car : -1; w.a0 = ring ? ring.body.getAngle() : 0; return w; };
+const rideAt = (sim, w) => { const ring = w.ri >= 0 ? sim.rings[w.ri] : null; if (!ring) return w; const d = ring.body.getAngle() - w.a0, c = Math.cos(d), s = Math.sin(d); return { x: w.x * c - w.y * s, y: w.x * s + w.y * c }; };
+// the exit pool: in the middle of the channel he will stand in, at the sim's exit point (where his snout comes up)
+function exitPt(sim, C) { const P = sim.salDivePt(C), r = sim.salMid(C.dvC); return { x: r * Math.cos(P.a), y: r * Math.sin(P.a) }; }
+function drawDivePit(ctx, x, y, r, U, t, D) {
+  if (!(r > 0.6)) return;
+  drawPit(ctx, { x, y, a: 0, r }, U, t, true);
+  pitDress(ctx, x, y, r, D);
+}
+// D: { rim 0..1 (just opened: its lip runs with bright lava), ring 0..1 (a ring of heat running out; -1 none), whirl (angle), dome 0..1 (the lava swells: he is coming) }
+function pitDress(ctx, x, y, r, D) {
+  if (!(r > 0.6)) return;
   ctx.save();
-  ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx * 1.6);
-  g.addColorStop(0, 'rgba(255,236,150,0.95)'); g.addColorStop(0.45, 'rgba(255,120,30,0.85)'); g.addColorStop(1, 'rgba(160,30,0,0)');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, rx * 1.6, ry * 2.2, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#ffd36a'; ctx.beginPath(); ctx.ellipse(0, 0, rx * 0.62, ry * 0.55, 0, 0, TAU); ctx.fill();
-  if (b >= 0) { // bubbles rise and pop, faster as the tell runs out
-    const n = low ? 3 : 6, sp = calm ? 0 : 1 + 2.5 * b;
-    for (let i = 0; i < n; i++) {
-      const ph = calm ? 0.5 : ((t * sp + i * 0.37) % 1 + 1) % 1, bx = (((i * 0.61) % 1) - 0.5) * rx * 1.4, by = ph * 0.35 * s, br = 0.05 * s * (0.6 + ph) * (1 - (ph > 0.85 ? (ph - 0.85) / 0.15 : 0));
-      ctx.fillStyle = `rgba(255,${190 - 80 * ph},60,${0.9 - 0.4 * ph})`; ctx.beginPath(); ctx.arc(bx, by, Math.max(0.005, br), 0, TAU); ctx.fill();
-    }
+  ctx.lineCap = 'round';
+  if (D.rim > 0.02) { ctx.strokeStyle = `rgba(255,214,110,${0.95 * D.rim})`; ctx.lineWidth = Math.max(1.5, r * 0.17); ctx.beginPath(); ctx.ellipse(x, y, r * 1.14, r * 1.03, 0, 0, TAU); ctx.stroke(); ctx.strokeStyle = `rgba(255,250,224,${D.rim})`; ctx.lineWidth = Math.max(0.8, r * 0.06); ctx.stroke(); }
+  if (D.ring >= 0 && D.ring < 1) { const f = D.ring, rr = r * (1.2 + 1.1 * f); ctx.strokeStyle = `rgba(255,170,60,${0.85 * (1 - f)})`; ctx.lineWidth = Math.max(1.2, r * 0.13 * (1 - f) + 1); ctx.beginPath(); ctx.ellipse(x, y, rr, rr * 0.9, 0, 0, TAU); ctx.stroke(); }
+  const cx = x + r * 0.2, cy = y + r * 0.24, pr = r * 0.56;
+  if (D.dome > 0.02) { ctx.fillStyle = `rgba(255,236,150,${0.9 * D.dome})`; ctx.beginPath(); ctx.arc(cx - r * 0.1 * D.dome, cy - r * 0.12 * D.dome, pr * (0.7 + 0.75 * D.dome), 0, TAU); ctx.fill(); ctx.fillStyle = `rgba(255,255,240,${D.dome})`; ctx.beginPath(); ctx.arc(cx - r * 0.16 * D.dome, cy - r * 0.2 * D.dome, pr * 0.5 * D.dome, 0, TAU); ctx.fill(); }
+  if (D.whirl !== undefined) { // the lava turns: three arms of a spiral
+    ctx.strokeStyle = 'rgba(255,250,214,0.85)'; ctx.lineWidth = Math.max(1, r * 0.085);
+    for (let j = 0; j < 3; j++) { ctx.beginPath(); for (let q = 0; q <= 6; q++) { const aa = D.whirl + j * (TAU / 3) + q * 0.36, rr = pr * (0.95 - q / 7.5); ctx.lineTo(cx + Math.cos(aa) * rr, cy + Math.sin(aa) * rr * 0.9); } ctx.stroke(); }
+  }
+  ctx.restore();
+}
+// bubbles rise off the pool and pop, faster as the tell runs out (sp)
+function pitBubbles(ctx, x, y, r, t, n, sp, calm) {
+  if (!(r > 0.6)) return;
+  ctx.save();
+  ctx.lineWidth = Math.max(0.8, r * 0.05);
+  for (let i = 0; i < n; i++) {
+    const ph = calm ? 0.3 + 0.1 * i : frac(t * sp * (0.8 + 0.07 * i) + i * 0.37), bx = x + (frac(i * 0.61 + 0.2) - 0.5) * r * 1.5, by = y - r * 0.2 - ph * r * 2.0, br = r * 0.15 * (0.55 + 0.7 * ph);
+    if (ph < 0.8) { ctx.fillStyle = '#ffb030'; ctx.strokeStyle = '#5a1206'; ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff3c0'; ctx.beginPath(); ctx.arc(bx - br * 0.3, by - br * 0.3, br * 0.32, 0, TAU); ctx.fill(); }
+    else { const q = (ph - 0.8) / 0.2; ctx.strokeStyle = `rgba(255,230,150,${1 - q})`; ctx.beginPath(); ctx.arc(bx, by, br * (1 + 0.8 * q), 0, TAU); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+// lava drops thrown out of a pool: out and up, then back down (u 0..1), drawn as drawPit's own splash drops
+function lavaDrops(ctx, x, y, r, u, n, seed) {
+  if (!(u >= 0 && u < 1)) return;
+  ctx.save();
+  ctx.fillStyle = '#ffb030'; ctx.strokeStyle = '#5a1206'; ctx.lineWidth = Math.max(0.8, r * 0.055);
+  for (let i = 0; i < n; i++) {
+    const a = seed * 7 + i * 2.399, sp = 0.65 + 0.7 * frac(i * 0.618 + seed), d = r * (0.8 + 2.3 * sp * u);
+    const X = x + Math.cos(a) * d, Y = y + Math.sin(a) * d * 0.7 - Math.sin(Math.PI * Math.min(1, u * 1.15)) * r * 1.5 * sp + u * u * r * 0.7, rr = r * 0.2 * (1 - 0.75 * u) * (0.7 + 0.5 * frac(i * 0.37 + seed));
+    ctx.beginPath(); ctx.arc(X, Y, Math.max(0.4, rr), 0, TAU); ctx.fill(); ctx.stroke();
+    if (rr > 1.6) { ctx.fillStyle = '#fff3c0'; ctx.beginPath(); ctx.arc(X - rr * 0.3, Y - rr * 0.3, rr * 0.3, 0, TAU); ctx.fill(); ctx.fillStyle = '#ffb030'; }
+  }
+  ctx.restore();
+}
+// a wisp of smoke off a pool that has shut (u 0..1)
+function smokeWisp(ctx, x, y, r, u, calm) {
+  if (!(u >= 0 && u < 1)) return;
+  for (let i = 0; i < 3; i++) {
+    const f = clamp(u * 1.25 - i * 0.12, 0, 1), X = x + (calm ? 0 : Math.sin(f * 5 + i * 2) * r * 0.25) + (i - 1) * r * 0.12, Y = y - f * r * 2.4, rr = r * (0.2 + 0.3 * f);
+    ctx.fillStyle = `rgba(120,100,92,${0.6 * Math.sin(Math.PI * f)})`;
+    ctx.beginPath(); ctx.arc(X, Y, rr, 0, TAU); ctx.arc(X + rr * 0.7, Y + rr * 0.25, rr * 0.65, 0, TAU); ctx.fill();
+  }
+}
+// he shakes it off: drops fly from both sides of his back (tr: his trail in px; u 0..1)
+function shakeDrops(ctx, tr, s, u, low, seed) {
+  if (!(u >= 0 && u < 1)) return;
+  ctx.save();
+  ctx.fillStyle = '#ffb030'; ctx.strokeStyle = '#5a1206'; ctx.lineWidth = Math.max(0.8, s * 0.011);
+  const n = low ? 4 : 7;
+  for (let i = 0; i < n; i++) {
+    const d = (0.25 + 1.2 * (i / n)) * s, a = tr(d), b = tr(d + 4), l = Math.hypot(a.x - b.x, a.y - b.y) || 1, sg = i % 2 ? 1 : -1, nx = (-(a.y - b.y) / l) * sg, ny = ((a.x - b.x) / l) * sg;
+    const dd = s * (0.2 + (0.3 + 0.2 * frac(i * 0.37 + seed)) * u), rr = s * 0.035 * (1 - u);
+    ctx.beginPath(); ctx.arc(a.x + nx * dd, a.y + ny * dd - Math.sin(Math.PI * u) * s * 0.1, Math.max(0.4, rr), 0, TAU); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+// under the lava (el s since he went under; b 0..1 through the exit tell, -1 before it)
+function drawDiveUnder(ctx, sim, C, IN, s, el, b, t, k, calm, low) {
+  const U = s / 100, r0 = 21 * U, X = exitPt(sim, C), xx = X.x * k, xy = -X.y * k;
+  if (IN) {
+    const E = rideAt(sim, IN), ex = E.x * k, ey = -E.y * k, shut = 1 - sstep((el - 0.12) / 0.8);
+    drawDivePit(ctx, ex, ey, r0 * shut, U, t, { whirl: calm ? 0.6 : el * 5.5 }); // it shuts with a slow whirl
+    if (!calm) lavaDrops(ctx, ex, ey, r0, el / 0.45, low ? 5 : 8, C.id + 0.7); // the tail's splash
+    smokeWisp(ctx, ex, ey, r0, (el - 0.55) / 1.2, calm);
+    diveTrail(ctx, E, X, el, k, calm, low);
+  }
+  if (b >= 0) { // the way out opens first (the warning: the whole of the tell), a ring of heat running out of it, bubbles rising, the lava swelling
+    const r = r0 * (0.35 + 0.65 * sstep(b / 0.35));
+    drawDivePit(ctx, xx, xy, r, U, t, { rim: 1 - sstep(b / 0.45), ring: calm ? 0.35 : frac(t * (0.9 + 1.5 * b)), dome: sstep((b - 0.7) / 0.3), whirl: calm ? 0.6 : -t * (2 + 5 * b) });
+    pitBubbles(ctx, xx, xy, r, t, low ? 3 : 6, 1 + 2.5 * b, calm);
+  }
+}
+// the way he goes: a hot glow runs under the floors from the pool he left to the one he will leave by, bubbles popping behind it
+function diveTrail(ctx, E, X, el, k, calm, low) {
+  const aE = Math.atan2(E.y, E.x), rE = Math.hypot(E.x, E.y), da = wrapA(Math.atan2(X.y, X.x) - aE), rX = Math.hypot(X.x, X.y), T = DIVE.under, n = low ? 6 : 11;
+  const pos = (w) => { const a = aE + da * w, r = lerp(rE, rX, w); return { x: r * Math.cos(a) * k, y: -r * Math.sin(a) * k }; };
+  ctx.save();
+  for (let i = 0; i < n; i++) {
+    const w = (i + 1) / (n + 1), age = el - w * T, q = pos(w), rr = 0.085 * k * (0.5 + 0.5 * sstep(age / 0.15));
+    if (age <= 0 || age > 0.8) continue;
+    if (age < 0.6 || calm) { ctx.fillStyle = `rgba(255,150,40,${calm ? 0.6 : 0.9})`; ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff0b0'; ctx.beginPath(); ctx.arc(q.x - rr * 0.2, q.y - rr * 0.25, rr * 0.5, 0, TAU); ctx.fill(); }
+    else { const f = (age - 0.6) / 0.2; ctx.strokeStyle = `rgba(255,220,130,${1 - f})`; ctx.lineWidth = Math.max(1, 0.02 * k); ctx.beginPath(); ctx.arc(q.x, q.y, rr * (1 + 0.9 * f), 0, TAU); ctx.stroke(); }
+  }
+  if (el < T && !calm) {
+    const q = pos(el / T), R = 0.13 * k;
+    if (!low) { const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, R * 2.8); g.addColorStop(0, 'rgba(255,230,140,0.85)'); g.addColorStop(0.4, 'rgba(255,130,30,0.5)'); g.addColorStop(1, 'rgba(255,90,10,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, R * 2.8, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#ff9a2a'; ctx.beginPath(); ctx.arc(q.x, q.y, R, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(q.x, q.y, R * 0.55, 0, TAU); ctx.fill();
   }
   ctx.restore();
 }
