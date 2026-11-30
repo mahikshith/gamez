@@ -939,7 +939,7 @@ export function drawSalamanders(ctx, sim, t, k, calm = false) {
   }
   for (const E of sim.salEmbers || []) after.push(() => pxSpace(ctx, 0, 0, k, () => drawEmberFly(ctx, E, k, t, calm, low))); // 0.8.18 embers in flight
   for (const f of after) f();
-  for (const C of sim.sals || []) if (C.alT > 0 && C.pts.length > 2 && C.ph !== 'wait' && C.ph !== 'gone') drawAlertMark(ctx, C, k);
+  for (const C of sim.sals || []) if (C.alT > 0 && C.pts.length > 2 && C.ph !== 'wait' && C.ph !== 'gone' && C.ph !== 'sink' && C.ph !== 'under' && C.ph !== 'bubble' && C.ph !== 'rise') drawAlertMark(ctx, C, k); // (0.8.20: not over a dive, the pool is the show)
 }
 // ---------- 0.8.20 the tongue lash, redrawn as HIS tongue (world space, metres, y up)
 // The owner on 0.8.19's: "an extended blob ... doesn't go with the existing animation". So: his own pink, his ink line at his
