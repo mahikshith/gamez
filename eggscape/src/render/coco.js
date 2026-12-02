@@ -379,7 +379,7 @@ function nutNow(sim, C, N, p, t, k) {
   const u = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1, R0 = NUT_R * k, U = N.u, face = N.face;
   const z = sim.cocoZonePt(C), [zx] = local(N.a, N.r, k, z.x, z.y), yN = Math.max(R0 + 0.07 * k, (sim.cocoFloorR(C) - N.r) * k * 0.5 - 0.02 * k);
   let x = zx, y = yN, R = R0, rot = CALM ? 0 : 0.08 * Math.sin(t * 3), bite = 0, f = 1, open = 0, on = 1;
-  if (C.ph === 'nutUp') { const e = ss(0.1, 0.65, u), [bx, by] = fromTorso(p, -24, 2); x = lerp(bx * U * face, x, e); y = lerp(by * U, y, e) - Math.sin(e * Math.PI) * 0.1 * k; R *= Math.max(0.01, back(ss(0.1, 0.55, u), 1.4)); f = ss(0.5, 0.75, u); on = ss(0.1, 0.5, u); }
+  if (C.ph === 'nutUp') { const e = ss(0.3, 0.8, u), [bx, by] = fromTorso(p, -24, 2); x = lerp(bx * U * face, x, e); y = lerp(by * U, y, e) - Math.sin(e * Math.PI) * 0.1 * k; R *= Math.max(0.01, back(ss(0.3, 0.7, u), 1.4)); f = ss(0.6, 0.85, u); on = ss(0.25, 0.6, u); } // (once he has swung up onto his hand)
   if (C.ph === 'munch') { const [mx, my] = fromTorso(p, p.hx + 15, p.hy + 13), e = ss(0, 0.25, u); x = lerp(x, mx * U * face, e); y = lerp(y, my * U, e); bite = ss(0.2, 0.9, u); R *= 1 - 0.3 * ss(0.85, 1, u); }
   const cx = x, cy = y; // (where his hand is: it stays behind when the coconut falls)
   if (C.ph === 'drop') { // it falls to the top of the egg it was dropped on (ease in: gravity)
