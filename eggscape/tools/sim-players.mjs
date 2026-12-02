@@ -106,6 +106,14 @@ const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(
 const sig = (z) => 1 / (1 + Math.exp(-z));
 const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const stock = (w) => Object.values(w.owned || {}).reduce((a, b) => a + b, 0);
+// 0.8.21 spend821: what a purse could go to. The things to own he has not got (at the price he would pay) and the
+// boosters he holds none of: `cheap` = the cheapest of them (a purse under it can afford nothing he wants), `dear` =
+// the dearest thing to own still unowned (the Mint's lean-purse target holds the weekly median purse under it).
+export function wants(w) {
+  const things = E.unlockables(w).map((u) => E.unlockPrice(w, u.price).price), boost = E.BOOSTER_ORDER.filter((b) => !((w.owned || {})[b] > 0)).map((b) => E.BOOSTERS[b].price);
+  const all = [...things, ...boost];
+  return { cheap: all.length ? Math.min(...all) : Infinity, dear: things.length ? Math.max(...things) : 0 };
+}
 const totalStars = (save) => LEVELS.reduce((a, L) => a + (save.stars[L.id] || 0), 0) + SQ.sideTotal(save); // 0.8.17: the side quests' bonus stars count (main.js bestTotal)
 // the same rule as main.js: world k is open when every world up to it is ready (the one before open, its boss passed)
 // and has its stars or its bought gate
@@ -122,7 +130,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   const R = rng(seed), yes = (p) => R() < p;
   const save = { unlocked: 1, stars: {}, best: {}, wallet: E.defaultWallet(), streak: 0, daily: {}, adDay: null, gates: {}, skipped: {}, mint: null, adapt: PAC };
   const S = { // what happened, for the report
-    daysPlayed: 0, sessions: 0, cards: 0, cardsMax: 0, buys: {}, tries: 0, wins: 0, videos: 0, usd: 0, moneyAsks: 0, moneyAskEarly: 0, spins: { free: 0, ad: 0, coin: 0, miss: 0, retry: 0 }, bought: 0, used: 0, rewinds: 0, skips: 0, popups: 0, popSkips: 0, hints: 0, easyStars: 0, dares: 0, daresTook: 0, daresMet: 0, dareCoins: 0, leftOnLoss: false, unlocks: 0, coupons: 0, starved: 0, freeHelp: 0, asks: {},
+    daysPlayed: 0, sessions: 0, cards: 0, cardsMax: 0, buys: {}, tries: 0, wins: 0, videos: 0, usd: 0, moneyAsks: 0, moneyAskEarly: 0, spins: { free: 0, ad: 0, coin: 0, miss: 0, retry: 0 }, bought: 0, used: 0, rewinds: 0, skips: 0, popups: 0, popSkips: 0, hints: 0, easyStars: 0, dares: 0, daresTook: 0, daresMet: 0, dareCoins: 0, leftOnLoss: false, weeks: [], dears: [], shortDays: 0, pileDays: 0, unlocks: 0, coupons: 0, starved: 0, freeHelp: 0, asks: {},
     gates: 0, gateCoins: 0, gatesStars: 0, replays: 0, replayCoins: 0, online: 0, dbl: 0, dblCoins: 0, chests: 0, dayMax: 0, gatedBy: 0, sideTries: 0, sideWins: 0, sideCoins: 0,
     notes: 0, notesGone: 0, notesSameDay: 0, notesTapped: 0, notesPulled: 0, lapsedBack: 0, noteIds: {}, remAsks: 0, askedDay: -1, allowed: false, quitDay: -1, quitAt: 0, levelAt: {}, doneDay: -1, idleDays: 0, maxStock: 0, maxPurse: 0, stuckMax: 0, down: '', bad: [],
   };
@@ -198,7 +206,10 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   };
 
   let noted = false; // a note showed since he last played
+  let out0 = 0; // 0.8.21 coins out before today (the day's spending)
+  const week = () => { if (alive) { S.weeks.push(save.wallet.coins); S.dears.push(wants(save.wallet).dear); } else { S.weeks.push(null); S.dears.push(null); } };
   for (let d = 0; d < days; d++) {
+    if (d > 0 && d % 7 === 0) week(); // 0.8.21: the purse at the end of each week, for those still playing
     const dow = (1 + d) % 7, weekend = dow === 6 || dow === 0; // day 0 is a Monday
     const note = plan ? [plan, ...(plan.more || [])].find((q) => dayKey(q.at) === dayKey(T0 + d * DAY)) : null; // a note that shows today
     if (note) noted = true;
@@ -217,7 +228,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
       }
     }
     noted = false;
-    S.daysPlayed++;
+    S.daysPlayed++; out0 = (ENG.flow(save) || {}).allOut || 0;
     let newToday = false;
     for (let s = 0; s < P.sess; s++) {
       let now = T0 + d * DAY + (s === 0 ? 8 : s === 1 ? 18 : 21) * HOUR + Math.floor(R() * 40) * 60000;
@@ -379,10 +390,12 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
       if (plan && !S.allowed) fail('a reminder was planned without permission');
     }
     if (!newToday) S.idleDays++;
+    { const spent = ((ENG.flow(save) || {}).allOut || 0) > out0; if (save.wallet.coins < wants(save.wallet).cheap) S.shortDays++; else if (!spent) S.pileDays++; } // 0.8.21: the purse at the day's end
     if ([1, 3, 7].includes(d)) S.levelAt[d] = save.unlocked;
   }
   if (plan && !alive) { const n = [plan, ...(plan.more || [])].filter((q) => q.at < T0 + days * DAY).length; S.notes += n; S.notesGone = n; } // what still reaches a player who left: then nothing more, ever
   S.levelAt[days] = save.unlocked;
+  if (days % 7) week(); // 0.8.21: the last (part) week
   for (const d of [1, 3, 7]) if (S.levelAt[d] == null) S.levelAt[d] = S.quitDay >= 0 && S.quitDay <= d ? null : save.unlocked;
   // what the engine saw
   const F = ENG.flow(save) || {}, O = OR.oraState(save), H = HE.herState(save);
@@ -425,9 +438,20 @@ export function town({ n = 300, days = 30, seed = 1, only = null, pacer = true, 
       leftOnLoss: pct(L, (s) => s.leftOnLoss), doneDays: med(L.filter((s) => s.doneDay >= 0).map((s) => s.doneDay)), easyStars: mean(L.map((s) => s.easyStars)), popups: mean(L.map((s) => s.popups)), popSkips: mean(L.map((s) => s.popSkips)), hints: mean(L.map((s) => s.hints)),
       dares: mean(L.map((s) => s.dares)), daresTook: mean(L.map((s) => s.daresTook)), daresMet: mean(L.map((s) => s.daresMet)), dareCoins: mean(L.map((s) => s.dareCoins)), skips: mean(L.map((s) => s.skips)),
       bad: L.flatMap((s) => s.bad),
+      ...spendRows(L),
     };
   }
   return out;
+}
+
+// 0.8.21 spend821: where the coins go, for a list of lives. weeks: the median purse at the end of each week among those
+// still playing, with the median price of the dearest thing they still do not own; sink7: the share spent by those who
+// stayed past the first week; short / pile: the share of play days that ended with a purse that could buy nothing he
+// wants / that could buy something and bought nothing that day.
+export function spendRows(L) {
+  const W = Math.max(0, ...L.map((s) => s.weeks.length)), stay = L.filter((s) => s.quitDay < 0 || s.quitDay > 7), days = L.reduce((a, s) => a + s.daysPlayed, 0) || 1;
+  const weeks = Array.from({ length: W }, (_, i) => { const A = L.filter((s) => s.weeks[i] != null); return { purse: med(A.map((s) => s.weeks[i])), dear: med(A.map((s) => s.dears[i])), n: A.length }; });
+  return { weeks, sink7: mean(stay.map((s) => (s.in ? s.out / s.in : 0))), sinkAll: L.reduce((a, s) => a + s.out, 0) / (L.reduce((a, s) => a + s.in, 0) || 1), short: L.reduce((a, s) => a + s.shortDays, 0) / days, pile: L.reduce((a, s) => a + s.pileDays, 0) / days };
 }
 
 // ---------------------------------------------------------------- owning everything (0.8.17, the Mint's targets)
@@ -518,7 +542,7 @@ export function crowd({ n = 2000, days = 30, seed = 1 } = {}) {
     rows[t] = Object.fromEntries(Object.entries(OUT).map(([k, f]) => [k, [mean(lo.map((p) => f(p.S))), mean(hi.map((p) => f(p.S)))]]));
   }
   const all = Object.fromEntries(Object.entries(OUT).map(([k, f]) => [k, mean(people.map((p) => f(p.S)))]));
-  return { n, all, rows, bad: people.flatMap((p) => p.S.bad), outs: Object.keys(OUT) };
+  return { n, all, rows, spend: spendRows(people.map((p) => p.S)), bad: people.flatMap((p) => p.S.bad), outs: Object.keys(OUT) };
 }
 
 // ---------------------------------------------------------------- random clickers: not people, a test of the rules
@@ -653,6 +677,10 @@ if (isMain) {
   row('coins in / out', (r) => `${Math.round(r.coinsIn)}/${Math.round(r.coinsOut)}`);
   row('spent of earned %', (r) => Math.round(r.sink * 100));
   row('purse at the end (median)', (r) => r.purse);
+  // 0.8.21 spend821: where the coins go (the Mint's lean-purse targets)
+  row('spent of earned, stayers %', (r) => Math.round(r.sink7 * 100));
+  for (let i = 0; i < (T[names[0]].weeks || []).length; i++) row(`purse week ${i + 1} (dearest left)`, (r) => (r.weeks[i] && r.weeks[i].n ? `${r.weeks[i].purse} (${r.weeks[i].dear})` : '-'));
+  row('days short / days piled %', (r) => `${Math.round(r.short * 100)}/${Math.round(r.pile * 100)}`);
   row('boosters given/bought/used', (r) => `${r.gifts.toFixed(0)}/${r.bought.toFixed(0)}/${r.used.toFixed(0)}`);
   row('boosters left unused', (r) => r.stock.toFixed(1));
   row('things to own bought', (r) => r.unlocks.toFixed(1));
@@ -692,6 +720,7 @@ if (isMain) {
     say(`\nA CROWD: ${C.n} players, every trait drawn at random. For each trait: the lowest third against the highest third.`);
     say('Only pairs that differ clearly are listed (a fifth or more).');
     for (const [t, r] of Object.entries(C.rows)) { const d = Object.entries(r).filter(([, [a, b]]) => Math.abs(a - b) >= Math.max(0.5, 0.2 * Math.max(Math.abs(a), Math.abs(b)))); if (d.length) say(`  ${t.padEnd(9)} ${d.map(([k, [a, b]]) => `${k} ${a.toFixed(a < 10 ? 1 : 0)} > ${b.toFixed(b < 10 ? 1 : 0)}`).join(' | ')}`); }
+    say('  the crowd\'s coins: spent of earned ' + Math.round(C.spend.sinkAll * 100) + '% (all coins), ' + Math.round(C.all['spent of earned %']) + '% (a player, mean) | stayers ' + Math.round(C.spend.sink7 * 100) + '% | purse by week ' + C.spend.weeks.map((w) => `${w.purse} (${w.dear})`).join(', ') + ' | days short ' + Math.round(C.spend.short * 100) + '%, piled ' + Math.round(C.spend.pile * 100) + '%');
     say('  the whole crowd: ' + Object.entries(C.all).map(([k, v]) => `${k} ${v.toFixed(v < 10 ? 1 : 0)}`).join(' | '));
     K = clickers({ n: Number(arg('clickers', 200)), steps: 400, seed });
     say(`\nRANDOM CLICKERS: ${K.n} of them, ${K.acts} things done in any order. Rules broken: ${K.bad.length ? '' : 'none'}`); for (const b of K.bad) say('  - ' + b);
