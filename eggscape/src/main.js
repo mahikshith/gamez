@@ -2600,12 +2600,12 @@ function drawTreasurePage() {
         });
       } });
     }
-    B.push({ right: true, h: 58 * s, gap: 14 * s, draw: (x, y, w2) => {
+    B.push({ right: true, thumb: true, h: 58 * s, gap: 14 * s, draw: (x, y, w2) => {
       if (beaten && !opened) ui.button('tr:open', 'OPEN', x, y, w2, 58 * s, { kind: 'gold', shimmer: true, size: 24 * s });
       else if (!beaten && Lb && playable(LEVELS.indexOf(Lb))) { const hw = (w2 - 10 * s) / 2; ui.button('tr:close', 'Close', x, y, hw, 58 * s, { kind: 'tertiary', size: 19 * s }); ui.button('tr:play', `Play Level ${T.id}`, x + hw + 10 * s, y, hw, 58 * s, { kind: 'primary', icon: ICON.play, size: 18 * s }); }
       else ui.button('tr:close', opened ? 'Great!' : 'Close', x, y, w2, 58 * s, { kind: 'primary', size: 22 * s });
     } });
-    if (!chick && w >= 7 && opened) B.push({ right: true, h: 44 * s, gap: 8 * s, draw: (x, y, w2) => ui.button('tr:shop', 'See premium chicks', x, y, w2, 44 * s, { kind: 'secondary', size: 16 * s }) });
+    if (!chick && w >= 7 && opened) B.push({ right: true, thumb: true, h: 44 * s, gap: 8 * s, draw: (x, y, w2) => ui.button('tr:shop', 'See premium chicks', x, y, w2, 44 * s, { kind: 'secondary', size: 16 * s }) });
     return B;
   };
   let chH = 118, pMax = 64;
@@ -2616,7 +2616,7 @@ function drawTreasurePage() {
     if (nk.length) { const d = Math.min(extra, (iw1 - (nk.length - 1) * 10) / nk.length - 64, 30); pMax += Math.max(0, d); extra -= Math.max(0, d); }
     chH = Math.min(118 + extra, 190);
   }
-  stackCard(title, build(chH, pMax), { ribbon: '#d89a1c', grow: 1.15, twoCol: true }); // 0.8.16: landscape opens into two columns (the whole card used to shrink to 0.58)
+  stackCard(title, build(chH, pMax), { ribbon: '#d89a1c', grow: 1.15, twoCol: true, mid: false }); // 0.8.16: landscape opens into two columns (the whole card used to shrink to 0.58)
 }
 // ---- the offer engine's moments (offers.js): the end card after its first second, home on arrival, the intro (a line)
 function offerCtx() {
@@ -2728,19 +2728,19 @@ function drawOffer() {
   stackCard(O.title, (s, iw) => {
     const C = ui.C, lines = wrapText(O.line, 16.5 * s, iw).slice(0, 3), ad = O.item === 'charge' || O.item === 'coins';
     return [
-      { h: 132 * s, gap: 4 * s, draw: (x, y, w) => {
-        const aw = Math.min(w, 170 * s);
-        artGlow(x + (w - aw) / 2, y, aw, 132 * s, '#fff6dc');
-        drawOfferArt(ctx, O.sku || O.item, x + w / 2, y + 66 * s, 120 * s, G.t, save.wallet);
-        ui.record({ x: x + (w - aw) / 2, y, w: aw, h: 132 * s }, 'of:art');
+      { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => { // (0.8.21: on a tall phone the picture takes the page's spare room)
+        const aw = Math.min(w, h * 1.29);
+        artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+        drawOfferArt(ctx, O.sku || O.item, x + w / 2, y + h / 2, Math.min(h * 0.91, aw * 0.86), G.t, save.wallet);
+        ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'of:art');
       } },
       ...lines.map((l, i) => lineBlock(l, 16.5 * s, { color: C.ink, tag: 'of:line' + i, gap: i ? 2 * s : 10 * s })),
-      { h: 58 * s, gap: 14 * s, draw: (x, y, w) => ad
-        ? ui.button('of:ad', O.item === 'coins' ? `Watch: +${adCoins()} coins` : 'Watch: free Chick Charge', x, y, w, 58 * s, { kind: 'ad', ad: true, shimmer: true, size: 18 * s })
-        : ui.button('of:buy', O.id === 'skip_videos' ? 'See what you get' : ads.price(O.sku), x, y, w, 58 * s, { kind: 'gold', shimmer: true, size: 24 * s }) },
-      { h: 56 * s, gap: 10 * s, draw: (x, y, w) => ui.button('of:no', 'No thanks', x, y, w, 56 * s, { kind: 'tertiary', size: 21 * s }) },
+      { h: 62 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ad
+        ? ui.button('of:ad', O.item === 'coins' ? `Watch: +${adCoins()} coins` : 'Watch: free Chick Charge', x, y, w, 62 * s, { kind: 'ad', ad: true, shimmer: true, size: 18 * s })
+        : ui.button('of:buy', O.id === 'skip_videos' ? 'See what you get' : ads.price(O.sku), x, y, w, 62 * s, { kind: 'gold', shimmer: true, size: 24 * s }) },
+      { h: 56 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('of:no', 'No thanks', x, y, w, 56 * s, { kind: 'tertiary', size: 21 * s }) },
     ];
-  }, { ribbon: '#e8402e' });
+  }, { ribbon: '#e8402e', mid: false });
 }
 // the Director's home nudge: keep a trial skin, a welcome-back gift, or "you can unlock X now". One card, big art.
 function drawNudge() {
@@ -2751,24 +2751,24 @@ function drawNudge() {
   // 0.8.17 spend moment 'keep': the thing waves goodbye, then a keep tag with its coin price swings on it (the Brain may hold it back)
   if (n.kind === 'keep' && !n.bought && G.got == null && save.wallet.coins >= n.price) spendOnce('keep', 'home', [{ id: 'keep', kind: 'wave', slot: 'keep', key: (n.what === 'hen' ? 'hen:' : 'skin:') + n.id, price: n.price, taste: 'looks' }]);
   stackCard(title, (s, iw) => [
-    { h: 132 * s, gap: 4 * s, draw: (x, y, w) => {
-      const aw = Math.min(w, 170 * s), wx = n.kind === 'keep' ? spendFx.waveXf('keep') : null;
-      artGlow(x + (w - aw) / 2, y, aw, 132 * s, '#fff6dc');
-      if (n.kind === 'keep') spendFx.at('keep', { x: x + (w - aw) / 2, y, w: aw, h: 132 * s });
-      if (wx) { ctx.save(); ctx.translate(x + w / 2, y + 120 * s + wx.dy * 132 * s); ctx.rotate(wx.rot); ctx.translate(-(x + w / 2), -(y + 120 * s)); } // (rocks on its foot)
-      if (n.kind === 'keep' && n.what === 'hen') drawHenSkinPreview(ctx, n.id, x + w / 2, y + 70 * s, 118 * s, G.t);
-      else if (n.kind === 'keep' || (n.kind === 'afford' && n.item.startsWith('skin:'))) drawSkinPreview(ctx, n.kind === 'keep' ? n.id : n.item.slice(5), x + w / 2, y + 66 * s, 104 * s, G.t);
-      else if (n.kind === 'afford') drawStrikeChick(ctx, n.item.slice(6), x + w / 2, y + 72 * s, 112 * s, G.t, {});
-      else drawOfferArt(ctx, 'coins', x + w / 2, y + 66 * s, 120 * s, G.t, save.wallet);
+    { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => { // (0.8.21: on a tall phone the picture takes the page's spare room)
+      const aw = Math.min(w, h * 1.29), wx = n.kind === 'keep' ? spendFx.waveXf('keep') : null, q = Math.min(h / 132, aw / 170), cy = y + h / 2;
+      artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+      if (n.kind === 'keep') spendFx.at('keep', { x: x + (w - aw) / 2, y, w: aw, h });
+      if (wx) { ctx.save(); ctx.translate(x + w / 2, cy + 54 * q + wx.dy * h); ctx.rotate(wx.rot); ctx.translate(-(x + w / 2), -(cy + 54 * q)); } // (rocks on its foot)
+      if (n.kind === 'keep' && n.what === 'hen') drawHenSkinPreview(ctx, n.id, x + w / 2, cy + 4 * q, 118 * q, G.t);
+      else if (n.kind === 'keep' || (n.kind === 'afford' && n.item.startsWith('skin:'))) drawSkinPreview(ctx, n.kind === 'keep' ? n.id : n.item.slice(5), x + w / 2, cy, 104 * q, G.t);
+      else if (n.kind === 'afford') drawStrikeChick(ctx, n.item.slice(6), x + w / 2, cy + 6 * q, 112 * q, G.t, {});
+      else drawOfferArt(ctx, 'coins', x + w / 2, cy, 120 * q, G.t, save.wallet);
       if (wx) ctx.restore();
-      ui.record({ x: x + (w - aw) / 2, y, w: aw, h: 132 * s }, 'nudge:art');
+      ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'nudge:art');
     } },
     ...wrapText(line, 16.5 * s, iw).slice(0, 2).map((l, i) => lineBlock(l, 16.5 * s, { color: ui.C.ink, tag: 'nudge:line' + i, gap: i ? 2 * s : 10 * s })),
-    { h: 58 * s, gap: 14 * s, draw: (x, y, w) => n.kind === 'keep'
+    { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => n.kind === 'keep'
       ? ui.button('nudge:yes', String(n.price), x, y, w, 58 * s, { kind: save.wallet.coins >= n.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= n.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) })
       : ui.button('nudge:yes', n.kind === 'welcome' ? 'Collect' : 'See it', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s }) },
-    ...(n.kind === 'welcome' ? [] : [{ h: 52 * s, gap: 10 * s, draw: (x, y, w) => ui.button('nudge:no', n.kind === 'keep' ? 'No thanks' : 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) }]),
-  ], { ribbon: n.kind === 'welcome' ? '#3cb043' : '#d89a1c' });
+    ...(n.kind === 'welcome' ? [] : [{ h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:no', n.kind === 'keep' ? 'No thanks' : 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) }]),
+  ], { ribbon: n.kind === 'welcome' ? '#3cb043' : '#d89a1c', mid: false });
 }
 // the reminder question (0.8.15; 0.8.17 worded around the real thing waiting): the note itself is the picture, as it
 // will look on the phone, saying what is really coming; the button names it ("Tell me when my spin is ready"). When
@@ -2804,21 +2804,21 @@ function drawRemAsk() {
       ui.record({ x: bx + 14 * s, y: by + (bh - d) / 2, w: d, h: d }, 'rem:icon');
     } },
     { ...lineBlock(sys ? 'Notifications are off for Eggscape on this phone.' : 'One a day at most. Never at night.', 15 * s, { color: ui.C.ink2, tag: 'rem:why', gap: 8 * s }), right: true },
-    { h: 58 * s, gap: 14 * s, right: true, draw: (x, y, w) => ui.button('rem:yes', yes, x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: Math.min(22 * s, (w - 28 * s) * 22 / Math.max(1, ui.measure(yes, 22))) }) },
-    { h: 52 * s, gap: 10 * s, right: true, draw: (x, y, w) => ui.button('rem:no', 'Not now', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
-  ], { ribbon: '#e8a020', twoCol: true }); // 0.8.17 (mykee: landscape "too much empty UI space"): on its side the note left, the words and the buttons right
+    { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('rem:yes', yes, x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: Math.min(22 * s, (w - 28 * s) * 22 / Math.max(1, ui.measure(yes, 22))) }) },
+    { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('rem:no', 'Not now', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
+  ], { ribbon: '#e8a020', twoCol: true, mid: false }); // 0.8.17 (mykee: landscape "too much empty UI space"): on its side the note left, the words and the buttons right
 }
 // first launch (app only, behind OF.AGE_GATE): a neutral question, two equal buttons, nothing pre-chosen
 function drawAgeAsk() {
   dim(0.6);
   stackCard('Welcome!', (s) => [
     lineBlock('How old are you?', 22 * s, { color: ui.C.ink, tag: 'age:q', gap: 6 * s }),
-    { h: 64 * s, gap: 18 * s, draw: (x, y, w) => {
+    { h: 64 * s, gap: 18 * s, thumb: true, draw: (x, y, w) => {
       const hw = (w - 12 * s) / 2;
       ui.button('age:u13', 'Under 13', x, y, hw, 64 * s, { kind: 'secondary', size: 20 * s });
       ui.button('age:13', '13 or older', x + hw + 12 * s, y, hw, 64 * s, { kind: 'secondary', size: 20 * s });
     } },
-    lineBlock('This keeps the game right for you.', 13.5 * s, { color: ui.C.ink2, tag: 'age:why', gap: 14 * s }),
+    { ...lineBlock('This keeps the game right for you.', 13.5 * s, { color: ui.C.ink2, tag: 'age:why', gap: 14 * s }), thumb: true },
   ], { ribbon: '#3a80ea' });
 }
 // child-safe mode: a grown-up answers a small sum before any real-money purchase
@@ -2828,11 +2828,11 @@ function drawParentCheck() {
   stackCard('Ask a grown-up', (s) => [
     lineBlock('For a grown-up: what is', 16 * s, { color: ui.C.ink2, tag: 'pc:lead', gap: 4 * s }),
     lineBlock(`${P.q.a} x ${P.q.b} ?`, 30 * s, { color: ui.C.ink, tag: 'pc:q', gap: 6 * s }),
-    { h: 58 * s, gap: 14 * s, draw: (x, y, w) => {
+    { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => {
       const bw = (w - 20 * s) / 3;
       P.q.choices.forEach((v, i) => ui.button('pc:' + i, String(v), x + i * (bw + 10 * s), y, bw, 58 * s, { kind: 'secondary', size: 24 * s }));
     } },
-    { h: 50 * s, gap: 12 * s, draw: (x, y, w) => ui.button('pc:cancel', 'Cancel', x, y, w, 50 * s, { kind: 'tertiary', size: 20 * s }) },
+    { h: 50 * s, gap: 12 * s, thumb: true, draw: (x, y, w) => ui.button('pc:cancel', 'Cancel', x, y, w, 50 * s, { kind: 'tertiary', size: 20 * s }) },
   ], { ribbon: '#3a80ea' });
 }
 
@@ -2871,14 +2871,14 @@ function drawChickBuy() {
   if (!S || !O) { G.chickBuy = null; return; }
   dim(0.55);
   stackCard(S.name, (s, iw) => [
-    { h: 112 * s, gap: 4 * s, draw: (x, y, w) => { artStage(x + (w - 150 * s) / 2, y, 150 * s, 112 * s, s, () => drawStrikeStage(ctx, S.id, x + (w - 150 * s) / 2, y + 6 * s, 150 * s, 100 * s, G.t)); ui.record({ x: x + (w - 150 * s) / 2, y, w: 150 * s, h: 112 * s }, 'cb:art'); } },
+    { h: 112 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 112 * s) => { const aw = Math.min(w, h * 1.34); artStage(x + (w - aw) / 2, y, aw, h, s, () => drawStrikeStage(ctx, S.id, x + (w - aw) / 2, y + h * 0.054, aw, h * 0.893, G.t)); ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'cb:art'); } },
     ...wrapText(S.up, 15.5 * s, iw).slice(0, 2).map((l, i) => lineBlock(l, 15.5 * s, { color: ui.C.ink, tag: 'cb:up' + i, gap: i ? 2 * s : 10 * s })),
     lineBlock(S.premium ? 'Premium chick: yours for good, in every level with villains.' : `Free at level ${S.unlock}, or yours now for every level.`, 13.5 * s, { color: S.premium ? '#b0700a' : ui.C.ink2, tag: 'cb:free', gap: 6 * s }),
     ...(S.premium ? wrapText('Downside: ' + S.down, 13.5 * s, iw).slice(0, 2).map((l, i) => lineBlock(l, 13.5 * s, { color: ui.C.warn, tag: 'cb:dn' + i, gap: i ? 2 * s : 4 * s })) : []),
-    { h: 56 * s, gap: 14 * s, draw: (x, y, w) => ui.button('cb:buy', `Unlock ${O.price}`, x, y, w, 56 * s, { kind: O.canAfford ? 'primary' : 'off', shimmer: O.canAfford, icon: (c, X, Y, Z) => drawCoin(c, X, Y, Z * 0.5, G.t), size: 21 * s }) },
-    ...(!O.canAfford && ads.moneyShop ? [packRow(E.packFor(O.price - save.wallet.coins), s, 'cb')] : []), // 0.8.17: short of coins, the pack that covers it right here (one tap fewer than Get more)
-    { h: 48 * s, gap: 10 * s, draw: (x, y, w) => ui.button('cb:close', 'Not now', x, y, w, 48 * s, { kind: 'tertiary', size: 19 * s }) },
-  ], { ribbon: S.premium ? '#b8860b' : '#f0a01c' });
+    { h: 56 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('cb:buy', `Unlock ${O.price}`, x, y, w, 56 * s, { kind: O.canAfford ? 'primary' : 'off', shimmer: O.canAfford, icon: (c, X, Y, Z) => drawCoin(c, X, Y, Z * 0.5, G.t), size: 21 * s }) },
+    ...(!O.canAfford && ads.moneyShop ? [{ ...packRow(E.packFor(O.price - save.wallet.coins), s, 'cb'), thumb: true }] : []), // 0.8.17: short of coins, the pack that covers it right here (one tap fewer than Get more)
+    { h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('cb:close', 'Not now', x, y, w, 52 * s, { kind: 'tertiary', size: 19 * s }) },
+  ], { ribbon: S.premium ? '#b8860b' : '#f0a01c', mid: false });
 }
 
 // a shop tile's detail sheet: the art big, the name, what it does, and its buy / equip button
@@ -2911,12 +2911,12 @@ function drawDetail() {
         ctx.save(); ctx.strokeStyle = '#e8402e'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0 - 2 * s, cy + fs * 0.18); ctx.lineTo(x0 + ww + 2 * s, cy - fs * 0.18); ctx.stroke(); ctx.restore();
         ui.text(tail, x0 + ww, cy, { size: fs, color: '#7a48e8', maxW: w - ww, tag: 'dt:sub' });
       } }] : it.sub ? [lineBlock(it.sub.text, 14 * s, { color: it.sub.color, tag: 'dt:sub', gap: 5 * s })] /* 0.8.16: stays with the words above it when the page shares out its air */ : []),
-      { right: true, h: 56 * s, gap: 14 * s, draw: (x, y, w) => ui.button(B.id, B.label, x, y, w, 56 * s, { kind: B.kind, disabled: B.disabled, keepFace: B.keepFace, dim: B.keepFace ? 1 : undefined, icon: B.coin ? (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t) : B.icon || null, size: 22 * s, shimmer: !B.disabled && B.kind !== 'off' }) },
-      ...(tryK && it.perk && !it.trying ? [{ ...lineBlock('The power comes with it.', 14 * s, { color: C.ink2, tag: 'dt:perkfree', gap: 8 * s }), right: true }] : []),
-      ...(tryK ? [{ right: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => it.trying // 2026-11-20: "Try it free" (worn for the next levels)
+      { right: true, thumb: true, h: 56 * s, gap: 14 * s, draw: (x, y, w) => ui.button(B.id, B.label, x, y, w, 56 * s, { kind: B.kind, disabled: B.disabled, keepFace: B.keepFace, dim: B.keepFace ? 1 : undefined, icon: B.coin ? (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t) : B.icon || null, size: 22 * s, shimmer: !B.disabled && B.kind !== 'off' }) },
+      ...(tryK && it.perk && !it.trying ? [{ ...lineBlock('The power comes with it.', 14 * s, { color: C.ink2, tag: 'dt:perkfree', gap: 8 * s }), right: true, thumb: true }] : []),
+      ...(tryK ? [{ right: true, thumb: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => it.trying // 2026-11-20: "Try it free" (worn for the next levels)
         ? ui.button('try:on', `Trying: ${DR.trials(save)[tryK[0]].left} level${DR.trials(save)[tryK[0]].left > 1 ? 's' : ''} left`, x, y, w, Math.max(50 * s, 46), { kind: 'secondary', disabled: true, keepFace: true, dim: 1, size: 18 * s })
         : ui.button('try:' + tryK.join(':'), 'Try it free', x, y, w, Math.max(50 * s, 46), { kind: 'secondary', size: 20 * s }) }] : []),
-      { right: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => ui.button('dt:close', 'Close', x, y, w, Math.max(50 * s, 46), { kind: 'tertiary', size: 20 * s }) }, // (lint819: Try it free and Close never under 46 px)
+      { right: true, thumb: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => ui.button('dt:close', 'Close', x, y, w, Math.max(50 * s, 46), { kind: 'tertiary', size: 20 * s }) }, // (lint819: Try it free and Close never under 46 px)
     ];
   };
   let artH = 140;
@@ -2928,7 +2928,7 @@ function drawDetail() {
     const words = Math.min(3, wrapText(it.line, 16.5 * u, Math.min(A.w - 32 * u, 780 * u) / 2 - 38 * u).length);
     artH = clamp((A.y1 - A.y - 30 * u) / u - CARD_HEAD - 22 - 14 - words * 22 - 10, 120, 300);
   }
-  stackCard(it.name, build(artH), { ribbon: '#7a48e8', grow: 1.2, twoCol: true }); // 0.8.16: landscape: the picture and its words left, the power and the buttons right
+  stackCard(it.name, build(artH), { ribbon: '#7a48e8', grow: 1.2, twoCol: true, mid: false }); // 0.8.16: landscape: the picture and its words left, the power and the buttons right
 }
 // an egg skin's power on its sheet: the icon in a cell, then "Name: four words"
 const perkRow = (P, s, gap) => ({ h: 44 * s, gap, draw: (x, y, w) => {
@@ -3448,7 +3448,7 @@ function drawWaitList() {
   stackCard('Rewards waiting', (s) => {
     const C = ui.C, day = today();
     return [
-      ...L.map((it, i) => ({ h: 76 * s, gap: i > (wide ? 1 : 0) ? 10 * s : 14 * s, right: wide && i % 2 === 1, draw: (x, y, w) => {
+      ...L.map((it, i) => ({ h: 76 * s, gap: i > (wide ? 1 : 0) ? 10 * s : 14 * s, right: wide && i % 2 === 1, thumb: true, draw: (x, y, w) => {
         ui.well(x, y, w, 76 * s, { s });
         const ax = x + 42 * s, ay = y + 38 * s, bw = 128 * s;
         if (it.kind === 'coins') for (const [dx, dy] of [[-10, 7], [10, 7], [0, -7]]) drawCoin(ctx, ax + dx * s, ay + dy * s, 14 * s, G.t + dx);
@@ -3461,26 +3461,68 @@ function drawWaitList() {
         const full = it.kind === 'coins' && WT.room(save.waiting, day) < it.n; // over today's ceiling: it waits for tomorrow
         ui.button('wait:go:' + it.id, full ? 'Tomorrow' : 'Watch', x + w - bw - 10 * s, y + 13 * s, bw, 50 * s, full ? { kind: 'off', disabled: true, size: 17 * s } : { kind: 'ad', ad: true, shimmer: i === 0, size: 19 * s });
       } })),
-      { h: 52 * s, gap: 16 * s, right: wide && L.length % 2 === 1, draw: (x, y, w) => ui.button('wait:close', 'Close', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
+      { h: 52 * s, gap: 16 * s, right: wide && L.length % 2 === 1, thumb: true, draw: (x, y, w) => ui.button('wait:close', 'Close', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
     ];
-  }, { ribbon: '#7a48e8', full: false, twoCol: wide }); // 0.8.17: on its side the rewards stand in two columns (the Close under the shorter one)
+  }, { ribbon: '#7a48e8', full: false, twoCol: wide, hen: 'happy' }); // 0.8.17: on its side the rewards stand in two columns (the Close under the shorter one)
 }
 
+// 0.8.21 (mykee, on this page: "the same static hen image everywhere ... make those buttons bigger ... show what exactly
+// the coins that the users have ... a big button for watch the ad, buy ... the user's thumb location"): the page's
+// picture is the player's own purse filling toward the price (the coins they have, counted up; the missing part of the
+// bar glows; "N more to go"), and every way to get coins is one big row at the bottom of the page, under the thumb:
+// the pack that covers it (the whole row is the button), the video, the shop, Close.
+function gmMeter(x, y, w, h, M) {
+  const C = ui.C, z = Math.min(h / 214, w / 300), cx = x + w / 2, have = purse.shown(), need = Math.max(1, M.price | 0);
+  const e = save.calm ? 1 : 1 - Math.pow(1 - clamp((G.t - M.t0 - 0.12) / 0.75, 0, 1), 3), n = Math.round(have * e), k = clamp(have / need, 0, 1) * e;
+  const y0 = y + Math.max(0, h - 214 * z) / 2, str = n.toLocaleString('en-US'), fs = 58 * z, cr = 30 * z;
+  ui.text('YOU HAVE', cx, y0 + 12 * z, { size: 15 * z, align: 'center', color: C.ink2, tag: 'gm:have' });
+  const nw = ui.measure(str, fs), gx = cx - (nw + cr * 2 + 12 * z) / 2, bob = save.calm ? 0 : Math.sin(G.t * 2.4) * 3 * z;
+  drawCoin(ctx, gx + cr, y0 + 66 * z + bob, cr, G.t);
+  ui.record({ x: gx, y: y0 + 36 * z, w: cr * 2, h: cr * 2 }, 'gm:coin');
+  ui.num(str, gx + cr * 2 + 12 * z, y0 + 68 * z, { size: fs, tag: 'gm:count' });
+  // the bar: from nothing to the price
+  const bw = Math.min(w * 0.9, 330 * z), bh = 30 * z, bx = cx - bw / 2, by = y0 + 116 * z, fw = Math.max(bh, bw * k);
+  ui.roundRect(bx, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(70,40,10,0.28)'; ctx.fill();
+  if (k < 1 && !save.calm) { ctx.save(); ui.roundRect(bx, by, bw, bh, bh / 2); ctx.clip(); ctx.fillStyle = `rgba(255,214,90,${0.16 + 0.12 * Math.sin(G.t * 3.2)})`; ctx.fillRect(bx + fw - bh / 2, by, bw - fw + bh / 2, bh); ctx.restore(); } // (the part still missing breathes)
+  ctx.save(); ui.roundRect(bx, by, fw, bh, bh / 2); const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#ffe07a'); g.addColorStop(1, '#f2a012'); ctx.fillStyle = g; ctx.fill();
+  ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(bx, by + 3 * z, fw, bh * 0.3); ctx.restore();
+  ui.roundRect(bx, by, bw, bh, bh / 2); ctx.lineWidth = 2.5 * z; ctx.strokeStyle = '#6a3a08'; ctx.stroke();
+  ui.record({ x: bx, y: by, w: bw, h: bh }, 'gm:bar');
+  ui.text(need.toLocaleString('en-US'), bx + bw - 12 * z, by + bh / 2 + 0.5 * z, { size: 16 * z, align: 'right', color: '#fff8e0', stroke: '#6a3a08', strokeW: 3 * z, tag: 'gm:price', noRecord: true });
+  const left = Math.max(0, need - have);
+  ui.text(left > 0 ? `${left.toLocaleString('en-US')} more to go` : 'You have enough!', cx, y0 + 182 * z, { size: 22 * z, align: 'center', color: C.ink, maxW: w, tag: 'gm:need' });
+}
+// a coin pack as ONE big button: the pile and what it gives on the left, its price on the right
+const packBig = (sku, s, hgt = 82) => ({ h: hgt * s, gap: 14 * s, thumb: true, draw: (x, y, w) => {
+  const P = E.IAP[sku], id = 'gm:iap:' + sku, h = hgt * s, u = ui.u;
+  ui.button(id, '', x, y, w, h, { kind: 'primary', shimmer: !save.calm });
+  const lip = Math.min(6 * u, h * 0.13), dy = lip * 0.75 * clamp(ui.pressAmt(id, ui.pressedId === id), 0, 1.2), cy = y + dy + (h - lip) / 2, price = ads.price(sku);
+  for (const [dx, dy2] of [[-12, 8], [12, 8], [0, -8]]) drawCoin(ctx, x + 46 * s + dx * s, cy + dy2 * s, 15 * s, G.t + dx);
+  const pw = ui.measure(price, 24 * s) + 26 * s, px = x + w - pw - 12 * s;
+  ui.roundRect(px, cy - 22 * s, pw, 44 * s, 14 * s); ctx.fillStyle = 'rgba(8,40,6,0.42)'; ctx.fill();
+  ui.text(price, px + pw / 2, cy + 1 * s, { size: 24 * s, align: 'center', color: '#fff', stroke: 'rgba(8,40,6,0.7)', strokeW: 3 * s, tag: 'gm:pack:price', noRecord: true });
+  ui.num('+' + P.coins.toLocaleString('en-US'), x + 82 * s, cy - 7 * s, { size: 27 * s, maxW: px - x - 92 * s, tag: 'gm:pack:amt', noRecord: true });
+  ui.text('coins', x + 84 * s, cy + 19 * s, { size: 14.5 * s, color: '#f4ffe4', maxW: px - x - 92 * s, tag: 'gm:pack:unit', noRecord: true });
+} });
 function drawGetMore() {
   const M = G.getMore;
   dim(0.55);
-  stackCard('Get more coins', (s) => {
-    const C = ui.C, cd = adCd();
+  const wide = ui.A.w > ui.A.h * 1.15;
+  stackCard('Get more coins', (s, iw) => {
+    const C = ui.C, cd = adCd(), adL = cd > 3600 ? 'More free coins tomorrow' : cd > 0 ? `Free coins in ${fmtTime(cd)}` : `Watch: +${adCoins()} coins`;
     return [
-      lineBlock(`You need ${M.short} more coin${M.short > 1 ? 's' : ''}.`, 18 * s, { color: C.ink, tag: 'gm:need' }),
-      ads.moneyShop && packRow(M.sku, s, 'gm'), // the cheapest pack that covers it, first
-      { h: 50 * s, gap: 10 * s, draw: (x, y, w) => ui.button('gm:ad', cd > 3600 ? 'More free coins tomorrow' : cd > 0 ? `Free coins in ${fmtTime(cd)}` : `Watch an ad: +${adCoins()} coins`, x, y, w, 50 * s, { kind: 'ad', ad: cd <= 0, disabled: cd > 0, shimmer: cd <= 0, size: 16.5 * s }) },
+      wide && { h: 200 * s, gap: 4 * s, draw: (x, y, w) => gmMeter(x, y, w, 200 * s, M) }, // on its side: the purse left, the ways right
+      ads.moneyShop && { ...packBig(M.sku, s, wide ? 68 : 82), right: true }, // the cheapest pack that covers it, first
+      { h: (wide ? 60 : 70) * s, gap: 12 * s, thumb: true, right: true, draw: (x, y, w) => ui.button('gm:ad', adL, x, y, w, (wide ? 60 : 70) * s, { kind: 'ad', ad: cd <= 0, disabled: cd > 0, shimmer: cd <= 0, size: Math.min(21 * s, (w - 80 * s) * 21 / Math.max(1, ui.measure(adL, 21))) }) },
       // the web has no coin packs: the second way to coins there is the Free tab (the daily gift, the free sample), and wins
-      !ads.moneyShop && lineBlock('Every win pays coins too.', 14.5 * s, { color: C.ink2, tag: 'gm:win', gap: 8 * s }),
-      { h: 46 * s, gap: 10 * s, draw: (x, y, w) => ui.button('gm:shop', ads.moneyShop ? 'Open shop' : 'Free gifts', x, y, w, 46 * s, { kind: 'secondary', icon: (c, X, Y, S) => shopIcon(c, X, Y, S), size: 17 * s }) },
-      { h: 56 * s, gap: 14 * s, draw: (x, y, w) => ui.button('gm:close', 'Close', x, y, w, 56 * s, { kind: 'tertiary', size: 21 * s }) },
+      !ads.moneyShop && { ...lineBlock('Every win pays coins too.', 15 * s, { color: C.ink2, tag: 'gm:win', gap: 8 * s }), thumb: true, right: true },
+      { h: 56 * s, gap: 12 * s, thumb: true, right: true, draw: (x, y, w) => {
+        const hw = (w - 10 * s) / 2; // Close and the shop side by side: one row, both a full thumb wide
+        ui.button('gm:close', 'Close', x, y, hw, 56 * s, { kind: 'tertiary', size: 20 * s });
+        ui.button('gm:shop', ads.moneyShop ? 'Shop' : 'Free gifts', x + hw + 10 * s, y, hw, 56 * s, { kind: 'secondary', icon: (c, X, Y, S) => shopIcon(c, X, Y, S), size: 19 * s });
+      } },
     ].filter(Boolean);
-  }, { ribbon: '#e89a10' });
+  }, { ribbon: '#e89a10', twoCol: true, mid: (x, y, w, h) => gmMeter(x, y, w, h, M) });
 }
 function onGrant(sku) {
   const P = E.IAP[sku];
@@ -3538,15 +3580,15 @@ function drawSkipAsk() { // 0.8.19: the one skip sheet (the pause page's Skip pi
   if (!ways.length) { G.skipAsk = null; return; }
   dim(0.55);
   stackCard('Skip level?', (s) => [
-    { h: 96 * s, gap: 0, draw: (x, y, w) => { drawItemArt(ctx, 'skip', x + w / 2, y + 48 * s, 84 * s, G.t); ui.record({ x: x + w / 2 - 42 * s, y: y + 6 * s, w: 84 * s, h: 84 * s }, 'sk:art'); } },
-    { h: 64 * s, gap: 14 * s, draw: (x, y, w) => {
+    { h: 96 * s, gap: 0, flex: true, draw: (x, y, w, h = 96 * s) => { const S = Math.min(h * 0.875, w * 0.7); drawItemArt(ctx, 'skip', x + w / 2, y + h / 2, S, G.t); ui.record({ x: x + w / 2 - S / 2, y: y + h / 2 - S / 2, w: S, h: S }, 'sk:art'); } },
+    { h: 64 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => {
       const hw = (w - 10 * s) / 2;
       if (ways[0] === 'ticket') ui.button('sk:go', '', x, y, hw, 64 * s, { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.5, size: 22 * s });
       else ui.button('sk:go', '', x, y, hw, 64 * s, ads.premium ? { kind: 'secondary', icon: ICON.next, iconS: 1.4, size: 22 * s } : { kind: 'ad', ad: true, icon: ICON.next, iconS: 1.2, size: 22 * s });
       ui.button('sk:coins', String(SKIP_COINS), x + hw + 10 * s, y, hw, 64 * s, { kind: save.wallet.coins >= SKIP_COINS ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s }); // too few coins: the tap opens Get more
     } },
-    { h: 54 * s, gap: 12 * s, draw: (x, y, w) => ui.button('sk:no', 'Cancel', x, y, w, 54 * s, { kind: 'tertiary', size: 19 * s }) },
-  ], { ribbon: '#7a48e8' });
+    { h: 54 * s, gap: 12 * s, thumb: true, draw: (x, y, w) => ui.button('sk:no', 'Cancel', x, y, w, 54 * s, { kind: 'tertiary', size: 19 * s }) },
+  ], { ribbon: '#7a48e8', mid: false });
 }
 
 // ---- the Pacer (src/engine/pacer.js, 0.8.17, mykee: "push the struggling players ... never ever reduce the time or
@@ -3751,15 +3793,15 @@ function drawStuckAsk() {
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h: hh * s }, 'stuck:hen');
     } },
     { ...lineBlock('Skip this one', 21 * s, { color: ui.C.ink, tag: 'stuck:line', gap: portrait ? 10 * s : 0 }), right: true },
-    { h: 58 * s, gap: 14 * s, right: true, draw: (x, y, w) => {
+    { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => {
       const hw = coins ? (w - 10 * s) / 2 : w;
       if (first === 'ticket') ui.button('stuck:ticket', 'Ticket', x, y, hw, 58 * s, { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.3, size: 20 * s });
       else if (ads.premium) ui.button('stuck:ad', 'Skip', x, y, hw, 58 * s, { kind: 'secondary', icon: ICON.next, size: 20 * s });
       else ui.button('stuck:ad', 'Watch', x, y, hw, 58 * s, { kind: 'ad', ad: true, size: 20 * s }); // offline: dimmed with the no-signal badge, as every video button (setAdOff)
       if (coins) ui.button('stuck:coins', String(SKIP_COINS), x + hw + 10 * s, y, hw, 58 * s, { kind: save.wallet.coins >= SKIP_COINS ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 22 * s });
     } },
-    { h: 48 * s, gap: 12 * s, right: true, draw: (x, y, w) => ui.button('stuck:no', 'Keep trying', x, y, w, 48 * s, { kind: 'tertiary', size: 18 * s }) },
-  ]; }, { ribbon: '#5a82c8', pop: false, grow: 1.12, twoCol: true, evening: true });
+    { h: 48 * s, gap: 12 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('stuck:no', 'Keep trying', x, y, w, 48 * s, { kind: 'tertiary', size: 18 * s }) },
+  ]; }, { ribbon: '#5a82c8', pop: false, grow: 1.12, twoCol: true, evening: true, mid: false });
   ctx.restore();
 }
 
@@ -7636,6 +7678,13 @@ function stackCard0(title, build, o = {}) {
     return { s, w, blocks, h, inner };
   };
   let m = measure(two && o.maxW ? Math.min(u, o.maxW / 740) : u); // two columns in a limited width: each keeps its reading width
+  // 0.8.21 (mykee: "GOT IT ... should be at the thumb level for all the levels. For some of the levels you have put it at
+  // the top", "take into the perspective of user thumb location"): on a tall phone the page's action rows (the trailing
+  // blocks marked thumb: true) stand at the bottom of the page, where the thumb rests, whatever the page holds: the page
+  // is the whole screen, what it says keeps to the top, and its own picture (o.mid) or the hen stands in between
+  const footN = (B) => { let n = 0; for (let i = B.length - 1; i >= 0 && B[i].thumb; i--) n++; return n; };
+  const thumbP = !two && A.h > A.w * 1.15 && footN(m.blocks) > 0;
+  if (thumbP && !full) { full = true; m = measure(u); }
   // a narrower card wraps its text into more lines, so one rescale can still be too tall: step down until it fits
   // (o.minS: never below this scale; with o.scroll the rest scrolls instead, 0.8.14 the fail page)
   const minS = Math.max(u * 0.45, o.minS || 0);
@@ -7655,7 +7704,7 @@ function stackCard0(title, build, o = {}) {
     // whole page it would be mostly blank paper
     // a card of a few lines and a button (a boss's hello, a short notice) keeps its rows together (frame818: frameless,
     // they float as one group high on the page, and the hen stands on the meadow under them)
-    if (m.h < avail * 0.6 && o.full !== true) { full = false; m = measure(u); }
+    if (m.h < avail * 0.6 && o.full !== true && !thumbP) { full = false; m = measure(u); }
   }
   const { s, w, blocks } = m;
   const inner = m.inner ?? w - 48 * s, pad = (w - inner) / 2; // where the content column starts inside the panel
@@ -7684,6 +7733,31 @@ function stackCard0(title, build, o = {}) {
   const loose = (b) => (b.gap ?? 10 * s) >= 6 * s, nLoose = blocks.filter(loose).length;
   const air = nLoose ? Math.min(slack / (nLoose + 1), 26 * s) : 0;
   const top0 = Math.max(0, slack - air * nLoose) * 0.42;
+  // where each block sits (one column). The thumb page: the action rows from the bottom up, the rest from the top, and
+  // the room between them (mid) for the page's picture
+  let mid = null;
+  const place = () => {
+    const out = [], y0 = y + CARD_HEAD * s;
+    const run = (B, cy, a) => { for (const b of B) { cy += (b.gap ?? 10 * s) + (loose(b) ? a : 0); out.push([b, cy]); cy += b.hh ?? b.h; } return cy; };
+    const fn = thumbP && !scrolls ? footN(blocks) : 0;
+    if (!fn) { run(blocks, y0 + top0, air); return out; }
+    const body = blocks.slice(0, blocks.length - fn), foot = blocks.slice(blocks.length - fn);
+    const fh = colH(foot, s) - (foot[0].gap ?? 10 * s), fy = y + h - Math.max(6 * s, A.h * 0.03) - fh; // the first action row's top
+    const room = fy - 12 * s - y0, bh = colH(body, s), nL = body.filter(loose).length;
+    let sl = Math.max(0, room - bh);
+    // a picture marked flex: true takes the spare room first (up to o.flex times its height: its draw gets the height)
+    const fl = body.filter((b) => b.flex);
+    if (fl.length && sl > 0) { const fs = fl.reduce((a, b) => a + b.h, 0), k = Math.min((o.flex || 2.6) - 1, (sl * 0.82) / fs); for (const b of fl) { b.hh = b.h * (1 + k); sl -= b.h * k; } }
+    const wantMid = o.mid ? 60 * u : 96 * u;
+    if (o.mid !== false && sl >= wantMid + 10 * s || !body.length) { // the words keep together under the title, the picture gets the rest
+      const a2 = nL ? Math.min(sl * 0.2 / (nL + 1), 8 * s) : 0, t2 = Math.min(sl * 0.06, 10 * s), end = run(body, y0 + t2, a2);
+      mid = { y: end + 6 * s, h: fy - 14 * s - end - 6 * s };
+    } else { const a2 = nL ? Math.min(sl / (nL + 1), 26 * s) : 0; run(body, y0 + Math.max(0, sl - a2 * nL) * 0.42, a2); }
+    foot.forEach((b, i) => { b.gap0 = i ? b.gap ?? 10 * s : 0; });
+    let cy = fy; for (const b of foot) { cy += b.gap0; out.push([b, cy]); cy += b.h; }
+    out.foot = fy;
+    return out;
+  };
   if (o.hidden && two) { // the same two columns as drawn below, only the targets
     const maxC = Math.max(m.hl, m.hr);
     for (const [R, ch] of [[false, m.hl], [true, m.hr]]) {
@@ -7693,24 +7767,24 @@ function stackCard0(title, build, o = {}) {
     }
     return { x, y, w, h, s, full, two };
   }
+  const P = two ? null : place();
   if (o.hidden) {
-    let cy = y + CARD_HEAD * s + top0;
-    for (const b of blocks) { cy += (b.gap ?? 10 * s) + (loose(b) ? air : 0); if (b.at) b.at(x + pad, cy, inner); cy += b.h; }
+    for (const [b, cy] of P) if (b.at) b.at(x + pad, cy, inner);
     return { x, y, w, h, s, full };
   }
   // frame818 (mykee: "wherever possible do not show frames, just show full screen, no boundaries"): no cream panel and no
   // wooden border; the page is the win page's scene edge to edge (under the phone's bars too), its meadow rising under
   // the last row so the buttons stand on ground, the rays behind the page's middle; the blocks float on it
   let crest = y + h - 10 * s;
-  if (!two) { let cy0 = y + CARD_HEAD * s + top0, last = cy0; for (const b of blocks) { cy0 += (b.gap ?? 10 * s) + (loose(b) ? air : 0); last = cy0; cy0 += b.h; } crest = Math.max(last - 14 * s, A.y + A.h * 0.55); }
+  if (!two) crest = Math.max((P.foot ?? (P.length ? P[P.length - 1][1] : y + h)) - 14 * s, A.y + A.h * 0.55);
   pageScene(crest, y + h * 0.38, o);
+  const henAt = (fy, hh, mood) => {
+    ctx.save(); ctx.beginPath(); ctx.ellipse(A.cx, fy, hh * 0.42, hh * 0.08, 0, 0, TAU); ctx.fillStyle = 'rgba(16,44,10,0.25)'; ctx.fill(); ctx.restore();
+    drawHenAnim(ctx, mood || 'idle', A.cx, fy - hh * 0.5, hh, G.t, { key: 'page', face: 1, calm: save.calm, shadow: 0 });
+  };
   if (short && !o.dx && !o.dy) { // the hen on the meadow under a short page's rows (never under them: only where the room is)
     const room = A.y1 - (y + h) - 8 * u, hh = Math.min(room * 0.66, 170 * u);
-    if (hh >= 90 * u) {
-      const fy = y + h + 8 * u + room * 0.5 + hh * 0.42;
-      ctx.save(); ctx.beginPath(); ctx.ellipse(A.cx, fy, hh * 0.42, hh * 0.08, 0, 0, TAU); ctx.fillStyle = 'rgba(16,44,10,0.25)'; ctx.fill(); ctx.restore();
-      drawHenAnim(ctx, 'idle', A.cx, fy - hh * 0.5, hh, G.t, { key: 'page', face: 1, calm: save.calm, shadow: 0 });
-    }
+    if (hh >= 90 * u) henAt(y + h + 8 * u + room * 0.5 + hh * 0.42, hh, o.hen);
   }
   ctx.save();
   if (o.dx || o.dy) ctx.translate(o.dx || 0, o.dy || 0);
@@ -7736,12 +7810,14 @@ function stackCard0(title, build, o = {}) {
     ctx.restore();
     return { x, y, w, h, s };
   }
-  let cy = y + CARD_HEAD * s + top0;
-  for (const b of blocks) {
-    cy += (b.gap ?? 10 * s) + (loose(b) ? air : 0);
+  // the thumb page's middle: the page's own picture, or the hen on the meadow over the buttons
+  if (mid && mid.h > 0) {
+    if (typeof o.mid === 'function') o.mid(x + pad, mid.y, inner, mid.h, s);
+    else { const hh = Math.min(mid.h * 0.86, 200 * u); if (hh >= 84 * u) henAt(mid.y + mid.h + 2 * s, hh, o.hen); } // she stands on the meadow's crest, over the buttons
+  }
+  for (const [b, cy] of P) {
     if (b.at) b.at(x + pad, cy, inner);
-    b.draw(x + pad, cy, inner);
-    cy += b.h;
+    b.draw(x + pad, cy, inner, b.hh ?? b.h);
   }
   ctx.restore();
   return { x, y, w, h, s, full };
@@ -7823,7 +7899,7 @@ function drawIntro() {
       const nameB = { h: 34 * z, gap: 4 * s, draw: (x, y, w) => ui.text(S.name, x + w / 2, y + 17 * z, { size: 28 * z, align: 'center', maxW: w, color: S.col ? ui.tint(S.col[1], -0.3) : ui.C.ink, tag: 'stkname' }) };
       const upB = { h: 19 * z * 1.25, gap: 10 * s, draw: (x, y, w) => ui.text(one([S.up, shortTip(S.up), PW[0]], 19 * z, w), x + w / 2, y + 19 * z * 0.62, { size: 19 * z, align: 'center', maxW: w, color: ui.C.ink, tag: 'stkup:0' }) };
       const dnB = { h: 16 * z * 1.25, gap: 4 * s, draw: (x, y, w) => ui.text(one([S.down && 'Downside: ' + S.down, S.down && 'Downside: ' + shortTip(S.down), 'Downside: ' + PW[1]], 16 * z, w), x + w / 2, y + 16 * z * 0.62, { size: 16 * z, align: 'center', maxW: w, color: ui.C.warn, tag: 'stkdown:0' }) };
-      const btnB = { h: 60 * z, gap: 16 * s, draw: (x, y, w) => ui.button('stk:gotit', 'GOT IT', x, y, w, 60 * z, { kind: 'primary', shimmer: true, icon: ICON.play, size: 24 * z }) };
+      const btnB = { h: 72 * z, gap: 16 * s, thumb: true, draw: (x, y, w) => ui.button('stk:gotit', 'GOT IT', x, y, w, 72 * z, { kind: 'primary', shimmer: true, icon: ICON.play, size: 28 * z }) }; // 0.8.21: bigger, and under the thumb on every card
       const chickB = (h) => ({ h, gap: 8 * s, draw: (x, y, w) => { artStage(x, y, w, h, s, () => drawStrikeStage(ctx, S.id, x, y + 8 * s, w, h - 14 * s, G.t)); const bz = 46 * s; ctx.beginPath(); ctx.arc(x + w - bz * 0.7, y + h - bz * 0.7, bz * 0.56, 0, 7); ctx.fillStyle = '#25355c'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); pictoPower(ctx, S.id, x + w - bz * 0.7, y + h - bz * 0.7, bz * 0.95, G.t); ui.record({ x, y, w, h }, 'stk:art'); } });
       const powB = (h) => ({ h, gap: 10 * s, draw: (x, y, w) => { heroDemo(plan, G.t - G.stkShow.t0, x, y, w, h, 1, ho, true); ui.record({ x, y, w, h }, 'stk:power'); } });
       const sum = (B) => B.reduce((a, b) => a + b.gap + b.h, 0);
@@ -7833,7 +7909,7 @@ function drawIntro() {
       }
       const left = Math.max(240 * s, room * 0.92 - sum([nameB, upB, dnB, btnB]) - 18 * s), hc = clamp(left * 0.48, 110 * s, iw * 0.8), hp = clamp(left - hc, 120 * s, iw * 0.85);
       return [nameB, chickB(hc), powB(hp), upB, dnB, btnB];
-    }, { ribbon: '#e8962a', twoCol: true, full: wideC ? undefined : true, grow: 1.2 }); } finally { G.hudBottom = hb0; }
+    }, { ribbon: '#e8962a', twoCol: true, full: wideC ? undefined : true, grow: 1.2, mid: false }); } finally { G.hudBottom = hb0; }
     return;
   }
   if (L.intro && !save.intro[L.id] && !worldOpener(L)) {
@@ -7852,8 +7928,8 @@ function drawIntro() {
         : L.intro.cw ? [{ h: 100 * s, gap: 0, draw: (x, y, w) => artStage(x, y, w, 100 * s, s, () => drawCwIntro(ctx, L.intro.cw, x, y, w, 100 * s, G.t)) }] // v4: meet the clockwork creature
         : !L.boss && L.salamander ? [{ h: 96 * s, gap: 0, draw: (x, y, w) => artStage(x, y, w, 96 * s, s, () => salIntroArt(x, y, w, 96 * s)) }] : []), // v3.2: meet the salamander
       ...wrapText(L.intro.line, 17 * s, iw).slice(0, 4).map((l, i) => ({ ...lineBlock(l, 17 * s, { tag: 'wintro:' + i, gap: i ? 2 * s : 8 * s }), right: hasArt })),
-      { h: 58 * s, gap: 18 * s, right: hasArt, draw: (x, y, w) => ui.button('gotit', 'GOT IT', x, y, w, 58 * s, { kind: 'primary', shimmer: true, icon: ICON.play, size: 23 * s }) },
-    ], { ribbon: L.boss ? '#c9342c' : acc, full: IP.length ? true : undefined, twoCol: hasArt }); } finally { G.hudBottom = hb0; }
+      { h: 72 * s, gap: 18 * s, right: hasArt, thumb: true, draw: (x, y, w) => ui.button('gotit', 'GOT IT', x, y, w, 72 * s, { kind: 'primary', shimmer: true, icon: ICON.play, size: 28 * s }) }, // 0.8.21: bigger, and under the thumb on every card
+    ], { ribbon: L.boss ? '#c9342c' : acc, full: IP.length ? true : undefined, twoCol: hasArt, mid: hasArt ? false : undefined, hen: 'happy' }); } finally { G.hudBottom = hb0; }
     return;
   }
   drawLevelIntro(L, acc);
