@@ -47,6 +47,7 @@ import * as DR from './director.js'; // 2026-11-20: the Director (help ladder, f
 import * as OF from './offers.js'; // 2026-11-16: the offer engine, the age question and child-safe mode
 import * as ENG from './engine/index.js'; // 0.8.15: the background subsystems (Ledger, Pulse, Oracle, Conductor, Herald) behind one safe face
 import * as SP from './spin.js'; // 0.8.15: the Lucky Spin's rules
+import * as PZ from './prize.js'; // 0.8.21: the perfect run (six first-try three-star wins in a row open a chest)
 import * as MINT from './engine/mint.js'; // 0.8.17: the coin loop's one table (world gates in order, replays, the online share, the win-video pot)
 import { drawSlot, slotGeom, stripPos, drawSliceIcon, drawTicket, drawSlotIcon, drawVillainCard, releaseSlot, SLICE_COL } from './render/slot.js'; // and its machine: three reels and a lever
 import * as CK from './clock.js'; // 0.8.17: the game's day only moves forward (the phone's date cannot repeat daily things)
@@ -6119,9 +6120,16 @@ function onWin() {
       G.result.gift = T; persist();
     }
   }
+  if (G.li >= 0) { // 0.8.21 the perfect run (prize.js): a first-try three-star win counts; the sixth in a row opens the Perfect chest
+    const pr = PZ.noteRun(save, { won: true, stars: G.result.stars, first: DR.triesOn(save, L.id) === 1 });
+    G.result.run = pr;
+    if (pr.hit) { const c = PZ.claimPrize(save); if (c) { save.wallet = c.wallet; G.result.prize = c.prize; ledger('gift'); } }
+    if (pr.counted) persist();
+  }
   G.result.hotB = G.li >= 0 && G.result.hot >= 2 ? DR.hotBoosts(save) : []; // what the next level's start will give (the same call it uses)
   { const r = G.result, list = [];
     if (r.treasure) list.push({ kind: 'treasure' });
+    if (r.prize) list.push({ kind: 'prize' });
     if (r.gift) list.push({ kind: 'gift' });
     if (r.hotB.length) list.push({ kind: 'hot' });
     r.rv = { list: list.slice(0, 3), i: 0, t: 0 }; }
@@ -6146,6 +6154,7 @@ function onFail() {
   if (G.li >= 0 && G.level) { // the Director: note the loss, then pick the one help card for the fail screen
     const st = G.sim.stats();
     DR.noteResult(save, G.level.id, false, { saved: st.saved }); BR.note(save, 'level');
+    PZ.noteRun(save, { won: false, stars: 0, first: DR.triesOn(save, G.level.id) === 1 }); // (a new level lost on its first try ends a perfect run; an old one never does)
     { const canRew = !G.usedRewind && G.sim.canRewind(); ENG.result(save, { id: G.level.id, won: false, secs: G.sim.t, near: st.target >= 2 && st.saved === st.target - 1 }, { hard: isHardLevel(G.level), near: st.target >= 2 && st.saved === st.target - 1, videoShown: !ads.premium, coinShown: canRew && !ads.premium, price: DR.rewindPrice((G.rewindBuys || {})[G.level.id]), rewound: !!G.usedRewind, boosts: Object.keys(G.boost || {}).filter((k) => G.boost[k]).length }); }
     DR.tickTrial(save);
     { // the spin meter: the third loss in a row on a level banks a cheer-up spin (once per level); time played is a slow step
@@ -8905,6 +8914,8 @@ function drawLevelIntro(L, acc) {
   { const hb = G.li >= 0 ? DR.hotBoosts(save) : []; if (hb.length) { const n = DR.hotCount(save); perks.push({ id: 'hot', num: n, col: '#a3300c', rim: '#ffc878', tip: `${n} wins: free boosters`, art: (X, Y, r) => streakFlame(ctx, 'hot:card', X, Y + r * 0.08, r * 1.45, n, G.t, calm) }); } }
   { const R = G.li >= 0 ? DR.trials(save) : {}, k = R.skin ? 'skin' : R.hen ? 'hen' : R.chick ? 'chick' : null;
     if (k) { const q = R[k], TT = { kind: k, id: q.id, name: k === 'skin' ? (E.SKINS[q.id] || {}).name || q.id : k === 'hen' ? (E.HEN_SKINS[q.id] || {}).name || q.id : (STRIKE[q.id] || {}).name || q.id }; perks.push({ id: 'try', num: q.left, col: '#1f4a8a', rim: '#c8e6ff', tip: `Free try: ${q.left} ${q.left === 1 ? 'level' : 'levels'}`, art: (X, Y, r) => tasteArt(TT, X, Y + r * 0.04, r * 1.55, false) }); } }
+  { const rn = G.li >= 0 && G.level ? PZ.runView(save) : null; // 0.8.21 the perfect run: on a level not tried yet, how far it stands (a small chest, n of 6)
+    if (rn && rn.open && rn.n > 0 && DR.triesOn(save, G.level.id) === 0) perks.push({ id: 'run', num: rn.n, col: '#6a3fb0', rim: '#f0dcff', tip: `Perfect run: ${rn.n} of ${rn.len}`, art: (X, Y, r) => drawChest(ctx, X, Y + r * 0.1, r * 1.5, G.t, 'locked') }); }
   { const P = eggPerk(); if (P) perks.push({ id: 'perk', col: '#4a2a78', rim: '#e2ceff', tip: P.line, art: (X, Y, r) => pictoPerk(ctx, P.icon, X, Y, r * 1.45, G.t) }); }
   if (perks.length && !calm && !G.lcPerkSnd && st > 0.22) { G.lcPerkSnd = true; audio.play('hud_pop', { vol: 0.4 }); }
   if (st < 0.05) G.lcPerkSnd = false;
@@ -11144,13 +11155,14 @@ function winFinish(r, at, calm) {
 // About 2.6 to 3 s each untouched. A tap jumps to the open state (everything out, landed), the next tap moves on.
 // Reduced motion: each one a still of its open state for 1 s.
 const RV_ARC = 0.38, RV_FLY = 0.42; // s: a thing's jump out of the hero, and its flight to where it lives
-const REVEAL_SND = { treasure: ['treasure_open'], gift: ['unlock'], hot: ['combo', { intensity: 1 }] }; // 2026-11-23: the treasure's own music, not the win sting again
+const REVEAL_SND = { treasure: ['treasure_open'], prize: ['treasure_open'], gift: ['unlock'], hot: ['combo', { intensity: 1 }] }; // 2026-11-23: the treasure's own music, not the win sting again
 // one reveal's clock (s) and its sounds, worked out once
 function rvPlan(r, it) {
   if (it.P) return it.P;
-  const kind = it.kind, n = kind === 'treasure' ? 3 : kind === 'hot' ? r.hotB.length : 1, fly = kind !== 'gift' || r.gift.kind === 'boost';
+  const kit = it.kind === 'prize' && r.prize.kind === 'kit'; // (the Perfect chest with the whole shelf owned: boosters fly to the bag)
+  const kind = it.kind, n = kind === 'treasure' ? 3 : kind === 'hot' ? r.hotB.length : kit ? r.prize.boosts.length : 1, fly = kind === 'prize' ? kit : kind !== 'gift' || r.gift.kind === 'boost';
   const land = 0.3, open = 0.9, pop = (j) => open + 0.1 + 0.13 * j, set = pop(n - 1) + RV_ARC + 0.1;
-  const claim = set + (kind === 'gift' ? 0.9 : 0.6), end = fly ? claim + 0.07 * (n - 1) + RV_FLY + 0.3 : claim + 0.15;
+  const claim = set + (kind === 'gift' || (kind === 'prize' && !kit) ? 0.9 : 0.6), end = fly ? claim + 0.07 * (n - 1) + RV_FLY + 0.3 : claim + 0.15;
   const cues = [[open, () => { audio.play(...REVEAL_SND[kind]); audio.play('confetti'); buzz(kind === 'treasure' ? 'treasure' : 'win'); }]];
   if (kind === 'hot') { const c = Math.min(8, r.hot - 1); for (let q = 1; q <= c; q++) cues.push([land + 0.1 + (q / c) * (open - land - 0.15), () => audio.play('score_tick', { vol: 0.4, pitch: 1 + 0.1 * q })]); } // the count runs up
   else {
@@ -11310,6 +11322,42 @@ function drawReveal(r, drawStars) {
       ui.text(lab, sx, rowY + isz * 0.7 + ns, { size: Math.min(ls * 0.82, (sp - 10 * u) * 20 / ui.measure(lab, 20)), align: 'center', color: '#fff', stroke: ink, maxW: sp - 6 * u, tag: 'rv:l' + j });
     });
     if (t > P.set - 0.25 && !byLand) tickLine('Added to your bag', cx, cy + 0.74 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' }); // (0.8.17: the bag chip shows it)
+  } else if (it.kind === 'prize') { // 0.8.21 the Perfect chest: it opens like the treasure; out of it rises the look, big and alive (or, the whole shelf owned, three boosters for the bag)
+    const Z = r.prize, cs = S * 0.8, look = Z.kind === 'look', ha = calm ? 1 : clamp((oa - 0.34) / 0.42, 0, 1);
+    const sink = look ? (calm ? 1 : clamp((oa - 0.5) / 0.4, 0, 1)) : 0; // the chest steps down and back as the look takes the middle
+    if (opened && look) CB.spotlight(ctx, cx, 0, heroY + S * 0.39, S * 0.1, S * 0.5, ha);
+    ctx.save(); if (sink > 0) { const e = CB.easeOut(sink); ctx.translate(cx, heroY + cs * 0.4); ctx.translate(0, S * 0.2 * e); ctx.scale(1 - 0.5 * e, 1 - 0.5 * e); ctx.translate(-cx, -(heroY + cs * 0.4)); ctx.globalAlpha *= 1 - 0.25 * e; }
+    hero(heroY + cs * 0.4, () => {
+      if (!opened) drawChest(ctx, cx, heroY, cs, t, 'ready', undefined, Math.max(ant, 0.001));
+      else drawChest(ctx, cx, heroY, cs, G.t, 'open', calm ? undefined : oa);
+    });
+    ctx.restore();
+    fx('#fff3b0');
+    if (look) {
+      if (opened && ha > 0) {
+        const T = { kind: Z.what, id: Z.id }, k = calm ? 1 : backK(ha), still = Z.what === 'skin';
+        ctx.save(); ctx.translate(cx, heroY - S * 0.04 + (1 - CB.easeOut(ha)) * S * 0.2 + (still && !calm ? Math.sin(G.t * 2.6) * S * 0.012 : 0)); ctx.scale(k, k);
+        if (still) ctx.rotate(calm ? 0 : Math.sin(G.t * 3) * 0.06);
+        tasteArt(T, 0, 0, S * (still ? 0.7 : 0.62), true); ctx.restore();
+        if (ha >= 1) CB.sparkleRing(ctx, cx, heroY, S * 0.5, S * 0.43, calm ? 1.3 : G.t, 10, S * 0.05);
+      }
+      if (calm || oa > 0.7) { // its name, on a ribbon that pops in
+        const ns = Math.min(34 * u, 0.105 * S), nm = Z.name, rh = ns * 1.6, rw = Math.min(A.w - 40 * u, ui.measure(nm, ns) + 70 * u), ny = cy + 0.36 * S, pk = calm ? 1 : backK((oa - 0.7) / 0.3);
+        ctx.save(); ctx.translate(cx, ny); ctx.scale(pk, pk); ctx.translate(-cx, -ny);
+        ui.ribbon(nm, cx, ny - rh * 0.55, rw, rh, { color: '#d89a1c', size: ns, noRecord: true });
+        ctx.restore();
+        ui.record({ x: cx - rw / 2, y: ny - rh * 0.55, w: rw, h: rh * 1.2 }, 'rv:name');
+      }
+      if (calm || oa > 0.95) tickLine('Yours to keep', cx, cy + 0.58 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' });
+    } else {
+      const B = Z.boosts, sp = Math.min(S * 0.42, (A.w - 30 * u) / B.length), isz = S * 0.36;
+      B.forEach((b, j) => {
+        const bx = cx + (j - (B.length - 1) / 2) * sp;
+        const nm = (E.BOOSTERS[b] || {}).name || b;
+        if (item(j, bx, rowY, bagAt, () => drawBoosterIcon(ctx, b, 0, 0, isz, G.t)) === 1) ui.text(nm, bx, rowY + isz * 0.68, { size: Math.min(ls * 0.85, ((sp - 10 * u) * 20) / ui.measure(nm, 20)), align: 'center', color: '#fff', stroke: ink, maxW: sp - 6 * u, tag: 'rv:b' + j }); // (the words shrink to their place, never cut)
+      });
+      if (calm || t > P.set - 0.25) tickLine('Added to your bag', cx, cy + 0.68 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' });
+    }
   } else if (it.kind === 'gift') { // a taste: it comes in a gift box; out of it rises the item itself, alive, in a spotlight
     const T = r.gift, bs = S * 0.6, by = heroY + S * 0.08, ha = calm ? 1 : clamp(oa / 0.42, 0, 1);
     if (opened) CB.spotlight(ctx, cx, 0, heroY + S * 0.39, S * 0.1, S * 0.5, ha);
@@ -11370,11 +11418,11 @@ function drawReveal(r, drawStars) {
     CB.bag(ctx, bagAt.x, bagAt.y + (1 - CB.easeOut(up)) * bagS * 1.6, bagS, bump);
   }
   { // the headline: a ribbon that pops in (drawn last: a jumping hen or a chick's fuse goes under it)
-    const head = it.kind === 'treasure' ? bossTreasureName(G.level).toUpperCase() + '!' : it.kind === 'gift' ? 'FREE TRY!' : `${r.hot} WINS IN A ROW!`;
+    const head = it.kind === 'treasure' ? bossTreasureName(G.level).toUpperCase() + '!' : it.kind === 'prize' ? 'PERFECT RUN!' : it.kind === 'gift' ? 'FREE TRY!' : `${r.hot} WINS IN A ROW!`;
     const hf = Math.min(hs, (hs * (A.w - 124 * u)) / Math.max(1, ui.measure(head, hs))); // a long boss name: the words shrink to the ribbon, never cut
     const hw = Math.min(A.w - 36 * u, ui.measure(head, hf) + 80 * u), pk = calm ? 1 : backK(t / 0.3);
     ctx.save(); ctx.translate(cx, hy); ctx.scale(pk, pk); ctx.translate(-cx, -hy);
-    ui.ribbon(head, cx, hy - hs * 0.85, hw, hs * 1.7, { color: it.kind === 'hot' ? '#e4572a' : it.kind === 'gift' ? '#2f8fd8' : '#d89a1c', size: hf, noRecord: true });
+    ui.ribbon(head, cx, hy - hs * 0.85, hw, hs * 1.7, { color: it.kind === 'hot' ? '#e4572a' : it.kind === 'gift' ? '#2f8fd8' : it.kind === 'prize' ? '#8a4fd8' : '#d89a1c', size: hf, noRecord: true });
     ctx.restore();
   }
   if (RV.list.length > 1) RV.list.forEach((q, j) => { ctx.beginPath(); ctx.arc(cx + (j - (RV.list.length - 1) / 2) * 18 * u, Math.min(A.y1 - 22 * u, cy + 0.9 * S), (j === RV.i ? 6 : 4) * u, 0, 7); ctx.fillStyle = j === RV.i ? '#fff' : 'rgba(255,255,255,0.4)'; ctx.fill(); });
@@ -13634,7 +13682,7 @@ if (DEV) window.__egg = {
   // QA only: jump straight to an end screen with a plausible result
   showResult(kind, stars = 3, cheer = null, t = 9, extra = null) {
     if (kind === 'win') G.result = { broken: stars < 2 ? 1 : 0, cracked: stars === 2 ? 1 : 0, used: 47, stars, saved: stars < 2 ? 2 : 3, eggs: 3, eggScore: 4200, timeBonus: 380, streak: stars === 3 ? 3 : 0, streakMult: stars === 3 ? 1.5 : 1, total: 6870, shownTotal: 6870, t, target: 2, perfect: stars === 3, rewound: false, coins: 34, bonus: true, hasBonus: stars === 3, cheer: cheer || pickRoutine({ stars }), prevBest: 7200, hotB: [] };
-    if (kind === 'win' && extra) { Object.assign(G.result, extra); const r = G.result; r.rv = { list: [r.treasure && { kind: 'treasure' }, r.gift && { kind: 'gift' }, r.hotB.length && { kind: 'hot' }].filter(Boolean).slice(0, 3), i: 0, t: 0 }; if (t > WIN_SHOW) r.rv.i = r.rv.list.length; } // QA: rewards (extra: { treasure, gift, hot, hotB })
+    if (kind === 'win' && extra) { Object.assign(G.result, extra); const r = G.result; r.rv = { list: [r.treasure && { kind: 'treasure' }, r.prize && { kind: 'prize' }, r.gift && { kind: 'gift' }, r.hotB.length && { kind: 'hot' }].filter(Boolean).slice(0, 3), i: 0, t: 0 }; if (t > WIN_SHOW) r.rv.i = r.rv.list.length; } // QA: rewards (extra: { treasure, gift, hot, hotB })
     else if (kind !== 'win') G.sim.state = 'failed';
     setScreen(kind);
   },

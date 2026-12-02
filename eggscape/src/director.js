@@ -77,6 +77,7 @@ export function noteResult(save, levelId, won, info = {}) {
   if (won) D.winsToSkin = Math.max(0, D.winsToSkin - 1);
   return a;
 }
+export const triesOn = (save, levelId) => (dirState(save).att[levelId] || {}).tries | 0; // tries on a level so far (0.8.21: the perfect run counts first tries, prize.js)
 export function noteSpend(save, coins, kind) {
   const D = dirState(save);
   if (!(coins > 0)) return;
