@@ -1050,8 +1050,7 @@ function bundleTallH(sku, w, artH, s, hero) {
 // a bundle as a wide card: the art square on the left, the name, the strip and the price on the right
 function drawBundleWide(ui, ctx, sku, x, y, w, h, s, t, st, o = {}) {
   const P = IAP[sku], lip = 4 * s, fh = h - lip, p = 10 * s, fl = flashOf(st, 'iap:' + sku), fa = fl < 0.9 ? 1 - fl / 0.9 : 0;
-  const rec = !!P.tag; // 0.8.21: the 4.99 Sack, the one highlighted pack (gold, "Recommended"); no other badge
-  ui.frame(x, y, w, fh, { s, r: 16 * s, fw: (rec ? 6 : 4.5) * s, lip, record: true, tag: 'panel:card:' + sku, ...(rec ? { wa: '#fff1a8', wb: '#ffc83a', wc: '#c98a10', glow: '#ffe27a', glowA: Math.max(fa, ui.calm ? 0 : 0.2 + 0.12 * Math.sin(t * 2.2)) } : { glow: '#ffe27a', glowA: fa }) });
+  ui.frame(x, y, w, fh, { s, r: 16 * s, fw: 4.5 * s, lip, glow: '#ffe27a', glowA: fa, record: true, tag: 'panel:card:' + sku });
   const a = fh - 2 * p, ax = x + p, ay = y + p;
   ui.well(ax, ay, a, a, { s, r: 12 * s, a: '#cfe9fb', b: '#eaf6ff', shade: 'rgba(20,70,130,0.28)', border: 'rgba(60,90,130,0.55)' });
   ui.record({ x: ax, y: ay, w: a, h: a }, 'store:icon:' + sku);
@@ -1388,13 +1387,14 @@ const tickMark = (ctx, x, y, r, s) => {
 // the dial: an arc that bulges upward along the bottom edge. f: the row's position; e: the entrance (0..1: it slides up
 // from the bottom edge and its thumbnails fan out from the centre)
 function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine) {
-  const r = Math.min(30 * s, h * 0.3), ring = r + 7 * s, cx = x0 + w / 2, step = 2 * r + 16 * s, cy = y + ring + 3 * s + (1 - e) * (h + 30 * s);
-  const drop = (d) => Math.min(d * d, 12) * 4.6 * s, edgeL = x0 + 2 * s, edgeR = x0 + w - 2 * s;
+  const r = Math.max(22, Math.min(30 * s, h * 0.3)), ring = r + 7 * s, cx = x0 + w / 2, step = 2 * r + 16 * s, cy = y + ring + 3 * s + (1 - e) * (h + 30 * s);
+  const drop = (d) => Math.min(d * d, 12) * Math.min(4.6 * s, h * 0.045), edgeL = x0 + 2 * s, edgeR = x0 + w - 2 * s;
   // the track
   ctx.save();
   ctx.beginPath(); for (let q = -40; q <= 40; q++) { const d = q / 8; const X = cx + d * step; if (q === -40) ctx.moveTo(X, cy + drop(d)); else ctx.lineTo(X, cy + drop(d)); }
-  ctx.lineWidth = 2 * r + 14 * s; ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(20,8,50,${0.42 * e})`; ctx.stroke();
-  ctx.lineWidth = 2 * s; ctx.strokeStyle = `rgba(255,236,200,${0.14 * e})`; ctx.translate(0, -r - 7 * s); ctx.stroke();
+  const fade = (rgb, a) => { const g = ctx.createLinearGradient(x0, 0, x0 + w, 0); g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(0.22, `rgba(${rgb},${a})`); g.addColorStop(0.78, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); return g; }; // (it fades out at both ends: no hard cap)
+  ctx.lineWidth = 2 * r + 14 * s; ctx.lineCap = 'butt'; ctx.strokeStyle = fade('20,8,50', (0.42 * e).toFixed(3)); ctx.stroke();
+  ctx.lineWidth = 2 * s; ctx.strokeStyle = fade('255,236,200', (0.16 * e).toFixed(3)); ctx.translate(0, -r - 7 * s); ctx.stroke();
   ctx.restore();
   const order = items.map((_, i) => i).sort((a, b) => Math.abs(b - f) - Math.abs(a - f)); // the far ones first
   for (const i of order) {
@@ -1411,7 +1411,7 @@ function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine) {
     if (tc) ctx.drawImage(tc, X - rr * 0.98, Y - rr * 0.98, 2 * rr * 0.98, 2 * rr * 0.98);
     if (mine(items[i])) tickMark(ctx, X + rr * 0.72, Y + rr * 0.68, 8.5 * s * k, s);
     ctx.restore();
-    if (ad > 0.5 && a > 0.85) ui.buttons.push({ id: 'dial:' + i, x: X - 28 * s, y: Y - 28 * s, w: 56 * s, h: 56 * s }); // (a thumb's 56 px)
+    if (ad > 0.5 && a > 0.85) { const hz = Math.max(48, 56 * s); ui.buttons.push({ id: 'dial:' + i, x: X - hz / 2, y: Y - hz / 2, w: hz, h: hz }); } // (a thumb's 56 px)
   }
   // the ring at the top of the arc: gold, a breath of light; it gives a small pop when an item settles in it
   ctx.save(); ctx.globalAlpha *= e;
@@ -1436,13 +1436,15 @@ function stageHen(ctx, id, cx, feetY, h, t, calm, sq = 1) {
   } finally { setHenSkin(was); }
 }
 // an egg rolling gently to and fro on a piece of ring
-function stageEgg(ctx, id, cx, feetY, h, t, calm, sq = 1) {
+function ringPiece(ctx, cx, feetY, h) {
   const R = h * 2.2, rw = h * 0.26; // the ring piece: a wide arc under the egg
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, feetY + R + rw * 0.5, R + rw * 0.5, Math.PI * 1.32, Math.PI * 1.68); ctx.lineWidth = rw; ctx.strokeStyle = '#7a4a26'; ctx.lineCap = 'round'; ctx.stroke();
   ctx.lineWidth = rw * 0.62; ctx.strokeStyle = '#c98a4e'; ctx.stroke();
   ctx.beginPath(); ctx.arc(cx, feetY + R + rw * 0.5, R + rw * 0.08, Math.PI * 1.34, Math.PI * 1.66); ctx.lineWidth = rw * 0.12; ctx.strokeStyle = 'rgba(255,236,190,0.6)'; ctx.stroke();
   ctx.restore();
+}
+function stageEgg(ctx, id, cx, feetY, h, t, calm, sq = 1) {
   const roll = calm ? 0 : Math.sin(t * 1.25) * 0.16, x = cx + roll * h * 0.5;
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, feetY, h * 0.3, h * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   ctx.save(); ctx.translate(x, feetY); ctx.scale(1 / Math.sqrt(sq), sq); ctx.rotate(roll); drawSkinPreview(ctx, id, 0, -h * 0.5, h, t); ctx.restore();
@@ -1451,9 +1453,10 @@ function stageEgg(ctx, id, cx, feetY, h, t, calm, sq = 1) {
 function stageItem(ctx, it, cx, feetY, hh, maxW, t, calm, sq) {
   const k = it.key, id = k.slice(k.indexOf(':') + 1);
   if (k.startsWith('hen:')) return stageHen(ctx, id, cx, feetY, Math.min(hh * 0.72, maxW * 0.78), t, calm, sq);
-  if (k.startsWith('skin:')) return stageEgg(ctx, id, cx, feetY - hh * 0.08, Math.min(hh * 0.6, maxW * 0.5), t, calm, sq);
+  if (k.startsWith('skin:')) return stageEgg(ctx, id, cx, feetY - hh * 0.08, eggH(hh, maxW), t, calm, sq);
   if (k.startsWith('set:') && SETS[id]) { const S = SETS[id], H = Math.min(hh * 0.8, maxW * 0.8); stageHen(ctx, S.hen, cx - H * 0.18, feetY, H, t, calm, sq); stageEgg(ctx, S.egg, cx + H * 0.34, feetY - H * 0.02, H * 0.34, t + 1, calm, sq); }
 }
+const eggH = (hh, maxW) => Math.min(hh * 0.6, maxW * 0.5);
 const WEAR = { Equipped: 'Wearing', Equip: 'Wear' };
 // the one big button for the centred item: its own id and state (a price with a coin, Wear, Wearing, Unlock all)
 function bigButton(ui, ctx, it, x, y, w, h, s, t, st) {
@@ -1490,15 +1493,17 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   carStep(R, n, step, t, held, calm);
   const f = Math.max(-0.45, Math.min(n - 0.55, R.y / step)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), it = items[ci];
   // the backdrop: the item's world, cross-fading with the row; it reaches down to the item's feet and fades into the shop's floor
-  const feetY = stage.y + stage.h * (land ? 0.9 : 0.93), bh = Math.min(H, feetY / 0.88);
-  const roomW = stageBack(ctx, items, Math.max(0, Math.min(n - 1, f)), W, bh, ui.fr);
+  const feetY = stage.y + stage.h * (land ? 0.9 : 0.93), ext = (land ? 56 : 80) * s, bh0 = Math.max(feetY / 0.88, ext / 0.12), btop = feetY - 0.88 * bh0, bh = btop + bh0; // (the ground line sits at the feet; the sky is cropped)
+  ctx.save(); ctx.translate(0, btop);
+  const roomW = stageBack(ctx, items, Math.max(0, Math.min(n - 1, f)), W, Math.round(bh0), ui.fr);
+  ctx.restore();
   if (roomW > 0.01 && !calm) { // the shop's slow rays over its own room
     ctx.save(); ctx.globalAlpha = roomW; ctx.translate(W / 2, -bh * 0.05); ctx.rotate(Math.sin(t * 0.15) * 0.06); ctx.fillStyle = 'rgba(255,255,255,0.05)';
     const RR = Math.hypot(W, bh) * 1.1; ctx.beginPath();
     for (let i = 0; i < 9; i++) { const a = Math.PI * (0.08 + (i / 8) * 0.84), d = 0.045; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - d) * RR, Math.sin(a - d) * RR); ctx.lineTo(Math.cos(a + d) * RR, Math.sin(a + d) * RR); ctx.closePath(); }
     ctx.fill(); ctx.restore();
   }
-  const fy0 = Math.min(feetY + 4 * s, bh - 40 * s), fl = ctx.createLinearGradient(0, fy0, 0, Math.min(H, fy0 + 90 * s));
+  const fy0 = feetY - 6 * s, fl = ctx.createLinearGradient(0, fy0, 0, bh);
   fl.addColorStop(0, 'rgba(28,18,64,0)'); fl.addColorStop(1, '#1c1240');
   ctx.fillStyle = fl; ctx.fillRect(0, fy0, W, H - fy0);
   // a soft shade under the header so the tabs read on a bright sky
@@ -1506,6 +1511,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   // the stage: the outgoing item slides out as the incoming one slides in (both follow the finger)
   const scx = stage.x + stage.w / 2, slide = stage.w * 0.92, pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1;
   const age = t - (R.popT || -9), sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.07 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
+  if (tab === 'skins') ringPiece(ctx, scx, feetY - stage.h * 0.9 * 0.08, eggH(stage.h * 0.9, stage.w * 0.8)); // the piece of ring stays; the eggs roll on and off it
   ctx.save(); ctx.beginPath(); ctx.rect(stage.x, 0, stage.w, H); ctx.clip();
   for (let i = Math.floor(f) - 1; i <= Math.ceil(f) + 1; i++) {
     if (i < 0 || i >= n) continue;
@@ -1530,7 +1536,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   ui.text(it.name, ccx, col.nameY, { size: nameS, align: 'center', maxW: col.w - 8 * s, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
   const P2 = it.perk, line = P2 ? P2.line : it.line || '', icW = P2 ? lineS * 1.5 : 0, lw = Math.min(ui.measure(line, lineS), col.w - 16 * s - icW);
   if (P2) pictoPerk(ctx, P2.icon, ccx - (lw + icW) / 2 + lineS * 0.6, col.lineY, lineS * 1.2, t);
-  ui.text(line, ccx + icW / 2, col.lineY, { size: lineS, align: 'center', maxW: col.w - 16 * s - icW, color: 'rgba(255,240,214,0.92)', tag: 'store:stline' });
+  ui.text(line, ccx + icW / 2, col.lineY, { size: lineS, align: 'center', maxW: col.w - 16 * s - icW, color: '#fff4e0', stroke: '#2a1450', strokeW: 3.5 * s, tag: 'store:stline' });
   ctx.restore();
   const bw = Math.min(col.w - 2 * s, 340 * s), bx = ccx - bw / 2;
   const bb = bigButton(ui, ctx, it, bx, col.btnY, bw, btnH, s, t, st);
@@ -1555,6 +1561,7 @@ const CMP = [
   { art: 'coins', of: (B) => (B.coins ? fmtNum(B.coins) : null) },
 ];
 const cmpOf = (sku) => { const B = bundleParts(sku); return CMP.map((C) => C.of(B)); };
+const cmpOne = (sku, q) => { if (CMP[q].art !== 'hens') return null; const H2 = bundleParts(sku).hens.filter((h) => h !== 'golden'); return H2.length === 1 ? 'hen:' + H2[0] : null; }; // one outfit: that outfit's own picture
 function cmpArt(ctx, art, cx, cy, c, t) {
   if (art === 'golden') { drawHenSkinPreview(ctx, 'golden', cx - c * 0.08, cy + c * 0.02, c * 0.82, t); drawSkinPreview(ctx, 'golden', cx + c * 0.24, cy + c * 0.2, c * 0.34, t); return; }
   drawPart(ctx, art, cx, cy, c, t);
@@ -1583,7 +1590,7 @@ function drawCompare(ui, ctx, skus, f, x, y, w, c, s, t, age, calm) {
       ctx.save(); ctx.globalAlpha *= lit; ctx.translate(cx, cy); ctx.scale(pop, pop); ctx.translate(-cx, -cy);
       ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); const gg = ctx.createLinearGradient(0, cy - c / 2, 0, cy + c / 2); gg.addColorStop(0, '#fffbe8'); gg.addColorStop(1, '#ffe39a'); ctx.fillStyle = gg; ctx.fill();
       ctx.lineWidth = 2 * s; ctx.strokeStyle = '#e8a116'; ctx.stroke();
-      cmpArt(ctx, CMP[q].art, cx, cy - (near[q] ? 2 * s : 0), c * 0.86, t);
+      cmpArt(ctx, cmpOne(a < 0.5 ? skus[i0] : skus[i1], q) || CMP[q].art, cx, cy - (near[q] ? 2 * s : 0), c * 0.86, t);
       if (!calm) { // the sweep of light
         const ph = ((t * 0.45 + q * 0.035) % 1.6) - 0.3;
         if (ph > 0 && ph < 1) { ctx.save(); ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); ctx.clip(); const lx = x + ph * (w + 2 * c) - c, lg = ctx.createLinearGradient(lx - c * 0.5, 0, lx + c * 0.5, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,0.55)'); lg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = lg; ctx.fillRect(cx - c / 2, cy - c / 2, c, c); ctx.restore(); }
@@ -1616,14 +1623,14 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
   // the stage: a warm light on the shop's floor (gold for the Coop), the pack's cast big, sliding with the row
   const scx = stage.x + stage.w / 2, scy = stage.y + stage.h * 0.52, coopW = skus.reduce((a, k, i) => a + (k === 'eggscape_collector' ? clamp01(1 - Math.abs(i - fc)) : 0), 0);
   const gr = Math.max(stage.w, stage.h) * 0.6, gl = ctx.createRadialGradient(scx, scy, 0, scx, scy, gr);
-  gl.addColorStop(0, `rgba(255,214,110,${0.22 + 0.22 * coopW})`); gl.addColorStop(1, 'rgba(255,214,110,0)'); ctx.fillStyle = gl; ctx.fillRect(stage.x, stage.y, stage.w, stage.h);
+  gl.addColorStop(0, `rgba(255,214,110,${0.22 + 0.22 * coopW})`); gl.addColorStop(1, 'rgba(255,214,110,0)'); ctx.fillStyle = gl; ctx.fillRect(scx - gr, scy - gr, 2 * gr, 2 * gr);
   if (!calm && coopW > 0.01) { // slow rays behind the Coop
-    ctx.save(); ctx.beginPath(); ctx.rect(stage.x, stage.y, stage.w, stage.h); ctx.clip(); ctx.translate(scx, scy); ctx.rotate(t * 0.15); ctx.fillStyle = `rgba(255,236,170,${0.13 * coopW})`; ctx.beginPath();
+    ctx.save(); ctx.translate(scx, scy); ctx.rotate(t * 0.15); const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, gr); rg.addColorStop(0, `rgba(255,236,170,${0.2 * coopW})`); rg.addColorStop(1, 'rgba(255,236,170,0)'); ctx.fillStyle = rg; ctx.beginPath();
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ctx.moveTo(0, 0); ctx.arc(0, 0, gr, a, a + 0.2); } ctx.fill(); ctx.restore();
   }
     const pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1, age = t - (R.popT || -9);
   const sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.06 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
-  const bw = Math.min(stage.w - 2 * (8 + 56 + 6) * s, stage.h * 1.5), bh = Math.min(stage.h * 0.8, bw * 0.78), slide = stage.w * 0.95;
+  const bw = Math.min(stage.w - 2 * (8 + 56 + 6) * s, stage.h * 1.5), bh = Math.min(stage.h * 0.74, bw * 0.98), slide = stage.w * 0.95;
   ctx.save(); ctx.beginPath(); ctx.rect(OX, stage.y - 20 * s, AW, stage.h + 20 * s); ctx.clip();
   for (let i = 0; i < n; i++) {
     const d = i - f; if (Math.abs(d) >= 1) continue;
@@ -1631,7 +1638,7 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
     ctx.save(); if (pe < 1) ctx.globalAlpha *= clamp01(pe * 3);
     ctx.fillStyle = 'rgba(20,8,50,0.3)'; ctx.beginPath(); ctx.ellipse(X, by, bw * 0.36, bh * 0.05, 0, 0, Math.PI * 2); ctx.fill();
     const k = i === ci ? sq : 1, kz = 1 - 0.14 * Math.abs(d); ctx.translate(X, by); ctx.scale(kz / Math.sqrt(k), kz * k); ctx.translate(-X, -by);
-    drawBanner(ctx, skus[i], scx + d * slide, scy, bw, bh, t + i, st.wallet, skus[i] === 'eggscape_collector' ? 1.06 : 1);
+    drawBanner(ctx, skus[i], scx + d * slide, scy, bw, bh, t + i, st.wallet, skus[i] === 'eggscape_collector' ? 1.06 : skus[i] === 'starter_nest' ? 1.3 : 1); // (the Starter's hen and coins are drawn smaller by the banner: brought up to the others)
     if (!calm) for (let q = 0; q < 3; q++) sparkle(ctx, scx + d * slide + Math.cos(q * 2.1 + i) * bw * 0.44, scy + Math.sin(q * 2.1 + i) * bh * 0.42, 7 * s, 0.5 + 0.5 * Math.sin(t * 2.4 + q * 2));
     ctx.restore();
   }
@@ -1935,7 +1942,8 @@ export function drawStore(ui, ctx, W, H, state) {
 // one coin pack in the Deals grid: the pile, the amount, the price; the Sack's "Recommended" pill
 function drawPack(ui, ctx, sku, x, y, w, h, s, t, st) {
   const P = IAP[sku], lip = 4 * s, fh = h - lip, p = 9 * s, fl = flashOf(st, 'iap:' + sku), fa = fl < 0.9 ? 1 - fl / 0.9 : 0;
-  ui.frame(x, y, w, fh, { s, r: 16 * s, fw: 4.5 * s, lip, glow: '#ffe27a', glowA: fa, record: true, tag: 'panel:card:' + sku });
+  const rec = !!P.tag; // 0.8.21: the 4.99 Sack, the one highlighted pack (gold, "Recommended"); no other badge
+  ui.frame(x, y, w, fh, { s, r: 16 * s, fw: (rec ? 6 : 4.5) * s, lip, record: true, tag: 'panel:card:' + sku, ...(rec ? { wa: '#fff1a8', wb: '#ffc83a', wc: '#c98a10', glow: '#ffe27a', glowA: Math.max(fa, ui.calm ? 0 : 0.2 + 0.12 * Math.sin(t * 2.2)) } : { glow: '#ffe27a', glowA: fa }) });
   ui.buttons.push({ id: 'tile:iap:' + sku, x, y, w, h: fh }); // the whole card: its sheet first
   const bh = 42 * s, amH = 26 * s, artH = fh - 2 * p - bh - amH - 4 * s;
   ui.well(x + p, y + p, w - 2 * p, artH, { s, r: 12 * s, a: '#cfe9fb', b: '#eaf6ff', shade: 'rgba(20,70,130,0.28)', border: 'rgba(60,90,130,0.55)' });
