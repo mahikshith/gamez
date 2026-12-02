@@ -55,8 +55,8 @@ export function magnetEvent(ev, fx) {
   if (ev.type === 'magnetMiss') { PEND.push({ type: 'miss', egg: ev.egg }); return; }
   if (ev.type === 'magnetOn' && ev.egg && ev.egg.body && fx) {
     const p = ev.egg.body.getPosition();
-    fx.wave(p.x, p.y, 0.7, '#ff6a78', 0.35, 0.06);
-    if (ev.other && ev.other.body) { const q = ev.other.body.getPosition(); fx.wave(q.x, q.y, 0.7, '#6aa2ff', 0.35, 0.06, { delay: 0.12 }); }
+    fx.sparkle(p.x, p.y, 5, '#ff6a78'); // fx821: sparks, and streaks pulled toward the other egg (no rings)
+    if (ev.other && ev.other.body) { const q = ev.other.body.getPosition(); fx.whoosh(p.x, p.y, q.x - p.x, q.y - p.y); fx.sparkle(q.x, q.y, 5, '#6aa2ff'); }
   }
 }
 
