@@ -3,8 +3,9 @@
 // "never ever reduce the time or increase the time for them ... push the struggling players"; "never ever remove the fun").
 //
 // It reads the player and fits what is AROUND the play to him: help, the offer of a skip, a free start booster, a free
-// hint, optional dares, which level-card scenes play, and where the map points. It never touches the play itself: the
-// fuse, the rings, thorns, villains, odds and prices are the same for everyone, and nothing here reads whether he paid,
+// hint, optional dares, which level-card scenes play, and where the map points. Of the play itself it touches ONE thing
+// (0.8.21, HEATS below: how hard the villains hunt); the fuse, the rings, thorns, odds and prices are the same for
+// everyone, and nothing here reads whether he paid,
 // how many videos he watched or whether he is online (tools/test-pacer.mjs feeds pairs of saves and compares).
 //
 // What it reads (each with the reason it gives):
@@ -32,6 +33,7 @@ import * as BR from '../brain.js';
 import { HARD_IDS } from '../sim/sim.js';
 import { ROAD_N, bossOf, worldOfId } from '../road.js'; // 0.8.17: sixty levels, six a world
 import * as MINT from './mint.js';
+import { heatCap } from '../data/heatcaps.js';
 
 export const PACE = {
   stuckAsk: 3, // losses in a row on one level (a pause-page restart counts) before the skip pop-up
@@ -50,6 +52,23 @@ export const PACE = {
   steep: 6, // skill against difficulty, the same curve tools/sim-players.mjs uses
   log: 16,
 };
+
+// THE PLAYER'S HEAT (0.8.21). The owner, three reviews running: "the villains are not aggressive ... anybody can easily
+// win, that is a huge problem ... the aggression engine should be dynamic to the user: if they clear the earlier levels
+// with ease, raise it ... not just a static level ... easy for some, hard for others". So the one thing here that DOES
+// reach into the play: a tier, 0 .. 4, that follows how the player wins and loses, and that the sim takes as one number
+// (k: villains travel that much faster and rest that much less, snakes come in sooner, the eagle dives more often, the
+// breather after a loss is shorter; telegraphs, reaches, the level's time and its layout never change).
+//   up     a first-try win with three stars: a whole tier; with two stars: half a tier
+//   hold   any other win
+//   down   a loss: a whole tier, at once
+//   caps   levels 1 and 2 are always the level as built; levels 3 to 5 at most tier 2; a level lost twice in a row is
+//          played at tier 1 at most, three times at tier 0 (gentler than built); Easy never goes over tier 1; and no
+//          level is ever played hotter than the planner has won it (src/data/heatcaps.js)
+// Like everything in this file it reads wins, losses and stars only (never coins, purchases, videos or being online),
+// and the Settings switch "Adaptive help" turns it off (every level as built).
+export const HEATS = { k: [0.9, 1, 1.12, 1.24, 1.36], start: 1, top: 4, up3: 1, up2: 0.5, down: 1, teach: 2, early: 5, earlyCap: 2, lost2: 1, lost3: 0, mode: { easy: 1, medium: 4, hard: 4 } };
+export const heatK = (tier) => { const t = Math.max(0, Math.min(HEATS.top, +tier || 0)), i = Math.min(HEATS.top - 1, Math.floor(t)); return Math.round((HEATS.k[i] + (HEATS.k[i + 1] - HEATS.k[i]) * (t - i)) * 1000) / 1000; };
 
 const num = (v) => (Number.isFinite(+v) ? +v : 0);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -76,6 +95,7 @@ export function pacState(save) {
     hint: map(o.hint), scare: map(o.scare), // per level: the loss in a row the free hint was given on / the Scarecrow was given
     dared: map(o.dared), // per level: a dare was met here (the map's flame mark)
     ft3: Math.max(0, Math.floor(num(o.ft3))), // first-try three-star wins in a row
+    hot: o.hot == null ? HEATS.start : clamp(num(o.hot), 0, HEATS.top), // 0.8.21 the player's heat, a tier 0 .. 4 (HEATS)
     dare: { off: num(d.off), took: num(d.took), no: num(d.no), met: num(d.met), wait: num(d.wait) },
     cur: o.cur && +o.cur.lv > 0 && o.cur.d && typeof o.cur.d.kind === 'string' ? { lv: +o.cur.lv, d: { ...o.cur.d }, took: !!o.cur.took } : null,
     cards: (Array.isArray(o.cards) ? o.cards : []).map(num).filter((v) => v >= 0).slice(-PACE.cardN),
@@ -151,10 +171,21 @@ export function result(save, r = {}) {
   if (r.won) {
     delete P.soft[id]; delete P.hint[id]; delete P.gift[id]; // (a replay for stars that goes badly gets its hint and its booster again)
     P.ft3 = r.first && r.stars >= 3 ? P.ft3 + 1 : 0;
+    { const up = r.first && r.stars >= 3 ? HEATS.up3 : r.first && r.stars === 2 ? HEATS.up2 : 0, was = P.hot; P.hot = clamp(P.hot + up, 0, HEATS.top); if (P.hot !== was) note(P, 'heat:' + P.hot, `level ${id} won first try with ${r.stars} stars: the villains' heat goes from ${was} to ${P.hot}`); }
     if (r.dare && r.dare.met) { P.dare.met++; P.dared[id] = 1; }
     if (P.cur && P.cur.lv === id) P.cur = null;
-  } else { P.soft[id] = num(P.soft[id]) + 1; P.ft3 = 0; }
+  } else { P.soft[id] = num(P.soft[id]) + 1; P.ft3 = 0; const was = P.hot; P.hot = clamp(P.hot - HEATS.down, 0, HEATS.top); if (P.hot !== was) note(P, 'heat:' + P.hot, `level ${id} lost: the villains' heat drops from ${was} to ${P.hot}`); }
   if (P.dare.wait > 0) P.dare.wait--;
+}
+// the heat a level is played at. ctx: { levelId, mode } -> { tier, k (the sim's opts.aggro), why }
+export function aggroFor(save, ctx = {}) {
+  const id = +ctx.levelId, mode = ctx.mode || 'medium';
+  if (!on(save)) return { tier: 1, k: 1, why: 'adaptive help is off: every level as built' };
+  if (!(id > HEATS.teach)) return { tier: 1, k: 1, why: 'the first levels teach: as built' };
+  const P = pacState(save), lost = losses(save, id);
+  const caps = [[P.hot, `his heat is ${P.hot}`], [HEATS.mode[mode] ?? HEATS.top, `${mode} mode`], [id <= HEATS.early ? HEATS.earlyCap : HEATS.top, 'one of the first five levels'], [heatCap(id, mode), 'the hottest the planner has won this level'], [lost >= 3 ? HEATS.lost3 : lost >= 2 ? HEATS.lost2 : HEATS.top, `${lost} losses in a row here`]];
+  const c = caps.reduce((a, b) => (b[0] < a[0] ? b : a));
+  return { tier: c[0], k: heatK(c[0]), why: `tier ${c[0]} (x${heatK(c[0])}): ${c[1]}` };
 }
 // the level card was left after `secs` seconds (the Tally's clock): what he looks at
 export function card(save, secs) {

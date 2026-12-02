@@ -11,7 +11,7 @@ export { act, value };
 // opts.noTap: never use chick powers (proves a demo needs them)
 export function solve(level, opts = {}) {
   const actions = (s) => allActions(s).filter((a) => !(opts.noTap && a.tap));
-  let sim = new Sim(level, { mode: opts.mode });
+  let sim = new Sim(level, { mode: opts.mode, aggro: opts.aggro });
   const plan = [];
   let guard = 0;
   let lastMove = 0;
@@ -80,7 +80,7 @@ export function solve(level, opts = {}) {
 // The exploit check (F15): turn every ring so a gap sits at the bottom, all at once, and wait.
 // Returns the stars that earns; a level a player can clear this way (2+ stars) is rejected.
 export function alignAll(level, opts = {}) {
-  const sim = new Sim(level, { mode: opts.mode });
+  const sim = new Sim(level, { mode: opts.mode, aggro: opts.aggro });
   for (const r of sim.rings) {
     if (r.motor || !r.gaps.length) continue;
     const a = r.body.getAngle();

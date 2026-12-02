@@ -67,7 +67,7 @@ export const menaceMethods = {
     let lost = 0, dead = 0;
     for (const e of this.eggs) { if (!e.alive && !e.saved) { lost++; dead++; } else if (e.alive && (e.hc || e.thf)) lost++; }
     // (0.8.20: an egg EATEN or broken: the short step down. An egg carried off can still be won back: the long one, as before)
-    if (lost > M.lost) { M.br = (DYN_MODE[this.mode] || DYN_MODE.medium).breather; M.cool = dead > (M.dead | 0) ? M.br + HEAT.coolAfter : HEAT.coolT; M.losses.push(+this.t.toFixed(3)); if (M.losses.length > 8) M.losses.shift(); }
+    if (lost > M.lost) { M.br = (DYN_MODE[this.mode] || DYN_MODE.medium).breather / (this.ag || 1); M.cool = dead > (M.dead | 0) ? M.br + HEAT.coolAfter : HEAT.coolT; M.losses.push(+this.t.toFixed(3)); if (M.losses.length > 8) M.losses.shift(); }
     M.lost = lost; M.dead = dead;
     for (const id in M.tok) if (this.t - M.tok[id].t > MN.stale) delete M.tok[id];
     M.flips *= Math.exp(-dt / MARGIN.tau);
@@ -111,7 +111,7 @@ export const menaceMethods = {
   // near misses: on the edge at the finish (the shadow), a take's reach closes to MARGIN.near of itself
   menaceNear() { const M = this.mn; return M && M.fin && (M.edge || M.style === 'shadow') ? MARGIN.near : 1; },
   menaceStyle() { return this.mn ? this.mn.style : ''; },
-  menaceHeat() { return this.mn ? this.mn.heat : 1; },
+  menaceHeat() { return this.mn ? this.mn.heat * (this.ag || 1) : 1; }, // 0.8.21: x the player's heat (sim.js AGGRO)
   // may villain id START a costly move now? (boss: it holds its own token; the breather still holds it back)
   menaceMay(id, move, boss = false) {
     const M = this.mn;

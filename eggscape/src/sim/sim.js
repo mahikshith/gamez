@@ -101,6 +101,7 @@ export const MAGNET = { pull: 2.4, same: 1.5, lead: 0.3, vmax: 3 }; // the pull 
 // 0.8.21 the turn rule (step(): one grab of one ring is one turn): notch = how far (radians) a ring must go under the
 // player's hand before the grab counts; regrip = seconds a stopped, released ring still belongs to the same turn
 export const TURN = { notch: 0.12, regrip: 0.5 };
+export const AGGRO = { min: 0.9, max: 1.36 }; // the player's heat (see the constructor)
 export const ORB_TYPES = ['fire_red', 'fire_black', 'fire_green', 'fire_gold', 'stone', 'bubble', 'water', 'thunder', 'thorn', 'magnet', 'twin',
   'hourglass', 'feather', 'rockskin', 'curse', 'frost', ...P2_TYPES];
 export const LEGACY_ORB = { fire: 'fire_red', steel: 'stone', foxcurse: 'curse' }; // old item ids (levels and saves); v3.6 renamed the curse orb
@@ -215,6 +216,12 @@ export class Sim {
     this.maxEggs = 4;
     this.opts = opts;
     this.mode = MODES[opts.mode] ? opts.mode : 'medium';
+    // 0.8.21 THE PLAYER'S HEAT (opts.aggro, from the Pacer: src/engine/pacer.js aggroFor). The owner: "the aggression engine
+    // should be dynamic to the user ... not just a static level". One number, AGGRO.min .. AGGRO.max (1 = the level as built):
+    // the villains' travel and rests (through the menace engine's heat), how soon a snake comes in and how fast it crawls,
+    // how often the eagle dives, how short the breather after a loss is. Telegraphs, reaches, the level's time and its
+    // layout never change with it. It is part of the saved state, so rewind, the hint and the planner play the same game.
+    this.ag = Math.min(AGGRO.max, Math.max(AGGRO.min, +opts.aggro || 1));
     this.MD = MODES[this.mode];
     this.crackV = CRACK_V * this.vs * this.MD.crack * (opts.perk === 'striped' ? PERK.bouncy : 1); // Bouncy (Striped egg): harder landings before a crack
     this.shatterV = SHATTER_V * this.vs;
@@ -1397,8 +1404,8 @@ export class Sim {
       let skin = S.skin || K.skin;
       if (!skin) { for (let j = 0; j < 4 && used.has(SNAKE_SKINS[si % 4]); j++) si++; skin = SNAKE_SKINS[si++ % 4]; used.add(skin); }
       this.snakes.push({
-        id: i, size, rad: this.outerR + 1.0, a: Math.PI / 2 + deg(S.a ?? [0, 125, -125][i % 3]), speed: (S.speed || 0.55) * P.snake * (K.speed || 1),
-        wait: S.delay ?? 3 + i * 5, len: (S.len || 1.7) * 3.4 * size * (K.len || 1), pts: [], mouthOpen: 0, eaten: 0, inside: false,
+        id: i, size, rad: this.outerR + 1.0, a: Math.PI / 2 + deg(S.a ?? [0, 125, -125][i % 3]), speed: (S.speed || 0.55) * P.snake * (K.speed || 1) * this.ag,
+        wait: (S.delay ?? 3 + i * 5) / this.ag, len: (S.len || 1.7) * 3.4 * size * (K.len || 1), pts: [], mouthOpen: 0, eaten: 0, inside: false,
         gone: 0, tgt: 0, mood: null, moodT: 0, blocked: 0, spit: null,
         kind: SNAKE_KIND[S.kind] ? S.kind : 'classic', skin, venomK: K.venom || 1, backK: K.back || 1,
         stun: 0, back: 0, knock: 0, flee: -1, strike: 0, lunge: 0, odo: 0, shove: 0, hurt: '', rival: 0, rivalD: 0, rivalId: -1,
@@ -1425,7 +1432,7 @@ export class Sim {
     if (L.eagle) {
       const R = this.outerR, sd = (L.seed || 7) % 2 ? 1 : -1; // it sweeps in from off screen, high on one side
       this.eagle = {
-        every: L.eagle.every ?? 10, phase: 'away', t: L.eagle.delay ?? 6, next: 0, x: sd * (R + 9), y: R + 4, vx: -sd * 6, vy: -1, face: -sd, bank: 0,
+        every: (L.eagle.every ?? 10) / this.ag, phase: 'away', t: L.eagle.delay ?? 6, next: 0, x: sd * (R + 9), y: R + 4, vx: -sd * 6, vy: -1, face: -sd, bank: 0,
         tk: null, tid: 0, tph: 0, tx: 0, ty: 0, dtx: 0, dty: 0, mx: 0, my: 0, cx: 0, cy: 0, side: 1, lk: 0, dur: 1, reach: 0, exp: 0, res: null,
         carry: null, cid: 0, ctype: null, ct: 0, ox: 0, oy: 0, yx: 0, yy: 0, dzx: 0, dzy: 0, dk: '', dropId: 0, dropT: 0, dropArm: 0, idle: 0, n: 0, end: null, scr: 0, last: null, sx: 0, sy: 0,
       };
@@ -2521,7 +2528,7 @@ export class Sim {
     EGG_KEYS.push('icy'); // L15: frozen by the frost gecko's lick
     EGG_KEYS.push('iceA', 'iceN', 'iceD', 'iceBy'); // 0.8.19 (aggroB): the shakes that crack the ice
     return {
-      t: this.t, timeLeft: this.timeLeft, state: this.state, endTimer: this.endTimer, rs: this.rs, mode: this.mode,
+      t: this.t, timeLeft: this.timeLeft, state: this.state, endTimer: this.endTimer, rs: this.rs, mode: this.mode, ag: this.ag,
       savedLog: this.savedLog.map((x) => ({ ...x })), combo: this.combo, lastSaveT: this.lastSaveT, nextEggId: this.nextEggId,
       turns: this.turns, orbsTaken: this.orbsTaken, orbsStart: this.orbsStart,
       rings: this.rings.map((r) => ({ a: r.body.getAngle(), target: r.target, stun: r.stun, moving: r.moving, tn: r.tnOn ? [r.tnA, r.tnIdle || 0, r.tnDone ? 1 : 0] : null, segs: r.segs.map((g) => [g.alive, g.hp, g.burn]), thorns: r.thorns.map((h) => [h.alive, h.ext]), gaps: r.gaps.map((g) => g.o), honey: r.honey.map((h) => h.dry) })),
@@ -2567,7 +2574,7 @@ export class Sim {
   }
 
   static fromState(level, S, opts = {}) {
-    const sim = new Sim(level, { ...opts, mode: opts.mode || S.mode });
+    const sim = new Sim(level, { ...opts, mode: opts.mode || S.mode, aggro: opts.aggro ?? S.ag });
     const setB = (b, a) => { b.setTransform(Vec2(a[0], a[1]), a[2]); b.setLinearVelocity(Vec2(a[3], a[4])); b.setAngularVelocity(a[5]); };
     Object.assign(sim, { t: S.t, timeLeft: S.timeLeft, state: S.state, endTimer: S.endTimer, rs: S.rs, combo: S.combo, lastSaveT: S.lastSaveT, nextEggId: S.nextEggId, turns: S.turns || 0, orbsTaken: S.orbsTaken || 0, orbsStart: S.orbsStart ?? sim.orbsStart });
     sim.savedLog = S.savedLog.map((x) => ({ ...x }));

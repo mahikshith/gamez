@@ -618,7 +618,8 @@ function startLevel(i, opts = {}) {
   if (DEV && BG_FORCE) G.theme = THEMES.find((th) => th.id === BG_FORCE) || G.theme; // dev: ?bg=coop forces a level's backdrop theme
   G.boost = opts.boost || {};
   introAutoPick(G.level, i);
-  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, ...G.boost, strike: strikeFor(G.level, i), perk: i === -2 ? null : eggPerkId() });
+  G.heat = i >= 0 ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: save.mode }) : { tier: 1, k: 1, why: 'not a road level' }; // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
+  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ...G.boost, strike: strikeFor(G.level, i), perk: i === -2 ? null : eggPerkId() });
   releaseRings(G.sim.rings); stampSweep(); // 0.8.10: the last level's ring and prop pictures go back to the phone now (render/cvfree.js)
   MS.mapRelease(i >= 0 ? envOf(i) : -1); // and the map's pictures: only the played world's band waits for the way back
   G.sim.ringSpeed = ringSpeed();
@@ -4721,8 +4722,17 @@ function turnTick() {
   popup(0, ring.r + 0.15, `${sim.turns}/${B.n}`, { color: over ? '#ff7a6a' : '#ffe9a0', size: 22, life: 0.9, solo: true });
   if (!over) audio.play('score_tick', { vol: 0.5, pitch: 0.9 + 0.5 * (sim.turns / B.n) });
 }
+// 0.8.21 the player's heat made visible: a moment into a try whose villains hunt harder (or gentler) than the level as
+// built, one line says so over the vault, once per try (the Pacer's tier: pacer.js HEATS)
+function heatTick() {
+  const sim = G.sim, H = G.heat;
+  if (!sim || !H || G.heatSaid === sim || sim.state !== 'play' || G.screen !== 'play' || sim.t < 1.2 || fuseIntroOn() || lessonOn()) return;
+  G.heatSaid = sim;
+  if (H.tier >= 2) { popup(0, sim.outerR * 0.5, H.tier >= 4 ? 'Villains on fire!' : H.tier >= 3 ? 'Villains fired up!' : 'Villains warming up!', { color: '#ff9a4a', size: 24, life: 1.6, solo: true }); audio.play('fire_ignite', { vol: 0.5, pitch: 0.8 + 0.1 * H.tier }); }
+  else if (H.tier < 1) popup(0, sim.outerR * 0.5, 'Villains take it easy', { color: '#bfe6ff', size: 22, life: 1.6, solo: true });
+}
 function handleEvents() {
-  turnTick();
+  turnTick(); heatTick();
   const sim = G.sim;
   const fx = G.fx;
   for (const ev of sim.events) {
@@ -9539,7 +9549,7 @@ function drawSettings() {
   const rsB = rsLook ? { ...rsCard, draw: (x, y, w) => { rsCard.draw(x, y, w); focusDraw(ctx, ui, rsLook, { x, y, w, h: rsCard.h }, 16 * s, s); } } : rsCard;
   B.push(rsB);
   B.push(setCard(s, 'Difficulty', 'flag', '#e0a21c', null, 42 * s, (x, y, w) => modeRow(x, y, w, 42 * s, s)));
-  B.push(setRow(s, 'set:adapt', 'Adaptive help', 'sparkle', '#e0507e', { on: save.adapt !== false, sub: 'Help and dares that fit how you play' })); // the Pacer's switch (src/engine/pacer.js)
+  B.push(setRow(s, 'set:adapt', 'Adaptive help', 'sparkle', '#e0507e', { on: save.adapt !== false, sub: 'Help, dares and villains that fit how you play' })); // the Pacer's switch (src/engine/pacer.js)
   heads.push(B.length); B.push(setHead('Display', s));
   if (!PERF.guess) PERF.guess = deviceGuess(); // the picture advisor (src/perf.js advise) wants to know what this phone can do
   const gAdv = gfxAdvise(save, window.devicePixelRatio || 1), gl = gAdv.tip || gAdv.line;

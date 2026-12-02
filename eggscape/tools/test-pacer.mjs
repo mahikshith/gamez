@@ -5,6 +5,7 @@
 // 3 dares: only for a cruising player, never L1-5 or a first try at a boss, fewer after a decline, paid on top, met or not
 // 4 the star-gate marks; the card mode for a skipper
 // 5 Easy's star goals: harder second and third stars, the level itself passed as before; Easy pays less, no hard bonus
+// 7 the player's heat (0.8.21): its rises, falls and caps; it reads play only; it changes the villains' pace only
 // 6 fairness: two saves that differ in skill, payment, videos watched and online state get the same level setup (the
 //   fuse and every sim parameter), and two that differ only in payment, videos and online state get the same decisions
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,8 @@ import * as GL from '../src/goals.js';
 import * as E from '../src/economy.js';
 import * as MINT from '../src/engine/mint.js';
 import * as DR from '../src/director.js';
-import { Sim, isHardLevel } from '../src/sim/sim.js';
+import { Sim, isHardLevel, AGGRO } from '../src/sim/sim.js';
+import * as HC from '../src/data/heatcaps.js';
 import { LEVELS } from '../src/data/levels.js';
 import { fromOld } from '../src/road.js';
 
@@ -151,6 +153,38 @@ const plan = (s, id, o = {}) => PA.failPlan(s, { levelId: id, boss: id % 5 === 0
   const MAINJS = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), LB = (MAINJS.match(/const LOSS_BOOST = (\{[^}]*\})/) || [])[1] || '';
   ok(LB && !/:\s*'time'/.test(LB), `the Pacer's free booster is never the Slow fuse (main.js LOSS_BOOST ${LB})`);
   ok(!/wallet|noAds|payer|premium|online|isOnline|videoOk|adsToday|offers|navigator|timeLimit|timeLeft|fuse/.test(SRC.replace(/softFuse/g, '')), 'the Pacer\'s code reads no purse, payment, video count, connection or clock of the level (no time lever)');
+}
+// ---- 7 the player's heat (0.8.21): how hard the villains hunt follows how the player wins and loses, and nothing else
+{
+  const H = PA.HEATS, at = (s, id, mode = 'medium') => PA.aggroFor(s, { levelId: id, mode });
+  const s = fresh();
+  ok(at(s, 1).k === 1 && at(s, 2).k === 1 && at(s, 9).tier === 1, 'a new player meets every level as built (tier 1)');
+  for (const id of [1, 2]) PA.result(s, { id, won: true, stars: 3, first: true });
+  ok(at(s, 2).tier === 1 && at(s, 4).tier === H.earlyCap && at(s, 9).tier === 3, `two first-try three-star wins: levels 1 and 2 stay as built, 3 to 5 stop at tier ${H.earlyCap}, the rest are at tier 3`);
+  PA.result(s, { id: 6, won: true, stars: 3, first: true }); PA.result(s, { id: 7, won: true, stars: 3, first: true });
+  ok(at(s, 9).tier === H.top && at(s, 9).k === H.k[H.top], `it tops out at tier ${H.top} (x${H.k[H.top]})`);
+  PA.result(s, { id: 8, won: true, stars: 1, first: true }); PA.result(s, { id: 8, won: true, stars: 3, first: false });
+  ok(at(s, 9).tier === H.top, 'a scraped win and a replay hold it where it is');
+  PA.result(s, { id: 9, won: false });
+  ok(at(s, 10).tier === H.top - 1 && at(s, 9).tier === H.top - 1, 'one loss: a whole tier down, at once');
+  PA.result(s, { id: 9, won: false });
+  ok(at(s, 9).tier === H.lost2 && at(s, 10).tier === H.top - 2, 'lost twice in a row: that level is played as built (other levels follow the heat)');
+  PA.result(s, { id: 9, won: false });
+  ok(at(s, 9).tier === H.lost3 && at(s, 9).k < 1, `lost three times: gentler than built (x${at(s, 9).k})`);
+  const hot = fresh(); for (const id of [1, 2, 3, 4, 5]) PA.result(hot, { id, won: true, stars: 3, first: true });
+  ok(at(hot, 20, 'easy').tier <= H.mode.easy && at(hot, 20, 'hard').tier === H.top, 'Easy never goes over the level as built; Hard follows the heat');
+  hot.adapt = false; ok(at(hot, 20).k === 1, 'the Adaptive help switch off: every level as built'); hot.adapt = true;
+  const rich = JSON.parse(JSON.stringify(hot)); ENG.boot(rich); rich.wallet = { ...rich.wallet, coins: 99999, payer: true, noAds: true, collector: true }; rich.offers = { ads: 500 }; rich.online = false;
+  ok(JSON.stringify(LEVELS.map((L) => at(hot, L.id))) === JSON.stringify(LEVELS.map((L) => at(rich, L.id))), 'coins, purchases, videos and being online change nothing about the heat, on all 60 levels');
+  let capOk = true, n = 0; for (const mode of ['medium', 'hard']) for (const [id, c] of Object.entries(HC.HEAT_CAP[mode] || {})) { n++; if (!(c >= 0 && c < HC.HEAT_TOP) || at(hot, +id, mode).tier > c) capOk = false; }
+  ok(capOk, `no level is played hotter than the planner has won it (${n} capped level/mode pairs in src/data/heatcaps.js)`);
+  // what the number changes in the sim: the villains' pace, never the level's time, its layout or a telegraph
+  const L8 = LEVELS.find((L) => L.id === 8), a = new Sim(L8, { mode: 'medium' }), b = new Sim(L8, { mode: 'medium', aggro: H.k[H.top] });
+  const lay = (sim) => JSON.stringify({ t: sim.timeLimit, rings: sim.rings.map((r) => [r.i, r.speed, r.gaps && r.gaps.length, r.thorns && r.thorns.length]), eggs: sim.eggs.length, pm: sim.PM });
+  ok(lay(a) === lay(b), 'the hottest tier leaves the time, the rings, the thorns, the eggs and the telegraph table as they are');
+  ok(Math.abs(b.snakes[0].speed / a.snakes[0].speed - H.k[H.top]) < 1e-9 && b.snakes[0].wait < a.snakes[0].wait, `the snake crawls x${H.k[H.top]} and comes in sooner (${a.snakes[0].wait} s, then ${b.snakes[0].wait.toFixed(1)} s)`);
+  ok(new Sim(L8, { mode: 'medium', aggro: 9 }).ag === AGGRO.max && new Sim(L8, { mode: 'medium', aggro: 0.1 }).ag === AGGRO.min && H.k[0] >= AGGRO.min && H.k[H.top] <= AGGRO.max, `the sim clamps the number (${AGGRO.min} .. ${AGGRO.max})`);
+  const twin = Sim.fromState(L8, b.snapshot()); ok(twin.ag === b.ag, 'a snapshot keeps it (rewind, the hint and the planner play the same game)');
 }
 console.log(bad ? `${bad} FAILED` : 'all pacer checks passed');
 process.exit(bad ? 1 : 0);
