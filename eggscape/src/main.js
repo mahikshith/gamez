@@ -11243,7 +11243,7 @@ function rvPlan(r, it) {
   const kit = it.kind === 'prize' && r.prize.kind === 'kit'; // (the Perfect chest with the whole shelf owned: boosters fly to the bag)
   const kind = it.kind, n = kind === 'treasure' ? 3 : kind === 'hot' ? r.hotB.length : kit ? r.prize.boosts.length : 1, fly = kind === 'prize' ? kit : kind !== 'gift' || r.gift.kind === 'boost';
   const land = 0.3, open = 0.9, pop = (j) => open + 0.1 + 0.13 * j, set = pop(n - 1) + RV_ARC + 0.1;
-  const claim = set + (kind === 'gift' || (kind === 'prize' && !kit) ? 0.9 : 0.6), end = fly ? claim + 0.07 * (n - 1) + RV_FLY + 0.3 : claim + 0.15;
+  const claim = set + (kind === 'prize' && !kit ? 2.2 : kind === 'gift' ? 0.9 : 0.6), // (the Perfect chest's look stands a good two seconds: it is the prize, and a tap moves on sooner) end = fly ? claim + 0.07 * (n - 1) + RV_FLY + 0.3 : claim + 0.15;
   const cues = [[open, () => { audio.play(...REVEAL_SND[kind]); audio.play('confetti'); buzz(kind === 'treasure' ? 'treasure' : 'win'); }]];
   if (kind === 'hot') { const c = Math.min(8, r.hot - 1); for (let q = 1; q <= c; q++) cues.push([land + 0.1 + (q / c) * (open - land - 0.15), () => audio.play('score_tick', { vol: 0.4, pitch: 1 + 0.1 * q })]); } // the count runs up
   else {
