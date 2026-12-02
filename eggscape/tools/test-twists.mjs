@@ -5,7 +5,7 @@
 // the world unless a ring is turning; Mama Catch's nest follows its goal.
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
-import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, mixLevel, dealMix } from '../src/data/twists.js';
+import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, PAIR_OK, mixLevel, dealMix } from '../src/data/twists.js';
 import { puzzleLive, ruleOf } from '../src/puzzle.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
@@ -59,6 +59,7 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(rep === 0, 'no two neighbours share a vault, a twist or a lead villain' + (rep ? ` (${rep})` : ''));
   ok(new Set(a.map((l) => JSON.stringify(l.twist))).size === a.length, 'sixty deals, sixty different mixes');
   ok(a.every((l) => l.twist.cast.length && l.twist.cast.every((c) => CASTS[c])), 'every deal has a cast');
+  ok(a.every((l) => l.twist.cast.length === 1 || PAIR_OK.has([...l.twist.cast].sort().join('+'))), 'two villains are dealt together only as a cleared pair');
 }
 { // Freeze Frame: the gate
   const L = mixLevel(LEVELS[8], { rule: 'freeze', cast: ['raccoon'] }), sim = new Sim(L, { mode: 'medium' }), G = {};

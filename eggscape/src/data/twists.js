@@ -29,6 +29,10 @@ export const CASTS = {
   rats: { key: 'rats', spec: { a: 100, n: 2, delay: 9 } },
 };
 export const CAST_KEYS = Object.keys(CASTS);
+// PAIRS: two villains share a vault only when someone has LOOKED at a clip of that pair meeting and they neither
+// overlap nor ignore each other (mykee 2026-12-02 18:14: "Every one of them should have its own brain ... to avoid these
+// kind of situations"). Keys are the two cast names sorted and joined with '+'. Empty until pairs are cleared one by one.
+export const PAIR_OK = new Set([]);
 
 // each mod changes the level data in place (L is already a copy). R(c): the middle radius of channel c.
 const RAD = Math.PI / 180;
@@ -73,7 +77,7 @@ export function dealMix(n, levels, rules = ['freeze', 'dark', '']) {
   const a = CAST_KEYS[(n * 5 + 1) % CAST_KEYS.length], b = CAST_KEYS[(n * 3 + 4) % CAST_KEYS.length];
   const own = menaceKey(base);
   const cast = [a === own ? CAST_KEYS[(CAST_KEYS.indexOf(a) + 1) % CAST_KEYS.length] : a];
-  if (n % 4 === 3 && b !== cast[0]) cast.push(b); // every fourth mix is a pair of villains
+  if (n % 4 === 3 && b !== cast[0] && PAIR_OK.has([cast[0], b].sort().join('+'))) cast.push(b); // every fourth mix may be a pair of villains, if that pair is cleared
   const mods = n % 3 === 1 ? [MOD_KEYS[((n - 1) / 3 | 0) % MOD_KEYS.length]] : []; // every third mix carries one mod
   return mixLevel(base, { rule, cast, mods });
 }
