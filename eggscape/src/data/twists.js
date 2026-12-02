@@ -53,9 +53,15 @@ export function mixLevel(base, pick = {}) {
   for (const k of VILLAIN_KEYS) delete L[k];
   delete L.intro; delete L.tip; // they speak of the villain that left
   const top = Math.max(1, L.rings.length - 2); // the outermost channel a villain may be put in
+  let k = 0;
   for (const c of pick.cast || []) {
     const C = CASTS[c]; if (!C) continue;
     const spec = { ...C.spec }; if (spec.ch != null) spec.ch = Math.min(spec.ch, top);
+    if (k++) { // a second villain never starts where the first one sits: the other side of the vault, a channel away, a little later
+      if (spec.a != null) spec.a = ((spec.a + 180 + 180) % 360) - 180;
+      if (spec.ch != null) spec.ch = spec.ch >= top ? Math.max(1, top - 1) : spec.ch + 1;
+      if (spec.delay != null) spec.delay += 3;
+    }
     L[C.key] = spec;
   }
   const sp = L.spacing ?? 1, R = (c) => (L.r0 || 1.05) + (c - 0.5) * sp; // plain vaults: rings one spacing apart

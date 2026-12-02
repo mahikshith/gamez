@@ -48,6 +48,8 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(JSON.stringify(L.rings) === JSON.stringify(base.rings), 'the vault is the same rings');
   const D = mixLevel(base, { rule: 'dark', cast: ['snake'] }), sim = run(D, 1);
   ok(sim.eggs.some((e) => e.chickKind === 'glow'), 'Lights Out starts with the glow chick as the lantern');
+  const two = mixLevel(base, { cast: ['monkey', 'frog'] });
+  ok(two.monkey.ch !== two.frog.ch && Math.abs(two.monkey.a - two.frog.a) > 90, 'two villains start apart: another channel, the other side');
   const small = mixLevel({ ...base, rings: base.rings.slice(0, 3) }, { cast: ['monkey'] });
   ok(small.monkey.ch <= 1, 'a villain is never put outside a small vault');
 }

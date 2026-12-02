@@ -97,7 +97,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 11, theme: "bramble", name: "Twin Fangs", eggs: 3, target: 2, time: 105, spacing: 1, material: "vine", nest: {w: 2.8}, snake: [{delay: 9, speed: 0.35, a: 0},{delay: 18, speed: 0.35, a: 125}], bonus: {kind: "turns", n: 13}, tip: "Two snakes. Tap the glow chick as one closes in: the flash stuns it for 3 s.", orbs: [{type: "rockskin", ch: 1, a: 139},{type: "fire_gold", ch: 2, a: 102},{type: "fire_green", ch: 4, a: 81},{type: "hatch_glow", ch: 1, a: 65}], seed: 71272, world: 2,
+    id: 11, theme: "bramble", name: "Twin Fangs", eggs: 3, target: 2, time: 105, spacing: 1, material: "vine", nest: {w: 2.8}, snake: [{delay: 9, speed: 0.35, a: 0},{delay: 18, speed: 0.35, brain: "sneak", a: 125}], bonus: {kind: "turns", n: 13}, tip: "Two snakes. Tap the glow chick as one closes in: the flash stuns it for 3 s.", orbs: [{type: "rockskin", ch: 1, a: 139},{type: "fire_gold", ch: 2, a: 102},{type: "fire_green", ch: 4, a: 81},{type: "hatch_glow", ch: 1, a: 65}], seed: 71272, world: 2,
     rings: [
       {mat: "wood", gaps: [{a: -178}], thorns: [{a: 136, n: 1}]},
       {gaps: [{a: 46, x: 2}], thorns: [{a: 147, n: 3},{a: 171, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: -148, len: 1.32},{a: -37, len: 1.86}]},
