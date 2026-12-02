@@ -403,7 +403,7 @@ export function cocoEvent(ev, fx, api) {
 const G0 = 0.4; // the gap starts right of the egg; the flick turns the ring -0.4 and brings it under the egg
 // the wind-up on the card: the egg's angle on the ring (swinging wider and faster on his tail until the flick, then settling)
 const windPh = (T) => 2 * Math.PI * (0.9 * T + 1.5 * T * T);
-const windA = (T) => 0.17 * ss(0.35, 1.0, T) * (1 - ss(1.62, 2.0, T)) * Math.sin(windPh(Math.min(T, 1.75)));
+const windA = (T) => 0.3 * ss(0.35, 1.0, T) * (1 - ss(1.62, 2.0, T)) * Math.sin(windPh(Math.min(T, 1.75)));
 export const cocoActor = {
   stage: () => ({ g0: G0, dTh: -G0, hand: [0.45, 0.05], pan: -0.05, egg: windA }),
   aim: (S) => S.at(-0.32, 0.4 * S.k),
