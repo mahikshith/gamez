@@ -1122,7 +1122,7 @@ function freeTiles(st, state) {
   const DONE = { label: 'Tomorrow', keepFace: true, disabled: true };
   return [
     { key: 'free:daily', name: state.dailyOpen && state.dailyIn ? 'Opens in' : 'Daily gift', hue: '#ffc74a', tap: 'home:chest', flash: flashOf(st, 'free:daily'),
-      icon: (c, cx, cy, it, tt, b) => drawChest(c, cx, cy + it * 0.08, it * 0.72 * b, tt, state.dailyOpen ? 'open' : 'ready'),
+      icon: (c, cx, cy, it, tt, b) => drawChest(c, cx, cy + it * 0.08, it * 0.72 * b, tt, state.dailyOpen ? 'open' : 'ready', state.dailyOpen && st.flash && st.flash.id === 'free:daily' ? st.flash.t : undefined),
       btn: state.dailyOpen ? (state.dailyIn ? { ...DONE, label: state.dailyIn.replace(/^Opens in /, '') } : DONE) : { label: 'Open', kind: 'primary' } }, // 0.8.17: "Opens in" over "6h 12m" (main.js chestInText, the game's day)
     { key: 'free:sample', name: S.video ? 'Free boost' : 'Free sample', hue: BOOST_HUE[S.id] || '#9be37a', tap: 'sample', flash: flashOf(st, 'free:sample'),
       icon: (c, cx, cy, it, tt, b) => drawBoosterIcon(c, S.id, cx, cy, it * 0.7 * b, tt),
@@ -2135,180 +2135,185 @@ export function drawSkinPreview(ctx, id, cx, cy, h, t = 0) {
   ctx.restore();
 }
 
-// Star chest. s is the chest width; state 'locked' | 'ready' | 'open'.
-export function drawChest(ctx, cx, cy, s, t = 0, state = 'locked') {
+// The treasure chest. s is the chest's width; state 'locked' | 'ready' | 'open'.
+// 0.8.21 (mykee 2026-12-02: "you have animated properly everything other than the treasure chest ... rework the
+// treasure animation, the opening chest animation, wherever it is"): redrawn (planks, a gold rim, riveted bands, a lock
+// plate, a lined lid) and it OPENS. age = seconds since it opened: it crouches, the lock flies off, the lid is thrown
+// back with a bounce, light pours out, coins fountain up and a heap rises in its mouth; then it rests open (age left
+// out = at rest). rattle 0..1 = the wait before it opens (the lid jumps over a line of light). A chest that is ready
+// hops and peeks by itself every few seconds. Same box as before: the rim is at cy, the lid above, the body below.
+export const CHEST_OPEN_T = 1.5; // s: after this the opening has played out
+const chBack = (x) => { const c1 = 1.70158, c3 = c1 + 1, q = x - 1; return 1 + c3 * q * q * q + c1 * q * q; };
+const chSeg = (v, a, b) => (v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a));
+const chRnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+export function drawChest(ctx, cx, cy, s, t = 0, state = 'locked', age, rattle = 0) {
+  if (!(s > 0)) return;
   ctx.save();
   ctx.translate(cx, cy);
-  const ready = state === 'ready';
-  const open = state === 'open';
-  if (ready) {
-    const pulse = 0.5 + 0.5 * Math.sin(t * 4);
-    const g = ctx.createRadialGradient(0, 0, s * 0.1, 0, 0, s * (0.75 + 0.1 * pulse));
-    g.addColorStop(0, 'rgba(255,230,120,0.65)');
+  const ready = state === 'ready', open = state === 'open', dull = locked(state);
+  const a = open ? (typeof age === 'number' ? Math.max(0, age) : 99) : -1, live = open && a < CHEST_OPEN_T + 0.3;
+  rattle = ready ? Math.max(0, Math.min(1, rattle || 0)) : 0;
+  // a ready chest asks to be opened: a small hop with a peek of light, every 2.6 s (not while it rattles)
+  const ph = ready && !rattle ? ((t % 2.6) + 2.6) % 2.6 : 9, hop = ph < 0.46 ? Math.sin((ph / 0.46) * Math.PI) : 0;
+  if (ready || open) { // the warmth round it
+    const pulse = 0.5 + 0.5 * Math.sin(t * 4), g = ctx.createRadialGradient(0, 0, s * 0.1, 0, 0, s * (0.78 + 0.1 * pulse + 0.2 * rattle));
+    g.addColorStop(0, `rgba(255,230,120,${(open ? 0.5 : 0.6) + 0.3 * rattle})`);
     g.addColorStop(1, 'rgba(255,230,120,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(-s, -s, s * 2, s * 2);
-    ctx.rotate(Math.sin(t * 7) * 0.05 * (Math.sin(t * 1.5) > 0.2 ? 1 : 0.25));
+    ctx.fillRect(-s * 1.1, -s * 1.1, s * 2.2, s * 2.2);
   }
   ctx.scale(s, s);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  const wood = locked(state) ? ['#9a6a3c', '#6b4423'] : ['#c4813f', '#7f4c1f'];
-  const band = ready || open ? ['#ffe27a', '#c98a10'] : ['#aab2ba', '#6a727a'];
+  // the whole chest: crouch, then a spring up as the lid goes (about its feet)
+  const crouch = live ? chSeg(a, 0, 0.16) * (1 - chSeg(a, 0.17, 0.27)) : 0, spring = live && a > 0.2 ? Math.exp(-(a - 0.2) * 6.5) * Math.sin((a - 0.2) * 21) : 0;
+  ctx.translate(0, 0.42 - 0.05 * hop);
+  ctx.scale(1 + 0.1 * crouch - 0.09 * spring + 0.03 * hop, 1 - 0.15 * crouch + 0.13 * spring - 0.03 * hop);
+  ctx.rotate(rattle ? Math.sin(t * 37) * 0.035 * rattle : hop ? Math.sin(ph * 30) * 0.03 * hop : 0);
+  ctx.translate(0, -0.42);
   const edge = '#3d2410';
-  const lid = () => {
-    ctx.beginPath();
-    ctx.moveTo(-0.5, 0);
-    ctx.quadraticCurveTo(-0.5, -0.42, 0, -0.42);
-    ctx.quadraticCurveTo(0.5, -0.42, 0.5, 0);
-    ctx.closePath();
-  };
-  const grad = (y0, y1, c) => {
-    const g = ctx.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, c[0]);
-    g.addColorStop(1, c[1]);
-    return g;
-  };
-  if (open) {
-    // lid tipped back behind the body
+  const wood = dull ? ['#a8794a', '#6b4423'] : ['#d08a44', '#8a4f1f'], woodHi = dull ? '#c09460' : '#eaa860';
+  const band = dull ? ['#c3cad1', '#6f777f'] : ['#ffe98a', '#d0900e'], bandHi = dull ? '#e8edf1' : '#fff7c4';
+  const grad = (y0, y1, c) => { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, c[0]); g.addColorStop(1, c[1]); return g; };
+  const dome = () => { ctx.beginPath(); ctx.moveTo(-0.5, 0); ctx.bezierCurveTo(-0.5, -0.36, -0.3, -0.43, 0, -0.43); ctx.bezierCurveTo(0.3, -0.43, 0.5, -0.36, 0.5, 0); ctx.closePath(); };
+  const rivet = (x, y) => { ctx.beginPath(); ctx.arc(x, y, 0.017, 0, Math.PI * 2); ctx.fillStyle = bandHi; ctx.fill(); ctx.lineWidth = 0.008; ctx.strokeStyle = edge; ctx.stroke(); };
+  const k = open ? (a >= 0.5 ? 1 : chBack(chSeg(a, 0.2, 0.5))) : 0; // the lid's travel (it overshoots, then sits)
+  const mouthY = -0.02;
+
+  // ---- behind the body: the open lid (its lined inside), the light, the dark mouth
+  if (k > 0.42) {
+    const v = (k - 0.42) / 0.58;
     ctx.save();
-    ctx.translate(0, -0.2);
-    ctx.scale(0.94, 0.8);
-    lid();
-    ctx.fillStyle = '#4a2c14';
-    ctx.fill();
-    ctx.lineWidth = 0.04;
-    ctx.strokeStyle = edge;
-    ctx.stroke();
+    ctx.translate(0, -0.1); ctx.scale(0.97, 1.16 * v);
+    dome(); ctx.fillStyle = grad(-0.43, 0, ['#8f2433', '#4d0f1a']); ctx.fill(); // the lining
+    ctx.save(); dome(); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,214,110,0.9)'; ctx.lineWidth = 0.05;
+    ctx.beginPath(); ctx.moveTo(-0.44, 0); ctx.bezierCurveTo(-0.44, -0.3, -0.27, -0.37, 0, -0.37); ctx.bezierCurveTo(0.27, -0.37, 0.44, -0.3, 0.44, 0); ctx.stroke(); // a gold trim inside its edge
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 0.014;
+    for (const x of [-0.17, 0.17]) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x * 0.9, -0.42); ctx.stroke(); }
     ctx.restore();
-    // light rays
-    ctx.save();
-    ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t * 5);
-    ctx.fillStyle = '#fff1a0';
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * 0.06, -0.02);
-      ctx.lineTo(i * 0.2 - 0.05, -0.62);
-      ctx.lineTo(i * 0.2 + 0.05, -0.62);
-      ctx.closePath();
-      ctx.fill();
-    }
+    dome(); ctx.lineWidth = 0.04; ctx.strokeStyle = edge; ctx.stroke();
     ctx.restore();
   }
-  // body
-  ctx.beginPath();
-  ctx.moveTo(-0.5, 0);
-  ctx.lineTo(0.5, 0);
-  ctx.lineTo(0.47, 0.4);
-  ctx.quadraticCurveTo(0, 0.45, -0.47, 0.4);
-  ctx.closePath();
-  ctx.fillStyle = open ? '#2b170a' : grad(0, 0.45, wood);
-  ctx.fill();
   if (open) {
-    // coin heap peeking over the rim
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(-0.5, -0.3, 1, 0.34);
-    ctx.clip();
-    ctx.fillStyle = '#ffc83a';
-    ctx.beginPath();
-    ctx.ellipse(0, 0.02, 0.44, 0.17, 0, Math.PI, 0);
-    ctx.fill();
-    ctx.restore();
-    for (const [x, y, r] of [[-0.25, -0.1, 0.09], [0, -0.17, 0.1], [0.24, -0.09, 0.09], [-0.1, -0.05, 0.08], [0.12, -0.04, 0.08]]) {
+    // the light out of its mouth: a fan of soft rays that sway, bright as the lid goes and calm after
+    const rk = chSeg(a, 0.22, 0.5), burst = live ? 1 - chSeg(a, 0.3, 1.1) : 0;
+    if (rk > 0) {
       ctx.save();
-      ctx.scale(1 / s, 1 / s); // drawCoin works in pixels
-      drawCoin(ctx, x * s, y * s, r * s, t + x * 3);
+      for (let i = -3; i <= 3; i++) {
+        const sway = Math.sin(t * 1.3 + i * 1.7) * 0.03, len = (0.62 + 0.1 * Math.sin(t * 2.1 + i) + 0.28 * burst) * rk, ang = i * 0.3 + sway, wd = 0.07 + 0.02 * (i % 2 ? 1 : 0);
+        const x0 = i * 0.1, tx = x0 + Math.sin(ang) * len, ty = mouthY - Math.cos(ang) * len;
+        const g = ctx.createLinearGradient(x0, mouthY, tx, ty);
+        g.addColorStop(0, `rgba(255,244,170,${0.5 + 0.35 * burst})`); g.addColorStop(1, 'rgba(255,244,170,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(x0 - 0.035, mouthY); ctx.lineTo(tx - wd * (1 + burst), ty); ctx.lineTo(tx + wd * (1 + burst), ty); ctx.lineTo(x0 + 0.035, mouthY); ctx.closePath(); ctx.fill();
+      }
       ctx.restore();
     }
-    sparkle(ctx, 0.3 + 0.03 * Math.sin(t * 4), -0.36, 0.1 + 0.03 * Math.sin(t * 6), 1);
-    sparkle(ctx, -0.32, -0.28 + 0.02 * Math.sin(t * 5), 0.07, 0.8);
+    // the mouth and the back wall
+    ctx.beginPath(); ctx.ellipse(0, mouthY - 0.01, 0.47, 0.11, 0, 0, Math.PI * 2); ctx.fillStyle = '#2b1408'; ctx.fill(); ctx.lineWidth = 0.035; ctx.strokeStyle = edge; ctx.stroke();
+    const fl = live ? 1 - chSeg(a, 0.2, 0.62) : 0; // the flash as the lid goes
+    if (fl > 0 && a >= 0.2) {
+      const r = 0.25 + 0.7 * (1 - fl), g = ctx.createRadialGradient(0, mouthY - 0.05, 0, 0, mouthY - 0.05, r);
+      g.addColorStop(0, `rgba(255,255,255,${fl})`); g.addColorStop(0.5, `rgba(255,236,140,${0.7 * fl})`); g.addColorStop(1, 'rgba(255,236,140,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, mouthY - 0.05, r, 0, Math.PI * 2); ctx.fill();
+    }
+    // the heap rises in the mouth
+    const hk = a >= 0.6 ? 1 : chBack(chSeg(a, 0.27, 0.6));
+    if (hk > 0) {
+      ctx.save();
+      ctx.translate(0, 0.04); ctx.scale(0.6 + 0.4 * hk, hk); ctx.translate(0, -0.04);
+      ctx.fillStyle = grad(-0.2, 0.05, ['#ffe27a', '#f0a81c']);
+      ctx.beginPath(); ctx.moveTo(-0.44, 0.04); ctx.bezierCurveTo(-0.36, -0.11, -0.14, -0.16, 0, -0.16); ctx.bezierCurveTo(0.16, -0.16, 0.36, -0.1, 0.44, 0.04); ctx.closePath(); ctx.fill();
+      ctx.lineWidth = 0.025; ctx.strokeStyle = '#8a5200'; ctx.stroke();
+      for (const [x, y, r] of [[-0.27, -0.04, 0.085], [0.02, -0.12, 0.095], [0.27, -0.05, 0.085], [-0.11, -0.02, 0.075], [0.14, -0.01, 0.075]]) {
+        ctx.save(); ctx.translate(x, y); ctx.scale(1 / s, 1 / s); drawCoin(ctx, 0, 0, r * s, t + x * 3); ctx.restore(); // (drawCoin works in pixels)
+      }
+      ctx.restore();
+    }
   }
-  // plank lines
-  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-  ctx.lineWidth = 0.014;
-  for (const x of [-0.16, 0.16]) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0.02);
-    ctx.lineTo(x * 0.96, 0.42);
-    ctx.stroke();
+
+  // ---- the body
+  const body = () => { ctx.beginPath(); ctx.moveTo(-0.5, 0); ctx.lineTo(0.5, 0); ctx.lineTo(0.47, 0.39); ctx.quadraticCurveTo(0, 0.45, -0.47, 0.39); ctx.closePath(); };
+  body(); ctx.fillStyle = grad(0, 0.45, wood); ctx.fill();
+  ctx.save(); body(); ctx.clip();
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 0.014; // plank seams, and a line of light on each plank
+  for (const y of [0.17, 0.29]) { ctx.beginPath(); ctx.moveTo(-0.5, y); ctx.quadraticCurveTo(0, y + 0.03, 0.5, y); ctx.stroke(); }
+  ctx.strokeStyle = woodHi; ctx.globalAlpha = 0.5; ctx.lineWidth = 0.012;
+  for (const y of [0.105, 0.2, 0.32]) { ctx.beginPath(); ctx.moveTo(-0.26, y); ctx.lineTo(-0.12, y + 0.004); ctx.moveTo(0.1, y + 0.02); ctx.lineTo(0.24, y + 0.016); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = grad(0, 0.08, band); ctx.fillRect(-0.5, 0, 1, 0.075); ctx.lineWidth = 0.016; ctx.strokeStyle = edge; ctx.beginPath(); ctx.moveTo(-0.5, 0.075); ctx.lineTo(0.5, 0.075); ctx.stroke(); // the rim
+  for (const bx of [-0.35, 0.35]) { // the bands, riveted
+    ctx.fillStyle = grad(0, 0.45, band); ctx.fillRect(bx - 0.055, 0, 0.11, 0.46);
+    ctx.lineWidth = 0.016; ctx.strokeStyle = edge; ctx.strokeRect(bx - 0.055, -0.01, 0.11, 0.48);
+    ctx.fillStyle = bandHi; ctx.globalAlpha = 0.6; ctx.fillRect(bx - 0.04, 0.085, 0.02, 0.3); ctx.globalAlpha = 1;
   }
-  ctx.lineWidth = 0.04;
-  ctx.strokeStyle = edge;
-  ctx.beginPath();
-  ctx.moveTo(-0.5, 0);
-  ctx.lineTo(-0.47, 0.4);
-  ctx.quadraticCurveTo(0, 0.45, 0.47, 0.4);
-  ctx.lineTo(0.5, 0);
-  ctx.stroke();
-  // iron bands on the body
-  for (const bx of [-0.34, 0.34]) {
-    ctx.fillStyle = grad(0, 0.45, band);
-    ctx.fillRect(bx - 0.05, 0, 0.1, 0.42);
-    ctx.lineWidth = 0.02;
-    ctx.strokeStyle = edge;
-    ctx.strokeRect(bx - 0.05, 0, 0.1, 0.42);
-  }
-  if (!open) {
-    lid();
-    ctx.fillStyle = grad(-0.42, 0, wood);
-    ctx.fill();
-    ctx.lineWidth = 0.04;
-    ctx.strokeStyle = edge;
-    ctx.stroke();
+  ctx.restore();
+  for (const bx of [-0.35, 0.35]) { rivet(bx, 0.14); rivet(bx, 0.33); }
+  body(); ctx.lineWidth = 0.04; ctx.strokeStyle = edge; ctx.stroke();
+  // the lock plate
+  const plate = () => { ctx.beginPath(); ctx.moveTo(-0.09, 0.01); ctx.lineTo(0.09, 0.01); ctx.lineTo(0.09, 0.15); ctx.quadraticCurveTo(0.09, 0.22, 0, 0.25); ctx.quadraticCurveTo(-0.09, 0.22, -0.09, 0.15); ctx.closePath(); };
+  plate(); ctx.fillStyle = grad(0, 0.25, band); ctx.fill(); ctx.lineWidth = 0.022; ctx.strokeStyle = edge; ctx.stroke();
+  ctx.fillStyle = dull ? '#3a3f45' : '#5a3200'; ctx.beginPath(); ctx.arc(0, 0.11, 0.028, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(-0.012, 0.11, 0.024, 0.07);
+
+  // ---- the lid from outside: shut (it may jump), or on its way up (it flattens as it tips back)
+  if (k <= 0.42) {
+    const u = k / 0.42, jump = rattle ? rattle * 0.06 * (0.5 + 0.5 * Math.sin(t * 44)) : 0.045 * hop, lift = jump + 0.13 * u;
+    if (lift > 0.004) { ctx.fillStyle = '#fff6b8'; ctx.fillRect(-0.46, -lift - 0.005, 0.92, lift + 0.01); } // the light inside
     ctx.save();
-    lid();
-    ctx.clip();
-    for (const bx of [-0.34, 0.34]) {
-      ctx.fillStyle = grad(-0.42, 0, band);
-      ctx.fillRect(bx - 0.05, -0.45, 0.1, 0.46);
-      ctx.lineWidth = 0.02;
-      ctx.strokeStyle = edge;
-      ctx.strokeRect(bx - 0.05, -0.45, 0.1, 0.46);
+    ctx.translate(0, -lift); ctx.rotate(rattle ? rattle * 0.05 * Math.sin(t * 31) : 0); ctx.scale(1, Math.max(0.06, 1 - u * 0.94));
+    dome(); ctx.fillStyle = grad(-0.43, 0, [woodHi, wood[1]]); ctx.fill();
+    ctx.save(); dome(); ctx.clip();
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 0.014;
+    for (const y of [-0.15, -0.28]) { ctx.beginPath(); ctx.moveTo(-0.5, y); ctx.quadraticCurveTo(0, y - 0.035, 0.5, y); ctx.stroke(); }
+    ctx.fillStyle = grad(-0.08, 0, band); ctx.fillRect(-0.5, -0.075, 1, 0.08); ctx.lineWidth = 0.016; ctx.strokeStyle = edge; ctx.beginPath(); ctx.moveTo(-0.5, -0.075); ctx.lineTo(0.5, -0.075); ctx.stroke();
+    for (const bx of [-0.35, 0.35]) {
+      ctx.fillStyle = grad(-0.43, 0, band); ctx.fillRect(bx - 0.055, -0.46, 0.11, 0.47);
+      ctx.lineWidth = 0.016; ctx.strokeStyle = edge; ctx.strokeRect(bx - 0.055, -0.47, 0.11, 0.48);
+      ctx.fillStyle = bandHi; ctx.globalAlpha = 0.6; ctx.fillRect(bx - 0.04, -0.36, 0.02, 0.27); ctx.globalAlpha = 1;
     }
     ctx.restore();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = 0.025;
-    ctx.beginPath();
-    ctx.moveTo(-0.2, -0.3);
-    ctx.quadraticCurveTo(-0.1, -0.37, 0.05, -0.37);
-    ctx.stroke();
-    // lock
-    if (ready) {
-      ctx.fillStyle = grad(-0.1, 0.12, band);
-      ctx.fillRect(-0.09, -0.08, 0.18, 0.2);
-      ctx.lineWidth = 0.025;
-      ctx.strokeStyle = edge;
-      ctx.strokeRect(-0.09, -0.08, 0.18, 0.2);
-      ctx.fillStyle = '#5a3200';
-      ctx.beginPath();
-      ctx.arc(0, 0.01, 0.028, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(-0.012, 0.01, 0.024, 0.06);
-      sparkle(ctx, 0.36 + 0.02 * Math.sin(t * 5), -0.3, 0.12, 0.7 + 0.3 * Math.sin(t * 5));
-      sparkle(ctx, -0.38, 0.08, 0.08, 0.7 + 0.3 * Math.sin(t * 5 + 2));
-    } else {
-      // padlock
-      ctx.strokeStyle = '#7a828a';
-      ctx.lineWidth = 0.05;
-      ctx.beginPath();
-      ctx.arc(0, -0.04, 0.06, Math.PI, 0);
-      ctx.lineTo(0.06, 0.02);
-      ctx.moveTo(-0.06, -0.04);
-      ctx.lineTo(-0.06, 0.02);
-      ctx.stroke();
-      ctx.fillStyle = grad(-0.02, 0.17, ['#c8ced4', '#7a828a']);
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(-0.1, -0.01, 0.2, 0.17, 0.03) : ctx.rect(-0.1, -0.01, 0.2, 0.17);
-      ctx.fill();
-      ctx.lineWidth = 0.02;
-      ctx.strokeStyle = edge;
-      ctx.stroke();
-      ctx.fillStyle = '#3a3f45';
-      ctx.beginPath();
-      ctx.arc(0, 0.065, 0.025, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(-0.01, 0.07, 0.02, 0.05);
+    for (const bx of [-0.35, 0.35]) rivet(bx, -0.2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 0.026;
+    ctx.beginPath(); ctx.moveTo(-0.22, -0.31); ctx.quadraticCurveTo(-0.1, -0.385, 0.06, -0.385); ctx.stroke();
+    dome(); ctx.lineWidth = 0.04; ctx.strokeStyle = edge; ctx.stroke();
+    if (!open || a < 0.17) { // the hasp over the plate (it flies off when the chest opens)
+      ctx.fillStyle = grad(-0.1, 0.06, band); ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-0.05, -0.1, 0.1, 0.17, 0.03); else ctx.rect(-0.05, -0.1, 0.1, 0.17);
+      ctx.fill(); ctx.lineWidth = 0.02; ctx.strokeStyle = edge; ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (ready) {
+    sparkle(ctx, 0.38 + 0.02 * Math.sin(t * 5), -0.32, 0.12, 0.7 + 0.3 * Math.sin(t * 5));
+    sparkle(ctx, -0.4, 0.1, 0.08, 0.7 + 0.3 * Math.sin(t * 5 + 2));
+  }
+
+  // ---- over everything while it opens: the hasp flying off, the coins, the twinkles
+  if (open) {
+    if (live && a >= 0.17 && a < 0.8) { // the hasp spins away
+      const q = a - 0.17, x = 0.55 * q, y = -0.04 - 1.5 * q + 2.6 * q * q;
+      ctx.save(); ctx.globalAlpha *= 1 - chSeg(q, 0.35, 0.6); ctx.translate(x, y); ctx.rotate(q * 14);
+      ctx.fillStyle = grad(-0.085, 0.085, band); ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-0.05, -0.085, 0.1, 0.17, 0.03); else ctx.rect(-0.05, -0.085, 0.1, 0.17);
+      ctx.fill(); ctx.lineWidth = 0.02; ctx.strokeStyle = edge; ctx.stroke();
+      ctx.restore();
+    }
+    if (live) for (let i = 0; i < 10; i++) { // the fountain: each coin has its own throw; it tumbles up, falls in front and is gone
+      const q = a - (0.24 + i * 0.04);
+      if (q <= 0 || q > 1.05) continue;
+      const vx = (((i * 7) % 10) / 9 - 0.5) * 1.7 + (chRnd(i, 1) - 0.5) * 0.2, vy = -(1.55 + chRnd(i, 2) * 0.75), x = vx * q, y = mouthY - 0.08 + vy * q + 2.1 * q * q;
+      ctx.save(); ctx.globalAlpha *= 1 - chSeg(q, 0.75, 1.05);
+      ctx.translate(x, y); ctx.scale(Math.max(0.15, Math.abs(Math.cos(q * 9 + i))), 1); ctx.scale(1 / s, 1 / s);
+      drawCoin(ctx, 0, 0, (0.062 + 0.02 * chRnd(i, 3)) * s, t + i);
+      ctx.restore();
+    }
+    const tw = (x, y, r, p0) => { const v = live ? chSeg(a, p0, p0 + 0.18) * (1 - chSeg(a, p0 + 0.3, p0 + 0.62)) : 0; if (v > 0.02) sparkle(ctx, x, y, r * (0.5 + 0.7 * v), v); };
+    tw(-0.5, -0.42, 0.13, 0.3); tw(0.52, -0.5, 0.15, 0.4); tw(-0.3, -0.72, 0.11, 0.5); tw(0.24, -0.78, 0.12, 0.62); tw(0.6, -0.12, 0.1, 0.72);
+    if (a >= 0.6) { // at rest: two stars that breathe over the heap
+      const r0 = chSeg(a, 0.6, 0.9);
+      sparkle(ctx, 0.31 + 0.03 * Math.sin(t * 4), -0.4, (0.1 + 0.03 * Math.sin(t * 6)) * r0, 1);
+      sparkle(ctx, -0.33, -0.32 + 0.02 * Math.sin(t * 5), 0.07 * r0, 0.8);
     }
   }
   ctx.restore();

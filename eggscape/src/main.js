@@ -1694,7 +1694,7 @@ async function press(id) {
       const w = E.openDailyChest(save.wallet, today());
       if (!w) { toast('Come back tomorrow for another chest.', 2.2); break; }
       const R = E.dailyChest(today()), src = G.pressAt;
-      save.wallet = w; persist(); audio.play('treasure_open'); void src;
+      save.wallet = w; persist(); audio.play('treasure_open'); void src; G.homeChestAt = G.t;
       if (G.screen === 'store') G.storeFlash = { id: 'free:daily', t0: G.t }; // the shop's FREE TODAY tile
       // 0.8.17: a YOU GOT! of its own (it was a toast while the coins flew to a purse at the bottom of home): the open
       // chest, the coins landing in the purse chip on the page, the charges in the bag chip
@@ -2571,7 +2571,7 @@ function drawTreasurePage() {
     B.push({ h: chH * s, gap: 2 * s, draw: (x, y, w2) => { // the chest: locked, glowing, or open with its prizes flying out
       const cx = x + w2 / 2, cy = y + 64 * ck * s;
       if (opened && fresh < 1.4 && !save.calm) { const a = fresh / 1.4; sunburst(cx, cy, 120 * s * (0.6 + a), `rgba(255,226,120,${0.35 * (1 - a)})`, 14); }
-      drawChest(ctx, cx, cy, 92 * ck * s, G.t, opened ? 'open' : beaten ? 'ready' : 'locked');
+      drawChest(ctx, cx, cy, 92 * ck * s, G.t, opened ? 'open' : beaten ? 'ready' : 'locked', opened && !save.calm && fresh < 9 ? fresh : undefined);
       if (!beaten) drawPadlock(cx, cy + 14 * ck * s, 13 * ck * s, null);
       ui.record({ x: cx - 50 * ck * s, y, w: 100 * ck * s, h: 112 * ck * s }, 'tr:art');
     } });
@@ -3381,7 +3381,7 @@ function drawGot() {
   pop(0.1, cx, heroY, () => {
     ctx.scale(m, m);
     if (R.sku) drawIapBanner(ctx, R.sku, 0, 0, hw, hh, G.t, save.wallet);
-    else if (R.art) spinArt(ctx, R.art, 0, 0, hh * 1.5, G.t); // a wheel prize
+    else if (R.art) spinArt(ctx, R.art, 0, 0, hh * 1.5, G.t, R.art === 'chest' && !save.calm ? G.t - R.t0 - 0.45 : undefined); // a wheel prize; a chest (daily, star, bonus) opens on the card: it rattles, then bursts open as its things pop in
     else { const it = storeItem(R.key, storeState()); if (it) it.icon(ctx, 0, 0, hh * 1.1, G.t, 1); }
   });
   { const hH = (R.sku ? 0.5 : 0.44) * S * m; ui.record({ x: cx - heroW0 * m / 2, y: heroY - hH / 2, w: heroW0 * m, h: hH }, 'got:hero'); } // (what the prize covers when drawn)
@@ -11120,14 +11120,8 @@ function drawReveal(r, drawStars) {
   if (it.kind === 'treasure') {
     const R = r.treasure, items = treasureItems(R), cs = S * 0.8;
     hero(heroY + cs * 0.4, () => {
-      if (!opened) { // closed: its lid rattles over a line of light
-        drawChest(ctx, cx, heroY, cs, 0, 'ready');
-        CB.chestLid(ctx, cx, heroY, cs, ant * 0.055 * (0.5 + 0.5 * Math.sin(t * 44)), ant * 0.045 * Math.sin(t * 31));
-      } else { // it springs open
-        const j = calm || oa > 0.26 ? 0 : Math.sin((oa / 0.26) * Math.PI) * 0.2;
-        ctx.translate(cx, heroY + cs * 0.4); ctx.scale(1 - j * 0.5, 1 + j); ctx.translate(-cx, -(heroY + cs * 0.4));
-        drawChest(ctx, cx, heroY, cs, G.t, 'open');
-      }
+      if (!opened) drawChest(ctx, cx, heroY, cs, t, 'ready', undefined, Math.max(ant, 0.001)); // shut: its lid jumps over a line of light, harder as the moment comes
+      else drawChest(ctx, cx, heroY, cs, G.t, 'open', calm ? undefined : oa); // 0.8.21: it opens (crouch, the hasp flies off, the lid is thrown back, light and coins pour out)
     });
     fx('#fff3b0');
     // what was inside jumps out of the chest into a row; at the claim the coins fly to the purse, the rest to the bag
@@ -11538,7 +11532,7 @@ function drawTitle() {
   if (!fr && !(wide && chx + cs * 0.6 > A.x1)) {
     const tagS = 13 * u;
     pop(0.4, chx, ground, () => {
-      drawChest(ctx, chx, chy, cs, G.t, chestOpen ? 'open' : 'ready');
+      drawChest(ctx, chx, chy, cs, G.t, chestOpen ? 'open' : 'ready', chestOpen && G.homeChestAt != null && !save.calm ? G.t - G.homeChestAt : undefined);
       // 0.8.17: "Opens in 6h 12m", kept on the screen; beside the landscape buttons it takes two lines when one does not fit
       let L = [chestOpen ? chestInText() : 'FREE'], tgw = ui.measure(L[0], tagS) + 14 * u, tcx = Math.min(chx, A.x1 - 4 * u - tgw / 2);
       if (wide && chestOpen && tcx - tgw / 2 < bx + bw / 2 + 4 * u) { L = ['Opens in', L[0].replace(/^Opens in /, '')]; tgw = Math.max(...L.map((l) => ui.measure(l, tagS))) + 14 * u; tcx = Math.min(chx, A.x1 - 4 * u - tgw / 2); }
@@ -12099,7 +12093,8 @@ const villainName = (k) => `The ${(VILLAIN_INFO[k] || {}).name || "villain"}`;
 const sliceName = (s) => (s.kind === 'villain' ? 'Three villains' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : 'Rare bird');
 const sliceNote = (s) => (s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'rare' ? 'An outfit or a chick you do not own' : '');
 // the prize's picture: the reveal's hero and the odds sheet's rows share it
-function spinArt(c, art, x, y, s, t) { if (art === 'chest') drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open'); else if (art === 'ticket') drawTicket(c, x, y, s * 0.9); else if (art === 'skip') drawItemArt(c, 'skip', x, y, s, t); else drawPart(c, art, x, y, s, t); }
+// age (chest only): seconds since it opened (under 0: still shut, its lid jumping harder as the moment comes); left out = open, at rest
+function spinArt(c, art, x, y, s, t, age) { if (art === 'chest') { if (age == null) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open'); else if (age < 0) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'ready', undefined, clamp(1 + age / 0.32, 0, 1)); else drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open', age); } else if (art === 'ticket') drawTicket(c, x, y, s * 0.9); else if (art === 'skip') drawItemArt(c, 'skip', x, y, s, t); else drawPart(c, art, x, y, s, t); }
 const REEL_T = [1.9, 2.55, 3.3]; // seconds each reel runs on its own: left, middle, right (the last one keeps you waiting)
 // 0.8.17 TAP TO STOP (mykee: "the moment they tap on the screen the slot machine slowly stops"): while the reels turn,
 // each tap stops the next reel still at speed (left, middle, right); it eases down over about STOP_T, runs a touch past
