@@ -31,7 +31,7 @@ export const guardMethods = {
   // a chick's hit on a snake (chicks.js stunSnake calls it): the snake loses heart, and at none it gives up
   guardHit(S) {
     if (!this.guardOn() || S.quit) return;
-    S.hp = (S.hp ?? Math.round(GUARD.hp * (S.size || 1))) - 1;
+    S.hp = (S.hp ?? Math.max(1, Math.round(GUARD.hp * (S.size || 1)) - (S.brain === 'sneak' ? 1 : 0))) - 1; // (a sneak loses heart sooner)
     if (S.hp <= 0) { S.quit = 1; this.guardOut = (this.guardOut || 0) + 1; const h = S.pts[0]; if (h) this.emit('guardOut', { x: h.x, y: h.y, id: S.id }); }
   },
 

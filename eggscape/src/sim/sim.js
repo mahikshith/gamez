@@ -161,6 +161,24 @@ export const SNAKE_KIND = {
 };
 const SPIT = { every: 5, rear: 0.5, fly: 0.5 }; // spitter: s between spits, rear-up (anticipation), glob flight
 export const SNAKE_SKINS = ['violet', 'emerald', 'amber', 'crimson'];
+// 0.8.21 OWN BRAINS (mykee 2026-12-02 18:14: "two snakes ... are coinciding with each other ... Every one of them should
+// have its own brain, how they move and everything"). A lone snake is a 'hunter' and moves as it always did. Where
+// two or more share a vault each gets a temper (level data `brain`, else by size and order) and a way round (`side`):
+//   hunter  : the classic: the nearest prey, chicks first.
+//   greedy  : wants the eggs: a chick is no bait to it.
+//   sneak   : small: goes for the prey no other snake is after, gives way at once, squeezes past.
+//   bruiser : big: gives way to nobody, and barges a smaller snake that is in its way.
+// And for all of them: another snake's body is a wall. In one channel the head keeps to the free side of it (two slim
+// snakes pass side by side); a move that would run into a body is not made; stuck for `pat` seconds it hisses, backs
+// off and tries the other way round or other prey. chick: the bait bonus; spread: how much a prey another snake hunts
+// puts it off.
+const SNAKE_BRAIN = {
+  hunter: { chick: -100, spread: 15, pat: 1.4 },
+  greedy: { chick: 25, spread: 30, pat: 1.1 },
+  sneak: { chick: -100, spread: 70, pat: 0.5 },
+  bruiser: { chick: -100, spread: 5, pat: 3 },
+};
+const SNAKE_BODY = 0.29, SNAKE_LANE = 0.28; // two snakes as DRAWN (a fat, waving body, a big head) touch at SNAKE_BODY x (size + size) metres between their middle lines; a lane's offset from the channel's middle (only two slim ones fit side by side)
 const CLASH = { r: 0.45, stun: 2.2, cd: 6, knock: 1.1, pts: 250, orbs: ['fire_red', 'rockskin', 'feather'] };
 const BACK_T = 5, TRAIL = 0.05, STRIKE_T = 0.3, STRIKE_R = 0.35; // s a snake backs off a protected egg; m between trail points
 const VENOM_T = 2.5; // s from the hiss to a melted barrier (Medium)
@@ -1415,6 +1433,8 @@ export class Sim {
         kind: SNAKE_KIND[S.kind] ? S.kind : 'classic', skin, venomK: K.venom || 1, backK: K.back || 1,
         stun: 0, back: 0, knock: 0, flee: -1, strike: 0, lunge: 0, odo: 0, shove: 0, hurt: '', rival: 0, rivalD: 0, rivalId: -1,
         carried: false, carryX: 0, carryY: 0, held: 0, // the eagle's talons (carryStep)
+        brain: SNAKE_BRAIN[S.brain] ? S.brain : list.length < 2 ? 'hunter' : size >= 1.3 ? 'bruiser' : size <= 0.85 ? 'sneak' : i ? 'greedy' : 'hunter', // 0.8.21 own brains (SNAKE_BRAIN)
+        side: S.side ?? (list.length < 2 ? 0 : i % 2 ? -1 : 1), jam: 0, shun: 0, shunT: 0, // its way round (0: the nearest gap, as before), time stuck behind another snake, the prey it gave up for now
         vsT: SPIT.every, vsK: -1, vsR: 0, vsA: 0, // spitter: next spit, phase time (-1 idle), target ring and its local angle // clash daze (s), backing off (s), knock-back left (m), fleeing a won level (s)
       });
     });
@@ -1489,14 +1509,29 @@ export class Sim {
     }
     if (S.knock > 0) { const d = Math.min(S.knock, 3 * dt); S.knock -= d; this.snakeBack(S, d); } // clash: shoved back fast
     if (S.shove) this.shoveStep(S, dt);
+    if (this.snakes.length > 1 && S.inside && S.pts.length > 4 && !(S.knock > 0)) { // 0.8.21 a turning ring drags another snake's body into it: it flinches back along its own body (dazed or not)
+      const h = S.pts[0], m = this.snakeBody(S, h.x, h.y, 1);
+      if (m && m.d < SNAKE_BODY * (S.size + m.O.size) * 0.8) {
+        const q = S.pts[2];
+        if (Math.hypot(q.x - m.q.x, q.y - m.q.y) > m.d + 1e-4) { this.snakeBack(S, Math.max(0.6, S.speed * 1.5) * dt); S.strike = 0; if (!(S.stun > 0)) { S.mood = 'shock'; S.moodT = 0.3; } return; }
+      }
+    }
     if (S.stun > 0) { S.stun -= dt; return; } // dazed
     if (S.rival > 0) { S.rival -= dt; S.strike = 0; S.blocked = 0; S.mouthOpen = Math.max(S.mouthOpen, 0.55 + 0.45 * Math.sin(this.t * 9)); return; } // face-off with the salamander
     if (S.back > 0) { S.back -= dt; this.snakeBack(S, 0.5 * S.speed * dt); S.blocked = 0; return; } // backing off, head still forward
     if (S.spit) { this.spitStep(S, dt, br); return; }
     if (S.wait > 0) { S.wait -= dt; return; }
-    if (!S.inside) { S.inside = true; this.emit('snakeIn', { id: S.id }); }
+    if (!S.inside) {
+      if (this.snakes.length > 1) for (let k = 0; k < 8; k++) { // 0.8.21 it comes down beside the others, never through one
+        const m = this.snakeBody(S, S.rad * Math.cos(S.a), S.rad * Math.sin(S.a), 1.5); if (!m) break;
+        S.a += (wrap(S.a - Math.atan2(m.q.y, m.q.x)) >= 0 ? 1 : -1) * 0.22;
+      }
+      S.inside = true; this.emit('snakeIn', { id: S.id });
+    }
     const hc = this.chAt(S.rad);
     const hx = S.rad * Math.cos(S.a), hy = S.rad * Math.sin(S.a);
+    const BR = SNAKE_BRAIN[S.brain] || SNAKE_BRAIN.hunter;
+    if (S.shunT > 0) S.shunT -= dt;
     let egg = null, best = 1e9;
     for (const e of this.p2Prey()) { // v3.4: the decoy first; shrunk eggs are lost from view
       const c = this.channelOf(e);
@@ -1504,9 +1539,10 @@ export class Sim {
       const p = e.body.getPosition();
       let d = Math.abs(c - hc) * 10 + Math.abs(wrap(Math.atan2(p.y, p.x) - S.a));
       if (e.decoy) d -= 200;
-      else if (e.chick) d -= 100; // bait (I2)
+      else if (e.chick) d += BR.chick; // bait (I2); not to a greedy one (0.8.21)
       else if (this.snakeProof(e)) d += 40;
-      if (this.snakes.some((o) => o !== S && !o.gone && o.tgt === e.id)) d += 15; // spread out
+      if (this.snakes.some((o) => o !== S && !o.gone && o.tgt === e.id)) d += BR.spread; // spread out
+      if (S.shunT > 0 && S.shun === e.id) d += 60; // it gave this one up for now (another snake was in the way)
       if (d < best) { best = d; egg = e; }
     }
     S.tgt = egg ? egg.id : 0;
@@ -1515,7 +1551,7 @@ export class Sim {
     const mid = (c) => (c >= n ? this.outerR + 0.35 : c === 0 ? this.rings[0].r * 0.45 : (this.rings[c - 1].r + this.rings[c].r) / 2);
     const edge = RING_TH / 2 + br * 0.7;
     const lo = hc > 0 ? this.rings[hc - 1].r + edge : 0, hi = hc < n ? this.rings[hc].r - edge : 1e9;
-    let ga = S.a + 0.6, gr = mid(hc); // nothing to hunt: slither along the channel
+    let ga = S.a + 0.6 * (S.side || 1), gr = mid(hc), thru = false; // nothing to hunt: slither along the channel (its own way round)
     if (egg) {
       const p = egg.body.getPosition(), ec = this.channelOf(egg);
       if (ec === hc) {
@@ -1550,14 +1586,16 @@ export class Sim {
         const ring = this.rings[ec < hc ? hc - 1 : hc], ra = ring.body.getAngle();
         let gap = null, gd = 1e9;
         for (const g of [...ring.gaps.filter((x) => this.snakeGap(x)), ...this.venomHoles(ring)]) {
-          const d = Math.abs(wrap(ra + g.a - S.a));
-          if (d < gd) { gd = d; gap = g; }
+          if (this.snakes.length > 1 && this.gapTaken(S, ring, g)) continue; // 0.8.21 another snake's body lies in it
+          const w = wrap(ra + g.a - S.a), d = Math.abs(w), dd = S.side && d > 0.25 ? d * (Math.sign(w) === S.side ? 0.6 : 1.5) : d; // (0.8.21) a gap on its own way round counts as nearer
+          if (dd < gd) { gd = dd; gap = g; }
         }
+        if (gap) gd = Math.abs(wrap(ra + gap.a - S.a));
         gr = clamp(mid(hc), lo, hi);
         if (gap) {
           ga = ra + gap.a;
           // through only while the gap lines up with the head; otherwise back into the channel
-          if (gd < (gap.len - br * 1.2) / (2 * ring.r)) gr = ec < hc ? ring.r - 0.3 : ring.r + 0.3;
+          if (gd < (gap.len - br * 1.2) / (2 * ring.r)) { gr = ec < hc ? ring.r - 0.3 : ring.r + 0.3; thru = true; }
         } else ga = S.a; // no way through: wait
       }
     }
@@ -1566,8 +1604,43 @@ export class Sim {
     const bar = this.barrierAt(S, hc, da, br);
     if (bar) { da = 0; if (!bar.venom) this.startSpit(S, bar); }
     const r0 = S.rad, a0 = S.a;
-    S.rad += clamp(gr - S.rad, -sp, sp);
-    S.a += da;
+    // 0.8.21 another snake's body is a wall
+    const nb = this.snakes.length > 1 ? this.snakeBody(S, hx, hy, 1.3) : null;
+    if (hc >= n) { // outside the vault there is room: they stack, the first comer lowest, and queue for the gap
+      if (thru && this.snakes.length > 1) { // it dives for the gap only when no other snake is at the gap's mouth
+        const R = this.rings[n - 1].r + 0.3, m = this.snakeBody(S, R * Math.cos(S.a), R * Math.sin(S.a), 1.2);
+        if (m && m.d < SNAKE_BODY * (S.size + m.O.size) + 0.15) { thru = false; gr = mid(hc); }
+      }
+      if (!thru) for (const O of this.snakes) {
+        if (O === S || O.id > S.id || O.gone || !O.inside || O.flee >= 0) continue;
+        if (O.pts.some((q, i) => i % 2 === 0 && q.r > lo - 0.3 && Math.hypot(q.x - hx, q.y - hy) < 2.4)) gr += SNAKE_BODY * (S.size + O.size) + 0.1;
+      }
+    } else if (nb && !thru && Math.abs(nb.q.r - S.rad) < 0.9) { // in a channel: keep to the free side of it
+      gr = clamp(mid(hc) + (nb.q.r - S.rad + (nb.O.id - S.id) * 1e-3 < 0 ? 1 : -1) * SNAKE_LANE, lo, hi);
+    }
+    let nr = S.rad + clamp(gr - S.rad, -sp, sp), na = S.a + da, jam = false;
+    if (nb) {
+      const need = SNAKE_BODY * (S.size + nb.O.size), free = (r, a) => { const m = this.snakeBody(S, r * Math.cos(a), r * Math.sin(a), need + 0.2); return !m || m.d >= SNAKE_BODY * (S.size + m.O.size) || m.d > this.snakeBody(S, hx, hy, 9).d + 1e-5; };
+      if (!free(nr, na)) {
+        if (free(nr, S.a)) na = S.a; // slide along it: sideways into its lane only
+        else if (free(S.rad, na)) nr = S.rad; // or along the channel only
+        else { nr = S.rad; na = S.a; jam = true; }
+      }
+      if (jam || (nb.d < need + 0.12 && Math.abs(nr - S.rad) + Math.abs(wrap(na - S.a)) * ar < sp * 0.3)) {
+        S.jam += dt;
+        S.mouthOpen = Math.max(S.mouthOpen, 0.5 + 0.4 * Math.sin(this.t * 11)); // it hisses at the one in its way
+        const O = nb.O;
+        if (S.brain === 'bruiser' && O.size < S.size && nb.i < 10 && !(O.knock > 0) && S.jam > 0.35) { // the big one barges the small one's head out of its way
+          O.knock = 0.9; O.stun = Math.max(O.stun, 0.6); O.mood = 'shock'; O.moodT = 0.6; S.jam = 0;
+          this.emit('snakeBarge', { x: nb.q.x, y: nb.q.y, id: S.id, other: O.id });
+        } else if (S.jam > BR.pat * (O.brain === 'bruiser' ? 0.5 : 1)) { // enough: back off, and try the other way round or other prey
+          S.jam = 0; S.side = -(S.side || 1); S.shun = S.tgt; S.shunT = 5; S.back = 0.7; S.strike = 0;
+          this.emit('snakeYield', { x: hx, y: hy, id: S.id, other: O.id });
+        }
+      } else S.jam = Math.max(0, S.jam - dt * 0.5);
+    } else S.jam = Math.max(0, S.jam - dt * 0.5);
+    S.rad = nr;
+    S.a = na;
     S.odo += Math.hypot(S.rad - r0, wrap(S.a - a0) * S.rad); // distance crawled: the body wave is pinned to it
     S.blocked = Math.abs(S.rad - r0) + Math.abs(da) * ar < sp * 0.2 ? 1 : 0;
     const x = S.rad * Math.cos(S.a), y = S.rad * Math.sin(S.a);
@@ -1575,6 +1648,31 @@ export class Sim {
     if (T.length < 2 || Math.hypot(T[1].x - x, T[1].y - y) > TRAIL) T.unshift(this.trailPt(S, {}, S.a, S.rad));
     else this.trailPt(S, T[0], S.a, S.rad);
     if (T.length > Math.ceil(S.len / TRAIL) + 1) T.length = Math.ceil(S.len / TRAIL) + 1;
+  }
+
+  // is another snake's body lying in this gap of this ring? (its trail points are pinned to the ring there: trailPt)
+  gapTaken(S, ring, g) {
+    const half = (g.len || 1) / (2 * ring.r) + 0.12;
+    for (const O of this.snakes) {
+      if (O === S || O.gone || !O.inside) continue;
+      for (const q of O.pts) if (q.g === ring.i + 1 && Math.abs(wrap(q.la - g.a)) < half) return true;
+    }
+    return false;
+  }
+  // the nearest point of another snake's body to (x, y) within R: { O, q, i, d } or null (0.8.21 own brains)
+  snakeBody(S, x, y, R) {
+    let best = null;
+    for (const O of this.snakes) {
+      if (O === S || O.gone || !O.inside || O.carried || O.flee >= 0) continue;
+      const T = O.pts;
+      for (let i = 0; i < T.length; i++) {
+        const q = T[i], dx = q.x - x, dy = q.y - y;
+        if (dx > R || dx < -R || dy > R || dy < -R) continue;
+        const d = Math.hypot(dx, dy);
+        if (d < R && (!best || d < best.d)) best = { O, q, i, d };
+      }
+    }
+    return best;
   }
 
   // Trail in channel space: {a, r} (+x, y). A point recorded inside a ring's wall band (a gap it slid through)
@@ -1618,19 +1716,20 @@ export class Sim {
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
       const A = L[i], B = L[j], ha = A.pts[0], hb = B.pts[0], c = this.chAt(A.rad);
       let hit = null;
-      if (c === this.chAt(B.rad) && Math.hypot(ha.x - hb.x, ha.y - hb.y) < CLASH.r * (A.size + B.size) / 2) {
+      if (c === this.chAt(B.rad) && Math.hypot(ha.x - hb.x, ha.y - hb.y) < Math.max(CLASH.r / 2, SNAKE_BODY + 0.012) * (A.size + B.size)) { // (0.8.21: heads now stop at the touch)
         const [ax, ay] = dir(A), [bx, by] = dir(B);
         if (ax * bx + ay * by < -0.3) hit = { x: (ha.x + hb.x) / 2, y: (ha.y + hb.y) / 2 };
       }
       for (const [P, Q] of [[A, B], [B, A]]) {
         if (hit) break;
-        const h = P.pts[0], w = 0.13 * (P.size + Q.size);
+        const h = P.pts[0], w = (SNAKE_BODY + 0.012) * (P.size + Q.size); // (0.8.21: a head now stops at a body, so the clash starts at that touch, not inside it)
         for (let k = 4; k < Q.pts.length; k += 2) {
           const q = Q.pts[k];
           if (Math.abs(q.x - h.x) < w && Math.abs(q.y - h.y) < w && Math.hypot(q.x - h.x, q.y - h.y) < w) { hit = { x: (h.x + q.x) / 2, y: (h.y + q.y) / 2 }; break; }
         }
       }
       if (!hit) continue;
+      { const lo = A.size < B.size || (A.size === B.size && A.id > B.id) ? A : B; lo.side = -(lo.side || 1); lo.shun = lo.tgt; lo.shunT = 6; } // 0.8.21 after a fight they part: the smaller one goes round the other way, after other prey
       for (const S of [A, B]) {
         if (S.spit) { const b = this.barriers[S.spit.b]; if (b) b.venom = 0; S.spit = null; }
         S.knock = CLASH.knock * S.size; S.stun = CLASH.stun * this.PM.stun; S.back = 0; S.hurt = 'clash'; S.strike = 0; S.vsK = -1;
