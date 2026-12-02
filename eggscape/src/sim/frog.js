@@ -68,12 +68,13 @@ export const FROG_CHEEK = { f: 0.3, u: 0.3 };
 // 0.8.18 snatch: snReach (m, mouth to the egg's middle), snWarn (s the lock-on lasts), snCD (s between snatches), snMax (a
 // level), dizzy (deg of its ring turned within about spinTau s that makes it spit)
 // 0.8.21 (hunts harder on Medium and Hard; Easy as before): scoot = s between scoots (over the dyn row's chase), hunt = x
-// FROG.hunt (how soon an egg in another channel brings the next hop forward). Medium was every 1, snReach 1.45, snCD 8,
-// snMax 3; Hard every 0.8, snReach 1.55, snCD 6, snMax 4. The tells (warn, snWarn) are unchanged.
+// FROG.hunt (how soon an egg in another channel brings the next hop forward). Medium was snReach 1.45, snCD 8, hunt 1;
+// Hard every 0.8, hunt 1. The tells (warn, snWarn) are unchanged. Medium's every stays 1 and Hard's snatch numbers stay:
+// faster hops there cost L52 its planner proof (Medium every 0.9 / 0.95, Hard snReach 1.65 + snCD 5.5 did not prove).
 export const FROG_MODE = {
   easy: { every: 1.4, lick: 1.6, tongue: 1.1, warn: 1.3, snReach: 1.2, snWarn: 1.4, snCD: 99, snMax: 1, dizzy: 10, scoot: 3.4, hunt: 1 },
-  medium: { every: 0.9, lick: 1, tongue: 1.5, warn: 1, snReach: 1.6, snWarn: 0.95, snCD: 6.5, snMax: 4, dizzy: 14, scoot: 1.7, hunt: 0.75 },
-  hard: { every: 0.72, lick: 0.8, tongue: 1.6, warn: 0.85, snReach: 1.75, snWarn: 0.8, snCD: 5, snMax: 5, dizzy: 18, scoot: 1.25, hunt: 0.65 },
+  medium: { every: 1, lick: 1, tongue: 1.5, warn: 1, snReach: 1.55, snWarn: 0.95, snCD: 7, snMax: 3, dizzy: 14, scoot: 1.7, hunt: 0.85 },
+  hard: { every: 0.76, lick: 0.8, tongue: 1.6, warn: 0.85, snReach: 1.55, snWarn: 0.8, snCD: 6, snMax: 4, dizzy: 18, scoot: 1.25, hunt: 0.8 },
 };
 const CAT_FROG = 256, MASK_FROG = 2; // collides with eggs only (CAT.EGG = 2, and sim.js adds this category to the egg mask)
 // polygons in the frog's frame (x along the surface, y out of it, feet at y = 0): a dome when sitting on a floor,
