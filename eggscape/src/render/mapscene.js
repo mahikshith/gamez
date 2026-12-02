@@ -966,7 +966,7 @@ function padlock(c, x, y, s, o = {}) {
 }
 // a padlock breaking away: shakes (s < 0.32), cracks, the shackle pops off spinning, the two halves fall apart and fade,
 // gold sparks fly. s: seconds since it started; k: size; calm: it only fades
-function lockBreak(ctx, x, y, ls, s, calm, u) {
+export function lockBreak(ctx, x, y, ls, s, calm, u) { // (0.8.21 gates821: the mid gates break theirs too)
   if (s < 0) { padlock(ctx, x, y, ls); return; }
   if (calm) { if (s < 0.4) padlock(ctx, x, y, ls, { a: 1 - s / 0.4 }); return; }
   const POP = 0.32;
@@ -1133,7 +1133,7 @@ export function gateSpot(L, w) {
   (L._gates || (L._gates = {}))[w] = g;
   return g;
 }
-function woodRect(c, x, y, w, h, r, u, hi = '#d9ab68', lo = '#9a6a32') { rrect(c, x, y, w, h, r); c.fillStyle = lg(c, x, y, x, y + h, [hi, lo]); c.fill(); c.lineWidth = 2.4 * u; c.strokeStyle = '#4a2c10'; c.stroke(); }
+export function woodRect(c, x, y, w, h, r, u, hi = '#d9ab68', lo = '#9a6a32') { rrect(c, x, y, w, h, r); c.fillStyle = lg(c, x, y, x, y + h, [hi, lo]); c.fill(); c.lineWidth = 2.4 * u; c.strokeStyle = '#4a2c10'; c.stroke(); }
 // o: { have, need, s (seconds into the opening, or < 0 shut), calm, coin (the coin button hangs under the board) }
 export function drawGate(ctx, L, w, sy, o) {
   const u = L.u, g = gateSpot(L, w), y = g.y - sy, x = g.x, s = o.s == null ? -1 : o.s, calm = !!o.calm;

@@ -31,7 +31,8 @@ E.setPlatform(false);
   ok(E.BONUS_CHEST.coins === F.bonusChest.coins && E.GIFT_FULL === F.giftFull.share && E.COUPON.coins === F.spin.coupon, 'bonus chest, full-stack gifts and a second ticket: the table\'s amounts');
   ok(['c1', 'c2', 'c3'].every((id, i) => SP.TABLE.find((s) => s.id === id).n === F.spin.coins[i]) && JSON.stringify(SP.SPIN.tierX) === JSON.stringify(F.spin.tierX), 'the wheel\'s coin prizes and sizes: the table\'s');
   ok(/const DAILY_COINS = MINT\.FAUCETS\.dailyVault\.coins/.test(MAIN) && /const BONUS_COINS = MINT\.FAUCETS\.bonusGoal\.coins/.test(MAIN), 'main.js: the Daily Vault reads the table; the bonus goal matches it');
-  ok(/const GATE_COINS = \(k\) => MINT\.gatePrice\(k, bestTotal\(\), PER_ENV\)/.test(MAIN) && /MINT\.worldNeed\(k, PER_ENV\)/.test(MAIN) && /MINT\.gateBuy\(/.test(MAIN), 'main.js: the world gates use the table\'s rules (GATE_COINS keeps its name)');
+  // (0.8.21 gates821: the price is the table's rule on the need this player has, tools/test-gates.mjs: MINT.gatePriceFor on envNeed = gateNeed)
+  ok(/const GATE_COINS = \(k\) => MINT\.gatePriceFor\(envNeed\(k\), bestTotal\(\)\)/.test(MAIN) && /const envNeed = \(k\) => \(TEST \? 0 : gateNeed\(k \* PER_ENV\)\)/.test(MAIN) && /MINT\.gateBuy\(/.test(MAIN), 'main.js: the world gates use the table\'s rules (GATE_COINS keeps its name)');
   ok(/MINT\.onlineBonus\(/.test(MAIN) && /MINT\.winVideoOk\(/.test(MAIN) && /fresh: G\.li >= 0 \? stars > bestStarsOf\(L\.id\)/.test(MAIN), 'main.js: the online share, the win-video pot and the replay share are paid through the table');
   ok(!/Date\.now|setTimeout|setInterval|performance\.now|wallet\.spend|\.payer/.test(MINT_SRC.replace(/\/\/.*$/gm, '')), 'the table has no clock and nothing in it reads who the player is');
 }
