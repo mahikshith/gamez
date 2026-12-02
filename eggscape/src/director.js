@@ -342,3 +342,42 @@ export function shopMark(save, ctx = {}) {
 }
 // the shop was opened (or closed after a purchase): what it showed is seen; the mark waits for the coins to reach more
 export function seenShop(save, mark) { save.seen = { ...(save.seen || {}), shopSawN: Math.max(0, (mark && mark.n) | 0) }; }
+
+// ---- 0.8.21 spend821 (mykee, 2026-12-02: "make coin spending frictionless ... prompt them to spend or to visit the
+// shop"). Limits he agreed to, relied on by every rule below: one price for everyone and the same faucets for everyone
+// (nothing here reads who paid or how much was spent to change a price or a pay-out: the purse is read only to know
+// whether a thing is within reach); no fake discount, countdown or scarcity; nothing before level 3 is won (earlyDays);
+// every prompt is an invitation with one plain way to say no, and the Brain's gate (brain.js spendPick) rules it.
+// The fail page's "Retry with": the booster that answers how the level was lost, sold for its normal coin price, one tap
+// buys it and starts the retry with it. ctx: as failHelp, plus help (the help failHelp picked, if any).
+// -> { id, price, can (the purse covers it) } | null. Selling the Slow fuse is fine (only the Pacer never GIVES it).
+export function retryWith(save, ctx = {}) {
+  if (earlyDays(save) || ctx.levelId == null) return null;
+  const a = dirState(save).att[ctx.levelId];
+  if (!a || !(a.streak >= 1)) return null; // a level lost just now
+  const id = bestBoost(ctx), B = BOOSTERS[id];
+  if (!B || !(B.price > 0) || (ctx.owned && ctx.owned[id] > 0)) return null; // owned: the level card arms it
+  if (ctx.help && ctx.help.id === id) return null; // the help row offers this booster already
+  const coins = Math.max(0, Number(save.wallet && save.wallet.coins) || 0);
+  return { id, price: B.price, can: coins >= B.price };
+}
+// the savings goal: one thing the player pinned ("Save for it"). { key } | null
+export function goalOf(save) { const g = save && save.goal; return g && typeof g.key === 'string' && /^(skin|hen|chick):/.test(g.key) ? g : null; }
+export function setGoal(save, key) { save.goal = key && /^(skin|hen|chick):/.test(key) ? { key: String(key) } : null; return save.goal; }
+// the spend prompt's pick ("you can afford this"): the savings goal once the purse reaches it, else the dearest thing
+// the purse reaches that the player looked at in the shop, tried, or whose kind his taste favours (brain.js model).
+// ctx: { items: [{ key, kind, price, owned, tried }], looks: { key: 1 }, taste: 'looks' | 'power' | 'mixed' }
+// -> { key, kind, price, why: 'goal' | 'tried' | 'looked' | 'taste' } | null. Whether it is shown is the Brain's (once
+// per thing, never early, backing off after "Later": brain.js spendPick with id 'prompt').
+const PROMPT_KINDS = { skin: 1, hen: 1, chick: 1 };
+export function promptFor(save, ctx = {}) {
+  if (earlyDays(save)) return null;
+  const coins = Math.max(0, Number(save.wallet && save.wallet.coins) || 0);
+  const items = (Array.isArray(ctx.items) ? ctx.items : []).filter((i) => i && PROMPT_KINDS[i.kind] && !i.owned && i.price > 0 && i.price <= coins);
+  const g = goalOf(save), gi = g && items.find((i) => i.key === g.key);
+  if (gi) return { key: gi.key, kind: gi.kind, price: gi.price, why: 'goal' };
+  const fav = ctx.taste === 'looks' ? { skin: 1, hen: 1 } : ctx.taste === 'power' ? { chick: 1 } : PROMPT_KINDS, looks = ctx.looks || {}; // (a mixed taste favours all three)
+  const why = (i) => (i.tried ? 'tried' : looks[i.key] ? 'looked' : fav[i.kind] ? 'taste' : '');
+  const pick = items.filter((i) => why(i)).sort((a, b) => b.price - a.price || String(a.key).localeCompare(String(b.key)))[0];
+  return pick ? { key: pick.key, kind: pick.kind, price: pick.price, why: why(pick) } : null;
+}

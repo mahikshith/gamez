@@ -11,7 +11,7 @@ import { LEVELS } from '../src/data/levels.js';
 import { HARD_IDS } from '../src/sim/sim.js';
 import { bossOf } from '../src/road.js';
 import { worldOfId } from '../src/road.js'; // 0.8.17 bandit
-import { purse, owning, town, life, PERSONAS, PER_ENV, CATALOGUE, envOpen } from './sim-players.mjs';
+import { purse, owning, town, life, crowd, PERSONAS, PER_ENV, CATALOGUE, envOpen } from './sim-players.mjs';
 import * as SQ from '../src/side.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
@@ -60,7 +60,8 @@ E.setPlatform(false);
   const full = E.levelCoins(r).total, again = E.levelCoins({ ...r, fresh: false }).total, star = E.levelCoins({ ...r, fresh: true }).total;
   ok(again === Math.round(full * F.replay.share) && star === full, `a level replayed for the stars it has pays ${again} of ${full} (40%); a new star pays in full`);
   ok(M.onlineBonus(120) === 24 && M.onlineBonus(145) === 29 && M.onlineBonus(0) === 0 && M.onlineBonus(120, false) === 0, 'the online share: +24 on 120, +29 on 145; nothing offline or on nothing');
-  ok(E.levelCoins({ stars: 3, saved: 3, eggs: 3, perfect: true }).total + M.onlineBonus(145) === 174, 'online, a perfect three-star win pays 174');
+  // (0.8.21 spend821: the perfect bonus is 10, was 20: 135 offline + 27 online = 162, was 145 + 29 = 174)
+  ok(E.levelCoins({ stars: 3, saved: 3, eggs: 3, perfect: true }).total === 135 && E.levelCoins({ stars: 3, saved: 3, eggs: 3, perfect: true }).total + M.onlineBonus(135) === 162, 'online, a perfect three-star win pays 162');
   ok(M.isOnline({ web: true, nav: { onLine: false } }) && !M.isOnline({ nav: { onLine: false } }) && M.isOnline({ nav: { onLine: true } }) && M.isOnline({}), 'online: a web portal always; the app by navigator.onLine; unknown counts as online');
   ok(!M.isOnline({ nav: { onLine: true }, bridge: { isOnline: () => false } }) && M.isOnline({ nav: { onLine: false }, bridge: { isOnline: () => true } }) && !M.isOnline({ nav: { onLine: false }, bridge: { isOnline: () => { throw new Error('x'); } } }), 'the app shell\'s own signal wins when it has one');
   let m = null; const day = '2026-12-01';
@@ -120,6 +121,19 @@ E.setPlatform(false);
   ok(/const bestTotal = \(\) => LEVELS\.reduce\([^\n]*\+ SQ\.sideTotal\(save\)/.test(MAIN) && /SQ\.sideWin\(save/.test(MAIN) && /LEVELS\.length \* 3 \+ SQ\.SIDE_MAX/.test(MAIN), 'main.js: the map\'s star total (gates, chests, the header\'s maximum) counts the bonus stars; a side-quest win pays through side.js');
   const W = []; for (let i = 0; i < 24; i++) W.push(life(PERSONAS.commuter, 500 + i * 13, 30).sideWins);
   ok(W.filter((n) => n > 0).length >= 6, `the simulator plays them: ${W.filter((n) => n > 0).length} of 24 commuters won a side quest by day 30 (${W.reduce((x, y) => x + y, 0)} wins), so the day-30 target above includes their coins`);
+}
+// ---- 8. the lean purse (0.8.21 spend821): the Mint's spending targets, by design and the same for everyone
+{
+  const T = M.TARGETS, C = crowd({ n: 2000, days: 30, seed: 1 }), cs = C.all['spent of earned %'] / 100;
+  ok(cs >= T.crowdSpend, `the crowd spends ${(cs * 100).toFixed(1)}% of what it earns, a player's mean (target ${T.crowdSpend * 100}%; ${(C.spend.sinkAll * 100).toFixed(1)}% of all its coins)`);
+  const lean = (W) => W.every((w) => !w.n || !w.dear || w.purse < w.dear);
+  ok(lean(C.spend.weeks), 'the crowd\'s median purse each week stays under the dearest thing still unowned: ' + C.spend.weeks.map((w) => `${w.purse} < ${w.dear}`).join(', '));
+  const st = C.all['tries stuck, no help %'];
+  ok(+st.toFixed(1) <= T.stuckMax, `no one starves: tries stuck with no help ${st.toFixed(2)}% (at most ${T.stuckMax}%, as in 0.8.20)`);
+  const K = town({ n: 100, days: 30, seed: 1 }), held = Object.entries(K).filter(([, r]) => r.d7 >= 50), free = Object.entries(K).filter(([, r]) => r.d7 < 50);
+  ok(held.every(([, r]) => r.sink7 >= T.kindSpend), 'every kind that mostly stays spends at least 60% (past the first week): ' + held.map(([k, r]) => `${k} ${Math.round(r.sink7 * 100)}%`).join(', ') + (free.length ? ' | most leave in week one, not held: ' + free.map(([k, r]) => `${k} ${Math.round(r.sink7 * 100)}% (${r.d7}% on day 7)`).join(', ') : ''));
+  const bad8 = held.filter(([, r]) => !lean(r.weeks)).map(([k, r]) => k + ' ' + r.weeks.map((w) => `${w.purse}/${w.dear}`).join(' '));
+  ok(!bad8.length, 'and each of them ends every week with a median purse under the dearest thing he does not own' + (bad8.length ? ': ' + bad8.join('; ') : ''));
 }
 console.log(bad ? `\n${bad} FAILED` : '\nall mint checks passed');
 process.exit(bad ? 1 : 0);

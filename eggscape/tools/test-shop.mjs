@@ -229,5 +229,25 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   ok(A.want === 'hen:farmer' && A.point === true && A.hlDur === 4, 'asking for a thing: the list lands on it the next time it is laid out');
 }
 
+// ---- 0.8.21 spend821: one-tap buys take the normal price and grant the right thing
+{
+  const { readFileSync } = await import('node:fs'), MAIN = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), STORE = readFileSync(new URL('../src/ui/store.js', import.meta.url), 'utf8');
+  for (const id of E.BOOSTER_ORDER) { const w0 = W({ coins: 1000 }), w = E.buy(w0, id); ok(w && w.coins === 1000 - E.BOOSTERS[id].price && E.ownedCount(w, id) === 1, `level card one tap: ${id} takes ${E.BOOSTERS[id].price} and puts one in the bag`); }
+  ok(E.buy(W({ coins: E.BOOSTERS.stone.price - 1 }), 'stone') === null, 'one coin short: no buy (its tap opens the shop, as before)');
+  ok(/\(\(sp && sp\.buy\) \|\| state\.buy\) && afford \? 'sbuy:' \+ id/.test(STORE) && /buy: G\.li >= 0 && !earlyDays\(\) && !G\.golden/.test(MAIN), 'the strip buys in one tap only when the purse covers it, past the early days');
+  ok(/G\.boostSel\.add\(b\)/.test(MAIN.slice(MAIN.indexOf("id.startsWith('sbuy:')"), MAIN.indexOf("id.startsWith('sbuy:')") + 1200)), '... and arms what it bought');
+  const rw = MAIN.slice(MAIN.indexOf("case 'retry:with':"), MAIN.indexOf("case 'retry:with':") + 1400);
+  ok(/coins: save\.wallet\.coins - R\.price/.test(rw) && /boost: \{ \[R\.id\]: true \}/.test(rw) && /needCoins\(R\.price\)/.test(rw), 'Retry with: takes its price, starts the retry with that booster; short: Get more coins');
+  const s = { unlocked: 14, stars: { 1: 3, 2: 3, 3: 3 }, dir: {}, wallet: W({ coins: 900 }) }; DR.noteResult(s, 12, false, { saved: 0 });
+  const R = DR.retryWith(s, { levelId: 12, thorns: true, owned: {} });
+  ok(R && R.price === E.BOOSTERS[R.id].price, `Retry with: the shop's own price (${R && R.id} ${R && R.price}), the same for everyone`);
+  const sa = MAIN.slice(MAIN.indexOf("case 'sa:get':"), MAIN.indexOf("case 'sa:get':") + 700);
+  ok(/await press\(A0\.key\)/.test(sa), 'the spend prompt\'s Get it is the shop\'s own purchase of that thing');
+  const h = E.buyHenSkin(W({ coins: 1300 }), 'santa'), k = E.buySkin(W({ coins: 1300 }), 'dino'), c = E.buyChick(W({ coins: 2500 }), 'bomb');
+  ok(h && h.coins === 1300 - E.HEN_SKINS.santa.price && h.henSkins.includes('santa'), 'Get it on an outfit: its price, and it is his');
+  ok(k && k.coins === 1300 - E.SKINS.dino.price && k.skins.includes('dino'), 'Get it on an egg: its price, and it is his');
+  ok(c && c.coins === 2500 - E.CHICK_PRICES.bomb && c.chicks.includes('bomb'), 'Get it on a chick: its price, and it is his');
+  ok(/'goal:' \+ it\.key, label: 'Save for it'/.test(STORE) && !/strike|was:/.test(STORE.slice(STORE.indexOf("'Save for it'") - 400, STORE.indexOf("'Save for it'") + 50)), 'Save for it: only on a look the purse does not reach; no struck price');
+}
 console.log(fails ? `${fails} FAILED` : 'all shop checks passed');
 process.exit(fails ? 1 : 0);

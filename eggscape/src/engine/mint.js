@@ -24,14 +24,19 @@
 export const COIN_X = 5;
 export const FAUCETS = {
   // a level won. The parts are paid offline; online play adds `online` on top (below). Hard levels pay `hard` times.
-  win: { show: 35, egg: 10, star: 20, perfect: 20, hard: 1.5, ceiling: 'once per win', why: 'the backbone: a booster is two or three wins away' },
+  // 0.8.21 spend821: perfect 20 -> 10. Measured (tools/sim-players.mjs, the crowd): the players who left with the biggest
+  // piles (a tenth of the crowd spending under 30% of what they earned) were fast winners, level 31 by day 4, holding
+  // about 9,800 coins; the perfect bonus paid them a second time for three stars that already pay 20 each
+  win: { show: 35, egg: 10, star: 20, perfect: 10, hard: 1.5, ceiling: 'once per win', why: 'the backbone: a booster is two or three wins away' },
   // a win that earns no new star (a level replayed for the stars it already has) pays this share: replaying is not a farm
   replay: { share: 0.4, ceiling: 'per win, no limit, at 40%', why: 'a new star pays in full; the same stars again pay little' },
   // online play pays this share on top of a win, shown on the win page as its own line. Offline players see no videos,
   // so the engine says it in the open, the same for everyone: the base is set so ONLINE play earns what was intended.
   online: { share: 0.2, ceiling: 'per win', why: 'offline play earns less (no videos), so online play is paid a little more, openly' },
-  bossTreasure: { base: 100, step: 20, ceiling: 'once per boss', why: 'the big moment of each world; it was 120 + 40 a world, a third of all coins' },
-  starChest: { base: 50, step: 25, ceiling: 'once per 15 stars', why: 'stars are the reason to replay; the chest skins are the prize, not the coins' },
+  // 0.8.21 spend821: bossTreasure 100 + 20 a world -> 60 + 10, starChest 50 + 25 a chest -> 25 + 10. Gifts that arrive
+  // whatever the purse holds, measured as part of the pile above; the treasure's boosters and the chests' skins stay
+  bossTreasure: { base: 60, step: 10, ceiling: 'once per boss', why: 'the big moment of each world (its boosters are the prize); it was 120 + 40 a world, a third of all coins' },
+  starChest: { base: 25, step: 10, ceiling: 'once per 15 stars', why: 'stars are the reason to replay; the chest skins are the prize, not the coins' },
   dailyChest: { coins: [40, 40, 50, 40, 75, 40, 100], ceiling: 'once a day', why: 'a reason to come back, never a wage' },
   freeCoins: { ladder: [100, 75, 50, 25], cooldownSec: 180, ceiling: 'four videos a day, 250 coins', why: 'a chosen video is worth a little, never a living' },
   // the win page's videos: Double coins and the Bonus chest's coins share one pot a day. Once it is spent, the win page
@@ -74,7 +79,21 @@ export const SINKS = {
 // coins from videos + spins + daily gifts in one day, however many are taken (the Daily Vault and level wins are play)
 export const DAY = { ceiling: 1250 };
 // targets the simulator must show (tools/test-mint.mjs)
-export const TARGETS = { ownAllDay: 45, commuterDay30: 0.41, purseAt: 12 };
+export const TARGETS = { ownAllDay: 45, commuterDay30: 0.41, purseAt: 12,
+  // 0.8.21 spend821 (mykee, 2026-12-02: "users always have a smaller amount of coins, so that they will see the ads and
+  // spend money"), held by DESIGN and the same for everyone: one-tap spending at the moment of need, the spend prompt,
+  // the savings goal, and these faucets. Nothing reads who paid or what someone owns to pay him less or charge him more.
+  // crowdSpend: the random crowd (2000 players, 30 days) spends at least this share of what it earns, a player's mean
+  // (it was 0.74 in 0.8.20: coins piled up with nothing to spend them on at the moment)
+  crowdSpend: 0.85,
+  // kindSpend: every kind of player spends at least this share, counted over those who stay past the first week; a
+  // kind most of whom leave in the first week (the quitter) is not held to it (they leave with what they won)
+  kindSpend: 0.6,
+  // leanWeeks: the median purse at the end of every week stays under the price of the dearest thing still unowned (for
+  // the crowd and every kind held to kindSpend): something is always worth saving for, the shortfall stays visible
+  leanWeeks: true,
+  // stuckMax: no one starves: the crowd's "tries stuck, no help" share stays at most what it was (0.4% in 0.8.20)
+  stuckMax: 0.4 };
 
 // ---------------------------------------------------------------- the rules, pure
 const int = (v) => Math.max(0, Math.floor(Number(v) || 0));

@@ -144,5 +144,46 @@ const ctx = (o = {}) => ({ levelId: 12, now: T0, nearMiss: false, timeout: false
   Object.assign(DR.dirState(s), { winsToSkin: 0, tasteN: 1 });
   ok(DR.winTaste(s, { levelId: 30, chicks: [] }) === null, 'owns everything: no taste');
 }
+// ---- 0.8.21 spend821: "Retry with", the savings goal, and the spend prompt's pick and its gate
+{
+  const BR = await import('../src/brain.js'), E = await import('../src/economy.js');
+  const won3 = { 1: 3, 2: 3, 3: 3, 4: 2, 5: 3, 6: 1, 7: 2, 8: 3, 9: 3, 10: 2, 11: 3, 12: 2, 13: 3 };
+  const mk2 = (coins = 2000, o = {}) => ({ unlocked: 14, stars: won3, dir: { recent: [], att: {}, spent: { all: 0, by: {} }, hot: 0 }, offers: { sessions: 4, ads: 2, firstDay: T0 - 20 * DAY }, ...o, wallet: { ...E.defaultWallet(), coins } });
+  // Retry with: the booster that answers the loss, its normal price, not when owned or already the help
+  const s = mk2(900); DR.noteResult(s, 12, false, { saved: 0 });
+  const R = DR.retryWith(s, ctx({ thorns: true, nearMiss: false }));
+  ok(R && R.id === 'snips' && R.price === E.BOOSTERS.snips.price && R.can, `Retry with: thorns lost it -> the Snips at its shop price (${R && R.price})`);
+  ok(DR.retryWith(s, ctx({ timeout: true })).id === 'time', 'out of time -> the Slow fuse is SOLD (only the Pacer never gives it)');
+  ok(DR.retryWith(s, ctx({ owned: { snips: 1 } })) === null, 'owned: nothing to sell (the level card arms it)');
+  ok(DR.retryWith(s, ctx({ help: { kind: 'buyBoost', id: 'snips' } })) === null, 'the help row already offers it: not twice');
+  ok(DR.retryWith(mk2(100), ctx()) === null, 'no loss on this level: nothing');
+  { const p = mk2(100); DR.noteResult(p, 12, false, { saved: 0 }); const r = DR.retryWith(p, ctx()); ok(r && !r.can, 'short of coins: shown, its tap opens Get more coins (can false)'); }
+  { const e = mk2(900, { stars: { 1: 3 } }); DR.noteResult(e, 12, false, { saved: 0 }); ok(DR.retryWith(e, ctx()) === null, 'never in the early days (level 3 not won)'); }
+  // the savings goal
+  const g = mk2(500); DR.setGoal(g, 'hen:santa');
+  ok(DR.goalOf(g).key === 'hen:santa' && DR.setGoal(g, 'boost:stone') === null && DR.goalOf(g) === null, 'a goal is a look or a chick; anything else clears it');
+  // the prompt's pick: the goal once reached, else a looked-at / tried / favoured thing the purse reaches, dearest first
+  const items = [{ key: 'skin:dino', kind: 'skin', price: 900 }, { key: 'hen:santa', kind: 'hen', price: 1250 }, { key: 'chick:bomb', kind: 'chick', price: 2250 }, { key: 'set:x', kind: 'set', price: 100 }];
+  const p1 = mk2(1300); DR.setGoal(p1, 'skin:dino');
+  ok(DR.promptFor(p1, { items, taste: 'power' }).key === 'skin:dino' && DR.promptFor(p1, { items, taste: 'power' }).why === 'goal', 'the goal reached leads, whatever the taste');
+  const p2 = mk2(1300);
+  ok(DR.promptFor(p2, { items, taste: 'looks' }).key === 'hen:santa', 'looks taste: the dearest look the purse reaches');
+  ok(DR.promptFor(p2, { items, taste: 'power' }) === null, 'power taste and no chick within reach: nothing');
+  ok(DR.promptFor(p2, { items, taste: 'power', looks: { 'skin:dino': 1 } }).why === 'looked', 'a look he held in the shop counts');
+  ok(DR.promptFor(mk2(50), { items, taste: 'looks' }) === null && DR.promptFor(mk2(5000, { stars: { 1: 3 } }), { items, taste: 'looks' }) === null, 'nothing within reach, or the early days: nothing');
+  // the gate: once per thing, never early, never in play, backing off after "Later"
+  const q = mk2(1300), c = { id: 'prompt', key: 'hen:santa', price: 1250 };
+  ok(BR.spendPick(q, 'play', [c], { now: T0 }).pick === null, 'never during play');
+  ok(BR.spendPick(mk2(1300, { stars: { 1: 3 } }), 'win', [c], { now: T0, visit: 'e' }).pick === null, 'never before level 3 is won');
+  ok(!!BR.spendPick(q, 'win', [c], { now: T0, visit: 'win:1' }).pick, 'a win, past the early days: it may show');
+  BR.spendNote(q, 'show', { id: 'prompt', key: 'hen:santa', visit: 'win:1' }, T0); BR.spendNote(q, 'no', { id: 'prompt', key: 'hen:santa' }, T0);
+  BR.note(q, 'level'); BR.note(q, 'level'); BR.note(q, 'level');
+  ok(BR.spendPick(q, 'home', [c], { now: T0 + DAY, visit: 'home:2' }).pick === null, 'the same thing is never asked twice (after "Later" too)');
+  const c2 = { id: 'prompt', key: 'skin:dino', price: 900 }, q2 = mk2(1300);
+  BR.spendNote(q2, 'show', { id: 'prompt', key: 'hen:santa', visit: 'v1' }, T0); BR.spendNote(q2, 'no', { id: 'prompt', key: 'hen:santa' }, T0);
+  ok(BR.spendPick(q2, 'home', [c2], { now: T0, visit: 'v2' }).pick === null, 'right after a "Later": the next thing waits (backing off)');
+  BR.note(q2, 'level');
+  ok(!!BR.spendPick(q2, 'home', [c2], { now: T0, visit: 'v3' }).pick, '... and a level later another thing may show');
+}
 console.log(bad ? `${bad} FAILED` : 'all director checks passed');
 process.exit(bad ? 1 : 0);

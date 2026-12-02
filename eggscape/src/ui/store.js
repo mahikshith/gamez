@@ -1472,6 +1472,10 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   let items;
   if (tab === 'hens') items = [...HEN_SKIN_ORDER.filter((id) => st.money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)), ...SET_ORDER.filter((id) => setAvailable(wallet, id)).map((id) => setItem(id, st))];
   else items = SKIN_ORDER.map((id) => skinItem(id, st));
+  // 0.8.21 spend821: a look the purse does not reach yet can be pinned as the savings goal ("Save for it"); the one pinned
+  // keeps its price on the button (a tap opens Get more coins, as before) and the purse's ring fills toward it
+  if (state.goals !== false) items = items.map((it) => (it.owned || !it.btn || !it.btn.coin || it.btn.disabled || !/^(skin|hen):/.test(it.key) || !((+it.btn.label || 0) > (wallet.coins || 0)) || state.goal === it.key ? it
+    : { ...it, btn: { id: 'goal:' + it.key, label: 'Save for it', kind: 'secondary', size: 20 } }));
   const n = items.length, R = state.car || CAR0, land = AW > AH * 1.3;
   const T = calm || state.enterT == null ? 9 : state.enterT;
   // the layout: the dial on the bottom edge, the button over it at thumb level, the line and the name over that
@@ -1825,6 +1829,7 @@ export function drawStore(ui, ctx, W, H, state) {
     ui.button('store:coins', '', bx, by, bw, bh, { kind: 'gold', shimmer: coinFl > 0, iconS: 1, size: balSize, icon: (c, X, Y) => {
       const gx = X - grpW / 2;
       drawCoin(c, gx + cr, Y, cr * (1 + 0.15 * coinFl), t);
+      if (state.goalFrac != null) drawGoalRing(c, gx + cr, Y, cr * 1.24, state.goalFrac, t, ui.calm); // 0.8.21: the savings goal's ring
       ui.record({ x: gx, y: Y - cr, w: 2 * cr, h: 2 * cr }, 'store:coinicon', 'btn:store:coins'); // where the coins fly to (main.js)
       ui.text(balStr, gx + 2 * cr + 6 * hs + balW / 2, Y, { size: balSize, align: 'center', color: '#fff', stroke: '#6b3d04', strokeW: Math.max(2 * hs, balSize * 0.15), shadow: '#6b3d04', shadowD: balSize * 0.07, tag: 'store:balance', group: 'btn:store:coins' });
       const pcx = gx + grpW - pr; // the "+": the coin packs
@@ -2473,7 +2478,9 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
       } else if (mark) mark(cx + c - 9 * s, ty + 9 * s, 7.5 * s);
     } else {
       const afford = ((wallet && wallet.coins) || 0) >= B.price, sp = spot && spot.id === id ? spot : null;
-      ui.button(sp && sp.buy && afford ? 'sbuy:' + id : 'shop:boosts', '', cx, ty, c, c, { kind: 'tertiary', round: 14 * s });
+      // 0.8.21 spend821 (state.buy: past the early days): a booster the purse covers is bought and armed in one tap right
+      // here (main.js 'sbuy:'), its normal price on the chip; one it does not cover still opens the shop's Boosts row
+      ui.button(((sp && sp.buy) || state.buy) && afford ? 'sbuy:' + id : 'shop:boosts', '', cx, ty, c, c, { kind: 'tertiary', round: 14 * s });
       const xf = sp && sp.xf, icx = cx + c / 2, icy = ty + c * 0.38;
       if (xf) { ctx.save(); ctx.globalAlpha *= xf.a; ctx.translate(icx, icy + c * 0.25 + xf.dy * c * 0.6); ctx.scale(xf.sx, xf.sy); ctx.translate(-icx, -icy - c * 0.25); }
       drawBoosterIcon(ctx, id, icx, icy, c * 0.5, t);
@@ -2506,6 +2513,18 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
   }
 }
 
+// 0.8.21 spend821 the savings goal's ring round a purse's coin: a thin track and a gold arc filling toward the price
+// (frac 0..1; full: it glows green). Calm: no glow pulse.
+export function drawGoalRing(ctx, cx, cy, r, frac, t = 0, calm = false) {
+  const f = Math.max(0, Math.min(1, Number(frac) || 0)), lw = Math.max(2, r * 0.2), full = f >= 1;
+  ctx.save(); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = lw + 2; ctx.strokeStyle = 'rgba(30,14,4,0.55)'; ctx.stroke();
+  if (f > 0) {
+    if (full && !calm) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = lw * 2.4; ctx.strokeStyle = `rgba(120,240,90,${(0.25 + 0.2 * Math.sin(t * 5)).toFixed(3)})`; ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.lineWidth = lw; ctx.strokeStyle = full ? '#6ee04a' : '#ffffff'; ctx.stroke(); // (white: it reads on the gold buttons and the dark chips alike)
+  }
+  ctx.restore();
+}
 // the booster row's arrow tile: ">>" (dir 1) or "<<" (dir -1), and a dot for each page under it
 function stripArrow(ui, ctx, id, cx, ty, c, s, dir, pages, pg) {
   const mx = cx + c / 2, my = ty + c * 0.4, a = c * 0.13;
