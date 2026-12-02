@@ -1050,7 +1050,7 @@ function scrollHaptics() {
   else if (!modalOpen()) {
     const sc = G.screen;
     if (sc === 'practice') add(G.pscroll, 90 * u); else if (sc === 'extras') add(G.escroll, 110 * u); else if (sc === 'info') add(G.iscroll, 90 * u);
-    else if (sc === 'store') add(G.sscroll, 110 * u); else if (sc === 'levels') add(G.mscroll, 120 * u); else if (sc === 'fail') add(G.fscroll, 90 * u);
+    else if (sc === 'store') { add(G.sscroll, 110 * u); if (G.scar && G.scar.step) add(G.scar, G.scar.step, true); } else if (sc === 'levels') add(G.mscroll, 120 * u); else if (sc === 'fail') add(G.fscroll, 90 * u);
     else if (sc === 'pause') { add(G.ppage, 90 * u); add(G.ppageR, 90 * u); }
     else if (sc === 'intro') { add(G.ipage, 90 * u); add(G.ipageR, 90 * u); if (G.carS) add(G.carS, G.carS.step, G.carS === G.car); if (G.stripS) add(G.stripS, G.stripS.step, true); }
   }
@@ -1257,6 +1257,11 @@ function pointerDown(e) {
     const cy = inR(G.ipRect) && G.ipage && G.ipage.max > 0 ? G.ipage : land && inR(G.ipRectR) && G.ipageR && G.ipageR.max > 0 ? G.ipageR : null;
     if (cx || cy) G.pdrag = { pid: e.pointerId, cand: { x: cx, y: cy }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] };
   }
+  if (G.screen === 'store') { // 0.8.21 the shop's dial and stage: a sideways drag turns the row, an up/down one scrolls the page (the first clear move picks)
+    if (!save.calm && G.screenT < 0.45) { G.screenT = 0.45; XF.t0 = -9; } // a tap skips the way in (and still does its job)
+    const R = G.scar, inR = (Q) => Q && x >= Q.x && x <= Q.x + Q.w && y >= Q.y && y <= Q.y + Q.h;
+    if (R && R.rectX && R.max > 0 && R.rectX.some(inR)) G.pdrag = { pid: e.pointerId, cand: { x: R, y: G.storeTab === 'deals' && G.sscroll.max > 0 ? G.sscroll : null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [], gain: inR(R.rectX[1]) && R.gainDial > 0 ? R.gainDial : 1 }; // (on the dial: its thumbnails follow the finger)
+  }
   if (G.shopHand) G.shopHand = null; // the shop hand (map) goes on any tap; the tap itself still does its job
   G.touchAt = G.t; G.tourPause = null; G.tourShop = null; if (G.ppTour) G.ppTour.seq = -1; // 0.8.17 the tour: any touch ends its step (the tap still does its job)
   if (G.screen === 'levels' && G.mapTravel && !G.treasure) G.mapTravel = null; // a touch during the trip: the map is the player's now (not while the boss treasure sheet is up: the trip goes on after it)
@@ -1348,7 +1353,7 @@ function pointerMove(e) {
       if (pts.length) for (const q of pts) pd.smp.push([hx ? q.clientX : q.clientY, q.timeStamp || now]); else pd.smp.push([c, now]);
       while (pd.smp.length > 2 && now - pd.smp[0][1] > 100) pd.smp.shift();
       pd.last = c; pd.lt = now;
-      dragTo(pd.sc, pd.s0 + pd.y0 - c, scrollLim()); // follows the finger; past an end it stretches (scroll.js)
+      dragTo(pd.sc, pd.s0 + (pd.y0 - c) * (pd.ax === 'x' && pd.gain ? pd.gain : 1), scrollLim()); // follows the finger; past an end it stretches (scroll.js)
     }
     return;
   }
@@ -1392,7 +1397,7 @@ function flingSpeed(pd) {
 function pointerUp(e) {
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   const pd = G.pdrag;
-  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd); G.pdrag = null; }
+  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
   if (G.screen === 'wonder') wonder.pointerUp(e); // WONDER
   const ct = G.chickTap; // v3.2: tap = power
   if (ct && ct.pid === e.pointerId && Math.hypot(e.clientX - ct.x, e.clientY - ct.y) < 14 * ui.u && G.t - ct.t < 0.45 && G.sim) { G.sim.tapChick(ct.id); buzz('chick'); }
@@ -1479,6 +1484,7 @@ function keyDown(e) {
   if (G.screen === 'info' && (k === 'ArrowDown' || k === 'ArrowUp' || k === 'PageDown' || k === 'PageUp')) { const S = G.iscroll, d = (k.startsWith('Page') ? 0.8 * H_ : 60 * ui.u) * (k.endsWith('Up') ? -1 : 1); S.y = clamp(S.y + d, 0, S.max); S.v = 0; return; }
   if ((k === 'i' || k === 'I') && !e.repeat && (G.screen === 'play' || G.screen === 'pause')) { press('info'); return; }
   if (k === 'Escape' && !e.repeat) { backPress(); return; } // 0.8.17: the one Back (backPress), the same as the phone's
+  if (G.screen === 'store' && (k === 'ArrowLeft' || k === 'ArrowRight') && G.scar && G.scar.max > 0) { press(k === 'ArrowLeft' ? 'dial:prev' : 'dial:next'); return; } // 0.8.21 the dial turns with the arrow keys
   if ((k === 'p' || k === 'P') && !e.repeat) {
     if (G.screen === 'play') press('pause');
     else if (G.screen === 'pause') press('resume');
@@ -1719,7 +1725,7 @@ async function press(id) {
     case 'tab:skins':
       if (G.storeTab !== id.slice(4)) buzz('settle'); // 0.8.17: a light tick as the tab changes
       G.storeTab = id.slice(4);
-      G.sscroll = { y: 0, v: 0, max: 0, t: G.t };
+      G.sscroll = { y: 0, v: 0, max: 0, t: G.t }; G.scar = null; // (each tab's row opens on its own item)
       G.detail = null;
       break;
     case 'premium':
@@ -2212,6 +2218,9 @@ async function press(id) {
         const i = +id.slice(8), sku = G.detail && G.detail.slice(4);
         G.payTip = G.payTip && G.payTip.sku === sku && G.payTip.i === i && G.t - G.payTip.t0 < 4 ? null : { sku, i, t0: G.t };
         audio.play('ui_tap');
+      } else if (id && id.startsWith('dial:')) { // 0.8.21 the shop's dial: an arrow turns it one step, a thumbnail brings that item into the ring
+        const R = G.scar; if (R) { if (id === 'dial:prev') R.go = -1; else if (id === 'dial:next') R.go = 1; else R.goto = +id.slice(5); }
+        audio.play('ui_tap', { vol: 0.5 });
       } else if (id && id.startsWith('tile:')) { // a shop tile: its detail sheet
         const k = id.slice(5);
         G.payBack = false;
@@ -2238,12 +2247,12 @@ async function press(id) {
       } else if (id && id.startsWith('hen:')) {
         const k = id.slice(4);
         const had = E.ownsHenSkin(save.wallet, k), w = had ? E.equipHenSkin(save.wallet, k) : E.buyHenSkin(save.wallet, k);
-        if (w) { save.wallet = w; DR.endTrial(save, 'hen'); persist(); G.storeFlash = { id, t0: G.t }; if (had) audio.play('unlock'); else startGot({ name: E.HEN_SKINS[k].name, key: id, items: [], line: 'Your hen wears it now' }); } // a chosen look ends a trial; 0.8.17: a new outfit gets the reveal, worn
+        if (w) { save.wallet = w; DR.endTrial(save, 'hen'); persist(); G.storeFlash = { id, t0: G.t }; if (!had && G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); if (had) audio.play('unlock'); else startGot({ name: E.HEN_SKINS[k].name, key: id, items: [], line: 'Your hen wears it now' }); } // a chosen look ends a trial; 0.8.17: a new outfit gets the reveal, worn
         else if (E.HEN_SKINS[k] && save.wallet.coins < upPrice(E.HEN_SKINS[k].price)) needCoins(upPrice(E.HEN_SKINS[k].price));
       } else if (id && id.startsWith('skin:')) {
         const k = id.slice(5);
         const had = E.ownsSkin(save.wallet, k), w = had ? E.equipSkin(save.wallet, k) : E.buySkin(save.wallet, k);
-        if (w) { save.wallet = w; DR.endTrial(save, 'skin'); persist(); W.setSkin(w.skin); G.storeFlash = { id, t0: G.t }; if (had) audio.play('unlock'); else startGot({ name: E.SKINS[k].name + ' egg', key: id, items: [], line: 'On your eggs now' }); } // 0.8.17: a new egg gets the reveal, worn
+        if (w) { save.wallet = w; DR.endTrial(save, 'skin'); persist(); W.setSkin(w.skin); G.storeFlash = { id, t0: G.t }; if (!had && G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); if (had) audio.play('unlock'); else startGot({ name: E.SKINS[k].name + ' egg', key: id, items: [], line: 'On your eggs now' }); } // 0.8.17: a new egg gets the reveal, worn
         else if (E.SKINS[k] && save.wallet.coins < upPrice(E.SKINS[k].price)) needCoins(upPrice(E.SKINS[k].price));
       } else if (id === 'got:tap') { // the purchase reveal: a tap skips to its end (every coin landed at once), the next closes it
         const R = G.got, busy = land.busy();
@@ -2413,7 +2422,7 @@ function openStore(tab, want = null, point = false) { // point: the thing gets t
   if (G.screen !== 'store') { G.storeFrom = G.screen; G.storeFlash = null; setScreen('store'); }
   shopSeen(); // the shop mark goes off: what the coins reach is in front of the player now
   G.storeTab = tab || storeTabFor(want);
-  G.sscroll = { y: 0, v: 0, max: 0, t: G.t, want };
+  G.sscroll = { y: 0, v: 0, max: 0, t: G.t, want }; G.scar = null; // 0.8.21: the stage's row opens on the wanted item, else on what is worn (the packs: on The Whole Coop)
   if (point && want) focusAsk(G.sscroll, want);
   G.getMore = null; G.detail = null; G.chickBuy = null; // (the level card's chick sheet used to stay open over the shop)
   G.toasts = []; G.toast = null; // the level's tips do not follow into the shop
@@ -6255,6 +6264,10 @@ function xfWatch() { // before the frame is drawn: has the page or its overlay c
   if (pScr !== scr) { // a page change: forward grows away, back shrinks away; into and out of a running level only fades (the board never jumps)
     const a = XF_DEPTH[pScr] ?? 5, b = XF_DEPTH[scr] ?? 5;
     XF.mode = plain || pScr === 'play' || scr === 'play' ? 0 : 1; XF.dir = b >= a ? 1 : -1; XF.dur = 0.22;
+    // 0.8.21 the shop's own way in: its violet room wipes up from the pressed button over the page it came from (that
+    // page stays whole outside a growing circle); leaving, the shop folds back into the same spot, quicker
+    if (!plain && scr === 'store' && pScr !== 'play') { const P = G.pressAt || { x: W_ / 2, y: H_ * 0.85 }; XF.mode = 3; XF.dur = 0.3; XF.ox = P.x; XF.oy = P.y; }
+    else if (!plain && pScr === 'store' && scr !== 'play' && XF.ox != null) { XF.mode = 4; XF.dur = 0.2; }
   } else if (pMod !== mod && !mod) { // a pop-up closed: it pops down
     XF.mode = plain ? 0 : 2; XF.dur = 0.17;
     if (XF.mw > 0 && XF.mw * XF.mh < W_ * H_ * 0.8) { XF.box = true; XF.bx = XF.mx; XF.by = XF.my; XF.bw = XF.mw; XF.bh = XF.mh; }
@@ -6271,7 +6284,12 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   if (c.width !== cw || c.height !== ch) { XF.t0 = -9; return; } // the screen turned or the quality stepped: no stale picture
   const e = 1 - (1 - p) * (1 - p), a = (1 - p) * (1 - p);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.globalCompositeOperation = 'source-over';
-  if (XF.mode === 1) { const k = 1 + XF.dir * 0.06 * e; ctx.translate(cw / 2, ch / 2); ctx.scale(k, k); ctx.drawImage(c, -cw / 2, -ch / 2); }
+  if (XF.mode === 3 || XF.mode === 4) { // the shop's wipe (CSS px -> device px)
+    const ox = XF.ox * DPR, oy = XF.oy * DPR, far = Math.hypot(Math.max(ox, cw - ox), Math.max(oy, ch - oy)), q = XF.mode === 3 ? 1 - (1 - p) * (1 - p) * (1 - p) : 1 - p * p, r = Math.max(0, far * q);
+    ctx.globalAlpha = XF.mode === 3 ? 1 : Math.min(1, 0.35 + q);
+    ctx.beginPath(); if (XF.mode === 3) ctx.rect(0, 0, cw, ch); ctx.arc(ox, oy, r, 0, Math.PI * 2); ctx.clip(XF.mode === 3 ? 'evenodd' : 'nonzero'); ctx.drawImage(c, 0, 0);
+    ctx.restore(); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2); ctx.lineWidth = 7 * DPR * (1 - p); ctx.strokeStyle = 'rgba(255,214,110,0.75)'; if (r > 2) ctx.stroke();
+  } else if (XF.mode === 1) { const k = 1 + XF.dir * 0.06 * e; ctx.translate(cw / 2, ch / 2); ctx.scale(k, k); ctx.drawImage(c, -cw / 2, -ch / 2); }
   else if (XF.mode === 2 && XF.box) {
     const bx = XF.bx * DPR, by = XF.by * DPR, bw = XF.bw * DPR, bh = XF.bh * DPR, k = 1 - 0.1 * e;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.rect(bx, by, bw, bh); ctx.clip('evenodd'); ctx.drawImage(c, 0, 0); ctx.restore(); // the shade around it: fades where it is
@@ -6283,7 +6301,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
 }
 function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
-  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), tab: G.storeTab, scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved), featured: storeFeatured() }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
+  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), tab: G.storeTab, scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
 function render() {
   const t = G.t;

@@ -595,17 +595,17 @@ export function claimPremiumCharge(wallet, dayStr) {
 export const MAX_TOKENS = 400;
 // 2026-11-20 shop 2.0 (mykee: "$2.99 to unlock everything", "sell bundles, not single items", "the user must not feel
 // bad in the shop"): one clear ladder of three one-time bundles (Starter $0.99 < Unlock Everything $2.99 < The Whole Coop
-// $5.99), one repeatable Helper Bundle, the bank and four coin packs. Gone: the $19.99 vault, the Flock Bundle, the
+// $5.99; 0.8.21: $4.99), one repeatable Helper Bundle, the bank and four coin packs. Gone: the $19.99 vault, the Flock Bundle, the
 // Season Pack, All Chicks and No Ads (each sat beside a bundle that already held it). Old saves keep their old flags
 // (noInter, season) harmlessly; nothing was ever sold live, so nothing needs migrating.
 export const IAP = {
   coins_250: { sku: 'coins_250', usd: 0.99, type: 'consumable', name: 'Pouch of coins', coins: 1250 },
   coins_850: { sku: 'coins_850', usd: 2.99, type: 'consumable', name: 'Bag of coins', coins: 4250 },
-  coins_1500: { sku: 'coins_1500', usd: 4.99, type: 'consumable', name: 'Sack of coins', coins: 7500, tag: 'Most popular' },
-  coins_3300: { sku: 'coins_3300', usd: 9.99, type: 'consumable', name: 'Chest of coins', coins: 16500, tag: 'Best value' },
+  coins_1500: { sku: 'coins_1500', usd: 4.99, type: 'consumable', name: 'Sack of coins', coins: 7500, tag: 'Recommended' },
+  coins_3300: { sku: 'coins_3300', usd: 9.99, type: 'consumable', name: 'Chest of coins', coins: 16500 },
   starter_nest: { sku: 'starter_nest', usd: 0.99, type: 'once', name: 'Starter Nest', line: '3,000 coins, 3 Chick Charges, 2 of every boost and the Cocoa Hen. Only once.', coins: 3000, charges: 3, boosts: 2, hen: 'cocoa' },
   eggscape_premium: { sku: 'eggscape_premium', usd: 2.99, type: 'once', name: 'Unlock Everything', line: 'Every bonus at once, every level open, the six power chicks, the Golden Hen and egg, 7,500 coins and a free Chick Charge every day.', coins: 7500, chicks: true, premium: true, egg: 'golden', daily: 1 },
-  eggscape_collector: { sku: 'eggscape_collector', usd: 5.99, type: 'once', name: 'The Whole Coop', line: 'All of Unlock Everything, every hen outfit, every egg, the three premium chicks and 15,000 coins. Forever.', coins: 15000, chicks: true, premium: true, egg: 'golden', daily: 1, collector: true },
+  eggscape_collector: { sku: 'eggscape_collector', usd: 4.99, type: 'once', name: 'The Whole Coop', line: 'All of Unlock Everything, every hen outfit, every egg, the three premium chicks and 15,000 coins. Forever.', coins: 15000, chicks: true, premium: true, egg: 'golden', daily: 1, collector: true },
   bundle_helper: { sku: 'bundle_helper', usd: 1.99, type: 'consumable', name: 'Helper Bundle', line: '4,000 coins, 5 Chick Charges, 3 Ally Tickets and 2 of every boost.', coins: 4000, charges: 5, ally: 3, boosts: 2 },
   egg_bank: { sku: 'egg_bank', usd: 1.99, type: 'consumable', name: 'Golden Egg Bank', line: 'Every win drops coins in. Crack it open for all of them.', bank: true },
 };

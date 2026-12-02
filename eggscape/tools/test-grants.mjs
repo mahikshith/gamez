@@ -50,7 +50,7 @@ ok(E.iapAvailable(f, 'bundle_helper') && E.IAP.bundle_helper.usd === 1.99, 'help
 
 // the catalogue (2026-11-20 shop 2.0): exactly these products, nothing removed left behind
 ok(Object.keys(E.IAP).sort().join() === ['bundle_helper', 'coins_1500', 'coins_250', 'coins_3300', 'coins_850', 'eggscape_collector', 'eggscape_premium', 'egg_bank', 'starter_nest'].sort().join(), 'catalogue: 9 products');
-ok(E.COIN_PACKS.join() === 'coins_250,coins_850,coins_1500,coins_3300' && E.IAP.starter_nest.usd === 0.99 && E.IAP.eggscape_collector.usd === 5.99, 'prices: starter $0.99, coop $5.99, four coin packs');
+ok(E.COIN_PACKS.join() === 'coins_250,coins_850,coins_1500,coins_3300' && E.IAP.starter_nest.usd === 0.99 && E.IAP.eggscape_collector.usd === 4.99, 'prices: starter $0.99, coop $4.99, four coin packs');
 const old = E.sanitizeWallet({ noInter: true, season: 'skier', henSkins: ['classic', 'skier'], coins: 5 });
 ok(old.noInter && old.season === 'skier' && old.henSkins.includes('skier') && old.coins === 5, 'old saves keep their old flags harmlessly');
 
