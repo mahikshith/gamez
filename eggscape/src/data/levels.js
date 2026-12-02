@@ -67,7 +67,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 8, theme: "jungle", name: "Jungle Nursery", eggs: 3, target: 2, time: 95, spacing: 1, material: "vine", nest: {w: 2.8}, snake: {delay: 8, speed: 0.42}, bonus: {kind: "prize"}, tip: "The chick is bait: while the snake chases it, move the others.", orbs: [{type: "fire_gold", ch: 1, a: 78},{type: "rockskin", ch: 2, a: 146}], seed: 55435, world: 2, intro: {title: "Sun flame chick", line: "SUN ROAR! One wave reaches every villain in the vault. It works once. A chick never breaks.", sun: true},
+    id: 8, theme: "jungle", name: "Jungle Nursery", eggs: 3, target: 2, time: 95, spacing: 1, material: "vine", nest: {w: 2.8}, snake: {delay: 8, speed: 0.42}, bonus: {kind: "prize"}, tip: "The chick is bait: while the snake chases it, move the others.", orbs: [{type: "fire_gold", ch: 1, a: 78},{type: "rockskin", ch: 2, a: 146}], seed: 55435, world: 2, intro: {title: "Sun flame chick", line: "One wave reaches every villain in the vault. It works once.", sun: true},
     rings: [
       {mat: "wood", gaps: [{a: -162}], thorns: [{a: 120, n: 1}]},
       {gaps: [{a: 129, x: 2}], thorns: [{a: 62, n: 3},{a: 59, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: -23, len: 1.06},{a: -71, len: 1.21}]},

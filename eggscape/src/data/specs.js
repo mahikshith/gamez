@@ -122,7 +122,7 @@ export const SPECS = [
   { id: 8, gid: 7, world: 2, theme: 'jungle', name: 'Jungle Nursery', eggs: 3, target: 2, spacing: 1.0, material: 'vine', minMoves: 5,
     nest: { w: 2.8 }, bonus: { kind: 'prize' }, snake: { delay: 8, speed: 0.42 },
     orbs: [{ type: 'fire_gold', ch: 1 }, { type: 'rockskin', ch: 2 }],
-    intro: { title: 'Sun flame chick', line: 'SUN ROAR! One wave reaches every villain in the vault. It works once. A chick never breaks.', sun: true },
+    intro: { title: 'Sun flame chick', line: 'One wave reaches every villain in the vault. It works once.', sun: true },
     tip: 'The chick is bait: while the snake chases it, move the others.',
     rings: [{ mat: 'wood', gaps: 1, thorns: 1 }, { gaps: 1, gapX: [2], thorns: 2, size: [2, 3], blunt: 1 }, { mat: 'wood', gaps: 2, thorns: 2, size: [2, 3], blunt: 2 }, { gaps: 2, gapX: [3], thorns: 2, size: [2, 3], gear: true }, { mat: 'wood', gaps: 2, thorns: 2, size: [1, 2] }] },
   { id: 9, gid: 8, world: 2, theme: 'mushroom', name: 'Woodcutter Glade', eggs: 3, target: 2, spacing: 1.0, material: 'wood', minMoves: 5,
