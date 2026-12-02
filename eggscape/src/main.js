@@ -1259,7 +1259,7 @@ function pointerDown(e) {
   if (G.screen === 'store') { // 0.8.21 the shop's dial and stage: a sideways drag turns the row, an up/down one scrolls the page (the first clear move picks)
     if (!save.calm && G.screenT < 0.45) { G.screenT = 0.45; XF.t0 = -9; } // a tap skips the way in (and still does its job)
     const R = G.scar, inR = (Q) => Q && x >= Q.x && x <= Q.x + Q.w && y >= Q.y && y <= Q.y + Q.h;
-    if (R && R.rectX && R.max > 0 && R.rectX.some(inR)) G.pdrag = { pid: e.pointerId, cand: { x: R, y: G.storeTab === 'deals' && G.sscroll.max > 0 ? G.sscroll : null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] };
+    if (R && R.rectX && R.max > 0 && R.rectX.some(inR)) G.pdrag = { pid: e.pointerId, cand: { x: R, y: G.storeTab === 'deals' && G.sscroll.max > 0 ? G.sscroll : null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [], gain: inR(R.rectX[1]) && R.gainDial > 0 ? R.gainDial : 1 }; // (on the dial: its thumbnails follow the finger)
   }
   if (G.shopHand) G.shopHand = null; // the shop hand (map) goes on any tap; the tap itself still does its job
   G.touchAt = G.t; G.tourPause = null; G.tourShop = null; if (G.ppTour) G.ppTour.seq = -1; // 0.8.17 the tour: any touch ends its step (the tap still does its job)
@@ -1352,7 +1352,7 @@ function pointerMove(e) {
       if (pts.length) for (const q of pts) pd.smp.push([hx ? q.clientX : q.clientY, q.timeStamp || now]); else pd.smp.push([c, now]);
       while (pd.smp.length > 2 && now - pd.smp[0][1] > 100) pd.smp.shift();
       pd.last = c; pd.lt = now;
-      dragTo(pd.sc, pd.s0 + pd.y0 - c, scrollLim()); // follows the finger; past an end it stretches (scroll.js)
+      dragTo(pd.sc, pd.s0 + (pd.y0 - c) * (pd.ax === 'x' && pd.gain ? pd.gain : 1), scrollLim()); // follows the finger; past an end it stretches (scroll.js)
     }
     return;
   }
@@ -1396,7 +1396,7 @@ function flingSpeed(pd) {
 function pointerUp(e) {
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   const pd = G.pdrag;
-  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd); G.pdrag = null; }
+  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
   if (G.screen === 'wonder') wonder.pointerUp(e); // WONDER
   const ct = G.chickTap; // v3.2: tap = power
   if (ct && ct.pid === e.pointerId && Math.hypot(e.clientX - ct.x, e.clientY - ct.y) < 14 * ui.u && G.t - ct.t < 0.45 && G.sim) { G.sim.tapChick(ct.id); buzz('chick'); }

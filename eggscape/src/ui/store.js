@@ -1480,15 +1480,16 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   if (!land) { const btnY = dialY - 16 * s - btnH, lineY = btnY - 16 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 9 * s - nameS * 0.55; stage = { x: OX, y: top, w: AW, h: nameY - nameS * 0.7 - 4 * s - top }; col = { x: OX + P.pad, w: AW - 2 * P.pad, nameY, lineY, btnY }; }
   else { const sw = AW * 0.56, btnY = dialY - 10 * s - btnH, lineY = btnY - 14 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 8 * s - nameS * 0.55; stage = { x: OX, y: top, w: sw, h: dialY - top }; col = { x: OX + sw, w: AW - sw - P.pad, nameY, lineY, btnY }; }
   // the row: where it opens (the wanted item, else what is worn), then its glide and spring
-  const SC = state.scroll || {}, want = SC.want, wi = want ? items.findIndex((it) => it.key === want) : -1, step = 100;
+  const SC = state.scroll || {}, want = SC.want, wi = want ? items.findIndex((it) => it.key === want) : -1, step = Math.round(stage.w * 0.92); // one item = the stage's slide: the hen follows the finger 1:1
   const keyNow = tab + ':' + n;
   if (R.key !== keyNow || wi >= 0) {
     const worn = items.findIndex((it) => it.btn && it.btn.keepFace && it.btn.label === 'Equipped'), k0 = wi >= 0 ? wi : Math.max(0, worn);
     R.key = keyNow; R.v = 0; R.tgt = null; R.goto = null; R.go = 0; R.at = k0; R.popT = t;
     if (wi >= 0 && !calm) { R.y = Math.max(0, Math.min(n - 1, k0 + (k0 > 1 ? -1.6 : 1.6))) * step; R.goto = k0; } else R.y = k0 * step; // a wanted item: the dial turns to it from close by
     if (wi >= 0) { SC.hl = { key: want, t0: t, dur: SC.hlDur || 1.2, point: !!SC.point }; }
-    SC.want = null;
   }
+  if (want) SC.want = null;
+  if (R.step && R.step !== step && R.key === keyNow) { R.y = (R.y / R.step) * step; if (R.tgt != null) R.tgt = (R.tgt / R.step) * step; } // the screen turned
   const held = !!state.carHeld;
   carStep(R, n, step, t, held, calm);
   const f = Math.max(-0.45, Math.min(n - 0.55, R.y / step)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), it = items[ci];
@@ -1509,7 +1510,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   // a soft shade under the header so the tabs read on a bright sky
   const hg = ctx.createLinearGradient(0, 0, 0, top + 20 * s); hg.addColorStop(0, 'rgba(20,10,50,0.45)'); hg.addColorStop(1, 'rgba(20,10,50,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, top + 20 * s);
   // the stage: the outgoing item slides out as the incoming one slides in (both follow the finger)
-  const scx = stage.x + stage.w / 2, slide = stage.w * 0.92, pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1;
+  const scx = stage.x + stage.w / 2, slide = step, pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1;
   const age = t - (R.popT || -9), sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.07 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
   if (tab === 'skins') ringPiece(ctx, scx, feetY - stage.h * 0.9 * 0.08, eggH(stage.h * 0.9, stage.w * 0.8)); // the piece of ring stays; the eggs roll on and off it
   ctx.save(); ctx.beginPath(); ctx.rect(stage.x, 0, stage.w, H); ctx.clip();
@@ -1544,10 +1545,100 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   const de = T < 0.7 ? outCubic((T - 0.14) / 0.3) : 1;
   const mine = (q) => !!q.owned;
   const D = drawDial(ui, ctx, items, Math.max(0, Math.min(n - 1, f)), OX + P.pad * 0.5, AW - P.pad, dialY, dialH, s, t, de, state.dpr || 2, mine);
+  R.gainDial = step / D.step; // a drag on the dial moves its thumbnails with the finger
   R.rect = { x: OX, y: stage.y, w: AW, h: bottom - stage.y }; R.rectX = [{ x: stage.x, y: stage.y, w: stage.w, h: stage.h }, { x: OX, y: dialY, w: AW, h: dialH + 8 * s }]; // where a sideways drag turns the row
   return { R, btn: { x: bx, y: col.btnY, w: bw, h: btnH }, item: it, dial: D };
 }
 
+// ---- each pack's own room behind the stage (mykee 10:51: "don't add a stale background ... celebratory or glory
+// backgrounds for the packs, properly animated"): a still layer painted ONCE per pack and size (CSS px), plus a few
+// moving things drawn live. Starter Nest: a sunrise over the farm, soft rays, drifting feathers. Unlock Everything:
+// the road of worlds opening, slow rays in the ten worlds' colours, padlocks popping open. The Whole Coop: full glory,
+// turning gold rays, a halo behind the pack, slow confetti, coins and sparkles rising. Calm: the still layer only.
+const WORLD_COLS = ['#ee8a2a', '#3f9a4a', '#3c8fd0', '#8a5ad8', '#e2532a', '#5a72a8', '#c89a2a', '#1f9ad0', '#5a8a3a', '#4aa0e0'];
+const PBACK = new Map();
+function packBase(sku, w, h, cx, cy) {
+  const key = `${Math.round(w)}x${Math.round(h)}x${Math.round(cx)}x${Math.round(cy)}`, e = PBACK.get(sku);
+  if (e && e.key === key) return e.cv;
+  if (typeof document === 'undefined') return null;
+  const cv = (e && e.cv) || document.createElement('canvas'); cv.width = Math.max(1, Math.round(w)); cv.height = Math.max(1, Math.round(h));
+  const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
+  const R = Math.hypot(w, h);
+  const rays = (n, col, wid, rot = 0) => { c.save(); c.translate(cx, cy); c.rotate(rot); c.fillStyle = col; c.beginPath(); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; c.moveTo(0, 0); c.arc(0, 0, R, a, a + wid); } c.fill(); c.restore(); };
+  const glow = (r, c0, c1) => { const g = c.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, c0); g.addColorStop(1, c1); c.fillStyle = g; c.fillRect(0, 0, w, h); };
+  if (sku === 'starter_nest') { // sunrise over the farm
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5a7ad0'); g.addColorStop(0.45, '#f7a9a0'); g.addColorStop(0.75, '#ffd27a'); g.addColorStop(1, '#ffe7a8');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    glow(R * 0.45, 'rgba(255,244,200,0.9)', 'rgba(255,220,150,0)');
+    rays(14, 'rgba(255,250,220,0.16)', 0.14, 0.1);
+    c.fillStyle = '#ffe9a0'; c.beginPath(); c.arc(cx, cy + h * 0.1, Math.min(w, h) * 0.17, 0, Math.PI * 2); c.fill(); // the sun, half behind the hills
+    c.fillStyle = '#7cc45a'; c.beginPath(); c.moveTo(0, h * 0.8); c.quadraticCurveTo(w * 0.3, h * 0.68, w * 0.62, h * 0.78); c.quadraticCurveTo(w * 0.85, h * 0.84, w, h * 0.74); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    c.fillStyle = '#5fae45'; c.beginPath(); c.moveTo(0, h * 0.88); c.quadraticCurveTo(w * 0.45, h * 0.8, w, h * 0.9); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+  } else if (sku === 'eggscape_premium') { // the road of worlds opening
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#24185a'); g.addColorStop(1, '#3a2a7a'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    glow(R * 0.5, 'rgba(255,255,255,0.35)', 'rgba(255,255,255,0)');
+  } else { // The Whole Coop: royal red and gold
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5a1240'); g.addColorStop(0.55, '#8a2a2a'); g.addColorStop(1, '#a2541a'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    glow(R * 0.55, 'rgba(255,214,90,0.85)', 'rgba(255,170,40,0)');
+    // the halo behind the pack: a soft gold ring
+    c.save(); c.translate(cx, cy); c.scale(1, 0.62); const hr = Math.min(w, h) * 0.42; const hg = c.createRadialGradient(0, 0, hr * 0.72, 0, 0, hr * 1.12); hg.addColorStop(0, 'rgba(255,240,170,0)'); hg.addColorStop(0.5, 'rgba(255,240,170,0.55)'); hg.addColorStop(1, 'rgba(255,240,170,0)'); c.fillStyle = hg; c.beginPath(); c.arc(0, 0, hr * 1.12, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+  // the bottom fades into the shop's room (the list under the carousel)
+  c.globalCompositeOperation = 'destination-out'; const fg = c.createLinearGradient(0, h * 0.86, 0, h); fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(1, 'rgba(0,0,0,1)'); c.fillStyle = fg; c.fillRect(0, h * 0.86, w, h * 0.14); c.globalCompositeOperation = 'source-over';
+  PBACK.set(sku, { cv, key });
+  return cv;
+}
+const hash01 = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+// the live part of a pack's room, a = its weight in the cross-fade
+function packLive(ctx, sku, x, y, w, h, cx, cy, t, s, a, calm) {
+  if (calm || a < 0.02) return;
+  const R = Math.hypot(w, h);
+  ctx.save(); ctx.globalAlpha *= a;
+  if (sku === 'starter_nest') { // feathers drifting down, a sparkle now and then
+    for (let i = 0; i < 7; i++) {
+      const sp = 0.05 + hash01(i, 1) * 0.04, ph = (t * sp + hash01(i, 2)) % 1, fx = x + w * hash01(i, 3) + Math.sin(t * 1.3 + i) * 18 * s, fy = y + ph * h * 0.85;
+      ctx.save(); ctx.translate(fx, fy); ctx.rotate(Math.sin(t * 1.7 + i * 2) * 0.7); ctx.globalAlpha *= Math.sin(ph * Math.PI);
+      ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.ellipse(0, 0, 9 * s, 3.4 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(200,160,110,0.7)'; ctx.lineWidth = 1 * s; ctx.beginPath(); ctx.moveTo(-9 * s, 0); ctx.lineTo(9 * s, 0); ctx.stroke(); ctx.restore();
+    }
+    for (let i = 0; i < 3; i++) sparkle(ctx, cx + Math.cos(i * 2.2) * w * 0.32, cy - h * 0.2 + Math.sin(i * 1.7) * h * 0.12, 6 * s, Math.max(0, Math.sin(t * 1.6 + i * 2.1)));
+  } else if (sku === 'eggscape_premium') { // rays in the worlds' colours, turning slowly; padlocks popping open
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 0.12);
+    for (let i = 0; i < 10; i++) { const an = (i / 10) * Math.PI * 2; ctx.fillStyle = WORLD_COLS[i]; ctx.globalAlpha = a * 0.3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, an, an + 0.32); ctx.fill(); }
+    ctx.restore(); ctx.globalAlpha = a;
+    for (let i = 0; i < 4; i++) {
+      const per = 2.6, ph = ((t + i * per / 4) % per) / per, k = Math.floor((t + i * per / 4) / per), px = x + w * (0.12 + 0.76 * hash01(i, k)), py = y + h * (0.1 + 0.6 * hash01(i + 9, k));
+      if (Math.abs(px - cx) < w * 0.22 && Math.abs(py - cy) < h * 0.25) continue; // never over the pack
+      const pop = ph < 0.25 ? backOut(ph / 0.25) : 1, fade = ph > 0.7 ? 1 - (ph - 0.7) / 0.3 : 1;
+      ctx.save(); ctx.globalAlpha = a * fade; ctx.translate(px, py); ctx.scale(pop, pop); drawPart(ctx, 'levels', 0, 0, 34 * s, t); ctx.restore();
+      if (ph < 0.3) sparkle(ctx, px + 12 * s, py - 12 * s, 8 * s * (1 - ph / 0.3), 1);
+    }
+  } else { // The Whole Coop: gold rays turning, confetti falling, coins and sparkles rising
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 0.18); ctx.fillStyle = 'rgba(255,236,150,0.22)'; ctx.beginPath();
+    for (let i = 0; i < 14; i++) { const an = (i / 14) * Math.PI * 2; ctx.moveTo(0, 0); ctx.arc(0, 0, R, an, an + 0.16); } ctx.fill(); ctx.restore();
+    const CF = ['#ffd23f', '#e8402e', '#3cb043', '#3a80ea', '#c77dff', '#fff4c0'];
+    for (let i = 0; i < 20; i++) {
+      const sp = 0.06 + hash01(i, 4) * 0.05, ph = (t * sp + hash01(i, 5)) % 1, fx = x + w * hash01(i, 6) + Math.sin(t * 1.1 + i) * 14 * s, fy = y + ph * h * 0.9;
+      ctx.save(); ctx.translate(fx, fy); ctx.rotate(t * (1 + hash01(i, 7) * 2) + i); ctx.scale(1, Math.cos(t * 3 + i)); ctx.fillStyle = CF[i % CF.length]; ctx.globalAlpha = a * Math.min(1, Math.sin(ph * Math.PI) * 2); ctx.fillRect(-4 * s, -2.5 * s, 8 * s, 5 * s); ctx.restore();
+    }
+    for (let i = 0; i < 6; i++) { // coins rising past the pack
+      const ph = (t * 0.12 + hash01(i, 8)) % 1, fx = x + w * (i < 3 ? 0.06 + 0.1 * hash01(i, 9) : 0.84 + 0.1 * hash01(i, 9)), fy = y + h * (0.85 - ph * 0.8);
+      ctx.save(); ctx.globalAlpha = a * Math.sin(ph * Math.PI); drawCoin(ctx, fx, fy, 9 * s, t + i); ctx.restore();
+    }
+    for (let i = 0; i < 4; i++) sparkle(ctx, cx + Math.cos(i * 1.6 + 0.5) * w * 0.36, cy + Math.sin(i * 1.6 + 0.5) * h * 0.3, 9 * s, Math.max(0, Math.sin(t * 2 + i * 1.7)));
+  }
+  ctx.restore();
+}
+// the rooms of the packs around the row's position fc, over the block (x, y, w, h); (cx, cy): the stage's centre
+function packRooms(ctx, skus, fc, x, y, w, h, cx, cy, t, s, calm) {
+  const i0 = Math.max(0, Math.min(skus.length - 1, Math.floor(fc))), i1 = Math.min(skus.length - 1, i0 + 1), a = clamp01(fc - i0);
+  const b0 = packBase(skus[i0], w, h, cx - x, cy - y), b1 = i1 !== i0 && a > 0.001 ? packBase(skus[i1], w, h, cx - x, cy - y) : null;
+  if (b0) { ctx.save(); ctx.globalAlpha *= b1 ? 1 : 1; ctx.drawImage(b0, x, y, w, h); ctx.restore(); }
+  if (b1) { ctx.save(); ctx.globalAlpha *= a; ctx.drawImage(b1, x, y, w, h); ctx.restore(); }
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h * 0.9); ctx.clip();
+  packLive(ctx, skus[i0], x, y, w, h, cx, cy, t, s, i1 !== i0 ? 1 - a : 1, calm);
+  if (i1 !== i0) packLive(ctx, skus[i1], x, y, w, h, cx, cy, t, s, a, calm);
+  ctx.restore();
+}
 // ---- Featured: the one-time packs round The Whole Coop (mykee: "optimize for 4.99", "easy to compare")
 export const PACK_ROW = ['starter_nest', 'eggscape_collector', 'eggscape_premium']; // the Coop opens in the centre
 // THE COMPARE STRIP: one fixed row of what the packs can hold; for a pack each is lit (with its real count) or grey
@@ -1604,9 +1695,11 @@ function drawCompare(ui, ctx, skus, f, x, y, w, c, s, t, age, calm) {
 function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, AW) {
   const n = skus.length, R = state.car || CAR0, calm = ui.calm;
   const keyNow = 'deals:' + skus.join();
-  if (R.key !== keyNow) { const k0 = Math.max(0, skus.indexOf('eggscape_collector')); R.key = keyNow; R.v = 0; R.tgt = null; R.goto = null; R.go = 0; R.at = k0; R.popT = t; R.y = k0 * 100; }
-  carStep(R, n, 100, t, !!state.carHeld, calm);
-  const f = Math.max(-0.45, Math.min(n - 0.55, R.y / 100)), fc = Math.max(0, Math.min(n - 1, f)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), sku = skus[ci];
+  const PST = Math.round((land ? w * 0.46 : w) * 0.95); // one pack = the stage's slide
+  if (R.key !== keyNow) { const k0 = Math.max(0, skus.indexOf('eggscape_collector')); R.key = keyNow; R.v = 0; R.tgt = null; R.goto = null; R.go = 0; R.at = k0; R.popT = t; R.y = k0 * PST; }
+  if (R.step && R.step !== PST) { R.y = (R.y / R.step) * PST; if (R.tgt != null) R.tgt = (R.tgt / R.step) * PST; }
+  carStep(R, n, PST, t, !!state.carHeld, calm);
+  const f = Math.max(-0.45, Math.min(n - 0.55, R.y / PST)), fc = Math.max(0, Math.min(n - 1, f)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), sku = skus[ci];
   const items = skus.map((k) => ({ key: 'iap:' + k, owned: false, icon: (c, cx, cy, it, tt) => drawBanner(c, k, cx, cy, it * 0.96, it * 0.7, tt, st.wallet) }));
   const dialH = (land ? 80 : 100) * s, btnH = (land ? 56 : 62) * s, nameS = (land ? 22 : 26) * s, lineS = (land ? 13.5 : 15) * s;
   const dialY = y + h - dialH;
@@ -1622,15 +1715,10 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
   }
   // the stage: a warm light on the shop's floor (gold for the Coop), the pack's cast big, sliding with the row
   const scx = stage.x + stage.w / 2, scy = stage.y + stage.h * 0.52, coopW = skus.reduce((a, k, i) => a + (k === 'eggscape_collector' ? clamp01(1 - Math.abs(i - fc)) : 0), 0);
-  const gr = Math.max(stage.w, stage.h) * 0.6, gl = ctx.createRadialGradient(scx, scy, 0, scx, scy, gr);
-  gl.addColorStop(0, `rgba(255,214,110,${0.22 + 0.22 * coopW})`); gl.addColorStop(1, 'rgba(255,214,110,0)'); ctx.fillStyle = gl; ctx.fillRect(scx - gr, scy - gr, 2 * gr, 2 * gr);
-  if (!calm && coopW > 0.01) { // slow rays behind the Coop
-    ctx.save(); ctx.translate(scx, scy); ctx.rotate(t * 0.15); const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, gr); rg.addColorStop(0, `rgba(255,236,170,${0.2 * coopW})`); rg.addColorStop(1, 'rgba(255,236,170,0)'); ctx.fillStyle = rg; ctx.beginPath();
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ctx.moveTo(0, 0); ctx.arc(0, 0, gr, a, a + 0.2); } ctx.fill(); ctx.restore();
-  }
-    const pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1, age = t - (R.popT || -9);
+  packRooms(ctx, skus, fc, OX, y, AW, h, scx, scy, t, s, calm); // each pack's own room, cross-fading with the row
+  const pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1, age = t - (R.popT || -9);
   const sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.06 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
-  const bw = Math.min(stage.w - 2 * (8 + 56 + 6) * s, stage.h * 1.5), bh = Math.min(stage.h * 0.74, bw * 0.98), slide = stage.w * 0.95;
+  const bw = Math.min(stage.w - 2 * (8 + 56 + 6) * s, stage.h * 1.5), bh = Math.min(stage.h * 0.74, bw * 0.98), slide = PST;
   ctx.save(); ctx.beginPath(); ctx.rect(OX, stage.y - 20 * s, AW, stage.h + 20 * s); ctx.clip();
   for (let i = 0; i < n; i++) {
     const d = i - f; if (Math.abs(d) >= 1) continue;
@@ -1661,7 +1749,8 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
   const it = iapItem(sku, st, { big: true }), bwid = Math.min(col.w - 2 * s, 340 * s);
   ui.button(it.btn.id, it.btn.label, ccx - bwid / 2, col.btnY, bwid, btnH, { kind: sku === 'eggscape_collector' ? 'gold' : 'primary', size: 26 * s, shimmer: true });
   const de = T < 0.7 ? outCubic((T - 0.14) / 0.3) : 1;
-  drawDial(ui, ctx, items, fc, OX + 8 * s, AW - 16 * s, dialY, dialH, s, t, de, state.dpr || 2, () => false);
+  const DD = drawDial(ui, ctx, items, fc, OX + 8 * s, AW - 16 * s, dialY, dialH, s, t, de, state.dpr || 2, () => false);
+  R.gainDial = PST / DD.step;
   R.rectX = [{ x: OX, y: stage.y, w: land ? stage.w : AW, h: stage.h }, { x: OX, y: dialY, w: AW, h: dialH }];
   return { btn: { x: ccx - bwid / 2, y: col.btnY, w: bwid, h: btnH } };
 }
@@ -1680,6 +1769,7 @@ export function drawStore(ui, ctx, W, H, state) {
   AD_NOW = state.adCoins || AD_REWARDS.freeCoins.coins;
   const money = state.money !== false, TABS = money ? STORE_TABS : WEB_TABS;
   const tab = TABS.some(([id]) => id === state.tab) ? state.tab : 'deals';
+  if (state.car) state.car.rectX = null; // (set again by whatever carousel this frame draws)
   const st = { wallet, t, flash, price: state.price || usdHint, reach: state.reach || 1, money, trial: state.trial, day: state.day || '' };
   st.deal = st.day ? dailyDeal(wallet, st.day) : null; // TODAY'S DEAL: its card, and the same price on the item's own tile
   // the room paints edge to edge (W x H); everything in it lays out in the safe rect (state.area, else the whole screen)
@@ -1838,7 +1928,7 @@ export function drawStore(ui, ctx, W, H, state) {
     if (carousel) {
       const bh = Math.max(land ? 250 * s : 380 * s, avail - (land ? 0 : 30 * s));
       row.forEach((sku) => hit('iap:' + sku));
-      add(bh, (x, y) => { packHit = drawPackBlock(ui, ctx, row, x, y, cw, bh, P.s, t, st, state, land, enT, OX, AW); if (packHit) mark('iap:' + row[Math.max(0, Math.min(row.length - 1, Math.round(((state.car || CAR0).y || 0) / 100)))], packHit.btn.x, packHit.btn.y, packHit.btn.w, packHit.btn.h, packHit.btn); }, 'bundles', 0);
+      add(bh, (x, y) => { packHit = drawPackBlock(ui, ctx, row, x, y, cw, bh, P.s, t, st, state, land, enT, OX, AW); if (packHit) mark('iap:' + row[Math.max(0, Math.min(row.length - 1, Math.round(((state.car || CAR0).y || 0) / ((state.car || CAR0).step || 1))))], packHit.btn.x, packHit.btn.y, packHit.btn.w, packHit.btn.h, packHit.btn); }, 'bundles', 0);
     }
     dealRow(); freeRow(); forYouRow();
     if (!carousel) head('Bundles', 'bundles');
