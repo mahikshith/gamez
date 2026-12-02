@@ -1392,7 +1392,7 @@ function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine) {
   // the track
   ctx.save();
   ctx.beginPath(); for (let q = -40; q <= 40; q++) { const d = q / 8; const X = cx + d * step; if (q === -40) ctx.moveTo(X, cy + drop(d)); else ctx.lineTo(X, cy + drop(d)); }
-  const fade = (rgb, a) => { const g = ctx.createLinearGradient(x0, 0, x0 + w, 0); g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(0.22, `rgba(${rgb},${a})`); g.addColorStop(0.78, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); return g; }; // (it fades out at both ends: no hard cap)
+  const fade = (rgb, a) => { const hw = Math.min(w / 2, 3.3 * step), g = ctx.createLinearGradient(cx - hw, 0, cx + hw, 0); g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(0.3, `rgba(${rgb},${a})`); g.addColorStop(0.7, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); return g; }; // (it fades out before the arc goes flat, so a wide screen never shows a straight band with a hard top edge)
   ctx.lineWidth = 2 * r + 14 * s; ctx.lineCap = 'butt'; ctx.strokeStyle = fade('20,8,50', (0.42 * e).toFixed(3)); ctx.stroke();
   ctx.lineWidth = 2 * s; ctx.strokeStyle = fade('255,236,200', (0.16 * e).toFixed(3)); ctx.translate(0, -r - 7 * s); ctx.stroke();
   ctx.restore();
