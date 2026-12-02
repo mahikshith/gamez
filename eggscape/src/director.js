@@ -373,6 +373,7 @@ export function setGoal(save, key) { save.goal = key && /^(skin|hen|chick):/.tes
 const PROMPT_KINDS = { skin: 1, hen: 1, chick: 1 };
 export function promptFor(save, ctx = {}) {
   if (earlyDays(save)) return null;
+  { const D = dirState(save); if (D.keepAsk || D.keepAskHen) return null; } // a free try just ended: its "Keep it?" card is the one ask, this one waits for a later visit
   const coins = Math.max(0, Number(save.wallet && save.wallet.coins) || 0);
   const items = (Array.isArray(ctx.items) ? ctx.items : []).filter((i) => i && PROMPT_KINDS[i.kind] && !i.owned && i.price > 0 && i.price <= coins);
   const g = goalOf(save), gi = g && items.find((i) => i.key === g.key);

@@ -171,6 +171,7 @@ const ctx = (o = {}) => ({ levelId: 12, now: T0, nearMiss: false, timeout: false
   ok(DR.promptFor(p2, { items, taste: 'power' }) === null, 'power taste and no chick within reach: nothing');
   ok(DR.promptFor(p2, { items, taste: 'power', looks: { 'skin:dino': 1 } }).why === 'looked', 'a look he held in the shop counts');
   ok(DR.promptFor(mk2(50), { items, taste: 'looks' }) === null && DR.promptFor(mk2(5000, { stars: { 1: 3 } }), { items, taste: 'looks' }) === null, 'nothing within reach, or the early days: nothing');
+  { const k = mk2(1300); DR.dirState(k).keepAsk = 'lava'; ok(DR.promptFor(k, { items, taste: 'looks' }) === null, 'a free try just ended: the Keep card is the one ask, the prompt waits'); DR.clearKeepAsk(k); ok(DR.promptFor(k, { items, taste: 'looks' }).key === 'hen:santa', 'and it comes once the Keep card is answered'); }
   // the gate: once per thing, never early, never in play, backing off after "Later"
   const q = mk2(1300), c = { id: 'prompt', key: 'hen:santa', price: 1250 };
   ok(BR.spendPick(q, 'play', [c], { now: T0 }).pick === null, 'never during play');
