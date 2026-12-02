@@ -23,6 +23,8 @@ import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDE
 import { drawStrikeToken, STRIKES } from '../render/strike.js';
 import { drawHenPose, henPose, setHenSkin } from '../render/hen.js';
 import { skinId } from '../render/skins.js';
+import { createBackdrop } from '../themes.js'; // 0.8.21: the stage's world behind a hen or an egg
+import { freeCanvas } from '../render/cvfree.js';
 
 // ---------------------------------------------------------------- icons
 
@@ -1048,7 +1050,8 @@ function bundleTallH(sku, w, artH, s, hero) {
 // a bundle as a wide card: the art square on the left, the name, the strip and the price on the right
 function drawBundleWide(ui, ctx, sku, x, y, w, h, s, t, st, o = {}) {
   const P = IAP[sku], lip = 4 * s, fh = h - lip, p = 10 * s, fl = flashOf(st, 'iap:' + sku), fa = fl < 0.9 ? 1 - fl / 0.9 : 0;
-  ui.frame(x, y, w, fh, { s, r: 16 * s, fw: 4.5 * s, lip, glow: '#ffe27a', glowA: fa, record: true, tag: 'panel:card:' + sku });
+  const rec = !!P.tag; // 0.8.21: the 4.99 Sack, the one highlighted pack (gold, "Recommended"); no other badge
+  ui.frame(x, y, w, fh, { s, r: 16 * s, fw: (rec ? 6 : 4.5) * s, lip, record: true, tag: 'panel:card:' + sku, ...(rec ? { wa: '#fff1a8', wb: '#ffc83a', wc: '#c98a10', glow: '#ffe27a', glowA: Math.max(fa, ui.calm ? 0 : 0.2 + 0.12 * Math.sin(t * 2.2)) } : { glow: '#ffe27a', glowA: fa }) });
   const a = fh - 2 * p, ax = x + p, ay = y + p;
   ui.well(ax, ay, a, a, { s, r: 12 * s, a: '#cfe9fb', b: '#eaf6ff', shade: 'rgba(20,70,130,0.28)', border: 'rgba(60,90,130,0.55)' });
   ui.record({ x: ax, y: ay, w: a, h: a }, 'store:icon:' + sku);
@@ -1279,6 +1282,383 @@ function tileLook(item, i) {
   return item;
 }
 
+// ---------------------------------------------------------------- 0.8.21 the shop as a stage (mykee 2026-12-02: "a
+// swipeable carousel in the centre", "Swiggy Instamart: a centre ring at the bottom, the rest of the products on its
+// left and right; swipe and the product takes the centre ... the background changes based on the skin")
+// Hens and Eggs are one stage each: the centred item big in the middle on its own world, a dial of every item along
+// the bottom edge (an arc; the centred one sits in the gold ring), and between them the name, one short line and ONE
+// big button (the item's own button id: the buy and equip flows are the ones the tiles used). The Featured tab opens
+// with the one-time packs on the same carousel, The Whole Coop in the centre, and a fixed compare strip under it.
+// The row is one scroller in px (R.y: the offset, R.step: one item). The game moves it under a finger (main.js: the
+// first clear move picks the axis); here it glides, then springs into the ring with a little overshoot.
+const CAR0 = { y: 0, v: 0, max: 0, t: 0 }; // a stand-in when the game passes none (the node tests)
+const WORLD_THEME = ['farm', 'bramble', 'frozen', 'crystal', 'volcano', 'storm', 'vault', 'reef', 'bayou', 'lab'];
+const HEN_ROOM = { classic: 'coop', cocoa: 'coop', santa: 'blizzard', snowy: 'blizzard', elf: 'blizzard', reindeer: 'blizzard', royal: 'room', golden: 'room' };
+const EGG_ROOM = { dino: 'jungle', bauble: 'blizzard', candy: 'blizzard', frosty: 'frozen', galaxy: 'crystal', lava: 'volcano', thunder: 'storm', treasure: 'cove', pearl: 'reef', gator: 'bayou', robot: 'lab' };
+const henRoom = (id) => HEN_ROOM[id] || (HEN_SKINS[id] && HEN_SKINS[id].world ? WORLD_THEME[HEN_SKINS[id].world - 1] : 'room');
+function roomOf(key) {
+  const id = key.slice(key.indexOf(':') + 1);
+  if (key.startsWith('hen:')) return henRoom(id);
+  if (key.startsWith('set:')) return SETS[id] ? henRoom(SETS[id].hen) : 'room';
+  if (key.startsWith('skin:')) return EGG_ROOM[id] || 'room';
+  return 'room';
+}
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const backOut = (p) => { const c = 1.9; p = clamp01(p) - 1; return 1 + (c + 1) * p * p * p + c * p * p; };
+const outCubic = (p) => 1 - Math.pow(1 - clamp01(p), 3);
+
+// ---- the backdrops: each world painted ONCE into a small canvas (CSS px, no device scale: it is a backdrop), the two
+// around the row's position blended. Built lazily, at most one a frame beyond the one on screen; six kept.
+const PICS = new Map();
+let picFrame = -1;
+function paintRoom(c, w, h) {
+  const bg = c.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#4a3190'); bg.addColorStop(0.6, '#2f1f66'); bg.addColorStop(1, '#1c1240');
+  c.fillStyle = bg; c.fillRect(0, 0, w, h);
+  const gl = c.createRadialGradient(w / 2, h * 0.62, 0, w / 2, h * 0.62, Math.max(w, h) * 0.55); gl.addColorStop(0, 'rgba(255,214,120,0.32)'); gl.addColorStop(1, 'rgba(255,214,120,0)');
+  c.fillStyle = gl; c.fillRect(0, 0, w, h);
+  // the floor the item stands on: a soft violet stage
+  const fy = h * 0.88, fl = c.createLinearGradient(0, fy - h * 0.06, 0, h); fl.addColorStop(0, 'rgba(120,80,200,0)'); fl.addColorStop(0.3, 'rgba(120,80,200,0.45)'); fl.addColorStop(1, 'rgba(60,30,120,0.7)');
+  c.fillStyle = fl; c.fillRect(0, fy - h * 0.06, w, h - fy + h * 0.06);
+}
+function stagePic(key, w, h, build) {
+  const sz = Math.round(w) + 'x' + Math.round(h);
+  const e = PICS.get(key);
+  if (e && e.sz === sz) { PICS.delete(key); PICS.set(key, e); return e.cv; }
+  if (!build || typeof document === 'undefined') return null;
+  const cv = (e && e.cv) || document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(w)); cv.height = Math.max(1, Math.round(h));
+  const c = cv.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  try {
+    if (key === 'room') paintRoom(c, w, h);
+    else { const b = createBackdrop(key, 7); b.resize(w, h, 1); b.draw(c, 0, { x: 0, y: 0, zoom: 1 }); if (b.dispose) b.dispose(); }
+  } catch (_) { paintRoom(c, w, h); }
+  PICS.delete(key); PICS.set(key, { cv, sz });
+  while (PICS.size > 6) { const k0 = PICS.keys().next().value; freeCanvas(PICS.get(k0).cv); PICS.delete(k0); }
+  return cv;
+}
+// the pictures for the row's position f: [key, weight] pairs (the one on screen built now; its neighbours one a frame)
+function stageBack(ctx, items, f, W, h, fr) {
+  const i0 = Math.max(0, Math.min(items.length - 1, Math.floor(f))), i1 = Math.min(items.length - 1, i0 + 1), a = clamp01(f - i0);
+  const k0 = roomOf(items[i0].key), k1 = roomOf(items[i1].key);
+  let built = picFrame === fr;
+  const get = (k, must) => { let cv = stagePic(k, W, h, false); if (!cv && (must || !built)) { cv = stagePic(k, W, h, true); built = true; picFrame = fr; } return cv; };
+  const c0 = get(k0, true), c1 = k1 !== k0 && a > 0.001 ? get(k1, true) : null;
+  if (c0) ctx.drawImage(c0, 0, 0, W, h);
+  if (c1) { ctx.save(); ctx.globalAlpha = a; ctx.drawImage(c1, 0, 0, W, h); ctx.restore(); }
+  for (const d of [2, -1, 3, -2]) { const j = Math.round(f) + d; if (j >= 0 && j < items.length) get(roomOf(items[j].key), false); } // warm the next ones (one a frame)
+  return (k0 === 'room' ? 1 - a : 0) + (k1 === 'room' && k1 !== k0 ? a : 0);
+}
+
+// ---- the row: glide (a fling), then spring into the nearest slot with a little overshoot. R.go: +1 / -1 (arrows,
+// keys), R.goto: an index (a thumbnail). R.tick is set when a new item settles in the ring (main.js: a soft tick).
+function carStep(R, n, step, t, held, calm) {
+  R.step = step; R.max = Math.max(0, (n - 1) * step);
+  const dt = Math.min(0.05, Math.max(0, t - (R.t || t))); R.t = t;
+  const idx = () => Math.max(0, Math.min(n - 1, Math.round((R.tgt != null ? R.tgt : R.y) / step)));
+  if (R.go) { R.goto = Math.max(0, Math.min(n - 1, idx() + R.go)); R.go = 0; }
+  if (R.goto != null) { R.tgt = R.goto * step; R.goto = null; R.v = 0; }
+  if (held) { R.tgt = null; return; }
+  if (R.tgt == null) R.tgt = Math.max(0, Math.min(n - 1, Math.round((R.y + R.v * 0.2) / step))) * step; // where a fling lands
+  if (calm) { R.y = R.tgt; R.v = 0; }
+  const K = 210, Cd = calm ? 30 : 17; // a light underdamped spring: about 6% past the slot, then back
+  for (let left = dt; left > 1e-6;) { const h = Math.min(left, 1 / 120); left -= h; R.v += (K * (R.tgt - R.y) - Cd * R.v) * h; R.y += R.v * h; }
+  if (Math.abs(R.tgt - R.y) < 0.3 && Math.abs(R.v) < 6) { R.y = R.tgt; R.v = 0; }
+  const k = Math.round(R.y / step);
+  if (Math.abs(R.y - k * step) < step * 0.08 && R.at !== k) { if (R.at != null) R.tick = 1; R.at = k; R.popT = t; }
+}
+
+// ---- thumbnails: each item's art painted once (still) into a little canvas, stamped on the dial
+const THUMBS = new Map();
+function thumb(item, size, dpr) {
+  const px = Math.max(8, Math.round(size * dpr)), e = THUMBS.get(item.key);
+  if (e && e.px === px) return e.cv;
+  if (typeof document === 'undefined') return null;
+  const cv = (e && e.cv) || document.createElement('canvas'); cv.width = cv.height = px;
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, size, size);
+  item.icon(c, size / 2, size / 2, size, 0, 1);
+  THUMBS.set(item.key, { cv, px });
+  if (THUMBS.size > 80) { const k0 = THUMBS.keys().next().value; THUMBS.delete(k0); }
+  return cv;
+}
+const tickMark = (ctx, x, y, r, s) => {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = '#3cb043'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - r * 0.45, y); ctx.lineTo(x - r * 0.1, y + r * 0.35); ctx.lineTo(x + r * 0.5, y - r * 0.35); ctx.lineWidth = 2 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+};
+// the dial: an arc that bulges upward along the bottom edge. f: the row's position; e: the entrance (0..1: it slides up
+// from the bottom edge and its thumbnails fan out from the centre)
+function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine) {
+  const r = Math.min(30 * s, h * 0.3), ring = r + 7 * s, cx = x0 + w / 2, step = 2 * r + 16 * s, cy = y + ring + 3 * s + (1 - e) * (h + 30 * s);
+  const drop = (d) => Math.min(d * d, 12) * 4.6 * s, edgeL = x0 + 2 * s, edgeR = x0 + w - 2 * s;
+  // the track
+  ctx.save();
+  ctx.beginPath(); for (let q = -40; q <= 40; q++) { const d = q / 8; const X = cx + d * step; if (q === -40) ctx.moveTo(X, cy + drop(d)); else ctx.lineTo(X, cy + drop(d)); }
+  ctx.lineWidth = 2 * r + 14 * s; ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(20,8,50,${0.42 * e})`; ctx.stroke();
+  ctx.lineWidth = 2 * s; ctx.strokeStyle = `rgba(255,236,200,${0.14 * e})`; ctx.translate(0, -r - 7 * s); ctx.stroke();
+  ctx.restore();
+  const order = items.map((_, i) => i).sort((a, b) => Math.abs(b - f) - Math.abs(a - f)); // the far ones first
+  for (const i of order) {
+    const d = (i - f) * e, ad = Math.abs(d);
+    if (ad > 4.5) continue;
+    const k = 1 - 0.13 * Math.min(ad, 3), X = cx + d * step, Y = cy + drop(d), rr = r * k;
+    let a = (1 - 0.17 * Math.min(ad, 3.5)) * e;
+    a *= clamp01((Math.min(X - edgeL, edgeR - X) - rr) / (16 * s)); // never touching the edge: it fades out before
+    if (a < 0.02) continue;
+    ctx.save(); ctx.globalAlpha *= a;
+    const g = ctx.createRadialGradient(X, Y - rr * 0.4, rr * 0.1, X, Y, rr); g.addColorStop(0, '#7656c8'); g.addColorStop(1, '#3a2378');
+    ctx.beginPath(); ctx.arc(X, Y, rr, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = 'rgba(255,240,214,0.45)'; ctx.stroke();
+    const tc = thumb(items[i], 2 * r * 0.98, dpr);
+    if (tc) ctx.drawImage(tc, X - rr * 0.98, Y - rr * 0.98, 2 * rr * 0.98, 2 * rr * 0.98);
+    if (mine(items[i])) tickMark(ctx, X + rr * 0.72, Y + rr * 0.68, 8.5 * s * k, s);
+    ctx.restore();
+    if (ad > 0.5 && a > 0.85) ui.buttons.push({ id: 'dial:' + i, x: X - 28 * s, y: Y - 28 * s, w: 56 * s, h: 56 * s }); // (a thumb's 56 px)
+  }
+  // the ring at the top of the arc: gold, a breath of light; it gives a small pop when an item settles in it
+  ctx.save(); ctx.globalAlpha *= e;
+  const gl = ctx.createRadialGradient(cx, cy, ring * 0.6, cx, cy, ring * 1.6); gl.addColorStop(0, 'rgba(255,214,90,0.0)'); gl.addColorStop(0.5, 'rgba(255,214,90,0.28)'); gl.addColorStop(1, 'rgba(255,214,90,0)');
+  ctx.fillStyle = gl; ctx.fillRect(cx - ring * 1.7, cy - ring * 1.7, ring * 3.4, ring * 3.4);
+  ctx.beginPath(); ctx.arc(cx, cy, ring, 0, Math.PI * 2); ctx.lineWidth = 6 * s; ctx.strokeStyle = '#8a5200'; ctx.stroke();
+  ctx.lineWidth = 3.6 * s; const rg = ctx.createLinearGradient(cx, cy - ring, cx, cy + ring); rg.addColorStop(0, '#fff1a8'); rg.addColorStop(1, '#e8a116'); ctx.strokeStyle = rg; ctx.stroke();
+  ctx.restore();
+  return { cx, cy, r, ring, step };
+}
+
+// the hen on her stage: breathing, blinking, a squash when she arrives
+function stageHen(ctx, id, cx, feetY, h, t, calm, sq = 1) {
+  const was = skinId();
+  setHenSkin(id);
+  try {
+    const br = calm ? 0 : Math.sin(t * 2.3) * 0.016, ph = (t + id.length * 0.37) % 3.4, blink = calm ? 0 : ph < 0.14 ? Math.sin((ph / 0.14) * Math.PI) : 0;
+    ctx.save(); ctx.translate(cx, feetY); ctx.scale((1 - br * 0.5) / Math.sqrt(sq), (1 + br) * sq); ctx.translate(-cx, -feetY);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(cx, feetY - h * 0.005, h * 0.34, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    drawHenPose(ctx, henPose({}), cx, feetY - h * 0.48, h, { face: 1, tt: t, shadow: 0, blink, calm });
+    ctx.restore();
+  } finally { setHenSkin(was); }
+}
+// an egg rolling gently to and fro on a piece of ring
+function stageEgg(ctx, id, cx, feetY, h, t, calm, sq = 1) {
+  const R = h * 2.2, rw = h * 0.26; // the ring piece: a wide arc under the egg
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, feetY + R + rw * 0.5, R + rw * 0.5, Math.PI * 1.32, Math.PI * 1.68); ctx.lineWidth = rw; ctx.strokeStyle = '#7a4a26'; ctx.lineCap = 'round'; ctx.stroke();
+  ctx.lineWidth = rw * 0.62; ctx.strokeStyle = '#c98a4e'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, feetY + R + rw * 0.5, R + rw * 0.08, Math.PI * 1.34, Math.PI * 1.66); ctx.lineWidth = rw * 0.12; ctx.strokeStyle = 'rgba(255,236,190,0.6)'; ctx.stroke();
+  ctx.restore();
+  const roll = calm ? 0 : Math.sin(t * 1.25) * 0.16, x = cx + roll * h * 0.5;
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, feetY, h * 0.3, h * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(x, feetY); ctx.scale(1 / Math.sqrt(sq), sq); ctx.rotate(roll); drawSkinPreview(ctx, id, 0, -h * 0.5, h, t); ctx.restore();
+}
+// one item of the stage, standing on feetY in a stage hh tall (hens, eggs, a set: the hen with her egg)
+function stageItem(ctx, it, cx, feetY, hh, maxW, t, calm, sq) {
+  const k = it.key, id = k.slice(k.indexOf(':') + 1);
+  if (k.startsWith('hen:')) return stageHen(ctx, id, cx, feetY, Math.min(hh * 0.72, maxW * 0.78), t, calm, sq);
+  if (k.startsWith('skin:')) return stageEgg(ctx, id, cx, feetY - hh * 0.08, Math.min(hh * 0.6, maxW * 0.5), t, calm, sq);
+  if (k.startsWith('set:') && SETS[id]) { const S = SETS[id], H = Math.min(hh * 0.8, maxW * 0.8); stageHen(ctx, S.hen, cx - H * 0.18, feetY, H, t, calm, sq); stageEgg(ctx, S.egg, cx + H * 0.34, feetY - H * 0.02, H * 0.34, t + 1, calm, sq); }
+}
+const WEAR = { Equipped: 'Wearing', Equip: 'Wear' };
+// the one big button for the centred item: its own id and state (a price with a coin, Wear, Wearing, Unlock all)
+function bigButton(ui, ctx, it, x, y, w, h, s, t, st) {
+  const B = it.btn, label = WEAR[B.label] || B.label;
+  return ui.button(B.id, label, x, y, w, h, { kind: B.keepFace ? 'tertiary' : B.kind || 'primary', disabled: B.disabled, keepFace: B.keepFace, dim: B.keepFace ? 1 : undefined, size: 24 * s, shimmer: !B.disabled && (B.kind === 'primary' || B.kind === 'gold'),
+    icon: B.coin ? (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, t) : B.keepFace ? ICON.check : null });
+}
+
+// ---- Hens and Eggs: the whole page under the tabs is the stage
+function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
+  const OX = AR.x, OY = AR.y, AW = AR.w, AH = AR.h, s = P.s, calm = ui.calm, wallet = st.wallet;
+  let items;
+  if (tab === 'hens') items = [...HEN_SKIN_ORDER.filter((id) => st.money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)), ...SET_ORDER.filter((id) => setAvailable(wallet, id)).map((id) => setItem(id, st))];
+  else items = SKIN_ORDER.map((id) => skinItem(id, st));
+  const n = items.length, R = state.car || CAR0, land = AW > AH * 1.3;
+  const T = calm || state.enterT == null ? 9 : state.enterT;
+  // the layout: the dial on the bottom edge, the button over it at thumb level, the line and the name over that
+  const bottom = OY + AH - 8 * s, dialH = (land ? 86 : 112) * s, dialY = bottom - dialH, btnH = (land ? 58 : 64) * s;
+  const nameS = (land ? 24 : 28) * s, lineS = (land ? 14 : 15.5) * s;
+  let stage, col;
+  if (!land) { const btnY = dialY - 16 * s - btnH, lineY = btnY - 16 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 9 * s - nameS * 0.55; stage = { x: OX, y: top, w: AW, h: nameY - nameS * 0.7 - 4 * s - top }; col = { x: OX + P.pad, w: AW - 2 * P.pad, nameY, lineY, btnY }; }
+  else { const sw = AW * 0.56, btnY = dialY - 10 * s - btnH, lineY = btnY - 14 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 8 * s - nameS * 0.55; stage = { x: OX, y: top, w: sw, h: dialY - top }; col = { x: OX + sw, w: AW - sw - P.pad, nameY, lineY, btnY }; }
+  // the row: where it opens (the wanted item, else what is worn), then its glide and spring
+  const SC = state.scroll || {}, want = SC.want, wi = want ? items.findIndex((it) => it.key === want) : -1, step = 100;
+  const keyNow = tab + ':' + n;
+  if (R.key !== keyNow || wi >= 0) {
+    const worn = items.findIndex((it) => it.btn && it.btn.keepFace && it.btn.label === 'Equipped'), k0 = wi >= 0 ? wi : Math.max(0, worn);
+    R.key = keyNow; R.v = 0; R.tgt = null; R.goto = null; R.go = 0; R.at = k0; R.popT = t;
+    if (wi >= 0 && !calm) { R.y = Math.max(0, Math.min(n - 1, k0 + (k0 > 1 ? -1.6 : 1.6))) * step; R.goto = k0; } else R.y = k0 * step; // a wanted item: the dial turns to it from close by
+    if (wi >= 0) { SC.hl = { key: want, t0: t, dur: SC.hlDur || 1.2, point: !!SC.point }; }
+    SC.want = null;
+  }
+  const held = !!state.carHeld;
+  carStep(R, n, step, t, held, calm);
+  const f = Math.max(-0.45, Math.min(n - 0.55, R.y / step)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), it = items[ci];
+  // the backdrop: the item's world, cross-fading with the row; it reaches down to the item's feet and fades into the shop's floor
+  const feetY = stage.y + stage.h * (land ? 0.9 : 0.93), bh = Math.min(H, feetY / 0.88);
+  const roomW = stageBack(ctx, items, Math.max(0, Math.min(n - 1, f)), W, bh, ui.fr);
+  if (roomW > 0.01 && !calm) { // the shop's slow rays over its own room
+    ctx.save(); ctx.globalAlpha = roomW; ctx.translate(W / 2, -bh * 0.05); ctx.rotate(Math.sin(t * 0.15) * 0.06); ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    const RR = Math.hypot(W, bh) * 1.1; ctx.beginPath();
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (0.08 + (i / 8) * 0.84), d = 0.045; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - d) * RR, Math.sin(a - d) * RR); ctx.lineTo(Math.cos(a + d) * RR, Math.sin(a + d) * RR); ctx.closePath(); }
+    ctx.fill(); ctx.restore();
+  }
+  const fy0 = Math.min(feetY + 4 * s, bh - 40 * s), fl = ctx.createLinearGradient(0, fy0, 0, Math.min(H, fy0 + 90 * s));
+  fl.addColorStop(0, 'rgba(28,18,64,0)'); fl.addColorStop(1, '#1c1240');
+  ctx.fillStyle = fl; ctx.fillRect(0, fy0, W, H - fy0);
+  // a soft shade under the header so the tabs read on a bright sky
+  const hg = ctx.createLinearGradient(0, 0, 0, top + 20 * s); hg.addColorStop(0, 'rgba(20,10,50,0.45)'); hg.addColorStop(1, 'rgba(20,10,50,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, top + 20 * s);
+  // the stage: the outgoing item slides out as the incoming one slides in (both follow the finger)
+  const scx = stage.x + stage.w / 2, slide = stage.w * 0.92, pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1;
+  const age = t - (R.popT || -9), sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.07 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
+  ctx.save(); ctx.beginPath(); ctx.rect(stage.x, 0, stage.w, H); ctx.clip();
+  for (let i = Math.floor(f) - 1; i <= Math.ceil(f) + 1; i++) {
+    if (i < 0 || i >= n) continue;
+    const d = i - f; if (Math.abs(d) >= 1) continue;
+    ctx.save(); if (pe < 1) ctx.globalAlpha *= clamp01(pe * 3); // (no fade while it slides: a see-through hen shows her own strokes)
+    const kz = 1 - 0.14 * Math.abs(d), X = scx + d * slide; ctx.translate(X, feetY); ctx.scale(kz, kz); ctx.translate(-X, -feetY);
+    stageItem(ctx, items[i], X, feetY, stage.h * 0.9, stage.w * 0.8, t + i * 0.7, calm, i === ci ? sq : 1);
+    ctx.restore();
+  }
+  ctx.restore();
+  const artH = stage.h * 0.72, artW = Math.min(stage.w - 2 * (P.pad * 0.6 + 64 * s), artH * 0.9);
+  ui.record({ x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }, 'store:stage:' + it.key);
+  ui.buttons.push({ id: 'tile:' + it.key, x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }); // the item itself: its sheet (what it is, in a few words)
+  // the arrows at the stage's sides (the row turns one step)
+  const az = 56 * s, ay = stage.y + stage.h * 0.5 - az / 2;
+  if (ci > 0) ui.button('dial:prev', '', stage.x + P.pad * 0.6, ay, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
+  if (ci < n - 1) ui.button('dial:next', '', stage.x + stage.w - P.pad * 0.6 - az, ay, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
+  // the name and one line (they dim as the row passes between two items: the button never moves, only its label changes)
+  const ta = calm ? 1 : clamp01(Math.abs(f - Math.round(f)) < 0.5 ? 1 - Math.abs(f - Math.round(f)) * 1.6 : 0.2);
+  const ccx = col.x + col.w / 2;
+  ctx.save(); ctx.globalAlpha *= ta;
+  ui.text(it.name, ccx, col.nameY, { size: nameS, align: 'center', maxW: col.w - 8 * s, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
+  const P2 = it.perk, line = P2 ? P2.line : it.line || '', icW = P2 ? lineS * 1.5 : 0, lw = Math.min(ui.measure(line, lineS), col.w - 16 * s - icW);
+  if (P2) pictoPerk(ctx, P2.icon, ccx - (lw + icW) / 2 + lineS * 0.6, col.lineY, lineS * 1.2, t);
+  ui.text(line, ccx + icW / 2, col.lineY, { size: lineS, align: 'center', maxW: col.w - 16 * s - icW, color: 'rgba(255,240,214,0.92)', tag: 'store:stline' });
+  ctx.restore();
+  const bw = Math.min(col.w - 2 * s, 340 * s), bx = ccx - bw / 2;
+  const bb = bigButton(ui, ctx, it, bx, col.btnY, bw, btnH, s, t, st);
+  // the dial, along the bottom edge
+  const de = T < 0.7 ? outCubic((T - 0.14) / 0.3) : 1;
+  const mine = (q) => !!q.owned;
+  const D = drawDial(ui, ctx, items, Math.max(0, Math.min(n - 1, f)), OX + P.pad * 0.5, AW - P.pad, dialY, dialH, s, t, de, state.dpr || 2, mine);
+  R.rect = { x: OX, y: stage.y, w: AW, h: bottom - stage.y }; R.rectX = [{ x: stage.x, y: stage.y, w: stage.w, h: stage.h }, { x: OX, y: dialY, w: AW, h: dialH + 8 * s }]; // where a sideways drag turns the row
+  return { R, btn: { x: bx, y: col.btnY, w: bw, h: btnH }, item: it, dial: D };
+}
+
+// ---- Featured: the one-time packs round The Whole Coop (mykee: "optimize for 4.99", "easy to compare")
+export const PACK_ROW = ['starter_nest', 'eggscape_collector', 'eggscape_premium']; // the Coop opens in the centre
+// THE COMPARE STRIP: one fixed row of what the packs can hold; for a pack each is lit (with its real count) or grey
+const CMP = [
+  { art: 'levels', of: (B) => (B.premium ? '' : null) },
+  { art: 'chicks', of: (B) => { const k = B.chicks.filter((c) => CHICK_IDS.includes(c)).length; return k ? 'x' + k : null; } },
+  { art: 'golden', of: (B) => (B.premium ? '' : null) },
+  { art: 'hens', of: (B) => { const k = B.hens.filter((h) => h !== 'golden').length; return k ? 'x' + k : null; } },
+  { art: 'eggs', of: (B) => { const k = B.eggs.filter((e) => e !== 'golden').length; return k ? 'x' + k : null; } },
+  { art: 'chicks9', of: (B) => { const k = B.chicks.filter((c) => !CHICK_IDS.includes(c)).length; return k ? 'x' + k : null; } },
+  { art: 'coins', of: (B) => (B.coins ? fmtNum(B.coins) : null) },
+];
+const cmpOf = (sku) => { const B = bundleParts(sku); return CMP.map((C) => C.of(B)); };
+function cmpArt(ctx, art, cx, cy, c, t) {
+  if (art === 'golden') { drawHenSkinPreview(ctx, 'golden', cx - c * 0.08, cy + c * 0.02, c * 0.82, t); drawSkinPreview(ctx, 'golden', cx + c * 0.24, cy + c * 0.2, c * 0.34, t); return; }
+  drawPart(ctx, art, cx, cy, c, t);
+}
+const cmpH = (c, s) => c + 20 * s;
+// the strip at (x, y), w wide, cells c: lit by the row's position (a cross-fade between two packs); the centred pack's
+// lit cells pop in one after another (age: since it settled), then a light sweeps over them now and then
+function drawCompare(ui, ctx, skus, f, x, y, w, c, s, t, age, calm) {
+  const n = CMP.length, g = (w - n * c) / (n - 1), i0 = Math.max(0, Math.min(skus.length - 1, Math.floor(f))), i1 = Math.min(skus.length - 1, i0 + 1), a = clamp01(f - i0);
+  const A = cmpOf(skus[i0]), B = cmpOf(skus[i1]), near = a < 0.5 ? A : B;
+  ui.record({ x, y, w, h: cmpH(c, s) }, 'store:cmp');
+  let j = 0;
+  for (let q = 0; q < n; q++) {
+    const cx = x + q * (c + g) + c / 2, cy = y + c / 2, lit = (A[q] != null ? 1 - a : 0) + (B[q] != null ? a : 0);
+    let pop = 1;
+    if (near[q] != null) { const el = age - 0.12 - j * 0.09; j++; pop = calm || el > 0.4 ? 1 : el <= 0 ? 0.001 : backOut(el / 0.3); }
+    // the cell: dark and grey when the pack lacks it
+    ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill(); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.stroke();
+    if (lit < 0.999) {
+      ctx.save(); ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); ctx.clip(); ctx.globalAlpha *= 0.4;
+      cmpArt(ctx, CMP[q].art, cx, cy, c * 0.86, 0);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(cx - c / 2, cy - c / 2, c, c);
+      ctx.restore();
+    }
+    if (lit > 0.001) {
+      ctx.save(); ctx.globalAlpha *= lit; ctx.translate(cx, cy); ctx.scale(pop, pop); ctx.translate(-cx, -cy);
+      ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); const gg = ctx.createLinearGradient(0, cy - c / 2, 0, cy + c / 2); gg.addColorStop(0, '#fffbe8'); gg.addColorStop(1, '#ffe39a'); ctx.fillStyle = gg; ctx.fill();
+      ctx.lineWidth = 2 * s; ctx.strokeStyle = '#e8a116'; ctx.stroke();
+      cmpArt(ctx, CMP[q].art, cx, cy - (near[q] ? 2 * s : 0), c * 0.86, t);
+      if (!calm) { // the sweep of light
+        const ph = ((t * 0.45 + q * 0.035) % 1.6) - 0.3;
+        if (ph > 0 && ph < 1) { ctx.save(); ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); ctx.clip(); const lx = x + ph * (w + 2 * c) - c, lg = ctx.createLinearGradient(lx - c * 0.5, 0, lx + c * 0.5, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,0.55)'); lg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = lg; ctx.fillRect(cx - c / 2, cy - c / 2, c, c); ctx.restore(); }
+      }
+      ctx.restore();
+    }
+    if (near[q] && lit > 0.3) { ctx.save(); ctx.globalAlpha *= Math.min(1, lit * 1.4) * Math.min(1, pop); countBadge(ui, ctx, near[q], cx, cy + c / 2 + 1 * s, s, 'store:cmp:' + q, 'store:cmp', c + g - 2 * s); ctx.restore(); }
+  }
+}
+// the packs' stage, compare strip, name, line, button and dial inside the block (x, y, w, h) of the Featured list
+function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, AW) {
+  const n = skus.length, R = state.car || CAR0, calm = ui.calm;
+  const keyNow = 'deals:' + skus.join();
+  if (R.key !== keyNow) { const k0 = Math.max(0, skus.indexOf('eggscape_collector')); R.key = keyNow; R.v = 0; R.tgt = null; R.goto = null; R.go = 0; R.at = k0; R.popT = t; R.y = k0 * 100; }
+  carStep(R, n, 100, t, !!state.carHeld, calm);
+  const f = Math.max(-0.45, Math.min(n - 0.55, R.y / 100)), fc = Math.max(0, Math.min(n - 1, f)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), sku = skus[ci];
+  const items = skus.map((k) => ({ key: 'iap:' + k, owned: false, icon: (c, cx, cy, it, tt) => drawBanner(c, k, cx, cy, it * 0.96, it * 0.7, tt, st.wallet) }));
+  const dialH = (land ? 80 : 100) * s, btnH = (land ? 56 : 62) * s, nameS = (land ? 22 : 26) * s, lineS = (land ? 13.5 : 15) * s;
+  const dialY = y + h - dialH;
+  let stage, col, c;
+  if (!land) {
+    c = Math.min(50 * s, (w - 6 * 8 * s) / 7);
+    const btnY = dialY - 14 * s - btnH, stripY = btnY - 16 * s - cmpH(c, s), lineY = stripY - 12 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 8 * s - nameS * 0.55;
+    stage = { x, y, w, h: nameY - nameS * 0.7 - 4 * s - y }; col = { x, w, nameY, lineY, stripY, btnY };
+  } else {
+    const sw = w * 0.46, cw2 = w - sw - 10 * s; c = Math.min(42 * s, (cw2 - 6 * 6 * s) / 7);
+    const btnY = dialY - 8 * s - btnH, stripY = btnY - 12 * s - cmpH(c, s), nameY = stripY - 12 * s - nameS * 0.55, lineY = null;
+    stage = { x, y, w: sw, h: dialY - y }; col = { x: x + sw + 10 * s, w: cw2, nameY, lineY, stripY, btnY };
+  }
+  // the stage: a warm light on the shop's floor (gold for the Coop), the pack's cast big, sliding with the row
+  const scx = stage.x + stage.w / 2, scy = stage.y + stage.h * 0.52, coopW = skus.reduce((a, k, i) => a + (k === 'eggscape_collector' ? clamp01(1 - Math.abs(i - fc)) : 0), 0);
+  const gr = Math.max(stage.w, stage.h) * 0.6, gl = ctx.createRadialGradient(scx, scy, 0, scx, scy, gr);
+  gl.addColorStop(0, `rgba(255,214,110,${0.22 + 0.22 * coopW})`); gl.addColorStop(1, 'rgba(255,214,110,0)'); ctx.fillStyle = gl; ctx.fillRect(stage.x, stage.y, stage.w, stage.h);
+  if (!calm && coopW > 0.01) { // slow rays behind the Coop
+    ctx.save(); ctx.beginPath(); ctx.rect(stage.x, stage.y, stage.w, stage.h); ctx.clip(); ctx.translate(scx, scy); ctx.rotate(t * 0.15); ctx.fillStyle = `rgba(255,236,170,${0.13 * coopW})`; ctx.beginPath();
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ctx.moveTo(0, 0); ctx.arc(0, 0, gr, a, a + 0.2); } ctx.fill(); ctx.restore();
+  }
+    const pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1, age = t - (R.popT || -9);
+  const sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.06 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
+  const bw = Math.min(stage.w - 2 * (8 + 56 + 6) * s, stage.h * 1.5), bh = Math.min(stage.h * 0.8, bw * 0.78), slide = stage.w * 0.95;
+  ctx.save(); ctx.beginPath(); ctx.rect(OX, stage.y - 20 * s, AW, stage.h + 20 * s); ctx.clip();
+  for (let i = 0; i < n; i++) {
+    const d = i - f; if (Math.abs(d) >= 1) continue;
+    const by = scy + bh * 0.44, X = scx + d * slide;
+    ctx.save(); if (pe < 1) ctx.globalAlpha *= clamp01(pe * 3);
+    ctx.fillStyle = 'rgba(20,8,50,0.3)'; ctx.beginPath(); ctx.ellipse(X, by, bw * 0.36, bh * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+    const k = i === ci ? sq : 1, kz = 1 - 0.14 * Math.abs(d); ctx.translate(X, by); ctx.scale(kz / Math.sqrt(k), kz * k); ctx.translate(-X, -by);
+    drawBanner(ctx, skus[i], scx + d * slide, scy, bw, bh, t + i, st.wallet, skus[i] === 'eggscape_collector' ? 1.06 : 1);
+    if (!calm) for (let q = 0; q < 3; q++) sparkle(ctx, scx + d * slide + Math.cos(q * 2.1 + i) * bw * 0.44, scy + Math.sin(q * 2.1 + i) * bh * 0.42, 7 * s, 0.5 + 0.5 * Math.sin(t * 2.4 + q * 2));
+    ctx.restore();
+  }
+  ctx.restore();
+  ui.record({ x: scx - bw / 2, y: scy - bh / 2, w: bw, h: bh }, 'store:stage:' + sku);
+  ui.buttons.push({ id: 'tile:iap:' + sku, x: scx - bw / 2, y: scy - bh / 2, w: bw, h: bh }); // the art: what is inside, in its sheet
+  // the one badge: "Best value" on the Coop (true: it holds all of Unlock Everything and more), over its art
+  if (coopW > 0.05) { ctx.save(); ctx.globalAlpha *= coopW; const ps = 15 * s, pw = ui.measure('Best value', ps) + 14 * s; pill(ui, ctx, 'Best value', scx - pw / 2 + (skus.indexOf('eggscape_collector') - f) * slide, Math.max(stage.y + 4 * s, scy - bh * 0.5 - ps * 1.45 - 4 * s), ps, '#e8402e', 'store:tag:best', s); ctx.restore(); }
+  const az = 56 * s, ay = scy - az / 2;
+  if (ci > 0) ui.button('dial:prev', '', OX + 8 * s, ay, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
+  if (ci < n - 1) ui.button('dial:next', '', (land ? stage.x + stage.w : OX + AW) - 8 * s - az, ay, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
+  // the name, the value line (bundleValue: priced from the tables), the compare strip, the button
+  const ta = calm ? 1 : clamp01(1 - Math.abs(f - Math.round(f)) * 1.6), ccx = col.x + col.w / 2;
+  ctx.save(); ctx.globalAlpha *= Math.max(0.2, ta);
+  ui.text(IAP[sku].name, ccx, col.nameY, { size: nameS, align: 'center', maxW: col.w - 8 * s, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
+  if (col.lineY != null) ui.text('Worth ' + fmtNum(bundleValue(sku)) + ' coins', ccx, col.lineY, { size: lineS, align: 'center', maxW: col.w - 16 * s, color: '#fff', stroke: '#2a1450', strokeW: 3.5 * s, tag: 'store:stline' });
+  ctx.restore();
+  const sw2 = Math.min(col.w, 7 * c + 6 * 12 * s);
+  drawCompare(ui, ctx, skus, fc, ccx - sw2 / 2, col.stripY, sw2, c, s, t, age, calm);
+  const it = iapItem(sku, st, { big: true }), bwid = Math.min(col.w - 2 * s, 340 * s);
+  ui.button(it.btn.id, it.btn.label, ccx - bwid / 2, col.btnY, bwid, btnH, { kind: sku === 'eggscape_collector' ? 'gold' : 'primary', size: 26 * s, shimmer: true });
+  const de = T < 0.7 ? outCubic((T - 0.14) / 0.3) : 1;
+  drawDial(ui, ctx, items, fc, OX + 8 * s, AW - 16 * s, dialY, dialH, s, t, de, state.dpr || 2, () => false);
+  R.rectX = [{ x: OX, y: stage.y, w: land ? stage.w : AW, h: stage.h }, { x: OX, y: dialY, w: AW, h: dialH }];
+  return { btn: { x: ccx - bwid / 2, y: col.btnY, w: bwid, h: btnH } };
+}
+
 // The shop's tabs: Deals | Power-ups | Hens | Eggs.
 // 2026-11-20 shop 2.0: Deals became Featured (free things first, three bundles, coin packs last); the id stays 'deals'
 export const STORE_TABS = [['deals', 'Featured'], ['boosters', 'Power-ups'], ['hens', 'Hens'], ['skins', 'Eggs']];
@@ -1304,7 +1684,10 @@ export function drawStore(ui, ctx, W, H, state) {
   const P = ui.pageBox(cw, AR);
 
   // the shop's own room: deep violet, a soft light from above, slow rays (still when reduced motion is on)
-  if (!themeBack(ctx, ui.skin, W, H, H * 0.8, true)) { // a skin pack paints its own room (ui/theme.js)
+  const stageTab = tab === 'hens' || tab === 'skins', tabH0 = Math.max((D.tabH + 2) * s, 44);
+  let stg = null;
+  if (stageTab) stg = drawStage(ui, ctx, W, H, AR, P, P.bottom + 8 * s + tabH0 + 8 * s, tab, st, state, t); // 0.8.21: Hens and Eggs: the stage paints the whole page (its own worlds), the header over it
+  else if (!themeBack(ctx, ui.skin, W, H, H * 0.8, true)) { // a skin pack paints its own room (ui/theme.js)
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#4a3190');
   bg.addColorStop(0.55, '#2f1f66');
@@ -1325,6 +1708,9 @@ export function drawStore(ui, ctx, W, H, state) {
   ctx.restore();
   }
 
+  // 0.8.21 the way in: the header drops in from above (with a little overshoot) while the room wipes up behind it
+  const enT = ui.calm || state.enterT == null ? 9 : state.enterT, hdrE = enT < 0.5 ? backOut((enT - 0.04) / 0.28) : 1;
+  ctx.save(); if (hdrE < 1) { ctx.translate(0, -(1 - hdrE) * 90 * s); ctx.globalAlpha *= clamp01(hdrE * 2.5); }
   // ---- header (0.8.14: the one page header, ui.pageHeader): back and home on the left, the Shop ribbon in the middle of
   // the screen, the balance on the right (the same gold coin button as the level card; its "+" opens the coin packs)
   const coinFl = flash && (flash.id === 'coins' || flash.id === 'ad') && flash.t < 0.9 ? 1 - flash.t / 0.9 : 0;
@@ -1351,7 +1737,7 @@ export function drawStore(ui, ctx, W, H, state) {
   } } });
 
   // ---- tabs: the same left and right edge as the cards under them
-  const tg = Math.max(6 * s, 7), tabW = Math.min(130 * s, (cw - tg * (TABS.length - 1)) / TABS.length), tabH = Math.max((D.tabH + 2) * s, 44); // (lint819: a thumb's 44 px and 7 px apart on a small screen too)
+  const tg = Math.max(6 * s, 7), tabW = Math.min(130 * s, (cw - tg * (TABS.length - 1)) / TABS.length), tabH = tabH0; // (lint819: a thumb's 44 px and 7 px apart on a small screen too)
   const tabX = OX + AW / 2 - (tabW * TABS.length + tg * (TABS.length - 1)) / 2, tabY = P.bottom + 8 * s;
   // one label size for every tab, the largest at which the longest label fits
   const tabS = Math.min(17 * s, ...TABS.map(([, l]) => (tabW - 18 * s) * 17 * s / ui.measure(l, 17 * s)));
@@ -1359,11 +1745,19 @@ export function drawStore(ui, ctx, W, H, state) {
     const on = tab === id;
     ui.button('tab:' + id, label, tabX + i * (tabW + tg), tabY, tabW, tabH, { kind: on ? 'gold' : 'hud', size: tabS });
   }
+  ctx.restore();
+  if (stg) { // the wanted item (a marked way in): a ring round its button, the hand on it
+    const SC0 = state.scroll || {}, HL0 = SC0.hl, look0 = HL0 ? focusLook(HL0, t, ui.calm) : null;
+    if (HL0 && !look0 && t - HL0.t0 >= 0) SC0.hl = null;
+    if (look0 && stg.item.key === HL0.key) { focusDraw(ctx, ui, look0, stg.btn, 20 * s, s); if (look0.point) focusHand(ctx, look0, { x: stg.btn.x + stg.btn.w * 0.82, y: stg.btn.y + stg.btn.h * 0.7, side: stg.btn.x + stg.btn.w - 1 * s }, s, { y: 0, h: H }); }
+    return;
+  }
 
   // ---- body: one scrolling column of rows (section headings, card rows, the coin-pack grid)
   const bodyTop = tabY + tabH + 6 * s;
   const avail = OY + AH - bodyTop - pad;
   const rows = [];
+  let packHit = null;
   const add = (h, draw, key, before = gap) => rows.push({ h, draw, key, before });
   // 0.8.10 (mykee: the shop must open ON the item the player tapped): which row holds each card, and where each was drawn
   const SC0 = state.scroll || {}, rowOf = {}, HL = SC0.hl, hit = (key) => { rowOf[key] = rows.length; };
@@ -1430,11 +1824,20 @@ export function drawStore(ui, ctx, W, H, state) {
     // Bundle and the bank, the coin packs last. No popups on entering.
     // 0.8.9 (mykee: "smooth and easy to understand"): one card language, in this order: FREE TODAY, FOR YOU, TODAY'S
     // DEAL, BUNDLES (the same tall card for all three, the hero gold with the page's one "Best value"), COINS, MORE
-    freeRow(); forYouRow(); dealRow();
-    head('Bundles', 'bundles');
+    // 0.8.21 (mykee: "the best value is 4.99, but 2.99 shows first and I have to scroll"): the page opens on the packs'
+    // carousel, The Whole Coop in its centre, with nothing to scroll; today's deal, the free things and the coins below
+    const row = PACK_ROW.filter((sku) => iapAvailable(wallet, sku));
+    const carousel = row.includes('eggscape_collector'), land = AW > AH * 1.3;
+    if (carousel) {
+      const bh = Math.max(land ? 250 * s : 380 * s, avail - (land ? 0 : 30 * s));
+      row.forEach((sku) => hit('iap:' + sku));
+      add(bh, (x, y) => { packHit = drawPackBlock(ui, ctx, row, x, y, cw, bh, P.s, t, st, state, land, enT, OX, AW); if (packHit) mark('iap:' + row[Math.max(0, Math.min(row.length - 1, Math.round(((state.car || CAR0).y || 0) / 100)))], packHit.btn.x, packHit.btn.y, packHit.btn.w, packHit.btn.h, packHit.btn); }, 'bundles', 0);
+    }
+    dealRow(); freeRow(); forYouRow();
+    if (!carousel) head('Bundles', 'bundles');
     const H0 = BUNDLES.includes(state.hero) ? state.hero : PREMIUM; // the lead's engine may pick the hero and the order
     const ORD = Array.isArray(state.order) && state.order.length ? [...state.order.filter((k) => BUNDLES.includes(k)), ...BUNDLES.filter((k) => !state.order.includes(k))] : state.hero && BUNDLES.includes(state.hero) ? [H0, ...BUNDLES.filter((k) => k !== H0)] : BUNDLES;
-    const forSale = ORD.filter((sku) => iapAvailable(wallet, sku)), owned = ORD.filter((sku) => !forSale.includes(sku));
+    const forSale = carousel ? [] : ORD.filter((sku) => iapAvailable(wallet, sku)), owned = carousel ? [] : ORD.filter((sku) => !iapAvailable(wallet, sku));
     const hero = (sku) => sku === H0, tag = (sku) => (sku === H0 ? 'Best value' : null);
     if (cols === 2 && forSale.length) { // wide: the bundles side by side, the hero in the middle
       // each card's width by how much it holds (the hero's strip has the most icons)
@@ -1453,8 +1856,9 @@ export function drawStore(ui, ctx, W, H, state) {
     head('Coins', 'coins');
     // the four coin packs: 2 x 2 upright, 4 across on a wide screen
     const pc = cols === 1 ? 2 : 4, phh = D.packH * s;
-    for (let i = 0; i < COIN_PACKS.length; i += pc) {
-      const R = COIN_PACKS.slice(i, i + pc);
+    const PACKS = ['coins_1500', ...COIN_PACKS.filter((k) => k !== 'coins_1500')]; // 0.8.21: the 4.99 Sack first, "Recommended"
+    for (let i = 0; i < PACKS.length; i += pc) {
+      const R = PACKS.slice(i, i + pc);
       R.forEach((sku) => hit('iap:' + sku));
       add(phh, (x, y, w) => { const cwi = (w - (pc - 1) * gap) / pc; R.forEach((sku, j) => { drawPack(ui, ctx, sku, x + j * (cwi + gap), y, cwi, phh, s, t, st); mark('iap:' + sku, x + j * (cwi + gap), y, cwi, phh); }); }, null, i ? gap : 6 * s);
     }
@@ -1528,7 +1932,7 @@ export function drawStore(ui, ctx, W, H, state) {
   }
 }
 
-// one coin pack in the Deals grid: the pile, the amount, the price; a "Most popular" / "Best value" pill
+// one coin pack in the Deals grid: the pile, the amount, the price; the Sack's "Recommended" pill
 function drawPack(ui, ctx, sku, x, y, w, h, s, t, st) {
   const P = IAP[sku], lip = 4 * s, fh = h - lip, p = 9 * s, fl = flashOf(st, 'iap:' + sku), fa = fl < 0.9 ? 1 - fl / 0.9 : 0;
   ui.frame(x, y, w, fh, { s, r: 16 * s, fw: 4.5 * s, lip, glow: '#ffe27a', glowA: fa, record: true, tag: 'panel:card:' + sku });
@@ -1538,9 +1942,9 @@ function drawPack(ui, ctx, sku, x, y, w, h, s, t, st) {
   ui.record({ x: x + p, y: y + p, w: w - 2 * p, h: artH }, 'store:icon:' + sku);
   const bounce = fl < 0.6 ? 1 + 0.18 * Math.sin((fl / 0.6) * Math.PI) : 1;
   coinPile(ctx, x + w / 2, y + p + artH * 0.56, Math.min(artH * 1.05, w * 0.7) * bounce, COIN_PACKS.indexOf(sku) + 2, t);
-  if (P.tag === 'Most popular') pill(ui, ctx, P.tag, x + p + 5 * s, y + p + 5 * s, 11.5 * s, '#e8402e', 'store:tag:' + sku, s, 'store:icon:' + sku); // 0.8.9: one "Best value" on the page, and it is Unlock Everything's
+  if (rec) pill(ui, ctx, P.tag, x + p + 5 * s, y + p + 5 * s, 11.5 * s, '#e8402e', 'store:tag:' + sku, s, 'store:icon:' + sku); // 0.8.21: "Recommended" on the 4.99 Sack only (no "Most popular": we have no data to say it)
   ui.num(fmtNum(P.coins), x + w / 2, y + p + artH + 4 * s + amH / 2, { size: 21 * s, align: 'center', maxW: w - 2 * p, tag: 'store:amt:' + sku });
-  ui.button('tile:iap:' + sku, st.price(sku), x + p, y + fh - p - bh, w - 2 * p, bh, { kind: 'primary', size: 17 * s });
+  ui.button('tile:iap:' + sku, st.price(sku), x + p, y + fh - p - bh, w - 2 * p, bh, { kind: rec ? 'gold' : 'primary', size: 17 * s, shimmer: rec });
 }
 
 // ---------------------------------------------------------------- egg skins and chests
