@@ -202,12 +202,12 @@ const gateOk = (g, st = bestTotal()) => TEST || allOpen() || (gateRec(g) ? MINT.
 // good once met. Run after every result, on load and on the map.
 function gateSync() {
   if (TEST || allOpen()) return;
-  const N = save.gateNeed && typeof save.gateNeed === 'object' ? save.gateNeed : (save.gateNeed = {}), hot = ENG.pacer.heat(save), ad = save.adapt !== false, st = bestTotal();
+  const N = save.gateNeed && typeof save.gateNeed === 'object' ? save.gateNeed : (save.gateNeed = {}), hot = ENG.pacer.heat(save), adapt = save.adapt !== false, st = bestTotal();
   for (const g of GATE_AT) {
     if (g >= (save.unlocked || 1)) break;
     if (N[g] && N[g].ok) continue;
-    const soft = {}; if (ad) for (let i = 0; i < g; i++) { const n = ENG.pacer.losses(save, LEVELS[i].id); if (n) soft[LEVELS[i].id] = n; }
-    N[g] = MINT.gateStep(N[g], { i: g, hot, adaptive: ad, soft, stars: st });
+    const soft = {}; if (adapt) for (let i = 0; i < g; i++) { const n = ENG.pacer.losses(save, LEVELS[i].id); if (n) soft[LEVELS[i].id] = n; }
+    N[g] = MINT.gateStep(N[g], { i: g, hot, adaptive: adapt, soft, stars: st });
   }
 }
 // a save from before the mid gates: every gate it is already past stays open for good (a mid gate did not exist, a world
