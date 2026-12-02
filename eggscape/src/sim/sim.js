@@ -1654,10 +1654,10 @@ export class Sim {
   // 0.8.21 own brains: the villains of other kinds a snake may not crawl over, one circle each (size: as a snake's
   // size, so SNAKE_BODY x (S.size + O.size) is the distance the head keeps). Built once a step (predStep clears it);
   // empty in every level that has no frog, monkey, penguin, raccoon or thief beside a snake.
-  snakeOthers() {
-    if (this._so) return this._so;
-    const out = this._so = [], add = (kind, ref, x, y, size) => out.push({ other: 1, kind, ref, id: 1000 + out.length, x, y, r: Math.hypot(x, y), size });
-    if (!this.snakes.length) return out;
+  snakeOthers() { return this._so || (this._so = this.snakes.length ? this.villainSpots() : []); }
+  // where every frog, monkey, penguin, thief and the raccoon stands right now (tools/test-twists.mjs measures cleared pairs with it)
+  villainSpots() {
+    const out = [], add = (kind, ref, x, y, size) => out.push({ other: 1, kind, ref, id: 1000 + out.length, x, y, r: Math.hypot(x, y), size });
     for (const F of this.frogs || []) add('frog', F, F.x, F.y, 1.3);
     for (const C of this.cocos || []) { if (C.alpha < 0.5 || ['away', 'out', 'gone', 'fly', 'in'].includes(C.ph)) continue; const b = this.cocoBody(C); add('monkey', C, b.x, b.y, 1.45); }
     for (const P of this.pips || []) if (!(P.alpha < 0.5) && P.ph !== 'away' && P.ph !== 'out') add('penguin', P, P.r * Math.cos(P.a), P.r * Math.sin(P.a), 1.3);

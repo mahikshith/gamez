@@ -632,6 +632,10 @@ export const frogMethods = {
       const wo = this.rings[O.ph === 'hop' ? O.ti : O.fi].body.getAngle() + (O.ph === 'hop' ? O.tla : O.la), oi = O.ph === 'hop' ? O.ti : O.fi;
       if (oi === ti && Math.abs(wrap(wo - wl)) * T.r < 1.25) return null;
     }
+    if (this.snakes && this.snakes.length) { // 0.8.21 own brains: it never lands on a snake
+      const lx = tr * Math.cos(wl), ly = tr * Math.sin(wl);
+      for (const S of this.snakes) if (!S.gone && S.inside && S.pts.some((q, i) => i % 2 === 0 && Math.hypot(q.x - lx, q.y - ly) < 0.3 * S.size + 0.55)) return null;
+    }
     return { tla: la, tr, tpl };
   },
   // no gap in reach: a hop along the floor toward the nearest usable gap (or away from the threat)

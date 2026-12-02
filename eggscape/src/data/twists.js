@@ -31,8 +31,11 @@ export const CASTS = {
 export const CAST_KEYS = Object.keys(CASTS);
 // PAIRS: two villains share a vault only when someone has LOOKED at a clip of that pair meeting and they neither
 // overlap nor ignore each other (mykee 2026-12-02 18:14: "Every one of them should have its own brain ... to avoid these
-// kind of situations"). Keys are the two cast names sorted and joined with '+'. Empty until pairs are cleared one by one.
-export const PAIR_OK = new Set([]);
+// kind of situations"). Keys are the two cast names sorted and joined with '+'. Cleared one by one, each on a clip and
+// by measure (tools/test-twists.mjs holds them to it): the frog hops clear of the snake and the snake's head stops at
+// the frog; the monkey keeps to its own ring away from the raccoon, the penguin and the rats.
+// NOT cleared (seen): raccoon+rats (he perches on their den). Not looked at yet: everything else.
+export const PAIR_OK = new Set(['frog+snake', 'monkey+raccoon', 'monkey+penguin', 'monkey+rats']);
 
 // each mod changes the level data in place (L is already a copy). R(c): the middle radius of channel c.
 const RAD = Math.PI / 180;

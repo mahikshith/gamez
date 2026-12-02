@@ -63,6 +63,21 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(a.every((l) => l.twist.cast.length && l.twist.cast.every((c) => CASTS[c])), 'every deal has a cast');
   ok(a.every((l) => l.twist.cast.length === 1 || PAIR_OK.has([...l.twist.cast].sort().join('+'))), 'two villains are dealt together only as a cleared pair');
 }
+{ // every cleared pair keeps apart: 40 s on five vaults with the outer rings turning, no villain ever on another
+  const fails = []; let n = 0;
+  for (const pair of PAIR_OK) for (const v of [7, 9, 22, 26, 32]) {
+    const sim = new Sim(mixLevel(LEVELS[v - 1], { cast: pair.split('+') }), { mode: 'medium' }); n++;
+    for (let i = 0; i < 40 / DT && sim.state === 'play'; i++) {
+      const k = Math.floor(sim.t / 2.5), r = sim.rings[1 + k % (sim.rings.length - 1)]; for (const q of sim.rings) if (q !== r) q.held = false;
+      if (!r.motor) { r.held = true; r.target = r.body.getAngle() + (k % 2 ? -0.4 : 0.4); }
+      sim.step(DT); if (i % 6) continue;
+      const S = sim.villainSpots(); for (const sn of sim.snakes) if (!sn.gone && sn.inside && sn.pts[0]) S.push({ kind: 'snake', x: sn.pts[0].x, y: sn.pts[0].y, size: sn.size });
+      for (const a of S) for (const b of S) if (a.kind < b.kind && Math.hypot(a.x - b.x, a.y - b.y) < 0.29 * (a.size + b.size) * 0.75) { fails.push(`${pair} L${v} t=${sim.t.toFixed(1)}`); i = 1e9; }
+    }
+  }
+  ok(PAIR_OK.size >= 4 && !fails.length, `${n} runs of the cleared pairs: no villain ever stands on another` + (fails.length ? ': ' + fails.slice(0, 6).join(' | ') : ''));
+  ok([...PAIR_OK].every((p) => p === p.split('+').sort().join('+') && p.split('+').every((c) => CASTS[c])), 'cleared pairs are named sorted, from the cast list');
+}
 { // Freeze Frame: the gate
   const L = mixLevel(LEVELS[8], { rule: 'freeze', cast: ['raccoon'] }), sim = new Sim(L, { mode: 'medium' }), G = {};
   ok(ruleOf(sim) === 'freeze', 'the rule is read from the level');

@@ -180,7 +180,7 @@ export const pipMethods = {
   pipThink(P) {
     P.n++;
     const th = this.pipTheta(P), down = th > 0.25 ? -1 : th < -0.25 ? 1 : 0;
-    const away = (f) => { const w = this.pipWallNear(P, f > 0 ? 0 : -0.9, f > 0 ? 0.9 : 0); return w ? -f : f; }; // never wind up into a wall right in front of him
+    const away = (f) => { const w = this.pipWallNear(P, f > 0 ? 0 : -0.9, f > 0 ? 0.9 : 0, true); return w ? -f : f; }; // never wind up into a wall right in front of him
     if (P.eid) { P.face = away(down || (P.n % 2 ? 1 : -1)); this.pipWind(P); return; }
     let best = null;
     if (!(P.flee > 0) && !(P.sulk > 0) && !this.pipDecoy()) for (const e of this.aliveEggs()) {
@@ -350,12 +350,16 @@ export const pipMethods = {
     return false;
   },
   // the nearest wall between f0 and f1 m along the floor from him: {k: 'thorn' | 'barrier', d: m}. Floor thorns and wooden barriers.
-  pipWallNear(P, f0, f1) {
+  pipWallNear(P, f0, f1, moving) {
     const ring = this.rings[P.ch], ra = ring.body.getAngle();
     let best = null;
     const see = (k, wa, half) => { const d = this.pipArc(P, wa); if (d + half >= f0 && d - half <= f1 && (!best || Math.abs(d) < Math.abs(best.d))) best = { k, d }; };
     for (const th of ring.thorns) if (th.alive && th.side !== 'out' && (th.ext ?? 1) > 0.5) see('thorn', ra + th.a, 0.13); // a thorn's base is 0.26 m wide (sim.js addThorn)
     for (const b of this.barriers || []) if (b.alive && b.ring === P.ch) see('barrier', ra + b.a, b.w / 2);
+    if (moving) for (const S of this.snakes || []) { // 0.8.21 own brains: a snake lying in his channel is a wall to a penguin on the move (he never slides over it)
+      if (S.gone || !S.inside || S.flee >= 0) continue;
+      for (let i = 0; i < S.pts.length; i += 2) { const q = S.pts[i]; if (this.chAt(Math.hypot(q.x, q.y)) === P.ch) see('snake', Math.atan2(q.y, q.x), 0.3 * S.size); }
+    }
     return best;
   },
 
