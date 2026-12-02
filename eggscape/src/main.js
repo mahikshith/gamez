@@ -1260,7 +1260,11 @@ function pointerDown(e) {
   if (G.screen === 'store') { // 0.8.21 the shop's dial and stage: a sideways drag turns the row, an up/down one scrolls the page (the first clear move picks)
     if (!save.calm && G.screenT < 0.45) { G.screenT = 0.45; XF.t0 = -9; } // a tap skips the way in (and still does its job)
     const R = G.scar, inR = (Q) => Q && x >= Q.x && x <= Q.x + Q.w && y >= Q.y && y <= Q.y + Q.h;
-    if (R && R.rectX && R.max > 0 && R.rectX.some(inR)) G.pdrag = { pid: e.pointerId, cand: { x: R, y: G.storeTab === 'deals' && G.sscroll.max > 0 ? G.sscroll : null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [], gain: inR(R.rectX[1]) && R.gainDial > 0 ? R.gainDial : 1 }; // (on the dial: its thumbnails follow the finger)
+    // 0.8.21 (mykee 12:15, 12:17: "the swipe in shop between featured, powerups, hens ... that doesn't overlap with the
+    // bottom"): ONE rule. A sideways drag on the bottom dial turns the products; a sideways drag anywhere above it
+    // slides to the next page (the pager); up and down scrolls a list
+    const dial = !!(R && R.rectX && R.max > 0 && inR(R.rectX[1])), stageTab = G.storeTab === 'hens' || G.storeTab === 'skins';
+    G.pdrag = { pid: e.pointerId, cand: { x: dial ? R : shopPager(), y: !stageTab && G.sscroll.max > 0 ? G.sscroll : null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [], gain: dial && R.gainDial > 0 ? R.gainDial : 1 }; // (on the dial: its thumbnails follow the finger)
   }
   if (G.shopHand) G.shopHand = null; // the shop hand (map) goes on any tap; the tap itself still does its job
   G.touchAt = G.t; G.tourPause = null; G.tourShop = null; if (G.ppTour) G.ppTour.seq = -1; // 0.8.17 the tour: any touch ends its step (the tap still does its job)
@@ -1341,7 +1345,7 @@ function pointerMove(e) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 9 * ui.u) {
         const ax = Math.abs(dx) > Math.abs(dy) ? (pd.cand.x ? 'x' : null) : (pd.cand.y ? 'y' : null);
         if (!ax) { G.pdrag = null; return; }
-        pd.ax = ax; pd.sc = pd.cand[ax]; pd.moved = true; ui.pressedId = null; pd.y0 = ax === 'x' ? x : y; pd.s0 = grab(pd.sc, scrollLim());
+        pd.ax = ax; pd.sc = pd.cand[ax]; pd.moved = true; ui.pressedId = null; pd.y0 = ax === 'x' ? x : y; pd.s0 = pd.sc.pager ? -pd.sc.x : grab(pd.sc, scrollLim());
       }
     } else if (!pd.moved && Math.abs(y - pd.y0) > 9 * ui.u) { pd.moved = true; ui.pressedId = null; pd.y0 = y; pd.s0 = grab(pd.sc, scrollLim()); } // no jump by the 9 px slop
     if (pd.moved) {
@@ -1353,7 +1357,8 @@ function pointerMove(e) {
       if (pts.length) for (const q of pts) pd.smp.push([hx ? q.clientX : q.clientY, q.timeStamp || now]); else pd.smp.push([c, now]);
       while (pd.smp.length > 2 && now - pd.smp[0][1] > 100) pd.smp.shift();
       pd.last = c; pd.lt = now;
-      dragTo(pd.sc, pd.s0 + (pd.y0 - c) * (pd.ax === 'x' && pd.gain ? pd.gain : 1), scrollLim()); // follows the finger; past an end it stretches (scroll.js)
+      if (pd.sc.pager) pagerDrag(-(pd.s0 + (pd.y0 - c))); // the shop's pages follow the finger
+      else dragTo(pd.sc, pd.s0 + (pd.y0 - c) * (pd.ax === 'x' && pd.gain ? pd.gain : 1), scrollLim()); // follows the finger; past an end it stretches (scroll.js)
     }
     return;
   }
@@ -1397,7 +1402,7 @@ function flingSpeed(pd) {
 function pointerUp(e) {
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   const pd = G.pdrag;
-  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
+  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && pd.sc.pager) pagerRelease(flingSpeed(pd)); else if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
   if (G.screen === 'wonder') wonder.pointerUp(e); // WONDER
   const ct = G.chickTap; // v3.2: tap = power
   if (ct && ct.pid === e.pointerId && Math.hypot(e.clientX - ct.x, e.clientY - ct.y) < 14 * ui.u && G.t - ct.t < 0.45 && G.sim) { G.sim.tapChick(ct.id); buzz('chick'); }
@@ -1723,9 +1728,7 @@ async function press(id) {
     case 'tab:boosters':
     case 'tab:hens':
     case 'tab:skins':
-      if (G.storeTab !== id.slice(4)) buzz('settle'); // 0.8.17: a light tick as the tab changes
-      G.storeTab = id.slice(4);
-      G.sscroll = { y: 0, v: 0, max: 0, t: G.t }; G.scar = null; // (each tab's row opens on its own item)
+      if (G.storeTab !== id.slice(4)) { buzz('settle'); pagerTab(id.slice(4)); } // 0.8.17: a light tick as the tab changes; 0.8.21: the page slides in from its side
       G.detail = null;
       break;
     case 'premium':
@@ -2448,11 +2451,46 @@ async function waitClaim(id) {
 // want: a row ('coins', 'boosts', 'premium') or one card ('chick:frost', 'skin:dino', 'iap:coins_s'); the shop opens
 // on its tab, scrolled so that card sits whole near the top, with a ring on it (ui/store.js). No tab: the card's own.
 const storeTabFor = (k) => tabForKey(k, (b) => !!E.BOOSTERS[b]);
+// ---- 0.8.21 the shop's pager: its pages side by side under one header (ui/store.js drawStore draws both while one
+// is off its place). PG.x: the page's offset in px (under a finger, else easing home); PG.tab2 / PG.o: the other page
+// and its own scroller and row; PG.side: which side of this page it sits. Calm motion: no slide, the page changes.
+const SHOP_PAGES = ['deals', 'boosters', 'hens', 'skins'];
+const freshScroll = () => ({ y: 0, v: 0, max: 0, t: G.t });
+function shopPager() { return G.spg || (G.spg = { pager: true, x: 0, v: 0, y: 0, max: 0, tab2: null, side: 1, o: null, t: G.t }); }
+function pagerRest() { const PG = G.spg; if (PG) { PG.x = 0; PG.tab2 = null; PG.o = null; } }
+function pagerDrag(x) { // under a finger: x < 0 pulls the next page in from the right
+  const PG = shopPager(), i = SHOP_PAGES.indexOf(G.storeTab), dir = x < 0 ? 1 : -1, nb = SHOP_PAGES[i + dir];
+  if (!nb) { PG.x = x * 0.28; PG.tab2 = null; PG.o = null; return; } // the first and the last page stretch a little and come back
+  if (PG.tab2 !== nb) { PG.tab2 = nb; PG.side = dir; PG.o = { scroll: freshScroll(), car: freshScroll() }; }
+  PG.x = x;
+}
+function pagerSwap(dir) { // the other page becomes THE page; the one that leaves keeps its place beside it while it slides off
+  const PG = shopPager(), mine = { scroll: G.sscroll, car: G.scar || freshScroll() };
+  G.storeTab = PG.tab2; G.sscroll = PG.o.scroll; G.scar = PG.o.car; G.detail = null;
+  PG.tab2 = SHOP_PAGES[SHOP_PAGES.indexOf(G.storeTab) - dir]; PG.o = mine; PG.x += dir * W_; PG.side = -dir;
+  if (save.calm) pagerRest(); else XF.tab = G.storeTab; // (no cross-fade over a slide)
+}
+function pagerRelease(v) { // the finger lets go: past a third of the way, or a clear flick, and the page turns; else it comes back
+  const PG = shopPager(); if (!PG.tab2 || !PG.o) return;
+  if (Math.abs(PG.x) > W_ * 0.3 || (v * PG.side > 500 && Math.abs(PG.x) > 14 * ui.u)) { pagerSwap(PG.side); buzz('settle'); }
+}
+function pagerTab(tab) { // a tab pressed: its page slides in from its own side
+  const PG = shopPager(), dir = SHOP_PAGES.indexOf(tab) > SHOP_PAGES.indexOf(G.storeTab) ? 1 : -1, old = G.storeTab, mine = { scroll: G.sscroll, car: G.scar || freshScroll() };
+  G.storeTab = tab; G.sscroll = freshScroll(); G.scar = null; // (each tab's row opens on its own item)
+  if (save.calm || G.screen !== 'store') { pagerRest(); return; }
+  PG.tab2 = old; PG.o = mine; PG.side = -dir; PG.x = dir * W_ * 0.6; XF.tab = tab; // (it starts a little way in: a tap wants a quick answer)
+}
+function pagerStep() { // once a frame, before the shop is drawn
+  const PG = G.spg; if (!PG) return null;
+  if (!(G.pdrag && G.pdrag.moved && G.pdrag.sc === PG) && (PG.x || PG.tab2)) { const dt = clamp(G.t - PG.t, 0, 0.05); PG.x *= Math.exp(-dt * 15); if (Math.abs(PG.x) < 0.7) pagerRest(); }
+  PG.t = G.t;
+  return PG.x || PG.tab2 ? { x: PG.x, tab2: PG.tab2, side: PG.side, scroll: PG.o && PG.o.scroll, car: PG.o && PG.o.car } : null;
+}
 function openStore(tab, want = null, point = false) { // point: the thing gets the ring and the tapping hand for ~4 s (openStoreOn)
   if (G.screen !== 'store') { G.storeFrom = G.screen; G.storeFlash = null; setScreen('store'); }
   shopSeen(); // the shop mark goes off: what the coins reach is in front of the player now
   G.storeTab = tab || storeTabFor(want);
-  G.sscroll = { y: 0, v: 0, max: 0, t: G.t, want }; G.scar = null; // 0.8.21: the stage's row opens on the wanted item, else on what is worn (the packs: on The Whole Coop)
+  pagerRest(); G.sscroll = { y: 0, v: 0, max: 0, t: G.t, want }; G.scar = null; // 0.8.21: the stage's row opens on the wanted item, else on what is worn (the packs: on The Whole Coop)
   if (point && want) focusAsk(G.sscroll, want);
   G.getMore = null; G.detail = null; G.chickBuy = null; // (the level card's chick sheet used to stay open over the shop)
   G.toasts = []; G.toast = null; // the level's tips do not follow into the shop
@@ -6424,7 +6462,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
 }
 function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
-  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), tab: G.storeTab, scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
+  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
 function render() {
   const t = G.t;

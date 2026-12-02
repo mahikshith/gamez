@@ -1697,15 +1697,8 @@ function drawCompare(ui, ctx, skus, f, x, y, w, c, s, t, age, calm) {
   }
 }
 // the packs' stage, compare strip, name, line, button and dial inside the block (x, y, w, h) of the Featured list
-function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, AW) {
-  const n = skus.length, R = state.car || CAR0, calm = ui.calm;
-  const keyNow = 'deals:' + skus.join();
-  const PST = Math.round((land ? w * 0.46 : w) * 0.95); // one pack = the stage's slide
-  if (R.key !== keyNow) { const k0 = Math.max(0, skus.indexOf('eggscape_collector')); R.key = keyNow; R.v = 0; R.tgt = null; R.goto = null; R.go = 0; R.at = k0; R.popT = t; R.y = k0 * PST; }
-  if (R.step && R.step !== PST) { R.y = (R.y / R.step) * PST; if (R.tgt != null) R.tgt = (R.tgt / R.step) * PST; }
-  carStep(R, n, PST, t, !!state.carHeld, calm);
-  const f = Math.max(-0.45, Math.min(n - 0.55, R.y / PST)), fc = Math.max(0, Math.min(n - 1, f)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), sku = skus[ci];
-  const items = skus.map((k) => ({ key: 'iap:' + k, owned: false, icon: (c, cx, cy, it, tt) => drawBanner(c, k, cx, cy, it * 0.96, it * 0.7, tt, st.wallet) }));
+// the pack block's layout (the list draws it; the page's room needs the same stage centre a little earlier)
+function packLay(x, y, w, h, s, land) {
   const dialH = (land ? 80 : 100) * s, btnH = (land ? 56 : 62) * s, nameS = (land ? 22 : 26) * s, lineS = (land ? 13.5 : 15) * s;
   const dialY = y + h - dialH;
   let stage, col, c;
@@ -1718,9 +1711,21 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
     const btnY = dialY - 8 * s - btnH, stripY = btnY - 12 * s - cmpH(c, s), nameY = stripY - 12 * s - nameS * 0.55, lineY = null;
     stage = { x, y, w: sw, h: dialY - y }; col = { x: x + sw + 10 * s, w: cw2, nameY, lineY, stripY, btnY };
   }
+  return { dialH, btnH, nameS, lineS, dialY, stage, col, c, scx: stage.x + stage.w / 2, scy: stage.y + stage.h * 0.52 };
+}
+function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, AW, roomDone) {
+  const n = skus.length, R = state.car || CAR0, calm = ui.calm;
+  const keyNow = 'deals:' + skus.join();
+  const PST = Math.round((land ? w * 0.46 : w) * 0.95); // one pack = the stage's slide
+  if (R.key !== keyNow) { const k0 = Math.max(0, skus.indexOf('eggscape_collector')); R.key = keyNow; R.v = 0; R.tgt = null; R.goto = null; R.go = 0; R.at = k0; R.popT = t; R.y = k0 * PST; }
+  if (R.step && R.step !== PST) { R.y = (R.y / R.step) * PST; if (R.tgt != null) R.tgt = (R.tgt / R.step) * PST; }
+  carStep(R, n, PST, t, !!state.carHeld, calm);
+  const f = Math.max(-0.45, Math.min(n - 0.55, R.y / PST)), fc = Math.max(0, Math.min(n - 1, f)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), sku = skus[ci];
+  const items = skus.map((k) => ({ key: 'iap:' + k, owned: false, icon: (c, cx, cy, it, tt) => drawBanner(c, k, cx, cy, it * 0.96, it * 0.7, tt, st.wallet) }));
+  const { dialH, btnH, nameS, lineS, dialY, stage, col, c } = packLay(x, y, w, h, s, land);
   // the stage: a warm light on the shop's floor (gold for the Coop), the pack's cast big, sliding with the row
   const scx = stage.x + stage.w / 2, scy = stage.y + stage.h * 0.52, coopW = skus.reduce((a, k, i) => a + (k === 'eggscape_collector' ? clamp01(1 - Math.abs(i - fc)) : 0), 0);
-  packRooms(ctx, skus, fc, 0, y, AW + 2 * OX, h, scx, scy, t, s, calm); // (edge to edge) // each pack's own room, cross-fading with the row
+  if (!roomDone) packRooms(ctx, skus, fc, 0, y, AW + 2 * OX, h, scx, scy, t, s, calm); // (edge to edge; the page paints it full screen when it can) // each pack's own room, cross-fading with the row
   const pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1, age = t - (R.popT || -9);
   const sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.06 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
   const bw = Math.min(stage.w - 2 * (8 + 56 + 6) * s, stage.h * 1.5), bh = Math.min(stage.h * 0.74, bw * 0.98), slide = PST;
@@ -1769,8 +1774,25 @@ const WEB_TABS = [['deals', 'Free'], ['boosters', 'Power-ups'], ['hens', 'Hens']
 // state: { area, wallet, t, adReady, adCooldownLeft, flash, tab, scroll (also .want: 'coins' | 'bank' jumps there once),
 //   dragging, price(sku), featured: { sku } | null, reach (furthest level, for the power chicks), money (real-money
 //   products shown: the app; false on web portals), dailyOpen (the daily chest was opened today), dailyIn (then: "Opens in 6h 12m") }
+// 0.8.21 THE PAGER (mykee 12:15: "the swipe in shop between featured, powerups, hens"): a sideways drag anywhere above
+// the bottom dial slides the whole page with the finger and the neighbour page comes in beside it; the header and the
+// tabs stay put. state.pager: { x: the page's offset in px, tab2: the other page's tab (or none: the first or the last
+// page stretches a little), side: -1 | 1 (which side of this page the other one sits), scroll, car: the other page's
+// own scroller and row }. While a page is off its place nothing in it can be pressed.
 export function drawStore(ui, ctx, W, H, state) {
-  const { wallet, t = 0, adReady = false, adCooldownLeft = 0, flash = null } = state;
+  const pg = state.pager;
+  if (!pg || (!pg.x && !pg.tab2)) return drawStore1(ui, ctx, W, H, state);
+  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#4a3190'); bg.addColorStop(0.55, '#2f1f66'); bg.addColorStop(1, '#1c1240');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const nb = ui.buttons.length, nr = ui.rects.length, px = snapPx(pg.x, state.dpr || 1);
+  const page = (st2, x) => { if (x <= -W || x >= W) return; ctx.save(); ctx.translate(x, 0); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); drawStore1(ui, ctx, W, H, { ...st2, part: 'page', pager: null }); ctx.restore(); };
+  if (pg.tab2) page({ ...state, tab: pg.tab2, scroll: pg.scroll, car: pg.car, enterT: null, dragging: false, carHeld: false }, px + pg.side * W);
+  page(state, px);
+  ui.buttons.length = nb; ui.rects.length = nr;
+  drawStore1(ui, ctx, W, H, { ...state, part: 'head', pager: null });
+}
+function drawStore1(ui, ctx, W, H, state) {
+  const { wallet, t = 0, adReady = false, adCooldownLeft = 0, flash = null } = state, part = state.part || ''; // part: 'page' (the room and the body, no header) | 'head' (the header and the tabs only): the pager draws two pages under one header
   AD_NOW = state.adCoins || AD_REWARDS.freeCoins.coins;
   const money = state.money !== false, TABS = money ? STORE_TABS : WEB_TABS;
   const tab = TABS.some(([id]) => id === state.tab) ? state.tab : 'deals';
@@ -1788,7 +1810,8 @@ export function drawStore(ui, ctx, W, H, state) {
   // the shop's own room: deep violet, a soft light from above, slow rays (still when reduced motion is on)
   const stageTab = tab === 'hens' || tab === 'skins', tabH0 = Math.max((D.tabH + 2) * s, 44);
   let stg = null;
-  if (stageTab) stg = drawStage(ui, ctx, W, H, AR, P, P.bottom + 8 * s + tabH0 + 8 * s, tab, st, state, t); // 0.8.21: Hens and Eggs: the stage paints the whole page (its own worlds), the header over it
+  if (part === 'head') { /* the pages are drawn already */ }
+  else if (stageTab) stg = drawStage(ui, ctx, W, H, AR, P, P.bottom + 8 * s + tabH0 + 8 * s, tab, st, state, t); // 0.8.21: Hens and Eggs: the stage paints the whole page (its own worlds), the header over it
   else if (!themeBack(ctx, ui.skin, W, H, H * 0.8, true)) { // a skin pack paints its own room (ui/theme.js)
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#4a3190');
@@ -1810,8 +1833,29 @@ export function drawStore(ui, ctx, W, H, state) {
   ctx.restore();
   }
 
+  const tabY = P.bottom + 8 * s, tabH = tabH0, bodyTop = tabY + tabH + 6 * s, avail = OY + AH - bodyTop - pad;
+  // 0.8.21 (mykee 12:17: "those effects on the shop should be full screen, we are still showing blue at the top"): the
+  // Featured packs' room paints the WHOLE screen from the top edge, under the header and the tabs (it was a block that
+  // began under them), and rides with the page when the list scrolls
+  const packRow = tab === 'deals' && money ? PACK_ROW.filter((sku) => iapAvailable(wallet, sku)) : [], packCar = packRow.includes('eggscape_collector'), landP = AW > AH * 1.3;
+  const packBH = Math.max(landP ? 250 * s : 380 * s, avail - (landP ? 0 : 30 * s));
+  let roomDone = false;
+  if (packCar && part !== 'head') {
+    const SCp = state.scroll || { y: 0, v: 0, max: 0 }, lim0 = ui.calm ? 0 : 110 * s;
+    { const dt0 = Math.min(0.1, Math.max(0, t - (SCp.t || t))); SCp.t = t; if (!state.dragging) glideStep(SCp, dt0, lim0); } // (the list's glide, done here so the room and the block move as one; the list's own step then finds no time left)
+    const yb = bodyTop - snapPx(Math.max(-lim0, Math.min((SCp.max || 0) + lim0, SCp.y || 0)), state.dpr || 1);
+    const Rp = state.car || CAR0, k0 = Math.max(0, packRow.indexOf('eggscape_collector')), fp = Rp.key === 'deals:' + packRow.join() && Rp.step ? Math.max(0, Math.min(packRow.length - 1, Rp.y / Rp.step)) : k0;
+    const L = packLay(OX + AW / 2 - cw / 2, yb, cw, packBH, P.s, landP);
+    if (yb + packBH > 0) {
+      packRooms(ctx, packRow, fp, 0, yb - bodyTop, W, bodyTop + packBH, L.scx, L.scy, t, P.s, ui.calm);
+      const hg = ctx.createLinearGradient(0, 0, 0, bodyTop + 14 * s); hg.addColorStop(0, 'rgba(20,10,50,0.45)'); hg.addColorStop(1, 'rgba(20,10,50,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, bodyTop + 14 * s); // a soft shade so the header reads on a bright room
+    }
+    roomDone = true;
+  }
+
   // 0.8.21 the way in: the header drops in from above (with a little overshoot) while the room wipes up behind it
   const enT = ui.calm || state.enterT == null ? 9 : state.enterT, hdrE = enT < 0.5 ? backOut((enT - 0.04) / 0.28) : 1;
+  if (part !== 'page') {
   ctx.save(); if (hdrE < 1) { ctx.translate(0, -(1 - hdrE) * 90 * s); ctx.globalAlpha *= clamp01(hdrE * 2.5); }
   // ---- header (0.8.14: the one page header, ui.pageHeader): back and home on the left, the Shop ribbon in the middle of
   // the screen, the balance on the right (the same gold coin button as the level card; its "+" opens the coin packs)
@@ -1840,8 +1884,8 @@ export function drawStore(ui, ctx, W, H, state) {
   } } });
 
   // ---- tabs: the same left and right edge as the cards under them
-  const tg = Math.max(6 * s, 7), tabW = Math.min(130 * s, (cw - tg * (TABS.length - 1)) / TABS.length), tabH = tabH0; // (lint819: a thumb's 44 px and 7 px apart on a small screen too)
-  const tabX = OX + AW / 2 - (tabW * TABS.length + tg * (TABS.length - 1)) / 2, tabY = P.bottom + 8 * s;
+  const tg = Math.max(6 * s, 7), tabW = Math.min(130 * s, (cw - tg * (TABS.length - 1)) / TABS.length); // (lint819: a thumb's 44 px and 7 px apart on a small screen too)
+  const tabX = OX + AW / 2 - (tabW * TABS.length + tg * (TABS.length - 1)) / 2;
   // one label size for every tab, the largest at which the longest label fits
   const tabS = Math.min(17 * s, ...TABS.map(([, l]) => (tabW - 18 * s) * 17 * s / ui.measure(l, 17 * s)));
   for (const [i, [id, label]] of TABS.entries()) {
@@ -1849,6 +1893,8 @@ export function drawStore(ui, ctx, W, H, state) {
     ui.button('tab:' + id, label, tabX + i * (tabW + tg), tabY, tabW, tabH, { kind: on ? 'gold' : 'hud', size: tabS });
   }
   ctx.restore();
+  }
+  if (part === 'head') return;
   if (stg) { // the wanted item (a marked way in): a ring round its button, the hand on it
     const SC0 = state.scroll || {}, HL0 = SC0.hl, look0 = HL0 ? focusLook(HL0, t, ui.calm) : null;
     if (HL0 && !look0 && t - HL0.t0 >= 0) SC0.hl = null;
@@ -1857,8 +1903,6 @@ export function drawStore(ui, ctx, W, H, state) {
   }
 
   // ---- body: one scrolling column of rows (section headings, card rows, the coin-pack grid)
-  const bodyTop = tabY + tabH + 6 * s;
-  const avail = OY + AH - bodyTop - pad;
   const rows = [];
   let packHit = null;
   const add = (h, draw, key, before = gap) => rows.push({ h, draw, key, before });
@@ -1929,12 +1973,11 @@ export function drawStore(ui, ctx, W, H, state) {
     // DEAL, BUNDLES (the same tall card for all three, the hero gold with the page's one "Best value"), COINS, MORE
     // 0.8.21 (mykee: "the best value is 4.99, but 2.99 shows first and I have to scroll"): the page opens on the packs'
     // carousel, The Whole Coop in its centre, with nothing to scroll; today's deal, the free things and the coins below
-    const row = PACK_ROW.filter((sku) => iapAvailable(wallet, sku));
-    const carousel = row.includes('eggscape_collector'), land = AW > AH * 1.3;
+    const row = packRow, carousel = packCar, land = landP;
     if (carousel) {
-      const bh = Math.max(land ? 250 * s : 380 * s, avail - (land ? 0 : 30 * s));
+      const bh = packBH;
       row.forEach((sku) => hit('iap:' + sku));
-      add(bh, (x, y) => { packHit = drawPackBlock(ui, ctx, row, x, y, cw, bh, P.s, t, st, state, land, enT, OX, AW); if (packHit) mark('iap:' + row[Math.max(0, Math.min(row.length - 1, Math.round(((state.car || CAR0).y || 0) / ((state.car || CAR0).step || 1))))], packHit.btn.x, packHit.btn.y, packHit.btn.w, packHit.btn.h, packHit.btn); }, 'bundles', 0);
+      add(bh, (x, y) => { packHit = drawPackBlock(ui, ctx, row, x, y, cw, bh, P.s, t, st, state, land, enT, OX, AW, roomDone); if (packHit) mark('iap:' + row[Math.max(0, Math.min(row.length - 1, Math.round(((state.car || CAR0).y || 0) / ((state.car || CAR0).step || 1))))], packHit.btn.x, packHit.btn.y, packHit.btn.w, packHit.btn.h, packHit.btn); }, 'bundles', 0);
     }
     dealRow(); freeRow(); forYouRow();
     if (!carousel) head('Bundles', 'bundles');
