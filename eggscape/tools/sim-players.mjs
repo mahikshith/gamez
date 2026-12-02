@@ -79,6 +79,12 @@ export const WORLD = {
   // session at most (sideGo) while it is unwon; star chasers come back for its missing stars. It is tougher than the road
   // level it branches from (sideStep), takes longer (sideSecs) and pays the Mint's sideQuest row (no online share, no spin step).
   sideTry: 0.6, sideGo: 0.5, sideStep: 0.15, sideSecs: 95,
+  // 0.8.21 spend821, what is assumed about the new one-tap spending (main.js): a booster bought in one tap on the level
+  // card or the fail page's "Retry with" is taken with the player's own `coin` (he spends coins on help when stuck);
+  // the spend prompt's "Get it" with his `cosmetic` (he buys a look or a chick his coins reach); a thing he looked at
+  // in the shop and could not pay for is pinned as his savings goal with his `cosmetic`. These draws use their own dice
+  // (spendDice), so the draws of everything else stay where they were.
+  spendDice: 53,
 };
 // 0.8.17 the world gates (main.js envOpen / GATE_COINS, the Mint's rules): levels per world, counted from the levels
 export const PER_ENV = LEVELS.filter((l) => l.world === LEVELS[0].world).length;
@@ -130,12 +136,13 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   const R = rng(seed), yes = (p) => R() < p;
   const save = { unlocked: 1, stars: {}, best: {}, wallet: E.defaultWallet(), streak: 0, daily: {}, adDay: null, gates: {}, skipped: {}, mint: null, adapt: PAC };
   const S = { // what happened, for the report
-    daysPlayed: 0, sessions: 0, cards: 0, cardsMax: 0, buys: {}, tries: 0, wins: 0, videos: 0, usd: 0, moneyAsks: 0, moneyAskEarly: 0, spins: { free: 0, ad: 0, coin: 0, miss: 0, retry: 0 }, bought: 0, used: 0, rewinds: 0, skips: 0, popups: 0, popSkips: 0, hints: 0, easyStars: 0, dares: 0, daresTook: 0, daresMet: 0, dareCoins: 0, leftOnLoss: false, weeks: [], dears: [], shortDays: 0, pileDays: 0, unlocks: 0, coupons: 0, starved: 0, freeHelp: 0, asks: {},
+    daysPlayed: 0, sessions: 0, cards: 0, cardsMax: 0, buys: {}, tries: 0, wins: 0, videos: 0, usd: 0, moneyAsks: 0, moneyAskEarly: 0, spins: { free: 0, ad: 0, coin: 0, miss: 0, retry: 0 }, bought: 0, used: 0, rewinds: 0, skips: 0, popups: 0, popSkips: 0, hints: 0, easyStars: 0, dares: 0, daresTook: 0, daresMet: 0, dareCoins: 0, leftOnLoss: false, prompts: 0, promptBuys: 0, tapBuys: 0, weeks: [], dears: [], shortDays: 0, pileDays: 0, unlocks: 0, coupons: 0, starved: 0, freeHelp: 0, asks: {},
     gates: 0, gateCoins: 0, gatesStars: 0, replays: 0, replayCoins: 0, online: 0, dbl: 0, dblCoins: 0, chests: 0, dayMax: 0, gatedBy: 0, sideTries: 0, sideWins: 0, sideCoins: 0,
     notes: 0, notesGone: 0, notesSameDay: 0, notesTapped: 0, notesPulled: 0, lapsedBack: 0, noteIds: {}, remAsks: 0, askedDay: -1, allowed: false, quitDay: -1, quitAt: 0, levelAt: {}, doneDay: -1, idleDays: 0, maxStock: 0, maxPurse: 0, stuckMax: 0, down: '', bad: [],
   };
   const fail = (m) => { if (S.bad.length < 5) S.bad.push(m); };
   ENG.boot(save);
+  const RB = rng(seed * WORLD.spendDice + 11), yb = (p) => RB() < p, looks = {}; // 0.8.21 spend821: the new spending's own dice; things he looked at in the shop
   const sideWant = {}, sideAtt = {}, RS = rng(seed * 31 + 7), ys = (p) => RS() < p; // 0.8.17 side quests: which he takes, his tries at each (their own dice, so the road's draws stay as they were)
   let alive = true, lastEnd = '', cheered = false, plan = null, lastNoteDay = '', premium = false, cardsNow = 0, pending = { id: 0, n: 0 }, online = true, bonusWins = 0, bonusAt = 0, dayIn = { day: '', n: 0 };
   // coins from videos, video spins and daily gifts in one day (the Mint's DAY ceiling). Banked free spins are counted
@@ -200,9 +207,24 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   const shop = (now) => { // the best thing the purse reaches (the Conductor's suggestion), bought by those who buy such things
     const items = E.unlockables(save.wallet).map((u) => ({ key: u.kind + ':' + u.id, kind: u.kind, id: u.id, price: E.unlockPrice(save.wallet, u.price).price }));
     const g = ENG.suggest(save, items);
+    if (g) looks[g.key] = 1; // 0.8.21: what the shop put in front of him counts as looked at
+    if (g && g.short > 0 && /^(skin|hen|chick):/.test(g.key) && !DR.goalOf(save) && yb(P.cosmetic)) DR.setGoal(save, g.key); // too dear: "Save for it"
     if (!g || g.short > 0 || !yes(P.cosmetic)) return;
     const it = items.find((i) => i.key === g.key), w = it.kind === 'skin' ? E.buySkin(save.wallet, it.id) : it.kind === 'hen' ? E.buyHenSkin(save.wallet, it.id) : E.buyChick(save.wallet, it.id);
     if (w) { save.wallet = w; S.unlocks++; sync('shop', now); }
+  };
+  // 0.8.21 the spend prompt (main.js spendAskTry): at a calm moment the Director picks a wanted thing the purse reaches,
+  // the Brain's gate allows or not; "Get it" buys it in one tap, "Later" is a no
+  const things = () => E.unlockables(save.wallet).filter((u) => u.kind !== 'chick' || true).map((u) => { const tr = DR.dirState(save).trials || {}; return { key: u.kind + ':' + u.id, kind: u.kind, id: u.id, price: E.unlockPrice(save.wallet, u.price).price, owned: false, tried: (u.kind === 'skin' ? tr.skins : u.kind === 'hen' ? tr.hens : tr.chicks || []).includes(u.id) }; });
+  const prompt = (moment, now, visit) => {
+    const T = things(), c = DR.promptFor(save, { items: T, looks, taste: BR.model(save, { now }).taste });
+    if (!c) return;
+    const r = BR.spendPick(save, moment, [{ id: 'prompt', key: c.key, price: c.price }], { now, visit });
+    if (!r.pick) return;
+    BR.spendNote(save, 'show', { id: 'prompt', key: c.key, visit }, now); S.prompts++;
+    const it = T.find((i) => i.key === c.key), w = yb(P.cosmetic) && it ? (it.kind === 'skin' ? E.buySkin(save.wallet, it.id) : it.kind === 'hen' ? E.buyHenSkin(save.wallet, it.id) : E.buyChick(save.wallet, it.id)) : null;
+    if (w) { save.wallet = w; S.unlocks++; S.promptBuys++; if (DR.goalOf(save) && DR.goalOf(save).key === c.key) DR.setGoal(save, null); BR.spendNote(save, 'buy', { id: 'prompt', key: c.key }, now); sync('shop', now); }
+    else BR.spendNote(save, 'no', { id: 'prompt', key: c.key }, now);
   };
 
   let noted = false; // a note showed since he last played
@@ -249,6 +271,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
       { const w = E.openDailyChest(save.wallet, dayKey(now)); if (w) { dayAdd(now, w.coins - save.wallet.coins, 'dailyChest'); save.wallet = w; sync('daily', now); } }
       const end = now + P.mins * 60000; let run = 0; cheered = false; lastEnd = ''; cardsNow = 0;
       offer('home', now, { levelId: save.unlocked });
+      prompt('home', now, `${d}:${s}:home`);
       if (save.unlocked >= WORLD.dailyFrom && save.daily.paid !== dayKey(now)) { // the Daily Vault: one fresh run a day
         now += 80000; S.tries++;
         if (yes(sig(WORLD.steep * (P.skill - WORLD.dailyDiff)))) { S.wins++; save.daily = { day: dayKey(now), paid: dayKey(now) }; const vc = E.levelCoins({ stars: 2, saved: 2, eggs: 3 }).total + MINT.FAUCETS.dailyVault.coins; save.wallet = E.payWin(save.wallet, vc + MINT.onlineBonus(vc, online), true).wallet; sync('vault', now); SP.noteWin(save, true); SP.notePlayed(save, dayKey(now)); spinAll(now); }
@@ -293,7 +316,10 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
         let help = (DR.hotCount(save) >= 2 && !(dare && dare.kind === 'noboost') ? 0.5 : 0) + (pending.id === id ? pending.n * WORLD.booster + (pending.hint ? WORLD.hint : 0) : 0);
         if (PAC && !(dare && dare.kind === 'noboost') && ENG.pacer.retryGift(save, id)) help += WORLD.booster; // the Pacer's free booster after "Keep trying" (main.js pacerRetry: on the retry of that level)
         if (att.streak >= 3 && !help && !stock(save.wallet)) S.starved++; // a try on a level that beat him three times, with no help at all
+        const helped = pending.id === id && pending.n > 0;
         pending = { id: 0, n: 0 };
+        // 0.8.21 the level card's one-tap buy: a level that beat him, nothing in the bag, no help waiting: the booster for its price, armed
+        if (!helped && !(dare && dare.kind === 'noboost') && att.streak >= 1 && !stock(save.wallet) && !DR.earlyDays(save)) { const b = id >= 6 ? 'stone' : 'nest'; if (save.wallet.coins >= E.BOOSTERS[b].price && yb(P.coin)) { const w = E.buy(save.wallet, b); if (w) { save.wallet = E.useBooster(w, b) || w; S.bought++; S.used++; S.tapBuys++; help += WORLD.booster; sync('shop', now); } } }
         if (!(dare && dare.kind === 'noboost') && (att.streak >= 1 || hard) && stock(save.wallet) && yes(P.boost)) for (let k = 0; k < 2 && stock(save.wallet) && (k === 0 || att.streak >= 3); k++) { const own = Object.keys(save.wallet.owned).filter((b) => save.wallet.owned[b] > 0), b = own[Math.floor(R() * own.length)]; save.wallet = E.useBooster(save.wallet, b); S.used++; help += WORLD.booster; sync('use', now); }
         ENG.levelStart(save, { levelId: id, hard }, now);
         const ez = easy ? WORLD.easy : 0;
@@ -340,6 +366,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
           { const T = DR.winTaste(save, { levelId: id, boss: !!L.boss, chicks: [], rand: R }); if (T) { DR.startTaste(save, T, now, R); if (T.kind === 'boost') { save.wallet = E.tasteBooster(save.wallet, T.id); sync('gift', now); } } }
           for (let ch = E.chestFor(totalStars(save), save.wallet.chests); ch && ch.ready; ch = E.chestFor(totalStars(save), save.wallet.chests)) { const w = E.openChest(save.wallet, ch); if (!w) break; save.wallet = w; sync('chest', now); }
           offer('win', now, { levelId: id, prevFails: att.streak });
+          prompt('win', now, `${d}:${s}:win:${S.tries}`);
           spinAll(now);
         } else {
           run++; lastEnd = 'lost'; S.stuckMax = Math.max(S.stuckMax, att.streak + 1);
@@ -367,11 +394,14 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
           }
           if (streak >= P.patience + 2 && E.itemCount(save.wallet, 'skip') > 0) { const w = E.useTicket(save.wallet, 'skip'); if (w) { save.wallet = w; if (!save.stars[id]) save.skipped = { ...save.skipped, [id]: 1 }; save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, id + 1)); S.skips++; sync('skip', now); run = 0; } }
           if (!early) { // the fail page's one help (the Director): a free try of the fitting booster, or that booster for coins or a video
-            const H = DR.failHelp(save, { struggling: PAC && !!ENG.pacer.read(save, { levelId: id, now }).struggling, levelId: id, now, nearMiss: near, timeout: yes(0.3), villains: id >= 6, thorns: false, owned: save.wallet.owned || {}, adReady: true });
+            const fctx = { struggling: PAC && !!ENG.pacer.read(save, { levelId: id, now }).struggling, levelId: id, now, nearMiss: near, timeout: yes(0.3), villains: id >= 6, thorns: false, owned: save.wallet.owned || {}, adReady: true }, H = DR.failHelp(save, fctx);
             const keep = (n) => ({ id, n: (pending.id === id ? pending.n : 0) + n, hint: pending.id === id && pending.hint }); // (the Pacer's gifts above stay)
             if (H && H.kind === 'trialBoost') { DR.noteTrial(save, id, H, now); pending = keep(1); S.freeHelp++; }
             else if (H && H.kind === 'buyBoost' && yes(P.coin)) { const w = E.buy(save.wallet, H.id); if (w) { save.wallet = E.useBooster(w, H.id) || w; S.bought++; S.used++; pending = keep(1); sync('shop', now); } }
             else if (H && H.kind === 'adBoost' && wantsVideo(now)) { video(now); pending = keep(1); }
+            // 0.8.21 the fail page's "Retry with <booster>": one tap buys the booster that answers the loss for the retry
+            const RW = !(pending.id === id && pending.n > 0) ? DR.retryWith(save, { ...fctx, help: H }) : null;
+            if (RW && RW.can && yb(P.coin)) { const w = E.buy(save.wallet, RW.id); if (w) { save.wallet = E.useBooster(w, RW.id) || w; S.bought++; S.used++; S.tapBuys++; pending = keep(1); sync('shop', now); } }
           }
           offer('fail', now, { levelId: id, fails: streak, nearMiss: near, lastPrice: near ? DR.rewindPrice(0) : 0 });
           if (run >= P.patience) break; // enough for now
@@ -438,7 +468,7 @@ export function town({ n = 300, days = 30, seed = 1, only = null, pacer = true, 
       leftOnLoss: pct(L, (s) => s.leftOnLoss), doneDays: med(L.filter((s) => s.doneDay >= 0).map((s) => s.doneDay)), easyStars: mean(L.map((s) => s.easyStars)), popups: mean(L.map((s) => s.popups)), popSkips: mean(L.map((s) => s.popSkips)), hints: mean(L.map((s) => s.hints)),
       dares: mean(L.map((s) => s.dares)), daresTook: mean(L.map((s) => s.daresTook)), daresMet: mean(L.map((s) => s.daresMet)), dareCoins: mean(L.map((s) => s.dareCoins)), skips: mean(L.map((s) => s.skips)),
       bad: L.flatMap((s) => s.bad),
-      ...spendRows(L),
+      ...spendRows(L), tapBuys: mean(L.map((s) => s.tapBuys)), prompts: mean(L.map((s) => s.prompts)), promptBuys: mean(L.map((s) => s.promptBuys)),
     };
   }
   return out;
@@ -680,6 +710,7 @@ if (isMain) {
   // 0.8.21 spend821: where the coins go (the Mint's lean-purse targets)
   row('spent of earned, stayers %', (r) => Math.round(r.sink7 * 100));
   for (let i = 0; i < (T[names[0]].weeks || []).length; i++) row(`purse week ${i + 1} (dearest left)`, (r) => (r.weeks[i] && r.weeks[i].n ? `${r.weeks[i].purse} (${r.weeks[i].dear})` : '-'));
+  row('one-tap buys / prompts (got it)', (r) => `${r.tapBuys.toFixed(1)} / ${r.prompts.toFixed(1)} (${r.promptBuys.toFixed(1)})`);
   row('days short / days piled %', (r) => `${Math.round(r.short * 100)}/${Math.round(r.pile * 100)}`);
   row('boosters given/bought/used', (r) => `${r.gifts.toFixed(0)}/${r.bought.toFixed(0)}/${r.used.toFixed(0)}`);
   row('boosters left unused', (r) => r.stock.toFixed(1));

@@ -138,7 +138,10 @@ export function shopPlan(save, ctx = {}) {
 // keeps a win streak), keep (a free try ended), deal (today's deal, a returning player), fresh (new coins reach
 // something), world (a new world's outfit), afford (the purse crossed a wanted thing's price), strip (the level card's
 // booster for a boss or a lost level), spin (one more coin spin after a lost pull), chick (a locked chick the coins reach)
-export const SPEND = { restLevels: 2, backoffMax: 8, sameMax: 1, perDay: 6, rank: { save: 0, streak: 1, keep: 2, deal: 3, fresh: 4, world: 5, afford: 6, strip: 7, spin: 8, chick: 9 } };
+// 0.8.21 spend821: prompt, the one CARD among them ("you can afford this": director.js promptFor, main.js drawSpendAsk),
+// shown at a calm moment (after a win's celebration, on home or the map). It goes through this same gate: never in play,
+// never early, never twice for the same thing (sameMax), backing off after "Later" as after any untaken moment.
+export const SPEND = { restLevels: 2, backoffMax: 8, sameMax: 1, perDay: 6, rank: { prompt: -1, save: 0, streak: 1, keep: 2, deal: 3, fresh: 4, world: 5, afford: 6, strip: 7, spin: 8, chick: 9 } };
 function fxClean(f) {
   const o = f && typeof f === 'object' ? f : {};
   const last = o.last && typeof o.last.id === 'string' ? { id: o.last.id, key: String(o.last.key || ''), at: Math.floor(num(o.last.at)), t: num(o.last.t), res: o.last.res === 'yes' || o.last.res === 'no' ? o.last.res : '' } : null;
