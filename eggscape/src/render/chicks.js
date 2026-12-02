@@ -9,7 +9,7 @@ import { drawEgg } from './world.js';
 import { POWER_INFO, ORB_ART } from './powers.js';
 import { stamp } from './stamp.js';
 import { bake } from './castkit.js';
-import { powerFx } from './powerfx.js'; // 0.8.21 fx821: each power's own effect and sound
+import { powerFx, HATCH_ART } from './powerfx.js'; // 0.8.21 fx821: each power's own effect and sound
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const mod = (a, b) => ((a % b) + b) % b;
@@ -1227,6 +1227,7 @@ function hatchShell(ctx, kind, h, k, front) {
 }
 
 // Draws one chick kind at (cx, cy) (y-down px), egg size s. st as above.
+HATCH_ART.draw = (...a) => drawKindChick(...a); // (a hatch orb's power moment shows the chick: render/powerfx.js)
 export function drawKindChick(ctx, kind, cx, cy, s, t = 0, st = {}) {
   if (!(s > 0) || !KIND[kind]) return;
   ctx.save();
@@ -2028,12 +2029,12 @@ export function chickEvent(ev, fx, api) {
       break;
     case 'chickPower': // fx821: each kind its own effect and sound (render/powerfx.js); no ring. The glow's is its FLASH, the sun's its ROAR
       if (ev.kind === 'dash') { powerFx('chick:dash', ev.x, ev.y, null, audio, fx); fx.dust(ev.x, ev.y - 0.2, 6); }
-      if (ev.kind === 'swoop') powerFx('chick:swoop', ev.x, ev.y, null, audio, fx);
-      if (ev.kind === 'bulk') { powerFx('chick:bulk', ev.x, ev.y, null, audio, fx); popup(ev.x, ev.y + 0.7, 'PUFF!', { color: '#b6f070', size: 24, life: 0.9 }); }
+      if (ev.kind === 'swoop') powerFx('chick:swoop', ev.x, ev.y, { egg: ev.egg }, audio, fx);
+      if (ev.kind === 'bulk') { powerFx('chick:bulk', ev.x, ev.y, { egg: ev.egg }, audio, fx); popup(ev.x, ev.y + 0.7, 'PUFF!', { color: '#b6f070', size: 24, life: 0.9 }); }
       if (ev.kind === 'pick') powerFx('chick:pick', ev.x, ev.y, null, audio, fx);
       break;
     case 'chickFlash': // its beams of light (render/powerfx.js)
-      powerFx('chick:glow', ev.x, ev.y, { r: ev.R }, audio, fx);
+      powerFx('chick:glow', ev.x, ev.y, { r: ev.R, egg: ev.egg }, audio, fx);
       fx.flash = Math.max(fx.flash || 0, 0.35);
       fx.flashColor = '#ffd84a';
       fx.shake = Math.max(fx.shake, 0.3);

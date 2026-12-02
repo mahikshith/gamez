@@ -11,7 +11,7 @@
 // flash of the same shape (no motion, no shake). PERF.low: fewer pieces.
 import { PERF } from '../perf.js';
 import { drawPowerEmblem, POWER_INFO } from './powers.js';
-import { drawKindChick } from './chicks.js';
+export const HATCH_ART = { draw: null }; // render/chicks.js puts drawKindChick here (no import cycle)
 
 const TAU = Math.PI * 2;
 const LINE = '#6e3a12';
@@ -40,8 +40,9 @@ const FX = {
     for (let i = 0; i < n; i++) {
       const L = R * (i % 2 ? 0.6 : 1), w = L * 0.16;
       ctx.save(); ctx.rotate((i / n) * TAU);
-      poly(ctx, [[0, 0.12], [-w, L], [w, L]]); ink(ctx, 'rgba(255,236,110,0.9)', px, 2.6, '#b27a0e');
-      poly(ctx, [[0, 0.18], [-w * 0.4, L * 0.82], [w * 0.4, L * 0.82]]); ctx.fillStyle = '#fffbe0'; ctx.fill();
+      const r0 = 0.42, w0 = w * r0 / L; // (starts clear of the chick and its neighbours: the eggs stay seen through the light)
+      poly(ctx, [[-w0, r0], [-w, L], [w, L], [w0, r0]]); ink(ctx, 'rgba(255,236,110,0.62)', px, 2.6, '#b27a0e');
+      poly(ctx, [[0, r0 + 0.05], [-w * 0.35, L * 0.86], [w * 0.35, L * 0.86]]); ctx.fillStyle = 'rgba(255,251,224,0.8)'; ctx.fill();
       ctx.restore();
     }
   },
@@ -59,18 +60,14 @@ const FX = {
     ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) { const y0 = -0.35 - u * 0.9 - i * 0.08, x0 = (i - 1) * 0.17; line(ctx, [[x0, y0], [x0, y0 - 0.32 * (1 - u * 0.5)]], 4 * px, `rgba(230,246,255,${0.9 * (1 - u)})`); }
   },
-  // BULK chick PUFF: it lands heavy: the floor cracks out both sides of it and thud bars slam down over it
+  // BULK chick PUFF: it swells: four fat arrowheads shove out from it on the diagonals (bigger!), with a heavy overshoot
   stomp(ctx, E, u, px) {
-    const g = out3(u / 0.35);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const sd of [-1, 1]) for (let j = 0; j < 2; j++) {
-      const P = [[sd * 0.12, -0.42]];
-      for (let i = 1; i <= 4; i++) P.push([sd * (0.12 + 0.24 * i * g), -0.42 + (i % 2 ? 0.07 : -0.05) * (j ? -1 : 1) - j * 0.06 * i * g]);
-      line(ctx, P, 6 * px, '#2f6a16'); line(ctx, P, 2.4 * px, '#cdf596');
-    }
-    for (let i = 0; i < 3; i++) {
-      const y = 1.05 - 0.5 * out3(u / 0.3) - i * 0.0, x = (i - 1) * 0.24, h = 0.3 - Math.abs(i - 1) * 0.08;
-      ctx.save(); ctx.translate(x, y + (i === 1 ? 0.1 : 0)); poly(ctx, [[-0.05, 0], [0.05, 0], [0.04, h], [-0.04, h]]); ink(ctx, '#8ad44c', px, 2.6, '#2f6a16'); ctx.restore();
+    const g = back(u / 0.3, 2.6), d = 0.42 + 0.38 * g;
+    for (let i = 0; i < 4; i++) {
+      ctx.save(); ctx.rotate(Math.PI / 4 + (i * Math.PI) / 2); ctx.translate(0, d); ctx.scale(1.4, 1.4);
+      poly(ctx, [[-0.2, 0], [0, 0.17], [0.2, 0], [0.09, 0], [0.09, -0.1], [-0.09, -0.1], [-0.09, 0]]); ink(ctx, '#8ad44c', px, 3, '#2f6a16');
+      poly(ctx, [[-0.11, 0.02], [0, 0.11], [0.03, 0.08], [-0.06, 0.02]]); ctx.fillStyle = '#e8f8c8'; ctx.fill();
+      ctx.restore();
     }
   },
   // DRILL chick: a bit spins into the ring under it, chips thrown back out along its bore in a spiral
@@ -84,7 +81,7 @@ const FX = {
     ctx.restore();
     const n = low() ? 7 : 12;
     for (let i = 0; i < n; i++) {
-      const s = ((i / n) + u * 1.4) % 1, y = 0.55 - s * 1.35, x = Math.sin(s * 13 + i * 0.7 + u * 20) * 0.2 * (0.25 + s), r = 0.045 + 0.02 * (i % 3);
+      const s = ((i / n) + u * 1.4) % 1, y = 0.55 - s * 1.35, x = Math.sin(s * 13 + i * 0.7 + u * 20) * 0.2 * (0.25 + s), r = 0.065 + 0.025 * (i % 3);
       ctx.globalAlpha *= 1; ctx.save(); ctx.translate(x, y); ctx.rotate(s * 9 + i);
       poly(ctx, [[r, 0], [-r * 0.6, r * 0.8], [-r * 0.7, -r * 0.7]]); ink(ctx, i % 2 ? '#e8d2a0' : '#dcc2ff', px, 1.6, '#3a1670');
       ctx.restore();
@@ -95,9 +92,9 @@ const FX = {
     const R = Math.hypot(E.x, E.y), a0 = Math.atan2(E.y, E.x), m = low() ? 3 : 4;
     ctx.translate(-E.x, -E.y);
     for (let i = -m; i <= m; i++) {
-      const g = back((u - Math.abs(i) * 0.04) / 0.28), an = a0 + i * (0.5 / Math.max(1, R)), L = (0.62 - Math.abs(i) * 0.07) * g * (i % 2 ? 0.75 : 1), sd = i % 2 ? 1 : -1;
+      const g = back((u - Math.abs(i) * 0.04) / 0.28), an = a0 + i * (0.5 / Math.max(1, R)), L = (0.8 - Math.abs(i) * 0.08) * g * (i % 2 ? 0.75 : 1), sd = i % 2 ? 1 : -1;
       if (g <= 0) continue;
-      const cx = Math.cos(an), cy = Math.sin(an), tx = -cy, ty = cx, w = 0.07, bx = cx * R, by = cy * R, tip = [bx + cx * L * sd, by + cy * L * sd];
+      const cx = Math.cos(an), cy = Math.sin(an), tx = -cy, ty = cx, w = 0.1, bx = cx * R, by = cy * R, tip = [bx + cx * L * sd, by + cy * L * sd];
       poly(ctx, [[bx + tx * w, by + ty * w], tip, [bx - tx * w, by - ty * w]]); ink(ctx, '#bfeaff', px, 2.6, '#2a6aa8');
       line(ctx, [[bx, by], [bx + (tip[0] - bx) * 0.8, by + (tip[1] - by) * 0.8]], 1.6 * px, '#ffffff');
     }
@@ -110,7 +107,7 @@ const FX = {
     P.push([0, 0]);
     const forks = [[3, -1], [5, 1]].map(([j, sd]) => { const F = [P[j]]; for (let i = 1; i < 4; i++) F.push([P[j][0] + sd * i * 0.32 + (rnd(s * 3 + j + i) - 0.5) * 0.2, P[j][1] - i * 0.36]); return F; });
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const [w, c] of [[9, '#2a3fa8'], [5, '#ffd23a'], [2, '#ffffff']]) { line(ctx, P, w * px, c); for (const F of forks) line(ctx, F, w * 0.7 * px, c); }
+    for (const [w, c] of [[17, '#2a3fa8'], [10, '#ffd23a'], [4, '#ffffff']]) { line(ctx, P, w * px, c); for (const F of forks) line(ctx, F, w * 0.7 * px, c); }
   },
   // BOOM chick: a jagged comic blast cloud, three layers, outlined (no shock ring)
   kaboom(ctx, E, u, px) {
@@ -127,8 +124,8 @@ const FX = {
     for (let i = 0; i < n; i++) {
       const a = Math.PI / 2 + (i - (n - 1) / 2) * 0.42, v = 2.4 + rnd(E.seed + i) * 1.2, x = Math.cos(a) * v * T * 0.8 + Math.sin(T * 9 + i) * 0.08, y = Math.sin(a) * v * T - 4.5 * T * T;
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(T * 8 + i * 2) * 0.9 + a - Math.PI / 2);
-      leaf(ctx, 0.3, 0.075, 0.5); ink(ctx, i % 2 ? '#f2c58c' : '#fff0d8', px, 2, '#a8713a');
-      line(ctx, [[0, -0.03], [0, 0.27]], 1.4 * px, '#a8713a');
+      leaf(ctx, 0.5, 0.13, 0.5); ink(ctx, i % 2 ? '#f2c58c' : '#fff0d8', px, 2.6, '#a8713a');
+      line(ctx, [[0, -0.04], [0, 0.46]], 2 * px, '#a8713a');
       ctx.restore();
     }
   },
@@ -178,7 +175,7 @@ const FX = {
   bubbles(ctx, E, u, px) {
     const n = low() ? 5 : 8;
     for (let i = 0; i < n; i++) {
-      const b = rnd(E.seed + i), r = 0.08 + 0.12 * b, y = u * (0.9 + b) + (i % 3) * 0.12, x = (i - (n - 1) / 2) * 0.2 + Math.sin(u * 10 + i) * 0.05, pop = u > 0.7 + b * 0.25;
+      const b = rnd(E.seed + i), r = 0.12 + 0.15 * b, y = u * (0.9 + b) + (i % 3) * 0.12, x = (i - (n - 1) / 2) * 0.2 + Math.sin(u * 10 + i) * 0.05, pop = u > 0.7 + b * 0.25;
       if (pop) continue;
       ctx.beginPath(); ctx.ellipse(x, y, r * (1 + 0.08 * Math.sin(u * 20 + i)), r, 0, 0, TAU);
       ctx.fillStyle = 'rgba(200,240,255,0.35)'; ctx.fill(); ctx.lineWidth = 2.2 * px; ctx.strokeStyle = '#2f8fd0'; ctx.stroke();
@@ -202,6 +199,7 @@ const FX = {
   },
   // SLOW FUSE: a fuse rope, its spark crawling slowly back along it, the burnt part behind
   fuse(ctx, E, u, px) {
+    ctx.scale(1.6, 1.6);
     const m = 20, P = []; for (let i = 0; i <= m; i++) { const s = i / m; P.push([-0.9 + 1.8 * s, Math.sin(s * 9) * 0.08]); }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     line(ctx, P, 9 * px, LINE); line(ctx, P, 5.5 * px, '#d9b070');
@@ -213,7 +211,7 @@ const FX = {
   },
   // REWIND: clock hands sweep backwards, ghosts of the hand trailing behind them
   clockhands(ctx, E, u, px) {
-    const g = back(u / 0.2), m = Math.PI / 2 + out3(u) * TAU * 1.25, h = Math.PI / 2 + out3(u) * TAU * 0.3;
+    const g = 1.6 * back(u / 0.2), m = Math.PI / 2 + out3(u) * TAU * 1.25, h = Math.PI / 2 + out3(u) * TAU * 0.3;
     ctx.scale(g, g); ctx.lineCap = 'round';
     for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, r0 = i % 3 ? 0.56 : 0.5; line(ctx, [[Math.cos(a) * r0, Math.sin(a) * r0], [Math.cos(a) * 0.64, Math.sin(a) * 0.64]], (i % 3 ? 3 : 5) * px, '#e8c36a'); }
     for (let k = 3; k >= 0; k--) { const a = m - k * 0.22; ctx.globalAlpha *= 1; line(ctx, [[0, 0], [Math.cos(a) * 0.52, Math.sin(a) * 0.52]], (k ? 4 : 8) * px, k ? `rgba(255,240,200,${0.5 - k * 0.1})` : LINE); }
@@ -254,8 +252,8 @@ const FX = {
   },
   // LUCKY FRECKLES: a four-leaf clover pops and turns
   clover(ctx, E, u, px) {
-    const s = 0.24 * back(u / 0.25);
-    ctx.rotate(0.6 * out3(u));
+    const s = 0.34 * back(u / 0.25);
+    ctx.translate(0, 0.45); ctx.rotate(0.6 * out3(u));
     line(ctx, [[0, 0], [0.05, -s * 1.4]], 4 * px, '#2f7a35');
     for (let i = 0; i < 4; i++) {
       ctx.save(); ctx.rotate((i / 4) * TAU + Math.PI / 4);
@@ -266,31 +264,31 @@ const FX = {
   // THICK SHELL (dino): a row of back plates stands up over the shell
   plates(ctx, E, u, px) {
     for (let i = 0; i < 4; i++) {
-      const a = Math.PI * (0.72 - i * 0.147), g = back((u - i * 0.05) / 0.22), h = (i === 1 || i === 2 ? 0.26 : 0.19) * g;
+      const a = Math.PI * (0.72 - i * 0.147), g = back((u - i * 0.05) / 0.22), h = (i === 1 || i === 2 ? 0.42 : 0.3) * g;
       if (g <= 0) continue;
-      const cx = Math.cos(a), cy = Math.sin(a), tx = -cy, ty = cx, b = 0.3;
-      poly(ctx, [[cx * b + tx * 0.08, cy * b + ty * 0.08], [cx * (b + h), cy * (b + h)], [cx * b - tx * 0.08, cy * b - ty * 0.08]]); ink(ctx, '#7fe08a', px, 2.6, '#1f5a22');
+      const cx = Math.cos(a), cy = Math.sin(a), tx = -cy, ty = cx, b = 0.28;
+      poly(ctx, [[cx * b + tx * 0.12, cy * b + ty * 0.12], [cx * (b + h), cy * (b + h)], [cx * b - tx * 0.12, cy * b - ty * 0.12]]); ink(ctx, '#7fe08a', px, 3, '#1f5a22');
       line(ctx, [[cx * b, cy * b], [cx * (b + h * 0.8), cy * (b + h * 0.8)]], 1.6 * px, '#d8ffd0');
     }
   },
-  // HOT SHELL (lava): three tall flame tongues lick up round the egg
-  tongues(ctx, E, u, px) {
+  // HOT SHELL (lava): the shell glows: wavy heat ribbons rise off it, an ember on each
+  heat(ctx, E, u, px) {
+    const g = out3(u / 0.35);
     for (let i = 0; i < 3; i++) {
-      const g = back((u - i * 0.04) / 0.25) * (1 - ss(0.65, 1, u) * 0.5), L = (i === 1 ? 0.78 : 0.52) * g, x = (i - 1) * 0.2;
-      ctx.save(); ctx.translate(x, -0.05); ctx.rotate((i - 1) * -0.25 + Math.sin(u * 20 + i) * 0.08);
-      leaf(ctx, L, 0.15, 0.3); ink(ctx, '#ff7a1a', px, 2.6, '#8a2208'); ctx.scale(0.5, 0.65); leaf(ctx, L, 0.15, 0.3); ctx.fillStyle = '#ffd84a'; ctx.fill();
-      ctx.restore();
+      const x0 = (i - 1) * 0.22, P = [];
+      for (let k = 0; k <= 10; k++) { const s2 = k / 10; P.push([x0 + Math.sin(s2 * 9 - u * 14 + i * 2) * 0.07 * (0.4 + s2), 0.25 + s2 * 0.75 * g]); }
+      line(ctx, P, 11 * px, '#8a2208'); line(ctx, P, 7 * px, i % 2 ? '#ffb347' : '#ff7a1a'); line(ctx, P.slice(0, 7), 2.6 * px, '#fff3b0');
+      twinkle(ctx, P[10][0], P[10][1] + 0.05, 0.08, '#ffd84a');
     }
   },
-  // FROST TOUCH: a snowflake grows on the villain it touched
-  snowflake(ctx, E, u, px) {
-    const L = 0.48 * out3(u / 0.35);
-    ctx.translate((E.o.vx ?? E.x) - E.x, (E.o.vy ?? E.y) - E.y); ctx.rotate(0.3 * u); ctx.lineCap = 'round';
-    for (const [w, c] of [[8, '#2a6aa8'], [3.4, '#ffffff']]) for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU, ca = Math.cos(a), sa = Math.sin(a);
-      line(ctx, [[0, 0], [ca * L, sa * L]], w * px, c);
-      for (const f of [0.5, 0.78]) for (const sd of [-1, 1]) { const b = a + sd * 0.7, l = L * 0.28 * (f > 0.6 ? 0.7 : 1); line(ctx, [[ca * L * f, sa * L * f], [ca * L * f + Math.cos(b) * l, sa * L * f + Math.sin(b) * l]], w * 0.8 * px, c); }
-    }
+  // FROST TOUCH: a frost cap clamps on the villain it touched, icicles growing down from it
+  icecap(ctx, E, u, px) {
+    const g = back(u / 0.28);
+    ctx.translate((E.o.vx ?? E.x) - E.x, (E.o.vy ?? E.y) - E.y + 0.25);
+    const P = [[-0.5 * g, 0]]; for (let i = 0; i <= 8; i++) P.push([-0.5 * g + i * 0.125 * g, 0.12 + (i % 2 ? 0.1 : 0.02) * g]); P.push([0.5 * g, 0]);
+    for (let i = 4; i >= 0; i--) { const x = -0.4 * g + i * 0.2 * g, L = (0.16 + 0.22 * ((i * 7) % 3) / 2) * ss(0.1, 0.6, u); P.push([x + 0.05, 0], [x, -L], [x - 0.05, 0]); }
+    poly(ctx, P); ink(ctx, '#d6f2ff', px, 3, '#2a6aa8');
+    line(ctx, [[-0.38 * g, 0.08], [0.3 * g, 0.12]], 2.4 * px, '#ffffff');
   },
   // ZAP (thunder egg): a crackling arc jumps from the egg to the villain it touched
   arc(ctx, E, u, px, T) {
@@ -298,7 +296,7 @@ const FX = {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (let s = 0; s < 2; s++) {
       const P = [[0, 0]]; for (let i = 1; i < 7; i++) { const j = (rnd(f * 7 + i + s * 31) - 0.5) * 0.3; P.push([vx * i / 7 + nx * j, vy * i / 7 + ny * j]); } P.push([vx, vy]);
-      for (const [w, c] of [[7, '#1b5f9e'], [3.2, '#9fdcff'], [1.2, '#ffffff']]) line(ctx, P, w * (s ? 0.6 : 1) * px, c);
+      for (const [w, c] of [[11, '#1b5f9e'], [5.5, '#9fdcff'], [2, '#ffffff']]) line(ctx, P, w * (s ? 0.6 : 1) * px, c);
     }
   },
   // PEARL SHINE: a scallop shell opens like a fan behind the egg
@@ -325,19 +323,19 @@ const FX = {
   },
   // STAR PULL (galaxy): a tapered starry streak from the orb into the egg
   starstreak(ctx, E, u, px) {
-    const ox = (E.o.ox ?? E.x) - E.x, oy = (E.o.oy ?? E.y) - E.y, L = Math.hypot(ox, oy) || 1, nx = -oy / L, ny = ox / L, w = 0.1 * (1 - u * 0.5);
+    const ox = (E.o.ox ?? E.x) - E.x, oy = (E.o.oy ?? E.y) - E.y, L = Math.hypot(ox, oy) || 1, nx = -oy / L, ny = ox / L, w = 0.18 * (1 - u * 0.5);
     poly(ctx, [[nx * w, ny * w], [ox, oy], [-nx * w, -ny * w]]); ctx.fillStyle = 'rgba(191,168,255,0.7)'; ctx.fill();
-    for (let i = 0; i < 4; i++) { const s = ((i / 4) + u * 1.6) % 1; twinkle(ctx, ox * (1 - s), oy * (1 - s), 0.09 * (1 - s * 0.5), i % 2 ? '#ffffff' : '#d8ccff'); }
+    for (let i = 0; i < 4; i++) { const s = ((i / 4) + u * 1.6) % 1; twinkle(ctx, ox * (1 - s), oy * (1 - s), 0.15 * (1 - s * 0.5), i % 2 ? '#ffffff' : '#d8ccff'); }
   },
   // GRIP (robot): cleats bite into the ice under the egg
   cleats(ctx, E, u, px) {
     const d = 0.04 * Math.sin(clamp(u / 0.4, 0, 1) * Math.PI);
-    for (let i = 0; i < 3; i++) { const x = (i - 1) * 0.16; ctx.save(); ctx.translate(x, -0.32 - d); poly(ctx, [[-0.05, 0.04], [0.05, 0.04], [0.03, -0.06], [-0.03, -0.06]]); ink(ctx, '#cfe4ff', px, 2, '#33404a'); ctx.restore(); }
+    for (let i = 0; i < 3; i++) { const x = (i - 1) * 0.22; ctx.save(); ctx.translate(x, -0.3 - d); poly(ctx, [[-0.08, 0.05], [0.08, 0.05], [0.05, -0.11], [-0.05, -0.11]]); ink(ctx, '#cfe4ff', px, 2.6, '#33404a'); ctx.beginPath(); ctx.arc(0, 0, 0.02, 0, TAU); ctx.fillStyle = '#33404a'; ctx.fill(); ctx.restore(); }
   },
   // an orb is taken: the power's own emblem jumps out of the egg (its shape is the power's), straight streaks round it
   emblem(ctx, E, u, px, T) {
     const s = 0.8 * back(u / 0.25) * (1 - 0.15 * u), y = 0.25 + 0.4 * out3(u / 0.5), id = E.o.power;
-    if (id && id.startsWith('hatch_')) { ctx.save(); ctx.translate(0, y); ctx.scale(s / 100, -s / 100); drawKindChick(ctx, id.slice(6), 0, 0, 70, T); ctx.restore(); } // a hatch orb: the chick itself
+    if (id && id.startsWith('hatch_')) { ctx.save(); ctx.translate(0, y); ctx.scale(s / 100, -s / 100); if (HATCH_ART.draw) HATCH_ART.draw(ctx, id.slice(6), 0, 0, 70, T); ctx.restore(); } // a hatch orb: the chick itself
     else drawPowerEmblem(ctx, id, 0, y, s, T);
   },
 };
@@ -377,8 +375,8 @@ export const PFX = {
   // the egg skins' powers (sim/perks.js 'perk', main.js perkBeat)
   'perk:speckled': R('perk', 'clover', 0.55, [['near_miss', 1, 0.8]]),
   'perk:dino': R('perk', 'plates', 0.5, [['thorn_snap', 1, 1], ['steel_on', 1.4, 0.4]]),
-  'perk:lava': R('perk', 'tongues', 0.55, [['fire_burn', 1, 1], ['fire_ignite', 1.3, 0.5]]),
-  'perk:frosty': R('perk', 'snowflake', 0.55, [['frost_lick', 1, 0.7], ['glass_crack', 1.1, 0.6]]),
+  'perk:lava': R('perk', 'heat', 0.55, [['fire_burn', 1, 1], ['fire_ignite', 1.3, 0.5]]),
+  'perk:frosty': R('perk', 'icecap', 0.55, [['frost_lick', 1, 0.7], ['glass_crack', 1.1, 0.6]]),
   'perk:thunder': R('perk', 'arc', 0.45, [['jelly_zap', 1.3, 0.8], ['thunder', 1.5, 0.4]]),
   'perk:pearl': R('perk', 'scallop', 0.55, [['glass_crack', 1.5, 0.5], ['unlock', 1.2, 0.5]]),
   'perk:gator': R('perk', 'jaws', 0.45, [['gator_snap', 1, 0.8]]),
@@ -459,6 +457,7 @@ export function drawPowerFx(ctx, sim, t, k, api = {}) {
     const u = calm ? 0.6 : T / D, a = calm ? 1 - T / D : 1 - ss(0.62, 1, u);
     const f = FX[E.f];
     if (!f || a <= 0.01) continue;
+    const eg = E.o.egg; if (eg && eg.body && eg.alive && E.f !== 'drill') { const q = eg.body.getPosition(); E.x = q.x; E.y = q.y; } // it rides on the chick
     ctx.save();
     ctx.globalAlpha = a;
     ctx.translate(E.x, E.y);
