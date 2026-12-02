@@ -94,7 +94,7 @@ import { drawCrawler, SPECIES as CRAWLER_SPECIES, crawlerAnim } from './render/c
 import { drawFrogs, drawFrogTele, frogEvent, frogAnim, drawFrog } from './render/frog.js'; // v3.3 frog
 import { drawPips, pipEvent, pipCalm } from './render/pip.js'; // 0.8.17 pip
 import { PIP_DEMO } from './data/pip-demo.js'; // 0.8.17 pip: his practice vault (joins LAB_DEMOS below)
-import { drawCocos, drawCocoOver, cocoEvent, cocoCalm } from './render/coco.js'; // 0.8.17 coco
+import { drawCocos, drawCocoOver, cocoEvent, cocoCalm, cocoPinch } from './render/coco.js'; // 0.8.17 coco
 import { moverEvent } from './render/movethorn.js'; // 0.8.18 the moving thorn
 import { COCO_DEMO } from './data/coco-demo.js'; // 0.8.17 coco: his practice vault (joins LAB_DEMOS below)
 import { drawBayou, drawBayouOver, bayouEvent, drawGator, drawTurtle, drawSwarm, drawGatorCard, drawGatorEmblem } from './render/bayou.js'; // v3.7 Gator Bayou
@@ -4690,7 +4690,7 @@ function overNest(sim, e) {
   return dy < 0.95 && dy > -0.3 && Math.abs(p.x - n.x) < sim.nestW / 2 + 0.05;
 }
 function drawEggFelt(e, t, k) {
-  const ml = e.joint && !save.calm ? magnetLean(e) : null; // 2026-11-20: magnetised eggs stretch toward each other while they are pulled
+  const ml = e.joint && !save.calm ? magnetLean(e) : cocoPinch(G.sim, e, t); // 2026-11-20: magnetised eggs stretch toward each other while they are pulled; 0.8.21: the egg in Coco's tail is squeezed a little
   if (!ml) { drawEggFelt0(e, t, k); return; }
   const p = e.body.getPosition();
   ctx.save();

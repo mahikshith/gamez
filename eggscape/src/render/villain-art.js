@@ -77,7 +77,13 @@ const ART = {
   },
   frog(ctx, x, y, d, t) { drawFrog(ctx, x - d * 0.04, y + d * 0.3, d * 0.8, t, frogPortrait(t)); }, // 0.8.18: the lock-on, a lip-lick, the egg in its cheeks, ptoo
   penguin(ctx, x, y, d, t) { drawPenguin(ctx, x, y + d * 0.4, d * 0.66, t, penguinPose('idle', t), { face: 1 }); }, // 0.8.17 pip
-  monkey(ctx, x, y, d, t) { drawMonkey(ctx, x - d * 0.04, y + d * 0.42, d * 0.8, t, monkeyPose('laugh', t), { face: 1 }); }, // 0.8.17 coco
+  monkey(ctx, x, y, d, t) { // 0.8.17 coco; 0.8.21: hanging from a bamboo ring, his hands closed on it (as in play)
+    const s = d * 0.74, u = s / 100, R = 235 * u, gy = y - d * 0.29, cy = gy - R, th = 9 * u;
+    ctx.save(); ctx.lineCap = 'butt';
+    for (const [lw, col, rr] of [[th, '#1f3d1c', R - th / 2], [th * 0.74, '#4f9a3c', R - th / 2], [th * 0.26, '#7cc45a', R - th * 0.42]]) { ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, cy, rr, Math.PI / 2 - 0.3, Math.PI / 2 + 0.3); ctx.stroke(); }
+    ctx.restore();
+    drawMonkey(ctx, x, gy, s, t, monkeyPose('ride', t * 0.6), { face: 1, rings: [{ x, y: cy, r0: R, r1: R - th }] });
+  },
   eagle(ctx, x, y, d, t) { drawEagle(ctx, x, y + d * 0.08, d * 0.54, t, { w: { hover: 1 }, phase: t * 8.5, face: 1 }); },
   'boss:eagle'(ctx, x, y, d, t) { drawEagle(ctx, x, y + d * 0.08, d * 0.56, t, { w: { hover: 1 }, phase: t * 8.5, face: -1 }); },
   salamander(ctx, x, y, d, t) {
