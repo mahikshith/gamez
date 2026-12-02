@@ -56,16 +56,25 @@ export const FROG = {
   bopV: 1.3, bopCD: 0.8, offT: 1.4, // m/s an egg landing on it that counts as a bop; s between bops; s it looks offended
   bellyT: 3, // s its belly glows the colour of a swallowed orb (then a soft glow while it still holds it)
   decoyR: 4, // m: a hatched chick this close is what it hunts instead of the eggs
+  // 0.8.21 the scoot (the owner: "it is not aggressive at all ... put more jumps"): between channel hops a short hop along its
+  // own floor toward the egg it watches, with its own short tell (scootWarn x the mode's warn). It never scoots further
+  // than scootLen m, stops scootStop m short of the egg's angle, and only when the egg is more than scootMin m round.
+  scootWarn: 0.3, scootLen: 0.95, scootStop: 0.45, scootMin: 0.7, scootH: 0.3,
+  turnR: 0.35, // m: an egg this far round behind it makes it turn to face it (the about-face is drawn in render/frog.js)
 };
 // where the egg sits in its cheeks, from the feet: along the surface (forward) and up the normal, m (render/frog.js draws it there)
 export const FROG_CHEEK = { f: 0.3, u: 0.3 };
 // per mode: every = hop gap x, lick = lick gap x, tongue = tongue length (m), warn = telegraph x
 // 0.8.18 snatch: snReach (m, mouth to the egg's middle), snWarn (s the lock-on lasts), snCD (s between snatches), snMax (a
 // level), dizzy (deg of its ring turned within about spinTau s that makes it spit)
+// 0.8.21 (hunts harder on Medium and Hard; Easy as before): scoot = s between scoots (over the dyn row's chase), hunt = x
+// FROG.hunt (how soon an egg in another channel brings the next hop forward). Medium was snReach 1.45, snCD 8, hunt 1;
+// Hard every 0.8, hunt 1. The tells (warn, snWarn) are unchanged. Medium's every stays 1 and Hard's snatch numbers stay:
+// faster hops there cost L52 its planner proof (Medium every 0.9 / 0.95, Hard snReach 1.65 + snCD 5.5 did not prove).
 export const FROG_MODE = {
-  easy: { every: 1.4, lick: 1.6, tongue: 1.1, warn: 1.3, snReach: 1.2, snWarn: 1.4, snCD: 99, snMax: 1, dizzy: 10 },
-  medium: { every: 1, lick: 1, tongue: 1.5, warn: 1, snReach: 1.45, snWarn: 0.95, snCD: 8, snMax: 3, dizzy: 14 },
-  hard: { every: 0.8, lick: 0.8, tongue: 1.6, warn: 0.85, snReach: 1.55, snWarn: 0.8, snCD: 6, snMax: 4, dizzy: 18 },
+  easy: { every: 1.4, lick: 1.6, tongue: 1.1, warn: 1.3, snReach: 1.2, snWarn: 1.4, snCD: 99, snMax: 1, dizzy: 10, scoot: 3.4, hunt: 1 },
+  medium: { every: 1, lick: 1, tongue: 1.5, warn: 1, snReach: 1.55, snWarn: 0.95, snCD: 7, snMax: 3, dizzy: 14, scoot: 1.7, hunt: 0.85 },
+  hard: { every: 0.76, lick: 0.8, tongue: 1.6, warn: 0.85, snReach: 1.55, snWarn: 0.8, snCD: 6, snMax: 4, dizzy: 18, scoot: 1.25, hunt: 0.8 },
 };
 const CAT_FROG = 256, MASK_FROG = 2; // collides with eggs only (CAT.EGG = 2, and sim.js adds this category to the egg mask)
 // polygons in the frog's frame (x along the surface, y out of it, feet at y = 0): a dome when sitting on a floor,
@@ -97,6 +106,7 @@ export const frogMethods = {
         // snatch cooldown and count; the bonk (1 shot at a wall, 2 slapped); its ring's leaky turn sum (deg); a bop to
         // handle, its cooldown, s offended; the swallowed orb's type and s since; s the spit lasted (render)
         eg: -1, egT: 0, egHop: 0, gx: 0, gy: 0, snCD: P.delay ?? 3, snN: 0, snMx: P.sn ?? 99, bkN: 0, bonk: 0, spin: 0, bopReq: 0, bopCD: 0, off: 0, belly: '', bsrc: '', bellyT: 0, spWhy: '',
+        sk: 1.2, // 0.8.21: s to its next scoot
       };
       this.frogs.push(F);
       this.frogSeat(F);
@@ -211,7 +221,7 @@ export const frogMethods = {
     if (!this.frogs || !this.frogs.length) return;
     const play = this.state === 'play';
     this.frogs.forEach((F, i) => {
-      for (const k of ['lickCD', 'scareCD', 'bumpCD', 'snCD', 'bopCD', 'off']) if (F[k] > 0) F[k] = Math.max(0, F[k] - dt);
+      for (const k of ['lickCD', 'scareCD', 'bumpCD', 'snCD', 'bopCD', 'off', 'sk']) if (F[k] > 0) F[k] = Math.max(0, F[k] - dt);
       if (F.belly) { const b0 = F.bellyT; F.bellyT += dt; if (b0 < 0.95 && F.bellyT >= 0.95) this.emit('frogBurp', { x: F.x, y: F.y, id: F.id, orb: F.belly }); }
       if (F.eg >= 0) F.egT += dt;
       F.bump = Math.max(0, F.bump - dt * 3);
@@ -239,11 +249,12 @@ export const frogMethods = {
   frogM() {
     const M = FROG_MODE[this.mode] || FROG_MODE.medium, d = this._dynFrog || (this._dynFrog = dyn('frog', 'medium', this.level.dyn && this.level.dyn.frog));
     const h = this.menaceHeat ? this.menaceHeat() : 1;
-    return { ...M, every: M.every / (d.tempo * h), lick: (M.lick * d.rest) / (FROG.lickCD * h) };
+    return { ...M, every: M.every / (d.tempo * h), lick: (M.lick * d.rest) / (FROG.lickCD * h), scoot: (M.scoot * 0.85) / Math.max(0.2, d.chase) };
   },
   frogOne(F, dt, play) {
     const M = this.frogM();
     if (F.tok && F.ph === 'sit' && F.eg < 0) { F.tok = 0; if (this.menaceDone) this.menaceDone('f' + F.id, 'snatch', false); } // the snatch is over: the director's token back
+    if (F.hk === 'scoot' && (F.ph === 'crouch' || F.ph === 'hop')) F.next -= dt; // 0.8.21: a scoot does not hold up its channel hop
     if (F.ph === 'hop') { this.frogFly(F); return; }
     this.frogPlace(F);
     if (!play) { if (F.eg >= 0) this.frogRelease(F, 'end'); F.bopReq = 0; return; }
@@ -282,13 +293,19 @@ export const frogMethods = {
         }
         if (F.snCD <= 0 && F.snN < Math.min(M.snMax, F.snMx ?? 99)) { const pr = this.frogEggPrey(F, M); if (pr && (this.menaceMay ? this.menaceMay('f' + F.id, 'snatch') : true)) { F.tok = 1; this.frogLick(F, pr, M); return; } }
         if (F.lickCD <= 0) { const pr = this.frogPrey(F, M); if (pr) { this.frogLick(F, pr, M); return; } }
+        // 0.8.21 the scoot: a short hop along its floor toward the egg it watches (it turns to face it first)
+        if (F.sk <= 0 && F.next > 0.8) {
+          F.sk = M.scoot;
+          const sc = this.frogScootPlan(F);
+          if (sc) { this.frogPlan(F, sc, false); this.frogSet(F, 'crouch', FROG.scootWarn * M.warn); this.emit('frogCrouch', { x: F.x, y: F.y, id: F.id, scoot: 1 }); return; }
+        }
         // 0.8.10: an egg in another channel brings the hop forward (never closer together than FROG.hunt), so the frog
         // goes after the eggs instead of sitting out its timer
         if ((F.next -= dt) > 0) {
           // (aggroB, the menace merge) the wait it drew at its last landing, at that moment's heat (F.full); before the first
           // hop the nominal one without the heat: the live heat must not stretch or shrink a wait already drawn
           const full = F.full ?? F.every * M.every * (this.menaceHeat ? this.menaceHeat() : 1), aim = this.frogAim(F);
-          if (!(aim && !aim.idle && aim.ch !== F.fi && full - F.next >= FROG.hunt * M.every)) return;
+          if (!(aim && !aim.idle && aim.ch !== F.fi && full - F.next >= FROG.hunt * (M.hunt ?? 1) * M.every)) return;
         }
         const plan = this.frogPick(F, false, null);
         if (plan) { this.frogPlan(F, plan, false); this.frogSet(F, 'crouch', FROG.hopWarn * M.warn); this.emit('frogCrouch', { x: F.x, y: F.y, id: F.id }); } else F.next = 1.5;
@@ -565,7 +582,10 @@ export const frogMethods = {
         if (!this.frogGapOk(g)) return;
         const wg = ring.body.getAngle() + g.a;
         if (Math.sin(wg) > FROG.low || Math.abs(wrap(wg - wf)) * ring.r > reach) return;
+        // 0.8.21: it lands beyond the gap, never back toward where it came from (a gap right above it: either way)
+        const dG = wrap(wg - wf), lead = Math.abs(dG) * ring.r > 0.3 ? (dG > 0 ? 1 : -1) : 0;
         for (const side of [1, -1]) {
+          if (lead && side !== lead) continue;
           const land = this.frogLandAt(F, hk, ri, ti, g, wg, side);
           if (!land) continue;
           let w = 1;
@@ -638,12 +658,50 @@ export const frogMethods = {
     const T = this.rings[F.fi], land = this.frogLandSpot(F, T, F.fi, tw);
     return land ? { hk: 'step', hr: F.fi, hg: 0, ti: F.fi, ...land } : null;
   },
+  // 0.8.21 the scoot: toward the egg it watches (a decoy or a chick it hunts first), along its own floor. An egg close by
+  // but behind it only turns it round (F.face: exact data, the about-face is drawn by render/frog.js).
+  frogScootPlan(F) {
+    if (F.gi >= 0 || F.side > 0) return null;
+    const ring = this.rings[F.fi], r = ring.r;
+    let tw = null, bd = 1e9;
+    const aim = this.frogAim(F);
+    if (aim && aim.lure) tw = aim.w;
+    else for (const e of this.aliveEggs()) {
+      if (!e.body || e.chick || e.hc) continue;
+      const c = this.channelOf(e);
+      if (c < F.fi - 1 || c > F.fi + 1) continue;
+      const p = e.body.getPosition(), w = Math.atan2(p.y, p.x), d = Math.abs(wrap(w - F.wa)) + 0.25 * Math.abs(c - F.fi);
+      if (Math.sin(w) < 0.2 && d < bd) { bd = d; tw = w; }
+    }
+    let stop = FROG.scootStop;
+    if (tw === null && aim && !aim.idle) { // no egg near its channels: it scoots up to the edge of the gap that leads to the one it hunts
+      const n = this.rings.length;
+      for (const ri of [F.fi, F.fi - 1]) {
+        if (ri < 0 || (ri === F.fi && F.fi > n - 2)) continue;
+        const ti = ri === F.fi ? F.fi + 1 : F.fi - 1, G = this.rings[ri];
+        if (Math.abs(ti - aim.ch) >= Math.abs(F.fi - aim.ch)) continue; // only a gap that leads toward it
+        for (const g of G.gaps) {
+          const wg = G.body.getAngle() + g.a, dd = Math.abs(wrap(wg - F.wa)) + 0.3 * Math.abs(wrap(wg - aim.w));
+          if (!this.frogGapOk(g) || Math.sin(wg) > FROG.low) continue;
+          if (dd < bd) { bd = dd; tw = wg; stop = g.len / 2 + 0.3; }
+        }
+      }
+    }
+    if (tw === null) return null;
+    const d = wrap(tw - F.wa), dist = Math.abs(d) * r, f = (d > 0 ? 1 : -1) * -F.side;
+    if (dist > FROG.turnR && f !== F.face) F.face = f; // it turns to face what it hunts
+    if (dist < Math.max(FROG.scootMin, stop + 0.35)) return null;
+    const step = Math.min(dist - stop, FROG.scootLen);
+    if (step < 0.35) return null;
+    const land = this.frogLandSpot(F, ring, F.fi, F.wa + (d > 0 ? 1 : -1) * (step / r));
+    return land ? { hk: 'scoot', hr: F.fi, hg: 0, ti: F.fi, ...land } : null;
+  },
   frogPlan(F, p, scared) {
     Object.assign(F, { hk: p.hk, hr: p.hr, hg: p.hg, ti: p.ti, tla: p.tla, tr: p.tr, tpl: p.tpl, ts: p.ts ?? -1, hh: scared ? FROG.scareHop : 1 });
     F.sri = F.fi; F.sla = F.la; F.sr = F.rf;
     const w0 = F.wa, w1 = this.rings[p.ti].body.getAngle() + p.tla;
     const arc = Math.abs(wrap(w1 - w0)) * this.rings[p.ti].r + (p.hk === 'step' ? 0 : 1.0);
-    F.hd = clamp(0.46 + 0.1 * arc, 0.5, 0.9) * (scared ? 0.9 : 1);
+    F.hd = p.hk === 'scoot' ? clamp(0.3 + 0.1 * arc, 0.32, 0.42) : clamp(0.46 + 0.1 * arc, 0.5, 0.9) * (scared ? 0.9 : 1);
     const dir = wrap(w1 - w0); // the way round: + is counter-clockwise, the frog's "forward" (face)
     if (Math.abs(dir) > 0.02) F.face = (dir > 0 ? 1 : -1) * -F.side; // forward along the surface: the tangent runs counter-clockwise on an inner face
   },
@@ -651,7 +709,7 @@ export const frogMethods = {
     // the gap may have turned away during the crouch: then it only wobbles and stays
     if (F.hk === '') { F.sc = 0; this.frogSet(F, 'sit'); return; } // it only cowered
     let ok = true;
-    if (ok && F.hk !== 'step') {
+    if (ok && F.hk !== 'step' && F.hk !== 'scoot') {
       const ring = this.rings[F.hr], g = ring.gaps[F.hg], wg = ring.body.getAngle() + g.a;
       ok = this.frogGapOk(g) && Math.abs(wrap(wg - F.wa)) * ring.r < (F.hh > 1 ? FROG.scareReach : FROG.reach) + 0.6 && Math.sin(wg) < 0.1;
     }
@@ -686,9 +744,9 @@ export const frogMethods = {
     if (F.hk === 'drop') {
       const wT = wS + wrap(T.body.getAngle() + F.tla - wS);
       K.push({ t: 0.55, w: wS + (wT - wS) * 0.45, r: rS + (rT - rS) * 0.22 }, { t: 1, w: wT, r: rT }); // gravity: slow, then faster
-    } else if (F.hk === 'step') {
-      const wT = wS + wrap(T.body.getAngle() + F.tla - wS);
-      K.push({ t: 0.5, w: (wS + wT) / 2, r: Math.min(rS, rT) - H }, { t: 1, w: wT, r: rT });
+    } else if (F.hk === 'step' || F.hk === 'scoot') {
+      const wT = wS + wrap(T.body.getAngle() + F.tla - wS), h = F.hk === 'scoot' ? FROG.scootH : H;
+      K.push({ t: 0.5, w: (wS + wT) / 2, r: Math.min(rS, rT) - h }, { t: 1, w: wT, r: rT });
     } else {
       const G = R[F.hr], wG = wS + wrap(G.body.getAngle() + G.gaps[F.hg].a - wS), rG = G.r;
       const wT = wG + wrap(T.body.getAngle() + F.tla - wG);
@@ -719,12 +777,15 @@ export const frogMethods = {
   },
   frogLand(F) {
     if (F.ts !== F.side) F.face = -F.face; // the tangent flips with the surface: keep it looking the same way on screen
+    const scoot = F.hk === 'scoot';
     F.fi = F.ti; F.la = F.tla; F.rf = F.tr; F.gi = F.tpl; F.side = F.ts; F.shp = F.gi >= 0 ? 'table' : 'dome';
     F.air = 0; F.u = 0; F.hk = '';
     this.frogPlace(F);
     F.solid = this.frogEggNear(F) ? 0 : 1;
-    F.full = F.every * this.frogM().every; // (aggroB) the nominal wait at this heat: the hunt rule measures from it
-    F.next = F.full * (0.85 + 0.3 * this.rand());
+    if (!scoot) { // (a scoot keeps the wait it was counting down)
+      F.full = F.every * this.frogM().every; // (aggroB) the nominal wait at this heat: the hunt rule measures from it
+      F.next = F.full * (0.85 + 0.3 * this.rand());
+    }
     this.frogSet(F, 'land', FROG.land);
     this.emit('frogLand', { x: F.x, y: F.y, id: F.id, plug: F.gi >= 0 ? 1 : 0, scared: F.sc });
   },
