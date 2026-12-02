@@ -46,8 +46,8 @@ export const DYN = {
   thornback: { abs: true, tempo: 1.15, rest: 1.2, tell: 0.9, snatch: 1.4, chase: 0.6, threat: 5, moves: ['drop', 'hip', 'roll'] },
   // the chameleon (L31, L34): orbs only; vanishes, crosses unseen, pops up by the orb, tongue
   chameleon: { abs: true, tempo: 2.2, rest: 2.2, tell: 0.6, snatch: 0.6, chase: 1, threat: 3, moves: ['ghost', 'pop', 'tongue'] },
-  // the frog (L9, L49, L52): hops between channels, licks orbs, snatches an egg into its cheeks and spits it
-  frog: { abs: true, tempo: 1.2, rest: 3.2, tell: 0.7, snatch: 0.95, chase: 0.7, threat: 4, moves: ['hop', 'lick', 'snatch', 'spit'] },
+  // the frog (L9, L49, L52): hops between channels, licks orbs, snatches an egg into its cheeks and spits it (0.8.21: chase sets how often it scoots toward the egg it watches: scoot s x 0.85 / chase; was 0.7)
+  frog: { abs: true, tempo: 1.2, rest: 3.2, tell: 0.7, snatch: 0.95, chase: 0.85, threat: 4, moves: ['hop', 'lick', 'snatch', 'spit'] },
   // the volcano (lava world weather and the salamander boss's volley): bombs on marked ring sections
   volcano: { abs: true, tempo: 0.67, rest: 9, tell: 1.8, snatch: 0, chase: 0, threat: 2, moves: ['bomb', 'volley'] },
 };
