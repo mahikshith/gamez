@@ -338,7 +338,7 @@ function strikeFor(L, i) {
 let lastCoins = null;
 // the Ledger files every change of the purse under a reason: the press that caused it, or the one named by the code (win, treasure, taste)
 let ledWhy = 'other';
-const ledWhyOf = (id) => (/^(buy|item|chick|charge|hen|skin|kit|set|gate|cb):/.test(id) || id === 'deal' ? 'shop' : /^rewind/.test(id) ? 'rewind' : /^skip/.test(id) ? 'skip' : /^spin/.test(id) ? 'spin' : id === 'chest' ? 'chest' : id === 'tr:open' ? 'treasure' : id === 'home:chest' ? 'daily' : id === 'ad:coins' || id === 'double' ? 'video' : /^(nudge|sample|help|of)(:|$)/.test(id) ? 'gift' : id === 'go' || id === 'ally' || id === 'strike' || id === 'bank' ? 'use' : 'other');
+const ledWhyOf = (id) => (/^(buy|item|chick|charge|hen|skin|kit|set|gate|mgate|cb):/.test(id) || id === 'deal' ? 'shop' : /^rewind/.test(id) ? 'rewind' : /^skip/.test(id) ? 'skip' : /^spin/.test(id) ? 'spin' : id === 'chest' ? 'chest' : id === 'tr:open' ? 'treasure' : id === 'home:chest' ? 'daily' : id === 'ad:coins' || id === 'double' ? 'video' : /^(nudge|sample|help|of)(:|$)/.test(id) ? 'gift' : id === 'go' || id === 'ally' || id === 'strike' || id === 'bank' ? 'use' : 'other');
 const ledger = (why) => ENG.sync(save, why, today());
 // what is waiting for the player's next visit: what each note of the Herald's catalogue needs to be true (herald.js
 // CATALOGUE), and the Oracle's "something is waiting"
@@ -11959,7 +11959,7 @@ function drawLevels() {
   // the next star is nearest (the Pacer's marks) light up one after another with a hopping star over each. A tap shows
   // the end at once; Calm: no glide, a plain fade. A tap on a marked level opens its card.
   if (G.gateMoment && (G.gateMoment.g !== gateStand() || G.midOpen || G.mapGate)) { G.gateMoment = null; G.gmLit = null; }
-  const GM = G.gateMoment && !TR ? G.gateMoment : null;
+  const GM = G.gateMoment && !TR && !G.treasure ? G.gateMoment : null; // (a boss's treasure sheet first)
   let gmS = null; // the moment's state this frame, for the gate's drawing
   if (GM) {
     const g = GM.g, wG = !isMidGate(g), have = bestTotal(), need = gateNeed(g), K = Math.min(have, 10), calmM = save.calm;
