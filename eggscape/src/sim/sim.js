@@ -1466,6 +1466,7 @@ export class Sim {
 
   predStep(dt) {
     const end = this.state !== 'play';
+    this._so = null; // (snakeOthers: the other villains as they stand this step)
     if (this.state === 'winning' || this.state === 'won') this.eagleFlee?.(); // the eagle's own code flies it off
     for (const S of this.snakes) {
       if (S.gone) continue;
@@ -1509,7 +1510,7 @@ export class Sim {
     }
     if (S.knock > 0) { const d = Math.min(S.knock, 3 * dt); S.knock -= d; this.snakeBack(S, d); } // clash: shoved back fast
     if (S.shove) this.shoveStep(S, dt);
-    if (this.snakes.length > 1 && S.inside && S.pts.length > 4 && !(S.knock > 0)) { // 0.8.21 a turning ring drags another snake's body into it: it flinches back along its own body (dazed or not)
+    if (this.snakeCrowd() && S.inside && S.pts.length > 4 && !(S.knock > 0)) { // 0.8.21 a turning ring drags another snake's body into it: it flinches back along its own body (dazed or not)
       const h = S.pts[0], m = this.snakeBody(S, h.x, h.y, 1);
       if (m && m.d < SNAKE_BODY * (S.size + m.O.size) * 0.8) {
         const q = S.pts[2];
@@ -1522,7 +1523,7 @@ export class Sim {
     if (S.spit) { this.spitStep(S, dt, br); return; }
     if (S.wait > 0) { S.wait -= dt; return; }
     if (!S.inside) {
-      if (this.snakes.length > 1) for (let k = 0; k < 8; k++) { // 0.8.21 it comes down beside the others, never through one
+      if (this.snakeCrowd()) for (let k = 0; k < 8; k++) { // 0.8.21 it comes down beside the others, never through one
         const m = this.snakeBody(S, S.rad * Math.cos(S.a), S.rad * Math.sin(S.a), 1.5); if (!m) break;
         S.a += (wrap(S.a - Math.atan2(m.q.y, m.q.x)) >= 0 ? 1 : -1) * 0.22;
       }
@@ -1605,9 +1606,9 @@ export class Sim {
     if (bar) { da = 0; if (!bar.venom) this.startSpit(S, bar); }
     const r0 = S.rad, a0 = S.a;
     // 0.8.21 another snake's body is a wall
-    const nb = this.snakes.length > 1 ? this.snakeBody(S, hx, hy, 1.3) : null;
+    const nb = this.snakeCrowd() ? this.snakeBody(S, hx, hy, 1.3) : null;
     if (hc >= n) { // outside the vault there is room: they stack, the first comer lowest, and queue for the gap
-      if (thru && this.snakes.length > 1) { // it dives for the gap only when no other snake is at the gap's mouth
+      if (thru && this.snakeCrowd()) { // it dives for the gap only when no other snake is at the gap's mouth
         const R = this.rings[n - 1].r + 0.3, m = this.snakeBody(S, R * Math.cos(S.a), R * Math.sin(S.a), 1.2);
         if (m && m.d < SNAKE_BODY * (S.size + m.O.size) + 0.15) { thru = false; gr = mid(hc); }
       }
@@ -1630,12 +1631,12 @@ export class Sim {
         S.jam += dt;
         S.mouthOpen = Math.max(S.mouthOpen, 0.5 + 0.4 * Math.sin(this.t * 11)); // it hisses at the one in its way
         const O = nb.O;
-        if (S.brain === 'bruiser' && O.size < S.size && nb.i < 10 && !(O.knock > 0) && S.jam > 0.35) { // the big one barges the small one's head out of its way
+        if (!O.other && S.brain === 'bruiser' && O.size < S.size && nb.i < 10 && !(O.knock > 0) && S.jam > 0.35) { // the big one barges the small one's head out of its way
           O.knock = 0.9; O.stun = Math.max(O.stun, 0.6); O.mood = 'shock'; O.moodT = 0.6; S.jam = 0;
           this.emit('snakeBarge', { x: nb.q.x, y: nb.q.y, id: S.id, other: O.id });
         } else if (S.jam > BR.pat * (O.brain === 'bruiser' ? 0.5 : 1)) { // enough: back off, and try the other way round or other prey
           S.jam = 0; S.side = -(S.side || 1); S.shun = S.tgt; S.shunT = 5; S.back = 0.7; S.strike = 0;
-          this.emit('snakeYield', { x: hx, y: hy, id: S.id, other: O.id });
+          this.emit('snakeYield', { x: hx, y: hy, id: S.id, other: O.id, kind: O.kind || 'snake' });
         }
       } else S.jam = Math.max(0, S.jam - dt * 0.5);
     } else S.jam = Math.max(0, S.jam - dt * 0.5);
@@ -1650,6 +1651,22 @@ export class Sim {
     if (T.length > Math.ceil(S.len / TRAIL) + 1) T.length = Math.ceil(S.len / TRAIL) + 1;
   }
 
+  // 0.8.21 own brains: the villains of other kinds a snake may not crawl over, one circle each (size: as a snake's
+  // size, so SNAKE_BODY x (S.size + O.size) is the distance the head keeps). Built once a step (predStep clears it);
+  // empty in every level that has no frog, monkey, penguin, raccoon or thief beside a snake.
+  snakeOthers() {
+    if (this._so) return this._so;
+    const out = this._so = [], add = (kind, ref, x, y, size) => out.push({ other: 1, kind, ref, id: 1000 + out.length, x, y, r: Math.hypot(x, y), size });
+    if (!this.snakes.length) return out;
+    for (const F of this.frogs || []) add('frog', F, F.x, F.y, 1.3);
+    for (const C of this.cocos || []) { if (C.alpha < 0.5 || ['away', 'out', 'gone', 'fly', 'in'].includes(C.ph)) continue; const b = this.cocoBody(C); add('monkey', C, b.x, b.y, 1.45); }
+    for (const P of this.pips || []) if (!(P.alpha < 0.5) && P.ph !== 'away' && P.ph !== 'out') add('penguin', P, P.r * Math.cos(P.a), P.r * Math.sin(P.a), 1.3);
+    for (const T of this.thieves || []) if (!(T.alpha < 0.5) && !['wait', 'gone', 'home', 'hide', 'defeated', 'warp'].includes(T.ph)) add('thief', T, T.r * Math.cos(T.a), T.r * Math.sin(T.a), 1);
+    if (this.band && !['wait', 'hide', 'defeated'].includes(this.band.ph)) { const h = this.bandHead(this.band); if (h) add('raccoon', this.band, h.x, h.y, 1.5); }
+    return out;
+  }
+  snakeCrowd() { return this.snakes.length > 1 || this.snakeOthers().length > 0; }
+
   // is another snake's body lying in this gap of this ring? (its trail points are pinned to the ring there: trailPt)
   gapTaken(S, ring, g) {
     const half = (g.len || 1) / (2 * ring.r) + 0.12;
@@ -1662,6 +1679,10 @@ export class Sim {
   // the nearest point of another snake's body to (x, y) within R: { O, q, i, d } or null (0.8.21 own brains)
   snakeBody(S, x, y, R) {
     let best = null;
+    for (const O of this.snakeOthers()) { // a villain of another kind in its way is a wall too
+      const d = Math.hypot(O.x - x, O.y - y);
+      if (d < R && (!best || d < best.d)) best = { O, q: O, i: 0, d };
+    }
     for (const O of this.snakes) {
       if (O === S || O.gone || !O.inside || O.carried || O.flee >= 0) continue;
       const T = O.pts;

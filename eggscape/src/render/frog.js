@@ -880,7 +880,7 @@ export function frogEvent(ev, fx, api) {
     case 'frogScare':
       audio.play('wind_gust', { vol: 0.5, pitch: 1.9 });
       popup(ev.x, ev.y + 1.1, 'Ribbit!', { color: '#a8e4ff', size: 15, life: 0.9 });
-      once('frogScare', ev.by === 'dash' ? 'The dash chick scares the frog away!' : 'A flame scares the frog: it leaps clear of the egg.');
+      if (ev.by !== 'snake') once('frogScare', ev.by === 'dash' ? 'The dash chick scares the frog away!' : 'A flame scares the frog: it leaps clear of the egg.');
       break;
     case 'frogState':
       audio.play(ev.kind === 'ice' ? 'thorn_snap' : 'rock_hit', { vol: 0.3, pitch: ev.kind === 'ice' ? 2.4 : 1.3 });
