@@ -1420,6 +1420,7 @@ function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine) {
   ctx.beginPath(); ctx.arc(cx, cy, ring, 0, Math.PI * 2); ctx.lineWidth = 6 * s; ctx.strokeStyle = '#8a5200'; ctx.stroke();
   ctx.lineWidth = 3.6 * s; const rg = ctx.createLinearGradient(cx, cy - ring, cx, cy + ring); rg.addColorStop(0, '#fff1a8'); rg.addColorStop(1, '#e8a116'); ctx.strokeStyle = rg; ctx.stroke();
   ctx.restore();
+  if (e > 0.99) ui.record({ x: x0 + 4 * s, y: cy - ring - 2 * s, w: w - 8 * s, h: Math.min(y + h - (cy - ring - 2 * s), 2 * ring + 4 * s + drop(2)) }, 'store:dial'); // the dial, for the layout checker (its thumbnails are tap areas only)
   return { cx, cy, r, ring, step };
 }
 
@@ -1715,7 +1716,7 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
   }
   // the stage: a warm light on the shop's floor (gold for the Coop), the pack's cast big, sliding with the row
   const scx = stage.x + stage.w / 2, scy = stage.y + stage.h * 0.52, coopW = skus.reduce((a, k, i) => a + (k === 'eggscape_collector' ? clamp01(1 - Math.abs(i - fc)) : 0), 0);
-  packRooms(ctx, skus, fc, OX, y, AW, h, scx, scy, t, s, calm); // each pack's own room, cross-fading with the row
+  packRooms(ctx, skus, fc, 0, y, AW + 2 * OX, h, scx, scy, t, s, calm); // (edge to edge) // each pack's own room, cross-fading with the row
   const pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1, age = t - (R.popT || -9);
   const sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.06 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
   const bw = Math.min(stage.w - 2 * (8 + 56 + 6) * s, stage.h * 1.5), bh = Math.min(stage.h * 0.74, bw * 0.98), slide = PST;
