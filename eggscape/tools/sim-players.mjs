@@ -235,6 +235,9 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   // the Brain's gate allows or not; "Get it" buys it in one tap, "Later" is a no
   const things = () => E.unlockables(save.wallet).filter((u) => u.kind !== 'chick' || true).map((u) => { const tr = DR.dirState(save).trials || {}; return { key: u.kind + ':' + u.id, kind: u.kind, id: u.id, price: E.unlockPrice(save.wallet, u.price).price, owned: false, tried: (u.kind === 'skin' ? tr.skins : u.kind === 'hen' ? tr.hens : tr.chicks || []).includes(u.id) }; });
   const prompt = (moment, now, visit) => {
+    // 0.8.21: the Keep card after a free try is the one ask of its visit (director.js promptFor waits for it): he keeps the
+    // look if he can and cares for looks, else "No thanks"; either way the card is answered, and the prompt may follow it
+    { const D = DR.dirState(save); for (const [what, id] of [['skin', D.keepAsk], ['hen', D.keepAskHen]]) if (id) { const w = yb(P.cosmetic) ? (what === 'hen' ? E.buyHenSkin(save.wallet, id) : E.buySkin(save.wallet, id)) : null; if (w) { save.wallet = w; S.unlocks++; sync('shop', now); } DR.clearKeepAsk(save, what); } }
     const T = things(), c = DR.promptFor(save, { items: T, looks, taste: BR.model(save, { now }).taste });
     if (!c) return;
     const r = BR.spendPick(save, moment, [{ id: 'prompt', key: c.key, price: c.price }], { now, visit });
