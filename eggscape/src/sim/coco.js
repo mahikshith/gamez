@@ -19,7 +19,7 @@
 //           back). In the air it is out of play (egg.phx = 2: nothing touches it); it lands softly, whole. Needs a token
 //           (refused: he gets bored and sets it down). The landing starts the breather.
 //   COCONUT an egg rolling toward him (COCO.nutSee m away): he pulls out a coconut and lifts it (COCO.nutUp s, the
-//           telegraph: a shadow grows on the floor under him, COCO.nutR m each way; it rides with him). For COCO.nutHold s
+//           telegraph: a shadow grows on the floor under it, COCO.nutOff m beside him, COCO.nutR m each way; it rides with him). For COCO.nutHold s
 //           the first egg that rolls into the shadow gets it on its head: one crack (a cracked egg breaks). A stone, iron,
 //           rockskin or guarded egg shrugs it off and it bounces back onto his own head (dizzy); a chick splits it. Then he
 //           eats it (COCO.munch s: the shadow is gone). Needs a token, never in the breather, never on an egg another
@@ -56,16 +56,17 @@ export const COCO = {
   hold: m3(1.5, 1.0, 0.75), // s he dangles it, grinning, before the wind-up (a flick from the grab on drops it)
   wind: m3(1.75, 1.4, 1.15), // s: three turns of the egg round him on his tail, faster and faster (the telegraph; x his tell)
   turns: 3,
-  windX: 0.5, windY: 0.16, // m: the loop the egg swings round him, along the channel / across it
+  windX: 0.85, windY: 0.24, // m: the loop the egg swings round him, along the channel / across it
   flyT: 1.1, // s the thrown egg is in the air (out of play)
   flyH: 1.4, // m: how high the arc rises over the straight line
   back: m3(1, 9, 9), // channels he throws it back (Easy: one; Medium, Hard: all the way to the start)
   bored: 0.5, // s: setting it down (a throw refused: the breather, or his token went to another villain)
-  hunt: { V: m3(0.8, 1.1, 1.35), max: 7, stride: 0.42 }, // m/s along the ceiling hand over hand (x tempo x heat); s at most; m a swing
+  hunt: { V: m3(0.8, 1.1, 1.35), max: 7, stride: 0.75 }, // m/s along the ceiling hand over hand (x tempo x heat); s at most; m a swing
   peer: m3(0.6, 0.45, 0.35), // s: over the egg at last, he looks down at it
   nutUp: m3(1.1, 0.85, 0.7), // s: he pulls out the coconut and lifts it, the shadow grows (the telegraph; x his tell)
   nutHold: m3(3, 3.5, 4), // s he holds it over the shadow at most, then eats it
-  nutR: m3(0.3, 0.4, 0.46), // m each way along the floor: the shadow (the drop zone)
+  nutR: m3(0.32, 0.42, 0.48), // m each way along the floor: the shadow (the drop zone)
+  nutOff: 0.55, // m along the floor from under him, the way he faces: the coconut is held out beside his head, the shadow under it
   nutSee: m3(2.0, 2.6, 3.0), // m along the floor: an egg rolling toward him this close and he takes out the coconut
   nutV: 0.3, // m/s along the floor: rolling (slower is resting)
   nutFall: 0.25, // s the coconut falls
@@ -391,7 +392,7 @@ export const cocoMethods = {
     for (const e of this.aliveEggs()) {
       if (!this.cocoFree(e) || C.skip[e.id] || this.cocoOthers(e)) continue;
       const q = this.cocoRel(C, e);
-      if (q.ch !== C.ch || q.h > 0.6 || Math.abs(q.f) > this.cocoM(COCO.nutSee) || Math.abs(q.f) < R + 0.15) continue;
+      if (q.ch !== C.ch || q.h > 0.6 || Math.abs(q.f) > this.cocoM(COCO.nutSee) || Math.abs(q.f) < COCO.nutOff + R + 0.1) continue;
       const p = e.body.getPosition(), a = Math.atan2(p.y, p.x), v = e.body.getLinearVelocity(), vt = -v.x * Math.sin(a) + v.y * Math.cos(a);
       if (Math.abs(vt) < COCO.nutV || Math.sign(vt) === Math.sign(q.f)) continue; // resting, or rolling away
       if (!best || Math.abs(q.f) < best.f) best = { e, f: Math.abs(q.f) };
@@ -404,11 +405,11 @@ export const cocoMethods = {
     this.emit('cocoNut', { id: C.id, egg: e, ...this.cocoZonePt(C) });
   },
   // the shadow: the floor point under him (it rides with him), COCO.nutR m each way
-  cocoZonePt(C) { const q = this.cocoPt(this.cocoA(C), this.cocoFloorR(C)); return { x: q.x, y: q.y, a: q.a, r: this.cocoM(COCO.nutR) }; },
+  cocoZonePt(C) { const q = this.cocoPt(this.cocoA(C), this.cocoFloorR(C), C.face * COCO.nutOff); return { x: q.x, y: q.y, a: q.a, r: this.cocoM(COCO.nutR) }; },
   cocoInZone(C, e) {
     if (!e.alive || e.saved || !e.body || !e.body.isActive() || e.phx || e.thf || e.hc || e.octo) return false;
     const q = this.cocoRel(C, e);
-    return q.ch === C.ch && q.h < 0.6 && Math.abs(q.f) <= this.cocoM(COCO.nutR);
+    return q.ch === C.ch && q.h < 0.6 && Math.abs(q.f - C.face * COCO.nutOff) <= this.cocoM(COCO.nutR);
   },
   cocoNutVictim(C) {
     for (const e of this.eggs) {
@@ -745,7 +746,7 @@ export const cocoMethods = {
       if (C.tgt === e.id && C.ph === 'aim') v = Math.max(v, 0.5);
       if (C.tgt === e.id && C.ph === 'drop') return 1;
       if (C.tgt === e.id && C.ph === 'hunt') v = Math.max(v, 0.2);
-      if ((C.ph === 'nut' || C.ph === 'nutUp') && this.channelOf(e) === C.ch && Math.abs(this.cocoRel(C, e).f) < this.cocoM(COCO.nutR) + 0.6) v = Math.max(v, 0.6); // under the coconut's shadow, or about to roll in
+      if ((C.ph === 'nut' || C.ph === 'nutUp') && this.channelOf(e) === C.ch && Math.abs(this.cocoRel(C, e).f - C.face * COCO.nutOff) < this.cocoM(COCO.nutR) + 0.6) v = Math.max(v, 0.6); // under the coconut's shadow, or about to roll in
     }
     for (const p of this.peels || []) {
       if (p.ph !== 'lie' || this.channelOf(e) !== p.ch || this.cocoHeavy(e)) continue;

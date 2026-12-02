@@ -69,6 +69,17 @@ export function monkeyPose(state, t, u = 0, opt = {}) {
         look: 0.3 + 0.5 * v, looky: -0.5, lid: 0.1, happy: v > 0.55 ? 1 : 0, smile: 1, jaw: 0.45 + 0.3 * Math.abs(v), teeth: 1, tongue: v < -0.3 ? 1 : 0, ta: 1.3, brow: 0.7, tx: -30 - 10 * lag, ty: 2 - 14 * Math.abs(lag), tb: 14 * lag, tr: 6, tc: 1.3 + 0.3 * lag, ear: 0.2 * v });
       return fin(p, { a0: [-21, -1], a1: [25, -1] });
     }
+    case 'brach': { // 0.8.21 hand over hand along the ring above him (u: strides so far, opt.L: a stride in rig units): one fist
+      // planted (it slides back as he swings on), the body a pendulum under it, the other arm sweeping ahead for the next
+      // hold, the legs tucked and kicking, the tail out behind for balance, his eyes ahead and down on the egg
+      const L = opt.L || 44, f = fract(u), odd = Math.floor(u) % 2 === 1, sw = Math.sin(f * TAU), th = 0.24 * Math.sin(f * TAU - 0.5), Lb = 70;
+      const hp = L / 2 - L * f, rc = ss(0.08, 0.9, f), hs = lerp(-L / 2, L / 2, rc), dip = 16 * Math.sin(rc * Math.PI);
+      const p = P({ dx: Math.sin(th) * Lb, by: -Math.cos(th) * Lb, rot: -th * 1.3 + 0.14, sq: -0.05 + 0.04 * Math.abs(sw), hr: 0.22 + th * 0.6, hx: 4, grip: 1, ab: 1,
+        f0x: -9 + 11 * sw, f0y: 21 - 5 * Math.abs(sw), f1x: 7 - 11 * sw, f1y: 21 - 5 * Math.abs(sw), look: 0.9, looky: 0.5, lid: 0.08, smile: 1, jaw: 0.3 + 0.2 * Math.abs(sw), teeth: 1, brow: 0.7,
+        tx: -42, ty: -4 + 7 * sw, tb: 11 * Math.sin(f * TAU + 1), tr: 6, tc: 1.1, ear: 0.25 * sw });
+      const plant = [hp, -1], swing = [hs, -1 + dip];
+      return fin(p, { a0: odd ? plant : swing, a1: odd ? swing : plant });
+    }
     case 'eat': { // sitting: admires it, three greedy bites (cheeks working), a gulp, then a slow sly look at the empty peel
       const show = ss(0, 0.1, u) * (1 - ss(0.14, 0.2, u)), bites = [0.3, 0.44, 0.58], done = ss(0.6, 0.66, u), gulp = bump(0.64, 0.76, u), sly = ss(0.78, 0.9, u);
       let open = 0, near = 0, nb = 0;
@@ -171,6 +182,38 @@ export function drawPeel(ctx, x, y, s, t, o = {}) {
   ctx.translate(-sl * 26, -6 * (1 - air) - 2 * air); ctx.rotate((o.rot || 0) - sl * 0.5); ctx.scale(1 + sq * 0.5, 1 - sq);
   peelShape(ctx, C, lw, 1 - 0.5 * air, t);
   ctx.restore();
+}
+
+// 0.8.21 his coconut: a hairy brown ball with its three dark "eyes", in his own outline and palette. (x, y) its middle, R its
+// radius in px, o: { rot, half: 0 whole | -1 / 1 the left / right half cracked open (white flesh, a jagged rim), bite 0..1
+// (eaten: bites out of it), frozen }
+const NUTC = { shell: '#6e3d1c', shellLo: '#4e2a12', shellHi: '#93603a', hair: '#3a1e0c', flesh: '#fffaf0', fleshLo: '#efe4cc', eye: '#2a1206' };
+export function drawCoconut(ctx, x, y, R, t, o = {}) {
+  if (!(R > 0.5)) return;
+  const C = PAL, lw = Math.max(1.5, R * 0.17), rot = o.rot || 0, half = o.half || 0, bite = clamp(o.bite || 0, 0, 1);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (half) { // a half: the shell's cup with the white flesh showing, a jagged rim
+    ctx.scale(half, 1);
+    const cup = (c) => { c.beginPath(); c.moveTo(-R, 0); c.arc(0, 0, R, Math.PI, TAU, true); for (let i = 0; i <= 6; i++) c.lineTo(R - (2 * R * i) / 6, (i % 2 ? -1 : 1) * R * 0.12); c.closePath(); };
+    ink(ctx, cup, NUTC.shell, C.line, lw);
+    fillP(ctx, (c) => { c.beginPath(); c.ellipse(0, 0, R * 0.78, R * 0.22, 0, 0, TAU); }, NUTC.flesh);
+    fillP(ctx, ellP(0, R * 0.55, R * 0.55, R * 0.2), NUTC.shellHi);
+    ctx.restore(); return;
+  }
+  const ball = (c) => { c.beginPath(); c.ellipse(0, 0, R, R * 0.92, 0, 0, TAU); };
+  const bites = [];
+  for (let i = 0; i < 3; i++) if (bite >= i / 3 + 0.05) { const a = 0.4 - i * 0.55; bites.push([Math.cos(a) * R * 0.95, Math.sin(a) * R * 0.95, R * 0.36, a]); }
+  if (bites.length) { ctx.beginPath(); ctx.rect(-3 * R, -3 * R, 6 * R, 6 * R); for (const [bx, by, br] of bites) { ctx.moveTo(bx + br, by); ctx.arc(bx, by, br, 0, TAU); } ctx.save(); ctx.clip('evenodd'); } // bites out of the side
+  ink(ctx, ball, NUTC.shellLo, C.line, lw);
+  fillP(ctx, ellP(-R * 0.08, -R * 0.08, R * 0.84, R * 0.76), NUTC.shell);
+  fillP(ctx, ellP(-R * 0.36, -R * 0.4, R * 0.3, R * 0.17, -0.5), NUTC.shellHi);
+  ctx.strokeStyle = NUTC.hair; ctx.lineWidth = Math.max(1, lw * 0.5); ctx.beginPath(); // the hairy fibres
+  for (let i = 0; i < 9; i++) { const a = -2.6 + i * 0.62, r0 = R * 0.92, w = 0.22 * Math.sin(i * 2.1); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.92); ctx.lineTo(Math.cos(a + w) * (r0 + R * 0.2), Math.sin(a + w) * (r0 + R * 0.2) * 0.92); }
+  ctx.stroke();
+  for (const [ex, ey] of [[-0.22, -0.52], [0.18, -0.55], [-0.02, -0.3]]) fillP(ctx, ellP(ex * R, ey * R, R * 0.12, R * 0.1), NUTC.eye);
+  if (bites.length) { ctx.restore(); for (const [bx, by, br, a] of bites) { ctx.beginPath(); ctx.arc(bx, by, br, a + Math.PI - 1.0, a + Math.PI + 1.0); ctx.lineWidth = lw * 1.6; ctx.strokeStyle = C.line; ctx.stroke(); ctx.lineWidth = lw * 0.9; ctx.strokeStyle = NUTC.flesh; ctx.stroke(); } }
+  ctx.restore();
+  void t;
 }
 
 function eyeDraw(c, x, y, rx, ry, e, C, lw, t, dir) {

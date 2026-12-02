@@ -5,8 +5,12 @@
 // (by) so his head stays off the floor ring. drawCocos draws the peels and him in the creature layer (under the eggs);
 // drawCocoOver draws the tail's curl again over an egg he holds and a peel in flight; cocoEvent gives each moment its
 // sound and its word.
-import { monkeyPose, monkeyBlend, drawMonkey, drawPeel, TOSS_RELEASE } from './monkey.js';
-import { COCO } from '../sim/coco.js';
+// 0.8.21: the hunt (hand over hand along the ceiling: monkeyPose 'brach' on his stride), the wind-up (the egg swings round
+// him on his tail, his grin and his eyes on the middle of the vault), the throw's streak, the coconut (hanging by his tail,
+// both hands holding it over the shadow on the floor under him), and the shapes of its moments: a crack burst on the egg,
+// the halves and stars of a bonk, a split on a chick (no rings).
+import { monkeyPose, monkeyBlend, drawMonkey, drawPeel, drawCoconut, TOSS_RELEASE } from './monkey.js';
+import { COCO, cocoFlyAt } from '../sim/coco.js';
 
 const RING_TH = 0.16;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -47,6 +51,26 @@ function hangPose(t) {
   const [tx, ty] = toTorso(p, 0, 1); p.tx = tx; p.ty = ty;
   return p;
 }
+// 0.8.21 the coconut: hanging by his tail (the pendulum calmed), both hands over his head (toward the floor) holding it
+// over the shadow. nutUp: it comes out from behind his back and up; nut: held, tongue out, eyes on the floor; drop: the
+// hands fly open; munch: brought to his mouth, three bites. NUT_AT: where the coconut sits (torso frame) for each.
+function nutPose(t, ph, u) {
+  const p = monkeyPose('hang', t);
+  p.by *= 0.62; p.dx *= 0.62 * 0.25; p.rot = Math.PI + (p.rot - Math.PI) * 0.25;
+  const [tx, ty] = toTorso(p, 0, 1); p.tx = tx; p.ty = ty;
+  const up = ph === 'nutUp' ? ss(0, 0.7, u) : 1, tr = CALM ? 0 : Math.sin(t * 23) * 0.8;
+  let ax = -22, ay = -50 + tr, bx = -36, by = -36 - tr; // (out to the side of his head: the coconut reads clear of his face)
+  if (ph === 'drop') { const k = ss(0, 0.4, u); ax = lerp(ax, -8, k); ay = lerp(ay, -44, k); bx = lerp(bx, -44, k); by = lerp(by, -22, k); }
+  if (ph === 'munch') { const k = ss(0, 0.25, u); ax = lerp(ax, -2, k); ay = lerp(ay, -16, k); bx = lerp(bx, 16, k); by = lerp(by, -18, k); }
+  p.a0x = lerp(p.a0x, ax, up); p.a0y = lerp(p.a0y, ay, up); p.a1x = lerp(p.a1x, bx, up); p.a1y = lerp(p.a1y, by, up); p.ab = 1; p.grip = 0.6;
+  p.happy = 0; p.smile = 1; p.teeth = 1; p.brow = 0.8; p.look = 0; p.looky = -1; p.jaw = 0.3; p.tongue = ph === 'nut' || ph === 'nutUp' ? 1 : 0; p.ta = 1.9;
+  if (ph === 'drop') { p.jaw = 0.6; p.brow = 1; p.lid = 0; p.pup = 0.6; }
+  if (ph === 'munch') { const c = Math.abs(Math.sin(t * 13)); p.cheek = 1; p.jaw = 0.1 + 0.35 * c; p.happy = u > 0.3 ? 1 : 0; p.looky = 0; p.tongue = 0; }
+  return p;
+}
+// where the coconut is (torso frame) for pose p: between his hands, a little beyond them
+function nutAt(p) { return [(p.a0x + p.a1x) / 2 - 6, (p.a0y + p.a1y) / 2 - 8]; }
+
 // both hands on the ring, swinging with the ring (rp: the sim's swing phase, so the pump matches the ring's rock)
 const ridePose = (rp) => monkeyPose('ride', rp / 4.2);
 // the tail's curl moved onto a point (X, Y) of the anchor frame (an egg's narrow top): k 0..1 of the way from where it was
@@ -80,6 +104,16 @@ function lookOf(sim, C, t, D, M) {
   switch (C.ph) {
     case 'in': p = hangPose(t); o.pop = 0.25 + 0.75 * back(ss(0, 0.8, u)); o.alpha *= ss(0, 0.35, u); break;
     case 'hang': p = hangPose(t); if (u > 0.55) { p.look = 0.6; p.brow = 0.8; } break; // a sly look before the trick
+    case 'hunt': p = monkeyPose('brach', t, (C.hd || 0) / COCO.hunt.stride, { L: (COCO.hunt.stride / M) * 100 }); break;
+    case 'peer': p = ridePose(C.rp); p.look = 0.25; p.looky = 1; p.brow = 0.9; p.smile = 1; p.jaw = 0.15; p.tongue = 1; p.ta = 0.4; p.happy = 0; break; // over it: a long look down, licking his lips
+    case 'wind': { // the wind-up: leaning into the swing, a huge grin, his eyes on the middle of the vault
+      const ph = sim.cocoWindPh(u);
+      p = ridePose(C.rp); p.rot += 0.16 * Math.sin(ph); p.dx += 6 * Math.cos(ph); p.happy = 0; p.smile = 1; p.jaw = 0.55 + 0.35 * u; p.teeth = 1; p.brow = 1; p.look = 0.15; p.looky = -1; p.tongue = 0; p.hr += 0.1 * Math.sin(ph + 1);
+      o.eye = 'lock';
+      break;
+    }
+    case 'nutUp': case 'nut': case 'drop': case 'munch': p = nutPose(t, C.ph, u); break;
+    case 'gloat': p = hangPose(t); p.happy = 1; p.jaw = 0.75 + 0.2 * Math.abs(Math.sin(t * 9)); p.teeth = 1; p.smile = 1; break;
     case 'ride': case 'hold': case 'bored': case 'snatch': case 'aim': {
       p = ridePose(C.rp);
       if (C.ph === 'aim') { o.eye = 'lock'; p.happy = 0; p.brow = 0.9; p.smile = 1; p.teeth = 1; p.jaw = 0.25; p.tongue = 1; p.ta = 0.6; }
@@ -146,12 +180,12 @@ function poseNow(sim, C, t, k) {
   const L = lookOf(sim, C, t, D, M);
   const egg = C.eid ? sim.cocoEgg(C.eid) : C.ph === 'aim' ? sim.cocoEgg(C.tgt) : null;
   const fast = C.ph === 'slip' || C.ph === 'out' || C.ph === 'down' || C.ph === 'up' || C.ph === 'leap' ? 28 : 11;
-  const p = { ...monkeyBlend('coco' + C.id, L.p, t, fast) };
-  if (egg && (C.ph === 'snatch' || C.ph === 'hold' || C.ph === 'bored' || C.ph === 'aim')) {
+  const p = { ...monkeyBlend('coco' + C.id, L.p, t, C.ph === 'wind' || C.ph === 'hunt' ? 24 : fast) };
+  if (egg && (C.ph === 'snatch' || C.ph === 'hold' || C.ph === 'bored' || C.ph === 'aim' || C.ph === 'wind')) {
     const top = eggTop(egg), [lx, ly] = local(a, r, k, top.x, top.y), uu = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 0;
     let X = (lx / u) * face, Y = ly / u;
     if (C.ph === 'aim') { const w = CALM ? 0 : Math.sin(t * 11); X += 6 * w; Y -= 14 + 4 * Math.abs(w) - 8 * ss(0.6, 1, uu); } // the curl hovers over its top, wiggling: about to grab
-    const kk = C.ph === 'aim' ? ss(0, 0.45, uu) : C.ph === 'snatch' ? 1 : C.ph === 'bored' ? 1 - ss(0.3, 1, uu) : 1;
+    const kk = C.ph === 'aim' ? ss(0, 0.45, uu) : C.ph === 'snatch' || C.ph === 'wind' ? 1 : C.ph === 'bored' ? 1 - ss(0.3, 1, uu) : 1;
     tailTo(p, X, Y, kk);
   }
   return { p, o: L.o, a, r, s, u, face, D, tt: t };
@@ -197,8 +231,49 @@ export function drawCocos(ctx, sim, t, k) {
       if (N.o.pop !== 1) ctx.scale(N.o.pop, N.o.pop);
       drawMonkey(ctx, 0, 0, N.s, N.tt, N.p, { face: N.face, eye: N.o.eye, frozen: N.o.frozen });
       if (N.o.frozen) frost(ctx, N, t);
+      if (NUTS.has(C.ph)) coconutInHands(ctx, sim, C, N, t, k);
     });
   }
+}
+// ---------------------------------------------------------------- the coconut
+const NUTS = new Set(['nutUp', 'nut', 'drop', 'munch']);
+const NUT_R = 0.19; // m: the coconut's radius as drawn (13 rig units at his play size)
+const NUT_U = 13; // rig units: the same in his frame
+// the drop zone: a soft round shadow on the floor under him, as wide as the zone (it grows as he lifts the coconut, darkens
+// when it is live, shrinks under the falling coconut, fades as he eats it)
+// (drawn over the eggs, in his own frame with his head and body cut out of it: he hangs down to his floor at play size)
+function shadow(ctx, sim, C, t, k, N) {
+  const u = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1, R = sim.cocoM(COCO.nutR);
+  let g = 1, dark = 0.55;
+  if (C.ph === 'nutUp') { g = 0.35 + 0.65 * back(ss(0, 0.8, u), 1.2); dark = 0.3 + 0.2 * u; }
+  if (C.ph === 'nut') dark = 0.55 + (CALM ? 0 : 0.07 * Math.sin(t * 6));
+  if (C.ph === 'drop') { g = 1 - 0.35 * ss(0, 1, u); dark = 0.6 + 0.15 * u; }
+  if (C.ph === 'munch') { g = 1 - 0.4 * ss(0, 0.35, u); dark = 0.55 * (1 - ss(0, 0.35, u)); }
+  if (dark < 0.01) return;
+  inFrame(ctx, N.a, N.r, k, () => {
+    const rx = R * k * g, ry = Math.max(4, 0.24 * k * g), y0 = ry * 0.4; // (on the floor and over its rim, where it reads)
+    const [hx, hy] = fromTorso(N.p, N.p.hx, N.p.hy), [bx, by] = fromTorso(N.p, 0, 0);
+    ctx.beginPath(); ctx.rect(-rx * 3, -rx * 3, rx * 6, rx * 6 + (sim.cocoFloorR(C) - N.r) * k * 2);
+    ctx.moveTo(hx * N.u * N.face + 27 * N.u * N.p.hsc, hy * N.u); ctx.arc(hx * N.u * N.face, hy * N.u, 27 * N.u * N.p.hsc, 0, Math.PI * 2);
+    ctx.moveTo(bx * N.u * N.face + 18 * N.u, by * N.u); ctx.arc(bx * N.u * N.face, by * N.u, 18 * N.u, 0, Math.PI * 2);
+    ctx.clip('evenodd');
+    ctx.save(); const Z = sim.cocoZonePt(C); ctx.translate(local(N.a, N.r, k, Z.x, Z.y)[0], (sim.cocoFloorR(C) - N.r) * k + y0); ctx.scale(1, ry / rx);
+    for (const [kk, al] of [[1.12, 0.45], [0.96, 0.7], [0.8, 1]]) { ctx.fillStyle = `rgba(20,8,0,${(dark * al * 0.9).toFixed(3)})`; ctx.beginPath(); ctx.arc(0, 0, rx * kk, 0, Math.PI * 2); ctx.fill(); } // a soft edge, a dark core
+    ctx.restore();
+  });
+}
+// the coconut in his hands (in his frame), or falling from them onto the egg
+function coconutInHands(ctx, sim, C, N, t, k) {
+  const u = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1, [lx, ly] = nutAt(N.p), [cx, cy] = fromTorso(N.p, lx, ly);
+  let x = cx * N.u * N.face, y = cy * N.u, R = NUT_U * N.u, rot = CALM ? 0 : 0.08 * Math.sin(t * 3), bite = 0;
+  if (C.ph === 'nutUp' || C.ph === 'nut' || C.ph === 'drop') { const z = sim.cocoZonePt(C), [zx] = local(N.a, N.r, k, z.x, z.y), w = C.ph === 'nutUp' ? ss(0, 0.6, u) : 1; x = lerp(x, zx, w); } // right over its shadow
+  if (C.ph === 'nutUp') { const q = back(ss(0.1, 0.6, u), 1.4); R *= Math.max(0.01, q); }
+  if (C.ph === 'munch') { const [mx, my] = fromTorso(N.p, N.p.hx + 6, N.p.hy - 14); x = lerp(x, mx * N.u * N.face, ss(0, 0.25, u)); y = lerp(y, my * N.u, ss(0, 0.25, u)); bite = ss(0.2, 0.9, u); R *= 1 - 0.3 * ss(0.85, 1, u); }
+  if (C.ph === 'drop') { // it falls to the top of the egg it was dropped on (ease in: gravity)
+    const e = sim.cocoEgg(C.tgt);
+    if (e) { const p = e.body.getPosition(), ang = e.body.getAngle(), top = local(N.a, N.r, k, p.x - Math.sin(ang) * 0.3, p.y + Math.cos(ang) * 0.3), f = u * u; x = lerp(x, top[0], f); y = lerp(y, top[1] - R * 0.7, f); rot += f * 2.5 * N.face; }
+  }
+  drawCoconut(ctx, x, y, R, t, { rot, bite });
 }
 // a frozen monkey: a pale glaze and two glints over the rig's own icy colours
 function frost(ctx, N, t) {
@@ -211,8 +286,10 @@ function frost(ctx, N, t) {
 // over the eggs: his tail's curl round the egg he holds (the egg itself is drawn between), and a peel in flight
 export function drawCocoOver(ctx, sim, t, k) {
   if (!sim.cocos || !sim.cocos.length) return;
+  for (const C of sim.cocos) if (C.fly) streak(ctx, sim, C.fly, k);
+  for (const C of sim.cocos) if (NUTS.has(C.ph) && C.ph !== 'munch' || (C.ph === 'munch' && C.t > C.dur - 0.5)) shadow(ctx, sim, C, t, k, poseNow(sim, C, t, k)); // (over the eggs: an egg in it is in its shade)
   for (const C of sim.cocos) {
-    if (!(C.eid && (C.ph === 'snatch' || C.ph === 'hold' || C.ph === 'bored')) && !(C.ph === 'aim' && C.tgt)) continue;
+    if (!(C.eid && (C.ph === 'snatch' || C.ph === 'hold' || C.ph === 'bored' || C.ph === 'wind')) && !(C.ph === 'aim' && C.tgt)) continue;
     const N = poseNow(sim, C, t, k);
     inFrame(ctx, N.a, N.r, k, () => {
       const [cx, cy] = fromTorso(N.p, N.p.tx, N.p.ty), x = cx * N.u * N.face, y = cy * N.u;
@@ -221,7 +298,55 @@ export function drawCocoOver(ctx, sim, t, k) {
     });
   }
   drawPeels(ctx, sim, t, k, true);
+  drawFx(ctx, t, k);
 }
+// the thrown egg's streak: a tapered comet tail along its own arc (sim/coco.js cocoFlyAt), behind the egg
+function streak(ctx, sim, F, k) {
+  const u = clamp(F.t / F.dur, 0, 1), n = 14, back0 = Math.max(0, u - 0.28), gy = sim.gy || 1;
+  if (u - back0 < 0.01) return;
+  const pts = [];
+  for (let i = 0; i <= n; i++) pts.push(cocoFlyAt(F, back0 + ((u - back0) * i) / n, gy));
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const [col, w0, a0] of [['rgba(255,226,150,', 0.34, 0.55], ['rgba(255,255,255,', 0.16, 0.9]]) {
+    for (let i = 1; i <= n; i++) { const f = i / n; ctx.strokeStyle = col + (a0 * f * (1 - ss(0.85, 1, u))).toFixed(3) + ')'; ctx.lineWidth = w0 * f; ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke(); }
+  }
+  ctx.restore();
+  void k;
+}
+// ---------------------------------------------------------------- the coconut's moments (shapes, never rings)
+// FXL: { kind: 'hit' | 'bonk' | 'split' | 'miss', x, y (world), s (+1 / -1), t0 (set at its first frame) }
+const FXL = [];
+const FX_LIFE = { hit: 0.8, bonk: 1.1, split: 0.9, miss: 0.7 };
+function star5(c, x, y, r, rot) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = rot + (i * Math.PI) / 5 - Math.PI / 2, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); }
+function drawFx(ctx, t, k) {
+  for (let i = FXL.length - 1; i >= 0; i--) {
+    const F = FXL[i];
+    if (F.t0 == null || t < F.t0) F.t0 = t;
+    const a = t - F.t0, L = FX_LIFE[F.kind] || 0.8;
+    if (a > L) { FXL.splice(i, 1); continue; }
+    const u = a / L, R = NUT_R * k, lw = Math.max(1.6, R * 0.17);
+    ctx.save(); ctx.translate(F.x, F.y); ctx.scale(1 / k, -1 / k); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (F.kind === 'hit') { // a jagged crack burst on the egg's top, the two halves of the coconut flying off
+      const g = back(ss(0, 0.25, u), 2), fade = 1 - ss(0.55, 1, u);
+      ctx.globalAlpha = fade; ctx.strokeStyle = '#2a1206'; ctx.fillStyle = '#fff3c4';
+      for (let j = 0; j < 6; j++) { const an = -Math.PI / 2 + (j - 2.5) * 0.5, L1 = R * (1.2 + 0.9 * g) * (j % 2 ? 0.75 : 1); ctx.beginPath(); ctx.moveTo(0, -R * 0.5); for (let m = 1; m <= 3; m++) { const f = m / 3, zz = (m % 2 ? 1 : -1) * R * 0.22 * (1 - f * 0.4); ctx.lineTo(Math.cos(an) * L1 * f - Math.sin(an) * zz, -R * 0.5 + Math.sin(an) * L1 * f + Math.cos(an) * zz); } ctx.lineWidth = lw * 2.4; ctx.stroke(); ctx.lineWidth = lw * 1.1; ctx.strokeStyle = '#fff3c4'; ctx.stroke(); ctx.strokeStyle = '#2a1206'; }
+      ctx.globalAlpha = 1 - ss(0.7, 1, u);
+      for (const sd of [-1, 1]) { const f = ss(0, 1, u), hx = sd * R * (0.3 + 2.4 * f), hy = -R * 1.6 - R * 2.2 * Math.sin(f * Math.PI * 0.9) + R * 3 * f * f; drawCoconut(ctx, hx, hy, R, t, { half: sd, rot: sd * (CALM ? 0.3 : f * 4) }); }
+    } else if (F.kind === 'bonk' || F.kind === 'miss') { // the halves bounce off his head (or the floor), little stars pop round
+      const f = ss(0, 1, u);
+      ctx.globalAlpha = 1 - ss(0.75, 1, u);
+      for (const sd of [-1, 1]) { const hx = sd * R * (0.4 + 2.6 * f), hy = -R * 0.6 - R * 2.6 * Math.sin(f * Math.PI) + R * 1.5 * f; drawCoconut(ctx, hx, hy, R, t, { half: sd, rot: sd * (CALM ? 0.4 : f * 5) }); }
+      if (F.kind === 'bonk') for (let j = 0; j < 5; j++) { const an = -Math.PI / 2 + (j - 2) * 0.55, d = R * (1.2 + 1.6 * back(ss(0, 0.35, u), 1.8)), r = R * 0.42 * (1 - ss(0.6, 1, u)) * (j % 2 ? 0.75 : 1); if (r < 0.5) continue; star5(ctx, Math.cos(an) * d, -R * 0.4 + Math.sin(an) * d, r, CALM ? 0 : t * 4 + j); ctx.fillStyle = '#ffe27a'; ctx.strokeStyle = '#2a1206'; ctx.lineWidth = lw; ctx.stroke(); ctx.fill(); }
+    } else if (F.kind === 'split') { // it splits on the chick: two halves fall away, a splash of coconut milk
+      const f = ss(0, 1, u);
+      ctx.globalAlpha = 1 - ss(0.7, 1, u);
+      for (let j = 0; j < 6; j++) { const an = -Math.PI / 2 + (j - 2.5) * 0.45, d = R * 2.4 * f, x = Math.cos(an) * d, y = -R * 0.8 + Math.sin(an) * d + R * 3 * f * f, r = R * 0.22; ctx.beginPath(); ctx.moveTo(x, y - r * 1.5); ctx.quadraticCurveTo(x + r, y, x, y + r); ctx.quadraticCurveTo(x - r, y, x, y - r * 1.5); ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2a1206'; ctx.lineWidth = lw * 0.7; ctx.stroke(); ctx.fill(); }
+      for (const sd of [-1, 1]) drawCoconut(ctx, sd * R * (0.5 + 1.6 * f), -R * 0.9 + R * 2.6 * f * f, R, t, { half: sd, rot: sd * (0.4 + (CALM ? 0 : f * 2)) });
+    }
+    ctx.restore();
+  }
+}
+function fxAdd(kind, x, y) { FXL.push({ kind, x, y, t0: null }); if (FXL.length > 8) FXL.shift(); }
 
 // ---------------------------------------------------------------- sounds, puffs and words (main.js passes popup, audio)
 export function cocoEvent(ev, fx, api) {
@@ -246,6 +371,20 @@ export function cocoEvent(ev, fx, api) {
     case 'cocoLeap': audio.play('hen_hop', { vol: 0.4, pitch: 1.6 }); break;
     case 'cocoDrop': if (ev.why !== 'end' && ev.why !== 'slip') audio.play('release', { vol: 0.35, pitch: 1.3 }); break;
     case 'cocoThaw': audio.play('glass_crack', { vol: 0.3, pitch: 1.6 }); break;
+    case 'cocoHunt': audio.play('grab', { vol: 0.3, pitch: 1.7 }); audio.play('gecko_chirp', { vol: 0.35, pitch: 1.8 }); break; // off he swings
+    case 'cocoPeer': audio.play('gecko_chirp', { vol: 0.4, pitch: 2.1 }); break;
+    case 'cocoWind': audio.play('gear_whir', { vol: 0.35, pitch: 1.5 }); audio.play('gecko_chirp', { vol: 0.5, pitch: 1.25 }); break; // a cackle as the swing starts
+    case 'cocoWhirl': audio.play('wind_gust', { vol: 0.28 + 0.08 * ev.n, pitch: 1.5 + 0.35 * ev.n }); break; // each turn's whoosh, higher and higher
+    case 'cocoThrowEgg': audio.play('strike_launch', { vol: 0.45, pitch: 1.35 }); audio.play('wind_gust', { vol: 0.4, pitch: 2.4 }); break;
+    case 'cocoEggLand': audio.play('hen_land', { vol: 0.45, pitch: 1.3 }); fx.dust?.(ev.x, ev.y - 0.25, 6); break; // softly, whole
+    case 'cocoNut': audio.play('grab', { vol: 0.4, pitch: 0.85 }); audio.play('tongue_lick', { vol: 0.35, pitch: 1.2 }); break; // out comes the coconut
+    case 'cocoNutDrop': audio.play('wind_gust', { vol: 0.3, pitch: 2.8 }); break; // the whistle down
+    case 'cocoNutHit': audio.play('wood_break', { vol: 0.55, pitch: 1.5 }); fxAdd('hit', ev.x, ev.y + 0.3); break;
+    case 'cocoNutMiss': audio.play('rock_hit', { vol: 0.35, pitch: 1.3 }); fxAdd('miss', ev.x, ev.y); break;
+    case 'cocoSplit': audio.play('wood_break', { vol: 0.45, pitch: 1.2 }); audio.play('splash', { vol: 0.35, pitch: 1.7 }); fxAdd('split', ev.x, ev.y + 0.25); break;
+    case 'cocoShrug': audio.play('steel_clang', { vol: 0.4, pitch: 1.4 }); break; // it bounces off the hard shell...
+    case 'cocoBonk': audio.play('rock_hit', { vol: 0.6, pitch: 1.6 }); audio.play('stun_stars', { vol: 0.55, pitch: 1.4 }); fxAdd('bonk', ev.x, ev.y); break; // ...onto his own head
+    case 'cocoMunch': audio.play('squish', { vol: 0.4, pitch: 1.8, intensity: 0.2 }); audio.play('gecko_chirp', { vol: 0.3, pitch: 1.5 }); break;
     case 'cocoHit':
       if (ev.kind === 'ice') audio.play('frost_lick', { vol: 0.5, pitch: 1.2 });
       else if (ev.kind === 'pepper') { audio.play('wind_gust', { vol: 0.45, pitch: 2.2 }); popup(ev.x, ev.y + 0.6, 'Ah-CHOO!', { color: '#ffd0a0', size: 18, life: 1.0 }); }
@@ -256,12 +395,17 @@ export function cocoEvent(ev, fx, api) {
 }
 
 // ---------------------------------------------------------------- the level card (howto.js, through howact.js ACTORS.monkey)
-// Coco sits on the ring beside the egg with his tail curled round it (it is his now), grinning. The hand flicks the ring:
-// he loses his seat, flails off and tumbles away; the gap the flick brought round drops the egg into the basket.
+// Coco sits on the ring beside the egg with his tail curled round it (it is his now) and winds up the throw: the egg swings
+// to and fro on his tail, wider and faster, a huge grin, his eyes up on the middle of the vault (0.8.21). The hand flicks
+// the ring: he loses his seat, flails off and tumbles away, the egg settles; the gap the flick brought round drops it into
+// the basket.
 // S: howact.js's stage (at(phi, lift), k px per metre, floor, eggS, th, T, t, m, calm). Returns what the stage needs.
 const G0 = 0.4; // the gap starts right of the egg; the flick turns the ring -0.4 and brings it under the egg
+// the wind-up on the card: the egg's angle on the ring (swinging wider and faster on his tail until the flick, then settling)
+const windPh = (T) => 2 * Math.PI * (0.9 * T + 1.5 * T * T);
+const windA = (T) => 0.17 * ss(0.35, 1.0, T) * (1 - ss(1.62, 2.0, T)) * Math.sin(windPh(Math.min(T, 1.75)));
 export const cocoActor = {
-  stage: () => ({ g0: G0, dTh: -G0, hand: [0.45, 0.05], pan: -0.05 }),
+  stage: () => ({ g0: G0, dTh: -G0, hand: [0.45, 0.05], pan: -0.05, egg: windA }),
   aim: (S) => S.at(-0.32, 0.4 * S.k),
   draw(ctx, S) {
     const { T, t, k } = S, M = 1.3, s = M * k, u = s / 100, D = COCO_FIT; // (bigger than the egg, as in play)
@@ -269,17 +413,20 @@ export const cocoActor = {
     const seat = -0.4 + 0.08 * (1 - ss(0.2, 1.1, T)) + (S.m === 'turn' ? S.th * (1 - ss(1.62, 1.7, T)) : 0); // he rides the ring until his grip goes
     const phi = off ? -0.42 : seat, p0 = S.at(phi, 0), ang = -phi; // the floor point under him, the ring's slope there
     let p;
-    if (!off) { p = monkeyPose(T < 0.6 ? 'idle' : 'laugh', t); if (T < 0.6) { p.look = 1; } }
+    if (!off) {
+      p = monkeyPose(T < 0.4 ? 'idle' : 'laugh', t);
+      if (T < 0.4) p.look = 1;
+      else { const w = Math.sin(windPh(Math.min(T, 1.75))); p.happy = 0; p.smile = 1; p.teeth = 1; p.jaw = 0.6 + 0.3 * ss(0.4, 1.4, T); p.brow = 1; p.look = 0.4; p.looky = -1; p.rot += 0.12 * w; p.hand = 0; p.a0x = 20 + 6 * w; p.a0y = -20; }
+    }
     else { p = monkeyPose('slipoff', t, 0.16 + fu * 0.84, { dx: -170, drop: 260 }); p.by += D; } // (the slip-off hangs from a grip: lifted to his seat)
     // the egg: on the floor at the stage's egg angle (0); his tail's curl round its top while he has it
-    const e = S.at(0.035, S.eggS * 1.42); // (just over its top: the curl reads in front of the egg)
+    const e = S.at(windA(T) + 0.035, S.eggS * 1.42); // (just over its top: the curl reads in front of the egg)
     ctx.save(); ctx.translate(p0.x, p0.y); ctx.rotate(ang);
     const face = 1;
     if (!off) {
       const ex = (e.x - p0.x) * Math.cos(-ang) - (e.y - p0.y) * Math.sin(-ang), ey = (e.x - p0.x) * Math.sin(-ang) + (e.y - p0.y) * Math.cos(-ang);
       const kk = ss(0.25, 0.9, T) * (1 - flick * 0.85);
       tailTo(p, ex / u, ey / u, kk, 11);
-      if (T > 0.6) { p.happy = 1; }
     }
     ctx.globalAlpha *= off ? 1 - ss(0.7, 1, fu) : 1;
     drawMonkey(ctx, 0, 0, s, t, p, { face, eye: off && fu > 0.5 ? 'spiral' : undefined });
