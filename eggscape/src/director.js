@@ -376,7 +376,7 @@ export function promptFor(save, ctx = {}) {
   const items = (Array.isArray(ctx.items) ? ctx.items : []).filter((i) => i && PROMPT_KINDS[i.kind] && !i.owned && i.price > 0 && i.price <= coins);
   const g = goalOf(save), gi = g && items.find((i) => i.key === g.key);
   if (gi) return { key: gi.key, kind: gi.kind, price: gi.price, why: 'goal' };
-  const fav = ctx.taste === 'looks' ? { skin: 1, hen: 1 } : ctx.taste === 'power' ? { chick: 1 } : {}, looks = ctx.looks || {};
+  const fav = ctx.taste === 'looks' ? { skin: 1, hen: 1 } : ctx.taste === 'power' ? { chick: 1 } : PROMPT_KINDS, looks = ctx.looks || {}; // (a mixed taste favours all three)
   const why = (i) => (i.tried ? 'tried' : looks[i.key] ? 'looked' : fav[i.kind] ? 'taste' : '');
   const pick = items.filter((i) => why(i)).sort((a, b) => b.price - a.price || String(a.key).localeCompare(String(b.key)))[0];
   return pick ? { key: pick.key, kind: pick.kind, price: pick.price, why: why(pick) } : null;

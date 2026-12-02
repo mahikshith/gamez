@@ -34,7 +34,7 @@ import { ALLY_DEMOS } from './data/ally-demos.js';
 import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
-import { drawStore, drawCoin, drawBoosterStrip, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge } from './ui/store.js';
+import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
 import * as SK from './skip.js'; // 2026-11-23: the pause page's Skip level (one rewarded video)
@@ -1670,7 +1670,7 @@ async function press(id) {
       break;
     }
     case 'win:shop': // the win card's "New in shop" chip: the shop, on the thing this win's coins reach
-      if (G.result && G.result.mark) openStoreOn(G.result.mark);
+      if (G.result && (G.result.shopKey || G.result.mark)) openStoreOn(G.result.shopKey || G.result.mark); // 0.8.21: the thing it shows, centred in the carousel
       break;
     case 'shop:boosts': // the level card's empty booster well: the shop's Boosts row
       openStore('boosters', 'boosts');
@@ -1734,6 +1734,12 @@ async function press(id) {
     case 'gm:close':
       G.getMore = null;
       break;
+    case 'gm:replay': { // 0.8.21 spend821: straight to that level's card (the shop, a sheet or a page under it closes)
+      const RP = G.getMore && G.getMore.rp;
+      G.getMore = null; G.detail = null;
+      if (RP && playable(RP.li)) { portal.gameplayStop(); startLevel(RP.li); }
+      break;
+    }
     case 'wait:open': // 0.8.17: the gift mark (map, home): the rewards that waited for a connection
       G.waitList = { t0: G.t }; audio.play('hud_pop', { vol: 0.8 });
       break;
@@ -1745,6 +1751,28 @@ async function press(id) {
       G.detail = null;
       break;
     case 'help:go': await takeHelp(); break;
+    case 'sa:get': { // 0.8.21 spend821 the spend prompt's "Get it": the shop's own purchase of that thing (its reveal; it is worn)
+      const A0 = G.spendAsk; if (!A0) break;
+      G.spendAsk = null; BR.spendNote(save, 'buy', { id: 'prompt', key: A0.key }, Date.now());
+      const g = DR.goalOf(save); if (g && g.key === A0.key) DR.setGoal(save, null);
+      persist(); await press(A0.key);
+      break;
+    }
+    case 'sa:later': if (G.spendAsk) { BR.spendNote(save, 'no', { id: 'prompt', key: G.spendAsk.key }, Date.now()); G.spendAsk = null; persist(); } break; // the gate backs off
+    case 'retry:with': { // 0.8.21 spend821: buy the booster that answers the loss (its normal price) and retry with it armed
+      const R = G.retryWith;
+      if (!R || R.bought || G.screen !== 'fail' || R.run !== G.run) break;
+      if (save.wallet.coins < R.price) { needCoins(R.price); break; }
+      save.wallet = { ...save.wallet, coins: save.wallet.coins - R.price }; R.bought = true; persist();
+      const r = ui.buttons.find((q) => q.id === 'retry:with'), run = G.run;
+      spendThen(r ? { x: r.x + r.h * 0.52, y: r.y + r.h / 2 } : null, () => {
+        if (G.screen !== 'fail' || G.retryWith !== R || G.run !== run) return;
+        G.retryWith = null; save.streak = 0; persist(); portal.gameplayStop();
+        startLevel(G.li, R.id === 'golden' ? { direct: true, golden: true } : { direct: true, boost: { [R.id]: true } });
+        popPrize(E.BOOSTERS[R.id].name, (c, x, y, S, t) => drawBoosterIcon(c, R.id, x, y, S, t), null, 0.5);
+      });
+      break;
+    }
     case 'nudge:no': if (G.nudge && G.nudge.kind === 'keep') DR.clearKeepAsk(save, G.nudge.what); G.nudge = null; persist(); break;
     case 'nudge:yes': {
       const n = G.nudge;
@@ -2244,6 +2272,8 @@ async function press(id) {
         const w = E.buyCharges(save.wallet, id.slice(7)), P = E.CHARGE_PACKS.find((q) => q.id === id.slice(7));
         if (w) { save.wallet = w; persist(); G.storeFlash = { id, t0: G.t }; audio.play('unlock'); }
         else if (P && save.wallet.coins < P.price) needCoins(P.price);
+      } else if (id && id.startsWith('goal:')) { // 0.8.21 spend821 "Save for it": pin this look as the savings goal (one at a time); the purse's ring fills toward it
+        if (!earlyDays() && DR.setGoal(save, id.slice(5))) { persist(); G.goalPop = G.t; audio.play('hud_pop'); buzz('settle'); }
       } else if (id && id.startsWith('hen:')) {
         const k = id.slice(4);
         const had = E.ownsHenSkin(save.wallet, k), w = had ? E.equipHenSkin(save.wallet, k) : E.buyHenSkin(save.wallet, k);
@@ -2491,11 +2521,11 @@ function shopBrain() {
 }
 // forYou ([{ key, why }], the FOR YOU row), hero (a bundle sku) and order ([sku, ...], the BUNDLES row): the Brain's plan. balHold: the balance shown while a purchase reveal's coins fly.
 const storeState = () => ({ wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) },
-  ...shopBrain(), balHold: purse.held() ?? (G.got && G.got.coins0 != null && !G.got.flown ? G.got.coins0 : null) });
+  ...shopBrain(), goal: (goalNow() || {}).key || null, goalFrac: goalNow() ? purse.shown() / goalNow().price : null, goals: !earlyDays(), balHold: purse.held() ?? (G.got && G.got.coins0 != null && !G.got.flown ? G.got.coins0 : null) });
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -2511,6 +2541,7 @@ function drawModals() {
     else if (G.getMore) drawGetMore();
     else if (G.chickBuy) drawChickBuy();
     else if (G.detail) drawDetail();
+    else if (G.spendAsk) drawSpendAsk();
     else if (G.offer) drawOffer();
     else if (G.nudge) drawNudge();
     else if (G.ageAsk) drawAgeAsk();
@@ -2709,6 +2740,7 @@ function offerMoments() {
     G.offerTried = true;
     if (sc === 'title' && OF.needsAge(save, ads.moneyShop) && !G.ageLater) { G.ageAsk = true; return; } // first launch, once the home is up
     if (earlyDays()) return; // nothing sold before L3 is won
+    if (spendAskTry('home')) return; // 0.8.21 spend821: "you can get it" (the Brain's gate rules it), first
     if (BR.gate(save, 'home').nudge && homeNudge(Date.now())) return; // the Director's nudge comes first; the paid offer can wait for another visit
   } else if ((sc === 'win' || sc === 'fail') && G.screenT > 1 && G.li >= 0 && !(sc === 'win' && (revealing(G.result) || winBusy(G.result)))) { G.offerTried = true; if ((sc === 'fail' && G.failHelp) || earlyDays()) return; } // one help on a fail card, never two
   else if (sc === 'intro' && G.screenT > 0.3 && G.li >= 0) { G.offerTried = true; G.introTip = null; if (earlyDays()) return; } // the intro's gentle chick line
@@ -2718,6 +2750,7 @@ function offerMoments() {
     if (remAskOk(mo)) { remAskShow(mo); return; }
   }
   const moment = sc === 'title' || sc === 'levels' ? 'home' : sc;
+  if (moment === 'win' && spendAskTry('win')) return; // 0.8.21 spend821: after the win's celebration, "you can get it" first
   const ctx2 = offerCtx();
   if (moment === 'intro') {
     const c = lockedChicks()[0];
@@ -2786,6 +2819,53 @@ function drawNudge() {
       : ui.button('nudge:yes', n.kind === 'welcome' ? 'Collect' : 'See it', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s }) },
     ...(n.kind === 'welcome' ? [] : [{ h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:no', n.kind === 'keep' ? 'No thanks' : 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) }]),
   ], { ribbon: n.kind === 'welcome' ? '#3cb043' : '#d89a1c', mid: false });
+}
+// 0.8.21 spend821 the spend prompt ("you can get it"): when the purse first reaches a thing the player looked at in the
+// shop, tried, pinned as his savings goal, or whose kind his taste favours (director.js promptFor), one card at a calm
+// moment: on home or the map, or after a win's celebration. Never in play, never in the early days, never twice for the
+// same thing, backing off after "Later": the Brain's gate (brain.js spendPick, id 'prompt'). Its normal price, no
+// countdown, one plain "Later". "Get it" buys it in one tap (the shop's own purchase: the reveal, then it is worn).
+function spendAskTry(moment) {
+  if (G.spendAsk || earlyDays() || (moment === 'win' && G.li < 0)) return false;
+  const c = DR.promptFor(save, { items: markItems().filter((i) => i.kind !== 'set'), looks: save.looks || {}, taste: BR.model(save).taste });
+  if (!c) return false;
+  const now = Date.now(), visit = spendVisit() + '|ask', r = BR.spendPick(save, moment, [{ id: 'prompt', key: c.key, price: c.price }], { now, visit });
+  if (!r.pick) { BR.why(save, moment, null, 'prompt: ' + r.why, now); return false; }
+  BR.spendNote(save, 'show', { id: 'prompt', key: c.key, visit }, now); BR.why(save, moment, 'prompt:' + c.key, 'the purse reached it (' + c.why + ')', now); persist();
+  G.spendAsk = { key: c.key, price: c.price, why: c.why, t0: G.t, coins: save.wallet.coins };
+  G.offerShownV = spendVisit(); audio.play('ui_open');
+  return true;
+}
+function drawSpendAsk() {
+  const A0 = G.spendAsk, [k, id] = A0.key.split(':'), el = G.t - A0.t0, calm = save.calm, cl = (v) => Math.max(0, Math.min(1, v));
+  const back = (p) => { const c = 1.9; p = cl(p) - 1; return 1 + (c + 1) * p * p * p + c * p * p; }, outC = (p) => 1 - Math.pow(1 - cl(p), 3);
+  const pop = calm ? 1 : back((el - 0.12) / 0.5), fill = calm ? 1 : outC((el - 0.55) / 0.85) * Math.min(1, A0.coins / A0.price), tick = calm ? 1 : back((el - 1.4) / 0.35);
+  if (!calm && !A0.ding && el >= 1.4) { A0.ding = true; audio.play('star'); buzz('settle'); }
+  dim(0.55);
+  stackCard('You can get it!', (s) => [
+    { h: 190 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 190 * s) => { // the thing, big and alive: the hen wearing it, the egg, the chick
+      const aw = Math.min(w, h * 1.29), cx = x + w / 2, bob = calm ? 0 : Math.sin(G.t * 2.4) * 3 * s;
+      artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+      ctx.save(); ctx.globalAlpha *= cl(pop * 2); ctx.translate(cx, y + h * 0.92); ctx.scale(Math.max(0.01, pop), Math.max(0.01, pop)); ctx.translate(-cx, -(y + h * 0.92));
+      if (k === 'hen') drawHenSkinPreview(ctx, id, cx, y + h * 0.5 + bob, h * 0.9, G.t);
+      else if (k === 'skin') drawSkinPreview(ctx, id, cx, y + h * 0.5 + bob, h * 0.78, G.t);
+      else drawStrikeChick(ctx, id, cx, y + h * 0.55 + bob, h * 0.8, G.t, {});
+      ctx.restore();
+      ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'sa:art');
+    } },
+    { h: 44 * s, gap: 12 * s, draw: (x, y, w) => { // its price against the purse: the bar fills to it, a tick when it is there
+      const bh = 30 * s, by = y + (44 * s - bh) / 2, cr = 15 * s, bx = x + cr * 2 + 10 * s, bw = w - (bx - x) - 40 * s;
+      drawCoin(ctx, x + cr + 2 * s, by + bh / 2, cr, G.t);
+      ui.roundRect(bx, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(60,34,10,0.85)'; ctx.fill();
+      if (fill > 0.001) { ui.roundRect(bx + 3 * s, by + 3 * s, Math.max(bh - 6 * s, (bw - 6 * s) * fill), bh - 6 * s, (bh - 6 * s) / 2); const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#ffe066'); g.addColorStop(1, '#f2a51a'); ctx.fillStyle = g; ctx.fill(); }
+      ui.text(String(A0.price), bx + bw / 2, by + bh / 2 + 0.5 * s, { size: 19 * s, align: 'center', color: '#fff', stroke: 'rgba(60,30,4,0.85)', strokeW: 3.5 * s, maxW: bw - 16 * s, tag: 'sa:price' });
+      const tx = x + w - 17 * s, ty = by + bh / 2, tr = 15 * s * Math.max(0, tick);
+      if (tr > 0.5) { ctx.beginPath(); ctx.arc(tx, ty, tr, 0, Math.PI * 2); ctx.fillStyle = '#3fb62e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#134f0f'; ctx.stroke(); pictoCheck(ctx, tx, ty, tr * 1.4, '#fff'); }
+      ui.record({ x, y: by, w, h: bh }, 'sa:bar');
+    } },
+    { h: 66 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('sa:get', 'Get it', x, y, w, 66 * s, { kind: 'primary', shimmer: el > 1.5, size: 27 * s }) },
+    { h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('sa:later', 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
+  ], { ribbon: '#3cb043', mid: false });
 }
 // the reminder question (0.8.15; 0.8.17 worded around the real thing waiting): the note itself is the picture, as it
 // will look on the phone, saying what is really coming; the button names it ("Tell me when my spin is ready"). When
@@ -3521,16 +3601,46 @@ const packBig = (sku, s, hgt = 82) => ({ h: hgt * s, gap: 14 * s, thumb: true, d
   ui.num('+' + P.coins.toLocaleString('en-US'), x + 82 * s, cy - 7 * s, { size: 27 * s, maxW: px - x - 92 * s, tag: 'gm:pack:amt', noRecord: true });
   ui.text('coins', x + 84 * s, cy + 19 * s, { size: 14.5 * s, color: '#f4ffe4', maxW: px - x - 92 * s, tag: 'gm:pack:unit', noRecord: true });
 } });
+// 0.8.21 spend821: the shortfall's first way: the nearest missing star (the Pacer's marks, else the best two-star
+// level), and what winning it pays now (a new star pays a whole win: the Mint's win row; Easy pays its share)
+function replayPick() {
+  if (earlyDays()) return null;
+  const rows = LEVELS.map((L) => ({ id: L.id, stars: bestStarsOf(L.id), best: Math.max(0, ...MODE_LIST.map((m) => save.best[sk(L.id, m)] || 0)) }));
+  let ids = ENG.pacer.marks(save, { short: 1, rows });
+  if (!ids.length) ids = rows.filter((r) => r.stars > 0 && r.stars < 3).sort((a, b) => b.stars - a.stars || b.best - a.best || a.id - b.id).slice(0, 1).map((r) => r.id);
+  const li = ids.length ? LEVELS.findIndex((L) => L.id === ids[0]) : -1;
+  if (li < 0 || !playable(li)) return null;
+  const L = LEVELS[li], st = bestStarsOf(L.id);
+  return { li, id: L.id, stars: st, coins: E.levelCoins({ stars: st + 1, saved: L.target || 1, eggs: 3, hard: isHardLevel(L), fresh: true, easy: save.mode === 'easy' }).total };
+}
+// its button: the level's number on a star-gold badge, the stars won (the missing one glows), and "+coins"
+function gmReplay(RP, x, y, w, h, s) {
+  const B = ui.button('gm:replay', '', x, y, w, h, { kind: 'secondary', round: 18 * s }), cy = B.cy, br = h * 0.36, bx = x + 12 * s + br;
+  ctx.beginPath(); ctx.arc(bx, cy, br, 0, Math.PI * 2); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#8a5a04'; ctx.stroke();
+  ui.text(String(RP.id), bx, cy + 1 * s, { size: br * 0.95, align: 'center', color: '#6a3a04', maxW: br * 1.7, tag: 'gm:rlv', group: 'btn:gm:replay' });
+  const sr = h * 0.17, sx0 = bx + br + 10 * s + sr, glow = save.calm ? 1 : 0.6 + 0.4 * Math.sin(G.t * 4);
+  for (let i = 0; i < 3; i++) {
+    const sx = sx0 + i * sr * 2.3;
+    if (i === RP.stars) { ctx.save(); ctx.globalAlpha = 0.35 * glow; ctx.beginPath(); ctx.arc(sx, cy, sr * 1.5, 0, Math.PI * 2); ctx.fillStyle = '#fff2a0'; ctx.fill(); ctx.restore(); }
+    drawStar(ctx, sx, cy, sr, i < RP.stars || i === RP.stars, i === RP.stars ? glow : 1);
+  }
+  const t = '+' + RP.coins, ts = 21 * s, tw = ui.measure(t, ts), cr = 11 * s, tx = x + w - 14 * s - tw;
+  drawCoin(ctx, tx - cr - 6 * s, cy, cr, G.t);
+  ui.text(t, tx, cy + 0.5 * s, { size: ts, color: '#fff', stroke: 'rgba(20,30,70,0.7)', strokeW: 3 * s, maxW: tw + 2, tag: 'gm:rcoins', group: 'btn:gm:replay' });
+}
 function drawGetMore() {
-  const M = G.getMore;
+  const M = G.getMore, RP = (M.rp !== undefined ? M.rp : (M.rp = replayPick())); // (worked out once a sheet)
   dim(0.55);
   const wide = ui.A.w > ui.A.h * 1.15;
   stackCard('Get more coins', (s, iw) => {
     const C = ui.C, cd = adCd(), adL = cd > 3600 ? 'More free coins tomorrow' : cd > 0 ? `Free coins in ${fmtTime(cd)}` : `Watch: +${adCoins()} coins`;
     return [
       wide && { h: 200 * s, gap: 4 * s, draw: (x, y, w) => gmMeter(x, y, w, 200 * s, M) }, // on its side: the purse left, the ways right
-      ads.moneyShop && { ...packBig(M.sku, s, wide ? 68 : 82), right: true }, // the cheapest pack that covers it, first
+      // 0.8.21 spend821, the ways in this order: win a missing star again (the nearest one, what that win pays; one tap
+      // to its level card), a chosen video, a coin pack
+      RP && { h: (wide ? 60 : 70) * s, gap: 12 * s, thumb: true, right: true, draw: (x, y, w) => gmReplay(RP, x, y, w, (wide ? 60 : 70) * s, s) },
       { h: (wide ? 60 : 70) * s, gap: 12 * s, thumb: true, right: true, draw: (x, y, w) => ui.button('gm:ad', adL, x, y, w, (wide ? 60 : 70) * s, { kind: 'ad', ad: cd <= 0, disabled: cd > 0, shimmer: cd <= 0, size: Math.min(21 * s, (w - 80 * s) * 21 / Math.max(1, ui.measure(adL, 21))) }) },
+      ads.moneyShop && { ...packBig(M.sku, s, wide ? 64 : 78), right: true }, // the cheapest pack that covers it
       // the web has no coin packs: the second way to coins there is the Free tab (the daily gift, the free sample), and wins
       !ads.moneyShop && { ...lineBlock('Every win pays coins too.', 15 * s, { color: C.ink2, tag: 'gm:win', gap: 8 * s }), thumb: true, right: true },
       { h: 56 * s, gap: 12 * s, thumb: true, right: true, draw: (x, y, w) => {
@@ -3930,6 +4040,18 @@ function homeSpend() {
   }
   spendOnce('enter', 'home', C);
 }
+// 0.8.21 spend821 the savings goal ({ key, price }, the price the player pays now) while it is not owned; one bought is let go
+function goalNow() {
+  const g = DR.goalOf(save);
+  if (!g || earlyDays()) return null;
+  const w = save.wallet, [k, id] = g.key.split(':');
+  const has = k === 'skin' ? E.ownsSkin(w, id) : k === 'hen' ? E.ownsHenSkin(w, id) : E.ownsChick(w, id);
+  const list = k === 'skin' ? E.SKINS[id] && E.SKINS[id].price : k === 'hen' ? E.HEN_SKINS[id] && E.HEN_SKINS[id].price : E.CHICK_PRICES[id];
+  if (has || !(list > 0)) { DR.setGoal(save, null); persist(); return null; }
+  return { key: g.key, price: upPrice(list) };
+}
+// the goal's ring round a purse's coin (r: the coin's radius)
+function goalRingAt(x, y, r) { const g = goalNow(); if (g) drawGoalRing(ctx, x, y, r * 1.34, purse.shown() / g.price, G.t, save.calm); }
 function markItems() {
   const w = save.wallet, tr = DR.dirState(save).trials || {}, items = [];
   for (const id of E.SKIN_ORDER) if (id !== 'classic') items.push({ key: 'skin:' + id, kind: 'skin', price: upPrice(E.SKINS[id].price), owned: (w.skins || []).includes(id), tried: (tr.skins || []).includes(id) });
@@ -4096,7 +4218,7 @@ function setMarkAt(x, y, w, h, steady = false) {
 function purseBtn(x, y, w, h, size) {
   const sc = purse.pop(), cx = x + w / 2, cy = y + h / 2, M = shopMarkNow();
   if (sc !== 1) { ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy); }
-  ui.button('shop', String(purse.shown()), x, y, w, h, { kind: 'gold', shimmer: M.on, icon: (c, X, Y, S) => { drawCoin(c, X, Y, S * 0.56, G.t); purse.at({ x: X, y: Y }); }, size });
+  ui.button('shop', String(purse.shown()), x, y, w, h, { kind: 'gold', shimmer: M.on, icon: (c, X, Y, S) => { drawCoin(c, X, Y, S * 0.56, G.t); goalRingAt(X, Y, S * 0.56); purse.at({ x: X, y: Y }); }, size });
   spendFx.at('shop', { x, y, w, h }); // a spend moment's bubble opens under (or over) it
   if (M.on) { const r = Math.min(11 * ui.u, h * 0.26); markBadge(Math.min(x + w - r * 0.35, ui.A.x1 - r - 1), Math.max(y + r * 0.2, ui.A.y + r + 1), r, G.t); }
   if (sc !== 1) ctx.restore();
@@ -5995,6 +6117,7 @@ function onFail() {
     }
     G.failHelp = earlyDays() ? null : DR.failHelp(save, { ...failCtx(st), struggling: !!(save.adapt !== false && (ENG.pacer.read(save, { levelId: G.level.id }) || {}).struggling) });
     pacerFail(); // the Pacer: the skip pop-up, a free hint, a free Scarecrow at a boss
+    { const R = earlyDays() ? null : DR.retryWith(save, { ...failCtx(st), help: G.failHelp }); G.retryWith = R ? { ...R, run: G.run } : null; } // 0.8.21 spend821: "Retry with <booster>" beside RETRY
     if (st.target >= 2 && st.saved === st.target - 1) BR.why(save, 'fail', 'soclose', `one egg short on level ${G.level.id}: ${earlyDays() || G.usedRewind || !G.sim.canRewind() ? 'said so, RETRY leads' : 'Rewind leads, RETRY under it'}`);
     persist();
   }
@@ -6301,7 +6424,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
 }
 function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
-  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), tab: G.storeTab, scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
+  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), tab: G.storeTab, scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
 function render() {
   const t = G.t;
@@ -8688,7 +8811,7 @@ function drawLevelIntro(L, acc) {
   // 0.8.17: the strip blinks its rim and a hand taps it on the first three level cards of a session (ui/store.js stripAttn)
   const stripAttn = (Lv) => (G.li < 0 || (save.seen || {})['strip:' + Lv.id] ? null : { calm: !!calm, pointer: G.stripVisits <= 3 ? (px, py, c, t) => { const q = calm ? 0.5 : (t % 1.1) / 1.1, down = q > 0.45 && q < 0.7; teachHand(ctx, px, py + (calm ? 0 : -Math.abs(Math.sin(q * Math.PI)) * c * 0.14), Math.min(c * 0.62, 40 * s), down, 1); } : null });
   const boostState = () => ({ wallet: G.golden ? { ...save.wallet, owned: { ...save.wallet.owned, golden: 0 } } : save.wallet, hide: G.golden ? ['golden'] : [], selected: G.boostSel, lastTapped: G.boostLast, t: G.t,
-    ad: adOn ? AD_BOOST[Math.abs(L.id) % AD_BOOST.length] : null, mark: null, attn: spendFx.on('strip') ? null : stripAttn(L), s, scroll: G.boostPg && G.boostPg.lid === L.id ? G.boostPg : (G.boostPg = { lid: L.id, k: 0 }), ...boostUse(L), teach: boostTeach(L), spot: stripSpot(L) });
+    ad: adOn ? AD_BOOST[Math.abs(L.id) % AD_BOOST.length] : null, mark: null, attn: spendFx.on('strip') ? null : stripAttn(L), s, scroll: G.boostPg && G.boostPg.lid === L.id ? G.boostPg : (G.boostPg = { lid: L.id, k: 0 }), ...boostUse(L), teach: boostTeach(L), spot: stripSpot(L), buy: G.li >= 0 && !earlyDays() && !G.golden }); // (0.8.21 buy: a booster the purse covers is bought and armed in one tap on its tile)
   const gp = (land ? 10 : 12) * s, mb = land ? 10 * s : clamp(A.h * 0.02, 10 * s, 22 * s);
   // card819: the strip follows a finger (a drag never ticks), glides on with the fling and settles on a whole tile; its
   // arrows still page it. P: the drag's scroller in pixels (main.js pdrag / glide); the strip's own S.y is in tiles.
@@ -9959,22 +10082,36 @@ function winLootTile(r, kind, x, y, w, h, s) {
 // purse's count (the win's coins fly here), and the blinking mark on its corner while there is something new
 // 0.8.17 win817: the last beat of the page (shim: its gentle shimmer once it has settled); the thing this win's coins
 // have just made affordable (it was beyond the purse before the win) leads, with a green tick on its picture
+// 0.8.21 spend821: the thing the purse now reaches leads with its own price on a chip under its picture, and a tap lands
+// on it in the shop's carousel (r.shopKey); a savings goal still short leads instead: its ring fills as the coins land
+// and the line under "Shop" counts what is left ("N more")
 function winShopTile(r, x, y, w, h, s, shim) {
-  const M = shopMarkNow(), coins = save.wallet.coins, id = r.mark ? 'win:shop' : 'shop', grp = 'btn:' + id;
-  const sig = `${coins}|${(save.wallet.skins || []).length}|${(save.wallet.henSkins || []).length}`;
+  const M = shopMarkNow(), coins = save.wallet.coins, gl = DR.goalOf(save);
+  const sig = `${coins}|${(save.wallet.skins || []).length}|${(save.wallet.henSkins || []).length}|${gl ? gl.key : ''}`;
   if (!r.shopT || r.shopT.sig !== sig) { // its pictures: the marked thing, then what the coins reach (dearest first), then the nearest beyond
     const own = markItems().filter((i) => !i.owned && (i.kind === 'skin' || i.kind === 'hen'));
     const can = own.filter((i) => i.price <= coins).sort((a, b) => b.price - a.price), far = own.filter((i) => i.price > coins).sort((a, b) => a.price - b.price);
     const was = r.purse0 != null ? r.purse0 : coins, fresh = can.filter((i) => i.price > was); // newly within reach: this win did it
-    const lead = (r.mark ? [{ key: r.mark, price: 0 }] : []).concat(fresh);
-    r.shopT = { sig, pics: lead.concat(can, far).filter((v, i, a) => a.findIndex((q) => q.key === v.key) === i).slice(0, 3), fresh: fresh.length > 0 || (!!r.mark && can.some((i) => i.key === r.mark)) };
+    const gIt = gl ? markItems().find((i) => i.key === gl.key && !i.owned) : null, mk = r.mark ? own.find((i) => i.key === r.mark) : null;
+    const lead = (gIt ? [gIt] : []).concat(mk ? [mk] : r.mark ? [{ key: r.mark, price: 0 }] : [], fresh);
+    const pics = lead.concat(can, far).filter((v, i, a) => a.findIndex((q) => q.key === v.key) === i).slice(0, 3), p0 = pics[0];
+    r.shopT = { sig, pics, fresh: fresh.length > 0 || (!!r.mark && can.some((i) => i.key === r.mark)), goal: gIt && gIt.price > coins ? gIt : null, reach: p0 && p0.price > 0 && p0.price <= coins ? p0 : null };
+    r.shopKey = r.shopT.goal ? r.shopT.goal.key : r.shopT.reach ? r.shopT.reach.key : r.mark || null;
   }
+  const id = r.shopKey ? 'win:shop' : 'shop', grp = 'btn:' + id;
   const pics = r.shopT.pics, B = ui.button(id, '', x, y, w, h, { kind: 'gold', shimmer: !!shim, shimmerOff: 60, round: 18 * s });
   const cy = B.cy, R = Math.min(33 * s, h * 0.37), dx = x + 14 * s + R;
   const disc = (px, rr, lit) => { ctx.beginPath(); ctx.arc(px, cy, rr, 0, 7); ctx.fillStyle = lit ? 'rgba(255,255,255,0.62)' : 'rgba(255,255,255,0.3)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(122,62,4,0.35)'; ctx.stroke(); };
   disc(dx, R, true);
   if (pics[0]) markArt(pics[0].key, dx, cy + 1 * s, R * 1.62); else shopIcon(ctx, dx, cy, R * 1.3);
   if (pics[0] && r.shopT.fresh) { const tr = R * 0.36, tx0 = dx + R * 0.72, ty0 = cy + R * 0.66; ctx.beginPath(); ctx.arc(tx0, ty0, tr, 0, TAU); ctx.fillStyle = '#3fb62e'; ctx.fill(); ctx.lineWidth = 1.6 * s; ctx.strokeStyle = '#134f0f'; ctx.stroke(); pictoCheck(ctx, tx0, ty0, tr * 1.5, '#fff'); } // yours to get now
+  if (r.shopT.goal) drawGoalRing(ctx, dx, cy, R + 2 * s, purse.shown() / r.shopT.goal.price, G.t, save.calm); // the savings goal: its ring fills as the coins land
+  else if (r.shopT.reach) { // its price, on a chip under its picture
+    const ps = 13 * s, pt = String(r.shopT.reach.price), pw = ui.measure(pt, ps) + ps * 2.1, py = cy + R - ps * 0.55;
+    ui.roundRect(dx - pw / 2, py - ps * 0.72, pw, ps * 1.44, ps * 0.72); ctx.fillStyle = 'rgba(42,26,10,0.9)'; ctx.fill();
+    drawCoin(ctx, dx - pw / 2 + ps * 0.75, py, ps * 0.48, G.t);
+    ui.text(pt, dx - pw / 2 + ps * 1.35, py + 0.5 * s, { size: ps, color: '#ffe27a', maxW: pw - ps * 1.5, tag: 'win:shopprice', group: grp });
+  }
   ui.record({ x: dx - R, y: cy - R, w: 2 * R, h: 2 * R }, 'win:shoppic', grp);
   // a lone tile (no spin beside it) is wide: two more pictures stand at its right end
   const more = w > 300 * s ? pics.slice(1) : [], r2 = R * 0.8, mx = x + w - 14 * s - more.length * (2 * r2 + 6 * s);
@@ -9984,7 +10121,7 @@ function winShopTile(r, x, y, w, h, s, shim) {
   const py = cy + 16 * s, px = tx + 10 * s;
   ctx.save(); if (sc !== 1) { ctx.translate(px, py); ctx.scale(sc, sc); ctx.translate(-px, -py); }
   drawCoin(ctx, px, py, 10 * s, G.t); purse.at({ x: px, y: py });
-  ui.text(String(purse.shown()), px + 15 * s, py + 0.5 * s, { size: 17 * s, color: '#fff8e0', stroke: '#8a4a04', strokeW: 3 * s, maxW: tw - 25 * s, tag: 'win:shopc', group: grp });
+  ui.text(r.shopT.goal ? `${Math.max(0, r.shopT.goal.price - purse.shown())} more` : String(purse.shown()), px + 15 * s, py + 0.5 * s, { size: 17 * s, color: '#fff8e0', stroke: '#8a4a04', strokeW: 3 * s, maxW: tw - 25 * s, tag: 'win:shopc', group: grp });
   ctx.restore();
   if (M.on || r.mark) { const br = 11 * s; markBadge(x + w - br * 0.9, y + br * 0.7, br, G.t); }
 }
@@ -10251,7 +10388,7 @@ function purseChip(x, cy, h, s, val) {
   const fs = h * 0.5, cr = h * 0.3, w = purseChipW(val, h, s), sc = purse.pop();
   ctx.save(); if (sc !== 1) { ctx.translate(x + w / 2, cy); ctx.scale(sc, sc); ctx.translate(-(x + w / 2), -cy); }
   ui.glass(x, cy - h / 2, w, h, { border: 'rgba(255,224,150,0.85)', a: 'rgba(54,30,10,0.92)', b: 'rgba(30,16,6,0.92)' });
-  drawCoin(ctx, x + h * 0.25 + cr, cy, cr, save.calm ? 0 : G.t);
+  drawCoin(ctx, x + h * 0.25 + cr, cy, cr, save.calm ? 0 : G.t); goalRingAt(x + h * 0.25 + cr, cy, cr); // (0.8.21: the savings goal's ring)
   ui.text(val, x + h * 0.25 + cr * 2 + 7 * s, cy + 0.5 * s, { size: fs, color: '#ffe27a', stroke: 'rgba(40,20,5,0.9)', strokeW: 3 * s, noRecord: true });
   ctx.restore();
   return { x: x + h * 0.25 + cr, y: cy };
@@ -11365,7 +11502,19 @@ function drawFailPage() {
     // lint819: on its side the row C buttons (Skip, Levels) stand beside RETRY as square picture buttons, so nothing
     // scrolls under the screen's edge (RETRY was a 5 px sliver at 853x384)
     const sqBtns = (x, y, h) => { let bx = x; if (!three && ways.length) { skipSq(ways[0], bx, y, h); bx += (ways[0] === 'coins' ? 1.9 : 1) * h + 10 * s; } ui.button('levels', '', bx, y, h, h, { kind: 'tertiary', icon: ICON.grid, iconS: 1.4 }); return bx + h + 10 * s - x; };
-    const retryBtn = (x, y, w, h, o) => { const dx = sd ? sqBtns(x, y, h) : 0; ui.button('retry', 'RETRY', x + dx, y, w - dx, h, o); };
+    // 0.8.21 spend821 "Retry with <booster>": the booster that answers how it was lost, at its coin price, beside RETRY
+    // (one tap: the coins fly into it and the retry starts with it armed); not on the stuck row, which has its own help
+    const RW = G.retryWith && G.retryWith.run === G.run && !three ? G.retryWith : null;
+    const rwBtn = (x, y, h) => {
+      const bw = Math.round(h * (sd ? 1.9 : 2.05)), ok = RW.bought || save.wallet.coins >= RW.price, B = ui.button('retry:with', '', x, y, bw, h, { kind: ok ? 'gold' : 'off', dim: 1, round: 18 * s, ...(RW.bought ? { disabled: true, keepFace: true } : {}) });
+      const ic = h * 0.72, ix = x + h * 0.52, k = save.calm ? 1 : 1 + 0.06 * Math.sin(G.t * 3.2);
+      ctx.save(); ctx.translate(ix, B.cy); ctx.scale(k, k); ctx.translate(-ix, -B.cy); drawBoosterIcon(ctx, RW.id, ix, B.cy, ic, G.t); ctx.restore();
+      const t = String(RW.price), ts = 19 * s, tx = x + h * 0.98, cw = 9 * s;
+      drawCoin(ctx, tx + cw, B.cy, cw, G.t);
+      ui.text(t, tx + 2 * cw + 5 * s, B.cy + 0.5 * s, { size: ts, color: '#fff', stroke: 'rgba(60,30,4,0.8)', strokeW: 3 * s, maxW: x + bw - (tx + 2 * cw + 5 * s) - 6 * s, tag: 'fail:rwprice', group: 'btn:retry:with' });
+      return bw;
+    };
+    const retryBtn = (x, y, w, h, o) => { const dx = sd ? sqBtns(x, y, h) : 0, rw = RW ? rwBtn(x + w - Math.round(h * (sd ? 1.9 : 2.05)), y, h) + 10 * s : 0; ui.button('retry', 'RETRY', x + dx, y, w - dx - rw, h, o); };
     const RTH = Math.max(lead ? BH * s : RH * s, 56); // (a kid's thumb: RETRY never under 56 px)
     const retryRow = () => B.push(lead ? { h: RTH, gap: (sd ? 8 : 10) * s, draw: (x, y, w) => retryBtn(x, y, w, RTH, { kind: 'primary', icon: ICON.retry, size: 22 * s }) }
       : { h: RTH, gap: (sd ? 8 : 14) * s, draw: (x, y, w) => retryBtn(x, y, w, RTH, { kind: 'primary', shimmer: top !== 'spin' && top !== 'help', icon: ICON.retry, size: 27 * s }) });
