@@ -9,7 +9,17 @@
 //   pose    from monkeyPose(state, t, u): plain numbers, so poses blend (monkeyBlend)
 //   o       { face, frozen (icy colours), stars 0..3 (overrides the pose), eye: 'normal' | 'lock' | 'wide' | 'squeeze' |
 //             'spiral' | 'happy' | 'angry', out: {} receives hand (the near hand: where the peel leaves it), mouth, head
-//             {x, y} in the same px space }
+//             {x, y} in the same px space,
+//             0.8.21 what he HOLDS (all in the same px space as x, y):
+//             rings: [{ x, y, r0, r1 }] the rings in his reach (centre, the radius of the edge on his side, the radius of
+//               the far edge). A hand whose pose says it grips (g0 / g1) closes on the real edge: palm and thumb on his
+//               side, cut by the ring's edge, four fingers over the far edge onto its face (bamboo shows between). A tail
+//               that grips (tg) goes up behind the ring, over it and down its face.
+//             egg: { x, y, ang, w, h, side, sweep } the egg in his tail (centre, the turn of its long axis, its size): the
+//               tail comes to its side (side 1 = the far one), passes BEHIND it, comes round and across its FRONT under
+//               the face, the tip last (pose ec: 0 an open hook .. 1 closed tight). layer 'coil' draws only that front
+//               pass (over the egg, when the egg is painted between); split: true leaves it out of the main pass;
+//               eggClip: true cuts the back pass by the egg's outline (one pass, the egg already painted) }
 // monkeyPose states: idle (scratching), hang (upside down by the tail, swinging), ride (both hands on the ring, pumping
 // it to and fro), eat (u: shows the banana off, three bites, a gulp, then eyes the peel: the telegraph), toss (u: wind-up,
 // the throw (the peel leaves the hand at u = TOSS_RELEASE), a snigger behind his hand), slipoff (u: the grip goes, then he
@@ -43,7 +53,8 @@ for (const c in PAL) ICED[c] = mixHex(PAL[c], '#bfe6ff', 0.55);
 // grip: fists; stars, zz (sleep), sweat, huff (sulky steam); cross: arms folded; dy: a drop below the anchor (the slip-off's fall)
 const REST = { by: 27, dx: 0, dy: 0, cross: 0, rot: 0, sq: 0, hx: 3, hy: -33, hr: 0, hsc: 1, a0x: -13, a0y: 8, a1x: 17, a1y: 7, ab: 0, f0x: -7, f0y: 25, f1x: 9, f1y: 25,
   tx: -33, ty: -12, tb: 12, tr: 7, tc: 1.25, look: 0.3, looky: 0, lid: 0.1, lidLo: 0, brow: 0.1, pup: 1, happy: 0, squeeze: 0, spiral: 0, sleep: 0,
-  jaw: 0, smile: 0.8, teeth: 0, pucker: 0, tongue: 0, ta: 1.2, cheek: 0, turn: 0, fluff: 0, ear: 0, ban: 0, bl: 1, whole: 0, ba: 0, peel: 0, hand: 0, grip: 0, stars: 0, zz: 0, sweat: 0, huff: 0 };
+  jaw: 0, smile: 0.8, teeth: 0, pucker: 0, tongue: 0, ta: 1.2, cheek: 0, turn: 0, fluff: 0, ear: 0, ban: 0, bl: 1, whole: 0, ba: 0, peel: 0, hand: 0, grip: 0, stars: 0, zz: 0, sweat: 0, huff: 0,
+  g0: 0, g1: 0, tg: 0, ec: 0 }; // 0.8.21 g0 / g1: the near / far hand closed on a ring (0 open .. 1), tg: the tail wound on the ring, ec: the tail's coil round an egg (0 open .. 1 tight)
 const KEYS = Object.keys(REST);
 function fin(p, w) {
   const c = Math.cos(-p.rot), s = Math.sin(-p.rot), sy = 1 - p.sq, sx = 1 + p.sq * 0.7;
@@ -60,12 +71,12 @@ export function monkeyPose(state, t, u = 0, opt = {}) {
     case 'hang': { // upside down by the tail: a lazy pendulum, arms trailing a beat behind, a grin for whoever is watching
       const th = 0.44 * Math.sin(t * 2.5), lag = 0.44 * Math.sin(t * 2.5 - 0.6), lag2 = Math.sin(t * 2.5 - 1.3), L = 56;
       const p = P({ dx: Math.sin(th) * L, by: -Math.cos(th) * L, rot: Math.PI - lag * 1.25, hr: 0.2 * lag2, hx: 3, a0x: -31 - 11 * lag2, a0y: -37 + 5 * Math.abs(lag2), a1x: 34 - 11 * lag2, a1y: -35 + 5 * Math.abs(lag2), ab: 1,
-        f0x: -12, f0y: 17 + br, f1x: 13, f1y: 16 - br, look: 0.2 - 0.6 * lag2, looky: -0.3, lid: 0.15, smile: 1, jaw: 0.3 + 0.2 * Math.max(0, lag2), teeth: 1, brow: 0.4, tongue: Math.max(0, Math.sin(t * 1.25)) > 0.8 ? 1 : 0, ta: 1.4, tr: 8, tc: 1.15, tb: 9 * lag2, ear: 0.1 * lag2 });
+        f0x: -12, f0y: 17 + br, f1x: 13, f1y: 16 - br, look: 0.2 - 0.6 * lag2, looky: -0.3, lid: 0.15, smile: 1, jaw: 0.3 + 0.2 * Math.max(0, lag2), teeth: 1, brow: 0.4, tongue: Math.max(0, Math.sin(t * 1.25)) > 0.8 ? 1 : 0, ta: 1.4, tr: 8, tc: 1.15, tb: 9 * lag2, ear: 0.1 * lag2, tg: 1 });
       return fin(p, { t: [0, 1] });
     }
     case 'ride': { // right way up, both fists on the ring: he pumps it like a swing, legs kicking through, tail whipping
       const w = t * 4.2, th = 0.34 * Math.sin(w), v = Math.cos(w), L = 66, lag = Math.sin(w - 0.9);
-      const p = P({ dx: Math.sin(th) * L, by: -Math.cos(th) * L, rot: -th * 1.5, sq: -0.05 * Math.abs(v), hr: th * 0.9 + 0.1, hx: 3 + 2 * v, grip: 1, ab: 1, f0x: -7 + 15 * lag, f0y: 25 - 5 * Math.abs(lag), f1x: 9 + 15 * Math.sin(w - 0.5), f1y: 24 - 5 * Math.abs(lag),
+      const p = P({ dx: Math.sin(th) * L, by: -Math.cos(th) * L, rot: -th * 1.5, sq: -0.05 * Math.abs(v), hr: th * 0.9 + 0.1, hx: 3 + 2 * v, grip: 1, g0: 1, g1: 1, ab: 1, f0x: -7 + 15 * lag, f0y: 25 - 5 * Math.abs(lag), f1x: 9 + 15 * Math.sin(w - 0.5), f1y: 24 - 5 * Math.abs(lag),
         look: 0.3 + 0.5 * v, looky: -0.5, lid: 0.1, happy: v > 0.55 ? 1 : 0, smile: 1, jaw: 0.45 + 0.3 * Math.abs(v), teeth: 1, tongue: v < -0.3 ? 1 : 0, ta: 1.3, brow: 0.7, tx: -30 - 10 * lag, ty: 2 - 14 * Math.abs(lag), tb: 14 * lag, tr: 6, tc: 1.3 + 0.3 * lag, ear: 0.2 * v });
       return fin(p, { a0: [-21, -1], a1: [25, -1] });
     }
@@ -77,7 +88,10 @@ export function monkeyPose(state, t, u = 0, opt = {}) {
       const p = P({ dx: Math.sin(th) * Lb, by: -Math.cos(th) * Lb, rot: -th * 1.3 + 0.14, sq: -0.05 + 0.04 * Math.abs(sw), hr: 0.22 + th * 0.6, hx: 4, grip: 1, ab: 1,
         f0x: -9 + 11 * sw, f0y: 21 - 5 * Math.abs(sw), f1x: 7 - 11 * sw, f1y: 21 - 5 * Math.abs(sw), look: 0.9, looky: 0.5, lid: 0.08, smile: 1, jaw: 0.3 + 0.2 * Math.abs(sw), teeth: 1, brow: 0.7,
         tx: -42, ty: -4 + 7 * sw, tb: 11 * Math.sin(f * TAU + 1), tr: 6, tc: 1.1, ear: 0.25 * sw });
+      // 0.8.21 the swinging hand lets go (opens), reaches, and closes on the ring again: open, reach, close, never a slide
+      const sg = 1 - ss(0.05, 0.13, f) * (1 - ss(0.8, 0.9, f));
       const plant = [hp, -1], swing = [hs, -1 + dip];
+      p.g0 = odd ? 1 : sg; p.g1 = odd ? sg : 1;
       return fin(p, { a0: odd ? plant : swing, a1: odd ? swing : plant });
     }
     case 'eat': { // sitting: admires it, three greedy bites (cheeks working), a gulp, then a slow sly look at the empty peel
@@ -104,6 +118,7 @@ export function monkeyPose(state, t, u = 0, opt = {}) {
         spiral: ss(0.55, 0.6, u), tongue: ss(0.55, 0.6, u), ta: 1.5, f0x: -7 - 12 * go + 4 * fl * go, f0y: 25 - 2 * go, f1x: 9 + 14 * go - 4 * fl * go, f1y: 24 - 4 * go, tx: lerp(-30, -38, go), ty: lerp(2, 20, go) + 5 * fl * go, tb: 10 * fl * go, tr: 5, tc: lerp(1.3, 0.5, go) });
       const q = fin({ ...p, dx: 0, rot: -0.2 * e1 }, { a0: [-21, -1], a1: [25, -1] }); p.a0x = q.a0x; p.a0y = q.a0y; p.a1x = q.a1x; p.a1y = q.a1y;
       const g0 = p.a0x, g1 = p.a0y, h0 = p.a1x, h1 = p.a1y; // one hand slips first, then the other
+      p.g0 = 1 - ss(0.02, 0.06, u); p.g1 = 1 - ss(0.09, 0.14, u); // (the fingers open, one hand, then the other)
       p.a0x = lerp(lerp(g0, g0 - 6 + 2 * fl, e1), -30 + 4 * fl, go); p.a0y = lerp(lerp(g1, g1 + 9, e1), -22 - 5 * fl, go); p.a1x = lerp(lerp(h0, h0 + 5, e2), 33 + 4 * fl, go); p.a1y = lerp(lerp(h1, h1 + 8, e2), -20 + 5 * fl, go);
       return p;
     }
@@ -251,6 +266,76 @@ function hand(c, x, y, ang, r, C, lw, mode, grip) {
   c.restore();
 }
 
+// ------------------------------------------------------------------ 0.8.21 what he holds: a ring in his hands or his tail, an egg in his tail
+// A hand closed on a ring, drawn in the ring's own frame at the grip point: x along the ring, +y his side, the ring's
+// band from y = 0 to y = -TH. The palm and the thumb are on his side, cut by the ring's edge (they are behind it); four
+// fingers come over the far edge and curl down the ring's face, so the bamboo shows between palm and fingertips.
+// g 0..1: the fingers closing; td: which way the thumb lies (toward his body).
+function ringHand(c, TH, g, td, C, lw) {
+  const fl = lw * 0.6, dep = lerp(-0.9, Math.min(1.6, TH * 0.16), g);
+  c.save(); c.beginPath(); c.rect(-40, 0, 80, 40); c.clip();
+  hose(c, [[td * 2.6, 4.4], [td * 6.4, 3.3], [td * 8.8, 1.7 + 2.6 * (1 - g)]], 3.5, C.skin, C.line, lw);
+  ink(c, ellP(0, 3.9, 6.1, 5.3), C.skin, C.line, lw);
+  fillP(c, ellP(0.6 * td, 6.3, 4, 1.9), C.skinLo);
+  c.restore();
+  c.lineCap = 'round';
+  const F = [];
+  for (let i = 0; i < 4; i++) { const m = i === 1 || i === 2 ? 0.45 : 0, fx = (i - 1.5) * 3.15; F.push([fx, -TH - 1.3 - m, fx + 0.2 * (i - 1.5), -TH + dep + m * 0.5]); }
+  const fing = () => { c.beginPath(); for (const f of F) { c.moveTo(f[0], f[1]); c.lineTo(f[2], f[3]); } };
+  fing(); c.lineWidth = 2.75 + fl * 2; c.strokeStyle = C.line; c.stroke();
+  fing(); c.lineWidth = 2.75; c.strokeStyle = C.skin; c.stroke();
+  c.beginPath(); for (const f of F) { c.moveTo(f[0] - 0.55, f[1] + 0.2); c.lineTo(f[0] + 0.55, f[1] + 0.2); } c.lineWidth = 0.8; c.strokeStyle = C.skinLo; c.stroke(); // (a knuckle on each)
+}
+// His tail wound on a ring (the same frame; rump: where the tail starts, in it): up behind the ring to its edge, then over
+// the far edge, down across the ring's face and the tip tucked back under.
+function ringTail(c, TH, rump, bow, C, lw) {
+  const end = [-1.2, -3], d = Math.hypot(rump[0] - end[0], rump[1] - end[1]) || 1, nx = -(end[1] - rump[1]) / d, ny = (end[0] - rump[0]) / d, pts = [];
+  for (let i = 0; i <= 6; i++) { const f = i / 6, bw = Math.sin(f * Math.PI) * bow; pts.push([lerp(rump[0], end[0], f) + nx * bw, lerp(rump[1], end[1], f) + ny * bw]); }
+  c.save(); c.beginPath(); c.rect(-300, 0, 600, 600); c.clip();
+  hose(c, pts, 6.4, C.fur, C.line, lw);
+  c.beginPath(); spline(c, pts.slice(0, 6), false); c.lineWidth = 2; c.strokeStyle = C.furHi; c.stroke();
+  c.restore();
+  const fr = [[-1.4, -TH - 2.4], [1.4, -TH - 1.9], [4.2, -TH * 0.52], [5.6, 1.6], [3.6, 5.4], [0.2, 5.2]];
+  hose(c, fr, 5.8, C.fur, C.line, lw);
+  c.beginPath(); spline(c, fr.slice(1, 4), false); c.lineWidth = 1.7; c.strokeStyle = C.furHi; c.stroke();
+}
+// His tail round an egg. E: the egg in the anchor's frame (rig units, y down): x, y, ang (its long axis, 0 = upright), w, h,
+// side (1: the tail comes to its far side), sweep (how wide the tail swings in under it). R0: the rump. ec 0..1: the coil
+// closing. The loop sits low on the egg, under its face, where the shell narrows: the egg sits IN it.
+//   back:  rump -> the egg's side -> round BEHIND it (painted before the egg)
+//   front: out at the other side -> ACROSS its front -> the tip (painted over the egg)
+function coilPts(E, R0, ec, bow) {
+  const ca = Math.cos(E.ang), sa = Math.sin(E.ang), sd = E.side < 0 ? -1 : 1, T = (ex, ey) => [E.x + ex * sd * ca - ey * sa, E.y + ex * sd * sa + ey * ca];
+  const yc = 0.29 * E.h, q = (2 * yc) / E.h, hw = (E.w / 2) * Math.sqrt(1 - q * q) * (1 + 0.13 * q), op = 1 - ec;
+  const a = (hw + 0.9) * (1 + 0.5 * op), b = a * 0.26 * (1 + 1.3 * op);
+  const L = (th, s = 1) => T(a * s * Math.cos(th), yc + b * s * Math.sin(th) + 0.1 * a * Math.cos(th) - (1 - s) * 5);
+  const ent = L(0), d = Math.hypot(ent[0] - R0[0], ent[1] - R0[1]) || 1, sw = (E.sweep != null ? E.sweep : 0.42) * d, cq = [ent[0] - sa * sw, ent[1] + ca * sw];
+  const nx = -(ent[1] - R0[1]) / d, ny = (ent[0] - R0[0]) / d, back = [], front = [];
+  for (let i = 0; i < 8; i++) { const f = i / 8, g = 1 - f, bw = Math.sin(f * Math.PI) * bow * 0.5; back.push([g * g * R0[0] + 2 * g * f * cq[0] + f * f * ent[0] + nx * bw, g * g * R0[1] + 2 * g * f * cq[1] + f * f * ent[1] + ny * bw]); }
+  for (let th = 0; th > -Math.PI - 0.2; th -= 0.21) back.push(L(th));
+  const fr = (0.86 * Math.PI) * ec, end = -Math.PI - fr;
+  if (ec > 0.05) for (let th = -Math.PI + 0.12; ; th -= 0.17) { const e = Math.max(th, end), k = clamp(((-Math.PI - e) / fr - 0.7) / 0.3, 0, 1); front.push(L(e, 1 - 0.3 * k * k)); if (e <= end) break; }
+  return { back, front, nb: 8 };
+}
+// Four fingers by themselves, over something a hand holds that is painted after him (his coconut): from the hand at
+// (x, y) px toward ang, s = px per 100 rig units, f 0..1 how far they have closed over it. o: { frozen, len }
+export function drawFingers(ctx, x, y, ang, s, f = 1, o = {}) {
+  const u = s / 100, C = o.frozen > 0 ? ICED : PAL, fl = Math.max(2.1, 1.1 / u) * 0.6, len = (o.len || 6.2) * clamp(f, 0, 1);
+  if (!(u > 0) || len < 0.6) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(u, u); ctx.lineCap = 'round';
+  const F = [];
+  for (let i = 0; i < 4; i++) { const sp = i - 1.5, m = i === 1 || i === 2 ? 0.9 : 0; F.push([-1.2, sp * 3.1, len + m, sp * 2.55]); }
+  const fing = () => { ctx.beginPath(); for (const q of F) { ctx.moveTo(q[0], q[1]); ctx.lineTo(q[2], q[3]); } };
+  fing(); ctx.lineWidth = 2.75 + fl * 2; ctx.strokeStyle = C.line; ctx.stroke();
+  fing(); ctx.lineWidth = 2.75; ctx.strokeStyle = C.skin; ctx.stroke();
+  ctx.restore();
+}
+function eggPath(c, E) { // the egg's outline (sim/geom.js eggPoint) in the anchor's frame
+  const ca = Math.cos(E.ang), sa = Math.sin(E.ang);
+  for (let i = 0; i < 28; i++) { const t = (i / 28) * TAU, s = Math.sin(t), ex = (E.w / 2) * Math.cos(t) * (1 - 0.13 * s), ey = -(E.h / 2) * s, X = E.x + ex * ca - ey * sa, Y = E.y + ex * sa + ey * ca; if (i) c.lineTo(X, Y); else c.moveTo(X, Y); }
+  c.closePath();
+}
+
 export function drawMonkey(ctx, x, y, s, t, pose, o = {}) {
   if (!(s > 0)) return;
   const p = pose, u = s / 100, C = o.frozen > 0 ? ICED : PAL, lw = Math.max(2.1, 1.1 / u), face = o.face < 0 ? -1 : 1;
@@ -262,12 +347,44 @@ export function drawMonkey(ctx, x, y, s, t, pose, o = {}) {
   if (o.eye === 'spiral') e.spiral = 1; else if (o.eye === 'happy') e.happy = 1; else if (o.eye === 'squeeze') e.squeeze = 1; else if (o.eye === 'wide') { e.pup = 0.5; e.lid = 0; } else if (o.eye === 'lock') { e.pup = 1.3; e.look = 1; } else if (o.eye === 'angry') brow = 1;
   e.mad = clamp(brow, 0, 1) * 0.3;
   const stars = o.stars != null ? o.stars : p.stars;
+  // 0.8.21 the anchor's frame (rig units from (x, y), y down, mirrored by face): torso points into it and back, the rings
+  // and the egg he holds in it
+  const AX = (lx, ly) => [(p.dx + lx * cr - ly * sr) * sx, (-p.by + p.dy + lx * sr + ly * cr) * sy];
+  const TX = (X, Y) => { const a = X / sx - p.dx, b = Y / sy + p.by - p.dy; return [a * cr + b * sr, -a * sr + b * cr]; };
+  const inAnchor = (f) => { ctx.save(); ctx.rotate(-p.rot); ctx.translate(-p.dx, p.by - p.dy); ctx.scale(1 / sx, 1 / sy); f(); ctx.restore(); };
+  const RINGS = (o.rings || []).map((R) => ({ cx: ((R.x - x) / u) * face, cy: (R.y - y) / u, r0: R.r0 / u, r1: R.r1 / u }));
+  // a point (anchor frame) taken to the nearest ring's edge on his side: { R, a (its angle round the ring), X, Y, d (how far it was) }
+  const onRing = (X, Y) => { let best = null; for (const R of RINGS) { const dx = X - R.cx, dy = Y - R.cy, dd = Math.hypot(dx, dy) || 1, d = Math.abs(dd - R.r0); if (!best || d < best.d) best = { R, d, a: Math.atan2(dy, dx), X: R.cx + (dx / dd) * R.r0, Y: R.cy + (dy / dd) * R.r0 }; } return best; };
+  // the ring's own frame at a grip: x along the ring, +y his side (off the band); f draws in it
+  const ringFrame = (G, f) => inAnchor(() => { const dir = G.R.r1 < G.R.r0 ? -1 : 1; ctx.translate(G.X, G.Y); ctx.rotate(G.a + (dir * Math.PI) / 2); f(Math.abs(G.R.r1 - G.R.r0), (X, Y) => { const dx = X - G.X, dy = Y - G.Y, th = -(G.a + (dir * Math.PI) / 2), c = Math.cos(th), s2 = Math.sin(th); return [dx * c - dy * s2, dx * s2 + dy * c]; }); });
+  // the hands: one that grips (g0 / g1) is taken to the ring's real edge; its arm ends at the palm, just off the ring
+  const HG = [0, 1].map((i) => {
+    const g = i ? p.g1 : p.g0, lx = i ? p.a1x : p.a0x, ly = i ? p.a1y : p.a0y;
+    if (!(g > 0.5) || !RINGS.length) return { lx, ly, G: null };
+    const [X, Y] = AX(lx, ly), G = onRing(X, Y);
+    if (!G || G.d > 18) return { lx, ly, G: null };
+    const w = ss(0.5, 0.72, g), dir = G.R.r1 < G.R.r0 ? 1 : -1, ox = Math.cos(G.a) * dir * 5.8, oy = Math.sin(G.a) * dir * 5.8; // (toward his side)
+    const [tx, ty] = TX(lerp(X, G.X + ox, w), lerp(Y, G.Y + oy, w));
+    return { lx: tx, ly: ty, G, g: ss(0.5, 1, g) };
+  });
+  const EGG = o.egg ? { x: ((o.egg.x - x) / u) * face, y: (o.egg.y - y) / u, ang: (o.egg.ang || 0) * face, w: o.egg.w / u, h: o.egg.h / u, side: o.egg.side, sweep: o.egg.sweep } : null;
+  const COIL = EGG ? coilPts(EGG, AX(-11, 9), clamp(p.ec, 0, 1), p.tb) : null;
+  const coilFront = () => { if (!COIL || COIL.front.length < 2) return; hose(ctx, COIL.front, 5.7, C.fur, C.line, lw); ctx.beginPath(); spline(ctx, COIL.front.slice(1, Math.max(3, COIL.front.length - 3)), false); ctx.lineWidth = 1.7; ctx.strokeStyle = C.furHi; ctx.stroke(); };
   ctx.save();
   try {
     ctx.translate(x, y); ctx.scale(u * face, u); ctx.scale(sx, sy); ctx.translate(p.dx, -p.by + p.dy); ctx.rotate(p.rot);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    // ---- tail: from the rump out to a curl (the curl is what grips the ring)
-    {
+    if (o.layer === 'coil') { inAnchor(coilFront); return; } // (only the tail's pass over the egg)
+    // ---- tail: from the rump out to a curl; 0.8.21: wound on the ring he hangs from (tg), or round the egg he carries
+    const TG = p.tg > 0.6 && RINGS.length ? onRing(...AX(p.tx, p.ty)) : null;
+    if (COIL) inAnchor(() => {
+      if (o.eggClip) { ctx.save(); ctx.beginPath(); ctx.rect(-4000, -4000, 8000, 8000); eggPath(ctx, EGG); ctx.clip('evenodd'); }
+      hose(ctx, COIL.back, 6.2, C.fur, C.line, lw);
+      ctx.beginPath(); spline(ctx, COIL.back.slice(0, COIL.nb), false); ctx.lineWidth = 2; ctx.strokeStyle = C.furHi; ctx.stroke();
+      if (o.eggClip) ctx.restore();
+    });
+    else if (TG && TG.d < 22) ringFrame(TG, (TH, loc) => ringTail(ctx, TH, loc(...AX(-11, 9)), p.tb, C, lw));
+    else {
       const R0 = [-11, 9], Cc = [p.tx, p.ty], dx = Cc[0] - R0[0], dy = Cc[1] - R0[1], d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d, sgn = p.tc >= 0 ? 1 : -1, r0 = p.tr;
       const S = [Cc[0] + nx * r0 * sgn, Cc[1] + ny * r0 * sgn], pts = [R0];
       for (let i = 1; i < 6; i++) { const f = i / 6, bw = Math.sin(f * Math.PI) * p.tb; pts.push([lerp(R0[0], S[0], f) + nx * bw, lerp(R0[1], S[1], f) + ny * bw]); }
@@ -278,7 +395,7 @@ export function drawMonkey(ctx, x, y, s, t, pose, o = {}) {
     }
     const limb = (ax, ay, bx, by2, l, w, far, dir) => { const k1 = ik(ax, ay, bx, by2, l, l, 1), k2 = ik(ax, ay, bx, by2, l, l, -1), k = (dir === 0 ? k1[1] > k2[1] : (k1[0] - k2[0]) * dir > 0) ? k1 : k2; hose(ctx, [[ax, ay], k, [bx, by2]], w, far ? C.furLo : C.fur, C.line, lw); return Math.atan2(by2 - k[1], bx - k[0]); };
     const foot = (fx, fy, far) => { ink(ctx, ellP(fx + 4, fy, 8, 4.3), far ? C.skinLo : C.skin, C.line, lw); if (!far) fillP(ctx, ellP(fx + 5, fy + 1.6, 5, 1.5), C.skinLo); };
-    const arm = (far) => { const sx0 = far ? 9 : -6, sy0 = far ? -11 : -10, hx0 = far ? p.a1x : p.a0x, hy0 = far ? p.a1y : p.a0y;
+    const arm = (far) => { const sx0 = far ? 9 : -6, sy0 = far ? -11 : -10, HH = HG[far ? 1 : 0], hx0 = HH.lx, hy0 = HH.ly;
       if (p.cross > 0.5) { const el = far ? [21, 4] : [-18, 5]; hose(ctx, [[sx0, sy0], el, [hx0, hy0]], 8.2, far ? C.furLo : C.furHi, C.line, lw); hand(ctx, hx0, hy0, far ? Math.PI : 0, 5.4, C, lw, 0, 1); return; }
       const a = limb(sx0, sy0, hx0, hy0, 22, 7, far, far ? 1 : hx0 > sx0 + 4 && p.ab <= 0.5 ? 0 : -1);
       if (!far && (p.ban > 0.5 || p.peel > 0.5)) { ctx.save(); ctx.translate(hx0, hy0);
@@ -286,7 +403,8 @@ export function drawMonkey(ctx, x, y, s, t, pose, o = {}) {
           else { if (p.bl > 0.05) hose(ctx, [[1, -6], [2 + 2 * p.bl, -7 - 13 * p.bl]], 6.4, C.banIn, C.line, lw); for (const [fx, fy] of [[-8, -2], [10, -3], [3, 1]]) hose(ctx, [[1.5, -7], [(fx + 1.5) / 2, -8], [fx, fy]], 4, C.banLo, C.line, lw); hose(ctx, [[-1, 8], [0, 0], [1.5, -7]], 7.6, C.ban, C.line, lw); } }
         else { ctx.rotate(-p.rot * 0.85); ctx.translate(0, 3); ctx.scale(1.2, 1.2); peelShape(ctx, C, lw, 0, t); }
         ctx.restore(); }
-      hand(ctx, hx0, hy0, a, 5.2, C, lw, far ? 0 : p.hand, Math.max(p.grip, !far && (p.ban > 0.5 || p.peel > 0.5) ? 1 : 0));
+      if (HH.G) { const [bx, by2] = AX(0, -6); ringFrame(HH.G, (TH, loc) => ringHand(ctx, TH, HH.g, loc(bx, by2)[0] < 0 ? -1 : 1, C, lw)); return; } // 0.8.21 closed on the ring
+      hand(ctx, hx0, hy0, a, 5.2, C, lw, far ? 0 : p.hand, Math.max(p.grip * (RINGS.length && p.g0 + p.g1 > 0.01 ? clamp((far ? p.g1 : p.g0) * 2, 0, 1) : 1), !far && (p.ban > 0.5 || p.peel > 0.5) ? 1 : 0)); // (a hand off the ring on its way to it is open)
     };
     // ---- far leg, torso, near leg
     limb(7, 11, p.f1x, p.f1y - 2, 15, 7.6, true, 1); foot(p.f1x, p.f1y, true);
@@ -340,6 +458,7 @@ export function drawMonkey(ctx, x, y, s, t, pose, o = {}) {
     if (stars > 0) dizzyStars(ctx, 0, -31, 23, 6.5, t, { n: Math.round(stars), layer: 'front', size: Math.max(5.5, 3.4 / u) });
     ctx.restore();
     if (p.ab <= 0.5) arm(false);
+    if (COIL && !o.split) inAnchor(coilFront); // (over an egg already painted; with split the caller paints it over the egg: layer 'coil')
   } finally { ctx.restore(); }
   if (o.out) {
     const hc = Math.cos(p.hr), hs = Math.sin(p.hr), H = (lx, ly) => toPx(p.hx + (lx * hc - ly * hs) * p.hsc, p.hy + (lx * hs + ly * hc) * p.hsc);
