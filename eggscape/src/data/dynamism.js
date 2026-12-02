@@ -29,7 +29,7 @@ export const DYN = {
   weasel: { tempo: 1.25, rest: 0.7, tell: 0.75, snatch: 0.8, chase: 1, threat: 5, moves: ['prowl', 'dart', 'stalk', 'lunge', 'pounce', 'carry', 'stash', 'standoff'] },
   rat: { tempo: 1.15, rest: 0.75, tell: 0.8, snatch: 0.85, chase: 0.8, threat: 3, moves: ['scurry', 'brace', 'roll', 'stash', 'squabble'] },
   kits: { tempo: 1.3, rest: 0.7, tell: 0.8, snatch: 0.8, chase: 1, threat: 4, moves: ['pop', 'scamper', 'climb', 'cross', 'lift', 'carry', 'lookout'] },
-  monkey: { tempo: 1.08, rest: 0.85, tell: 0.85, snatch: 0.85, chase: 0.6, threat: 4, moves: ['swing', 'aim', 'snatch', 'ride', 'peel'] },
+  monkey: { tempo: 1.08, rest: 0.85, tell: 0.85, snatch: 0.85, chase: 0.6, threat: 4, moves: ['hunt', 'aim', 'snatch', 'throw', 'coconut', 'ride', 'peel'] },
   penguin: { tempo: 1.08, rest: 0.85, tell: 1, snatch: 0.85, chase: 0.6, threat: 3, moves: ['waddle', 'windup', 'slide', 'tuck', 'shove'] },
   urchin: { tempo: 1, rest: 1, tell: 1, snatch: 1, chase: 0.5, threat: 3, moves: ['puff', 'roll', 'dash', 'nap'] },
   crab: { tempo: 1.05, rest: 0.9, tell: 0.9, snatch: 0.9, chase: 0.7, threat: 6, moves: ['reach', 'snap', 'pull', 'bubble', 'whirl', 'bar'] },

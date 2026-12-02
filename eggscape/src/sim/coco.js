@@ -6,13 +6,27 @@
 // straight down), delay = s before he comes in. Art: render/monkey.js (drawn by render/coco.js).
 //
 // He lives in one channel: he HANGS from its ceiling (the outer face of ring ch-1: he grips that ring, so it carries him
-// round) or SITS on its floor (the inner face of ring ch: that ring slides under him). He is never in an egg's way (eggs
-// roll past him) and never cracks one himself.
-//   RIDE    both hands on his ring, he pumps it to and fro by himself (COCO.rockA m of rim each way, a COCO.rockP s swing).
-//   CROSS   hand over hand from the ceiling ring to the floor ring (and back), one hand on each ring half way (COCO.cross s).
+// round) or SITS on its floor (the inner face of ring ch: that ring slides under him). He never cracks an egg with his
+// hands; his coconut does.
+// 0.8.21 (the owner: "not aggressive enough ... it needs a special trait"): his play is HUNT, then THE THROW or THE COCONUT
+// (by what the egg is doing), then a short REST.
+//   HUNT    an egg in his channel out of reach: he swings hand over hand along the ceiling toward it (COCO.huntV m/s x his
+//           tempo x the heat), stops over it and looks down (COCO.peer s).
 //   SNATCH  an egg resting on the floor within COCO.reach of him: his eyes lock on and the tail wiggles (COCO.warn s, the
-//           telegraph), the tail curls down and lifts it (COCO.snatch s); he holds it dangling COCO.hold s, then gets bored
-//           and sets it down where he took it.
+//           telegraph), the tail curls down and lifts it (COCO.snatch s); it dangles COCO.hold s.
+//   THROW   then he swings it round on his tail, three turns faster and faster (COCO.wind s: the telegraph, a huge grin, his
+//           eyes on the middle of the vault) and hurls it in a high arc (COCO.flyT s) back to the START (Easy: one channel
+//           back). In the air it is out of play (egg.phx = 2: nothing touches it); it lands softly, whole. Needs a token
+//           (refused: he gets bored and sets it down). The landing starts the breather.
+//   COCONUT an egg rolling toward him (COCO.nutSee m away): he pulls out a coconut and lifts it (COCO.nutUp s, the
+//           telegraph: a shadow grows on the floor under it, COCO.nutOff m beside him, COCO.nutR m each way; it rides with him). For COCO.nutHold s
+//           the first egg that rolls into the shadow gets it on its head: one crack (a cracked egg breaks). A stone, iron,
+//           rockskin or guarded egg shrugs it off and it bounces back onto his own head (dizzy); a chick splits it. Then he
+//           eats it (COCO.munch s: the shadow is gone). Needs a token, never in the breather, never on an egg another
+//           villain is after.
+//   REST    after a trick he rides his ring, pumping it to and fro (COCO.rockA m of rim each way, a COCO.rockP s swing, for
+//           COCO.ride s); every COCO.peelEvery-th rest he climbs down for a banana instead and tosses the peel.
+//   CROSS   hand over hand from the ceiling ring to the floor ring (and back), one hand on each ring half way (COCO.cross s).
 //   PEEL    he climbs down, eats a banana (COCO.eat s: the telegraph, ending in a sly look at the peel) and tosses the peel
 //           COCO.peelD m along the floor. The peel lies on the floor ring and turns with it. An egg that touches it slips and
 //           shoots along the channel (COCO.slipV m/s) until something stops it. One slip uses the peel up; a flaming egg burns
@@ -20,13 +34,15 @@
 //           when a shutter opens under it; it shrivels after COCO.peelLife s.
 //   COUNTERS a hard flick of the ring he holds (the ring's own travel at its rim, beyond COCO.flick of its full speed over
 //           ~COCO.flickTau s) throws him off: he flails off, lands dizzy (COCO.dizzy s), then sulks (COCO.sulk s) and climbs
-//           back up. Turning EITHER ring while he crosses (COCO.crossShake m) shakes him off the same way. An egg he holds
-//           drops unharmed where he was. Carried more than COCO.thMax up the side of the vault he loses his grip too. A
-//           flaming egg is too hot to grab, a stone (or iron) egg too heavy.
+//           back up. Flicked while he holds the coconut he drops it on himself: BONK (COCO.bonk s dizzy). Turning EITHER ring
+//           while he crosses (COCO.crossShake m) shakes him off the same way. An egg he holds (or winds up) drops unharmed
+//           where he was. Carried more than COCO.thMax up the side of the vault he loses his grip too. A flaming egg is too
+//           hot to grab, a stone (or iron) egg too heavy. The coconut: wait him out, turn his ring so the shadow moves off
+//           the egg's path, flick him, or send a chick.
 // Powers and hazards (cocoHit, from boss.js animalsHit, powers2.js p2All, strike.js stkApply, chicks.js flash and dash):
 //   ice: frozen stiff where he is | bolt, zap, flash, dash, rock, lava, glue, tock, spin, quake: knocked off, dizzy |
 //   pepper: ah-CHOO, knocked off, and he leaves eggs alone while it lasts | out (a blast) and scare (the Scarecrow, the
-//   laser): out of the vault for a while | gust: nothing (he holds on). He always lets go of an egg first.
+//   laser): out of the vault for a while | gust: nothing (he holds on). He always lets go of an egg (and a coconut) first.
 import { RING_TH, EGG_W, EGG_H, wrap, clamp } from './geom.js';
 import { dynRowOf as dynOf, tellS } from '../data/dynamism.js'; // 0.8.19 its temper (the dynamism table)
 
@@ -37,10 +53,28 @@ export const COCO = {
   reach: 0.85, // m along the floor: an egg resting this close to the point under his grip is in reach of his tail
   warn: m3(1.3, 1.05, 0.85), // s: eyes lock on, the tail wiggles toward the egg (the telegraph)
   snatch: 0.55, // s: the tail curls down and lifts it
-  hold: m3(6, 7.5, 9), // s he dangles it before he gets bored and sets it down again
-  bored: 0.5, // s: setting it down
+  hold: m3(1.5, 1.0, 0.75), // s he dangles it, grinning, before the wind-up (a flick from the grab on drops it)
+  wind: m3(1.75, 1.4, 1.15), // s: three turns of the egg round him on his tail, faster and faster (the telegraph; x his tell)
+  turns: 3,
+  windX: 0.85, windY: 0.24, // m: the loop the egg swings round him, along the channel / across it
+  flyT: 1.1, // s the thrown egg is in the air (out of play)
+  flyH: 1.4, // m: how high the arc rises over the straight line
+  back: m3(1, 9, 9), // channels he throws it back (Easy: one; Medium, Hard: all the way to the start)
+  bored: 0.5, // s: setting it down (a throw refused: the breather, or his token went to another villain)
+  hunt: { V: m3(0.8, 1.1, 1.35), max: 7, stride: 0.75 }, // m/s along the ceiling hand over hand (x tempo x heat); s at most; m a swing
+  peer: m3(0.6, 0.45, 0.35), // s: over the egg at last, he looks down at it
+  nutUp: m3(1.1, 0.85, 0.7), // s: he pulls out the coconut and lifts it, the shadow grows (the telegraph; x his tell)
+  nutHold: m3(3, 3.5, 4), // s he holds it over the shadow at most, then eats it
+  nutR: m3(0.32, 0.42, 0.48), // m each way along the floor: the shadow (the drop zone)
+  nutOff: 0.55, // m along the floor from under him, the way he faces: the coconut is held out beside his head, the shadow under it
+  nutSee: m3(2.0, 2.6, 3.0), // m along the floor: an egg rolling toward him this close and he takes out the coconut
+  nutV: 0.3, // m/s along the floor: rolling (slower is resting)
+  nutFall: 0.25, // s the coconut falls
+  munch: 1.4, gloat: 0.9, // s: he eats the coconut (the shadow is gone); a grin after a trick
+  bonk: m3(4, 3.5, 3), // s dizzy when his own coconut lands on his head
+  peelEvery: 3, // every third rest is a banana and a peel instead of a ride
   hang: 1.1, // s by the tail between tricks (the ride's telegraph: a cheeky grin, then he flips up)
-  ride: m3(5, 6, 6.5), // s he rides his ring
+  ride: m3(4.5, 3.5, 2.5), // s he rides his ring (the rest after a trick)
   rockA: m3(0.22, 0.3, 0.36), // m of rim each way
   rockP: 2.4, // s: one swing to and fro
   rockIn: 0.8, // s: the swing builds up (and dies away at the end)
@@ -63,7 +97,9 @@ export const COCO = {
   away: m3(9, 7, 6), in: 0.9, // s out of the vault after a blast, the swing back in
   skipEgg: 5, // s he leaves an egg alone after he set it down (or dropped it)
 };
-const CEIL = new Set(['in', 'hang', 'ride', 'aim', 'snatch', 'hold', 'bored']);
+const CEIL = new Set(['in', 'hang', 'ride', 'aim', 'snatch', 'hold', 'bored', 'hunt', 'peer', 'wind', 'nutUp', 'nut', 'drop', 'munch', 'gloat']);
+const ATTACK = new Set(['aim', 'snatch', 'hold', 'wind', 'nutUp', 'nut', 'drop']); // the phases his attack token covers
+const NUT = new Set(['nutUp', 'nut', 'drop', 'munch']); // the coconut in his hands
 const FLOOR = new Set(['eat', 'toss', 'laugh', 'dizzy', 'sulk', 'land']);
 const GONE = new Set(['wait', 'away', 'gone']);
 const sstep = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
@@ -85,6 +121,9 @@ export const cocoMethods = {
         fl: 0, rock: 0, rp: 0, // the flick meter (m), how far he has rocked his ring (m of rim), the swing's phase (rad)
         n: 0, sulk: 0, flee: 0, ice: 0, hitCD: 0, why: '', dizT: 0, alpha: 1, peel: -1,
         skip: {}, // egg id -> s he leaves it alone
+        hd: 0, rest: 0, // m he has swung along the ceiling (the stride's phase); 1 = a rest is due (after a trick)
+        fly: null, // the egg he threw: { eid, x0, y0, x1, y1, t, dur, a0, s }
+        nx: {}, // egg ids resting in the shadow when it went live (they are let be until they leave it)
       });
     });
   },
@@ -92,7 +131,8 @@ export const cocoMethods = {
   // 0.8.19 his temper (data/dynamism.js DYN.monkey) and the menace engine (sim/menace.js): the beat between tricks / heat,
   // the aim (never under TELL_MIN, longer on the edge of a run); a snatch needs an attack token (refused, he rides instead)
   cocoHang() { return (COCO.hang * dynOf(this, 'monkey').rest) / this.menaceHeat(); },
-  cocoWarn() { return tellS(this.cocoM(COCO.warn), dynOf(this, 'monkey').tell) * this.menaceTell(); },
+  cocoWarn() { return this.cocoTell(COCO.warn); },
+  cocoTell(x) { return tellS(this.cocoM(x), dynOf(this, 'monkey').tell) * this.menaceTell(); }, // 0.8.21 every telegraph of his
   cocoSet(C, ph, t = 0) { C.ph = ph; C.t = C.dur = t; },
   cocoLive(C) { return !GONE.has(C.ph) && C.ph !== 'out'; },
   cocoCeil(C) { return this.rings[C.ch - 1]; },
@@ -178,14 +218,18 @@ export const cocoMethods = {
       if (C.sulk > 0) C.sulk -= dt;
       if (C.flee > 0) C.flee -= dt;
       for (const id in C.skip) if ((C.skip[id] -= dt) <= 0) delete C.skip[id];
+      if (C.fly) this.cocoFlyStep(C, dt); // (the egg he threw flies on whatever he does now)
       if (this.state !== 'play') { this.cocoEnd(C, dt); continue; }
-      if (C.ice > 0) { if ((C.ice -= dt) <= 0) { C.ice = 0; if (C.at === 'ceil') this.cocoSet(C, 'hang', this.cocoHang()); else this.cocoUp(C); this.emit('cocoThaw', { id: C.id, ...this.cocoBody(C) }); } this.cocoHold(C); continue; }
+      if (C.ice > 0) { if ((C.ice -= dt) <= 0) { C.ice = 0; if (C.at === 'ceil') this.cocoSet(C, 'hang', this.cocoHang()); else this.cocoUp(C); this.emit('cocoThaw', { id: C.id, ...this.cocoBody(C) }); } this.cocoHold(C); this.cocoToken(C); continue; }
       this.cocoOne(C, dt);
       if (this.cocoLive(C)) this.cocoWatch(C);
       this.cocoHold(C);
+      this.cocoToken(C);
     }
     this.cocoPeels(dt);
   },
+  // 0.8.19 his attack token goes back the moment he is out of an attack (knocked off, frozen, the trick over)
+  cocoToken(C) { if (!ATTACK.has(C.ph) && this.menaceHolds('coco' + C.id)) this.menaceDone('coco' + C.id, 'snatch', 0); },
   cocoOne(C, dt) {
     if (C.ph === 'ride' || C.ph === 'hold') C.rp += (dt * 2 * Math.PI) / COCO.rockP;
     switch (C.ph) {
@@ -193,8 +237,36 @@ export const cocoMethods = {
       case 'gone': return;
       case 'out': { C.t -= dt; const u = clamp(1 - C.t / C.dur, 0, 1); C.alpha = 1 - sstep((u - 0.5) / 0.5); if (C.t <= 0) { C.alpha = 0; this.cocoSet(C, 'away', C.why === 'out' || C.why === 'scare' ? Math.max(C.dizT, 2) : this.cocoM(COCO.away)); } return; }
       case 'in': if ((C.t -= dt) <= 0) this.cocoSet(C, 'hang', this.cocoHang()); return;
-      case 'hang': if (this.menaceHolds('coco' + C.id)) this.menaceDone('coco' + C.id, 'snatch', 0); if ((C.t -= dt) <= 0) this.cocoThink(C); return; // (0.8.19 back on the ceiling: his token goes back)
+      case 'hang': if (this.cocoSpot(C)) return; if ((C.t -= dt) <= 0) this.cocoThink(C); return;
       case 'ride': if ((C.t -= dt) <= 0) { C.n++; this.cocoSet(C, 'hang', this.cocoHang()); } return;
+      case 'hunt': if (this.cocoSpot(C)) return; this.cocoHunt(C, dt); return;
+      case 'peer': if ((C.t -= dt) <= 0) this.cocoThink(C, true); return;
+      case 'wind': {
+        const u0 = C.dur > 0 ? 1 - C.t / C.dur : 1;
+        C.t -= dt;
+        const u1 = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1, k0 = Math.floor(this.cocoWindPh(u0) / (2 * Math.PI)), k1 = Math.floor(this.cocoWindPh(u1) / (2 * Math.PI));
+        if (k1 > k0 && k1 < COCO.turns) this.emit('cocoWhirl', { id: C.id, n: k1, ...this.cocoBody(C) }); // a whoosh each turn
+        if (C.t <= 0) this.cocoRelease(C);
+        return;
+      }
+      case 'nutUp':
+        if (this.mn && this.mn.br > 0) { this.cocoMunch(C); return; } // the breather: never then
+        if ((C.t -= dt) <= 0) {
+          this.cocoSet(C, 'nut', this.cocoM(COCO.nutHold)); C.nx = {};
+          for (const e of this.eggs) { if (this.cocoInZone(C, e)) { const v = e.body.getLinearVelocity(); if (Math.hypot(v.x, v.y) < COCO.nutV) C.nx[e.id] = 1; } } // resting there already: let be
+          this.emit('cocoNutReady', { id: C.id, ...this.cocoZonePt(C) });
+        }
+        return;
+      case 'nut': {
+        if (this.mn && this.mn.br > 0) { this.cocoMunch(C); return; }
+        const e = this.cocoNutVictim(C);
+        if (e) { C.tgt = e.id; this.cocoSet(C, 'drop', COCO.nutFall); const p = e.body.getPosition(); this.emit('cocoNutDrop', { id: C.id, egg: e, x: p.x, y: p.y }); return; }
+        if ((C.t -= dt) <= 0) this.cocoMunch(C);
+        return;
+      }
+      case 'drop': if ((C.t -= dt) <= 0) this.cocoNutHit(C); return;
+      case 'munch': if ((C.t -= dt) <= 0) { C.n++; C.rest = 1; this.cocoSet(C, 'hang', this.cocoHang()); } return;
+      case 'gloat': if ((C.t -= dt) <= 0) { C.n++; this.cocoSet(C, 'hang', this.cocoHang()); } return;
       case 'aim': {
         const e = this.cocoEgg(C.tgt);
         if (!e || !this.cocoReach(C, e)) { C.tgt = 0; this.cocoSet(C, 'hang', 0.6); return; } // it rolled off: never mind
@@ -202,12 +274,21 @@ export const cocoMethods = {
         return;
       }
       case 'snatch': if ((C.t -= dt) <= 0) { this.cocoSet(C, 'hold', this.cocoM(COCO.hold)); C.rp = 0; const e = this.cocoEgg(C.eid); if (e) this.emit('cocoGrab', { id: C.id, egg: e, ...this.cocoBody(C) }); } return;
-      case 'hold': if ((C.t -= dt) <= 0) this.cocoSet(C, 'bored', COCO.bored); return;
-      case 'bored': if ((C.t -= dt) <= 0) { this.cocoLetGo(C, 'bored'); C.n++; this.cocoSet(C, 'hang', this.cocoHang()); } return;
+      case 'hold':
+        if ((C.t -= dt) <= 0) {
+          const e = this.cocoEgg(C.eid);
+          if (e && this.menaceMay('coco' + C.id, 'throw')) { // the wind-up (the egg leaves the physics world: it swings on his tail)
+            this.cocoSet(C, 'wind', this.cocoTell(COCO.wind));
+            e.body.setActive(false);
+            this.emit('cocoWind', { id: C.id, egg: e, ...this.cocoBody(C) });
+          } else this.cocoSet(C, 'bored', COCO.bored);
+        }
+        return;
+      case 'bored': if ((C.t -= dt) <= 0) { this.cocoLetGo(C, 'bored'); C.n++; C.rest = 1; this.cocoSet(C, 'hang', this.cocoHang()); } return;
       case 'down': if ((C.t -= dt) <= 0) { C.wa = this.cocoFloorRing(C).body.getAngle() + C.lf; C.at = 'floor'; this.cocoSet(C, C.why === 'eat' ? 'eat' : 'land', C.why === 'eat' ? COCO.eat : 0.3); if (C.why === 'eat') this.emit('cocoEat', { id: C.id, ...this.cocoBody(C) }); } return;
       case 'up': if ((C.t -= dt) <= 0) { C.at = 'ceil'; this.cocoSet(C, 'hang', this.cocoHang()); } return;
       case 'leap': if ((C.t -= dt) <= 0) { C.at = 'ceil'; this.cocoSet(C, 'hang', this.cocoHang()); } return;
-      case 'slip': if ((C.t -= dt) <= 0) { C.at = 'floor'; C.wa = C.sd; this.cocoSet(C, 'dizzy', C.why === 'hit' ? C.dizT : this.cocoM(COCO.dizzy)); this.emit('cocoLand', { id: C.id, ...this.cocoBody(C) }); } return;
+      case 'slip': if ((C.t -= dt) <= 0) { C.at = 'floor'; C.wa = C.sd; this.cocoSet(C, 'dizzy', C.why === 'hit' || C.why === 'bonk' ? C.dizT : this.cocoM(COCO.dizzy)); this.emit('cocoLand', { id: C.id, ...this.cocoBody(C) }); } return;
       case 'land': if ((C.t -= dt) <= 0) this.cocoUp(C); return;
       case 'eat': if ((C.t -= dt) <= 0) this.cocoTossStart(C); return;
       case 'toss': {
@@ -240,23 +321,168 @@ export const cocoMethods = {
     }
   },
 
-  // ---------- choosing a trick (hanging, after a beat)
-  cocoThink(C) {
-    const e0 = !(C.sulk > 0) && !(C.flee > 0) && !this.cocoDecoy() ? this.cocoPrey(C) : null;
-    const e = e0 && this.menaceMay('coco' + C.id, 'snatch') ? e0 : null;
-    if (e) {
-      const q = this.cocoRel(C, e);
-      C.face = q.f >= 0 ? 1 : -1; C.tgt = e.id;
-      this.cocoSet(C, 'aim', this.cocoWarn());
-      const p = e.body.getPosition();
-      this.emit('cocoAim', { id: C.id, egg: e, x: p.x, y: p.y, ...{ bx: this.cocoBody(C).x, by: this.cocoBody(C).y } });
-      return;
+  // ---------- choosing a trick (hanging, after a beat). 0.8.21: an egg rolling at him: the coconut; one resting in reach:
+  // the snatch (and the throw); one further along his channel: he hunts it; after a trick (C.rest): a rest
+  cocoThink(C, peered = false) {
+    const id = 'coco' + C.id;
+    if (!C.rest && !(C.sulk > 0) && !(C.flee > 0) && !this.cocoDecoy()) {
+      const r = this.cocoRoller(C);
+      if (r && this.menaceMay(id, 'nut')) { this.cocoNutStart(C, r); return; }
+      const e = this.cocoPrey(C);
+      if (e && this.menaceMay(id, 'snatch')) {
+        const q = this.cocoRel(C, e);
+        C.face = q.f >= 0 ? 1 : -1; C.tgt = e.id;
+        this.cocoSet(C, 'aim', this.cocoWarn());
+        const p = e.body.getPosition(), b = this.cocoBody(C);
+        this.emit('cocoAim', { id: C.id, egg: e, x: p.x, y: p.y, bx: b.x, by: b.y });
+        return;
+      }
+      const h = peered ? null : this.cocoQuarry(C);
+      if (h) { C.tgt = h.id; C.face = this.cocoRel(C, h).f >= 0 ? 1 : -1; this.cocoSet(C, 'hunt', COCO.hunt.max); this.emit('cocoHunt', { id: C.id, egg: h, ...this.cocoBody(C) }); return; }
     }
+    C.rest = 0;
     const peelOut = this.peels.some((p) => p.by === C.id);
-    if (C.n % 2 === 1 && !peelOut && !(C.flee > 0)) { this.cocoDown(C, 'eat'); return; }
+    if (C.n % COCO.peelEvery === COCO.peelEvery - 1 && !peelOut && !(C.flee > 0)) { this.cocoDown(C, 'eat'); return; }
     C.rp = 0; C.rock = 0;
-    this.cocoSet(C, 'ride', this.cocoM(COCO.ride));
+    this.cocoSet(C, 'ride', this.cocoM(COCO.ride) / this.menaceHeat());
     this.emit('cocoRide', { id: C.id, ...this.cocoBody(C) });
+  },
+  // hanging or hunting he keeps an eye out: an egg rolling at him and out comes the coconut at once
+  cocoSpot(C) {
+    if (C.rest || C.sulk > 0 || C.flee > 0 || this.cocoDecoy()) return false;
+    const r = this.cocoRoller(C);
+    if (!r || !this.menaceMay('coco' + C.id, 'nut')) return false;
+    this.cocoNutStart(C, r);
+    return true;
+  },
+  // never two attacks on one egg at once: another villain is after it
+  cocoOthers(e) {
+    const th = (k) => (typeof this[k] === 'function' ? this[k](e) : 0) > 0.25;
+    return (this.kit && th('kitThreat')) || (this.band && th('bandThreat')) || (this.thieves && this.thieves.length && th('thiefThreat')) ||
+      (this.pips && this.pips.length && th('pipThreat')) || (this.creeps && this.creeps.length && th('creepThreat')) || (this.sals && this.sals.length && th('salThreat'));
+  },
+  // the world angle on his ceiling over egg e, kept off the steep sides (he would lose his grip up there)
+  cocoOver(e) {
+    const p = e.body.getPosition(), th = clamp(this.cocoTheta(Math.atan2(p.y, p.x)), -(COCO.thMax - 0.2), COCO.thMax - 0.2);
+    return wrap(th - (Math.PI / 2) * (this.gy || 1));
+  },
+  // HUNT: the nearest egg in his channel he could take, not under him yet
+  cocoQuarry(C) {
+    let best = null;
+    for (const e of this.aliveEggs()) {
+      if (!this.cocoFree(e) || this.cocoHeavy(e) || this.cocoHot(e) || C.skip[e.id] || this.channelOf(e) !== C.ch || this.cocoOthers(e)) continue;
+      const d = Math.abs(wrap(this.cocoOver(e) - this.cocoGripA(C))) * this.cocoGripR(C);
+      if (d < 0.3) continue;
+      if (!best || d < best.d) best = { e, d };
+    }
+    return best ? best.e : null;
+  },
+  cocoHunt(C, dt) {
+    const e = this.cocoEgg(C.tgt);
+    if (!e || this.channelOf(e) !== C.ch || !this.cocoFree(e) || (C.t -= dt) <= 0) { C.tgt = 0; this.cocoSet(C, 'peer', this.cocoM(COCO.peer)); return; }
+    const rG = this.cocoGripR(C), d = wrap(this.cocoOver(e) - this.cocoGripA(C)) * rG;
+    if (Math.abs(d) < 0.1) { C.tgt = 0; C.face = this.cocoRel(C, e).f >= 0 ? 1 : -1; this.cocoSet(C, 'peer', this.cocoM(COCO.peer)); this.emit('cocoPeer', { id: C.id, egg: e, ...this.cocoBody(C) }); return; }
+    const v = this.cocoM(COCO.hunt.V) * dynOf(this, 'monkey').tempo * this.menaceHeat(), step = Math.min(Math.abs(d), v * dt);
+    C.face = d >= 0 ? 1 : -1; C.la = wrap(C.la + (C.face * step) / rG); C.hd += step;
+  },
+  // COCONUT: an egg on his floor rolling toward him, close
+  cocoRoller(C) {
+    let best = null;
+    const R = this.cocoM(COCO.nutR);
+    for (const e of this.aliveEggs()) {
+      if (!this.cocoFree(e) || C.skip[e.id] || this.cocoOthers(e)) continue;
+      const q = this.cocoRel(C, e);
+      if (q.ch !== C.ch || q.h > 0.6 || Math.abs(q.f) > this.cocoM(COCO.nutSee) || Math.abs(q.f) < COCO.nutOff + R + 0.1) continue;
+      const p = e.body.getPosition(), a = Math.atan2(p.y, p.x), v = e.body.getLinearVelocity(), vt = -v.x * Math.sin(a) + v.y * Math.cos(a);
+      if (Math.abs(vt) < COCO.nutV || Math.sign(vt) === Math.sign(q.f)) continue; // resting, or rolling away
+      if (!best || Math.abs(q.f) < best.f) best = { e, f: Math.abs(q.f) };
+    }
+    return best ? best.e : null;
+  },
+  cocoNutStart(C, e) {
+    C.face = this.cocoRel(C, e).f >= 0 ? 1 : -1; C.tgt = 0; C.nx = {};
+    this.cocoSet(C, 'nutUp', this.cocoTell(COCO.nutUp));
+    this.emit('cocoNut', { id: C.id, egg: e, ...this.cocoZonePt(C) });
+  },
+  // the shadow: the floor point under him (it rides with him), COCO.nutR m each way
+  cocoZonePt(C) { const q = this.cocoPt(this.cocoA(C), this.cocoFloorR(C), C.face * COCO.nutOff); return { x: q.x, y: q.y, a: q.a, r: this.cocoM(COCO.nutR) }; },
+  cocoInZone(C, e) {
+    if (!e.alive || e.saved || !e.body || !e.body.isActive() || e.phx || e.thf || e.hc || e.octo) return false;
+    const q = this.cocoRel(C, e);
+    return q.ch === C.ch && q.h < 0.6 && Math.abs(q.f - C.face * COCO.nutOff) <= this.cocoM(COCO.nutR);
+  },
+  cocoNutVictim(C) {
+    for (const e of this.eggs) {
+      if (!this.cocoInZone(C, e)) { delete C.nx[e.id]; continue; }
+      if (C.nx[e.id] || this.cocoEggHeld(e) || this.cocoOthers(e)) continue;
+      return e;
+    }
+    return null;
+  },
+  cocoEggHeld(e) { return this.cocos.some((Q) => Q.eid === e.id); },
+  // the coconut lands on egg C.tgt: one crack (a cracked egg breaks); armour sends it back onto his head; a chick splits it
+  cocoNutHit(C) {
+    const e = this.cocoEgg(C.tgt), id = 'coco' + C.id;
+    C.tgt = 0;
+    if (!e || this.channelOf(e) !== C.ch) { const z = this.cocoZonePt(C); this.emit('cocoNutMiss', { id: C.id, x: z.x, y: z.y }); this.menaceDone(id, 'nut', 0); C.n++; C.rest = 1; this.cocoSet(C, 'hang', this.cocoHang()); return; }
+    const p = e.body.getPosition();
+    if (e.chick) { this.emit('cocoSplit', { id: C.id, egg: e, x: p.x, y: p.y }); this.menaceDone(id, 'nut', 0); C.n++; C.rest = 1; this.cocoSet(C, 'hang', this.cocoHang()); return; }
+    if (this.armored(e) || e.iron) { this.emit('cocoShrug', { id: C.id, egg: e, x: p.x, y: p.y }); this.cocoSlip(C, 'bonk', this.cocoM(COCO.bonk)); return; }
+    this.crack(e, 0, 'coconut', e.cracks > 0 ? Math.max(1, 3 - e.cracks) : 1);
+    this.emit('cocoNutHit', { id: C.id, egg: e, x: p.x, y: p.y, broke: !e.alive });
+    this.menaceDone(id, 'nut', !e.alive);
+    C.rest = 1; C.skip[e.id] = COCO.skipEgg;
+    this.cocoSet(C, 'gloat', COCO.gloat);
+  },
+  cocoMunch(C) { this.cocoSet(C, 'munch', COCO.munch); this.emit('cocoMunch', { id: C.id, ...this.cocoBody(C) }); },
+
+  // ---------- THE THROW: the wind-up's angle (u 0..1 of it: three turns, faster and faster) and where the egg is on it
+  cocoWindPh(u) { u = clamp(u, 0, 1); return 2 * Math.PI * COCO.turns * (0.3 * u + 0.7 * u * u); },
+  cocoWindPt(C) {
+    const u = C.dur > 0 ? clamp(1 - C.t / C.dur, 0, 1) : 1, ph = this.cocoWindPh(u), rc = (this.cocoGripR(C) + this.cocoFloorR(C)) / 2 - 0.02;
+    const q = this.cocoPt(this.cocoA(C), rc + COCO.windY * Math.sin(ph), C.face * COCO.windX * Math.cos(ph));
+    return { x: q.x, y: q.y, ang: q.a + Math.PI / 2 + C.face * ph };
+  },
+  // where it lands: the bottom of the start chamber (Easy: of the channel inside his), its foot on the floor
+  cocoLandPt(C) {
+    const ch = Math.max(0, C.ch - this.cocoM(COCO.back)), a = -(Math.PI / 2) * (this.gy || 1), r = this.rings[ch].r - RING_TH / 2 - 0.3;
+    return { x: r * Math.cos(a), y: r * Math.sin(a), ch };
+  },
+  cocoRelease(C) {
+    const e = this.cocoEgg(C.eid);
+    C.eid = 0; C.e0 = null; C.rest = 1;
+    this.cocoSet(C, 'gloat', COCO.gloat);
+    if (!e) return;
+    const p = e.body.getPosition(), L = this.cocoLandPt(C);
+    C.fly = { eid: e.id, x0: p.x, y0: p.y, x1: L.x, y1: L.y, t: 0, dur: COCO.flyT, a0: e.body.getAngle(), s: C.face };
+    e.phx = 2; // out of play while it flies (aliveEggs, every villain, the strike: no one touches it)
+    if (e.body.isActive()) e.body.setActive(false);
+    C.skip[e.id] = COCO.skipEgg + COCO.flyT;
+    this.emit('cocoThrowEgg', { id: C.id, egg: e, x: p.x, y: p.y, x1: L.x, y1: L.y, ch: L.ch });
+  },
+  cocoFlyStep(C, dt) {
+    const F = C.fly, e = this.eggs.find((q) => q.id === F.eid);
+    if (!e || !e.alive || e.saved || !e.body) { C.fly = null; return; }
+    e.phx = 2;
+    if (e.body.isActive()) e.body.setActive(false); // (again after a rewind)
+    F.t += dt;
+    const q = cocoFlyAt(F, F.t / F.dur, this.gy || 1);
+    e.body.setTransform({ x: q.x, y: q.y }, q.ang);
+    if (F.t >= F.dur || this.state !== 'play' || (this.timeLimit && this.timeLeft <= 0)) this.cocoFlyLand(C);
+  },
+  // it lands softly, whole: back in play, a moment's grace; the breather starts (one setback never snowballs)
+  cocoFlyLand(C) {
+    const F = C.fly, e = this.eggs.find((q) => q.id === F.eid);
+    C.fly = null;
+    if (!e || !e.alive || e.saved || !e.body) return;
+    const b = e.body;
+    e.phx = 0;
+    b.setTransform({ x: F.x1, y: F.y1 }, 0);
+    b.setActive(true);
+    b.setLinearVelocity({ x: 0, y: 0 }); b.setAngularVelocity(0); b.setAwake(true);
+    e.safeT = Math.max(e.safeT || 0, 1); e.freefall = 0; e.drop = 0; e.ch = this.channelOf(e);
+    this.menaceDone('coco' + C.id, 'throw', true);
+    this.emit('cocoEggLand', { id: C.id, egg: e, x: F.x1, y: F.y1 });
   },
   // where egg e is from him: f = m along the floor from the point under his grip (+ = counter-clockwise), h = m off the floor
   cocoRel(C, e) {
@@ -271,7 +497,7 @@ export const cocoMethods = {
   cocoPrey(C) {
     let best = null;
     for (const e of this.aliveEggs()) {
-      if (!this.cocoReach(C, e)) continue;
+      if (!this.cocoReach(C, e) || this.cocoOthers(e)) continue;
       const v = e.body.getLinearVelocity();
       if (Math.hypot(v.x, v.y) > 0.6) continue; // a rolling egg: not yet
       const f = Math.abs(this.cocoRel(C, e).f);
@@ -289,7 +515,8 @@ export const cocoMethods = {
     const e = this.cocoEgg(C.eid);
     if (C.eid && !e) { C.eid = 0; return; }
     if (!e) return;
-    if (!(C.ph === 'snatch' || C.ph === 'hold' || C.ph === 'bored' || (C.ph === 'frozen'))) { this.cocoLetGo(C, 'drop'); return; }
+    if (!(C.ph === 'snatch' || C.ph === 'hold' || C.ph === 'bored' || C.ph === 'wind' || (C.ph === 'frozen'))) { this.cocoLetGo(C, 'drop'); return; }
+    if (C.ph === 'wind') { const w = this.cocoWindPt(C); if (e.body.isActive()) e.body.setActive(false); e.body.setTransform({ x: w.x, y: w.y }, w.ang); return; } // round and round on his tail
     const q = this.cocoTailPt(C);
     if (C.ph === 'snatch' && C.e0) { // lifted from where it lay
       const u = sstep(1 - C.t / C.dur), p0 = C.e0;
@@ -308,6 +535,7 @@ export const cocoMethods = {
     C.eid = 0; C.e0 = null;
     if (!e) return;
     const b = e.body;
+    if (!b.isActive()) { const q = this.cocoTailPt(C); b.setTransform({ x: q.x, y: q.y }, q.ang); b.setActive(true); b.setAwake(true); } // out of the wind-up: from where it dangles
     b.setLinearVelocity({ x: 0, y: 0 }); b.setAngularVelocity(0);
     e.safeT = Math.max(e.safeT || 0, 0.8);
     e.ch = this.channelOf(e); e.freefall = 0; e.drop = 0;
@@ -342,7 +570,8 @@ export const cocoMethods = {
 
   // ---------- thrown off: the grip goes, he flails, lands sitting on the floor, dizzy
   cocoSlip(C, why, dizT = 0) {
-    const crossing = C.ph === 'down' || C.ph === 'up';
+    const crossing = C.ph === 'down' || C.ph === 'up', nut = NUT.has(C.ph) && why !== 'end';
+    if (nut) { why = 'bonk'; dizT = Math.max(dizT, this.cocoM(COCO.bonk)); this.emit('cocoBonk', { id: C.id, ...this.cocoBody(C) }); } // he drops the coconut on his own head
     const a = crossing ? wrap(this.cocoGripA(C) + this.cocoDepth(C) * wrap(this.cocoFloorRing(C).body.getAngle() + C.lf - this.cocoGripA(C))) : this.cocoA(C);
     this.cocoLetGo(C, 'slip');
     C.fl = 0; C.cs = 0; C.rock = 0;
@@ -353,7 +582,9 @@ export const cocoMethods = {
     C.sa = a; C.sd = sd; C.sv = 1 - (crossing ? this.cocoDepth(C) : 0);
     C.face = wrap(sd - a) >= 0 ? 1 : -1;
     C.at = 'ceil'; // (in the air: drawn from where he let go)
-    C.why = why === 'flick' || why === 'cross' || why === 'high' ? why : 'hit'; C.dizT = dizT;
+    C.why = why === 'flick' || why === 'cross' || why === 'high' || why === 'bonk' ? why : 'hit'; C.dizT = dizT;
+    if (why === 'bonk' && !nut) this.emit('cocoBonk', { id: C.id, ...this.cocoBody(C) });
+    C.tgt = 0; C.hd = 0;
     C.sulk = Math.max(C.sulk, COCO.slip + this.cocoM(COCO.dizzy) + this.cocoM(COCO.sulk) + 2);
     this.cocoSet(C, 'slip', COCO.slip);
     const b = this.cocoBody(C);
@@ -420,6 +651,7 @@ export const cocoMethods = {
   // the level is decided: a win and he falls asleep hugging a banana; a loss and he laughs
   cocoEnd(C, dt) {
     if (C.eid) this.cocoLetGo(C, 'end');
+    if (C.fly) this.cocoFlyLand(C);
     if (GONE.has(C.ph) || C.ph === 'out') return;
     const win = this.state === 'winning' || this.state === 'won';
     if (C.ph === 'slip') { if ((C.t -= dt) > 0) return; C.at = 'floor'; C.wa = C.sd; }
@@ -512,6 +744,9 @@ export const cocoMethods = {
     for (const C of this.cocos || []) {
       if (C.eid === e.id) return 1;
       if (C.tgt === e.id && C.ph === 'aim') v = Math.max(v, 0.5);
+      if (C.tgt === e.id && C.ph === 'drop') return 1;
+      if (C.tgt === e.id && C.ph === 'hunt') v = Math.max(v, 0.2);
+      if ((C.ph === 'nut' || C.ph === 'nutUp') && this.channelOf(e) === C.ch && Math.abs(this.cocoRel(C, e).f - C.face * COCO.nutOff) < this.cocoM(COCO.nutR) + 0.6) v = Math.max(v, 0.6); // under the coconut's shadow, or about to roll in
     }
     for (const p of this.peels || []) {
       if (p.ph !== 'lie' || this.channelOf(e) !== p.ch || this.cocoHeavy(e)) continue;
@@ -520,9 +755,26 @@ export const cocoMethods = {
     }
     return v;
   },
-  cocoState() { return { c: (this.cocos || []).map((C) => ({ ...C, skip: { ...C.skip }, e0: C.e0 ? { ...C.e0 } : null })), p: (this.peels || []).map((p) => ({ ...p })) }; },
-  cocoLoad(S) { if (S) { this.cocos = S.c.map((C) => ({ ...C, skip: { ...C.skip }, e0: C.e0 ? { ...C.e0 } : null })); this.peels = S.p.map((p) => ({ ...p })); } },
+  cocoState() { return { c: (this.cocos || []).map(cocoCopy), p: (this.peels || []).map((p) => ({ ...p })) }; },
+  cocoLoad(S) {
+    if (!S) return;
+    this.cocos = S.c.map(cocoCopy); this.peels = S.p.map((p) => ({ ...p }));
+    for (const C of this.cocos) { // out of the physics world again: the egg on his tail in the wind-up, the egg in the air
+      const w = C.ph === 'wind' && C.eid && this.eggs.find((q) => q.id === C.eid && q.body);
+      if (w) w.body.setActive(false);
+      const f = C.fly && this.eggs.find((q) => q.id === C.fly.eid && q.body);
+      if (f) { f.phx = 2; f.body.setActive(false); }
+    }
+  },
 };
 // the 'frozen' phase (ice) keeps where he was: 'ceil' or 'floor'
-export const COCO_SETS = { CEIL, FLOOR, GONE };
+export const COCO_SETS = { CEIL, FLOOR, GONE, ATTACK, NUT };
+const cocoCopy = (C) => ({ ...C, skip: { ...C.skip }, nx: { ...(C.nx || {}) }, e0: C.e0 ? { ...C.e0 } : null, fly: C.fly ? { ...C.fly } : null });
+// where the thrown egg is, u 0..1 of its flight: a high arc (x straight on, y a parabola COCO.flyH over the line), two
+// tumbles, landing upright (render/coco.js draws its streak from the same curve)
+export function cocoFlyAt(F, u, gy = 1) {
+  u = clamp(u, 0, 1);
+  const h = (COCO.flyH + 0.12 * Math.hypot(F.x1 - F.x0, F.y1 - F.y0)) * gy;
+  return { x: F.x0 + (F.x1 - F.x0) * u, y: F.y0 + (F.y1 - F.y0) * u + h * 4 * u * (1 - u), ang: F.a0 * (1 - u) + F.s * 4 * Math.PI * u };
+}
 void EGG_W; void EGG_H;
