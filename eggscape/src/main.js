@@ -12046,7 +12046,7 @@ function drawLevels() {
   // the land and the road, under everything
   ctx.save(); ctx.beginPath(); ctx.rect(0, vt, W_, vb - vt + (H_ - vb)); ctx.clip();
   MS.drawLand(ctx, L, sy, vt, H_, DPR);
-  const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut gate the hen waits in the nest before it)
+  const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && isMidGate(gStand) && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut mid gate the hen waits in the nest before it)
   let doneTo = null; for (let i = 0; i < LEVELS.length; i++) if (bestStarsOf(LEVELS[i].id) > 0 || SK.isSkipped(save, LEVELS[i].id)) doneTo = L.stops[i].y;
   MS.drawRoad(ctx, L, sy, vt, H_, doneTo);
   // 0.8.18 the side quests' forks: a narrower road off the road, out to the door and back onto the road (under the
