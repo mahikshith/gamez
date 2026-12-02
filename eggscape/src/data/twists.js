@@ -35,8 +35,8 @@ const RAD = Math.PI / 180;
 export const MODS = {
   gears: (L) => { L.rings.forEach((r, i) => { if (i < L.rings.length - 1 && !r.motor && !L.rings[i + 1].motor) r.gear = i + 1; }); }, // one train: every ring turns its neighbour the other way
   pairs: (L) => { L.rings.forEach((r, i) => { if (i % 2 === 0 && i < L.rings.length - 1 && !r.motor && !L.rings[i + 1].motor) r.gear = i + 1; else delete r.gear; }); }, // rings linked two by two
-  portal: (L, R) => { if (L.portals || L.rings.length < 4) return; const a = R(1), b = R(L.rings.length - 2); // a short cut from the first channel to the last but one
-    L.portals = [{ a: [+(a * Math.cos(210 * RAD)).toFixed(2), +(a * Math.sin(210 * RAD)).toFixed(2)], b: [+(b * Math.cos(-30 * RAD)).toFixed(2), +(b * Math.sin(-30 * RAD)).toFixed(2)] }]; },
+  portal: (L, R) => { if (L.portals || L.rings.length < 4) return; const a = R(1), b = R(L.rings.length - 2); // a short cut from the first channel to the last but one; its mouth sits where a resting egg is just out of its pull and a nudge of the ring sends it in (tested: 222 degrees)
+    L.portals = [{ a: [+(a * Math.cos(222 * RAD)).toFixed(2), +(a * Math.sin(222 * RAD)).toFixed(2)], b: [+(b * Math.cos(-30 * RAD)).toFixed(2), +(b * Math.sin(-30 * RAD)).toFixed(2)] }]; },
   moon: (L) => { L.gravity = 4.5; }, // space: everything falls slowly and bounces far
   gusts: (L) => { if (!L.gusts) L.gusts = { delay: 7, every: 11, strength: 3, dur: 2 }; },
   thunder: (L) => { if (!L.weather) L.weather = 'thunder'; },
