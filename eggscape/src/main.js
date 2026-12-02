@@ -123,7 +123,7 @@ import * as ROAD from './road.js'; // 0.8.17: sixty levels, six a world; the old
 import * as AL from './album.js'; // 0.8.17: the combo album (drawAlbum)
 import * as RS from './reset.js'; // 0.8.17: Settings > Reset progress (what goes, what stays)
 import { PRIVACY, PRIVACY_URL, PRIVACY_DATE } from './data/privacy.js'; // 0.8.17: Settings > Privacy policy
-import { vibrate, installApp } from './app.js'; // Android WebView proof shell: bridge vibration, back button, FPS overlay (no-ops outside EGG_APP)
+import { vibrate, installApp, booted as appBooted } from './app.js'; // Android WebView proof shell: bridge vibration, back button, FPS overlay (no-ops outside EGG_APP)
 // Safety net: an animated size that dips below zero (a shrinking bubble, a tiny card on a short screen) makes arc() /
 // ellipse() THROW, which kills the rest of that frame every frame. Clamp the radius to 0 instead (NaN too).
 for (const P of [typeof CanvasRenderingContext2D !== 'undefined' && CanvasRenderingContext2D.prototype, typeof OffscreenCanvasRenderingContext2D !== 'undefined' && OffscreenCanvasRenderingContext2D.prototype].filter(Boolean)) {
@@ -11314,27 +11314,17 @@ function failStars(mx, y, R, s) {
 // App-start entrance (2026-11-16, mykee: tap the icon -> home right away, the title animating in): each piece of the home
 // pops in on its own beat, ~0.9 s in all. Input is never blocked (hit rects are laid out at their final spot). Calm: instant.
 // 0.8.19 the opening (src/ui/opening.js) plays over the first page: short for a player who has been here before
-function startOpening(img, short = bestTotal() > 0) {
-  G.opening = createOpening({ img, ...splashPose(img), clock: () => G.t, calm: !!save.calm, low: PERF.low, short, sound: (n, o) => audio.play(n, o), logo: (c, x, y, s, enter) => drawLogo(c, 'EGGSCAPE', x, y, s, G.t, enter, FONT, ui.skin && ui.skin.pack && G.screen === 'title' ? (c2, ch, i, sz, n) => logoDress(ui.skin, c2, ch, i, sz, n) : null) });
-  G.startOpening = startOpening; G.homeIntro = 2; G.screenT = 0;
+function startOpening(short = bestTotal() > 0) {
+  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm, short, sound: (n, o) => audio.play(n, o), end: (st) => { diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
+  G.startOpening = startOpening; G.homeIntro = G.opening ? 2 : true; G.screenT = 0;
+  if (!G.opening) appBooted();
 }
-// 0.8.20: the pose the page's first paint left the egg in (the template's CSS rocks it while the script is read): frozen
-// here and handed to the opening, so the canvas goes on from exactly that picture
-function splashPose(img) {
-  try {
-    if (!img || !img.isConnected) return null;
-    const cam = document.getElementById('splashCam'), ray = document.getElementById('splashFx');
-    for (const el of [img, cam, ray]) if (el) el.style.animationPlayState = 'paused';
-    const mat = (el) => { const m = el && /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform || ''); return m ? m[1].split(',').map(Number) : [1, 0, 0, 1]; };
-    const [a, b, c, d] = mat(img), k = mat(cam);
-    return { pose: { rot: Math.atan2(b, a), sx: Math.hypot(a, b), sy: Math.hypot(c, d) }, pre: { cam: Math.max(1, Math.min(1.5, Math.hypot(k[0], k[1]) || 1)), light: ray ? Math.max(0, Math.min(1, +getComputedStyle(ray).opacity || 0)) : 0 } };
-  } catch (e) { return null; }
-}
+// 0.8.21: the opening is the page's own first picture (src/index.template.html #splash), sent through into the page by
+// src/ui/opening.js. Nothing of it is drawn on the canvas: the canvas only tells it each frame that the page is painted.
 function drawOpening() {
   const op = G.opening;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1;
   if (op.covers()) G.screenT = 0; // the page's own entrance starts as the opening lets it show
-  op.draw(ctx, W_, H_, G.screen === 'title' ? G.logoAt : null);
+  op.draw();
   if (op.done) G.opening = null;
 }
 const introBack = (p) => { const c = 1.9; p = Math.min(1, Math.max(0, p)); return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
@@ -11384,7 +11374,7 @@ function drawTitle() {
   const logoS = tall ? bw / 5.02 : wide ? Math.min(80 * u, A.w * 0.5 / 7.3, A.h / 5.4) : Math.min(66 * u, A.w / 7.3, A.h / 6);
   const ty = tall ? A.y + 20 * u + SETZ + logoS * 0.57 : A.y + Math.max(16 * u + logoS / 2, Math.min(A.h * 0.12, 72 * u));
   const opw = !!G.opening && G.opening.word(); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
-  const logo = drawLogo(ctx, 'EGGSCAPE', lx, ty, logoS, G.t, opw ? -1 : G.homeIntro === 2 ? 9 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
+  const logo = drawLogo(ctx, 'EGGSCAPE', lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
   ui.record(logo, 'title:logo');
   const subY = ty + logoS * 0.5 + 23 * u; // (lint819: 6 px clear of the title's letters)
   G.titleToastY = subY + 16 * u;
@@ -13247,8 +13237,7 @@ async function boot() {
   // 0.8.19: the opening. The page's first paint (the egg on the sky) goes once the canvas has painted the same picture, and
   // the canvas plays on from it into the page (src/ui/opening.js). Not for a watchdog cure, nor for a driven browser (the QA tools).
   const sp = document.getElementById('splash'), auto = DEV && navigator.webdriver && !/[?&]opening=1/.test(location.search);
-  if (!back && !auto) startOpening(sp && sp.querySelector('img'));
-  if (sp) requestAnimationFrame(() => requestAnimationFrame(() => { sp.style.opacity = '0'; setTimeout(() => sp.remove(), 190); })); // (a short cross-fade: the canvas has painted the same picture under it)
+  if (!back && !auto) startOpening(); else { if (sp) sp.remove(); appBooted(); }
   portal.loadingDone();
   last = performance.now();
   requestAnimationFrame(frame);

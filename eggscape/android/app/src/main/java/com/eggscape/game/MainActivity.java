@@ -89,6 +89,8 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { /* haptics are optional */ }
         }
         /** ads and in-app products (src/ads.js): each answers later through window.__eggAd / __eggBuy / __eggGrant */
+        /** 0.8.21: the page's opening is over: ads and billing may start now (Monetization.start) */
+        @JavascriptInterface public void booted() { runOnUiThread(new Runnable() { @Override public void run() { if (money != null) money.start(); } }); }
         @JavascriptInterface public void showRewarded(String tag, String id) { if (money != null) money.showRewarded(tag, id); }
         @JavascriptInterface public void showInterstitial(String id) { if (money != null) money.showInterstitial(id); }
         @JavascriptInterface public void buy(String sku, String id) { if (money != null) money.buy(sku, id); }
@@ -403,6 +405,9 @@ public class MainActivity extends Activity {
                 // 0.8.20: only now, with the page painted, is the window's own picture (the egg on the sky) dropped. Dropped in
                 // onCreate it left nothing behind the still transparent WebView while the page's script was being read.
                 try { getWindow().setBackgroundDrawable(null); } catch (Exception e) { /* keep it */ }
+                // 0.8.21: ads and billing start when the page reports its opening over (Bridge.booted); if it never does
+                // (a page that failed to start), they start by themselves a little later
+                v.postDelayed(new Runnable() { @Override public void run() { if (money != null) money.start(); } }, 12000);
             }
             // 0.8.10: Android may kill the page's own process when the phone is out of memory (or it can crash). Left
             // unhandled, that closes the whole app in the player's face. The dead view is dropped and the game starts

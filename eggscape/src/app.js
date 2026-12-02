@@ -15,6 +15,14 @@ export function vibrate(p) { // a number of ms, or a pattern [on, off, on, ...]
   } catch (_) { /* haptics are optional */ }
 }
 
+// 0.8.21: the opening is over (or there was none). Only now does the Android shell start ads and billing: started in
+// the app's first seconds they took the main thread and the opening stuttered (MainActivity Bridge.booted, Monetization.start).
+let bootedSent = false;
+export function booted() {
+  if (bootedSent) return; bootedSent = true;
+  try { const b = typeof window !== 'undefined' && window.EggApp; if (isApp() && b && typeof b.booted === 'function') b.booted(); } catch (_) { /* an older shell starts them itself */ }
+}
+
 // ---- FPS overlay: tap the top-left corner 5 times within 2 s to toggle. Zero cost while hidden (no loop, no DOM).
 function fpsOverlay() {
   const WIN = 10000;

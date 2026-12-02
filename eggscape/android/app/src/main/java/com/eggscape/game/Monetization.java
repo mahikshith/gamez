@@ -89,6 +89,8 @@ public class Monetization {
     /** a debuggable build (the proof APK): test purchases count as verified while PLAY_LICENSE_KEY is empty */
     private final boolean debug;
     private BillingClient billing;
+    /** start() has run; the ads SDK has answered (no ad is asked for before that) */
+    private volatile boolean started, adsUp;
     private final Map<String, ProductDetails> products = new HashMap<>();
     private String buyId, buySku;
     /** the ad on screen now (its JS id) and its answer so far: the watchdog in onHostResume() answers for it if the ad's
@@ -100,11 +102,26 @@ public class Monetization {
         this.act = act;
         this.web = web;
         this.debug = (act.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        try {
-            // a child-safe player (the game's age question) keeps child-directed ad requests from the very first ad
-            applyChildSafe(act.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getBoolean(PREF_CHILD, false));
-            MobileAds.initialize(act, status -> { loadRewarded(); loadInterstitial(); });
-        } catch (Throwable t) { /* ads are optional: the game still runs */ }
+    }
+
+    /**
+     * 0.8.21 (mykee: the opening "stutters for 5 to 6 seconds"): ads and billing used to start here in the constructor, in
+     * the app's first second, on the main thread, while the page was loading and its opening was playing. They start now
+     * when the page says its opening is over (Bridge.booted), or a few seconds after the page has loaded if it never says
+     * so. The ads SDK is initialized on its own thread (Google's advice); its callbacks come back to the main thread.
+     * Call on the main thread; safe to call more than once.
+     */
+    void start() {
+        if (started) return;
+        started = true;
+        final boolean child = act.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getBoolean(PREF_CHILD, false);
+        new Thread(() -> {
+            try {
+                // a child-safe player (the game's age question) keeps child-directed ad requests from the very first ad
+                applyChildSafe(child);
+                MobileAds.initialize(act, status -> act.runOnUiThread(() -> { adsUp = true; loadRewarded(); loadInterstitial(); }));
+            } catch (Throwable t) { /* ads are optional: the game still runs */ }
+        }, "egg-ads-init").start();
         try {
             billing = BillingClient.newBuilder(act)
                     .setListener(this::onPurchases)
@@ -135,6 +152,7 @@ public class Monetization {
     // ------------------------------------------------------------------ child-safe ads (src/offers.js age question)
     void setChildSafe(boolean on) {
         act.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit().putBoolean(PREF_CHILD, on).apply();
+        if (!started) return; // start() reads the saved answer
         act.runOnUiThread(() -> {
             try {
                 applyChildSafe(on);
@@ -159,12 +177,13 @@ public class Monetization {
      * signal, no fill). A load that failed is tried again here, at most every 20 s (offline it fails at once).
      */
     boolean adReady() {
+        if (!adsUp) return false;
         if (rewarded == null && !loadingRewarded && System.currentTimeMillis() - lastRewardedTry > 20000) loadRewarded();
         return rewarded != null;
     }
 
     private void loadRewarded() {
-        if (rewarded != null || loadingRewarded) return;
+        if (!adsUp || rewarded != null || loadingRewarded) return;
         loadingRewarded = true;
         lastRewardedTry = System.currentTimeMillis();
         act.runOnUiThread(() -> RewardedAd.load(act, REWARDED_UNIT, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
@@ -174,7 +193,7 @@ public class Monetization {
     }
 
     private void loadInterstitial() {
-        if (interstitial != null || loadingInterstitial) return;
+        if (!adsUp || interstitial != null || loadingInterstitial) return;
         loadingInterstitial = true;
         act.runOnUiThread(() -> InterstitialAd.load(act, INTERSTITIAL_UNIT, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
             @Override public void onAdLoaded(@NonNull InterstitialAd ad) { interstitial = ad; loadingInterstitial = false; }
@@ -199,7 +218,7 @@ public class Monetization {
 
     void onHostResume() {
         final String id = showingId;
-        if (id == null) { restore(); return; } // Play's guide: query purchases on every resume (pending ones, refunds)
+        if (id == null) { if (started) restore(); return; } // Play's guide: query purchases on every resume (pending ones, refunds)
         web.postDelayed(() -> {
             if (!id.equals(showingId)) return;
             boolean ok = showingOk != null && showingOk[0];
@@ -274,6 +293,7 @@ public class Monetization {
      * for a token it has not seen), and consumables left unconsumed (an app killed mid-grant) are granted and consumed.
      */
     private void restore(Runnable after) {
+        if (!started) { if (after != null) after.run(); return; } // start() connects and restores
         if (billing == null || !billing.isReady()) { connectBilling(); if (after != null) after.run(); return; }
         billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(), (r, list) -> {
             if (r.getResponseCode() == BillingClient.BillingResponseCode.OK && list != null) {
@@ -305,6 +325,7 @@ public class Monetization {
 
     void buy(String sku, String id) {
         act.runOnUiThread(() -> {
+            if (!started) start();
             ProductDetails d;
             synchronized (products) { d = products.get(sku); }
             if (billing == null || !billing.isReady() || d == null || !known(sku) || buyId != null) {

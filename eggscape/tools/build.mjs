@@ -107,13 +107,18 @@ Third-party:
 
 async function buildOne(label, portal, { minify, sourcemap, zip }) {
   const js = await bundle(portal, { minify, sourcemap });
+  // 0.8.21: the two phone shells get the script as its own file, loaded async. An inline script of 4 MB is parsed on
+  // the page's main thread before anything else can happen; a file is read and compiled off that thread while the
+  // page's first picture (the opening, src/index.template.html #splash) is already moving. The portals keep one file.
+  const split = label === 'app' || label === 'ios';
   const html = template
     .replace('<!--PORTAL_HEAD-->', () => HEAD[portal])
-    .replace('<!--GAME_SCRIPT-->', () => `<script>\n${escapeInline(js)}\n</script>`);
+    .replace('<!--GAME_SCRIPT-->', () => (split ? '<script src="game.js" async></script>' : `<script>\n${escapeInline(js)}\n</script>`));
   const dir = join(ROOT, 'dist', label);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'index.html'), html);
+  if (split) writeFileSync(join(dir, 'game.js'), js);
   writeCredits(dir);
   let zipSize = 0;
   if (zip) {
@@ -121,7 +126,7 @@ async function buildOne(label, portal, { minify, sourcemap, zip }) {
     zipFiles(dir, ['index.html', 'CREDITS.txt', 'LICENSE-font.txt'].filter((f) => existsSync(join(dir, f))), zp);
     zipSize = statSync(zp).size;
   }
-  const buf = Buffer.from(html, 'utf8');
+  const buf = Buffer.from(split ? html + js : html, 'utf8');
   return { label, raw: buf.length, gz: gzipSync(buf, { level: 9 }).length, zip: zipSize };
 }
 
@@ -133,7 +138,7 @@ if (list.includes('ios')) { // the page xtool bundles (ios/xtool.yml resources);
   const out = join(ROOT, 'ios/Resources/game');
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  for (const f of ['index.html', 'CREDITS.txt', 'LICENSE-font.txt']) if (existsSync(join(ROOT, 'dist/ios', f))) copyFileSync(join(ROOT, 'dist/ios', f), join(out, f));
+  for (const f of ['index.html', 'game.js', 'CREDITS.txt', 'LICENSE-font.txt']) if (existsSync(join(ROOT, 'dist/ios', f))) copyFileSync(join(ROOT, 'dist/ios', f), join(out, f));
   console.log('copied dist/ios -> ios/Resources/game');
 }
 if (test) rows.push(await buildOne('test', 'web', { minify: true, sourcemap: false, zip: false }));
