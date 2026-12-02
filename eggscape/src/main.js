@@ -11853,6 +11853,8 @@ function drawTitle() {
   ctx.fillStyle = ft; ctx.beginPath(); ctx.ellipse(hx, ground, henH * 0.5, henH * 0.12, 0, 0, Math.PI * 2); ctx.fill();
   pop(0.2, hx, ground, () => drawHenAnim(ctx, G.henHomeHop > G.t ? 'happy' : 'idle', hx, ground - henH * 0.5, henH, G.t, { key: 'home', face: 1, calm: save.calm, n: G.henHomeN || 0, shadow: 0 }), 0.4);
   if (!fr) homeHit('home:hen', hx - henH * 0.45, ground - henH, henH * 0.9, henH); // (first launch: the hen only welcomes)
+  pop(0.05, vx, vy, () => drawTitleScene(ctx, { cx: vx, cy: vy, R, ground, h: eggH, W: W_, H: H_, u, onLand: () => audio.play('hen_land', { vol: 0.5 }) }, G.t, save.calm), 0.5); // the toy vault and the meadow friends settle in
+  // (0.8.21: drawn BEFORE the daily chest, so an egg hopping past goes behind the chest and never covers it or its FREE tag)
   const chestOpen = save.wallet.daily === today(), cs = Math.min(eggH * 1.35, 62 * u);
   const chx = wide ? bx + bw / 2 + Math.min(70 * u, (A.x1 - bx - bw / 2) * 0.5) : A.x1 - Math.max(cs * 0.7, A.w * 0.12), chy = ground - cs * 0.42;
   if (!fr && !(wide && chx + cs * 0.6 > A.x1)) {
@@ -11869,7 +11871,6 @@ function drawTitle() {
     });
     homeHit('home:chest', chx - cs * 0.6, chy - cs * 0.62 - tagS, cs * 1.2, cs * 1.1 + tagS);
   }
-  pop(0.05, vx, vy, () => drawTitleScene(ctx, { cx: vx, cy: vy, R, ground, h: eggH, W: W_, H: H_, u, onLand: () => audio.play('hen_land', { vol: 0.5 }) }, G.t, save.calm), 0.5); // the toy vault and the meadow friends settle in
   if (!fr && waitShown()) { // 0.8.17: rewards that waited for a connection: a gift on the meadow (over the egg friends), its tag says how many
     const n = waitingList().length, tagS = 13 * u, gS = Math.min(cs * 0.9, 54 * u), gx = wide ? A.x + A.w * 0.43 : A.x + A.w * 0.44, gy = ground - gS * 0.42;
     const tagT = `${n} reward${n > 1 ? 's' : ''} waiting`, tgw = ui.measure(tagT, tagS) + 16 * u, ty0 = gy - gS * 0.62 - tagS * 1.25;
