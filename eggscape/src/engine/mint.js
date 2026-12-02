@@ -137,10 +137,74 @@ export const worldNeed = (k, perEnv) => Math.round(SINKS.gate.starsPerLevel * pe
 export const worldReady = (k, open, bossPassed) => int(k) <= 0 || (!!open(k - 1) && !!bossPassed(k - 1));
 // the coin price of opening world k with `stars` stars: the stars it is missing, at least the floor; 0 when no star
 // is missing (it opens by itself)
-export function gatePrice(k, stars, perEnv) {
-  const missing = Math.max(0, worldNeed(k, perEnv) - int(stars));
+export function gatePrice(k, stars, perEnv) { return gatePriceFor(worldNeed(k, perEnv), stars); }
+// 0.8.21 gates821: the same price for any gate whose need is known (a world's or a mid gate's, the need the player has)
+export function gatePriceFor(need, stars) {
+  const missing = Math.max(0, int(need) - int(stars));
   return missing ? Math.max(SINKS.gate.floor, SINKS.gate.perStar * missing) : 0;
 }
+
+// ---------------------------------------------------------------- star gates between the levels (0.8.21 gates821)
+// mykee (2026-12-02): "players pass on without enough stars. I want star gates BETWEEN the levels, not only at the
+// boss, with a buffer (not everybody is perfect) ... and the star goals themselves should follow how the user plays."
+// A gate stands before every third level: before each world's first level (the world gate, k * perEnv) and before its
+// fourth (the mid gate, k * perEnv + 3). A gate at level index i asks for `rate` stars a level over the i levels before
+// it (the star total counts each level's best over every mode, plus the side quests' bonus stars, as before).
+// What it reads: the Pacer's heat (made of first-try wins and losses only), losses in a row and stars. Never coins,
+// purchases, videos or being online: one rule for every player. Coins can open the gate he stands at (gatePriceFor),
+// which never changes his need.
+export const GATE = {
+  mid: 3, // the mid gate: before a world's 4th level
+  free: 5, // a gate in front of the first five levels asks nothing (world 1's mid gate): the teaching levels stay open
+  // the rate by the Pacer's heat (0..4, 1 to start): a player who wins easily is asked for more, one who struggles for less
+  rates: [[1.5, 1.2], [3, 1.5], [Infinity, 1.8]], // [heat below, rate]; heat 3 exactly is the middle band
+  flat: 1.4, // the Adaptive help switch off: the old world rule (1.4 a level) for everyone
+  floor: 1.0, // the losses below never take the need under this rate
+  lossRun: 3, // three losses in a row on a level before a reached gate: one star less, each time
+  // THE BUFFER: three stars are possible a level; even the top rate leaves 40% of all of them to miss (1.8 of 3).
+  // Needs are floored (never rounded up), so a gate never asks more than buffer allows.
+  buffer: 0.4,
+};
+// the level indices that have a gate in front of them (0-based, in road order): 3, 6, 9, ...
+export const gateSpots = (n, perEnv) => { const r = []; for (let i = 1; i < int(n); i++) if (i % perEnv === 0 || i % perEnv === GATE.mid) r.push(i); return r; };
+export const isWorldGate = (i, perEnv) => int(i) > 0 && int(i) % perEnv === 0;
+// the rate for a heat; adaptive = the Adaptive help switch (save.adapt !== false)
+export function gateRate(hot, adaptive = true) {
+  if (!adaptive) return GATE.flat;
+  const h = Number.isFinite(+hot) ? +hot : 1;
+  for (const [below, rate] of GATE.rates) if (h < below || (below === 3 && h === 3)) return rate;
+  return GATE.rates[GATE.rates.length - 1][1];
+}
+// the need of the gate at level index i at a rate (before it is fixed): floored, so the buffer always holds
+export const gateBase = (i, rate) => (int(i) <= GATE.free ? 0 : Math.floor(rate * int(i) + 1e-9));
+// the need's floor after losses: GATE.floor a level
+const gateLow = (i) => gateBase(i, GATE.floor);
+// one step of a gate the player has reached (the level before it won or skipped). rec = what the save holds for it
+// ({ n: the need, lc: { levelId: runs of lossRun losses already counted }, ok: passed for good }) or null the first time.
+// ctx: { i, hot, adaptive, soft: { levelId: losses in a row } for the levels before it, stars }. -> the new rec.
+// The need is fixed the first time (n), and afterwards only ever goes DOWN: when the heat falls (a lower rate), and by
+// one star for every lossRun losses in a row on a level before it (never under GATE.floor a level). The switch off: the
+// flat rate (never above a need already held). Stars at the need (or coins, elsewhere) pass it for good (ok).
+export function gateStep(rec, ctx) {
+  const i = int(ctx.i), was = rec && typeof rec === 'object' ? rec : null;
+  const now = gateBase(i, gateRate(ctx.hot, ctx.adaptive !== false));
+  let n = was && Number.isFinite(+was.n) ? Math.min(int(was.n), now) : now;
+  const lc = { ...(was && was.lc && typeof was.lc === 'object' ? was.lc : {}) };
+  if (ctx.adaptive !== false) {
+    let cuts = 0;
+    for (const [id, v] of Object.entries(ctx.soft || {})) {
+      const runs = Math.floor(int(v) / GATE.lossRun), had = int(lc[id]);
+      if (runs > had) cuts += runs - had;
+      if (runs !== had) { if (runs) lc[id] = runs; else delete lc[id]; }
+    }
+    for (const id of Object.keys(lc)) if (!(ctx.soft && int(ctx.soft[id]) >= GATE.lossRun)) delete lc[id]; // a win ended that run
+    n = Math.min(n, Math.max(gateLow(i), n - cuts));
+  }
+  const ok = !!(was && was.ok) || int(ctx.stars) >= n;
+  return ok ? { n, lc, ok: 1 } : { n, lc };
+}
+// is the gate open by its record (passed for good, or the stars are there now)?
+export const gateMet = (rec, stars) => !!rec && (!!rec.ok || int(stars) >= int(rec.n));
 // may world k be opened for coins now? -> { ok, why: 'open' | 'order' | 'free' | 'coins', price }
 export function gateBuy(k, { stars, perEnv, coins, open, bossPassed }) {
   if (open(k)) return { ok: false, why: 'open', price: 0 };

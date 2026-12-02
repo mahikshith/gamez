@@ -23,6 +23,7 @@ import { drawTitleScene, drawLogo, titleTap } from './render/title.js';
 import { createOpening } from './ui/opening.js';
 import { drawSnake } from './render/characters.js';
 import * as MS from './render/mapscene.js'; // the world map: land, road, scenery and cast
+import * as MG from './render/mapgate.js'; // 0.8.21 gates821: the mid gates' star arch and the gate moment's pieces
 import { chestSpot as mfChestSpot } from './render/mapfarm.js'; // 0.8.17: where a boss's treasure chest stands
 import { drawRoadDress } from './render/mapamb.js'; // the outfit's pack strings its garland along the road
 import { POWER_INFO, drawOrb, drawPowerCard } from './render/powers.js';
@@ -143,7 +144,7 @@ const TEST = typeof __TEST__ !== 'undefined' && __TEST__;
 const RING_SPEED_DEFAULT = 1.5;
 const SAVE_VER = 3; // v3: 35 new levels, progress resets; settings, wallet and discoveries carry over
 // mode: difficulty (F32); stars/best are kept per mode (Medium uses the v1 keys); calm = reduced motion
-const defaultSave = () => ({ v: SAVE_VER, road: ROAD.ROAD_V, cx: MINT.COIN_X, unlocked: 1, stars: {}, best: {}, streak: 0, sfx: true, music: true, seen: {}, mode: 'medium', calm: false, intro: {}, bonus: {}, wallet: E.defaultWallet(), gates: {}, ringSpeed: RING_SPEED_DEFAULT, rsDef: 2, adClaim: 0, daily: { day: '', best: 0, paid: '' } });
+const defaultSave = () => ({ v: SAVE_VER, road: ROAD.ROAD_V, cx: MINT.COIN_X, unlocked: 1, stars: {}, best: {}, streak: 0, sfx: true, music: true, seen: {}, mode: 'medium', calm: false, intro: {}, bonus: {}, wallet: E.defaultWallet(), gates: {}, gateNeed: {}, ringSpeed: RING_SPEED_DEFAULT, rsDef: 2, adClaim: 0, daily: { day: '', best: 0, paid: '' } });
 let save = defaultSave();
 const MODE_LIST = ['easy', 'medium', 'hard'];
 const sk = (id, mode = save.mode) => (mode === 'medium' ? String(id) : mode[0] + id);
@@ -163,12 +164,12 @@ const firstRun = () => !TEST && !allOpen() && bestTotal() === 0 && (save.unlocke
 // 0.8.19: the home page shows PLAY alone only on the very first opening; from the second opening on (save.launches) it shows the regular options
 const homeBare = () => firstRun() && (save.launches || 0) <= 1;
 const envOf = (i) => Math.floor(i / PER_ENV);
-const envNeed = (k) => (TEST ? 0 : MINT.worldNeed(k, PER_ENV)); // 0.8.17: GATE (7) stars a world of five, scaled by PER_ENV (six a world since 0.8.17)
+const envNeed = (k) => (TEST ? 0 : gateNeed(k * PER_ENV)); // 0.8.21 gates821: the world gate is a star gate like the rest (MINT.gateStep: the need this player has); was MINT.worldNeed (1.4 a level for everyone)
 // a world gate opens by stars, or for coins (2026-11-15: "or they can buy with the coins they earn"); a tester switch opens all.
 // 0.8.17 (mykee: "users cannot unlock a far distant world without unlocking the previous one"; the Mint): only the next
 // world, once the one before is open and its boss is won or skipped, for the stars it is missing (MINT.gatePrice: 75 a
 // star, at least 150; nothing at the star target). It was a flat 80 + 40 a world, any world, from the first one.
-const GATE_COINS = (k) => MINT.gatePrice(k, bestTotal(), PER_ENV);
+const GATE_COINS = (k) => MINT.gatePriceFor(envNeed(k), bestTotal()); // (0.8.21 gates821: the same price rule, on the need this player has)
 // world k's boss (or its last level) is won or skipped: the next world may open
 const envBoss = (k) => { const Lw = LEVELS.slice(k * PER_ENV, (k + 1) * PER_ENV), b = Lw.find((L) => L.boss) || Lw[Lw.length - 1]; return !!b && (bestStarsOf(b.id) > 0 || SK.isSkipped(save, b.id)); };
 // Settings (2026-11-15): how fast the rings follow a finger, 0.6x .. 2x of the designed speed
@@ -183,13 +184,78 @@ const allOpen = () => TEST || UNLOCKED || (TESTER_OK && !!save.tester) || !!(sav
 function envOpen(k) {
   if (allOpen()) return true;
   const st = bestTotal();
-  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, envBoss) || !(st >= envNeed(j) || !!(save.gates && save.gates[j]))) return false;
+  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, envBoss) || !(gateOk(j * PER_ENV, st) || !!(save.gates && save.gates[j]))) return false;
   return true;
+}
+// 0.8.21 gates821 (mykee, 2026-12-02: "star gates BETWEEN the levels, not only at the boss, with a buffer ... and the star
+// goals themselves should follow how the user plays"): a gate before every third level, the world gates (k * PER_ENV) and
+// a mid gate before each world's 4th level (k * PER_ENV + 3; world 1's asks nothing). The rule is MINT.gateStep (src/engine
+// /mint.js): its need is fixed when the player reaches it (save.gateNeed[level index]) from the Pacer's heat, and only ever
+// goes down. It reads stars, wins and losses only. The everything-unlocked build (allOpen) has no gate at all.
+const GATE_AT = MINT.gateSpots(LEVELS.length, PER_ENV);
+const isMidGate = (g) => g > 0 && g % PER_ENV === MINT.GATE.mid;
+const gateRec = (g) => (save.gateNeed && save.gateNeed[g]) || null;
+// what gate g asks of this player: the need fixed when he reached it, else what it would ask him now
+function gateNeed(g) { if (TEST || allOpen()) return 0; const r = gateRec(g); return r ? r.n : MINT.gateBase(g, MINT.gateRate(ENG.pacer.heat(save), save.adapt !== false)); }
+const gateOk = (g, st = bestTotal()) => TEST || allOpen() || (gateRec(g) ? MINT.gateMet(gateRec(g), st) : st >= gateNeed(g));
+// the gates he has reached (the level before them won or skipped) fix their need, ease it after losses, and are passed for
+// good once met. Run after every result, on load and on the map.
+function gateSync() {
+  if (TEST || allOpen()) return;
+  const N = save.gateNeed && typeof save.gateNeed === 'object' ? save.gateNeed : (save.gateNeed = {}), hot = ENG.pacer.heat(save), ad = save.adapt !== false, st = bestTotal();
+  for (const g of GATE_AT) {
+    if (g >= (save.unlocked || 1)) break;
+    if (N[g] && N[g].ok) continue;
+    const soft = {}; if (ad) for (let i = 0; i < g; i++) { const n = ENG.pacer.losses(save, LEVELS[i].id); if (n) soft[LEVELS[i].id] = n; }
+    N[g] = MINT.gateStep(N[g], { i: g, hot, adaptive: ad, soft, stars: st });
+  }
+}
+// a save from before the mid gates: every gate it is already past stays open for good (a mid gate did not exist, a world
+// gate by the old rule); a world gate it stands at keeps the old need when that is lower
+function gateMigrate() {
+  save.gateNeed = {};
+  if (TEST) return;
+  const st = bestTotal();
+  for (const g of GATE_AT) {
+    if (g >= (save.unlocked || 1)) break;
+    const k = g / PER_ENV, old = MINT.worldNeed(k, PER_ENV);
+    if (isMidGate(g) || st >= old || (save.gates && save.gates[k])) save.gateNeed[g] = { n: Math.min(old, gateNeed(g)), lc: {}, ok: 1 };
+    else save.gateNeed[g] = { n: Math.min(old, gateNeed(g)), lc: {} };
+  }
+}
+// a level behind a shut mid gate (the world gates are envOpen's)
+function midShutAt(i) {
+  if (TEST || allOpen()) return false;
+  let st = null;
+  for (const g of GATE_AT) {
+    if (g > i) break;
+    if (!isMidGate(g) || (gateRec(g) && gateRec(g).ok)) continue;
+    if (st == null) st = bestTotal();
+    if (!gateOk(g, st)) return true;
+  }
+  return false;
+}
+// the shut gate the player stands at (he has won the level before it), or -1
+function gateStand() {
+  if (TEST || allOpen()) return -1;
+  for (const g of GATE_AT) {
+    if (g >= (save.unlocked || 1)) break;
+    if (isMidGate(g) ? midShutAt(g) : !envOpen(envOf(g))) return g;
+  }
+  return -1;
+}
+// the levels the moment points at: the Pacer's marks (the three where the next star is nearest), else the same rule
+function gateMarks(g) {
+  const rows = LEVELS.slice(0, g).map((L) => ({ id: L.id, stars: bestStarsOf(L.id), best: Math.max(0, ...MODE_LIST.map((m) => save.best[sk(L.id, m)] || 0)) }));
+  const short = Math.max(0, gateNeed(g) - bestTotal());
+  let ids = ENG.pacer.marks(save, { short, rows });
+  if (!ids.length && short > 0) ids = rows.filter((r) => r.stars > 0 && r.stars < 3).sort((a, b) => b.stars - a.stars || b.best - a.best || a.id - b.id).slice(0, 3).map((r) => r.id);
+  return ids.map((id) => LEVELS.findIndex((L) => L.id === id)).filter((i) => i >= 0 && playable(i));
 }
 // 0.8.17: world k may be opened now (by stars or for coins): the world before is open and its boss passed. The map's gate
 // shows its coin button only then (GATE_COINS(k) is 0 when the stars are already there: it opens by itself)
 const envReady = (k) => !envOpen(k) && MINT.worldReady(k, envOpen, envBoss);
-const playable = (i) => i >= 0 && i < LEVELS.length && (allOpen() || (i < save.unlocked && envOpen(envOf(i))));
+const playable = (i) => i >= 0 && i < LEVELS.length && (allOpen() || (i < save.unlocked && envOpen(envOf(i)) && !midShutAt(i))); // (0.8.21 gates821: and no shut mid gate before it)
 // the level the Play button means: the first one not yet cleared (in the order of the map), else the frontier.
 // 2026-11-15: it was save.unlocked - 1, which an everything-unlocked build set to 50 ("PLAY Level 50" on every launch)
 function nextIdx() {
@@ -201,6 +267,7 @@ function loadSave(s) {
   s = ROAD.migrateRoad(s); // 0.8.17: a save from the 50-level road moves to the 60-level numbering, once (save.road)
   s = E.migrateCoins(s); // 0.8.21: a purse from before the coins were five times bigger keeps its worth, once (save.cx)
   save = { ...defaultSave(), ...s };
+  if (!s || !s.gateNeed || typeof s.gateNeed !== 'object') gateMigrate(); // 0.8.21 gates821: a save from before the mid gates
   if (s.rsDef !== 2) { save.rsDef = 2; if (!(+s.ringSpeed) || +s.ringSpeed === 1) save.ringSpeed = RING_SPEED_DEFAULT; }
   save.wallet = E.sanitizeWallet(save.wallet);
   CK.bind(save, () => { const b = appBridge(); return b && typeof b.uptime === 'function' ? Number(b.uptime()) : undefined; }); // the game's day (save.clock)
@@ -209,6 +276,7 @@ function loadSave(s) {
   for (const [o, n] of Object.entries(LEGACY_ORB)) if (save.seen[o]) save.seen[n] = 1; // v1 discoveries
   ads.rebind(save);
   ENG.boot(save); // the Ledger looks at this purse without filing anything
+  gateSync();
 }
 // visual-only weather per theme; levels with a physics `weather` field use that instead
 const THEME_WEATHER = { farm: 'leaves', coop: 'leaves', hayfield: 'leaves', pond: 'leaves', windmill: 'leaves', redbarn: 'leaves', orchard: 'leaves', bramble: 'leaves', mushroom: 'fireflies', frozen: 'snow', blizzard: 'snow', dunes: 'sandstorm', haunted: 'ghosts', dragon: 'ash' };
@@ -1264,6 +1332,7 @@ function pointerDown(e) {
   }
   if (G.shopHand) G.shopHand = null; // the shop hand (map) goes on any tap; the tap itself still does its job
   G.touchAt = G.t; G.tourPause = null; G.tourShop = null; if (G.ppTour) G.ppTour.seq = -1; // 0.8.17 the tour: any touch ends its step (the tap still does its job)
+  if (G.screen === 'levels' && G.gateMoment) G.gateMoment.skip = 1; // (0.8.21 gates821: a touch shows the gate moment's end at once)
   if (G.screen === 'levels' && G.mapTravel && !G.treasure) G.mapTravel = null; // a touch during the trip: the map is the player's now (not while the boss treasure sheet is up: the trip goes on after it)
   if (G.screen === 'levels' && !G.settingsOpen && y > levelPageTop()) G.pdrag = { pid: e.pointerId, sc: G.mscroll, y0: y, s0: G.mscroll.y, moved: false, last: y, lt: performance.now(), v: 0, smp: [] }; // the world map scrolls by drag; a tap on a stop still presses
   // 0.8.7: a finger put on a list that is still gliding catches it there (it used to keep sliding under the finger
@@ -1569,9 +1638,10 @@ async function press(id) {
       if (G.screen === 'title' && firstRun()) { portal.gameplayStop(); startLevel(0, { direct: true }); break; } // first launch: PLAY is level 1, playing
       // 2026-11-20 (mykee: "people wouldn't even look at the map"): home's PLAY opens the map, Angry Birds style, with
       // the hen at the next level; one more tap there opens the level page
-      const i = nextIdx();
+      const i = nextIdx(), gS = gateStand();
       portal.gameplayStop();
-      G.world = envOf(i); G.mapTravel = null; G.toasts = []; G.toast = null;
+      G.world = envOf(gS >= 0 ? gS : i); G.mapTravel = null; G.toasts = []; G.toast = null;
+      G.gateMoment = gS >= 0 ? { g: gS, t0: null } : null; // 0.8.21 gates821: at a shut gate the map opens on it and shows where the stars are
       setScreen('levels');
       break;
     }
@@ -2014,6 +2084,12 @@ async function press(id) {
       const n = Math.min(LEVELS.length - 1, G.li + 1);
       if (G.li < 0) { setScreen(G.demo && G.level === G.demo ? 'practice' : 'title'); break; }
       if (G.li === LEVELS.length - 1) { setScreen('levels'); break; }
+      { // 0.8.21 gates821: at a shut gate (the level before it, or a replay for stars) the map opens ON the gate and shows
+        // the way (the moment); a win that opened the gate he stood at: the map opens it, then the hen walks through
+        const gS = gateStand(), gP = G.gatePre == null ? -1 : G.gatePre;
+        if (gS >= 0 && G.li < gS) { const due = treasureDue(G.li); portal.gameplayStop(); G.world = envOf(gS); G.mapTravel = null; G.toasts = []; G.toast = null; G.gateMoment = { g: gS, t0: null }; setScreen('levels'); if (due) G.treasure = { id: due, t: G.t, openedAt: null }; break; }
+        if (gP >= 0 && gS !== gP && G.li < gP && playable(gP)) { portal.gameplayStop(); G.world = envOf(gP); G.gateOpenReq = gP; G.mapTravel = { from: gP - 1, to: gP, t0: -1 }; G.toasts = []; G.toast = null; setScreen('levels'); break; }
+      }
       if (!playable(n)) { const due = treasureDue(G.li); G.world = envOf(n); G.toasts = []; G.toast = null; setScreen('levels'); if (due) G.treasure = { id: due, t: G.t, openedAt: null }; break; } // the next environment waits behind its star gate (a boss treasure still shut opens first)
       // 2026-11-20 (mykee: show the map between stages): back to the map, the hen hops along the road to the next stop,
       // and its level page opens on arrival (a tap anywhere first stops the trip and leaves the map in the player's hands)
@@ -2201,6 +2277,13 @@ async function press(id) {
       else if (id && id.startsWith('lv:')) {
         const i = +id.slice(3);
         if (playable(i)) startLevel(i);
+      } else if (id && id.startsWith('mgate:')) { // 0.8.21 gates821: the mid gate he stands at, for the stars it misses (MINT.gatePriceFor; never in the early days)
+        const g = +id.slice(6), price = MINT.gatePriceFor(gateNeed(g), bestTotal());
+        if (g !== gateStand() || !isMidGate(g) || earlyDays() || !price) break;
+        if (save.wallet.coins < price) { needCoins(price); break; }
+        save.wallet = { ...save.wallet, coins: save.wallet.coins - price };
+        save.gateNeed = { ...(save.gateNeed || {}), [g]: { ...(gateRec(g) || { n: gateNeed(g), lc: {} }), ok: 1, paid: 1 } }; // (the need is not touched)
+        G.gateMoment = null; persist(); // the map opens it on screen (its slots fill, the arch bursts, the road lights up)
       } else if (id && id.startsWith('demo:')) {
         // test build: the chick lab (v3.2), one practice vault per chick kind
         const k = id.slice(5), d = k === 'frog' ? FROG_DEMO : [...CHICK_DEMOS, ...SEA_DEMOS, ...POWER_DEMOS, ...THIEF_DEMOS, ...ALLY_DEMOS, ...REEF_DEMOS, ...BAYOU_DEMOS, ...LAB_DEMOS].find((x) => x.kind === k);
@@ -3728,7 +3811,7 @@ const pacerWhy = (moment, pick, why) => { if (why) BR.why(save, moment, pick, 'p
 // after a loss (onFail, the Director's help already picked): the pop-up, a free hint, a free Scarecrow at a boss
 function pacerFail() {
   const L = G.level, id = L.id;
-  ENG.pacer.result(save, { id, won: false });
+  ENG.pacer.result(save, { id, won: false }); gateSync(); // (0.8.21 gates821: three losses in a row ease the gate he stands at)
   const P = ENG.pacer.failPlan(save, { levelId: id, boss: !!L.boss, early: earlyDays(), canSkip: SK.canSkip(save, skipLv()), now: Date.now() });
   G.stuckAsk = null;
   if (P.scare) G.failHelp = { kind: 'trialBoost', id: 'scare', label: `Free ${E.BOOSTERS.scare.name}`, line: E.BOOSTERS.scare.line, pacer: 'scare' };
@@ -3758,7 +3841,7 @@ const pacerGiftPop = (boost) => { const b = Object.keys(boost)[0]; popPrize(`Fre
 function pacerRestart() {
   if (!(G.li >= 0 && G.level && G.sim && G.sim.state === 'play')) return;
   const sim = G.sim, used = sim.timeLimit ? 1 - Math.max(0, sim.timeLeft) / sim.timeLimit : 0;
-  if (ENG.pacer.restart(save, G.level.id, { used, lost: sim.stats().broken })) { pacerWhy('pause', 'soft', `a restart on level ${G.level.id} counted as a loss`); persist(); }
+  if (ENG.pacer.restart(save, G.level.id, { used, lost: sim.stats().broken })) { gateSync(); pacerWhy('pause', 'soft', `a restart on level ${G.level.id} counted as a loss`); persist(); }
 }
 // ... and "ready": one soft ring opens round every egg still out while the world eases in (wordless; Calm: the same)
 function resumePulse() {
@@ -3876,12 +3959,9 @@ function dareChip(x, y, maxW, s, dry) {
 function pacerStopMark(id, x, y, r, t, calm) {
   if (G.pmarkT !== G.t) { // worked out once a frame
     G.pmarkT = G.t;
-    const k = envOf(Math.min(LEVELS.length - 1, (save.unlocked || 1) - 1)), short = envOpen(k) ? 0 : envNeed(k) - bestTotal();
-    const sig = `${short}|${bestTotal()}|${save.adapt !== false}`;
-    if (!G.pmarks || G.pmarks.sig !== sig) {
-      const rows = LEVELS.map((L) => ({ id: L.id, stars: bestStarsOf(L.id), best: Math.max(0, ...MODE_LIST.map((m) => save.best[sk(L.id, m)] || 0)) }));
-      G.pmarks = { sig, ids: ENG.pacer.marks(save, { short, rows }) };
-    }
+    const gS = gateStand(), short = gS < 0 ? 0 : Math.max(0, gateNeed(gS) - bestTotal()); // (0.8.21 gates821: the gate he stands at, a world's or a mid gate)
+    const sig = `${gS}|${short}|${bestTotal()}|${save.adapt !== false}`;
+    if (!G.pmarks || G.pmarks.sig !== sig) G.pmarks = { sig, ids: short > 0 ? gateMarks(gS).map((i) => LEVELS[i].id) : [] };
   }
   const u = ui.u, R = Math.max(r, 20 * u);
   if (ENG.pacer.dared(save, id)) { // a dare met: a small flame badge on the nest's shoulder
@@ -3889,12 +3969,11 @@ function pacerStopMark(id, x, y, r, t, calm) {
     ctx.beginPath(); ctx.arc(fx, fy, 10 * u, 0, 7); ctx.fillStyle = 'rgba(70,20,6,0.9)'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffb02a'; ctx.stroke();
     pictoFlame(ctx, fx, fy, 15 * u);
   }
-  if (G.pmarks.ids.includes(id)) { // "+1 star here": a star that twinkles over the stop (steady under Calm)
-    const tw = ui.measure('+1', 13 * u) + 14 * u, side = x + R * 0.95 + tw + 11 * u > ui.A.x1 - 4 * u ? -1 : 1; // the side with room (never off the screen's edge)
-    const sx = x + side * R * 0.95 - (side < 0 ? tw : 0), sy = y - R * 0.75, p = calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * 3.2 + id), rr = (9 + 2 * p) * u;
-    ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * p; ctx.beginPath(); ctx.arc(sx, sy, rr * 1.9, 0, 7); ctx.fillStyle = '#fff3a0'; ctx.fill(); ctx.restore();
-    drawStar(ctx, sx, sy, rr, true);
-    ui.text('+1', sx + rr + 3 * u, sy + 1 * u, { size: 13 * u, color: '#fff', stroke: 'rgba(40,20,5,0.9)', tag: 'map:plus' + id, noRecord: sy - 12 * u < levelPageTop() || sy + 12 * u > (G.mapView ? G.mapView.vb : ui.A.y1) }); // (half under the header or the PLAY bar: not a thing to read)
+  if (G.pmarks.ids.includes(id)) { // "+1 star here" (0.8.21 gates821: a star hops over the stop once the gate moment lights it)
+    const lit = G.gmLit ? G.gmLit[id] : -Infinity; if (lit == null) return;
+    MG.drawMarkHop(ctx, x, y, R, t + id * 0.37, G.t - lit, calm, u);
+    const sx = x + 15 * u, sy = y - R * 1.35; // ("+1" beside the hopping star)
+    ui.text('+1', sx, sy + 1 * u, { size: 13 * u, color: '#fff', stroke: 'rgba(40,20,5,0.9)', tag: 'map:plus' + id, noRecord: sy - 12 * u < levelPageTop() || sy + 12 * u > (G.mapView ? G.mapView.vb : ui.A.y1) }); // (half under the header or the PLAY bar: not a thing to read)
   }
 }
 // "Stuck? Skip this one" (the Pacer, after the third loss in a row): over the fail page before its buttons, the hen
@@ -6002,6 +6081,7 @@ function computeResult() {
 function recordResult() {
   const r = G.result;
   const id = G.level.id;
+  G.gatePre = G.li >= 0 ? gateStand() : -1; // (0.8.21 gates821: the gate he stood at before this run's stars count)
   if (G.li === -2) {
     // a lab vault (test build) touches no save
   } else if (G.li < 0) {
@@ -6014,6 +6094,7 @@ function recordResult() {
     save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, id + 1));
     save.streak = r.streak;
   }
+  gateSync();
   persist();
   const totalScore = Object.values(save.best).reduce((a, b) => a + b, 0);
   portal.submitScore(totalScore);
@@ -11805,6 +11886,12 @@ function drawLevels() {
   let fresh = false;
   if (G.screenT < S.seenT || S.focus !== G.world + ':' + S.enter) { mapFocusWorld(G.world); S.focus = G.world + ':' + S.enter; fresh = true; } // just opened: show where the player is
   const SIDES = MSIDE.sidePlan(L); // 0.8.17: the side quests' doors and trails
+  gateSync(); // 0.8.21 gates821: a gate he has reached fixes its need (and eases it after losses)
+  const MIDS = GATE_AT.filter((g) => isMidGate(g) && g > MINT.GATE.free && L.stops[g]); // the mid gates with a star arch (world 1's asks nothing)
+  // what a mid gate's board keeps clear of: every stop, the side quests' doors and the boss chests (map space)
+  const midKeep = L._midKeep || (L._midKeep = [...L.stops.map((q) => ({ x0: q.x - L.stopR * 1.3, x1: q.x + L.stopR * 1.3, y0: q.y - L.stopR * 1.45, y1: q.y + L.stopR * 1.3 })), ...SIDES.map((q) => q.box),
+    ...LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? mfChestSpot(L, i, A, u) : null)).filter(Boolean).map((c) => ({ x0: c.x - c.cr * 1.1, x1: c.x + c.cr * 1.1, y0: c.y - c.cr * 1.1, y1: c.y + c.cr * 1.2 }))]);
+  const midAt = (g) => MG.midSpot(L, g, midKeep);
   if (G.sideFocus != null) { const q = SIDES.find((p) => p.w === G.sideFocus); if (q) mapFocusY(q.y, 0.55); G.sideFocus = null; G.sideWalk = null; } // back from a side quest (or Extras' Bonus vaults): at its door
   if (G.sideHome != null) { // 0.8.18: back from a side quest, the hen walks home from its door along the fork to her nest
     const q = SIDES.find((p) => p.w === G.sideHome), n0 = nextIdx();
@@ -11832,6 +11919,8 @@ function drawLevels() {
   }
   const SN = G.mapSeen;
   SN.w &= oMask;
+  if (!SN.mo) SN.mo = new Set(MIDS.filter((g) => gateOk(g))); // 0.8.21 gates821: the mid gates shown open so far
+  if (G.gateOpenReq != null) { SN.mo.delete(G.gateOpenReq); G.gateOpenReq = null; } // (a win just opened it: it opens on screen)
   if (!G.mapGate) for (let w = 0; w < L.nw; w++) if ((oMask >> w) & 1 && !((SN.w >> w) & 1)) {
     G.mapGate = { w, t0: null };
     const tp = topPlay(); // opened for coins (or by stars from a replay): once it is open the hen walks in from the stop before it
@@ -11849,7 +11938,51 @@ function drawLevels() {
       SN.w |= 1 << GA.w; G.mapGate = null;
     }
   } else if (!TR) SN.top = Math.max(SN.top, topPlay());
-  const gateHold = !!(TR && G.mapGate); // a world opening first, then the trip
+  // 0.8.21 gates821: a mid gate newer than what the map has shown open opens on screen: the camera eases to it, its last star
+  // slots fill, the padlock breaks, the arch bursts into stars, the road behind lights up stop by stop (the world gate's
+  // timings and sounds); Calm: no glide, a plain fade. Then the hen walks through (the trip waits for it)
+  if (!G.midOpen && !G.mapGate) for (const g of MIDS) if (!SN.mo.has(g) && gateOk(g) && envOpen(envOf(g))) { G.midOpen = { g, t0: null }; G.gateMoment = null; break; }
+  const MO = G.midOpen, MID_T = 1.6;
+  if (MO) {
+    const my = midAt(MO.g).y - 20 * u;
+    camTo(my, 0.5, fresh || save.calm);
+    if (MO.t0 == null && Math.abs(S.y - clamp(my - vh * 0.5, 0, S.max)) < 40 * u) MO.t0 = G.t;
+    const ms = MO.t0 == null ? -1 : G.t - MO.t0;
+    if (ms >= 0.05 && !MO.s0) { MO.s0 = 1; audio.play('star', { pitch: 1.15 }); }
+    if (ms >= 0.32 && !MO.snd) { MO.snd = 1; audio.play('unlock', { pitch: 0.95 }); buzz('tap'); }
+    if (ms >= 1.2 && !MO.snd2) { MO.snd2 = 1; audio.play('tada'); }
+    if (ms >= MID_T) { SN.mo.add(MO.g); G.midOpen = null; }
+  }
+  // 0.8.21 gates821 THE MOMENT (mykee: "a proper animation (get this many stars to reach the next level / to unlock this
+  // level)"): a win (or PLAY) brings him to a shut gate. The camera glides to it, the stars he has fly from the star total
+  // into its board and count up, the bar fills, the missing ones pulse as empty slots ("3 more"), then the levels where
+  // the next star is nearest (the Pacer's marks) light up one after another with a hopping star over each. A tap shows
+  // the end at once; Calm: no glide, a plain fade. A tap on a marked level opens its card.
+  if (G.gateMoment && (G.gateMoment.g !== gateStand() || G.midOpen || G.mapGate)) { G.gateMoment = null; G.gmLit = null; }
+  const GM = G.gateMoment && !TR ? G.gateMoment : null;
+  let gmS = null; // the moment's state this frame, for the gate's drawing
+  if (GM) {
+    const g = GM.g, wG = !isMidGate(g), have = bestTotal(), need = gateNeed(g), K = Math.min(have, 10), calmM = save.calm;
+    if (!GM.marks) { GM.marks = gateMarks(g); G.gmLit = {}; }
+    const gy = (wG ? MS.gateSpot(L, envOf(g)).y : midAt(g).y) - 20 * u, FLY = 0.2, GAP = 0.07, FT = 0.5;
+    const cEnd = FLY + Math.max(0, K - 1) * GAP + FT, SL0 = cEnd + 0.1, MK0 = SL0 + 0.85, MKS = 0.75, END = MK0 + GM.marks.length * MKS + 0.3;
+    if (GM.t0 == null) { if (fresh && !calmM) camTo(L.stops[Math.max(0, g - 2)].y, 0.55, true); else camTo(gy, 0.5, calmM); if (calmM || Math.abs(S.y - clamp(gy - vh * 0.5, 0, S.max)) < 40 * u) GM.t0 = G.t; }
+    if (GM.t0 != null && (GM.skip || calmM) && !GM.fast) { GM.fast = 1; GM.t0 = G.t - (calmM ? 0 : END); for (const i of GM.marks) G.gmLit[LEVELS[i].id] = calmM ? G.t : -Infinity; GM.arr = K; }
+    const ms = GM.t0 == null ? -1 : G.t - GM.t0, arr = ms < 0 ? 0 : GM.fast ? K : clamp(Math.floor((ms - FLY - FT) / GAP) + 1, 0, K);
+    if (!GM.fast && arr > (GM.arr || 0)) { GM.arr = arr; audio.play('score_tick', { pitch: 0.9 + 0.05 * arr }); }
+    if (!GM.fast && ms >= SL0 && !GM.sl) { GM.sl = 1; audio.play('hud_pop'); }
+    GM.marks.forEach((i, j) => { // each marked level in turn: the camera to it (when it is out of view), then it lights up
+      const T0 = MK0 + j * MKS, st = L.stops[i];
+      if (GM.fast || ms < T0) return;
+      if (ms < T0 + MKS && (st.y - S.y < vt + 90 * u || st.y - S.y > vb - 110 * u)) camTo(st.y, 0.5, false);
+      if (ms >= T0 + 0.35 && G.gmLit[LEVELS[i].id] == null) { G.gmLit[LEVELS[i].id] = G.t; audio.play('star', { pitch: 1 + 0.12 * j }); }
+    });
+    const fade = calmM ? ss01(ms / 0.5) : 1;
+    gmS = { g, ms, shown: ms < 0 ? 0 : GM.fast ? have : K ? Math.round((have * arr) / K) : have, need, K, FLY, GAP, FT, fast: !!GM.fast, calm: calmM, fade,
+      slotK: GM.fast ? 1 : clamp((ms - SL0) / 0.35, 0, 1), more: (GM.fast ? fade : clamp((ms - SL0 - 0.15) / 0.3, 0, 1)) * (1 - clamp((ms - END - 1.2) / 0.5, 0, 1)), pulse: ms >= SL0 ? 1 : 0 };
+    if (ms > END + 1.8) { G.gateMoment = null; G.gmLit = null; }
+  }
+  const gateHold = !!(TR && (G.mapGate || G.midOpen)); // a world (or a mid gate) opening first, then the trip
   // a boss was just beaten and its treasure is still shut: the chest opens first, then the hen walks on (2026-11-20:
   // the win chain walked straight past it to the next level, so most players never saw their boss reward)
   if (TR && !TR.tr) {
@@ -11959,7 +12092,7 @@ function drawLevels() {
   for (let i = 0; i < LEVELS.length; i++) {
     const st0 = L.stops[i], x = st0.x, y = st0.y - sy;
     if (y < vt - 90 * u || y > H_ + 60 * u) continue;
-    const Lv = LEVELS[i], w = st0.w, gated = !envOpen(w) || w === gateW, open = playable(i), boss = !!Lv.boss;
+    const Lv = LEVELS[i], w = st0.w, gated = !envOpen(w) || w === gateW || midShutAt(i) || (!!G.midOpen && i >= G.midOpen.g && w === envOf(G.midOpen.g)), open = playable(i), boss = !!Lv.boss; // (0.8.21 gates821: behind a shut mid gate, or one opening)
     const state = gated ? 'far' : open && i === nx ? 'cur' : bestStarsOf(Lv.id) > 0 ? 'won' : open && SK.isSkipped(save, Lv.id) ? 'skip' : open ? 'open' : 'far';
     const bx = MS.stopBox(L, state, boss);
     let x0 = x + bx.x0, x1 = x + bx.x1, y0 = y + bx.y0, y1 = y + bx.y1;
@@ -12069,7 +12202,9 @@ function drawLevels() {
     // coins open a world only when it may open right now (envReady on the coin branch: the world before is open and its boss
     // won or skipped; until that merges, the same rule inline) and stars alone do not already open it (price 0)
     const bi = Math.min(LEVELS.length, w * PER_ENV) - 1, ready = typeof envReady === 'function' ? envReady(w) : w === firstShut && bi >= 0 && (bestStarsOf(LEVELS[bi].id) > 0 || SK.isSkipped(save, LEVELS[bi].id));
-    const coin = ready && GATE_COINS(w) > 0 && gs < 0 && !earlyDays(), g = MS.drawGate(ctx, L, w, sy, { have: totalStars, need: envNeed(w), s: gs, calm, coin });
+    const gmW = gmS && gmS.g === w * PER_ENV ? gmS : null; // (0.8.21 gates821: the gate moment counts its stars up on this board)
+    const coin = ready && GATE_COINS(w) > 0 && gs < 0 && !earlyDays() && (!gmW || gmW.slotK > 0), g = MS.drawGate(ctx, L, w, sy, { have: gmW ? gmW.shown : totalStars, need: envNeed(w), s: gs, calm, coin });
+    if (gmW) { const Bd2 = g.board; G.gmTo = { x: Bd2.x + Bd2.w * 0.3, y: Bd2.y - sy + 21 * u }; MG.drawMore(ctx, { x: Bd2.x + Bd2.w / 2, y: Bd2.y + MG.ARCH_H * u + 2 * u }, sy, Math.max(0, envNeed(w) - totalStars), gmW.more, u, calm ? 1 : 0.6 + 0.4 * Math.min(1, gmW.more * 1.6), gmW.slotK > 0 ? Math.min(MG.SLOTS, Math.max(0, envNeed(w) - totalStars)) : 0, gmW.ms); }
     const Bd = g.board, by0 = Bd.y - sy;
     if (gs < 0 && by0 >= vt + 2 * u && by0 + Bd.h <= tapBot) ui.record({ x: Bd.x, y: by0, w: Bd.w, h: Bd.h }, 'levels:gateboard' + w, 'levels:gateboard' + w);
     if (coin) {
@@ -12085,6 +12220,47 @@ function drawLevels() {
       drawCoin(ctx, lx + ow + 9 * u + cr, r.cy, cr, rich && !calm ? G.t : 0);
       ui.text(String(price), lx + ow + 9 * u + cr * 2 + 5 * u, r.cy + 0.5 * u, tc);
     }
+  }
+  // 0.8.21 gates821: the mid gates, a small star arch across the road before a world's 4th level: its missing stars as
+  // empty slots on the crown, the board beside it (a star, have / need, a thin bar: the world gate's), the coin button under
+  // it only when it may be bought (the gate he stands at, not in the early days)
+  const gStand = gateStand();
+  for (const g of MIDS) {
+    const opening = !!G.midOpen && G.midOpen.g === g, shut = !gateOk(g);
+    if ((!opening && !shut) || !envOpen(envOf(g)) || envOf(g) === gateW) continue; // (in a fogged world the world gate speaks first)
+    const sp = midAt(g), yy = sp.y - sy;
+    if (yy < vt - 200 * u || yy > H_ + 140 * u) continue;
+    const need = gateNeed(g), miss = Math.max(0, need - totalStars), os = opening ? (G.midOpen.t0 == null ? -1 : G.t - G.midOpen.t0) : -1, gm = gmS && gmS.g === g ? gmS : null;
+    if (shut) (G.midMiss || (G.midMiss = {}))[g] = Math.max(1, Math.min(MG.SLOTS, miss));
+    const nS = opening ? (G.midMiss && G.midMiss[g]) || 1 : Math.min(MG.SLOTS, miss);
+    const fill = opening ? Array.from({ length: nS }, (_, j) => clamp((os - 0.05 - j * 0.07) / 0.22, 0, 1)) : null;
+    const pop = gm && !gm.fast ? Array.from({ length: nS }, (_, j) => (gm.slotK * 0.35 - j * 0.05 <= 0 ? 0 : MG.back((gm.slotK * 0.35 - j * 0.05) / 0.2))) : null;
+    MG.drawArch(ctx, L, sp, sy, { slots: nS, fill, pop, pulse: gm ? gm.pulse * (calm ? 0 : 1) : 0, s: os, calm, t });
+    // the board: it counts up in the moment; opening, it drops away (Calm: it fades)
+    const bA = os < 0 ? (gm ? gm.fade : 1) : 1 - ss01((os - 0.3) / 0.35), drop = os > 0.3 && !calm ? (os - 0.3) * (os - 0.3) * 260 * u : 0;
+    const Bd = { ...sp.board, y: sp.board.y - sy + drop };
+    const at = MG.drawBoard(ctx, Bd, { have: gm ? gm.shown : totalStars, need, a: bA, starPop: gm && !gm.fast && gm.ms > gm.FLY + gm.FT && gm.ms < gm.FLY + gm.FT + gm.K * gm.GAP + 0.1 ? 1.15 : 1 }, u);
+    if (gm) { G.gmTo = { x: at.sx, y: at.sy }; MG.drawMore(ctx, sp, sy, miss, gm.more, u, calm ? 1 : 0.6 + 0.4 * Math.min(1, gm.more * 1.6)); }
+    if (os < 0 && Bd.y >= vt + 2 * u && Bd.y + Bd.h <= tapBot) ui.record({ x: Bd.x, y: Bd.y, w: Bd.w, h: Bd.h }, 'levels:midboard' + g, 'levels:midboard' + g);
+    const price = MINT.gatePriceFor(need, totalStars);
+    if (os < 0 && g === gStand && price > 0 && !earlyDays() && (!gm || gm.slotK > 0)) { // coins open the gate he stands at: one tap (short: the purse's own Get more coins)
+      const rich = save.wallet.coins >= price, Bt = sp.btn, bty = Bt.y - sy;
+      if (bty + Bt.h < vt || bty > H_ || (ctaOn && wide && Bt.x + Bt.w > ctaX - 6 * u && bty + Bt.h > ctaY - 6 * u)) continue;
+      const gearHit = !ctaOn && Bt.x < A.x + pad + 62 * u && bty + Bt.h > A.y1 - pad - 62 * u;
+      const full = bty >= vt + 2 * u && bty + Bt.h <= tapBot && !gearHit, n0 = ui.rects.length, b0 = ui.buttons.length;
+      const r = ui.button('mgate:' + g, '', Bt.x, bty, Bt.w, Bt.h, { kind: rich ? 'gold' : 'off', dim: 1 });
+      if (!full) { ui.rects.length = n0; ui.buttons.length = b0; }
+      const fs = 18 * u, ow = ui.measure('Open', fs), pw = ui.measure(String(price), fs), cr = 9 * u, tot = ow + 9 * u + cr * 2 + 5 * u + pw, lx = Bt.x + Bt.w / 2 - tot / 2;
+      const tc = { size: fs, color: '#fff', stroke: rich ? '#6b3d04' : 'rgba(40,40,48,0.8)', strokeW: 3 * u, noRecord: true };
+      ui.text('Open', lx, r.cy + 0.5 * u, tc);
+      drawCoin(ctx, lx + ow + 9 * u + cr, r.cy, cr, rich && !calm ? G.t : 0);
+      ui.text(String(price), lx + ow + 9 * u + cr * 2 + 5 * u, r.cy + 0.5 * u, tc);
+    }
+  }
+  // the road behind a mid gate that opens lights up stop by stop (the levels of its stretch, to the next gate)
+  if (G.midOpen && G.midOpen.t0 != null) {
+    const g = G.midOpen.g, os = G.t - G.midOpen.t0;
+    for (let i = g; i < Math.min(LEVELS.length, g + 3) && envOf(i) === envOf(g); i++) { const st = L.stops[i]; MG.drawStopLight(ctx, st.x, st.y - sy, L.stopR, os - 0.6 - (i - g) * 0.22, calm, u); if (os - 0.6 - (i - g) * 0.22 >= 0 && !(G.midOpen.lit > i - g)) { G.midOpen.lit = i - g + 1; audio.play('hud_pop', { pitch: 1 + 0.15 * (i - g) }); } }
   }
   // 0.8.17: the hen last, over every stop, sign and gate (she walked behind a world's sign)
   G.mapHen = null;
@@ -12150,8 +12326,13 @@ function drawLevels() {
   const chipW = 9 * u + 22 * u + 4 * u + stw + 12 * u, chipX = X1 - chipW;
   ui.glass(chipX, hy - 18 * u, chipW, 36 * u); ui.record({ x: chipX, y: hy - 18 * u, w: chipW, h: 36 * u }, 'levels:chip', 'levels:stars'); // (the chip itself: the header row's right end)
   drawStar(ctx, chipX + 9 * u + 11 * u, hy, 9.5 * u, true);
+  G.mapStarAt = { x: chipX + 20 * u, y: hy }; // (0.8.21 gates821: the gate moment's stars fly from here)
   ui.record({ x: chipX + 9 * u, y: hy - 11 * u, w: 22 * u, h: 22 * u }, 'levels:staricon', 'levels:stars');
   ui.text(starTxt, X1 - 12 * u, hy + 0.5 * u, { size: 17 * u, align: 'right', color: '#fff', stroke: 'rgba(30,14,4,0.7)', strokeW: 3 * u, tag: 'levels:stars', group: 'levels:stars' });
+  if (gmS && !gmS.fast && G.gmTo && gmS.ms >= 0) for (let i = 0; i < gmS.K; i++) { // 0.8.21 gates821: the moment's stars fly from the total into the gate's board
+    const p = (gmS.ms - gmS.FLY - i * gmS.GAP) / gmS.FT;
+    if (p > 0 && p < 1) MG.flyStar(ctx, G.mapStarAt.x, G.mapStarAt.y, G.gmTo.x, G.gmTo.y, p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p), 9 * u);
+  }
   // shop and the next star chest: their own row on a phone, beside the stars in landscape
   const chest = E.chestFor(totalStars, save.wallet.chests);
   const spinOn = SP.open(save), nb = spinOn ? 3 : 2; // 0.8.15: the Lucky Spin joins the row once it exists (level 3 won)

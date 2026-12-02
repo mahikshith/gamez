@@ -152,6 +152,8 @@ export function read(save, ctx = {}) {
   return { skill: sk, mood, ...H, struggling, lost, why };
 }
 
+// 0.8.21 gates821: the player's heat, read by the star gates (MINT.gateRate): made of first-try wins and losses only
+export const heat = (save) => pacState(save).hot;
 // ---- losses in a row (soft ones count)
 export const losses = (save, id) => num(pacState(save).soft[id]);
 // a restart from the pause page: a soft loss when much of the fuse was used or an egg was already lost
