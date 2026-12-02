@@ -143,7 +143,7 @@ const TEST = typeof __TEST__ !== 'undefined' && __TEST__;
 const RING_SPEED_DEFAULT = 1.5;
 const SAVE_VER = 3; // v3: 35 new levels, progress resets; settings, wallet and discoveries carry over
 // mode: difficulty (F32); stars/best are kept per mode (Medium uses the v1 keys); calm = reduced motion
-const defaultSave = () => ({ v: SAVE_VER, road: ROAD.ROAD_V, unlocked: 1, stars: {}, best: {}, streak: 0, sfx: true, music: true, seen: {}, mode: 'medium', calm: false, intro: {}, bonus: {}, wallet: E.defaultWallet(), gates: {}, ringSpeed: RING_SPEED_DEFAULT, rsDef: 2, adClaim: 0, daily: { day: '', best: 0, paid: '' } });
+const defaultSave = () => ({ v: SAVE_VER, road: ROAD.ROAD_V, cx: MINT.COIN_X, unlocked: 1, stars: {}, best: {}, streak: 0, sfx: true, music: true, seen: {}, mode: 'medium', calm: false, intro: {}, bonus: {}, wallet: E.defaultWallet(), gates: {}, ringSpeed: RING_SPEED_DEFAULT, rsDef: 2, adClaim: 0, daily: { day: '', best: 0, paid: '' } });
 let save = defaultSave();
 const MODE_LIST = ['easy', 'medium', 'hard'];
 const sk = (id, mode = save.mode) => (mode === 'medium' ? String(id) : mode[0] + id);
@@ -199,6 +199,7 @@ function nextIdx() {
 }
 function loadSave(s) {
   s = ROAD.migrateRoad(s); // 0.8.17: a save from the 50-level road moves to the 60-level numbering, once (save.road)
+  s = E.migrateCoins(s); // 0.8.21: a purse from before the coins were five times bigger keeps its worth, once (save.cx)
   save = { ...defaultSave(), ...s };
   if (s.rsDef !== 2) { save.rsDef = 2; if (!(+s.ringSpeed) || +s.ringSpeed === 1) save.ringSpeed = RING_SPEED_DEFAULT; }
   save.wallet = E.sanitizeWallet(save.wallet);
@@ -231,7 +232,7 @@ const LAB = [
 if (!LAB_DEMOS.includes(PIP_DEMO)) LAB_DEMOS.push(PIP_DEMO); // 0.8.17 pip: Practice > Creatures > Pip, and ?demo=penguin
 if (!LAB_DEMOS.includes(COCO_DEMO)) { LAB_DEMOS.push(COCO_DEMO); LAB.find((g) => g.name === 'Creatures').items.push(['monkey', 'Coco']); } // 0.8.17 coco: Practice > Creatures > Coco, and ?demo=monkey
 const BONUS_TEXT = (b, fuse = 1) => ({ turns: `${b.n} turns or fewer`, prize: 'Save the speckled egg', orbs: 'Collect every orb', time: `Finish within ${Math.round(b.s * fuse)} s` })[b.kind] || '';
-const BONUS_COINS = 15;
+const BONUS_COINS = MINT.FAUCETS.bonusGoal.coins; // (0.8.21: 75, the Mint's)
 const AD_BOOST = ['golden', 'time', 'stone', 'sponge']; // the intro card's free booster, by level
 // Daily Vault (C7): one pre-validated layout per day, the same for everyone; level index -1
 const DAILY_COINS = MINT.FAUCETS.dailyVault.coins; // 0.8.17 the Mint: 15 (was 40)
@@ -2957,11 +2958,11 @@ const payNum = (v) => v.toLocaleString('en-US');
 const strikeName = (id) => (STRIKE[id] || {}).name || id;
 // the perk tiles: [{ art, label (three words at most), line (the detail a tap shows) }]; [] for coins and the bank
 function payTiles(sku) {
-  const P = E.IAP[sku], B = E.bundleParts(sku), n = LEVELS.length;
+  const P = E.IAP[sku], B = E.bundleParts(sku);
   if (!P || !B || P.bank || E.COIN_PACKS.includes(sku)) return [];
   const chicks = B.chicks.map((id) => strikeName(id).replace(/ Chick$/, '')).join(', '); // (short: it fits its tile)
   if (sku === PREMIUM_SKU) return [
-    { art: 'levels', label: `All ${n} levels`, line: `Every one of the ${n} levels open now` },
+    { art: 'levels', label: 'Unlock all levels', line: 'Every level open now' }, // 0.8.21 (mykee: never the count, "simply show unlock all levels")
     { art: 'chicks', label: `${B.chicks.length} power chicks`, line: chicks },
     { art: 'coins', label: `${payNum(B.coins)} coins`, line: 'Straight into your purse' },
     { art: 'goldset', label: 'Golden Hen + egg', line: 'The Golden Hen outfit and the golden egg' },
@@ -2970,7 +2971,7 @@ function payTiles(sku) {
   ];
   const T = [];
   if (B.coins) T.push({ art: 'coins', label: `${payNum(B.coins)} coins`, line: 'Straight into your purse' });
-  if (B.premium) T.push({ art: 'levels', label: 'Everything unlocked', line: `All ${n} levels open, every bonus at once` });
+  if (B.premium) T.push({ art: 'levels', label: 'Everything unlocked', line: 'Unlock all levels, every bonus at once' });
   if (B.hens.length > 1) T.push({ art: 'hens', label: `${B.hens.length} hen outfits`, line: 'Every outfit in the shop' });
   else if (B.hens.length) T.push({ art: 'hen:' + B.hens[0], label: E.HEN_SKINS[B.hens[0]].name, line: 'A new outfit for your hen' });
   if (B.eggs.length > 1) T.push({ art: 'eggs', label: `${B.eggs.length} egg skins`, line: 'Every egg in the shop, each with its power' });
@@ -3355,7 +3356,7 @@ function drawGot() {
   ctx.restore();
   const pop = (t0, x, y, draw) => { const k = calm ? 1 : backK((t - t0) / 0.32); if (k <= 0.01) return; ctx.save(); ctx.translate(x, y); ctx.scale(k, k); draw(); ctx.restore(); };
   if (!calm) { // 0.8.17 (mykee: "make it like a celebration"): a burst of light and confetti as the prize pops, as big as the prize
-    const wt = clamp(((R.coins || 0) + 40 * R.items.length) / 300, 0.15, 1);
+    const wt = clamp(((R.coins || 0) + 200 * R.items.length) / 1500, 0.15, 1);
     if (t > 0.18 && t < 0.78) { ctx.save(); ctx.globalAlpha = 0.6; CB.burst(ctx, cx, heroY, S * m * (0.38 + 0.25 * wt), (t - 0.18) / 0.6); ctx.restore(); }
     CB.confetti(ctx, cx, heroY, t - 0.1, { n: Math.round(18 + 34 * wt), speed: S * (1.4 + 0.6 * wt), g: S * 1.5, life: 1.9, seed: 3, size: Math.max(6, S * 0.024) });
   }
@@ -4702,7 +4703,20 @@ function perkChipHud(x, y, u) {
   return w;
 }
 
+// 0.8.21 the turn rule made visible (sim.js TURN: one grab of one ring is one turn): on a level whose star asks for few
+// turns, every turn that counts shows its number over the ring that was turned ("3/7"; red past the limit)
+function turnTick() {
+  const sim = G.sim, B = G.level && G.level.bonus;
+  if (!sim || !B || B.kind !== 'turns' || !B.n || sim.state !== 'play') { G.turnSeen = null; return; }
+  if (G.turnSeen == null || sim.turns < G.turnSeen) G.turnSeen = sim.turns; // a new level, a rewind
+  if (sim.turns === G.turnSeen) return;
+  G.turnSeen = sim.turns;
+  const ring = sim.rings.find((r) => r.tnOn && r.tnDone && !r.tnIdle) || sim.rings[sim.rings.length - 1], over = sim.turns > B.n;
+  popup(0, ring.r + 0.15, `${sim.turns}/${B.n}`, { color: over ? '#ff7a6a' : '#ffe9a0', size: 22, life: 0.9, solo: true });
+  if (!over) audio.play('score_tick', { vol: 0.5, pitch: 0.9 + 0.5 * (sim.turns / B.n) });
+}
 function handleEvents() {
+  turnTick();
   const sim = G.sim;
   const fx = G.fx;
   for (const ev of sim.events) {
@@ -7941,7 +7955,8 @@ function introPlans(L) {
   const I = G.introP;
   if (I && I.id === L.id && I.li === G.li) return I.P;
   let P = [];
-  if (G.li >= 0 && !L.intro.chick && !L.intro.cw) {
+  if (L.intro.sun) P = [toyPlan('sun', 'snake')]; // 0.8.21: the gold flame's chick acts its sun flash on its card
+  else if (G.li >= 0 && !L.intro.chick && !L.intro.cw) {
     const ks = (INTRO_KINDS[L.id] || villainKinds(L).filter((k) => kindFirst(k) === L.id && !/^kits/.test(k))).filter((k) => !L.boss || /^boss:/.test(k)); // (mama raccoon's kits have their own lesson in play: the card stays on its own subject)
     P = ks.slice(0, 3).map((k) => howToPlan(k, { harm: true }));
     if (!P.length) {
@@ -13383,7 +13398,7 @@ if (DEV) window.__egg = {
   },
   uiRect: (tag) => ui.rects.find((r) => r.tag === tag) || null, // QA strips: where a recorded block was drawn
   back: () => backPress(), // (the phone's Back)
-  setSave(s) { loadSave({ road: ROAD.ROAD_V, ...s }); }, // (QA saves are written in today's numbering; pass road: 0 for a save from the 50-level road)
+  setSave(s) { loadSave({ road: ROAD.ROAD_V, cx: MINT.COIN_X, ...s }); }, // (QA saves are written in today's numbering; pass road: 0 for a save from the 50-level road)
   ads, // shop QA: stuck counts, prices, the purchase bridge
   get save() { return save; },
   // QA only: jump straight to an end screen with a plausible result

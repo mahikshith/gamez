@@ -17,7 +17,7 @@ const levels = (s, n) => { for (let i = 0; i < n; i++) BR.note(s, 'level'); };
   ok(BR.model(s).mood === 'stuck', '3 losses in a row here: stuck');
   ok(BR.model(mk({ dir: { recent: ['f', 'f', 'w', 'f', 'f', 'w'], att: {}, spent: { all: 0 } } })).mood === 'stuck', '4 of the last 6 lost: stuck');
   ok(BR.model(mk({ dir: { recent: [], att: {}, spent: { all: 0 }, hot: 3 } })).mood === 'flow' && BR.model(mk({ dir: { recent: [], att: {}, spent: { all: 0 }, hot: 7 } })).mood === 'cruising', 'win runs: flow, then cruising');
-  ok(BR.model(mk({ wallet: { coins: 700 } })).purse === 'rich' && BR.model(mk({ wallet: { coins: 10 } })).purse === 'poor', 'purse');
+  ok(BR.model(mk({ wallet: { coins: 3500 } })).purse === 'rich' && BR.model(mk({ wallet: { coins: 10 } })).purse === 'poor', 'purse');
   ok(BR.model(mk({ offers: { sessions: 4, ads: 9 } })).video === 'fan', '8+ videos in all: fan');
   ok(BR.model(mk({ offers: { sessions: 4, ads: 3, adsDay: { day: dk(T0), n: 3 } } }), { now: T0 }).video === 'fan', '3 videos today: fan');
   ok(BR.model(mk({ unlocked: 20, offers: { sessions: 4, ads: 0 } })).video === 'shy', 'no video by level 15: shy');

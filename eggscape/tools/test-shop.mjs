@@ -11,10 +11,10 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 // ---- bundle value: computed from the tables, never typed in
 {
   const boosts = sum(E.BOOSTER_ORDER.map((id) => E.BOOSTERS[id].price));
-  ok(E.bundleValue('starter_nest') === 600 + 2 * boosts + 3 * E.CHARGE_ITEM.price + E.HEN_SKINS.cocoa.price, 'starter value = coins + 2 of each boost + 3 charges + Cocoa Hen');
-  ok(E.bundleValue('eggscape_premium') === 1500 + sum(E.CHICK_IDS.map((id) => E.CHICK_PRICES[id])) + E.SKINS.golden.price + 30 * E.CHARGE_ITEM.price, 'premium value = coins + six chicks + Golden egg + a month of the daily charge (the Golden Hen has no coin price)');
-  ok(E.bundleValue('bundle_helper') === 800 + 2 * boosts + 5 * E.CHARGE_ITEM.price + 3 * E.ITEMS.ally.price, 'helper value = coins + boosts + charges + tickets');
-  const coop = 3000 + 30 * E.CHARGE_ITEM.price + sum(Object.values(E.CHICK_PRICES)) + sum(E.HEN_SKIN_ORDER.map((id) => E.HEN_SKINS[id].price)) + sum(E.SKIN_ORDER.map((id) => E.SKINS[id].price));
+  ok(E.bundleValue('starter_nest') === 3000 + 2 * boosts + 3 * E.CHARGE_ITEM.price + E.HEN_SKINS.cocoa.price, 'starter value = coins + 2 of each boost + 3 charges + Cocoa Hen');
+  ok(E.bundleValue('eggscape_premium') === 7500 + sum(E.CHICK_IDS.map((id) => E.CHICK_PRICES[id])) + E.SKINS.golden.price + 30 * E.CHARGE_ITEM.price, 'premium value = coins + six chicks + Golden egg + a month of the daily charge (the Golden Hen has no coin price)');
+  ok(E.bundleValue('bundle_helper') === 4000 + 2 * boosts + 5 * E.CHARGE_ITEM.price + 3 * E.ITEMS.ally.price, 'helper value = coins + boosts + charges + tickets');
+  const coop = 15000 + 30 * E.CHARGE_ITEM.price + sum(Object.values(E.CHICK_PRICES)) + sum(E.HEN_SKIN_ORDER.map((id) => E.HEN_SKINS[id].price)) + sum(E.SKIN_ORDER.map((id) => E.SKINS[id].price));
   ok(E.bundleValue('eggscape_collector') === coop, 'coop value = coins + every chick, outfit and egg + a month of the daily charge');
   const rate = E.IAP.coins_250.coins / E.IAP.coins_250.usd;
   for (const sku of [...E.BUNDLES, 'bundle_helper']) ok(E.bundleTimes(sku) === Math.floor(E.bundleValue(sku) / (E.IAP[sku].usd * rate)) && E.bundleTimes(sku) >= 2, `${sku}: ${E.bundleTimes(sku)}x value (rounded down)`);
@@ -26,16 +26,16 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 {
   let r = E.grantIap(W(), 'eggscape_collector', 'tC1', 10);
   const c = r.wallet;
-  ok(r.granted && c.coins === 3000 && c.collector && c.noAds, 'coop: 3000 coins, Premium included');
+  ok(r.granted && c.coins === 15000 && c.collector && c.noAds, 'coop: 15,000 coins, Premium included');
   ok(E.HEN_SKIN_ORDER.every((id) => E.ownsHenSkin(c, id)) && E.SKIN_ORDER.every((id) => E.ownsSkin(c, id)), 'coop: every hen outfit and every egg');
   ok(Object.keys(E.CHICK_PRICES).every((id) => E.ownsChick(c, id)), 'coop: all nine chicks, the premium three too');
   ok(!E.iapAvailable(c, 'eggscape_collector') && !E.iapAvailable(c, 'eggscape_premium'), 'coop owned: neither is for sale');
   r = E.grantIap(c, 'eggscape_collector', 'tC1', 11);
-  ok(!r.granted && r.wallet.coins === 3000, 'coop token again: no second payout');
+  ok(!r.granted && r.wallet.coins === 15000, 'coop token again: no second payout');
   const p = E.grantIap(W(), 'eggscape_premium', 'tP', 1).wallet;
   ok(E.iapAvailable(p, 'eggscape_collector'), 'premium owners can still buy the coop');
   r = E.grantIap(p, 'eggscape_collector', 'tC2', 2);
-  ok(r.granted && r.wallet.coins === 1500 + 3000 && r.wallet.collector && E.ownsChick(r.wallet, 'phoenix'), 'coop over Premium: its own 3000 coins, the rest unlocked');
+  ok(r.granted && r.wallet.coins === 7500 + 15000 && r.wallet.collector && E.ownsChick(r.wallet, 'phoenix'), 'coop over Premium: its own 15,000 coins, the rest unlocked');
   const re = E.grantIap(W(), 'eggscape_collector', '', 3);
   ok(!re.granted && re.wallet.collector && re.wallet.coins === 0 && E.ownsSkin(re.wallet, 'robot'), 'restore without a new token: everything unlocked, no coins');
   const loaded = E.sanitizeWallet({ collector: true, skins: ['classic'], henSkins: ['classic'] });
@@ -46,28 +46,28 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 
 // ---- kits
 {
-  ok(E.kitPrice('rescue') === 110 && E.kitPrice('time') === 140 && E.kitPrice('toolbox') === 370, 'kit prices: parts less 20% / 25%, rounded to 10');
+  ok(E.kitPrice('rescue') === 560 && E.kitPrice('time') === 720 && E.kitPrice('toolbox') === 1840, 'kit prices: parts less 20% / 25%, rounded to 10');
   for (const id of E.KIT_ORDER) {
     const K = E.KITS[id], full = sum(K.parts.map((b) => E.BOOSTERS[b].price));
     ok(E.kitPrice(id) === Math.round(full * (1 - K.off) / 10) * 10 && E.kitSave(id) === full - E.kitPrice(id) && E.kitSave(id) > 0, `${id}: saves ${E.kitSave(id)}`);
   }
-  const w = E.buyKit(W({ coins: 500, owned: { stone: 1 } }), 'rescue');
-  ok(w && w.coins === 390 && E.ownedCount(w, 'stone') === 2 && E.ownedCount(w, 'nest') === 1 && E.ownedCount(w, 'sponge') === 1, 'rescue kit: one of each part');
-  ok(E.buyKit(W({ coins: 100 }), 'rescue') === null, 'too few coins: null');
-  const full = W({ coins: 999, owned: { golden: E.MAX_OWNED } });
+  const w = E.buyKit(W({ coins: 2500, owned: { stone: 1 } }), 'rescue');
+  ok(w && w.coins === 2500 - E.kitPrice('rescue') && E.ownedCount(w, 'stone') === 2 && E.ownedCount(w, 'nest') === 1 && E.ownedCount(w, 'sponge') === 1, 'rescue kit: one of each part');
+  ok(E.buyKit(W({ coins: 500 }), 'rescue') === null, 'too few coins: null');
+  const full = W({ coins: 4999, owned: { golden: E.MAX_OWNED } });
   ok(E.kitFull(full, 'time') && E.buyKit(full, 'time') === null && E.kitFull(full, 'toolbox') && !E.kitFull(full, 'rescue'), 'a part at the max: that kit is Full, all or nothing');
-  const tb = E.buyKit(W({ coins: 370 }), 'toolbox');
+  const tb = E.buyKit(W({ coins: E.kitPrice('toolbox') }), 'toolbox');
   ok(tb && tb.coins === 0 && E.BOOSTER_ORDER.every((b) => E.ownedCount(tb, b) === 1), 'toolbox: one of every boost');
 }
 
 // ---- sets
 {
-  const w0 = W({ coins: 1000 });
+  const w0 = W({ coins: 5000 });
   ok(E.setPrice(w0, 'winter') === Math.round((E.HEN_SKINS.santa.price + E.SKINS.candy.price) * 0.75 / 10) * 10, 'set price: 75% of both parts, rounded to 10');
   const w = E.buySet(w0, 'explorer');
-  ok(w && E.ownsHenSkin(w, 'pirate') && E.ownsSkin(w, 'treasure') && w.henSkin === 'pirate' && w.skin === 'treasure' && w.coins === 1000 - E.setPrice(w0, 'explorer'), 'buying a set owns and equips both');
+  ok(w && E.ownsHenSkin(w, 'pirate') && E.ownsSkin(w, 'treasure') && w.henSkin === 'pirate' && w.skin === 'treasure' && w.coins === 5000 - E.setPrice(w0, 'explorer'), 'buying a set owns and equips both');
   ok(!E.setAvailable(w, 'explorer') && E.buySet(w, 'explorer') === null, 'an owned set is gone');
-  const half = W({ coins: 1000, henSkins: ['classic', 'santa'] });
+  const half = W({ coins: 5000, henSkins: ['classic', 'santa'] });
   ok(!E.setAvailable(half, 'winter'), 'one part owned: the set is hidden (fewer than two parts missing)');
   ok(E.buySet(W({ coins: 10 }), 'storm') === null, 'too few coins: null');
 }
@@ -97,9 +97,9 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 // ---- the bonus chest
 {
   const a = E.bonusChest(14), b = E.bonusChest(14);
-  ok(a.coins === 30 && a.booster === b.booster && E.BOOSTERS[a.booster], 'bonus chest: 30 coins (0.8.17 the Mint; it was 40) and a boost picked by the level id');
+  ok(a.coins === 150 && a.booster === b.booster && E.BOOSTERS[a.booster], 'bonus chest: 150 coins (0.8.21: five times what it was) and a boost picked by the level id');
   const w = E.openBonusChest(W({ coins: 5 }), 14);
-  ok(w.coins === 35 && E.ownedCount(w, a.booster) === 1, 'opened: coins and the boost paid');
+  ok(w.coins === 155 && E.ownedCount(w, a.booster) === 1, 'opened: coins and the boost paid');
   globalThis.location = { search: '?shop=app' }; globalThis.__DEV__ = true; // the dev build's app-shop preview: real money shown
   const { ads, INTER } = await import('../src/ads.js');
   ok(ads.moneyShop && INTER.on === false, 'no interstitials in the app');
@@ -129,7 +129,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   ok(h && h.kind === 'keep' && h.what === 'hen' && h.id === 'diver' && h.price === E.HEN_SKINS.diver.price, 'then for the outfit, at its coin price');
   DR.clearKeepAsk(s, 'hen');
   const b = { unlocked: 12, wallet: W() };
-  DR.startTry(b, 'hen', 'elf', 1); b.wallet = E.buyHenSkin({ ...b.wallet, coins: 999 }, 'elf');
+  DR.startTry(b, 'hen', 'elf', 1); b.wallet = E.buyHenSkin({ ...b.wallet, coins: 4999 }, 'elf');
   for (let i = 0; i < DR.DIR.skinLevels; i++) DR.tickTrial(b);
   ok(!DR.homeNudge(b, { now: 5 }) || DR.homeNudge(b, { now: 5 }).kind !== 'keep', 'bought during the trial: no "Keep it?"');
   const e = { unlocked: 12, wallet: W() };

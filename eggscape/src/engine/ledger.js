@@ -32,7 +32,7 @@ export function count(wallet) {
   items.scarecrow = num(w.scare);
   return { coins: num(w.coins), items };
 }
-export const SCARE_PRICE = 90;
+export const SCARE_PRICE = 450;
 export const worthOf = (key) => (key.startsWith('b:') ? BOOSTERS[key.slice(2)].price : key === 'charge' ? CHARGE_ITEM.price : key === 't:ally' ? ITEMS.ally.price : key === 't:skip' ? ITEMS.skip.price : key === 'goldhour' ? Math.round(ITEMS.goldhour.price / ITEMS.goldhour.wins) : key === 'scarecrow' ? SCARE_PRICE : 0);
 export function stock(wallet) {
   const c = count(wallet); let n = 0, worth = 0;

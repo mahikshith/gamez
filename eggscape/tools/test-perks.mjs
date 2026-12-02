@@ -185,11 +185,11 @@ const ids = (evs, type = 'perk') => evs.filter((e) => e.type === type).map((e) =
 {
   ok(E.perkCoins('bauble', 30, 3) === 33 && E.perkCoins('bauble', 0, 3) === 0, 'Shiny: +10% on a win (30 -> 33), nothing on nothing');
   ok(E.perkCoins('golden', 30, 3) === 35 && E.perkCoins('golden', 20, 0) === 23, 'Midas: +15% on a win (30 -> 35, 20 -> 23)');
-  ok(E.perkCoins('treasure', 30, 3) === 39 && E.perkCoins('treasure', 30, 0) === 30, 'Treasure Sense: +3 per egg home (3 home: 30 -> 39)');
+  ok(E.perkCoins('treasure', 150, 3) === 195 && E.perkCoins('treasure', 150, 0) === 150, 'Treasure Sense: +15 per egg home (3 home: 150 -> 195)');
   ok(E.perkCoins('classic', 30, 3) === 30 && E.perkCoins('frosty', 30, 3) === 30, 'a skin without a coin power pays the plain coins');
   const w = E.sanitizeWallet({ ...E.defaultWallet(), coins: 0 });
   ok(E.payWin(w, E.perkCoins('golden', 30, 3), false).coins === 35, 'the win pays the power coins through payWin');
-  ok(E.SKINS.golden.price === 300 && E.SKINS.treasure.price === 220, 'no power changed a price');
+  ok(E.SKINS.golden.price === 1500 && E.SKINS.treasure.price === 1100, 'no power changed a price');
 }
 
 // ---------------------------------------------------------------- a rewind keeps what the power has spent

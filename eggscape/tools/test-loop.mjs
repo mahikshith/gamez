@@ -50,12 +50,12 @@ ok(perLv >= 0.4 && perLv <= 0.8, `free things to use up: ${perLv.toFixed(2)} boo
 ok(share >= 0.1 && share <= 0.3, `one clear pays for ${Math.round(share * 100)}% of everything there is to own (lane 10 to 30%; it was 30 to 50%)`);
 ok(src['boss treasures'].coins / coins <= 0.6, `boss treasures are ${Math.round(src['boss treasures'].coins / coins * 100)}% of the coins (at most 60%; it was 67%)`);
 ok(src.wins.coins / coins >= 0.2, `plain wins are ${Math.round(src.wins.coins / coins * 100)}% of the coins (at least 20%; it was 18%)`);
-ok(src.wins.coins / N >= 20 && src.wins.coins / N <= 35, `a two-star win pays about ${Math.round(src.wins.coins / N)} coins: a booster is two or three wins away`);
+ok(src.wins.coins / N >= 100 && src.wins.coins / N <= 175, `a two-star win pays about ${Math.round(src.wins.coins / N)} coins: a booster is two or three wins away`);
 // every recurring sink is dearer than the faucet that could feed it for free in one step
 ok(SP.meanWorth(E.defaultWallet(), 1) * SP.hitRate() < SP.SPIN.coin[0] * 0.75, `a coin spin costs more (${SP.SPIN.coin[0]}) than it pays on average with the villains counted (${(SP.meanWorth(E.defaultWallet(), 1) * SP.hitRate()).toFixed(1)}): the machine is a place to spend`);
 ok(E.BOOSTER_ORDER.every((b) => E.giftCoins(b) < price(b)), 'a gift into a full bag pays less than the booster costs');
 ok(E.GIFT_MAX < E.MAX_OWNED, 'the bag takes more bought boosters than free ones');
 const day = E.AD_REWARDS.freeCoins.ladder.reduce((a, b) => a + b, 0);
-ok(day <= 160, `the free-coins videos are capped: ${day} coins a day at most`);
+ok(day <= 800, `the free-coins videos are capped: ${day} coins a day at most`);
 console.log(bad ? `\n${bad} FAILED` : '\nall loop checks passed');
 process.exit(bad ? 1 : 0);

@@ -10,7 +10,7 @@
 
 import { WORLD_N, bossOf } from './road.js'; // 0.8.17: sixty levels, six a world
 import { worldOfId } from './road.js'; // 0.8.17 bandit
-import { FAUCETS, winParts, treasureCoins, chestCoins } from './engine/mint.js'; // 0.8.17: the coin loop's one table
+import { FAUCETS, COIN_X, winParts, treasureCoins, chestCoins } from './engine/mint.js'; // 0.8.17: the coin loop's one table
 
 export const MAX_OWNED = 9;
 // 0.8.15 (the coin loop measured: more than one free booster or charge a level arrived and none was needed, so none was
@@ -24,35 +24,35 @@ export const BOOSTERS = {
     id: 'stone',
     name: 'Stone shell',
     line: 'One egg starts in a tough stone shell for 8 s.',
-    price: 40,
+    price: 200,
     sku: 'booster_stone',
   },
   golden: {
     id: 'golden',
     name: 'Golden shell',
     line: 'One egg\u2019s golden shell survives a thorn hit.',
-    price: 60,
+    price: 300,
     sku: 'booster_golden',
   },
   time: {
     id: 'time',
     name: 'Slow fuse',
     line: 'Adds 15 seconds to the fuse.',
-    price: 50,
+    price: 250,
     sku: 'booster_time',
   },
   rewind: {
     id: 'rewind',
     name: 'Free rewind',
     line: 'Rewind 12 seconds once, for free.',
-    price: 70,
+    price: 350,
     sku: 'booster_rewind',
   },
   sponge: {
     id: 'sponge',
     name: 'Sponge pad',
     line: 'A soft sponge pad under your first drop.',
-    price: 40,
+    price: 200,
     sku: 'booster_sponge',
   },
   // 2026-11-16: two more start boosts (sim.js opts.nest, sim/strike.js stkSnipStep)
@@ -60,14 +60,14 @@ export const BOOSTERS = {
     id: 'nest',
     name: 'Wide Nest',
     line: 'The hen\u2019s basket is 35% wider this level.',
-    price: 60,
+    price: 300,
     sku: 'booster_nest',
   },
   snips: {
     id: 'snips',
     name: 'Thorn Snips',
     line: 'Snips every thorn at the start.',
-    price: 80,
+    price: 400,
     sku: 'booster_snips',
   },
   // 0.8.15 (mykee: "one time immunity from villains"): every villain in the vault keeps away while it stands
@@ -75,7 +75,7 @@ export const BOOSTERS = {
     id: 'scare',
     name: 'Scarecrow',
     line: 'Villains keep away for the first 20 seconds.',
-    price: 90,
+    price: 450,
     sku: 'booster_scare',
   },
 };
@@ -117,7 +117,7 @@ const CHEST_BOOSTS = BOOSTER_ORDER.slice(0, 5);
 //   shrinking ladder protects the coin packs, which do not exist here); the Golden Hen, a Premium gift in the app,
 //   is a coin outfit.
 export const PLATFORM = { web: false };
-const WEB = { winMult: 2, ladder: [60, 60, 50, 50, 40, 40, 40, 40], cooldownSec: 60, goldenHen: 900 };
+const WEB = { winMult: 2, ladder: [300, 300, 250, 250, 200, 200, 200, 200], cooldownSec: 60, goldenHen: 4500 };
 let HEN_GOLD_APP = null;
 export function setPlatform(web) {
   PLATFORM.web = !!web;
@@ -151,6 +151,17 @@ export function defaultWallet() {
     coupon: 0,
     // 0.8.9 TODAY'S DEAL: the day it was bought and what it was (once a day)
     dealDay: '', dealKey: '' };
+}
+
+// 0.8.21: every coin amount is COIN_X times what it was (engine/mint.js). A save written before that (save.cx is not
+// COIN_X) keeps its worth: the purse, the egg bank and the coin rewards still waiting grow by the same factor, once.
+export function migrateCoins(s) {
+  if (!s || typeof s !== 'object' || s.cx === COIN_X) return s;
+  const k = COIN_X / (Number(s.cx) > 0 ? Number(s.cx) : 1), up = (v) => Math.max(0, Math.round((Number(v) || 0) * k)), out = { ...s, cx: COIN_X };
+  if (s.wallet && typeof s.wallet === 'object') out.wallet = { ...s.wallet, coins: up(s.wallet.coins), bank: up(s.wallet.bank) };
+  if (s.waiting && typeof s.waiting === 'object' && Array.isArray(s.waiting.list)) out.waiting = { ...s.waiting, paid: null, list: s.waiting.list.map((it) => (it && it.kind === 'coins' ? { ...it, n: up(it.n) } : it)) };
+  if (s.mint && typeof s.mint === 'object') out.mint = { ...s.mint, wv: up(s.mint.wv) };
+  return out;
 }
 
 // Make any loaded/saved value safe to use (old saves, hand-edited saves).
@@ -266,21 +277,21 @@ export function adCooldownLeft(lastClaimMs, nowMs) {
 const PK = (id, name, icon, line) => ({ id, name, icon, line });
 export const SKINS = {
   classic: { id: 'classic', name: 'Classic', line: 'The good old cream egg.', price: 0, sku: 'skin_classic' },
-  speckled: { id: 'speckled', name: 'Speckled', line: 'Cream shell with brown freckles.', price: 120, sku: 'skin_speckled', perk: PK('speckled', 'Lucky Freckles', 'crack', 'First crack is free') },
-  striped: { id: 'striped', name: 'Striped', line: 'Candy stripes in red and blue.', price: 120, sku: 'skin_striped', perk: PK('striped', 'Bouncy', 'bounce', 'Takes harder landings') },
-  dino: { id: 'dino', name: 'Dino', line: 'A green dino egg with spots.', price: 200, sku: 'skin_dino', perk: PK('dino', 'Thick Shell', 'thorn', 'First thorn only cracks') },
-  golden: { id: 'golden', name: 'Golden', line: 'Shiny gold, and richer wins.', price: 300, sku: 'skin_golden', perk: PK('golden', 'Midas', 'coin', '+15% win coins') },
+  speckled: { id: 'speckled', name: 'Speckled', line: 'Cream shell with brown freckles.', price: 600, sku: 'skin_speckled', perk: PK('speckled', 'Lucky Freckles', 'crack', 'First crack is free') },
+  striped: { id: 'striped', name: 'Striped', line: 'Candy stripes in red and blue.', price: 600, sku: 'skin_striped', perk: PK('striped', 'Bouncy', 'bounce', 'Takes harder landings') },
+  dino: { id: 'dino', name: 'Dino', line: 'A green dino egg with spots.', price: 1000, sku: 'skin_dino', perk: PK('dino', 'Thick Shell', 'thorn', 'First thorn only cracks') },
+  golden: { id: 'golden', name: 'Golden', line: 'Shiny gold, and richer wins.', price: 1500, sku: 'skin_golden', perk: PK('golden', 'Midas', 'coin', '+15% win coins') },
   // 2026-11-16: a Christmas pair and one for each world theme
-  bauble: { id: 'bauble', name: 'Bauble', line: 'A shiny red Christmas bauble.', price: 160, sku: 'skin_bauble', perk: PK('bauble', 'Shiny', 'coin', '+10% win coins') },
-  candy: { id: 'candy', name: 'Candy Cane', line: 'Peppermint stripes, red and green.', price: 160, sku: 'skin_candy', perk: PK('candy', 'Sweet Seconds', 'clock', '+5 s each level') },
-  frosty: { id: 'frosty', name: 'Frosty', line: 'Frosted ice and snowflakes.', price: 180, sku: 'skin_frosty', perk: PK('frosty', 'Frost Touch', 'frost', 'Freezes on touch') },
-  galaxy: { id: 'galaxy', name: 'Galaxy', line: 'A swirl of stars from the crystal caves.', price: 240, sku: 'skin_galaxy', perk: PK('galaxy', 'Star Pull', 'pull', 'Longer orb reach') },
-  lava: { id: 'lava', name: 'Lava Rock', line: 'Dark rock with glowing cracks.', price: 240, sku: 'skin_lava', perk: PK('lava', 'Hot Shell', 'flame', 'Burns a thorn') },
-  thunder: { id: 'thunder', name: 'Thunder', line: 'Storm blue with a lightning bolt.', price: 200, sku: 'skin_thunder', perk: PK('thunder', 'Zap', 'zap', 'Stuns on touch') },
-  treasure: { id: 'treasure', name: 'Treasure Map', line: 'X marks the spot.', price: 220, sku: 'skin_treasure', perk: PK('treasure', 'Treasure Sense', 'coin', '+3 coins an egg') },
-  pearl: { id: 'pearl', name: 'Pearl', line: 'A pearly shell with a rainbow sheen.', price: 260, sku: 'skin_pearl', perk: PK('pearl', 'Pearl Shine', 'shell', 'First break only cracks') },
-  gator: { id: 'gator', name: 'Gator', line: 'Green scales and a pale belly.', price: 220, sku: 'skin_gator', perk: PK('gator', 'Snap Back', 'drop', 'Drops a carried egg') },
-  robot: { id: 'robot', name: 'Robo Egg', line: 'Steel plates, rivets and blinking lights.', price: 280, sku: 'skin_robot', perk: PK('robot', 'Grip', 'grip', 'Grips ice and drift') },
+  bauble: { id: 'bauble', name: 'Bauble', line: 'A shiny red Christmas bauble.', price: 800, sku: 'skin_bauble', perk: PK('bauble', 'Shiny', 'coin', '+10% win coins') },
+  candy: { id: 'candy', name: 'Candy Cane', line: 'Peppermint stripes, red and green.', price: 800, sku: 'skin_candy', perk: PK('candy', 'Sweet Seconds', 'clock', '+5 s each level') },
+  frosty: { id: 'frosty', name: 'Frosty', line: 'Frosted ice and snowflakes.', price: 900, sku: 'skin_frosty', perk: PK('frosty', 'Frost Touch', 'frost', 'Freezes on touch') },
+  galaxy: { id: 'galaxy', name: 'Galaxy', line: 'A swirl of stars from the crystal caves.', price: 1200, sku: 'skin_galaxy', perk: PK('galaxy', 'Star Pull', 'pull', 'Longer orb reach') },
+  lava: { id: 'lava', name: 'Lava Rock', line: 'Dark rock with glowing cracks.', price: 1200, sku: 'skin_lava', perk: PK('lava', 'Hot Shell', 'flame', 'Burns a thorn') },
+  thunder: { id: 'thunder', name: 'Thunder', line: 'Storm blue with a lightning bolt.', price: 1000, sku: 'skin_thunder', perk: PK('thunder', 'Zap', 'zap', 'Stuns on touch') },
+  treasure: { id: 'treasure', name: 'Treasure Map', line: 'X marks the spot.', price: 1100, sku: 'skin_treasure', perk: PK('treasure', 'Treasure Sense', 'coin', '+15 coins an egg') },
+  pearl: { id: 'pearl', name: 'Pearl', line: 'A pearly shell with a rainbow sheen.', price: 1300, sku: 'skin_pearl', perk: PK('pearl', 'Pearl Shine', 'shell', 'First break only cracks') },
+  gator: { id: 'gator', name: 'Gator', line: 'Green scales and a pale belly.', price: 1100, sku: 'skin_gator', perk: PK('gator', 'Snap Back', 'drop', 'Drops a carried egg') },
+  robot: { id: 'robot', name: 'Robo Egg', line: 'Steel plates, rivets and blinking lights.', price: 1400, sku: 'skin_robot', perk: PK('robot', 'Grip', 'grip', 'Grips ice and drift') },
 };
 // the power of a skin (null for Classic), and the coins a win pays with it on
 export function skinPerk(id) { return (SKINS[id] && SKINS[id].perk) || null; }
@@ -291,7 +302,7 @@ export function perkCoins(skinId, coins, saved = 0) {
   if (!c || !p) return c;
   if (p.id === 'bauble') return Math.round(c * 1.1);
   if (p.id === 'golden') return Math.round(c * 1.15);
-  if (p.id === 'treasure') return c + 3 * Math.max(0, Math.floor(saved || 0));
+  if (p.id === 'treasure') return c + 15 * Math.max(0, Math.floor(saved || 0));
   return c;
 }
 
@@ -425,9 +436,9 @@ export function openBossTreasure(wallet, bossId) {
 // ---------------------------------------------------------------- Chick Charges (2026-11-15 power economy)
 // The strike meter no longer refills by waiting. A Chick Charge sends the equipped power chick at once, meter or not.
 // Bought in the shop, found in chests (star chests and the daily treasure chest). Never needed to finish a level.
-export const CHARGE_ITEM = { id: 'chick', name: 'Chick Charge', line: 'Send your power chick right now, meter or not.', price: 45, sku: 'chick_charge' };
-export const CHARGE_PACK = { id: 'chick3', name: 'Chick Charge x3', line: 'Three charges in one bag.', price: 120, n: 3, sku: 'chick_charge3' };
-export const CHARGE_PACK10 = { id: 'chick10', name: 'Chick Charge x10', line: 'A big sack of ten charges.', price: 350, n: 10, sku: 'chick_charge10' };
+export const CHARGE_ITEM = { id: 'chick', name: 'Chick Charge', line: 'Send your power chick right now, meter or not.', price: 225, sku: 'chick_charge' };
+export const CHARGE_PACK = { id: 'chick3', name: 'Chick Charge x3', line: 'Three charges in one bag.', price: 600, n: 3, sku: 'chick_charge3' };
+export const CHARGE_PACK10 = { id: 'chick10', name: 'Chick Charge x10', line: 'A big sack of ten charges.', price: 1750, n: 10, sku: 'chick_charge10' };
 export const CHARGE_PACKS = [CHARGE_ITEM, CHARGE_PACK, CHARGE_PACK10];
 export const MAX_CHARGES = 30;
 export function buyCharges(wallet, pack) {
@@ -463,24 +474,24 @@ export function openDailyChest(wallet, dayStr) {
 // Each skin dresses the hen on the nest (and the rooster ally, who wears the matching set). Looks only.
 export const HEN_SKINS = {
   classic: { id: 'classic', name: 'Farm Classic', line: 'Cream feathers, red comb.', price: 0, sku: 'hen_classic' },
-  santa: { id: 'santa', name: 'Santa Hen', line: 'A fur-trimmed Santa coat, a belt and a Santa hat.', price: 250, sku: 'hen_santa' },
-  snowy: { id: 'snowy', name: 'Snowy Owl Look', line: 'Frosted feathers, a Christmas jumper and a fur trapper hat.', price: 220, sku: 'hen_snowy' },
-  elf: { id: 'elf', name: 'Little Elf', line: 'A green elf tunic and a pointy cap with a jingle bell.', price: 220, sku: 'hen_elf' },
-  reindeer: { id: 'reindeer', name: 'Reindeer', line: 'A cosy reindeer suit, antlers and a shiny red nose.', price: 260, sku: 'hen_reindeer' },
-  cocoa: { id: 'cocoa', name: 'Cocoa Hen', line: 'Chocolate feathers, a striped jumper and a bobble beanie.', price: 180, sku: 'hen_cocoa' },
-  royal: { id: 'royal', name: 'Royal Hen', line: 'A velvet robe with ermine trim and a jewelled crown.', price: 400, sku: 'hen_royal' },
+  santa: { id: 'santa', name: 'Santa Hen', line: 'A fur-trimmed Santa coat, a belt and a Santa hat.', price: 1250, sku: 'hen_santa' },
+  snowy: { id: 'snowy', name: 'Snowy Owl Look', line: 'Frosted feathers, a Christmas jumper and a fur trapper hat.', price: 1100, sku: 'hen_snowy' },
+  elf: { id: 'elf', name: 'Little Elf', line: 'A green elf tunic and a pointy cap with a jingle bell.', price: 1100, sku: 'hen_elf' },
+  reindeer: { id: 'reindeer', name: 'Reindeer', line: 'A cosy reindeer suit, antlers and a shiny red nose.', price: 1300, sku: 'hen_reindeer' },
+  cocoa: { id: 'cocoa', name: 'Cocoa Hen', line: 'Chocolate feathers, a striped jumper and a bobble beanie.', price: 900, sku: 'hen_cocoa' },
+  royal: { id: 'royal', name: 'Royal Hen', line: 'A velvet robe with ermine trim and a jewelled crown.', price: 2000, sku: 'hen_royal' },
   golden: { id: 'golden', name: 'Golden Hen', line: 'Shining gold feathers. Comes with Premium.', price: 0, premium: true, sku: 'hen_golden' },
   // 2026-11-16: one outfit for each world (world: the world it belongs to, 1..10)
-  farmer: { id: 'farmer', name: 'Farmer Hen', line: 'Denim dungarees and a straw hat.', price: 160, world: 1, sku: 'hen_farmer' },
-  lumberjack: { id: 'lumberjack', name: 'Lumberjack', line: 'A red check shirt and a knit beanie.', price: 180, world: 2, sku: 'hen_lumberjack' },
-  skier: { id: 'skier', name: 'Ski Champ', line: 'A puffy ski jacket and a bobble hat.', price: 200, world: 3, sku: 'hen_skier' },
-  miner: { id: 'miner', name: 'Crystal Miner', line: 'A hi-vis vest and a hard hat with a lamp.', price: 220, world: 4, sku: 'hen_miner' },
-  firefighter: { id: 'firefighter', name: 'Firefighter', line: 'A turnout coat and a red fire helmet.', price: 240, world: 5, sku: 'hen_firefighter' },
-  raincoat: { id: 'raincoat', name: 'Storm Chaser', line: 'A yellow raincoat and a sou\'wester.', price: 240, world: 6, sku: 'hen_raincoat' },
-  pirate: { id: 'pirate', name: 'Pirate Captain', line: 'A captain\'s coat, a red sash and a tricorn hat.', price: 300, world: 7, sku: 'hen_pirate' },
-  diver: { id: 'diver', name: 'Deep Diver', line: 'A wetsuit, a dive mask and a snorkel.', price: 280, world: 8, sku: 'hen_diver' },
-  fisher: { id: 'fisher', name: 'Bayou Fisher', line: 'A fishing vest and a bucket hat with a fly.', price: 260, world: 9, sku: 'hen_fisher' },
-  scientist: { id: 'scientist', name: 'Professor Hen', line: 'A white lab coat and round glasses.', price: 300, world: 10, sku: 'hen_scientist' },
+  farmer: { id: 'farmer', name: 'Farmer Hen', line: 'Denim dungarees and a straw hat.', price: 800, world: 1, sku: 'hen_farmer' },
+  lumberjack: { id: 'lumberjack', name: 'Lumberjack', line: 'A red check shirt and a knit beanie.', price: 900, world: 2, sku: 'hen_lumberjack' },
+  skier: { id: 'skier', name: 'Ski Champ', line: 'A puffy ski jacket and a bobble hat.', price: 1000, world: 3, sku: 'hen_skier' },
+  miner: { id: 'miner', name: 'Crystal Miner', line: 'A hi-vis vest and a hard hat with a lamp.', price: 1100, world: 4, sku: 'hen_miner' },
+  firefighter: { id: 'firefighter', name: 'Firefighter', line: 'A turnout coat and a red fire helmet.', price: 1200, world: 5, sku: 'hen_firefighter' },
+  raincoat: { id: 'raincoat', name: 'Storm Chaser', line: 'A yellow raincoat and a sou\'wester.', price: 1200, world: 6, sku: 'hen_raincoat' },
+  pirate: { id: 'pirate', name: 'Pirate Captain', line: 'A captain\'s coat, a red sash and a tricorn hat.', price: 1500, world: 7, sku: 'hen_pirate' },
+  diver: { id: 'diver', name: 'Deep Diver', line: 'A wetsuit, a dive mask and a snorkel.', price: 1400, world: 8, sku: 'hen_diver' },
+  fisher: { id: 'fisher', name: 'Bayou Fisher', line: 'A fishing vest and a bucket hat with a fly.', price: 1300, world: 9, sku: 'hen_fisher' },
+  scientist: { id: 'scientist', name: 'Professor Hen', line: 'A white lab coat and round glasses.', price: 1500, world: 10, sku: 'hen_scientist' },
 };
 export const HEN_SKIN_ORDER = ['classic', 'santa', 'snowy', 'elf', 'reindeer', 'cocoa', 'farmer', 'lumberjack', 'skier', 'miner', 'firefighter', 'raincoat', 'pirate', 'diver', 'fisher', 'scientist', 'royal', 'golden'];
 export function ownsHenSkin(w, id) {
@@ -508,9 +519,9 @@ export function equipHenSkin(wallet, id) {
 // a Skip Ticket skips a level not won yet (the fail card and the pause page take it before a video; 0.8.14).
 export const MAX_TICKETS = 99;
 export const ITEMS = {
-  ally: { id: 'ally', name: 'Ally Ticket', line: 'Call the rooster or the goose this try, no ad needed.', price: 80 },
-  goldhour: { id: 'goldhour', name: 'Golden Hour', line: 'Double coins on your next 3 wins.', price: 120, wins: 3 },
-  skip: { id: 'skip', name: 'Skip Ticket', line: 'Skip a level you have not won yet.', price: 150 },
+  ally: { id: 'ally', name: 'Ally Ticket', line: 'Call the rooster or the goose this try, no ad needed.', price: 400 },
+  goldhour: { id: 'goldhour', name: 'Golden Hour', line: 'Double coins on your next 3 wins.', price: 600, wins: 3 },
+  skip: { id: 'skip', name: 'Skip Ticket', line: 'Skip a level you have not won yet.', price: 750 },
 };
 // 0.8.19 the coin way to skip a level (the pause page, the fail card): what a Skip Ticket costs in the shop, read from
 // the one number, so the two always agree.
@@ -541,8 +552,8 @@ export function useTicket(wallet, id) {
 // Prices rise with the unlock level, so the earliest chick is the cheapest shortcut.
 // 2026-11-16 premium chicks (data/strikes.js premium): coins only, no level ever unlocks them, and the real-money chick
 // products (All Power Chicks, Premium, the Flock Bundle) give the six level chicks, not these: CHICK_IDS stays those six.
-export const PREMIUM_CHICKS = { phoenix: 1800, tock: 1500, bubble: 1200 };
-export const CHICK_PRICES = { freeze: 400, thunder: 400, bomb: 450, decoy: 500, tornado: 550, glue: 600, ...PREMIUM_CHICKS };
+export const PREMIUM_CHICKS = { phoenix: 9000, tock: 7500, bubble: 6000 };
+export const CHICK_PRICES = { freeze: 2000, thunder: 2000, bomb: 2250, decoy: 2500, tornado: 2750, glue: 3000, ...PREMIUM_CHICKS };
 export const CHICK_IDS = Object.keys(CHICK_PRICES).filter((id) => !PREMIUM_CHICKS[id]);
 export const ownsChick = (w, id) => !!(w && Array.isArray(w.chicks) && w.chicks.includes(id));
 export function buyChick(wallet, id) {
@@ -553,10 +564,10 @@ export function buyChick(wallet, id) {
   return w;
 }
 
-// The Golden Egg Bank: every win drops 10% of its coins (at least 2) into a glass egg, up to BANK_CAP. The coins inside
+// The Golden Egg Bank: every win drops 10% of its coins (at least 10) into a glass egg, up to BANK_CAP. The coins inside
 // are only paid out by the egg_bank purchase ("Crack it open"), which unlocks at BANK_OPEN.
-export const BANK_CAP = 2000;
-export const BANK_OPEN = 600;
+export const BANK_CAP = 10000;
+export const BANK_OPEN = 3000;
 // A win's coins: Golden Hour doubles them (one of its wins used up), then the bank takes its share on top (it is
 // not taken from the player's coins). bank false: no bank (web portals sell nothing). Returns { wallet, coins, doubled, bankAdd }.
 export function payWin(wallet, coins, bank = true) {
@@ -564,7 +575,7 @@ export function payWin(wallet, coins, bank = true) {
   let c = Math.max(0, Math.floor(coins || 0)), doubled = false;
   if (c > 0 && w.golden > 0) { c *= 2; w.golden -= 1; doubled = true; }
   w.coins += c;
-  const bankAdd = c > 0 && bank ? Math.min(BANK_CAP - w.bank, Math.max(2, Math.round(c * 0.1))) : 0;
+  const bankAdd = c > 0 && bank ? Math.min(BANK_CAP - w.bank, Math.max(10, Math.round(c * 0.1))) : 0;
   w.bank += bankAdd;
   return { wallet: w, coins: c, doubled, bankAdd };
 }
@@ -588,14 +599,14 @@ export const MAX_TOKENS = 400;
 // Season Pack, All Chicks and No Ads (each sat beside a bundle that already held it). Old saves keep their old flags
 // (noInter, season) harmlessly; nothing was ever sold live, so nothing needs migrating.
 export const IAP = {
-  coins_250: { sku: 'coins_250', usd: 0.99, type: 'consumable', name: 'Pouch of coins', coins: 250 },
-  coins_850: { sku: 'coins_850', usd: 2.99, type: 'consumable', name: 'Bag of coins', coins: 850 },
-  coins_1500: { sku: 'coins_1500', usd: 4.99, type: 'consumable', name: 'Sack of coins', coins: 1500, tag: 'Most popular' },
-  coins_3300: { sku: 'coins_3300', usd: 9.99, type: 'consumable', name: 'Chest of coins', coins: 3300, tag: 'Best value' },
-  starter_nest: { sku: 'starter_nest', usd: 0.99, type: 'once', name: 'Starter Nest', line: '600 coins, 3 Chick Charges, 2 of every boost and the Cocoa Hen. Only once.', coins: 600, charges: 3, boosts: 2, hen: 'cocoa' },
-  eggscape_premium: { sku: 'eggscape_premium', usd: 2.99, type: 'once', name: 'Unlock Everything', line: 'Every bonus at once, every level open, the six power chicks, the Golden Hen and egg, 1500 coins and a free Chick Charge every day.', coins: 1500, chicks: true, premium: true, egg: 'golden', daily: 1 },
-  eggscape_collector: { sku: 'eggscape_collector', usd: 5.99, type: 'once', name: 'The Whole Coop', line: 'All of Unlock Everything, every hen outfit, every egg, the three premium chicks and 3000 coins. Forever.', coins: 3000, chicks: true, premium: true, egg: 'golden', daily: 1, collector: true },
-  bundle_helper: { sku: 'bundle_helper', usd: 1.99, type: 'consumable', name: 'Helper Bundle', line: '800 coins, 5 Chick Charges, 3 Ally Tickets and 2 of every boost.', coins: 800, charges: 5, ally: 3, boosts: 2 },
+  coins_250: { sku: 'coins_250', usd: 0.99, type: 'consumable', name: 'Pouch of coins', coins: 1250 },
+  coins_850: { sku: 'coins_850', usd: 2.99, type: 'consumable', name: 'Bag of coins', coins: 4250 },
+  coins_1500: { sku: 'coins_1500', usd: 4.99, type: 'consumable', name: 'Sack of coins', coins: 7500, tag: 'Most popular' },
+  coins_3300: { sku: 'coins_3300', usd: 9.99, type: 'consumable', name: 'Chest of coins', coins: 16500, tag: 'Best value' },
+  starter_nest: { sku: 'starter_nest', usd: 0.99, type: 'once', name: 'Starter Nest', line: '3,000 coins, 3 Chick Charges, 2 of every boost and the Cocoa Hen. Only once.', coins: 3000, charges: 3, boosts: 2, hen: 'cocoa' },
+  eggscape_premium: { sku: 'eggscape_premium', usd: 2.99, type: 'once', name: 'Unlock Everything', line: 'Every bonus at once, every level open, the six power chicks, the Golden Hen and egg, 7,500 coins and a free Chick Charge every day.', coins: 7500, chicks: true, premium: true, egg: 'golden', daily: 1 },
+  eggscape_collector: { sku: 'eggscape_collector', usd: 5.99, type: 'once', name: 'The Whole Coop', line: 'All of Unlock Everything, every hen outfit, every egg, the three premium chicks and 15,000 coins. Forever.', coins: 15000, chicks: true, premium: true, egg: 'golden', daily: 1, collector: true },
+  bundle_helper: { sku: 'bundle_helper', usd: 1.99, type: 'consumable', name: 'Helper Bundle', line: '4,000 coins, 5 Chick Charges, 3 Ally Tickets and 2 of every boost.', coins: 4000, charges: 5, ally: 3, boosts: 2 },
   egg_bank: { sku: 'egg_bank', usd: 1.99, type: 'consumable', name: 'Golden Egg Bank', line: 'Every win drops coins in. Crack it open for all of them.', bank: true },
 };
 export const COIN_PACKS = ['coins_250', 'coins_850', 'coins_1500', 'coins_3300'];

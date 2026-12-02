@@ -435,7 +435,7 @@ function fitWrap(ui, str, maxW, maxLines, maxSize, minSize) {
   return { size: minSize, lines };
 }
 
-let AD_NOW = 40; // what the next free-coins video pays (drawStore sets it)
+let AD_NOW = 200; // what the next free-coins video pays (drawStore sets it)
 function fmtTime(sec) {
   if (sec >= 3600) return 'Tomorrow'; // the day's free videos are used up
   const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
@@ -996,7 +996,7 @@ export function iapRows(sku, levels = ROAD_N) {
   if (B.charges) out.push({ art: 'charge', text: B.charges + ' Chick Charges' });
   if (B.boosts) out.push({ art: 'boosts', text: `${B.boosts} of every boost (${B.boosts * BOOSTER_ORDER.length} in all)` });
   if (B.ally) out.push({ art: 'ally', text: B.ally + ' Ally Tickets' });
-  if (B.premium) out.push({ art: 'bonus', text: 'Every bonus, instantly' }, { art: 'levels', text: `All ${levels} levels open` });
+  if (B.premium) out.push({ art: 'bonus', text: 'Every bonus, instantly' }, { art: 'levels', text: 'Unlock all levels' });
   if (B.daily) out.push({ art: 'daily', text: `${B.daily} free Chick Charge every day` });
   return out;
 }

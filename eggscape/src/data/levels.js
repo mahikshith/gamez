@@ -67,7 +67,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 8, theme: "jungle", name: "Jungle Nursery", eggs: 3, target: 2, time: 95, spacing: 1, material: "vine", nest: {w: 2.8}, snake: {delay: 12, speed: 0.35}, bonus: {kind: "prize"}, tip: "The chick is bait: while the snake chases it, move the others.", orbs: [{type: "fire_gold", ch: 1, a: 78},{type: "rockskin", ch: 2, a: 146}], seed: 55435, world: 2, intro: {title: "Sun flame chick", line: "The sun flame hatches a chick. It flutters, pecks grey spikes away, and snakes chase it first."},
+    id: 8, theme: "jungle", name: "Jungle Nursery", eggs: 3, target: 2, time: 95, spacing: 1, material: "vine", nest: {w: 2.8}, snake: {delay: 12, speed: 0.35}, bonus: {kind: "prize"}, tip: "The chick is bait: while the snake chases it, move the others.", orbs: [{type: "fire_gold", ch: 1, a: 78},{type: "rockskin", ch: 2, a: 146}], seed: 55435, world: 2, intro: {title: "Sun flame chick", line: "Tap the chick: SUN FLASH! It burns thorns and stuns snakes near it. A chick never breaks.", sun: true},
     rings: [
       {mat: "wood", gaps: [{a: -162}], thorns: [{a: 120, n: 1}]},
       {gaps: [{a: 129, x: 2}], thorns: [{a: 62, n: 3},{a: 59, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: -23, len: 1.06},{a: -71, len: 1.21}]},

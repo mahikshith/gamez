@@ -34,7 +34,7 @@ import { now as gameNow } from './clock.js'; // 0.8.17: a day that never goes ba
 
 const DAY = 864e5;
 const dayKey = (now) => { const d = new Date(gameNow(now)); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-export const DIR = { trialsPerDay: 2, skinEvery: [5, 8], tasteEvery: [4, 6], skinLevels: 3, welcomeDays: 2, welcomeCoins: 20 };
+export const DIR = { trialsPerDay: 2, skinEvery: [5, 8], tasteEvery: [4, 6], skinLevels: 3, welcomeDays: 2, welcomeCoins: 100 };
 
 export function dirState(save) {
   const d = save.dir && typeof save.dir === 'object' ? save.dir : {};
@@ -98,7 +98,7 @@ export const hotCount = (save) => dirState(save).hot;
 export const hotLost = (save) => dirState(save).hotLost;
 export function keepHot(save) { const D = dirState(save); if (D.hotLost && !D.hot) { D.hot = D.hotLost; D.hotLost = 0; } }
 // the coin price of a Rewind on the fail card: it climbs with each one bought on the same level (Royal Match's continue)
-export const REWIND_COINS = [60, 120, 200];
+export const REWIND_COINS = [300, 600, 1000];
 export const rewindPrice = (n) => REWIND_COINS[Math.min(REWIND_COINS.length - 1, Math.max(0, n | 0))];
 export function noteSeen(save, now) { dirState(save).lastSeen = now; }
 
@@ -174,7 +174,7 @@ export function winGift(save, ctx = {}) {
   const D = dirState(save), w = save.wallet || {};
   if (D.trial || D.keepAsk || D.keepAskHen || D.winsToSkin > 0 || (save.unlocked || 1) < 6) return null;
   const owned = new Set(Array.isArray(w.skins) ? w.skins : ['classic']);
-  const pool = SKIN_ORDER.filter((id) => id !== 'classic' && !owned.has(id) && !D.trials.skins.includes(id) && SKINS[id].price <= 300);
+  const pool = SKIN_ORDER.filter((id) => id !== 'classic' && !owned.has(id) && !D.trials.skins.includes(id) && SKINS[id].price <= 1500);
   if (!pool.length) return null;
   const pick = pool[Math.floor((ctx.rand ? ctx.rand() : Math.random()) * pool.length)];
   return { id: pick, name: SKINS[pick].name };
@@ -310,7 +310,7 @@ export function homeNudge(save, ctx) {
 }
 // 0.8.17: the welcome-back gift grows with the days away (the Herald's notes on day 3, 7, 14 and 30 say what it is by
 // then, and it is given on return): a gift, never an ask, so it does not wait for the Brain's gate
-export const WELCOME = [[29.5, 80], [13.5, 60], [6.5, 40], [0, DIR.welcomeCoins]]; // [days away, coins]: a note on day 7, 14 or 30 promises no more than a return at that moment gets
+export const WELCOME = [[29.5, 400], [13.5, 300], [6.5, 200], [0, DIR.welcomeCoins]]; // [days away, coins]: a note on day 7, 14 or 30 promises no more than a return at that moment gets
 export function welcomeCoins(awayMs) { const d = (Number(awayMs) || 0) / DAY; return (WELCOME.find(([k]) => d >= k) || WELCOME[WELCOME.length - 1])[1]; }
 export function welcomeDue(save, now = Date.now()) { const D = dirState(save); return !!D.lastSeen && now - D.lastSeen >= DIR.welcomeDays * DAY && now - D.welcomeAt >= DIR.welcomeDays * DAY && (save.unlocked || 1) >= 3; }
 export function noteNudge(save, n, now) {

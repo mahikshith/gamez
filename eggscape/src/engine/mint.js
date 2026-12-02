@@ -16,33 +16,39 @@
 // (no per-player price), and nothing has a clock on it (the "day" is the calendar day, never a countdown).
 
 // ---------------------------------------------------------------- faucets: what puts coins in the purse
+// 0.8.21 (mykee: "increase every coins by a factor of at least 4 to 5 times ... not at the levels as well, but also the
+// shop, the same type of increment ... the higher number feels better"): every coin amount in the game is five times
+// what it was until 0.8.20: what a win, a chest, a video or a spin pays, every price, every coin pack. One factor for
+// all of them, so what a win buys is unchanged. COIN_X is that factor: economy.js sanitizeWallet uses it once to bring
+// a purse saved by an older version up to the new money (wallet.cx).
+export const COIN_X = 5;
 export const FAUCETS = {
   // a level won. The parts are paid offline; online play adds `online` on top (below). Hard levels pay `hard` times.
-  win: { show: 7, egg: 2, star: 4, perfect: 4, hard: 1.5, ceiling: 'once per win', why: 'the backbone: a booster is two or three wins away' },
+  win: { show: 35, egg: 10, star: 20, perfect: 20, hard: 1.5, ceiling: 'once per win', why: 'the backbone: a booster is two or three wins away' },
   // a win that earns no new star (a level replayed for the stars it already has) pays this share: replaying is not a farm
   replay: { share: 0.4, ceiling: 'per win, no limit, at 40%', why: 'a new star pays in full; the same stars again pay little' },
   // online play pays this share on top of a win, shown on the win page as its own line. Offline players see no videos,
   // so the engine says it in the open, the same for everyone: the base is set so ONLINE play earns what was intended.
   online: { share: 0.2, ceiling: 'per win', why: 'offline play earns less (no videos), so online play is paid a little more, openly' },
-  bossTreasure: { base: 20, step: 4, ceiling: 'once per boss', why: 'the big moment of each world; it was 120 + 40 a world, a third of all coins' },
-  starChest: { base: 10, step: 5, ceiling: 'once per 15 stars', why: 'stars are the reason to replay; the chest skins are the prize, not the coins' },
-  dailyChest: { coins: [8, 8, 10, 8, 15, 8, 20], ceiling: 'once a day', why: 'a reason to come back, never a wage' },
-  freeCoins: { ladder: [20, 15, 10, 5], cooldownSec: 180, ceiling: 'four videos a day, 50 coins', why: 'a chosen video is worth a little, never a living' },
+  bossTreasure: { base: 100, step: 20, ceiling: 'once per boss', why: 'the big moment of each world; it was 120 + 40 a world, a third of all coins' },
+  starChest: { base: 50, step: 25, ceiling: 'once per 15 stars', why: 'stars are the reason to replay; the chest skins are the prize, not the coins' },
+  dailyChest: { coins: [40, 40, 50, 40, 75, 40, 100], ceiling: 'once a day', why: 'a reason to come back, never a wage' },
+  freeCoins: { ladder: [100, 75, 50, 25], cooldownSec: 180, ceiling: 'four videos a day, 250 coins', why: 'a chosen video is worth a little, never a living' },
   // the win page's videos: Double coins and the Bonus chest's coins share one pot a day. Once it is spent, the win page
   // offers neither until tomorrow (the video was a chosen reward, so nothing is cut short after it is offered).
-  winVideo: { perDay: 40, ceiling: '40 coins a day', why: 'Double coins on every win was a second wage with no limit' },
-  bonusChest: { coins: 30, ceiling: 'inside the win-video pot', why: 'a boost and a few coins' },
+  winVideo: { perDay: 200, ceiling: '200 coins a day', why: 'Double coins on every win was a second wage with no limit' },
+  bonusChest: { coins: 150, ceiling: 'inside the win-video pot', why: 'a boost and a few coins' },
   // the Lucky Spin's coin prizes (spin.js TABLE ids c1, c2, c3) and the wheel's size by the world reached
   // coupon: what a second half-price ticket pays while one is held (economy.js COUPON.coins, x the wheel size; was 40);
   // a Chick Charge won into a full sack pays the giftFull share of its price (was its whole price)
-  spin: { coins: [10, 20, 50], tierX: [1, 1.1, 1.2, 1.3], coupon: 20, ceiling: 'three video spins a day, two spins for time played, two cheer-up spins', why: 'the wheel is for fun and items, not a second purse' },
-  dailyVault: { coins: 5, ceiling: 'once a day, won', why: 'main.js DAILY_COINS: on top of the level\'s own coins; at 40 it paid more than the daily chest' },
+  spin: { coins: [50, 100, 250], tierX: [1, 1.1, 1.2, 1.3], coupon: 100, ceiling: 'three video spins a day, two spins for time played, two cheer-up spins', why: 'the wheel is for fun and items, not a second purse' },
+  dailyVault: { coins: 25, ceiling: 'once a day, won', why: 'main.js DAILY_COINS: on top of the level\'s own coins; at 40 it paid more than the daily chest' },
   // a free booster into a full stack (GIFT_MAX) pays this share of its price in coins (economy.js GIFT_FULL): was 0.5,
   // which made every booster prize of a strong player's spins a coin prize
   giftFull: { share: 0.25, ceiling: 'per gift into a full stack', why: 'a winning pull is never empty, but a full bag is no coin mine' },
-  bonusGoal: { coins: 15, ceiling: 'once per level and mode', why: 'main.js BONUS_COINS' },
+  bonusGoal: { coins: 75, ceiling: 'once per level and mode', why: 'main.js BONUS_COINS' },
   // the combo album (src/album.js): every power combo found in play. Paid once ever, on the album page.
-  album: { coins: 50, ceiling: 'once ever', why: 'a thank-you for finding all seven combos, not a wage' },
+  album: { coins: 250, ceiling: 'once ever', why: 'a thank-you for finding all seven combos, not a wage' },
   // a win on Easy pays this share of a Medium win, and a level marked hard pays no extra there (the Pacer, 0.8.17)
   easy: { share: 0.7, ceiling: 'per win on Easy', why: 'Easy is the safety net, not the better-paying way through' },
   // a dare met (the Pacer's optional dare for a cruising player) pays this share of the win's coins on top
@@ -51,14 +57,14 @@ export const FAUCETS = {
   // `first`, every later win `replay`; its 1 to 3 bonus stars count in the map's star total (worlds, star chests).
   // The brief asked for about three normal first clears (69); the commuter's day-30 target (at most 40%) leaves room for
   // less: 18 (0.8 of a first clear). Measured over 8 seeds, the pay moves the commuter by less than the seeds' own spread.
-  sideQuest: { first: 40, replay: 4, ceiling: 'first: once per side quest (ten); replay: per win', why: 'a tougher, optional detour pays a bit more than a road win, once (chosen by the owner, 2026-11-26); its bonus stars are the real prize; replays are no farm' },
+  sideQuest: { first: 200, replay: 20, ceiling: 'first: once per side quest (ten); replay: per win', why: 'a tougher, optional detour pays a bit more than a road win, once (chosen by the owner, 2026-11-26); its bonus stars are the real prize; replays are no farm' },
 };
 
 // ---------------------------------------------------------------- sinks: what takes coins out
 export const SINKS = {
   // a world opens by stars, or for the stars it is missing. Only the NEXT world can be opened, and only once the world
   // before it is open and its boss is won (or skipped). A player at the star target pays nothing: it simply opens.
-  gate: { starsPerLevel: 1.4, perStar: 75, floor: 150, why: 'a star is worth about three wins; a world is earned in order' },
+  gate: { starsPerLevel: 1.4, perStar: 375, floor: 750, why: 'a star is worth about three wins; a world is earned in order' },
   things: { why: 'egg skins, hen outfits and the premium chicks: the coin catalogue (economy.js), counted by tools/test-mint.mjs' },
   boosters: { why: 'boosters, kits, charges and tickets: endless, counted apart' },
   coinSpin: { why: 'three a day at a climbing price (spin.js SPIN.coin x the wheel size): always more than a pull is worth' },
@@ -66,7 +72,7 @@ export const SINKS = {
 
 // ---------------------------------------------------------------- the whole day
 // coins from videos + spins + daily gifts in one day, however many are taken (the Daily Vault and level wins are play)
-export const DAY = { ceiling: 250 };
+export const DAY = { ceiling: 1250 };
 // targets the simulator must show (tools/test-mint.mjs)
 export const TARGETS = { ownAllDay: 45, commuterDay30: 0.41, purseAt: 12 };
 

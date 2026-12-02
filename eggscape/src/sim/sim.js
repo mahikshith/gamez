@@ -98,6 +98,9 @@ export const POWER = {
   magnet: { time: 8, len: 0.8 },
 };
 export const MAGNET = { pull: 2.4, same: 1.5, lead: 0.3, vmax: 3 }; // the pull in g: the egg behind, two eggs in one chamber, the egg in front
+// 0.8.21 the turn rule (step(): one grab of one ring is one turn): notch = how far (radians) a ring must go under the
+// player's hand before the grab counts; regrip = seconds a stopped, released ring still belongs to the same turn
+export const TURN = { notch: 0.12, regrip: 0.5 };
 export const ORB_TYPES = ['fire_red', 'fire_black', 'fire_green', 'fire_gold', 'stone', 'bubble', 'water', 'thunder', 'thorn', 'magnet', 'twin',
   'hourglass', 'feather', 'rockskin', 'curse', 'frost', ...P2_TYPES];
 export const LEGACY_ORB = { fire: 'fire_red', steel: 'stone', foxcurse: 'curse' }; // old item ids (levels and saves); v3.6 renamed the curse orb
@@ -527,6 +530,7 @@ export class Sim {
         w = clamp((ring.target - a) * 14, -lim, lim);
       }
       ring.omega = w;
+      ring.drive = !ring.motor && !(ring.stun > 0 || ring.lock > 0) && Math.abs(w) > 0.25; // the player's own hand is turning it (not a gear, a motor or a villain on it)
       ring.follower = false;
     }
     // gear trains (F15d): the ring being driven turns the rest, alternating direction ring by ring, at the
@@ -554,7 +558,20 @@ export class Sim {
     for (const ring of this.rings) {
       ring.body.setAngularVelocity(ring.omega);
       const moving = !ring.motor && !ring.follower && Math.abs(ring.omega) > 0.25;
-      if (moving && !ring.moving) this.turns++;
+      // 0.8.21 THE TURN RULE (mykee: "even for a single thumb control ... it is counting as one single turn ... we should
+      // have a proper kind of rule"). Until now every start of a ring counted, so one drag that paused twice was three
+      // turns and a brush of the thumb was one. Now: ONE TURN = ONE GRAB OF ONE RING. It counts once the ring has gone a
+      // notch (TURN.notch) under the player's own hand; it stays that one turn for as long as the ring is held, however far
+      // it goes and however often it pauses, and for TURN.regrip seconds after it stops (lifting the thumb to grip again
+      // is the same turn). Rings turned by a gear, a motor or a villain never count.
+      if (ring.drive && !ring.follower) {
+        if (!ring.tnOn) { ring.tnOn = true; ring.tnA = 0; ring.tnDone = false; }
+        ring.tnA += Math.abs(ring.omega) * dt; ring.tnIdle = 0;
+        if (!ring.tnDone && ring.tnA >= TURN.notch) { ring.tnDone = true; this.turns++; }
+      } else if (ring.tnOn) {
+        ring.tnIdle = (ring.tnIdle || 0) + dt;
+        if (!(ring.held || ring.keyHeld) && ring.tnIdle >= TURN.regrip) ring.tnOn = false;
+      }
       if (moving) this.menaceTurnSeen(ring); // 0.8.19 the player's last turn of each ring (sim/menace.js)
       ring.moving = moving;
       if (ring.retract && !this.stkFrozen()) { // (Tick-Tock's stopped time holds moving thorns where they are)
@@ -2507,7 +2524,7 @@ export class Sim {
       t: this.t, timeLeft: this.timeLeft, state: this.state, endTimer: this.endTimer, rs: this.rs, mode: this.mode,
       savedLog: this.savedLog.map((x) => ({ ...x })), combo: this.combo, lastSaveT: this.lastSaveT, nextEggId: this.nextEggId,
       turns: this.turns, orbsTaken: this.orbsTaken, orbsStart: this.orbsStart,
-      rings: this.rings.map((r) => ({ a: r.body.getAngle(), target: r.target, stun: r.stun, moving: r.moving, segs: r.segs.map((g) => [g.alive, g.hp, g.burn]), thorns: r.thorns.map((h) => [h.alive, h.ext]), gaps: r.gaps.map((g) => g.o), honey: r.honey.map((h) => h.dry) })),
+      rings: this.rings.map((r) => ({ a: r.body.getAngle(), target: r.target, stun: r.stun, moving: r.moving, tn: r.tnOn ? [r.tnA, r.tnIdle || 0, r.tnDone ? 1 : 0] : null, segs: r.segs.map((g) => [g.alive, g.hp, g.burn]), thorns: r.thorns.map((h) => [h.alive, h.ext]), gaps: r.gaps.map((g) => g.o), honey: r.honey.map((h) => h.dry) })),
       eggs: this.eggs.map((e) => {
         const o = {};
         for (const k of EGG_KEYS) o[k] = e[k];
@@ -2560,6 +2577,7 @@ export class Sim {
       r.target = r.body.getAngle() + (rs.target - rs.a); // planck wraps the angle past +-180 deg: keep the target relative
       r.stun = rs.stun || 0;
       r.moving = rs.moving;
+      r.tnOn = !!rs.tn; if (rs.tn) { r.tnA = rs.tn[0]; r.tnIdle = rs.tn[1]; r.tnDone = !!rs.tn[2]; }
       rs.segs.forEach(([alive, hp, burn], k) => { const g = r.segs[k]; g.hp = hp; g.burn = burn; if (!alive && g.alive) { g.alive = false; r.body.destroyFixture(g.fix); } });
       rs.thorns.forEach(([alive, ext], k) => { const h = r.thorns[k]; h.ext = ext; if (!alive && h.alive) { h.alive = false; if (h.fix) r.body.destroyFixture(h.fix); } });
       (rs.gaps || []).forEach((o, k) => { r.gaps[k].o = o; });

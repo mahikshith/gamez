@@ -20,7 +20,12 @@ import { Vec2, Polygon, Circle } from 'planck';
 import { RING_TH, TAU, wrap, clamp } from './geom.js';
 
 export const CHICK_KINDS = ['glow', 'dash', 'swoop', 'bulk', 'pick'];
-const TAP = new Set(CHICK_KINDS); // the classic 'peck' chick has no tap power
+const TAP = new Set(CHICK_KINDS); // the kinds a hatch orb can tint an egg with
+// 0.8.21 (mykee: "what is the use of Sun flame chick ... a chick with no powers ... simply include some use"): the classic
+// chick of the gold flame has a tap power too, the SUN FLASH: the glow chick's flash in a smaller circle (SUN_R). It
+// burns the thorns round it, stuns a snake or a salamander, dazes the eagle, sends the thieves home. One tap, once.
+const POWER = new Set([...CHICK_KINDS, 'peck']);
+export const SUN_R = 1.2;
 // egg fields: tint (kind before hatching), hatchT (hatch countdown), chickKind, powU (1 = power used / none),
 // powK (active phase, 0 = none), powT (phase time left), powA (ring index / dash direction), face (-1 | 1),
 // bulk (puffed time left), powX/powY (where the power went off, for the art)
@@ -73,7 +78,7 @@ export const chickMethods = {
     egg.hatchT = 0;
     if (!egg.chickKind) egg.chickKind = egg.tint || 'peck';
     if (!quiet) {
-      egg.powU = TAP.has(egg.chickKind) ? 0 : 1;
+      egg.powU = POWER.has(egg.chickKind) ? 0 : 1;
       egg.powK = egg.powT = egg.bulk = 0;
       egg.face = egg.body.getLinearVelocity().x < -0.2 ? -1 : 1;
       const p = egg.body.getPosition();
@@ -82,7 +87,7 @@ export const chickMethods = {
   },
 
   canTap(egg) {
-    return !!egg && egg.alive && !egg.saved && !!egg.chick && TAP.has(egg.chickKind) && !egg.powU && this.state === 'play';
+    return !!egg && egg.alive && !egg.saved && !!egg.chick && POWER.has(egg.chickKind) && !egg.powU && this.state === 'play';
   },
   // the ready chick nearest (x, y) within r (input: a generous screen radius turned into meters)
   chickAt(x, y, r) {
@@ -103,7 +108,7 @@ export const chickMethods = {
     const b = egg.body, p = b.getPosition(), k = egg.chickKind;
     egg.powX = p.x; egg.powY = p.y;
     this.emit('chickPower', { egg, kind: k, x: p.x, y: p.y });
-    if (k === 'glow') this.glowFlash(egg);
+    if (k === 'glow' || k === 'peck') this.glowFlash(egg, k === 'peck' ? SUN_R : GLOW_R);
     else if (k === 'dash') {
       const th = Math.atan2(p.y, p.x);
       egg.powA = Math.sign(-Math.sin(th) * (egg.face || 1)) || (egg.face || 1); // the way it faces, along the channel
@@ -125,7 +130,7 @@ export const chickMethods = {
   // 2026-11-16 (mykee: "until the user taps it we should not take the power away"): a chick that reaches the nest
   // with its power unused keeps it. The HUD shows it; a tap sets off a flash at the egg furthest out (it burns the
   // thorns ahead of it, dazes snakes, rats and the eagle). Derived from egg fields, so rewind stays exact.
-  banked() { return this.eggs.filter((e) => e.saved && e.chick && TAP.has(e.chickKind) && !e.powU); },
+  banked() { return this.eggs.filter((e) => e.saved && e.chick && POWER.has(e.chickKind) && !e.powU); },
   fireBanked() {
     if (this.state !== 'play') return false;
     const b = this.banked()[0];
@@ -165,8 +170,8 @@ export const chickMethods = {
   },
 
   // ---------- glow
-  glowFlash(egg) {
-    const p = egg.body.getPosition(), R = GLOW_R;
+  glowFlash(egg, R = GLOW_R) {
+    const p = egg.body.getPosition();
     egg.powK = 1; egg.powT = 0.7; // the flash plays out (art)
     let n = 0;
     for (const ring of this.rings) {

@@ -143,6 +143,7 @@ const TOY = {
   curtain: 'A flame egg burns the thorn curtain',
   portal: 'The swirl drops an egg rings lower',
   glow: 'Tap the glow chick: its flash burns thorns',
+  sun: 'Tap the chick: SUN FLASH burns thorns', // 0.8.21: the gold flame's chick has a tap power (sim/chicks.js SUN_R)
   bulk: 'Tap the bulk chick: it squashes thorns', // 2026-11-23: L18 had no picture for its new chick
   // 2026-11-20: Practice content placed in the campaign (warp L22/L27, combos L43/L44/L47)
   warp: 'The warp gate sends the next attacker far away',
@@ -151,7 +152,7 @@ const TOY = {
   twister: 'Pepper + spin: a twister sneezes them away',
   magnet: 'Shock + iron: iron eggs stick to the live ring',
 };
-const TOY_NAME = { flame: 'Red flame', twin: 'Twin orb', curtain: 'Thorn curtain', portal: 'Portal', glow: 'Glow chick', bulk: 'Bulk chick', warp: 'Warp gate', bait: 'Bait and switch', sweep: 'Sweep beam', twister: 'Pepper twister', magnet: 'Electromagnet' };
+const TOY_NAME = { flame: 'Red flame', twin: 'Twin orb', curtain: 'Thorn curtain', portal: 'Portal', glow: 'Glow chick', sun: 'Sun flame chick', bulk: 'Bulk chick', warp: 'Warp gate', bait: 'Bait and switch', sweep: 'Sweep beam', twister: 'Pepper twister', magnet: 'Electromagnet' };
 const NEW_TOYS = ['warp', 'bait', 'sweep', 'twister', 'magnet', 'orb']; // these need the game's own art (o.world)
 // foe: the creature a toy scene shows (the warp gate takes the level's own: 'salamander', 'eagle', else a snake)
 export function toyPlan(id, foe) { return { kind: null, toy: id, move: 'toy', cap: TOY[id] || '', name: TOY_NAME[id] || id, foe }; }
@@ -449,7 +450,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
         drawKindChick(ctx, 'bulk', X, done > 0 ? land : Y, sC, t, big ? { pow: 1, powT: 5 - (T - puffT) * (5 / (offT - puffT)), rx: (0.68 * kW) / u, ry: (0.41 * kW) / u, rot: 0 } : { ready: T < puffT, hatch: T < 1.4 ? (T - 0.8) : undefined });
       };
     } else { // glow
-      orbIn('hatch_glow', 0.3, 0.8);
+      orbIn(id === 'sun' ? 'fire_gold' : 'hatch_glow', 0.3, 0.8);
       if (T > 0.8) toy.look = { chick: T > 1.05 };
       toy.deco = { thorns: 1, burnt: T > 1.95 };
       { const ck = eggAt(eggS * 0.5); hand = tapHand({ x: ck.x, y: ck.y, r: eggS * 0.5 }, T, 1.25, 1.6); } // tap the chick itself, as in play

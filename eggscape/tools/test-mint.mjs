@@ -30,7 +30,7 @@ E.setPlatform(false);
   ok(['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'].every((d) => F.dailyChest.coins.includes(E.dailyChest(d).coins)), 'the daily chest pays one of the table\'s amounts');
   ok(E.BONUS_CHEST.coins === F.bonusChest.coins && E.GIFT_FULL === F.giftFull.share && E.COUPON.coins === F.spin.coupon, 'bonus chest, full-stack gifts and a second ticket: the table\'s amounts');
   ok(['c1', 'c2', 'c3'].every((id, i) => SP.TABLE.find((s) => s.id === id).n === F.spin.coins[i]) && JSON.stringify(SP.SPIN.tierX) === JSON.stringify(F.spin.tierX), 'the wheel\'s coin prizes and sizes: the table\'s');
-  ok(/const DAILY_COINS = MINT\.FAUCETS\.dailyVault\.coins/.test(MAIN) && new RegExp(`const BONUS_COINS = ${F.bonusGoal.coins};`).test(MAIN), 'main.js: the Daily Vault reads the table; the bonus goal matches it');
+  ok(/const DAILY_COINS = MINT\.FAUCETS\.dailyVault\.coins/.test(MAIN) && /const BONUS_COINS = MINT\.FAUCETS\.bonusGoal\.coins/.test(MAIN), 'main.js: the Daily Vault reads the table; the bonus goal matches it');
   ok(/const GATE_COINS = \(k\) => MINT\.gatePrice\(k, bestTotal\(\), PER_ENV\)/.test(MAIN) && /MINT\.worldNeed\(k, PER_ENV\)/.test(MAIN) && /MINT\.gateBuy\(/.test(MAIN), 'main.js: the world gates use the table\'s rules (GATE_COINS keeps its name)');
   ok(/MINT\.onlineBonus\(/.test(MAIN) && /MINT\.winVideoOk\(/.test(MAIN) && /fresh: G\.li >= 0 \? stars > bestStarsOf\(L\.id\)/.test(MAIN), 'main.js: the online share, the win-video pot and the replay share are paid through the table');
   ok(!/Date\.now|setTimeout|setInterval|performance\.now|wallet\.spend|\.payer/.test(MINT_SRC.replace(/\/\/.*$/gm, '')), 'the table has no clock and nothing in it reads who the player is');
@@ -39,15 +39,15 @@ E.setPlatform(false);
 // ---- 2. the rules
 { // worlds open in order; the price is the stars missing
   ok(M.worldNeed(1, 5) === 7 && M.worldNeed(3, 5) === 21 && M.worldNeed(1, 6) === 8 && M.worldNeed(2, 6) === 17, 'stars per world scale with the levels in a world (7 a world of five, about 8.4 of six)');
-  ok(M.gatePrice(1, 7, 5) === 0 && M.gatePrice(1, 6, 5) === 150 && M.gatePrice(1, 4, 5) === 225 && M.gatePrice(2, 0, 5) === 1050, 'the price: 75 a missing star, at least 150, nothing at the star target');
+  ok(M.gatePrice(1, 7, 5) === 0 && M.gatePrice(1, 6, 5) === 750 && M.gatePrice(1, 4, 5) === 1125 && M.gatePrice(2, 0, 5) === 5250, 'the price: 375 a missing star, at least 750, nothing at the star target');
   const open = (set) => (j) => set.includes(j), boss = (set) => (j) => set.includes(j);
   const ahead = M.gateBuy(3, { stars: 99, perEnv: 5, coins: 99999, open: open([0, 1]), bossPassed: boss([0, 1]) });
   ok(!ahead.ok && ahead.why === 'order', 'a world two ahead is refused, however rich and however many stars');
   const noBoss = M.gateBuy(2, { stars: 0, perEnv: 5, coins: 99999, open: open([0, 1]), bossPassed: boss([0]) });
   ok(!noBoss.ok && noBoss.why === 'order', 'the next world is refused until the boss before it is won');
-  const next = M.gateBuy(2, { stars: 10, perEnv: 5, coins: 400, open: open([0, 1]), bossPassed: boss([0, 1]) });
-  ok(next.ok && next.price === 300, 'the next world with its boss won: 4 stars missing cost 300');
-  ok(!M.gateBuy(2, { stars: 10, perEnv: 5, coins: 299, open: open([0, 1]), bossPassed: boss([0, 1]) }).ok, 'too few coins: refused');
+  const next = M.gateBuy(2, { stars: 10, perEnv: 5, coins: 2000, open: open([0, 1]), bossPassed: boss([0, 1]) });
+  ok(next.ok && next.price === 1500, 'the next world with its boss won: 4 stars missing cost 1500');
+  ok(!M.gateBuy(2, { stars: 10, perEnv: 5, coins: 1499, open: open([0, 1]), bossPassed: boss([0, 1]) }).ok, 'too few coins: refused');
   // the simulator's copy of main.js envOpen: a bought far gate opens nothing before its turn
   const S = { stars: {}, wallet: E.defaultWallet(), gates: { 4: 1 }, skipped: {} };
   for (let id = 1; id <= 12; id++) S.stars[id] = 2;
@@ -59,13 +59,13 @@ E.setPlatform(false);
   const r = { stars: 3, saved: 3, eggs: 3, perfect: true };
   const full = E.levelCoins(r).total, again = E.levelCoins({ ...r, fresh: false }).total, star = E.levelCoins({ ...r, fresh: true }).total;
   ok(again === Math.round(full * F.replay.share) && star === full, `a level replayed for the stars it has pays ${again} of ${full} (40%); a new star pays in full`);
-  ok(M.onlineBonus(24) === 5 && M.onlineBonus(29) === 6 && M.onlineBonus(0) === 0 && M.onlineBonus(24, false) === 0, 'the online share: +5 on 24, +6 on 29; nothing offline or on nothing');
-  ok(E.levelCoins({ stars: 3, saved: 3, eggs: 3, perfect: true }).total + M.onlineBonus(29) === 35, 'online, a perfect three-star win pays 35 (37 before 0.8.17: about what was intended)');
+  ok(M.onlineBonus(120) === 24 && M.onlineBonus(145) === 29 && M.onlineBonus(0) === 0 && M.onlineBonus(120, false) === 0, 'the online share: +24 on 120, +29 on 145; nothing offline or on nothing');
+  ok(E.levelCoins({ stars: 3, saved: 3, eggs: 3, perfect: true }).total + M.onlineBonus(145) === 174, 'online, a perfect three-star win pays 174');
   ok(M.isOnline({ web: true, nav: { onLine: false } }) && !M.isOnline({ nav: { onLine: false } }) && M.isOnline({ nav: { onLine: true } }) && M.isOnline({}), 'online: a web portal always; the app by navigator.onLine; unknown counts as online');
   ok(!M.isOnline({ nav: { onLine: true }, bridge: { isOnline: () => false } }) && M.isOnline({ nav: { onLine: false }, bridge: { isOnline: () => true } }) && !M.isOnline({ nav: { onLine: false }, bridge: { isOnline: () => { throw new Error('x'); } } }), 'the app shell\'s own signal wins when it has one');
   let m = null; const day = '2026-12-01';
-  ok(M.winVideoLeft(m, day) === F.winVideo.perDay && M.winVideoOk(m, day, 30), 'a new day: the win-video pot is full');
-  m = M.winVideoTake(m, day, 30); ok(!M.winVideoOk(m, day, 30) && M.winVideoOk(m, day, F.winVideo.perDay - 30) && M.winVideoOk(m, '2026-12-02', F.winVideo.perDay), 'used up: no Double worth more than what is left today; tomorrow it is full again');
+  ok(M.winVideoLeft(m, day) === F.winVideo.perDay && M.winVideoOk(m, day, 150), 'a new day: the win-video pot is full');
+  m = M.winVideoTake(m, day, 150); ok(!M.winVideoOk(m, day, 150) && M.winVideoOk(m, day, F.winVideo.perDay - 150) && M.winVideoOk(m, '2026-12-02', F.winVideo.perDay), 'used up: no Double worth more than what is left today; tomorrow it is full again');
 }
 
 // ---- 3. the day's ceiling: videos + spins + daily gifts, every one taken
@@ -87,7 +87,7 @@ E.setPlatform(false);
   const S = { stars: Object.fromEntries(LEVELS.slice(0, at).map((L) => [L.id, 2])), wallet: E.defaultWallet(), gates: {}, skipped: {} }, stars = 2 * at;
   const two = M.gateBuy(w + 2, { stars, perEnv: PER_ENV, coins: p, open: (j) => envOpen(S, j), bossPassed: () => false });
   ok(!two.ok && two.why === 'order', `and the purse cannot open world ${w + 3} (two ahead): refused by the order rule`);
-  ok(none[10] >= 300, `the first ten levels are not stingy without videos: ${none[10]} coins at level 10 (a booster is 40 to 90)`);
+  ok(none[10] >= 1500, `the first ten levels are not stingy without videos: ${none[10]} coins at level 10 (a booster is 200 to 450)`);
 }
 
 // ---- 5. owning everything: the simulator's targets

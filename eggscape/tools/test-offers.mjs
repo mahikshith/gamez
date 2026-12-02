@@ -53,8 +53,8 @@ const app = { money: true };
   const web = mk({ unlocked: 14 }); OF.startSession(web, T0); OF.startSession(web, T0 + DAY);
   ok(id(OF.evaluate(web, 'fail', { money: false, now: T0 + DAY, levelId: 7, fails: 3 })) === 'charge_ad', 'web: the free-charge ad still comes');
   // a level won after losing it twice, with a full bank
-  const w = mk({ unlocked: 14, wallet: { bank: 650 } }); OF.startSession(w, T0); OF.startSession(w, T0 + DAY); w.offers.firstDay = T0 - 30 * DAY;
-  ok(id(OF.evaluate(w, 'win', { ...app, now: T0 + DAY, prevFails: 2 })) === 'egg_bank', 'won after 2+ losses with 600+ in the bank: Golden Egg Bank');
+  const w = mk({ unlocked: 14, wallet: { bank: 3250 } }); OF.startSession(w, T0); OF.startSession(w, T0 + DAY); w.offers.firstDay = T0 - 30 * DAY;
+  ok(id(OF.evaluate(w, 'win', { ...app, now: T0 + DAY, prevFails: 2 })) === 'egg_bank', 'won after 2+ losses with 3000+ in the bank: Golden Egg Bank');
   ok(id(OF.evaluate(w, 'win', { ...app, now: T0 + DAY, prevFails: 1 })) !== 'egg_bank', 'not after an easy win');
 }
 

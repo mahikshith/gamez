@@ -1265,8 +1265,10 @@ export function drawKindChick(ctx, kind, cx, cy, s, t = 0, st = {}) {
 
 // Ready cue (the power is unused): a soft halo in the kind's colour, a turning dashed ring and two sparkles
 // orbiting, plus a little bouncing tap dot above the head. y-down px, r = chick radius in px.
+// 0.8.21: the classic (gold flame) chick's ready ring: sun gold (its tap power is the sun flash, sim/chicks.js)
+const SUN = { glow: '255,206,84', name: 'Sun chick' };
 export function drawReady(ctx, kind, cx, cy, r, t) {
-  const C = KIND[kind];
+  const C = KIND[kind] || (kind === 'peck' ? SUN : null);
   if (!C) return;
   ctx.save();
   ctx.translate(cx, cy);
@@ -1506,6 +1508,10 @@ export function drawChickEgg(ctx, egg, t, k) {
   const hs = h0 > 0 && t - h0 < H_END ? t - h0 : -1; // s since it hatched, while the hatch moment plays
   const kind = egg.chickKind;
   if (!KIND[kind]) {
+    if (kind === 'peck' && !egg.powU && !egg.saved && egg.alive && !(hs >= 0 && hs < 0.6)) { // its sun flash is ready: the ring under world.js's chick
+      const p = egg.body.getPosition();
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1 / k, -1 / k); drawReady(ctx, 'peck', 0, 0, 0.36 * k, t); ctx.restore();
+    }
     if (hs < 0 || kind !== 'peck') return false;
     // the classic (gold flame) chick: the same pop out of its shell around world.js's chick art
     const p = egg.body.getPosition();
@@ -1906,7 +1912,7 @@ export function drawChickFX(ctx, sim, t, k) {
 // api: { popup(x, y, text, o), audio, hen(mood, t), toast(text) }
 export function chickEvent(ev, fx, api) {
   const { popup, audio } = api;
-  const C = KIND[ev.kind] || (ev.egg && KIND[ev.egg.chickKind]);
+  const C = KIND[ev.kind] || (ev.egg && KIND[ev.egg.chickKind]) || (ev.kind === 'peck' ? SUN : null);
   switch (ev.type) {
     case 'chickTint':
       audio.play('unlock', { pitch: 1.2 });
@@ -1914,10 +1920,10 @@ export function chickEvent(ev, fx, api) {
       break;
     case 'chickHatch':
       if (ev.egg && !(HATCH.get(ev.egg) > 0)) HATCH.set(ev.egg, 0); // the hatch moment starts on the next draw
-      if (!KIND[ev.kind]) break;
+      if (!C) break;
       audio.play('twin_hatch', { pitch: 1.15 });
-      fx.wave(ev.x, ev.y, 0.75, `rgb(${KIND[ev.kind].glow})`, 0.35, 0.08);
-      api.toast?.(`${KIND[ev.kind].name}: tap it to use its power!`);
+      fx.wave(ev.x, ev.y, 0.75, `rgb(${C.glow})`, 0.35, 0.08);
+      api.toast?.(ev.kind === 'peck' ? 'Sun chick: tap it for a sun flash!' : `${C.name}: tap it to use its power!`);
       break;
     case 'chickPower':
       if (C) fx.wave(ev.x, ev.y, 0.6, `rgb(${C.glow})`, 0.3, 0.06);
@@ -1933,7 +1939,7 @@ export function chickEvent(ev, fx, api) {
       fx.flashColor = '#ffd84a';
       fx.sparkle(ev.x, ev.y, 24, '#fff2a0');
       fx.shake = Math.max(fx.shake, 0.3);
-      popup(ev.x, ev.y + 0.75, 'FLASH!', { sub: ev.n ? `${ev.n} thorns burnt` : '', color: '#fff27a', size: 28, life: 1.1 });
+      popup(ev.x, ev.y + 0.75, ev.egg && ev.egg.chickKind === 'peck' ? 'SUN FLASH!' : 'FLASH!', { sub: ev.n ? `${ev.n} thorns burnt` : '', color: '#fff27a', size: 28, life: 1.1 });
       break;
     case 'snakeDaze':
       audio.play('steel_clang', { pitch: 1.4, vol: 0.6 });

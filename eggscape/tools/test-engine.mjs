@@ -37,7 +37,7 @@ const HOUR = 3600000, DAY = 24 * HOUR, T0 = new Date(2026, 10, 24, 18, 0, 0).get
   LE.level(s);
   const L = LE.ledState(s), F = LE.flow(s);
   ok(L.all.in.win === 30 && L.all.in.treasure === 200 && L.all.out.shop === 60, 'coins in and out are filed by reason');
-  ok(L.all.gi === 3 && L.all.gw === BOOSTERS.stone.price + 90 && L.all.bought === 1 && L.all.used === 1, 'free items, bought items and used items are told apart');
+  ok(L.all.gi === 3 && L.all.gw === BOOSTERS.stone.price + 450 && L.all.bought === 1 && L.all.used === 1, 'free items, bought items and used items are told apart');
   ok(F.levels === 1 && F.in === 230 && F.out === 60 && Math.abs(F.sinkShare - 60 / 230) < 1e-9 && F.stock === 3, 'the flow of the last levels: ' + LE.line(s));
   s.wallet.coins += 850; LE.sync(s, 'iap', 'd1');
   ok(LE.ledState(s).iap === 850 && LE.ledState(s).all.in.iap == null, 'coins bought with money are filed apart from the played economy');
@@ -197,7 +197,7 @@ const HOUR = 3600000, DAY = 24 * HOUR, T0 = new Date(2026, 10, 24, 18, 0, 0).get
   const w = mk({ eng: { her: { ok: 1 } } }), W = HE.plan(w, C({ spins: 1, flame: 3, starsToChest: 1 }), T0), ats = [W.at, ...W.more.map((m) => m.at)], dd = ats.map((t) => Math.round((t - T0) / DAY));
   const week = Math.max(...ats.map((t) => ats.filter((u) => u > t - 7 * DAY && u <= t).length)), gaps = dd.slice(1).map((d, i) => d - dd[i]);
   ok(ats.length === 6 && new Set(ats.map((t) => new Date(t).toDateString())).size === 6 && week <= HE.HERALD.week && gaps[2] >= 2 && gaps[4] >= 7, `a series of ${ats.length} on days ${dd.join(', ')}: one a day, at most ${week} in any seven, every other day after two, weekly after four, then nothing`);
-  ok(W.more.slice(-4).map((m) => m.id).join() === 'back3,back7,back14,back30' && /80/.test(W.more[5 - 1].text), 'away 3, 7, 14, 30 days: the welcome-back gift, growing (director.js gives it on return): ' + W.more.slice(-4).map((m) => m.text.match(/\d+/)[0]).join(' > '));
+  ok(W.more.slice(-4).map((m) => m.id).join() === 'back3,back7,back14,back30' && /400/.test(W.more[5 - 1].text), 'away 3, 7, 14, 30 days: the welcome-back gift, growing (director.js gives it on return): ' + W.more.slice(-4).map((m) => m.text.match(/\d+/)[0]).join(' > '));
   HE.opened(w, '', W.more[1].at + HOUR);
   ok(HE.herState(w).n === 3 && HE.herState(w).ignored === 3, 'he came back by himself after three: three filed as sent, unanswered');
   const W2 = HE.plan(w, C({ spins: 1 }), W.more[1].at + 2 * HOUR), w2 = [W2.at, ...W2.more.map((m) => m.at)], sent = HE.herState(w).sent.map((q) => q.t);

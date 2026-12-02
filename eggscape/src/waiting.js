@@ -7,7 +7,7 @@
 // Pure: the state lives in save.waiting; main.js draws the mark and the page and calls the reward moment.
 // MINT: amounts and the daily ceiling belong to src/engine/mint.js (another helper is writing it). Until it lands, the
 // amount is the one the moment would have paid (economy.js) and WAIT.dayCap stands in for the mint's daily ceiling.
-export const WAIT = { max: 3, dayCap: 600 }; // MINT: dayCap -> the mint's daily ceiling for free coins
+export const WAIT = { max: 3, dayCap: 3000 }; // MINT: dayCap -> the mint's daily ceiling for free coins
 const KINDS = ['coins', 'spin'];
 const ok = (it) => it && typeof it === 'object' && KINDS.includes(it.kind) && typeof it.key === 'string' && it.key && Math.floor(+it.n) > 0;
 

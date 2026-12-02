@@ -18,7 +18,7 @@
 import { now as gameNow } from './clock.js'; // 0.8.17: a day that never goes back (moving the phone's date repeats nothing)
 import { earlyDays } from './director.js'; // nothing sold or advertised before level 3 is won
 const MIN = 60e3, DAY = 864e5;
-export const BRAIN = { gapLevels: 3, gapMin: 10, nudgeLevels: 1, backoffMax: 8, restDays: 1, richCoins: 600, poorCoins: 40, fanToday: 3, fanAll: 8, shyFrom: 18, flowWins: 3, cruiseWins: 6 };
+export const BRAIN = { gapLevels: 3, gapMin: 10, nudgeLevels: 1, backoffMax: 8, restDays: 1, richCoins: 3000, poorCoins: 200, fanToday: 3, fanAll: 8, shyFrom: 18, flowWins: 3, cruiseWins: 6 };
 const dayKey = (now) => { const d = new Date(gameNow(now)); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const num = (v) => Math.max(0, Number(v) || 0);
 
@@ -48,7 +48,7 @@ export function model(save, ctx = {}) {
   const mood = here >= 3 || f6 >= 4 ? 'stuck' : hot >= BRAIN.cruiseWins ? 'cruising' : hot >= BRAIN.flowWins ? 'flow' : 'steady';
   const coins = num(w.coins), purse = coins >= BRAIN.richCoins ? 'rich' : coins < BRAIN.poorCoins ? 'poor' : 'ok';
   const payer = !!w.payer || !!w.noAds || !!w.collector, spent = num(D.spent && D.spent.all);
-  const spender = payer ? 'payer' : spent >= 400 ? 'spender' : 'saver';
+  const spender = payer ? 'payer' : spent >= 2000 ? 'spender' : 'saver';
   const today = o.adsDay && o.adsDay.day === dayKey(now) ? num(o.adsDay.n) : 0, all = num(o.ads);
   const video = w.noAds ? 'none' : today >= BRAIN.fanToday || all >= BRAIN.fanAll ? 'fan' : all === 0 && (unlocked >= BRAIN.shyFrom || B.videoNo >= 3) ? 'shy' : 'some';
   // taste: what the player collected so far (looks: eggs and outfits beyond the classic pair; power: chicks, boosters, charges)
