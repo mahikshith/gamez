@@ -456,9 +456,16 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
       { const ck = eggAt(eggS * 0.5); hand = tapHand({ x: ck.x, y: ck.y, r: eggS * 0.5 }, T, 1.55, 1.9); }
       const d = ease(seg(T, 2.75, 3.4)); th = -gap0 * d;
       eD = seg(T, 3.45, 3.85); done = seg(T, 3.85, 4.2);
-      toy.under = () => { // the villain on the ring: it creeps up on the chick, then the wave throws it on its back
-        const v = at(va - 0.16 * ease(ko), vLift + vD * 0.22 * Math.sin(Math.PI * ko));
+      // mykee 2026-12-02: "the snake is not properly shown or animated" (it was the villain's portrait, cut by the edge
+      // of the stage). Now the villain's own game rig acts it (the same actor as on its own card): it slithers in from
+      // outside the vault up to the gap, poised to strike; the wave hits it, it flashes, droops and sees stars.
+      const act2 = foe === 'eagle' ? null : actorFor({ kind: foe, move: 'tap' });
+      if (act2) { toy.zoom = 0.8; toy.pan = -0.1; } // the camera steps back and to the villain's side, as on the snake's own card: head, neck and body in the shot
+      const SA2 = act2 ? { x, y, w, h, cx, C, floor, band, k: Wd ? kW : Z / 2.5, at, g0: gap0, eggS, ground: Wd ? y + h * 0.9 : y + h * 0.95, calm, T: T + 0.2, t, m: 'tap', th: 0, fx: 'zap', eA: 0 } : null; // (its hit beat is at 2.15 of its own clock)
+      toy.under = () => {
         ctx.save(); ctx.globalAlpha *= 1 - seg(T, LOOP - 0.5, LOOP - 0.1);
+        if (act2) { try { act2.draw(ctx, SA2); } catch (e) { /* art must never break the card */ } ctx.restore(); return; }
+        const v = at(va - 0.16 * ease(ko), vLift + vD * 0.22 * Math.sin(Math.PI * ko));
         ctx.translate(v.x, v.y); ctx.rotate(-va * 0.6 - Math.PI * ease(ko));
         drawVillainPortrait(ctx, foe, 0, 0, vD, ko > 0 ? 0 : t);
         ctx.restore();
@@ -586,7 +593,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
 
   { // the camera (see the veil above): a step back for a scene with a villain, and a step to the villain's side
-    const zm = o.zoom || (Wd && (hp || ['turn', 'tap', 'rooster', 'stone', 'drop', 'frog', 'fish', 'faceoff'].includes(plan.move) || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.kind === 'spider') ? 0.8 : Wd && plan.move === 'floor' ? 0.86 : 1), pan = SG && SG.pan ? SG.pan * w : !act && plan.kind && vAlpha > 0 && zm !== 1 ? 0.05 * w : 0; // a portrait villain stands on the left
+    const zm = o.zoom || (Wd && toy && toy.zoom) || (Wd && (hp || ['turn', 'tap', 'rooster', 'stone', 'drop', 'frog', 'fish', 'faceoff'].includes(plan.move) || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.kind === 'spider') ? 0.8 : Wd && plan.move === 'floor' ? 0.86 : 1), pan = SG && SG.pan ? SG.pan * w : Wd && toy && toy.pan ? toy.pan * w : !act && plan.kind && vAlpha > 0 && zm !== 1 ? 0.05 * w : 0; // a portrait villain stands on the left
     if (zm !== 1 || pan) { ctx.translate(cx + pan, y + h); ctx.scale(zm, zm); ctx.translate(-cx, -(y + h)); }
     o._btnS = btn ? { x: cx + pan + zm * (btn.x - cx), y: y + h + zm * (btn.y - y - h), r: btn.r * zm, x0: x, y0: y, w, h } : null; // card819: where the tap button lands (the card's audit checks it is on the stage)
   }

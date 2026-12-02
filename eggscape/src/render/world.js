@@ -844,7 +844,7 @@ export function drawEgg(ctx, egg, t, k) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(px, -px); // helpers draw in pixels, y down
-    drawChick(ctx, 0, 0, 0.5 * k, t, v.y < -0.3 ? 1 : 0.3, egg.peckK ? Math.min(1, (egg.peckT || 0) / 0.6) : 0); // v3: 1.5x inside drawChick; peck 0..1
+    drawChick(ctx, 0, 0, 0.5 * k, t, v.y < -0.3 ? 1 : 0.3, egg.peckK ? Math.min(1, (egg.peckT || 0) / 0.6) : 0, egg.powU ? 0.3 : 1); // v3: 1.5x inside drawChick; peck 0..1; 0.8.21: in a vault it is the sun flame chick (its crest burns high until the roar is spent)
     ctx.restore();
     return;
   }

@@ -809,7 +809,7 @@ function frogPrey(ctx, kind, type, x, y, um, e, t) {
   ctx.globalAlpha = clamp(e / 0.25, 0, 1);
   ctx.translate(x, y);
   if (kind === 'orb') drawOrb(ctx, type, 0, 0, 0.2 * um * sc, t, true);
-  else if (type === 'peck') drawChick(ctx, 0, 0, 0.5 * um * sc, t, 1, 0);
+  else if (type === 'peck') drawChick(ctx, 0, 0, 0.5 * um * sc, t, 1, 0, 1);
   else drawKindChick(ctx, type, 0, 0, 0.5 * um * sc, t, { flap: 1 });
   ctx.restore();
 }
