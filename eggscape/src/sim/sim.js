@@ -601,6 +601,9 @@ export class Sim {
     if (this.nestAmp) {
       const cur = this.nest.getPosition().x;
       this.nest.setLinearVelocity(Vec2((this.nestXAt(this.t) - cur) / dt, 0));
+    } else if (L.rule === 'catch') { // 0.8.21 Mama Catch (src/puzzle.js): the nest follows the player's finger (main.js sets nestGoal)
+      const cur = this.nest.getPosition().x, lim = this.outerR + 0.8, goal = clamp(this.nestGoal ?? cur, -lim, lim);
+      this.nest.setLinearVelocity(Vec2(clamp((goal - cur) * 14, -11, 11), 0));
     } else if (this.reach) this.reachStep(dt);
 
     // wind gusts, or a steady underwater current
