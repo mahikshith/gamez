@@ -1,7 +1,8 @@
 // Coco the monkey (sim/coco.js, level 10): node tools/test-coco.mjs   (exits 1 on a failure)
 // No browser. A small vault (four rings, gaps only where a test wants them) with Coco in channel 2 (he grips ring 1, sits on
-// ring 2) and one egg put where the test wants it. Checks each trick (ride, crossing, tail snatch, banana peel), each
-// counter (a hard flick, a turn mid-crossing, carried up the side, fire, a stone egg, a gap under the peel), every power,
+// ring 2) and one egg put where the test wants it. Checks each trick (ride, crossing, the hunt, tail snatch and the throw,
+// the coconut, banana peel), each counter (a hard flick, a turn mid-crossing, carried up the side, fire, a stone egg, a
+// chick under the coconut, waiting him out, a gap under the peel), the token and the breather, every power,
 // hazard, chick and strike that reaches him, determinism (the same moves twice, and a snapshot resumed), and "never
 // unwinnable": he never holds an egg for long, never cracks one himself, a held egg is always answerable by a planner
 // move, and the planner clears level 10.
@@ -9,11 +10,13 @@ import { Sim, DT } from '../src/sim/sim.js';
 import { COCO } from '../src/sim/coco.js';
 import { dyn, tellS } from '../src/data/dynamism.js'; // 0.8.19 his aim's length comes from the dynamism table
 const WARN = tellS(COCO.warn.medium, dyn('monkey', 'medium').tell); // (his m3 table keeps the mode; the row is on top)
+const WIND = tellS(COCO.wind.medium, dyn('monkey', 'medium').tell), NUTUP = tellS(COCO.nutUp.medium, dyn('monkey', 'medium').tell);
 import { animalsHit } from '../src/sim/boss.js';
 import { actions } from '../src/sim/search.js';
 import { LEVELS } from '../src/data/levels.js';
 import { solve } from './planner.mjs';
 let bad = 0;
+const NUT_PH = (ph) => ph === 'nutUp' || ph === 'nut' || ph === 'drop';
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
 const wdeg = (a) => { let d = (a * 180) / Math.PI; while (d > 180) d -= 360; while (d < -180) d += 360; return d; };
@@ -60,7 +63,7 @@ const until = (sim, ph, max = 30) => { for (let i = 0; i < max / DT && sim.cocos
 {
   const sim = fresh(), C = sim.cocos[0], R = sim.rings[1];
   let mn = 0, mx = 0;
-  const ev = run(sim, 9, null, () => { const a = R.body.getAngle() * R.r; mn = Math.min(mn, a); mx = Math.max(mx, a); });
+  const ev = run(sim, 7.5, null, () => { const a = R.body.getAngle() * R.r; mn = Math.min(mn, a); mx = Math.max(mx, a); });
   const r0 = first(ev, 'cocoRide'), i0 = first(ev, 'cocoIn');
   ok(i0 && r0 && r0.t - i0.t > COCO.in + COCO.hang - 0.05, `ride: he swings in, hangs by his tail ${COCO.hang} s (the cheeky grin), then rides (in ${i0 && i0.t.toFixed(2)}, ride ${r0 && r0.t.toFixed(2)})`);
   ok(Math.abs(mx - COCO.rockA.medium) < 0.03 && Math.abs(mn + COCO.rockA.medium) < 0.03, `ride: he rocks his ring ${COCO.rockA.medium} m of rim each way by himself (${mn.toFixed(2)} .. ${mx.toFixed(2)})`);
@@ -130,15 +133,109 @@ const until = (sim, ph, max = 30) => { for (let i = 0; i < max / DT && sim.cocos
   const ev3 = run(sim, 6);
   ok(!has(ev3, 'cocoGrab'), 'snatch: dizzy and sulking, he leaves eggs alone');
 }
-// left alone he gets bored and sets it down where he took it
+// THE THROW: left alone he winds up (three turns, faster and faster) and hurls it back to the start, whole
 {
   const sim = fresh(), C = sim.cocos[0], e = sim.eggs[0];
   putEgg(sim, 2, -86);
-  let hold = 0;
-  const ev = run(sim, 14, null, () => { if (C.eid) hold += DT; });
-  const d = first(ev, 'cocoDrop', (x) => x.why === 'bored');
-  ok(d && Math.abs(hold - COCO.snatch - COCO.hold.medium - COCO.bored) < 0.1 && e.alive && e.cracks === 0, `snatch: left alone he holds it ${COCO.hold.medium} s, then sets it down, whole (held ${hold.toFixed(2)} s)`);
-  ok(Math.abs(wdeg(Math.atan2(d.y, d.x)) - wdeg(sim.cocoA(C))) < 20, 'snatch: it is put down right under him');
+  let flyT = 0, phx = 0, gone = 0;
+  const ev = run(sim, 9, null, (s) => { if (s.cocos[0].fly) { flyT += DT; if (e.phx === 2) phx++; if (!s.aliveEggs().includes(e)) gone++; } });
+  const g = first(ev, 'cocoGrab'), w = first(ev, 'cocoWind'), th = first(ev, 'cocoThrowEgg'), L = first(ev, 'cocoEggLand');
+  ok(g && w && Math.abs(w.t - g.t - COCO.hold.medium) < 0.05, `throw: he dangles it ${COCO.hold.medium} s, then winds up`);
+  ok(w && th && Math.abs(th.t - w.t - WIND) < 0.05 && ev.filter((x) => x.type === 'cocoWhirl').length === COCO.turns - 1, `throw: the wind-up lasts ${WIND.toFixed(2)} s (the telegraph), a whoosh each turn`);
+  ok(th && L && Math.abs(L.t - th.t - COCO.flyT) < 0.05 && phx > 0 && gone === phx, `throw: ${COCO.flyT} s in the air, out of play (no one can touch it: egg.phx 2, not among the live eggs)`);
+  ok(e.alive && e.cracks === 0 && sim.channelOf(e) === 0 && e.body.isActive() && !e.phx, `throw: it lands softly in the start chamber, whole (channel ${sim.channelOf(e)}, cracks ${e.cracks})`);
+  ok(sim.mn && sim.mn.br > 0, 'throw: the landing starts the breather');
+  const se = fresh({}, {}, 'easy'), ee = se.eggs[0];
+  putEgg(se, 2, -86); run(se, 11);
+  ok(ee.alive && se.channelOf(ee) === 1 && ee.cracks === 0, `throw (Easy): he throws it one channel back only (channel ${se.channelOf(ee)})`);
+}
+// the counter: flick his ring during the wind-up: he flails off, the egg drops where he was, unharmed
+{
+  const sim = fresh(), C = sim.cocos[0], e = sim.eggs[0];
+  putEgg(sim, 2, -86); until(sim, 'wind', 8); run(sim, 0.5);
+  ok(C.ph === 'wind' && C.eid === e.id && !e.body.isActive(), 'wind-up: the egg swings round him on his tail (out of the physics world)');
+  const ev = run(sim, 2.5, { ring: 1, by: -40, at: 0 });
+  ok(has(ev, 'cocoSlip', (x) => x.why === 'flick') && !has(ev, 'cocoThrowEgg') && C.eid === 0 && !C.fly, 'wind-up: a flick throws him off, no throw');
+  ok(e.alive && e.cracks === 0 && e.body.isActive() && sim.channelOf(e) === 2, `wind-up: the egg drops into his channel unharmed (channel ${sim.channelOf(e)})`);
+}
+// the throw needs a token: in the breather he gets bored and sets it down where he took it
+{
+  const sim = fresh(), C = sim.cocos[0], e = sim.eggs[0];
+  putEgg(sim, 2, -86); until(sim, 'hold', 8);
+  sim.mn.br = 4;
+  const ev = run(sim, 2);
+  ok(has(ev, 'cocoDrop', (x) => x.why === 'bored') && !has(ev, 'cocoWind') && e.alive && e.cracks === 0, 'throw: refused in the breather, he sets it down, whole');
+}
+// HUNT: an egg along his channel out of reach: hand over hand along the ceiling to it, a look down, then the snatch
+{
+  const sim = fresh(), C = sim.cocos[0], e = sim.eggs[0];
+  until(sim, 'hang');
+  C.la = deg(-150) - sim.rings[1].body.getAngle(); putEgg(sim, 2, -95); C.t = 0.6;
+  let end = null, was = '';
+  const a0 = wdeg(sim.cocoGripA(C)), ev = run(sim, 5, null, (s) => { if (was === 'hunt' && C.ph !== 'hunt' && !end) end = { g: wdeg(s.cocoGripA(C)), e: eggA(e), ph: C.ph }; was = C.ph; });
+  const h = first(ev, 'cocoHunt');
+  ok(h && end && (end.ph === 'peer' || end.ph === 'nutUp'), `hunt: he swings hand over hand along the ceiling (from ${a0.toFixed(0)} deg) toward the egg (${end && end.ph}: a look down, or the coconut if it rolls at him)`);
+  ok(end && Math.abs(end.g - a0) > 20 && Math.abs(end.g - end.e) < Math.abs(a0 - end.e) && (end.ph !== 'peer' || Math.abs(end.g - end.e) < 25), `hunt: he ends up over it (grip ${end && end.g.toFixed(0)}, egg ${end && end.e.toFixed(0)} deg)`);
+}
+
+// ---------------------------------------------------------------- THE COCONUT
+// an egg rolling toward him: he lifts a coconut, its shadow on the floor beside him; the first egg into it gets one crack
+function roller(R = {}, mode = 'medium', prep = null) {
+  const sim = fresh(R, {}, mode), C = sim.cocos[0], e = sim.eggs[0];
+  until(sim, 'hang');
+  if (prep) prep(sim, e);
+  putEgg(sim, 2, -45);
+  return { sim, C, e };
+}
+{
+  const { sim, C, e } = roller();
+  const ev = run(sim, 4);
+  const n0 = first(ev, 'cocoNut'), rd = first(ev, 'cocoNutReady'), dr = first(ev, 'cocoNutDrop'), hit = first(ev, 'cocoNutHit');
+  ok(n0 && rd && Math.abs(rd.t - n0.t - NUTUP) < 0.05, `coconut: an egg rolling at him: out comes the coconut, the shadow grows for ${NUTUP.toFixed(2)} s (the telegraph)`);
+  ok(dr && hit && Math.abs(hit.t - dr.t - COCO.nutFall) < 0.05 && e.cracks === 1 && e.alive, `coconut: the egg rolls into the shadow: it falls, one crack (cracks ${e.cracks})`);
+  const { sim: s2, e: e2 } = roller({}, 'medium', (s, q) => { q.cracks = 1; });
+  run(s2, 4);
+  ok(!e2.alive, 'coconut: a cracked egg breaks');
+  const { sim: s3, C: C3, e: e3 } = roller({}, 'medium', (s, q) => { s.setStone(q, true); q.stone = 99; });
+  const ev3 = run(s3, 4);
+  ok(has(ev3, 'cocoShrug') && has(ev3, 'cocoBonk') && e3.cracks === 0 && (C3.ph === 'slip' || C3.ph === 'dizzy'), 'coconut: a stone egg shrugs it off, it bounces back onto his head: bonk, off he goes');
+  const s4 = fresh(), C4 = s4.cocos[0], e4 = s4.eggs[0];
+  until(s4, 'hang'); putEgg(s4, 0, -90, e4); s4.menaceMay('coco0', 'nut'); s4.cocoNutStart(C4, e4); run(s4, NUTUP + 0.1);
+  s4.hatch(e4, true); { const z = s4.cocoZonePt(C4); putEgg(s4, 2, wdeg(Math.atan2(z.y, z.x)), e4); }
+  const ev4 = run(s4, 1.5);
+  ok(has(ev4, 'cocoSplit') && e4.alive && !has(ev4, 'crack') && !has(ev4, 'break'), 'coconut: a chick never breaks: the coconut splits on it');
+}
+{
+  // the counters: flick his ring (BONK), wait him out (he eats it), turn his ring (the shadow rides with him)
+  const s1 = fresh(), C1 = s1.cocos[0], e1 = s1.eggs[0];
+  until(s1, 'hang'); putEgg(s1, 0, -90, e1); s1.menaceMay('coco0', 'nut'); s1.cocoNutStart(C1, e1); run(s1, 1.2);
+  ok(C1.ph === 'nut', 'coconut: held over the shadow');
+  const ev1 = run(s1, 2, { ring: 1, by: 40, at: 0 });
+  ok(has(ev1, 'cocoBonk') && C1.why === 'bonk' && C1.ph === 'dizzy' && C1.dur === COCO.bonk.medium, `coconut: flick his ring: he drops it on his own head, BONK, dizzy ${COCO.bonk.medium} s`);
+  const s2 = fresh(), C2 = s2.cocos[0], e2 = s2.eggs[0];
+  until(s2, 'hang'); putEgg(s2, 0, -90, e2); s2.menaceMay('coco0', 'nut'); s2.cocoNutStart(C2, e2);
+  const ev2 = run(s2, NUTUP + COCO.nutHold.medium + 0.2);
+  ok(has(ev2, 'cocoMunch') && !has(ev2, 'cocoNutDrop') && C2.ph === 'munch', `coconut: wait him out: after ${COCO.nutHold.medium} s he eats it (the shadow is gone)`);
+  const s3 = fresh(), C3 = s3.cocos[0], e3 = s3.eggs[0];
+  until(s3, 'hang'); putEgg(s3, 0, -90, e3); s3.menaceMay('coco0', 'nut'); s3.cocoNutStart(C3, e3); run(s3, 1);
+  const z0 = wdeg(Math.atan2(s3.cocoZonePt(C3).y, s3.cocoZonePt(C3).x));
+  run(s3, 1.5, { ring: 1, by: 15, at: 0, slow: 0.25 });
+  const z1 = wdeg(Math.atan2(s3.cocoZonePt(C3).y, s3.cocoZonePt(C3).x));
+  ok(Math.abs(z1 - z0) > 8 && NUT_PH(C3.ph), `coconut: turn his ring gently: the shadow rides with him (${z0.toFixed(0)} -> ${z1.toFixed(0)} deg)`);
+}
+{
+  // the token and the breather: no coconut without a token, never in the breather (and one already up is eaten)
+  const { sim, C } = roller({}, 'medium', (s) => { s.mn.tok.other = { move: 'x', t: 0, boss: 0 }; });
+  const ev = run(sim, 2.5);
+  ok(!has(ev, 'cocoNut'), 'coconut: another villain holds the attack token: no coconut');
+  const { sim: s2 } = roller({}, 'medium', (s) => { s.mn.br = 3; });
+  const ev2 = run(s2, 2);
+  ok(!has(ev2, 'cocoNut'), 'coconut: never in the breather');
+  const s3 = fresh(), C3 = s3.cocos[0], e3 = s3.eggs[0];
+  until(s3, 'hang'); putEgg(s3, 0, -90, e3); s3.menaceMay('coco0', 'nut'); s3.cocoNutStart(C3, e3); run(s3, 1.2);
+  s3.mn.br = 3; const ev3 = run(s3, 0.2);
+  ok(has(ev3, 'cocoMunch'), 'coconut: the breather starts while he holds one: he eats it');
+  void C;
 }
 // too hot, too heavy
 {
@@ -160,7 +257,7 @@ function peelOut(R = {}) {
 }
 {
   const sim = fresh(), C = sim.cocos[0];
-  const ev = run(sim, 17);
+  const ev = run(sim, 22);
   const e0 = first(ev, 'cocoEat'), t0 = first(ev, 'cocoToss'), th = first(ev, 'cocoThrow'), pl = first(ev, 'cocoPeel');
   ok(e0 && t0 && Math.abs(t0.t - e0.t - COCO.eat) < 0.05, `peel: he eats a banana for ${COCO.eat} s (the telegraph: three bites, a gulp, a sly look at the peel)`);
   ok(th && Math.abs(th.t - t0.t - COCO.toss * COCO.release) < 0.05 && pl && Math.abs(pl.t - th.t - COCO.fly) < 0.05, `peel: the peel leaves his hand ${(COCO.toss * COCO.release).toFixed(2)} s into the toss and lands ${COCO.fly} s later`);
@@ -247,6 +344,17 @@ function holding() {
   ok(a.cocos[0].ph === 'hold' && b.cocos[0].ph === 'hold' && b.cocos[0].eid === a.cocos[0].eid, 'determinism: a snapshot mid-hold restores him and the egg in his tail');
   run(a, 8); run(b, 8);
   ok(JSON.stringify(a.cocoState()) === JSON.stringify(b.cocoState()), 'determinism: the snapshot resumes exactly (his state and his peels)');
+  for (const [what, ph, extra] of [['mid-wind-up', 'wind', 0.4], ['mid-flight', 'gloat', 0.4], ['mid-coconut', 'nut', 0.3]]) {
+    const c = new Sim(L, { mode: 'medium' }), C = c.cocos[0];
+    if (ph === 'nut') { until(c, 'hang'); putEgg(c, 2, -45); } else putEgg(c, 2, -86);
+    for (let i = 0; i < 12 / DT && C.ph !== ph; i++) run(c, DT);
+    run(c, extra);
+    const d = Sim.fromState(L, c.fullState()), D = d.cocos[0], fe = C.fly && d.eggs.find((q) => q.id === C.fly.eid), we = C.ph === 'wind' && d.eggs.find((q) => q.id === C.eid);
+    const out = (fe ? fe.phx === 2 && !fe.body.isActive() : true) && (we ? !we.body.isActive() : true);
+    run(c, 6); run(d, 6);
+    const egg = (s) => s.eggs.map((q) => q.alive + ':' + q.cracks + ':' + (q.body ? q.body.getPosition().x.toFixed(4) + ',' + q.body.getPosition().y.toFixed(4) : '-')).join(' ');
+    ok(D.ph === ph || C.ph !== ph ? out && JSON.stringify(c.cocoState()) === JSON.stringify(d.cocoState()) && egg(c) === egg(d) : false, `determinism: a snapshot ${what} (${ph}${C.fly ? ', egg in the air' : ''}) restores and resumes exactly`);
+  }
 }
 
 // ---------------------------------------------------------------- never unwinnable (level 10 itself)
@@ -267,7 +375,7 @@ function holding() {
       for (const e of ev) if ((e.type === 'crack' || e.type === 'eggBreak') && sim.cocos.some((C) => C.eid === e.egg.id)) selfCrack++;
       n += ev.filter((x) => x.type.startsWith('coco')).length;
     }
-    const cap = COCO.snatch + COCO.hold[mode] + COCO.bored + 0.1;
+    const cap = COCO.snatch + COCO.hold[mode] + Math.max(tellS(COCO.wind[mode], dyn('monkey', 'medium').tell) * 1.3, COCO.bored) + 0.1;
     ok((n >= 3 || sim.state !== 'play') && worst <= cap && selfCrack === 0 && unanswerable === 0, `${mode}: a random player, 100 s: Coco acted (${n} events), longest hold ${worst.toFixed(1)} s (cap ${cap.toFixed(1)}), never cracked an egg himself, a held egg always had a move that answers it`);
   }
   const r = solve(L, { mode: 'medium' });

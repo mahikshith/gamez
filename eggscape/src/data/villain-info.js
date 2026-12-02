@@ -170,8 +170,8 @@ export const VILLAIN_INFO = {
   },
   monkey: { // 0.8.17 coco
     group: 'creature', name: 'Coco the Monkey',
-    does: 'Rides a ring, grabs eggs with his tail, throws banana peels.',
-    beat: 'Flick his ring hard: he flies off and lets the egg go.',
+    does: 'Hunts eggs, throws them back to the start, drops coconuts.', // 0.8.21 the throw and the coconut
+    beat: 'Flick his ring as he winds up or holds a coconut: off he flies.',
   },
   eagle: {
     group: 'creature', name: 'Eagle',
