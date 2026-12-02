@@ -6,6 +6,9 @@
 //   TWIST  level.rule ('' | 'freeze' | 'dark' | 'catch', src/puzzle.js)
 //   CAST   which villains walk in (CASTS below: each is the level data that villain needs, nothing else)
 //   WORLD  the theme (backdrop, ring look), and with it the feel
+//   MODS   parts the engine already has, laid onto the vault by data (MODS below): linked rings, a portal, moon
+//          gravity, gusts, thunder. mykee 2026-12-02 17:56: "two opposite rings that one twists the other ... we could
+//          also make the portal kind of a level ... space kind of levels as well, with a different set of twists".
 // mixLevel(base, pick) returns plain level data for the Sim. Pure data: no DOM, no save, no coins.
 export const TWIST_NAME = { freeze: 'Freeze Frame', dark: 'Lights Out', catch: 'Mama Catch' };
 
@@ -27,7 +30,20 @@ export const CASTS = {
 };
 export const CAST_KEYS = Object.keys(CASTS);
 
-// base: a campaign level (never changed). pick: { rule, cast: ['snake', ...], theme, name, id }
+// each mod changes the level data in place (L is already a copy). R(c): the middle radius of channel c.
+const RAD = Math.PI / 180;
+export const MODS = {
+  gears: (L) => { L.rings.forEach((r, i) => { if (i < L.rings.length - 1 && !r.motor && !L.rings[i + 1].motor) r.gear = i + 1; }); }, // one train: every ring turns its neighbour the other way
+  pairs: (L) => { L.rings.forEach((r, i) => { if (i % 2 === 0 && i < L.rings.length - 1 && !r.motor && !L.rings[i + 1].motor) r.gear = i + 1; else delete r.gear; }); }, // rings linked two by two
+  portal: (L, R) => { if (L.portals || L.rings.length < 4) return; const a = R(1), b = R(L.rings.length - 2); // a short cut from the first channel to the last but one
+    L.portals = [{ a: [+(a * Math.cos(210 * RAD)).toFixed(2), +(a * Math.sin(210 * RAD)).toFixed(2)], b: [+(b * Math.cos(-30 * RAD)).toFixed(2), +(b * Math.sin(-30 * RAD)).toFixed(2)] }]; },
+  moon: (L) => { L.gravity = 4.5; }, // space: everything falls slowly and bounces far
+  gusts: (L) => { if (!L.gusts) L.gusts = { delay: 7, every: 11, strength: 3, dur: 2 }; },
+  thunder: (L) => { if (!L.weather) L.weather = 'thunder'; },
+};
+export const MOD_KEYS = Object.keys(MODS);
+
+// base: a campaign level (never changed). pick: { rule, cast: ['snake', ...], mods: ['gears', ...], theme, name, id }
 export function mixLevel(base, pick = {}) {
   const L = JSON.parse(JSON.stringify(base));
   for (const k of VILLAIN_KEYS) delete L[k];
@@ -38,12 +54,14 @@ export function mixLevel(base, pick = {}) {
     const spec = { ...C.spec }; if (spec.ch != null) spec.ch = Math.min(spec.ch, top);
     L[C.key] = spec;
   }
+  const sp = L.spacing ?? 1, R = (c) => (L.r0 || 1.05) + (c - 0.5) * sp; // plain vaults: rings one spacing apart
+  for (const m of pick.mods || []) if (MODS[m]) MODS[m](L, R);
   if (pick.theme) L.theme = pick.theme;
   if (pick.rule) L.rule = pick.rule;
   if (pick.rule === 'dark') L.chickEggs = [{ kind: 'glow', hatched: true }]; // the lantern
   L.name = pick.name || TWIST_NAME[pick.rule] || L.name;
   L.id = pick.id || 900 + (base.id || 0);
-  L.twist = { vault: base.id, rule: pick.rule || '', cast: [...(pick.cast || [])] };
+  L.twist = { vault: base.id, rule: pick.rule || '', cast: [...(pick.cast || [])], mods: [...(pick.mods || [])] };
   return L;
 }
 
@@ -56,6 +74,7 @@ export function dealMix(n, levels, rules = ['freeze', 'dark', '']) {
   const own = menaceKey(base);
   const cast = [a === own ? CAST_KEYS[(CAST_KEYS.indexOf(a) + 1) % CAST_KEYS.length] : a];
   if (n % 4 === 3 && b !== cast[0]) cast.push(b); // every fourth mix is a pair of villains
-  return mixLevel(base, { rule, cast });
+  const mods = n % 3 === 1 ? [MOD_KEYS[((n - 1) / 3 | 0) % MOD_KEYS.length]] : []; // every third mix carries one mod
+  return mixLevel(base, { rule, cast, mods });
 }
 const menaceKey = (L) => CAST_KEYS.find((k) => L[CASTS[k].key]) || '';

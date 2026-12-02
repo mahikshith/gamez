@@ -5,7 +5,7 @@
 // the world unless a ring is turning; Mama Catch's nest follows its goal.
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
-import { CASTS, CAST_KEYS, VILLAIN_KEYS, mixLevel, dealMix } from '../src/data/twists.js';
+import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, mixLevel, dealMix } from '../src/data/twists.js';
 import { puzzleLive, ruleOf } from '../src/puzzle.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
@@ -21,6 +21,24 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
     catch (e) { fails.push(`L${base.id}+${c}: ${String(e.message).slice(0, 80)}`); }
   }
   ok(!fails.length, `${n} mixes (every plain vault, every cast) build and run ten seconds` + (fails.length ? ': ' + fails.slice(0, 6).join(' | ') + ` (${fails.length})` : ''));
+}
+{ // every vault x every mod builds and runs; each mod does what it says
+  const fails = []; let n = 0;
+  for (const base of vaults) for (const m of MOD_KEYS) {
+    n++;
+    try { run(mixLevel(base, { mods: [m], cast: ['snake'] }), 6); } catch (e) { fails.push(`L${base.id}+${m}: ${String(e.message).slice(0, 80)}`); }
+  }
+  ok(!fails.length, `${n} mixes (every plain vault, every mod) build and run` + (fails.length ? ': ' + fails.slice(0, 6).join(' | ') + ` (${fails.length})` : ''));
+  const base = LEVELS[8];
+  { const sim = new Sim(mixLevel(base, { mods: ['gears'] }), { mode: 'medium' }); const a0 = sim.rings.map((r) => r.body.getAngle()); const r = sim.rings[1]; r.held = true; r.target = r.body.getAngle() + 0.6;
+    for (let i = 0; i < 0.5 / DT; i++) { r.target = r.body.getAngle() + 0.3; sim.step(DT); }
+    const d = sim.rings.map((r, i) => r.body.getAngle() - a0[i]);
+    ok(d[1] > 0.1 && d[0] < -0.1 && d[2] < -0.1 && d[3] > 0.1, 'gears: one hand turns the whole vault, each ring against its neighbour'); }
+  { const L = mixLevel(base, { mods: ['portal'] }), sim = new Sim(L, { mode: 'medium' }); const P = sim.portals[0];
+    const ra = Math.hypot(P.ax, P.ay), rb = Math.hypot(P.bx, P.by);
+    ok(sim.portals.length === 1 && ra > sim.rings[0].r + 0.2 && ra < sim.rings[1].r - 0.2 && rb > sim.rings[sim.rings.length - 3].r + 0.2 && rb < sim.rings[sim.rings.length - 2].r - 0.2, 'portal: one pair, its ends in the middle of the first channel and the last but one'); }
+  ok(new Sim(mixLevel(base, { mods: ['moon'] }), { mode: 'medium' }).g < 5, 'moon: low gravity');
+  ok(mixLevel(LEVELS.find((l) => l.portals && !l.boss && !l.water && !l.shape), { mods: ['portal'] }).portals.length >= 1, 'a vault that has portals keeps its own');
 }
 { // a mix leaves its vault alone, and carries only the cast asked for
   const base = LEVELS[8], before = JSON.stringify(base), L = mixLevel(base, { rule: 'freeze', cast: ['raccoon', 'snake'] });
