@@ -1057,7 +1057,7 @@ export function p2Event(ev, fx, api) {
       switch (ev.power) {
         case 'frostnova':
           audio.play('glass_crack', { vol: 0.9, pitch: 0.7 }); audio.play('wind_gust', { vol: 0.6, pitch: 1.4 });
-          fx.wave(0, 0, (api.sim.outerR || 4) * 1.1, '#dff6ff', 0.6, 0.18);
+          if (api.sim && api.sim.rings) for (const r of api.sim.rings) for (let i = 0; i < 5; i++) { const q = (i / 5) * TAU + r.r; fx.chips(r.r * Math.cos(q), r.r * Math.sin(q), '#dff6ff', 2, 1.4); } // fx821: frost bursts off every ring (no vault ring: the Sun Roar's)
           once('frostnova', 'Frost nova! Thorns shatter at a touch. The rings thaw icy: eggs slide far.');
           break;
         case 'shock':
@@ -1132,7 +1132,7 @@ export function p2Event(ev, fx, api) {
     }
     case 'p2Sneeze': // the Pepper twister's sneeze: one big blast from the funnel, the camera jolts
       audio.play('squish', { intensity: 1, pitch: 1.5 }); audio.play('wind_gust', { vol: 0.9, pitch: 1.3 }); audio.play('bubble_pop', { vol: 0.8, pitch: 0.55 });
-      fx.wave(ev.x, ev.y, (api.sim && api.sim.outerR ? api.sim.outerR : 4) * 1.05, '#ffd9b0', 0.45, 0.16);
+      fx.smoke(ev.x, ev.y, 6, 'rgba(255,190,140,0.55)'); // fx821: a cloud of pepper, not a ring
       fx.shake = Math.max(fx.shake, 0.4);
       break;
     case 'p2Fling':

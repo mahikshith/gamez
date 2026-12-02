@@ -894,6 +894,15 @@ function drawEmblem(ctx, id, t) {
   else if (EMBLEM_ART[id]) EMBLEM_ART[id](ctx, t);
 }
 
+// 0.8.21 fx821: a power's emblem alone in world space (y up), s metres across its 100-unit box (render/powerfx.js)
+export function drawPowerEmblem(ctx, id, x, y, s, t = 0) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s / 100, -s / 100);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  try { drawEmblem(ctx, id, t); } catch (e) { /* art must never break the frame */ }
+  ctx.restore();
+}
+
 // v3.1 frost orb: a six-armed snowflake that turns slowly
 function emblemFrost(ctx, t) {
   ctx.save();

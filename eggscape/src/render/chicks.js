@@ -9,6 +9,7 @@ import { drawEgg } from './world.js';
 import { POWER_INFO, ORB_ART } from './powers.js';
 import { stamp } from './stamp.js';
 import { bake } from './castkit.js';
+import { powerFx, HATCH_ART } from './powerfx.js'; // 0.8.21 fx821: each power's own effect and sound
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const mod = (a, b) => ((a % b) + b) % b;
@@ -1226,6 +1227,7 @@ function hatchShell(ctx, kind, h, k, front) {
 }
 
 // Draws one chick kind at (cx, cy) (y-down px), egg size s. st as above.
+HATCH_ART.draw = (...a) => drawKindChick(...a); // (a hatch orb's power moment shows the chick: render/powerfx.js)
 export function drawKindChick(ctx, kind, cx, cy, s, t = 0, st = {}) {
   if (!(s > 0) || !KIND[kind]) return;
   ctx.save();
@@ -1870,36 +1872,7 @@ export function drawChickFX(ctx, sim, t, k) {
     if (!e.alive || e.saved || !e.chick || !e.powK || !e.body) continue;
     const p = e.body.getPosition(), kind = e.chickKind;
     if (kind === 'glow') {
-      const u = clamp(1 - e.powT / 0.7, 0, 1), R = GLOW_R * (0.25 + 0.75 * Math.sqrt(u)), a = 1 - u;
-      const x = e.powX ?? p.x, y = e.powY ?? p.y;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, R);
-      g.addColorStop(0, `rgba(255,236,120,${0.85 * a})`);
-      g.addColorStop(0.6, `rgba(255,236,120,${0.45 * a})`);
-      g.addColorStop(1, 'rgba(255,220,90,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, R, 0, TAU);
-      ctx.fill();
-      // the shock ring and rays
-      ctx.lineWidth = Math.max(3 * px, 0.05 * a);
-      ctx.strokeStyle = `rgba(70,40,0,${0.8 * a})`; ctx.lineWidth = Math.max(5 * px, 0.08 * a);
-      ctx.beginPath();
-      ctx.arc(x, y, R, 0, TAU);
-      ctx.stroke();
-      ctx.lineWidth = Math.max(3 * px, 0.05 * a);
-      ctx.strokeStyle = `rgba(255,210,50,${a})`;
-      ctx.beginPath();
-      ctx.arc(x, y, R, 0, TAU);
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(255,240,150,${0.9 * a})`;
-      ctx.lineWidth = Math.max(2 * px, 0.03);
-      for (let i = 0; i < 12; i++) {
-        const b = (i / 12) * TAU + 0.2, r0 = R * 0.35, r1 = R * (0.7 + 0.25 * (i % 2));
-        ctx.beginPath();
-        ctx.moveTo(x + Math.cos(b) * r0, y + Math.sin(b) * r0);
-        ctx.lineTo(x + Math.cos(b) * r1, y + Math.sin(b) * r1);
-        ctx.stroke();
-      }
+      // fx821: the FLASH is hard-edged beams of light (render/powerfx.js 'beams'), not a glowing disc and a ring
     } else if (kind === 'dash') {
       // 0.8.21: a comet tail that follows the curve of its ring (it runs along a channel), three speed lines in it and a
       // chevron of pushed air ahead of its beak. All strokes along the run: nothing round.
@@ -2054,27 +2027,22 @@ export function chickEvent(ev, fx, api) {
       fx.wave(ev.x, ev.y, 0.75, `rgb(${C.glow})`, 0.35, 0.08);
       api.toast?.(ev.kind === 'peck' ? 'Sun chick: tap it for a SUN ROAR!' : `${C.name}: tap it to use its power!`);
       break;
-    case 'chickPower':
-      if (C && ev.kind !== 'dash') fx.wave(ev.x, ev.y, 0.6, `rgb(${C.glow})`, 0.3, 0.06); // (the dash sets off with dust and a gust, no ring: its effects are straight)
-      if (ev.kind === 'dash') { audio.play('wind_gust', { pitch: 1.8, vol: 0.8 }); fx.dust(ev.x, ev.y - 0.2, 6); }
-      if (ev.kind === 'swoop') audio.play('wind_gust', { pitch: 1.3, vol: 0.7 });
-      if (ev.kind === 'bulk') { audio.play('bubble_on', { pitch: 0.6 }); fx.dust(ev.x, ev.y - 0.25, 10, 'rgba(200,240,160,0.8)'); popup(ev.x, ev.y + 0.7, 'PUFF!', { color: '#b6f070', size: 24, life: 0.9 }); }
-      if (ev.kind === 'pick') audio.play('motor_tick', { pitch: 2.2 });
+    case 'chickPower': // fx821: each kind its own effect and sound (render/powerfx.js); no ring. The glow's is its FLASH, the sun's its ROAR
+      if (ev.kind === 'dash') { powerFx('chick:dash', ev.x, ev.y, null, audio, fx); fx.dust(ev.x, ev.y - 0.2, 6); }
+      if (ev.kind === 'swoop') powerFx('chick:swoop', ev.x, ev.y, { egg: ev.egg }, audio, fx);
+      if (ev.kind === 'bulk') { powerFx('chick:bulk', ev.x, ev.y, { egg: ev.egg }, audio, fx); popup(ev.x, ev.y + 0.7, 'PUFF!', { color: '#b6f070', size: 24, life: 0.9 }); }
+      if (ev.kind === 'pick') powerFx('chick:pick', ev.x, ev.y, null, audio, fx);
       break;
-    case 'chickFlash':
-      audio.play('thunder', { pitch: 1.6, vol: 0.8 });
-      audio.play('fire_ignite', { pitch: 1.4 });
-      fx.flash = Math.max(fx.flash || 0, 0.55);
+    case 'chickFlash': // its beams of light (render/powerfx.js)
+      powerFx('chick:glow', ev.x, ev.y, { r: ev.R, egg: ev.egg }, audio, fx);
+      fx.flash = Math.max(fx.flash || 0, 0.35);
       fx.flashColor = '#ffd84a';
-      fx.sparkle(ev.x, ev.y, 24, '#fff2a0');
       fx.shake = Math.max(fx.shake, 0.3);
       popup(ev.x, ev.y + 0.75, 'FLASH!', { sub: ev.n ? `${ev.n} thorns burnt` : '', color: '#fff27a', size: 28, life: 1.1 });
       break;
     case 'chickRoar': // the sun chick: the wave crosses the whole vault (drawRoar), the vault shakes
       ROARS.push({ x: ev.x, y: ev.y, t0: null });
-      audio.play('thunder', { pitch: 0.75, vol: 1 });
-      audio.play('wind_gust', { pitch: 0.7, vol: 0.9 });
-      audio.play('twin_hatch', { pitch: 1.5, vol: 0.8 });
+      powerFx('chick:peck', ev.x, ev.y, null, audio, fx); // (its sound; the wave is drawRoars)
       fx.flash = Math.max(fx.flash || 0, 0.4);
       fx.flashColor = '#ffe9a0';
       fx.sparkle(ev.x, ev.y, 30, '#fff2a0');

@@ -9,6 +9,7 @@
 //   phoenix flame orange, a crest of live flame, a long burning tail   tock  brass, twin alarm bells, a clock-face shell, a wind-up key
 //   bubble  sky blue with pink wings, a bubble wand, a bubble blown off the beak
 // Chick art is drawn in px space, y down, centred on the body; s = the body height in px.
+import { powerFx } from './powerfx.js'; // 0.8.21 fx821: each strike chick its own effect and sound
 import { geckoAnchor } from './gecko15.js';
 import { clamp, lerp, ss, hash, blinkAt, form, contact, bake } from './castkit.js';
 import { boltStroke } from './status.js';
@@ -721,21 +722,19 @@ export function strikeEvent(ev, fx, api) {
       if (ev.miss) { audio.play('bubble_pop', { pitch: 0.8 }); popup(ev.x, ev.y + 0.5, 'Missed!', { color: '#ffe0b0', size: 18 }); return true; }
       if (S && S.premium) { // no villain takes this hit: the Phoenix grabs an egg, the Bubble Chick blows, Tick-Tock rings (premium.js)
         api.hitStop(0.06); fx.kick(0.25);
-        if (ev.id === 'phoenix') audio.play('fire_burn', { vol: 0.6, pitch: 1.3 });
-        else if (ev.id === 'bubble') { audio.play('bubble_on', { pitch: 0.9 }); popup(ev.x, ev.y + 1.2, 'Bubbles!', { color: col[2], size: 22 }); fx.wave(ev.x, ev.y, 1.6, '#d8f6ff', 0.5, 0.1); }
+        if (ev.id === 'phoenix') powerFx('strike:phoenix', ev.x, ev.y, null, audio, fx); // its wings of flame
+        else if (ev.id === 'bubble') { powerFx('strike:bubble', ev.x, ev.y, null, audio, fx); popup(ev.x, ev.y + 1.2, 'Bubbles!', { color: col[2], size: 22 }); }
         if (api.buzz) api.buzz('strike');
         return true;
       }
       hitBegin(ev, POST.ang);
       audio.play('strike_hit', { pitch: ev.boss ? 0.8 : 1 }); if (api.buzz) api.buzz('strike'); // the hero beat; the chick's own effect sound plays with it
       api.hitStop(ev.boss ? 0.12 : 0.08); api.punch(ev.boss ? 0.09 : 0.06, ev.x, ev.y); fx.kick(ev.boss ? 0.55 : 0.4);
-      fx.impact(ev.x, ev.y, 0.6, col[2]);
-      if (ev.id === 'freeze') { audio.play('glass_crack', { pitch: 0.75 }); audio.play('glass_break', { vol: 0.5, pitch: 1.3 }); fx.wave(ev.x, ev.y, 1.4, '#dff6ff', 0.5, 0.14); fx.chips(ev.x, ev.y, '#cfefff', 12, 3); fx.sparkle(ev.x, ev.y, 10, '#ffffff'); }
-      else if (ev.id === 'thunder') { audio.play('thunder', { vol: 0.8, pitch: 1.2 }); fx.flash = 0.35; fx.flashColor = '#fff6c0'; fx.sparkle(ev.x, ev.y, 14, '#fff27a'); }
-      else if (ev.id === 'bomb') { audio.play('bomb_explode'); fx.explosion(ev.x, ev.y, 0.9); }
-      else if (ev.id === 'decoy') { audio.play('hen_land', { pitch: 1.6 }); fx.dust(ev.x, ev.y, 8); }
-      else if (ev.id === 'tornado') { audio.play('wind_gust', { vol: 0.9, pitch: 1.1 }); fx.wave(ev.x, ev.y, 1.1, '#dcfff4', 0.5, 0.12); }
-      else if (ev.id === 'glue') { audio.play('squish', { intensity: 1, pitch: 0.7 }); fx.burst(ev.x, ev.y, 12, (i, a, b) => ({ x: ev.x, y: ev.y, vx: (a - 0.5) * 5, vy: b * 4, g: 9, life: 0.6 + b * 0.4, size: 0.05 + a * 0.05, color: i % 2 ? '#c08af6' : '#8a52cc', type: 'drop', floor: ev.y - 0.3 })); }
+      fx.impact(ev.x, ev.y, 0.6, col[2], false); // (the comic star only: fx821, no ring)
+      powerFx('strike:' + ev.id, ev.x, ev.y, null, audio, fx); // its own shape and sound (render/powerfx.js): ice shards on the ring, a forked bolt, a blast cloud, feathers, a swirl, a goo splat
+      if (ev.id === 'thunder') { fx.flash = 0.35; fx.flashColor = '#fff6c0'; fx.sparkle(ev.x, ev.y, 8, '#fff27a'); }
+      else if (ev.id === 'bomb') fx.explosion(ev.x, ev.y, 0.9, false);
+      else if (ev.id === 'decoy') fx.dust(ev.x, ev.y, 6);
       if (ev.cancel) popup(ev.x, ev.y + 0.8, ev.hurt ? 'Interrupted! Hit!' : 'Interrupted!', { color: '#ffd76a', size: 22 });
       else popup(ev.x, ev.y + 1.45, { freeze: 'Frozen solid!', thunder: 'Thunderstruck!', bomb: 'Boom!', decoy: 'Peep?', tornado: 'Whirled away!', glue: 'Glued!' }[ev.id] || '', { color: col[2], size: 18 });
       return true;

@@ -533,7 +533,7 @@ export function drawGoose(ctx, cx, cy, s, P) {
 /* =================================================================== EFFECTS (world space, metres, y up) */
 
 // rings of sound spreading from the beak
-// the crow's sound rings: 3 bold rings from the beak that sweep the whole vault in WAVE_T s (tau = s since the blast).
+// the crow's sound rings: 3 bold zigzag sound fronts (fx821) from the beak that sweep the whole vault in WAVE_T s (tau = s since the blast).
 // Dark brown underlay, warm gold body, cream core: readable on every backdrop. Calm: thinner and fainter.
 const WAVE_T = 0.45, BLAST = 0.22;
 function soundRings(ctx, x, y, tau, k, speed = 20, reach = 9, calm = false) {
@@ -547,12 +547,14 @@ function soundRings(ctx, x, y, tau, k, speed = 20, reach = 9, calm = false) {
     if (f > 1.25) continue;
     const al = clamp(a / 0.04, 0, 1) * (1 - sstep((f - 0.7) / 0.55)) * (1 - i * 0.12) * (calm ? 0.6 : 1), w = (calm ? 0.7 : 1) * (15 - i * 2.5) * (1 - 0.35 * clamp(f, 0, 1));
     ctx.globalAlpha = al;
-    ctx.strokeStyle = LINE; ctx.lineWidth = (w + 5) / k;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = '#ffc44d'; ctx.lineWidth = w / k;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = '#fff6d8'; ctx.lineWidth = w * 0.42 / k;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    // fx821 (mykee: "don't make everything circular"): the crow is a SOUND, so its fronts are zigzag sound marks in
+    // broken pieces (the Sun Roar keeps the one smooth vault-wide wave)
+    const zig = () => { ctx.beginPath(); const segs = 9, per = 7, amp = 0.09 + 0.05 * (1 - i * 0.3); for (let sgi = 0; sgi < segs; sgi++) { const a0 = (sgi / segs) * TAU + i * 0.25 + tau * 0.8; for (let j = 0; j <= per; j++) { const a = a0 + (j / per) * (TAU / segs) * 0.66, rr = r + (j % 2 ? amp : -amp); if (j) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } } };
+    ctx.lineJoin = 'round';
+    zig();
+    ctx.strokeStyle = LINE; ctx.lineWidth = (w + 5) / k; ctx.stroke();
+    ctx.strokeStyle = '#ffc44d'; ctx.lineWidth = w / k; ctx.stroke();
+    ctx.strokeStyle = '#fff6d8'; ctx.lineWidth = w * 0.42 / k; ctx.stroke();
   }
   ctx.restore();
 }

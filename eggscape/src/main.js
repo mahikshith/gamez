@@ -62,6 +62,7 @@ import { geckoStrikeEv, drawGeckoCard, geckoAnchor } from './render/gecko15.js';
 import { drawBossRings, drawBossUnder, drawBossOver, drawBossActor, drawBossBar, drawMagnetField, bossPose, setBossView } from './render/boss.js'; // bosses (v3.1)
 import { galeNow, BOSS_TITLE, ATTACK_NAME, BOSS_MODE, bossProgress } from './sim/boss.js';
 import { magnetEvent, magnetLean } from './render/magnet.js'; // 2026-11-20: the magnet's look
+import { powerFx, drawPowerFx, pfxWants } from './render/powerfx.js'; // 0.8.21 fx821: every power its own effect and sound
 import { drawChickEgg, drawChickFX, drawHardIce, chickEvent, chickLabel, drawKindChick, drawReady, drawRoars, roarOn } from './render/chicks.js'; // v3.2 chick kinds
 import { drawP2Back, drawP2Front, p2Event, drawLiveRing } from './render/powers2.js'; // v3.4 powers and combos
 import { warpXfBegin, warpXfEnd } from './render/warp.js'; // v3.4 warp gate: a creature drawn going through it
@@ -2457,7 +2458,7 @@ function rewound(back) {
   DR.keepHot(save); persist();
   setScreen('play');
   portal.gameplayStart();
-  audio.play('rewind');
+  powerFx('boost:rewind', 0, 0, null, audio, G.fx); // fx821: clock hands sweep backwards
   popPrize(`Back ${REWIND_S} seconds`, (c, x, y, S) => rewindArt(c, x, y, S), 'hud:clock', 0.7); // 0.8.17: it flies onto the clock
 }
 
@@ -4412,6 +4413,7 @@ function v3Event(ev, fx) {
       if (!V3_SOFT[ev.why]) break;
       popup(ev.x, ev.y + 0.5, ev.why === 'stone' && ev.egg && ev.egg.iron ? 'Iron: no crack' : V3_SOFT[ev.why], { color: '#9dff9d', size: 16, life: 0.9 });
       if (ev.why === 'water') { audio.play('splash', { vol: 0.6 }); fx.dust(ev.x, ev.y - 0.2, 6, 'rgba(140,200,255,0.8)'); }
+      else if (ev.why === 'stone' || ev.why === 'sponge') powerFx(ev.why === 'stone' ? 'boost:stone' : 'boost:sponge', ev.x, ev.y, null, audio, fx); // fx821: a stone plate / the sponge squashes
       break;
     case 'smash':
       audio.play('rock_hit');
@@ -4925,25 +4927,23 @@ function perkBeat(ev, fx) {
   G.perkT = G.t;
   buzz('pick');
   const x = ev.x, y = ev.y;
-  if (ev.id === 'robot') { // Grip: a servo sparkle as it brakes on ice (no popup: it happens often)
-    fx.sparkle(x, y - 0.1, 5, '#cfe4ff');
-    audio.play('motor_tick', { vol: 0.35, pitch: 1.6 });
+  powerFx('perk:' + ev.id, x, y, ev, audio, fx); // fx821: its own shape and sound (render/powerfx.js): a clover, back plates, flame tongues, a snowflake, an arc, a scallop, jaws ...
+  if (ev.id === 'robot') { // Grip: cleats bite as it brakes on ice (no popup: it happens often)
+    fx.sparkle(x, y - 0.1, 3, '#cfe4ff');
     return;
   }
   if (ev.id === 'galaxy') { // Star Pull: the orb streaks in
-    fx.sparkle(ev.ox ?? x, ev.oy ?? y, 8, '#bfa8ff');
-    fx.whoosh(ev.ox ?? x, ev.oy ?? y, x - (ev.ox ?? x), y - (ev.oy ?? y));
-    audio.play('power_pickup', { vol: 0.5, pitch: 1.35 });
+    fx.sparkle(ev.ox ?? x, ev.oy ?? y, 6, '#bfa8ff');
     return;
   }
   const say = (txt, col) => popup(x, y + 0.55, txt, { color: col, size: 20, life: 1.1 });
-  if (ev.id === 'speckled') { fx.sparkle(x, y, 12, '#9bff8a'); fx.impact(x, y, 0.3, '#b6ffa0'); audio.play('near_miss', { vol: 0.8 }); say('LUCKY FRECKLES!', '#8dff78'); }
-  else if (ev.id === 'dino') { fx.chips(x, y, '#5fd16a', 9, 2.4); fx.impact(x, y, 0.34, '#7fe08a'); audio.play('thorn_snap'); audio.play('steel_on', { vol: 0.4, pitch: 1.4 }); say('THICK SHELL!', '#7fe08a'); }
-  else if (ev.id === 'lava') { for (let i = 0; i < 7; i++) fx.flameAt(x + (Math.random() - 0.5) * 0.3, y + (Math.random() - 0.5) * 0.3, 1.1); fx.smoke(x, y + 0.25, 3); audio.play('fire_burn'); audio.play('fire_ignite', { vol: 0.5, pitch: 1.3 }); say('HOT SHELL!', '#ff9b3a'); }
-  else if (ev.id === 'frosty') { const fxx = ev.vx ?? x, fxy = ev.vy ?? y; fx.sparkle(fxx, fxy, 14, '#dff6ff'); fx.wave(fxx, fxy, 1.1, '#dff6ff', 0.5, 0.12); audio.play('glass_crack', { vol: 0.8, pitch: 0.75 }); audio.play('frost_lick', { vol: 0.6 }); say('FROST TOUCH!', '#bfe6ff'); }
-  else if (ev.id === 'thunder') { const zx = ev.vx ?? x, zy = ev.vy ?? y; fx.sparkle(zx, zy, 12, '#ffe14a'); fx.impact(zx, zy, 0.4, '#fff3a6'); audio.play('thunder', { vol: 0.6, pitch: 1.2 }); say('THUNDER EGG!', '#ffe14a'); }
-  else if (ev.id === 'pearl') { fx.sparkle(x, y, 14, '#ffd8ef'); fx.wave(x, y, 0.9, '#fff6ff', 0.5, 0.1); audio.play('glass_crack', { vol: 0.5, pitch: 1.5 }); audio.play('unlock', { vol: 0.5 }); say('PEARL SHINE!', '#ffc9ea'); }
-  else if (ev.id === 'gator') { const gx = ev.vx ?? x, gy = ev.vy ?? y; fx.chips(gx, gy, '#4aa84f', 8, 2.2); audio.play('gator_snap', { vol: 0.8 }); say('SNAP BACK!', '#8de08a'); }
+  if (ev.id === 'speckled') { fx.sparkle(x, y, 8, '#9bff8a'); say('LUCKY FRECKLES!', '#8dff78'); }
+  else if (ev.id === 'dino') say('THICK SHELL!', '#7fe08a');
+  else if (ev.id === 'lava') { for (let i = 0; i < 4; i++) fx.flameAt(x + (Math.random() - 0.5) * 0.3, y + (Math.random() - 0.5) * 0.3, 1.1); say('HOT SHELL!', '#ff9b3a'); }
+  else if (ev.id === 'frosty') { fx.sparkle(ev.vx ?? x, ev.vy ?? y, 8, '#dff6ff'); say('FROST TOUCH!', '#bfe6ff'); }
+  else if (ev.id === 'thunder') { fx.sparkle(ev.vx ?? x, ev.vy ?? y, 8, '#ffe14a'); say('THUNDER EGG!', '#ffe14a'); }
+  else if (ev.id === 'pearl') { fx.sparkle(x, y, 8, '#ffd8ef'); say('PEARL SHINE!', '#ffc9ea'); }
+  else if (ev.id === 'gator') say('SNAP BACK!', '#8de08a');
 }
 // the HUD's power chip: the equipped egg's power icon in a small glass pill, pulsing for a beat when it fires
 function perkChipHud(x, y, u) {
@@ -4997,7 +4997,7 @@ function handleEvents() {
     switch (ev.type) {
       case 'allyCrow': // the rooster crows: one short shake and a beat of hit-stop (calm: none); the wave itself is drawn in render/allies.js
         fx.kick(0.34); hitStop(0.06); camPunch(0.03, ev.x, ev.y); if (!shotsHit()) camMoment(ev.x, ev.y); // 0.8.19: the shot goes to the villains the crow lands on (nobody there: the rooster)
-        audio.play('crow_old'); // 2026-11-23 mykee: the rebuilt crow is out, the earlier one is back
+        powerFx('helper:ally', ev.x, ev.y, null, audio, fx); // crow_old (2026-11-23 mykee: the rebuilt crow is out, the earlier one is back); its zigzag sound fronts: render/allies.js
         buzz('crow');
         break;
       case 'bump':
@@ -5105,10 +5105,9 @@ function handleEvents() {
         break;
       case 'pickup': {
         // discovery (F19/C11): the first touch reveals the orb and is remembered
-        const snd = { fire_red: 'fire_ignite', fire_black: 'fire_ignite', fire_green: 'unlock', fire_gold: 'twin_hatch', stone: 'steel_on', bubble: 'bubble_on', water: 'splash', thunder: 'thunder', thorn: 'thorn_hit', twin: 'twin_hatch', magnet: 'unlock', hourglass: 'rewind', feather: 'unlock', rockskin: 'steel_on', curse: 'thorn_hit', frostnova: 'glass_crack', shock: 'thunder', thunderclap: 'thunder', laser: 'fire_ignite', spin: 'wind_gust', pepper: 'squish', shrink: 'bubble_pop', iron: 'steel_on', decoy: 'twin_hatch' }[ev.power];
-        audio.play('power_pickup'); // the hero beat; the power's own sound sits under it
-        if (snd) audio.play(snd, { vol: 0.7 });
-        fx.orbBurst(ev.x, ev.y, powerInfo(ev.power).color); // a burst in the orb's own colour
+        audio.play('power_pickup'); // the hero beat; the power's own sound sits under it (render/powerfx.js, with its emblem jumping out of the egg)
+        powerFx('orb:' + ev.power, ev.x, ev.y, null, audio, fx);
+        fx.orbBurst(ev.x, ev.y, powerInfo(ev.power).color); // streaks in the orb's own colour (fx821: no rings)
         eggFx(ev.egg).sv -= 5; // the egg swells with it for a beat
         hitStop(0.045);
         camPunch(0.04, ev.x, ev.y);
@@ -5145,8 +5144,8 @@ function handleEvents() {
       case 'honey':
         audio.play('squish', { intensity: 0.4 });
         break;
-      case 'stoneHit':
-        audio.play('rock_hit', { vol: 0.7 });
+      case 'stoneHit': // fx821: the stone plate shrugs the thorn off
+        if (ev.egg && ev.egg.body) { const sp = ev.egg.body.getPosition(); powerFx('boost:stone', sp.x, sp.y, null, audio, fx); } else audio.play('rock_hit', { vol: 0.7 });
         break;
       case 'lightning': {
         audio.play('thunder');
@@ -5251,8 +5250,7 @@ function handleEvents() {
       case 'magnetMiss':
         magnetEvent(ev, fx);
         break;
-      case 'goldenSave':
-        audio.play('thorn_snap');
+      case 'goldenSave': { const gp = ev.egg.body.getPosition(); powerFx('boost:golden', gp.x, gp.y, null, audio, fx); } // fx821: a gold star pops
         popup(ev.egg.body.getPosition().x, ev.egg.body.getPosition().y + 0.5, 'GOLDEN SHELL!', { color: '#ffd23f', size: 22 });
         break;
       case 'perk': perkBeat(ev, fx); break; // the egg skin's power fires (sim/perks.js)
@@ -6620,7 +6618,7 @@ function render() {
   if (roll) ctx.rotate(roll);
   ctx.scale(k, -k);
   ctx.translate(-camX, -camY);
-  const worldM = roarOn() ? ctx.getTransform() : null; // 0.8.21: the sun roar is drawn in this space again, over the weather
+  const worldM = roarOn() || pfxWants(sim) ? ctx.getTransform() : null; // 0.8.21: the sun roar is drawn in this space again, over the weather
   if (DEV && G.probe) G.probe('ground');
   { const bq = blastQ(); if (bq < 0.3) { if (bq > 0) { ctx.save(); ctx.globalAlpha *= 1 - bq / 0.3; } W.drawVaultBack(ctx, sim, G.theme); if (bq > 0) ctx.restore(); } } // premium pass: plate behind the vault (it goes with the vault: it used to stay as a ghost disc)
   if (DEV && G.probe) G.probe('vaultback');
@@ -6763,7 +6761,7 @@ function render() {
 
 
   if (G.screen === 'play') drawLesson(ctx, W_, H_); // 0.8.18 teaching moment: dim, spotlight, ghost finger (under the HUD)
-  if (worldM) { ctx.save(); ctx.setTransform(worldM); drawRoars(ctx, sim, t, k); ctx.restore(); } // 0.8.21 the sun chick's wave: over the weather, the tint and a lesson's dim, so it keeps its gold
+  if (worldM) { ctx.save(); ctx.setTransform(worldM); drawRoars(ctx, sim, t, k); drawPowerFx(ctx, sim, t, k, { calm: save.calm, audio, fx: G.fx }); ctx.restore(); } // 0.8.21 the sun chick's wave: over the weather, the tint and a lesson's dim, so it keeps its gold
   // UI
   if (DEV && G.probe) G.probe('tintEtc');
   if (G.screen !== 'title' && G.screen !== 'levels' && G.screen !== 'store' && G.screen !== 'extras' && G.screen !== 'practice' && G.screen !== 'info' && G.screen !== 'intro' && G.screen !== 'win' && G.screen !== 'fail' && G.screen !== 'pause') drawHUD();
@@ -6853,6 +6851,7 @@ function drawScarecrowAt(sim, k, t) {
   const gone = left > 0 ? 0 : t - S.endT;
   if (!S.on || gone > 1 || k < 20 || !G.henAt) return;
   const n = sim.nest.getPosition(), H = G.henAt, calm = save.calm, h = H.s * k * 1.12;
+  if (!S.pf && left > 0) { S.pf = 1; powerFx('boost:scare', 2 * n.x - H.x, H.y, null, audio, G.fx); } // fx821: straw bursts up, the hat tips
   const pop = calm ? 1 : Math.min(1, (t - S.t0) / 0.32), grow = pop < 1 ? 1 + 0.18 * Math.sin(pop * Math.PI) : 1; // up out of the ground with a small overshoot
   const fall = calm ? 0 : clamp(gone / 0.45, 0, 1), fade = clamp(1 - (gone - 0.55) / 0.4, 0, 1);
   ctx.save();
@@ -13806,6 +13805,7 @@ if (DEV) window.__egg = {
   mapScroll(y) { G.mscroll.y = y; G.mscroll.v = 0; G.mscroll.focus = G.world + ':' + G.mscroll.enter; },
   G, LEVELS, LAB, ui, art: { drawEagle: devEagle, drawOctopus: devOcto, octoAnim: devOctoAnim, drawJelly: devJelly }, drawVillainPortrait, PORTRAIT_BG, HEN_SKIN_ORDER: E.HEN_SKIN_ORDER, SKIN_ORDER: E.SKIN_ORDER, setEggSkin: (k) => W.setSkin(k),
   get sim() { return G.sim; },
+  pfx: (id, x, y, o) => powerFx(id, x, y, o, audio, G.fx), // fx821 proof strips
   start: (i, o) => startLevel(i, o),
   endRun: (won) => (won ? onWin() : onFail()), // the real win and fail paths (the engine, the spin meter, the reminder question), not just the card
   CHICK_DEMOS,

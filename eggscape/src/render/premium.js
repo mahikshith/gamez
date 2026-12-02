@@ -1,6 +1,7 @@
 // The premium chicks' effects (Phoenix, Tick-Tock, Bubble) and the Thorn Snips boost, in the world, plus the small shared
 // shapes their art is built from (a flame tongue, a cog, a soap bubble) and the gold crown that marks a premium chick.
 // Render only: rules in sim/strike.js, data in data/strikes.js. World space is y up (k px per m), like render/strike.js.
+import { powerFx } from './powerfx.js';
 import { clamp, lerp, ss, hash } from './castkit.js';
 
 const TAU = Math.PI * 2;
@@ -159,7 +160,6 @@ export function premiumEvent(ev, fx, api) {
   switch (ev.type) {
     case 'stkScoop':
       fx.burst(ev.x, ev.y, 16, (i, a, b) => ({ x: ev.x, y: ev.y, vx: (a - 0.5) * 4, vy: 1 + b * 3, drag: 1.4, g: -0.5, life: 0.5 + b * 0.5, size: 0.06 + a * 0.06, color: i % 2 ? '#ff7a1a' : '#ff4d12', hot: '#ffe27a', type: 'flame' }));
-      fx.wave(ev.x, ev.y, 1.1, '#ffd23a', 0.45, 0.12);
       popup(ev.x, ev.y + 0.9, 'Rescued!', { color: '#ffd86a', size: 22 });
       once('stkPhx', 'Phoenix Chick: it flies once a level, so pick your moment.', 3);
       return true;
@@ -169,15 +169,14 @@ export function premiumEvent(ev, fx, api) {
       fx.burst(ev.x, ev.y + 0.6, 12, (i, a, b) => ({ x: ev.x + (a - 0.5) * 0.6, y: ev.y + 0.6, vx: (a - 0.5) * 2, vy: 1.5 + b * 2.5, drag: 1.2, life: 0.6 + b * 0.5, size: 0.05 + a * 0.05, color: '#ff6a1a', hot: '#fff3b0', type: 'flame' })); // it bursts into embers
       return true;
     case 'stkTock':
-      audio.play('strike_hit', { pitch: 1.4 }); audio.play('unlock', { pitch: 0.8, vol: 0.7 });
-      fx.flash = 0.4; fx.flashColor = '#ffe8b0';
-      fx.wave(ev.x, ev.y, 2.4, '#fff1c8', 0.6, 0.14); fx.wave(0, 0, 4, '#e8c48a', 0.9, 0.08, { delay: 0.1 });
+      powerFx('strike:tock', ev.x, ev.y, null, audio, fx); // fx821: two cogs spin and jolt to a stop (no rings)
+      fx.flash = 0.3; fx.flashColor = '#ffe8b0';
       popup(ev.x, ev.y + 1.2, 'Time stops!', { color: '#ffe08a', size: 22 });
       if (ev.cost > 0) popup(0, 0.6, `-${ev.cost} s`, { color: '#ff8a7a', size: 26, life: 1.4 });
       once('stkTock', 'Tick-Tock Chick: time stops, but the clock pays 10 s.', 3);
       return true;
     case 'stkTick': if (api.buzz && ev.n <= 2) api.buzz('tick'); return true;
-    case 'stkTockEnd': fx.wave(0, 0, 3, '#fff6e0', 0.5, 0.06); return true;
+    case 'stkTockEnd': fx.sparkle(ev.x ?? 0, ev.y ?? 0, 6, '#fff6e0'); return true;
     case 'stkBubbleOn': fx.sparkle(ev.x, ev.y, 4, '#d8f6ff'); return true;
     case 'stkPop':
       fx.burst(ev.x, ev.y, 8, (i, a) => { const an = (i / 8) * TAU; return { x: ev.x + Math.cos(an) * 0.3, y: ev.y + Math.sin(an) * 0.3, vx: Math.cos(an) * 1.6, vy: Math.sin(an) * 1.6, drag: 3, life: 0.35, size: 0.035 + a * 0.02, color: i % 2 ? '#bff0ff' : '#ffc6e8', type: 'dot' }; });
