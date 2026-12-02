@@ -67,7 +67,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 8, theme: "jungle", name: "Jungle Nursery", eggs: 3, target: 2, time: 95, spacing: 1, material: "vine", nest: {w: 2.8}, snake: {delay: 12, speed: 0.35}, bonus: {kind: "prize"}, tip: "The chick is bait: while the snake chases it, move the others.", orbs: [{type: "fire_gold", ch: 1, a: 78},{type: "rockskin", ch: 2, a: 146}], seed: 55435, world: 2, intro: {title: "Sun flame chick", line: "Tap the chick: SUN FLASH! It burns thorns and stuns snakes near it. A chick never breaks.", sun: true},
+    id: 8, theme: "jungle", name: "Jungle Nursery", eggs: 3, target: 2, time: 95, spacing: 1, material: "vine", nest: {w: 2.8}, snake: {delay: 8, speed: 0.42}, bonus: {kind: "prize"}, tip: "The chick is bait: while the snake chases it, move the others.", orbs: [{type: "fire_gold", ch: 1, a: 78},{type: "rockskin", ch: 2, a: 146}], seed: 55435, world: 2, intro: {title: "Sun flame chick", line: "SUN ROAR! One wave reaches every villain in the vault. It works once. A chick never breaks.", sun: true},
     rings: [
       {mat: "wood", gaps: [{a: -162}], thorns: [{a: 120, n: 1}]},
       {gaps: [{a: 129, x: 2}], thorns: [{a: 62, n: 3},{a: 59, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: -23, len: 1.06},{a: -71, len: 1.21}]},
@@ -107,7 +107,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 12, theme: "jungle", name: "Serpent Hollow", eggs: 3, target: 2, time: 115, spacing: 1, material: "vine", boss: "snake", bossFight: {kind: "snake", phases: [{},{at: {saved: 1, t: 35}},{at: {saved: 2, t: 70}}]}, nest: {w: 3}, snake: [{delay: 7, speed: 0.28, size: 1.5, len: 1.6, a: 0},{delay: 15, speed: 0.45, size: 0.8, a: 140}], bonus: {kind: "prize"}, tip: "Walls hold the snakes back while the venom works. Count to three, then go.", barriers: [{ring: 2, a: 146}], orbs: [{type: "rockskin", ch: 1, a: 88},{type: "fire_gold", ch: 2, a: -5},{type: "rockskin", ch: 3, a: -164}], seed: 79191, world: 2, intro: {title: "Boss: Serpent Hollow", line: "A big slow snake and a small fast one hunt together. Lure them with a chick, then run in rock skin."},
+    id: 12, theme: "jungle", name: "Serpent Hollow", eggs: 3, target: 2, time: 115, spacing: 1, material: "vine", boss: "snake", bossFight: {kind: "snake", phases: [{},{at: {saved: 1, t: 35}},{at: {saved: 2, t: 70}}]}, nest: {w: 3}, snake: [{delay: 6, speed: 0.31, size: 1.5, len: 1.6, a: 0},{delay: 12, speed: 0.5, size: 0.8, a: 140}], bonus: {kind: "prize"}, tip: "Walls hold the snakes back while the venom works. Count to three, then go.", barriers: [{ring: 2, a: 146}], orbs: [{type: "rockskin", ch: 1, a: 88},{type: "fire_gold", ch: 2, a: -5},{type: "rockskin", ch: 3, a: -164}], seed: 79191, world: 2, intro: {title: "Boss: Serpent Hollow", line: "A big slow snake and a small fast one hunt together. Lure them with a chick, then run in rock skin."},
     rings: [
       {mat: "wood", gear: 1, gaps: [{a: 101}], thorns: [{a: -21, n: 1}]},
       {gear: 2, gaps: [{a: -2, x: 2}], thorns: [{a: -147, n: 3},{a: 148, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: -81, len: 1.5},{a: 119, len: 1.87}]},
@@ -328,7 +328,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 33, theme: "storm", name: "Snake Snatcher", eggs: 3, target: 2, time: 110, spacing: 1, material: "metal", nest: {w: 3}, snake: {delay: 6, speed: 0.4}, bonus: {kind: "time", s: 60}, eagle: {delay: 10, every: 10}, gusts: {delay: 9, every: 10, strength: 3, dur: 2}, tip: "The eagle loves snakes. Keep the snake in the outer channel and let it feed.", barriers: [{ring: 2, a: 28}], orbs: [{type: "fire_gold", ch: 1, a: -4},{type: "rockskin", ch: 3, a: -61},{type: "hatch_glow", ch: 1, a: -106},{type: "hatch_dash", ch: 3, a: 158}], seed: 221735, world: 6,
+    id: 33, theme: "storm", name: "Snake Snatcher", eggs: 3, target: 2, time: 110, spacing: 1, material: "metal", nest: {w: 3}, snake: {delay: 5, speed: 0.46}, bonus: {kind: "time", s: 60}, eagle: {delay: 10, every: 10}, gusts: {delay: 9, every: 10, strength: 3, dur: 2}, tip: "The eagle loves snakes. Keep the snake in the outer channel and let it feed.", barriers: [{ring: 2, a: 28}], orbs: [{type: "fire_gold", ch: 1, a: -4},{type: "rockskin", ch: 3, a: -61},{type: "hatch_glow", ch: 1, a: -106},{type: "hatch_dash", ch: 3, a: 158}], seed: 221735, world: 6,
     rings: [
       {gaps: [{a: 104}], thorns: [{a: -159, n: 1}]},
       {gaps: [{a: -17, x: 2}], thorns: [{a: 72, n: 3},{a: -62, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: 26, len: 1.69}]},

@@ -15,7 +15,7 @@
 import { drawVillainPortrait } from './villain-art.js';
 import { drawHand } from './wonder.js';
 import { drawStrikeChick, drawStrikeButton } from './strike.js'; // 0.8.10: the chick scenes show the real HUD badge
-import { drawKindChick } from './chicks.js'; // the bulk chick's own art (L18's card)
+import { drawKindChick, drawRoar } from './chicks.js'; // the bulk chick's own art (L18's card)
 import { kitsHarmEgg } from './kitsplay.js'; // 0.8.18 kits
 import { actorFor, harmActor, BREATH_AT, CHAM_ORB, BUMP_A, BITE_AT, FACE_T, bandHarmEgg, orbScene, ORB_LOOP } from './howact.js'; // 2026-11-20: the villain's own game rig acts the scene (snake, weasel, rats, crawlers) // 0.8.17 bandit: bandHarmEgg
 import { statusDraw } from './status.js';
@@ -143,7 +143,7 @@ const TOY = {
   curtain: 'A flame egg burns the thorn curtain',
   portal: 'The swirl drops an egg rings lower',
   glow: 'Tap the glow chick: its flash burns thorns',
-  sun: 'Tap the chick: SUN FLASH burns thorns', // 0.8.21: the gold flame's chick has a tap power (sim/chicks.js SUN_R)
+  sun: 'Tap the chick: its roar knocks villains out', // 0.8.21: the gold flame's chick has a tap power of its own (sim/chicks.js sunRoar)
   bulk: 'Tap the bulk chick: it squashes thorns', // 2026-11-23: L18 had no picture for its new chick
   // 2026-11-20: Practice content placed in the campaign (warp L22/L27, combos L43/L44/L47)
   warp: 'The warp gate sends the next attacker far away',
@@ -449,8 +449,31 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
         const u = (sC * 1.5) / 100;
         drawKindChick(ctx, 'bulk', X, done > 0 ? land : Y, sC, t, big ? { pow: 1, powT: 5 - (T - puffT) * (5 / (offT - puffT)), rx: (0.68 * kW) / u, ry: (0.41 * kW) / u, rot: 0 } : { ready: T < puffT, hatch: T < 1.4 ? (T - 0.8) : undefined });
       };
+    } else if (id === 'sun') { // 0.8.21 the sun chick: the gold flame hatches it, a villain comes, one tap, the SUN ROAR rolls out, the villain is out cold
+      orbIn('fire_gold', 0.3, 0.8);
+      if (T > 0.8) toy.look = { chick: T > 1.05 };
+      const foe = plan.foe || 'snake', hit = 1.95, vk = ease(seg(T, 0.5, 1.5)), va = -1.0 + (vEnd + 1.0) * vk, ko = seg(T, hit + 0.08, hit + 0.4);
+      { const ck = eggAt(eggS * 0.5); hand = tapHand({ x: ck.x, y: ck.y, r: eggS * 0.5 }, T, 1.55, 1.9); }
+      const d = ease(seg(T, 2.75, 3.4)); th = -gap0 * d;
+      eD = seg(T, 3.45, 3.85); done = seg(T, 3.85, 4.2);
+      toy.under = () => { // the villain on the ring: it creeps up on the chick, then the wave throws it on its back
+        const v = at(va - 0.16 * ease(ko), vLift + vD * 0.22 * Math.sin(Math.PI * ko));
+        ctx.save(); ctx.globalAlpha *= 1 - seg(T, LOOP - 0.5, LOOP - 0.1);
+        ctx.translate(v.x, v.y); ctx.rotate(-va * 0.6 - Math.PI * ease(ko));
+        drawVillainPortrait(ctx, foe, 0, 0, vD, ko > 0 ? 0 : t);
+        ctx.restore();
+        if (ko > 0.5 && T < LOOP - 0.5) dizzy(ctx, v.x, v.y - vD * 0.5, vD * 0.35, T, 1);
+      };
+      toy.over = () => {
+        if (T < hit || T > hit + 1.25) return;
+        const e0 = eggAt(eggS * 0.5), kk = Wd ? kW : Z / 2.5;
+        ctx.save(); ctx.translate(e0.x, e0.y); ctx.scale(kk, kk);
+        drawRoar(ctx, { x: 0, y: 0, t0: hit }, T, 1 / kk, (w * 0.62) / kk);
+        ctx.restore();
+      };
+      if (T > hit && T < hit + 0.8) toy.word = { s: 'SUN ROAR!', k: seg(T, hit, hit + 0.8) };
     } else { // glow
-      orbIn(id === 'sun' ? 'fire_gold' : 'hatch_glow', 0.3, 0.8);
+      orbIn('hatch_glow', 0.3, 0.8);
       if (T > 0.8) toy.look = { chick: T > 1.05 };
       toy.deco = { thorns: 1, burnt: T > 1.95 };
       { const ck = eggAt(eggS * 0.5); hand = tapHand({ x: ck.x, y: ck.y, r: eggS * 0.5 }, T, 1.25, 1.6); } // tap the chick itself, as in play

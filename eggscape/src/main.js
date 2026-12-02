@@ -60,7 +60,7 @@ import { geckoStrikeEv, drawGeckoCard, geckoAnchor } from './render/gecko15.js';
 import { drawBossRings, drawBossUnder, drawBossOver, drawBossActor, drawBossBar, drawMagnetField, bossPose, setBossView } from './render/boss.js'; // bosses (v3.1)
 import { galeNow, BOSS_TITLE, ATTACK_NAME, BOSS_MODE, bossProgress } from './sim/boss.js';
 import { magnetEvent, magnetLean } from './render/magnet.js'; // 2026-11-20: the magnet's look
-import { drawChickEgg, drawChickFX, drawHardIce, chickEvent, chickLabel, drawKindChick, drawReady } from './render/chicks.js'; // v3.2 chick kinds
+import { drawChickEgg, drawChickFX, drawHardIce, chickEvent, chickLabel, drawKindChick, drawReady, drawRoars, roarOn } from './render/chicks.js'; // v3.2 chick kinds
 import { drawP2Back, drawP2Front, p2Event, drawLiveRing } from './render/powers2.js'; // v3.4 powers and combos
 import { warpXfBegin, warpXfEnd } from './render/warp.js'; // v3.4 warp gate: a creature drawn going through it
 import { POWER_DEMOS } from './data/power-demos.js'; // v3.4 studio vaults
@@ -2512,6 +2512,12 @@ function drawModals() {
     xfModalBox();
   } finally { G.hudBottom = hb; if (pk !== 1) { ctx.restore(); XF.pop = false; } }
 }
+// 0.8.21 (mykee: "we are showing boss beaten and boss treasure, right? rather than this we could show the actual name of
+// the boss"): the boss's own name on the win page, the treasure reveal, the win tile and the treasure sheet.
+const bossNameOf = (L) => (L && L.boss && (VILLAIN_INFO['boss:' + L.boss] || {}).name) || '';
+const bossCalled = (L) => bossNameOf(L).replace(/ the Raccoon$/, ''); // "Bandit"
+const bossBeatLine = (L) => { const n = bossCalled(L); return n ? `You beat ${n.replace(/^The /, 'the ')}!` : 'Boss beaten!'; };
+const bossTreasureName = (L) => { const n = bossCalled(L).replace(/^The /, ''); return n ? `${n}'s treasure` : 'Boss treasure'; };
 // ---- boss treasure (2026-11-19, mykee: "after clearing a boss level, show some treasure, the unlockables, the new birds;
 // as levels go on new villains come: show what is coming and how it connects"). A chest stands beside every boss on the
 // map. Locked: it shows what it holds and who guards it. Beaten: it glows; open it for coins, a booster and Chick Charges.
@@ -2547,7 +2553,7 @@ function drawTreasurePage() {
   const bossName = (VILLAIN_INFO['boss:' + (Lb && Lb.boss)] || {}).name || (Lb ? Lb.name : 'the boss');
   dim(0.78);
   const fresh = T.openedAt != null ? G.t - T.openedAt : 9;
-  const title = opened ? (fresh < 9 ? 'Treasure collected!' : 'Boss treasure') : beaten ? 'Boss treasure!' : 'Boss treasure';
+  const trName = bossTreasureName(Lb), title = opened ? (fresh < 9 ? 'Treasure collected!' : trName) : beaten ? trName + '!' : trName;
   // 0.8.16 (mykee: full screen, bigger art): the room a tall phone leaves goes to the pictures, first the coming
   // villains (up to the column's width), then the chest. chH: the chest block's height in units; pMax: a portrait's side.
   const build = (chH, pMax) => (s, iw) => {
@@ -6335,6 +6341,7 @@ function render() {
   if (roll) ctx.rotate(roll);
   ctx.scale(k, -k);
   ctx.translate(-camX, -camY);
+  const worldM = roarOn() ? ctx.getTransform() : null; // 0.8.21: the sun roar is drawn in this space again, over the weather
   if (DEV && G.probe) G.probe('ground');
   { const bq = blastQ(); if (bq < 0.3) { if (bq > 0) { ctx.save(); ctx.globalAlpha *= 1 - bq / 0.3; } W.drawVaultBack(ctx, sim, G.theme); if (bq > 0) ctx.restore(); } } // premium pass: plate behind the vault (it goes with the vault: it used to stay as a ghost disc)
   if (DEV && G.probe) G.probe('vaultback');
@@ -6475,7 +6482,9 @@ function render() {
   }
 
 
+
   if (G.screen === 'play') drawLesson(ctx, W_, H_); // 0.8.18 teaching moment: dim, spotlight, ghost finger (under the HUD)
+  if (worldM) { ctx.save(); ctx.setTransform(worldM); drawRoars(ctx, sim, t, k); ctx.restore(); } // 0.8.21 the sun chick's wave: over the weather, the tint and a lesson's dim, so it keeps its gold
   // UI
   if (DEV && G.probe) G.probe('tintEtc');
   if (G.screen !== 'title' && G.screen !== 'levels' && G.screen !== 'store' && G.screen !== 'extras' && G.screen !== 'practice' && G.screen !== 'info' && G.screen !== 'intro' && G.screen !== 'win' && G.screen !== 'fail' && G.screen !== 'pause') drawHUD();
@@ -9903,7 +9912,7 @@ function winLootTile(r, kind, x, y, w, h, s) {
     const its = treasureItems(r.treasure), chest = w >= 168 * s, x0 = x + (chest ? 50 * s : 4 * s), iw = Math.min(46 * s, (x + w - 4 * s - x0) / 3), xi = x0 + (x + w - 4 * s - x0 - 3 * iw) / 2;
     if (chest) drawChest(ctx, x + 28 * s, y + 30 * s, 42 * s, G.t, 'open');
     its.forEach(([k2, n], j) => { const ix = xi + (j + 0.5) * iw; rewardIcon(k2, r.treasure, ix, y + 21 * s, 26 * s); ui.text(n, ix, y + 43 * s, { size: 13 * s, align: 'center', color: C.ink, maxW: iw - 2 * s, tag: 'win:tri' + j }); });
-    ui.text('Boss treasure', cx, l1, { size: 14.5 * s, align: 'center', color: C.ink, maxW: tw, tag: 'win:tr' });
+    ui.text(bossTreasureName(G.level), cx, l1, { size: 14.5 * s, align: 'center', color: C.ink, maxW: tw, tag: 'win:tr' });
     line2('In your bag', 'win:tr2');
   } else if (kind === 'gift') { // the free try: the thing itself
     const T = r.gift;
@@ -10349,7 +10358,7 @@ function drawWinPage() {
   if (!land.busy()) winHoldPurse();
   const side = A.w > A.h * 1.15; // a phone on its side: the stars and her on the left, the score, the coins and the buttons right
   const pw = routinePower(r.stars);
-  const title = G.level.boss && G.li >= 0 ? 'Boss beaten!' : r.stars === 3 ? 'Perfect clutch!' : r.stars === 2 ? 'Great job!' : 'Vault cracked!';
+  const title = G.level.boss && G.li >= 0 ? bossBeatLine(G.level) : r.stars === 3 ? 'Perfect clutch!' : r.stars === 2 ? 'Great job!' : 'Vault cracked!';
   const BIG = r.direct ? null : bigStage(side);
   if (BIG) { // her show: the goals' chips wait under the title (landscape: under the stars) and fly up into the big stars
     const br = Math.min(26 * u, BIG.R * 0.62), ts = Math.min(34 * u, A.w * 0.085);
@@ -11164,10 +11173,11 @@ function drawReveal(r, drawStars) {
     CB.bag(ctx, bagAt.x, bagAt.y + (1 - CB.easeOut(up)) * bagS * 1.6, bagS, bump);
   }
   { // the headline: a ribbon that pops in (drawn last: a jumping hen or a chick's fuse goes under it)
-    const head = it.kind === 'treasure' ? 'BOSS TREASURE!' : it.kind === 'gift' ? 'FREE TRY!' : `${r.hot} WINS IN A ROW!`;
-    const hw = Math.min(A.w - 36 * u, ui.measure(head, hs) + 80 * u), pk = calm ? 1 : backK(t / 0.3);
+    const head = it.kind === 'treasure' ? bossTreasureName(G.level).toUpperCase() + '!' : it.kind === 'gift' ? 'FREE TRY!' : `${r.hot} WINS IN A ROW!`;
+    const hf = Math.min(hs, (hs * (A.w - 124 * u)) / Math.max(1, ui.measure(head, hs))); // a long boss name: the words shrink to the ribbon, never cut
+    const hw = Math.min(A.w - 36 * u, ui.measure(head, hf) + 80 * u), pk = calm ? 1 : backK(t / 0.3);
     ctx.save(); ctx.translate(cx, hy); ctx.scale(pk, pk); ctx.translate(-cx, -hy);
-    ui.ribbon(head, cx, hy - hs * 0.85, hw, hs * 1.7, { color: it.kind === 'hot' ? '#e4572a' : it.kind === 'gift' ? '#2f8fd8' : '#d89a1c', size: hs, noRecord: true });
+    ui.ribbon(head, cx, hy - hs * 0.85, hw, hs * 1.7, { color: it.kind === 'hot' ? '#e4572a' : it.kind === 'gift' ? '#2f8fd8' : '#d89a1c', size: hf, noRecord: true });
     ctx.restore();
   }
   if (RV.list.length > 1) RV.list.forEach((q, j) => { ctx.beginPath(); ctx.arc(cx + (j - (RV.list.length - 1) / 2) * 18 * u, Math.min(A.y1 - 22 * u, cy + 0.9 * S), (j === RV.i ? 6 : 4) * u, 0, 7); ctx.fillStyle = j === RV.i ? '#fff' : 'rgba(255,255,255,0.4)'; ctx.fill(); });

@@ -1508,7 +1508,7 @@ export function drawChickEgg(ctx, egg, t, k) {
   const hs = h0 > 0 && t - h0 < H_END ? t - h0 : -1; // s since it hatched, while the hatch moment plays
   const kind = egg.chickKind;
   if (!KIND[kind]) {
-    if (kind === 'peck' && !egg.powU && !egg.saved && egg.alive && !(hs >= 0 && hs < 0.6)) { // its sun flash is ready: the ring under world.js's chick
+    if (kind === 'peck' && !egg.powU && !egg.saved && egg.alive && !(hs >= 0 && hs < 0.6)) { // its sun roar is ready: the ring under world.js's chick
       const p = egg.body.getPosition();
       ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1 / k, -1 / k); drawReady(ctx, 'peck', 0, 0, 0.36 * k, t); ctx.restore();
     }
@@ -1761,6 +1761,82 @@ function chickMoods(sim, t) {
   }
 }
 
+// THE SUN ROAR (0.8.21, mykee: "like a wave effect or haki effect"). The sun chick's power is a wave you see cross the
+// whole vault: three fronts roll out one behind the other from the chick, a band of light rides the first, gold
+// lightning crackles along it and a burst of rays leaves the chick. chickEvent files a roar, the first draw dates it.
+const ROARS = []; // { x, y, t0 }
+export const ROAR_ART = 1.25; // s
+const rnd = (i) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+export function drawRoar(ctx, W, t, px, Rmax) {
+  const T = t - W.t0, x = W.x, y = W.y;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const lead = clamp(T / 0.9, 0, 1), rL = Rmax * (1 - Math.pow(1 - lead, 2.2)), aL = Math.pow(1 - lead, 0.8);
+  if (aL > 0.01 && rL > 0.05) { // the light the first front pushes ahead of it and drags behind
+    const g = ctx.createRadialGradient(x, y, rL * 0.55, x, y, rL * 1.04);
+    g.addColorStop(0, 'rgba(255,214,90,0)');
+    g.addColorStop(0.75, `rgba(255,222,110,${0.5 * aL})`);
+    g.addColorStop(0.95, `rgba(255,250,214,${0.8 * aL})`);
+    g.addColorStop(1, 'rgba(255,214,90,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, rL * 1.04, 0, TAU); ctx.fill();
+  }
+  for (let i = 2; i >= 0; i--) { // the three fronts, the first the heaviest: a wide soft glow, a dark edge, gold, a white-hot core
+    const u = clamp((T - i * 0.13) / 0.9, 0, 1);
+    if (u <= 0 || u >= 1) continue;
+    const r = Rmax * (1 - Math.pow(1 - u, 2.2)), a = Math.pow(1 - u, 0.7), w = (i ? 0.13 : 0.24) * (1 - 0.35 * u);
+    ctx.strokeStyle = `rgba(255,214,90,${0.3 * a})`; ctx.lineWidth = w * 3.4;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = `rgba(86,44,0,${0.8 * a})`; ctx.lineWidth = Math.max(7 * px, w + 0.07);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,${i ? 186 : 204},${i ? 30 : 50},${Math.min(1, a * 1.2)})`; ctx.lineWidth = Math.max(5 * px, w);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,253,232,${Math.min(1, a * 1.15)})`; ctx.lineWidth = Math.max(2 * px, w * 0.38);
+    ctx.beginPath(); ctx.arc(x, y, r - w * 0.1, 0, TAU); ctx.stroke();
+  }
+  if (lead > 0.02 && lead < 1) { // gold lightning along the first front: it jumps to a new place a dozen times a second
+    const fr = Math.floor(T * 14);
+    for (let i = 0; i < 10; i++) {
+      const a0 = rnd(fr * 13 + i) * TAU, span = (0.5 + 0.5 * rnd(fr * 7 + i * 3)) / Math.max(0.6, rL), n = 6;
+      for (const [col, w] of [[`rgba(60,24,0,${0.9 * aL})`, 3.4], [`rgba(255,250,206,${Math.min(1, aL * 1.2)})`, 1.6]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = Math.max(w * px, w * 0.024);
+        ctx.beginPath();
+        for (let j = 0; j <= n; j++) {
+          const b = a0 + (span * j) / n, rr = rL + (j === 0 || j === n ? 0 : (rnd(fr * 31 + i * 17 + j) - 0.5) * 0.6);
+          if (j) ctx.lineTo(x + Math.cos(b) * rr, y + Math.sin(b) * rr); else ctx.moveTo(x + Math.cos(b) * rr, y + Math.sin(b) * rr);
+        }
+        ctx.stroke();
+      }
+    }
+  }
+  const b = clamp(T / 0.42, 0, 1); // the burst at the chick: a bright heart and rays thrown out
+  if (b < 1) {
+    const ab = 1 - b, R0 = 0.3 + 0.9 * b;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, R0);
+    g.addColorStop(0, `rgba(255,255,236,${0.95 * ab})`); g.addColorStop(0.5, `rgba(255,226,110,${0.6 * ab})`); g.addColorStop(1, 'rgba(255,200,60,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = `rgba(255,244,170,${ab})`; ctx.lineWidth = Math.max(2.4 * px, 0.04);
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const an = (i / 16) * TAU + 0.1, r0 = 0.3 + 1.1 * b, r1 = r0 + (0.3 + 0.28 * (i % 2)) * (1 - b * 0.4);
+      ctx.moveTo(x + Math.cos(an) * r0, y + Math.sin(an) * r0); ctx.lineTo(x + Math.cos(an) * r1, y + Math.sin(an) * r1);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// world space, over the weather and the level's tint (main.js draws it last of the world), so its gold stays gold
+export function drawRoars(ctx, sim, t, k) {
+  for (let i = ROARS.length - 1; i >= 0; i--) {
+    const W = ROARS[i];
+    if (W.t0 == null) W.t0 = t;
+    if (t - W.t0 > ROAR_ART || t < W.t0) { ROARS.splice(i, 1); continue; }
+    drawRoar(ctx, W, t, 1 / k, (sim.outerR || 3) * 2 + 0.6);
+  }
+}
+export const roarOn = () => ROARS.length > 0;
+
 export function drawChickFX(ctx, sim, t, k) {
   chickMoods(sim, t);
   const px = 1 / k;
@@ -1923,7 +1999,7 @@ export function chickEvent(ev, fx, api) {
       if (!C) break;
       audio.play('twin_hatch', { pitch: 1.15 });
       fx.wave(ev.x, ev.y, 0.75, `rgb(${C.glow})`, 0.35, 0.08);
-      api.toast?.(ev.kind === 'peck' ? 'Sun chick: tap it for a sun flash!' : `${C.name}: tap it to use its power!`);
+      api.toast?.(ev.kind === 'peck' ? 'Sun chick: tap it for a SUN ROAR!' : `${C.name}: tap it to use its power!`);
       break;
     case 'chickPower':
       if (C) fx.wave(ev.x, ev.y, 0.6, `rgb(${C.glow})`, 0.3, 0.06);
@@ -1939,7 +2015,18 @@ export function chickEvent(ev, fx, api) {
       fx.flashColor = '#ffd84a';
       fx.sparkle(ev.x, ev.y, 24, '#fff2a0');
       fx.shake = Math.max(fx.shake, 0.3);
-      popup(ev.x, ev.y + 0.75, ev.egg && ev.egg.chickKind === 'peck' ? 'SUN FLASH!' : 'FLASH!', { sub: ev.n ? `${ev.n} thorns burnt` : '', color: '#fff27a', size: 28, life: 1.1 });
+      popup(ev.x, ev.y + 0.75, 'FLASH!', { sub: ev.n ? `${ev.n} thorns burnt` : '', color: '#fff27a', size: 28, life: 1.1 });
+      break;
+    case 'chickRoar': // the sun chick: the wave crosses the whole vault (drawRoar), the vault shakes
+      ROARS.push({ x: ev.x, y: ev.y, t0: null });
+      audio.play('thunder', { pitch: 0.75, vol: 1 });
+      audio.play('wind_gust', { pitch: 0.7, vol: 0.9 });
+      audio.play('twin_hatch', { pitch: 1.5, vol: 0.8 });
+      fx.flash = Math.max(fx.flash || 0, 0.4);
+      fx.flashColor = '#ffe9a0';
+      fx.sparkle(ev.x, ev.y, 30, '#fff2a0');
+      fx.shake = Math.max(fx.shake, 0.6);
+      popup(ev.x, ev.y + 1.15, 'SUN ROAR!', { sub: ev.n ? (ev.n > 1 ? `${ev.n} villains out cold` : 'Villain out cold') : '', color: '#ffe14d', size: 30, life: 1.3 });
       break;
     case 'snakeDaze':
       audio.play('steel_clang', { pitch: 1.4, vol: 0.6 });
