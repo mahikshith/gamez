@@ -14,7 +14,7 @@ export const back = (k) => { k = clamp(k, 0, 1); const q = k - 1; return 1 + 2.7
 function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function lg(c, x0, y0, x1, y1, stops) { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; }
 
-export const ARCH_H = 44; // the arch's height over the road (x u)
+export const ARCH_H = 50; // the arch's height over the road (x u)
 export const SLOTS = 5; // at most this many empty star slots on its crown
 // where the mid gate in front of level index g stands: on the road halfway between its stop and the one before, the board
 // on the roomier side (clear of the stops, the side quests' doors and the chests in `keep`: map-space boxes {x0,x1,y0,y1})
@@ -23,7 +23,7 @@ export function midSpot(L, g, keep = []) {
   const key = g + ':' + keep.length;
   if (L._mid[key]) return L._mid[key];
   const u = L.u, A = L.A, a = L.stops[g - 1], b = L.stops[g], y = (a.y + b.y) / 2, x = L.pathX(y);
-  const slope = (L.pathX(y - 4) - L.pathX(y + 4)) / 8, half = (L.roadW / 2) * Math.sqrt(1 + slope * slope) + 9 * u, pw = 8 * u;
+  const slope = (L.pathX(y - 4) - L.pathX(y + 4)) / 8, half = Math.min((L.roadW / 2) * Math.sqrt(1 + slope * slope), L.roadW * 0.75) + 14 * u, pw = 10 * u; // (a road running sideways: the arch keeps its shape)
   const bw = 124 * u, bh = 50 * u, bth = Math.max(56, 50 * u), gap = 8 * u;
   const road = (yy) => L.pathX(yy);
   const make = (side, dy) => {
@@ -43,6 +43,11 @@ export function midSpot(L, g, keep = []) {
     if (!c.hit) { best = c; break; }
     if (!best || c.hit < best.hit) best = c;
   }
+  // where "3 more" shows in the moment: across the road from the board at the arch's height, else over the board
+  const mw = 96 * u, mh = 30 * u, hitR = (r) => keep.some((k) => r.x0 < k.x1 && r.x1 > k.x0 && r.y0 < k.y1 && r.y1 > k.y0) || r.x0 < A.x + 4 * u || r.x1 > A.x1 - 4 * u;
+  const ox = x - best.side * (half + pw + 10 * u + mw / 2), oy = y - ARCH_H * u * 0.55;
+  const bx = best.board.x + best.board.w / 2, cands = [{ x: ox, y: oy }, { x: bx, y: best.board.y - mh / 2 - 6 * u }, { x: bx, y: best.btn.y + best.btn.h + mh / 2 + 6 * u }, { x, y: y - ARCH_H * u - mh / 2 - 8 * u }];
+  best.more = cands.find((q) => !hitR({ x0: q.x - mw / 2, x1: q.x + mw / 2, y0: q.y - mh / 2, y1: q.y + mh / 2 })) || cands[0];
   L._mid[key] = best;
   return best;
 }
@@ -105,7 +110,7 @@ export function drawArch(ctx, L, sp, sy, o) {
     arc(); c.lineWidth = 9 * u; c.strokeStyle = lg(c, 0, top - ah, 0, top, ['#ffd860', '#e09a1c']); c.stroke();
     c.beginPath(); c.ellipse(x, top, R + 2.5 * u, ah + 2.5 * u, 0, Math.PI * 1.08, Math.PI * 1.92); c.lineWidth = 1.6 * u; c.strokeStyle = 'rgba(255,250,220,0.8)'; c.stroke();
     // the slots: the stars still missing (pulse while the moment shows them)
-    const P = slotPts(sp, sy, o.slots || 0, u), pr = 6.5 * u;
+    const P = slotPts(sp, sy, o.slots || 0, u), pr = 8 * u;
     P.forEach((p, j) => { const pk = o.pop ? o.pop[j] : 1; if (!(pk > 0.01)) return; const f = o.fill ? o.fill[j] || 0 : 0, pz = o.pulse ? o.pulse * (0.5 + 0.5 * Math.sin((o.t || 0) * 6 - j * 0.9)) : 0; slot(c, p.x, p.y, pr * (1 + 0.18 * pz) * pk, f, pz * 0.9); });
     if (!(o.slots > 0)) brightStar(c, x, top - ah, 8 * u, true); // nothing missing (the opening's first beat): a keystone star
     c.restore();
@@ -125,11 +130,11 @@ function burst(c, x, y, q, u) {
 }
 // "3 more": a dark pill over the arch (the moment only)
 // slots: empty star slots drawn in the pill first (a world gate has no arch to carry them); t: their pulse
-export function drawMore(ctx, sp, sy, n, a, u, pop = 1, slots = 0, t = 0) {
+export function drawMore(ctx, cx, cy, n, a, u, pop = 1, slots = 0, t = 0) {
   if (a <= 0.01 || !(n > 0)) return;
   const c = ctx, txt = `${n} more`, fs = 16 * u, sr = 7 * u, sw = slots * sr * 2.3;
   c.save(); c.globalAlpha *= a; c.font = `600 ${Math.round(fs)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const tw0 = c.measureText(txt).width, tw = tw0 + 22 * u + (slots ? sw + 6 * u : 0), h = 28 * u, cx = sp.x, cy = sp.y - sy - ARCH_H * u - 24 * u;
+  const tw0 = c.measureText(txt).width, tw = tw0 + 22 * u + (slots ? sw + 6 * u : 0), h = 28 * u;
   c.translate(cx, cy); c.scale(pop, pop);
   rrect(c, -tw / 2, -h / 2, tw, h, h / 2); c.fillStyle = 'rgba(40,20,6,0.82)'; c.fill(); c.lineWidth = 2 * u; c.strokeStyle = '#ffd860'; c.stroke();
   for (let j = 0; j < slots; j++) { const pz = 0.5 + 0.5 * Math.sin(t * 6 - j * 0.9); slot(c, -tw / 2 + 11 * u + sr * 1.15 + j * sr * 2.3, 0, sr * (1 + 0.15 * pz), 0, pz * 0.6); }

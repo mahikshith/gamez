@@ -3973,7 +3973,7 @@ function pacerStopMark(id, x, y, r, t, calm) {
     const lit = G.gmLit ? G.gmLit[id] : -Infinity; if (lit == null) return;
     MG.drawMarkHop(ctx, x, y, R, t + id * 0.37, G.t - lit, calm, u);
     const sx = x + 15 * u, sy = y - R * 1.35; // ("+1" beside the hopping star)
-    ui.text('+1', sx, sy + 1 * u, { size: 13 * u, color: '#fff', stroke: 'rgba(40,20,5,0.9)', tag: 'map:plus' + id, noRecord: sy - 12 * u < levelPageTop() || sy + 12 * u > (G.mapView ? G.mapView.vb : ui.A.y1) }); // (half under the header or the PLAY bar: not a thing to read)
+    ui.text('+1', sx, sy + 1 * u, { size: 13 * u, color: '#fff', stroke: 'rgba(40,20,5,0.9)', tag: 'map:plus' + id, noRecord: true }); // (part of the stop's own picture) // (half under the header or the PLAY bar: not a thing to read)
   }
 }
 // "Stuck? Skip this one" (the Pacer, after the third loss in a row): over the fail page before its buttons, the hen
@@ -11963,7 +11963,7 @@ function drawLevels() {
   let gmS = null; // the moment's state this frame, for the gate's drawing
   if (GM) {
     const g = GM.g, wG = !isMidGate(g), have = bestTotal(), need = gateNeed(g), K = Math.min(have, 10), calmM = save.calm;
-    if (!GM.marks) { GM.marks = gateMarks(g); G.gmLit = {}; }
+    if (!GM.marks) { GM.marks = gateMarks(g).sort((a, b) => b - a); G.gmLit = {}; } // (the nearest to the gate first, down the road)
     const gy = (wG ? MS.gateSpot(L, envOf(g)).y : midAt(g).y) - 20 * u, FLY = 0.2, GAP = 0.07, FT = 0.5;
     const cEnd = FLY + Math.max(0, K - 1) * GAP + FT, SL0 = cEnd + 0.1, MK0 = SL0 + 0.85, MKS = 0.75, END = MK0 + GM.marks.length * MKS + 0.3;
     if (GM.t0 == null) { if (fresh && !calmM) camTo(L.stops[Math.max(0, g - 2)].y, 0.55, true); else camTo(gy, 0.5, calmM); if (calmM || Math.abs(S.y - clamp(gy - vh * 0.5, 0, S.max)) < 40 * u) GM.t0 = G.t; }
@@ -11980,6 +11980,7 @@ function drawLevels() {
     const fade = calmM ? ss01(ms / 0.5) : 1;
     gmS = { g, ms, shown: ms < 0 ? 0 : GM.fast ? have : K ? Math.round((have * arr) / K) : have, need, K, FLY, GAP, FT, fast: !!GM.fast, calm: calmM, fade,
       slotK: GM.fast ? 1 : clamp((ms - SL0) / 0.35, 0, 1), more: (GM.fast ? fade : clamp((ms - SL0 - 0.15) / 0.3, 0, 1)) * (1 - clamp((ms - END - 1.2) / 0.5, 0, 1)), pulse: ms >= SL0 ? 1 : 0 };
+    if (!GM.fast && ms >= END - 0.3 && ms < END + 1.2 && GM.marks.length) camTo(gy, 0.3, false); // back to the gate (high on the screen: the road below, with its lit stops, in view)
     if (ms > END + 1.8) { G.gateMoment = null; G.gmLit = null; }
   }
   const gateHold = !!(TR && (G.mapGate || G.midOpen)); // a world (or a mid gate) opening first, then the trip
@@ -12045,7 +12046,7 @@ function drawLevels() {
   // the land and the road, under everything
   ctx.save(); ctx.beginPath(); ctx.rect(0, vt, W_, vb - vt + (H_ - vb)); ctx.clip();
   MS.drawLand(ctx, L, sy, vt, H_, DPR);
-  const nx = nextIdx();
+  const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut gate the hen waits in the nest before it)
   let doneTo = null; for (let i = 0; i < LEVELS.length; i++) if (bestStarsOf(LEVELS[i].id) > 0 || SK.isSkipped(save, LEVELS[i].id)) doneTo = L.stops[i].y;
   MS.drawRoad(ctx, L, sy, vt, H_, doneTo);
   // 0.8.18 the side quests' forks: a narrower road off the road, out to the door and back onto the road (under the
@@ -12064,7 +12065,7 @@ function drawLevels() {
   }
   if (ui.skin && ui.skin.pack && ui.skin.pack.bg) drawRoadDress(ctx, L, sy, vt, H_, t, ui.skin.pack.bg, calm);
   MS.drawCast(ctx, L, sy, vt, H_, t, calm, DPR);
-  const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW; // (not while its world's gate opens)
+  const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW && !(G.midOpen && nx >= G.midOpen.g); // (not while its world's gate, or a mid gate before it, opens)
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u; // 0.8.16: on the page column, clear of the bottom edge
   const tapBot = ctaOn && !wide ? ctaY - 6 * u : vb; // stops under the PLAY bar keep no tap target
   const wmY = (ctaOn ? ctaY - 12 * u : vb - 16 * u) - 46 * u, wmX = waitShown() ? A.x1 - pad - waitMarkW(46 * u) : Infinity; // 0.8.17: nor under the gift mark (waitMark below)
@@ -12093,7 +12094,7 @@ function drawLevels() {
     const st0 = L.stops[i], x = st0.x, y = st0.y - sy;
     if (y < vt - 90 * u || y > H_ + 60 * u) continue;
     const Lv = LEVELS[i], w = st0.w, gated = !envOpen(w) || w === gateW || midShutAt(i) || (!!G.midOpen && i >= G.midOpen.g && w === envOf(G.midOpen.g)), open = playable(i), boss = !!Lv.boss; // (0.8.21 gates821: behind a shut mid gate, or one opening)
-    const state = gated ? 'far' : open && i === nx ? 'cur' : bestStarsOf(Lv.id) > 0 ? 'won' : open && SK.isSkipped(save, Lv.id) ? 'skip' : open ? 'open' : 'far';
+    const state = gated ? 'far' : open && i === curI ? 'cur' : bestStarsOf(Lv.id) > 0 ? 'won' : open && SK.isSkipped(save, Lv.id) ? 'skip' : open ? 'open' : 'far';
     const bx = MS.stopBox(L, state, boss);
     let x0 = x + bx.x0, x1 = x + bx.x1, y0 = y + bx.y0, y1 = y + bx.y1;
     if (x1 - x0 < 48) { x0 = x - 24; x1 = x + 24; } // a touch box of at least 48 px each way
@@ -12204,7 +12205,7 @@ function drawLevels() {
     const bi = Math.min(LEVELS.length, w * PER_ENV) - 1, ready = typeof envReady === 'function' ? envReady(w) : w === firstShut && bi >= 0 && (bestStarsOf(LEVELS[bi].id) > 0 || SK.isSkipped(save, LEVELS[bi].id));
     const gmW = gmS && gmS.g === w * PER_ENV ? gmS : null; // (0.8.21 gates821: the gate moment counts its stars up on this board)
     const coin = ready && GATE_COINS(w) > 0 && gs < 0 && !earlyDays() && (!gmW || gmW.slotK > 0), g = MS.drawGate(ctx, L, w, sy, { have: gmW ? gmW.shown : totalStars, need: envNeed(w), s: gs, calm, coin });
-    if (gmW) { const Bd2 = g.board; G.gmTo = { x: Bd2.x + Bd2.w * 0.3, y: Bd2.y - sy + 21 * u }; MG.drawMore(ctx, { x: Bd2.x + Bd2.w / 2, y: Bd2.y + MG.ARCH_H * u + 2 * u }, sy, Math.max(0, envNeed(w) - totalStars), gmW.more, u, calm ? 1 : 0.6 + 0.4 * Math.min(1, gmW.more * 1.6), gmW.slotK > 0 ? Math.min(MG.SLOTS, Math.max(0, envNeed(w) - totalStars)) : 0, gmW.ms); }
+    if (gmW) { const Bd2 = g.board; G.gmTo = { x: Bd2.x + Bd2.w * 0.3, y: Bd2.y - sy + 21 * u }; MG.drawMore(ctx, Bd2.x + Bd2.w / 2, Bd2.y - sy - 22 * u, Math.max(0, envNeed(w) - totalStars), gmW.more, u, calm ? 1 : 0.6 + 0.4 * Math.min(1, gmW.more * 1.6), gmW.slotK > 0 ? Math.min(MG.SLOTS, Math.max(0, envNeed(w) - totalStars)) : 0, gmW.ms); }
     const Bd = g.board, by0 = Bd.y - sy;
     if (gs < 0 && by0 >= vt + 2 * u && by0 + Bd.h <= tapBot) ui.record({ x: Bd.x, y: by0, w: Bd.w, h: Bd.h }, 'levels:gateboard' + w, 'levels:gateboard' + w);
     if (coin) {
@@ -12224,7 +12225,6 @@ function drawLevels() {
   // 0.8.21 gates821: the mid gates, a small star arch across the road before a world's 4th level: its missing stars as
   // empty slots on the crown, the board beside it (a star, have / need, a thin bar: the world gate's), the coin button under
   // it only when it may be bought (the gate he stands at, not in the early days)
-  const gStand = gateStand();
   for (const g of MIDS) {
     const opening = !!G.midOpen && G.midOpen.g === g, shut = !gateOk(g);
     if ((!opening && !shut) || !envOpen(envOf(g)) || envOf(g) === gateW) continue; // (in a fogged world the world gate speaks first)
@@ -12240,7 +12240,7 @@ function drawLevels() {
     const bA = os < 0 ? (gm ? gm.fade : 1) : 1 - ss01((os - 0.3) / 0.35), drop = os > 0.3 && !calm ? (os - 0.3) * (os - 0.3) * 260 * u : 0;
     const Bd = { ...sp.board, y: sp.board.y - sy + drop };
     const at = MG.drawBoard(ctx, Bd, { have: gm ? gm.shown : totalStars, need, a: bA, starPop: gm && !gm.fast && gm.ms > gm.FLY + gm.FT && gm.ms < gm.FLY + gm.FT + gm.K * gm.GAP + 0.1 ? 1.15 : 1 }, u);
-    if (gm) { G.gmTo = { x: at.sx, y: at.sy }; MG.drawMore(ctx, sp, sy, miss, gm.more, u, calm ? 1 : 0.6 + 0.4 * Math.min(1, gm.more * 1.6)); }
+    if (gm) { G.gmTo = { x: at.sx, y: at.sy }; MG.drawMore(ctx, sp.more.x, sp.more.y - sy, miss, gm.more, u, calm ? 1 : 0.6 + 0.4 * Math.min(1, gm.more * 1.6)); }
     if (os < 0 && Bd.y >= vt + 2 * u && Bd.y + Bd.h <= tapBot) ui.record({ x: Bd.x, y: Bd.y, w: Bd.w, h: Bd.h }, 'levels:midboard' + g, 'levels:midboard' + g);
     const price = MINT.gatePriceFor(need, totalStars);
     if (os < 0 && g === gStand && price > 0 && !earlyDays() && (!gm || gm.slotK > 0)) { // coins open the gate he stands at: one tap (short: the purse's own Get more coins)
