@@ -3,6 +3,7 @@ import { World, Vec2, Polygon, Circle, Box, RopeJoint } from 'planck';
 import { EGG_H, EGG_W, RING_TH, TAU, eggHull, solidArcs, wrap, clamp, rng } from './geom.js';
 import { v31Init, v31Step, v31State, v31Load, v31Contact, frostOrb, animalsHit } from './boss.js'; // bosses (v3.1)
 import { chickMethods, CHICK_KEYS } from './chicks.js'; // v3.2 chick kinds
+import { guardMethods } from './guard.js'; // 0.8.21 Guard the Nest
 import { salMethods, VOLC } from './salamander.js'; // v3.2 lava salamander; 0.8.19 (aggroB) the volcano's bombs
 import { frogMethods } from './frog.js'; // v3.3 frog
 import { allyMethods } from './allies.js'; // v3.4 farm allies (rooster, goose)
@@ -847,7 +848,8 @@ export class Sim {
       const alive = this.eggs.filter((e) => e.alive && !e.saved).length;
       const saved = this.savedLog.length;
       const target = this.level.target || 1;
-      if (saved + alive < target) { this.state = 'failing'; this.endTimer = 1.1; }
+      if (this.level.rule === 'guard') { /* sim/guard.js decides */ }
+      else if (saved + alive < target) { this.state = 'failing'; this.endTimer = 1.1; }
       else if (alive === 0) { this.state = 'winning'; this.endTimer = 0.9; }
     } else if (this.state === 'failing' || this.state === 'winning') {
       this.endTimer -= dt;
@@ -1450,10 +1452,11 @@ export class Sim {
       if (S.carried) { this.carryStep(S); continue; } // in the eagle's talons
       if (S.held) this.snakeDrop(S);
       this.trailPin(S);
-      if (end) this.snakeEnd(S, dt); else this.snakeStep(S, dt);
+      if (end || S.quit) this.snakeEnd(S, dt); else this.snakeStep(S, dt); // (S.quit: 0.8.21 Guard the Nest, a snake that gave up flees)
     }
     if (!end) this.clashStep(dt);
     else this.salEndStep(dt); // v3.2: the salamander dives (win) or grins (loss); in play boss.js v31Step drives it
+    this.guardStep(dt); // 0.8.21 Guard the Nest (sim/guard.js)
     this.seaStep(dt, end); // v3.3: octopus and fish schools
     this.menaceStep(dt); // 0.8.19 the menace engine first: heat, tokens, the breather
     this.thiefStep(dt); // v3.6: the weasel and the rats (sim/thieves.js)
@@ -3047,6 +3050,7 @@ export class Sim {
 }
 
 Object.assign(Sim.prototype, chickMethods); // v3.2 chick kinds (sim/chicks.js)
+Object.assign(Sim.prototype, guardMethods); // 0.8.21 Guard the Nest (sim/guard.js)
 Object.assign(Sim.prototype, menaceMethods); // 0.8.19 the menace engine (sim/menace.js)
 Object.assign(Sim.prototype, salMethods); // v3.2 lava salamander (sim/salamander.js)
 Object.assign(Sim.prototype, frogMethods); // v3.3 frog (sim/frog.js)

@@ -1,0 +1,65 @@
+// The twist mixer (0.8.21, src/data/twists.js, src/puzzle.js): node tools/test-twists.mjs   (exits 1 on a failure)
+// No browser. Every plain vault of the 60 with every cast of the mixer builds a Sim and runs ten seconds without an
+// error and without an egg lost by the mix alone standing still; the mix never changes the campaign level it came from;
+// the deck is the same twice and never deals the same vault, twist or lead villain twice in a row; Freeze Frame holds
+// the world unless a ring is turning; Mama Catch's nest follows its goal.
+import { Sim, DT } from '../src/sim/sim.js';
+import { LEVELS } from '../src/data/levels.js';
+import { CASTS, CAST_KEYS, VILLAIN_KEYS, mixLevel, dealMix } from '../src/data/twists.js';
+import { puzzleLive, ruleOf } from '../src/puzzle.js';
+let bad = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
+const run = (L, s = 10) => { const sim = new Sim(L, { mode: 'medium' }); for (let i = 0; i < s / DT; i++) sim.step(DT); return sim; };
+
+const vaults = LEVELS.filter((l) => !l.boss && !l.bossFight && !l.water && !l.shape);
+ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
+{ // every vault x every cast builds and runs
+  const fails = []; let n = 0;
+  for (const base of vaults) for (const c of CAST_KEYS) {
+    n++;
+    try { const sim = run(mixLevel(base, { cast: [c] }), 10); if (!sim.eggs.length) fails.push(`L${base.id}+${c}: no eggs`); }
+    catch (e) { fails.push(`L${base.id}+${c}: ${String(e.message).slice(0, 80)}`); }
+  }
+  ok(!fails.length, `${n} mixes (every plain vault, every cast) build and run ten seconds` + (fails.length ? ': ' + fails.slice(0, 6).join(' | ') + ` (${fails.length})` : ''));
+}
+{ // a mix leaves its vault alone, and carries only the cast asked for
+  const base = LEVELS[8], before = JSON.stringify(base), L = mixLevel(base, { rule: 'freeze', cast: ['raccoon', 'snake'] });
+  ok(JSON.stringify(base) === before, 'the campaign level is not touched');
+  ok(!L.frog && L.raccoon && L.snake && L.rule === 'freeze' && L.name === 'Freeze Frame', 'level 9: the frog leaves, the raccoon and the snake come, the rule is set');
+  ok(VILLAIN_KEYS.filter((k) => L[k]).sort().join() === 'raccoon,snake', 'no other villain rides along');
+  ok(JSON.stringify(L.rings) === JSON.stringify(base.rings), 'the vault is the same rings');
+  const D = mixLevel(base, { rule: 'dark', cast: ['snake'] }), sim = run(D, 1);
+  ok(sim.eggs.some((e) => e.chickKind === 'glow'), 'Lights Out starts with the glow chick as the lantern');
+  const small = mixLevel({ ...base, rings: base.rings.slice(0, 3) }, { cast: ['monkey'] });
+  ok(small.monkey.ch <= 1, 'a villain is never put outside a small vault');
+}
+{ // the deck
+  const a = [], b = [];
+  for (let i = 0; i < 60; i++) { a.push(dealMix(i, LEVELS)); b.push(dealMix(i, LEVELS)); }
+  ok(JSON.stringify(a) === JSON.stringify(b), 'the deck is the same twice');
+  let rep = 0; for (let i = 1; i < a.length; i++) { const x = a[i].twist, y = a[i - 1].twist; if (x.vault === y.vault || x.rule === y.rule || x.cast[0] === y.cast[0]) rep++; }
+  ok(rep === 0, 'no two neighbours share a vault, a twist or a lead villain' + (rep ? ` (${rep})` : ''));
+  ok(new Set(a.map((l) => JSON.stringify(l.twist))).size === a.length, 'sixty deals, sixty different mixes');
+  ok(a.every((l) => l.twist.cast.length && l.twist.cast.every((c) => CASTS[c])), 'every deal has a cast');
+}
+{ // Freeze Frame: the gate
+  const L = mixLevel(LEVELS[8], { rule: 'freeze', cast: ['raccoon'] }), sim = new Sim(L, { mode: 'medium' }), G = {};
+  ok(ruleOf(sim) === 'freeze', 'the rule is read from the level');
+  let live = 0; for (let i = 0; i < 60; i++) if (puzzleLive(sim, G, DT)) live++;
+  ok(live === 0, 'nobody turns a ring: the world stands still');
+  const r = sim.rings[1]; r.held = true; r.target = r.body.getAngle() + 0.5;
+  ok(puzzleLive(sim, G, DT) === true, 'a held ring on its way: the world moves');
+  r.held = false; let coast = 0; for (let i = 0; i < 60; i++) if (puzzleLive(sim, G, DT)) coast++;
+  ok(coast > 0 && coast < 0.3 / DT, 'let go: a short coast, then still again');
+  ok(puzzleLive(new Sim(mixLevel(LEVELS[8], { cast: ['raccoon'] }), { mode: 'medium' }), {}, DT) === true, 'no rule: always live');
+}
+{ // Mama Catch: the nest follows its goal
+  const L = { ...mixLevel(LEVELS[0], { rule: 'catch' }) }, sim = new Sim(L, { mode: 'medium' });
+  const x0 = sim.nest.getPosition().x; sim.nestGoal = x0 + 2;
+  for (let i = 0; i < 1 / DT; i++) sim.step(DT);
+  ok(Math.abs(sim.nest.getPosition().x - (x0 + 2)) < 0.15, 'the nest reaches the finger within a second');
+  sim.nestGoal = 999; for (let i = 0; i < 2 / DT; i++) sim.step(DT);
+  ok(sim.nest.getPosition().x <= sim.outerR + 0.85, 'and never leaves the vault');
+}
+console.log(bad ? `Twists: ${bad} FAILED` : 'Twists: all checks pass');
+process.exit(bad ? 1 : 0);

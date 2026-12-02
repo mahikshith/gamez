@@ -258,6 +258,7 @@ export const chickMethods = {
   // a stunned snake: it stops (and loses a spit) for STUN_T, with stars round its head
   stunSnake(S, why, p) {
     if (this.hitSnake) this.hitSnake(S, why, { x: p.x, y: p.y, power: 1 });
+    if (this.guardHit) this.guardHit(S); // 0.8.21 Guard the Nest: a hit costs the snake heart
     if (S.spit) { const bar = this.barriers[S.spit.b]; if (bar) bar.venom = 0; S.spit = null; }
     S.wait = Math.max(S.wait, STUN_T);
     S.mood = 'ouch'; S.moodT = 0.7;
