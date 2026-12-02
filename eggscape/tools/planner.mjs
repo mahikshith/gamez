@@ -22,7 +22,9 @@ export function solve(level, opts = {}) {
     for (const a of actions(sim)) {
       const c = Sim.fromState(level, S);
       act(c, a);
-      if (a.ring >= 0 && c.turns === S.turns) continue; // a locked (stunned) ring did not move
+      // a locked (stunned) ring did not move. By its angle, not by the turn count: since the 0.8.21 turn rule a second
+      // move of the same ring within TURN.regrip is the same turn, and the count would throw that move away
+      if (a.ring >= 0 && Math.abs(c.rings[a.ring].body.getAngle() - S.rings[a.ring].a) < 0.02) continue;
       scored.push({ a, v: value(c), c, S2: c.state === 'play' ? c.fullState() : null });
     }
     scored.sort((x, y) => y.v - x.v);
