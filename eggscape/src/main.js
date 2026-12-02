@@ -2847,8 +2847,8 @@ function drawSpendAsk() {
       const aw = Math.min(w, h * 1.29), cx = x + w / 2, bob = calm ? 0 : Math.sin(G.t * 2.4) * 3 * s;
       artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
       ctx.save(); ctx.globalAlpha *= cl(pop * 2); ctx.translate(cx, y + h * 0.92); ctx.scale(Math.max(0.01, pop), Math.max(0.01, pop)); ctx.translate(-cx, -(y + h * 0.92));
-      if (k === 'hen') drawHenSkinPreview(ctx, id, cx, y + h * 0.5 + bob, h * 0.9, G.t);
-      else if (k === 'skin') drawSkinPreview(ctx, id, cx, y + h * 0.5 + bob, h * 0.78, G.t);
+      if (k === 'hen') drawHenSkinPreview(ctx, id, cx, y + h * 0.56 + bob, h * 0.74, G.t);
+      else if (k === 'skin') drawSkinPreview(ctx, id, cx, y + h * 0.52 + bob, h * 0.7, G.t);
       else drawStrikeChick(ctx, id, cx, y + h * 0.55 + bob, h * 0.8, G.t, {});
       ctx.restore();
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'sa:art');
@@ -2858,10 +2858,10 @@ function drawSpendAsk() {
       drawCoin(ctx, x + cr + 2 * s, by + bh / 2, cr, G.t);
       ui.roundRect(bx, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(60,34,10,0.85)'; ctx.fill();
       if (fill > 0.001) { ui.roundRect(bx + 3 * s, by + 3 * s, Math.max(bh - 6 * s, (bw - 6 * s) * fill), bh - 6 * s, (bh - 6 * s) / 2); const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#ffe066'); g.addColorStop(1, '#f2a51a'); ctx.fillStyle = g; ctx.fill(); }
-      ui.text(String(A0.price), bx + bw / 2, by + bh / 2 + 0.5 * s, { size: 19 * s, align: 'center', color: '#fff', stroke: 'rgba(60,30,4,0.85)', strokeW: 3.5 * s, maxW: bw - 16 * s, tag: 'sa:price' });
+      ui.text(String(A0.price), bx + bw / 2, by + bh / 2 + 0.5 * s, { size: 19 * s, align: 'center', color: '#fff', stroke: 'rgba(60,30,4,0.85)', strokeW: 3.5 * s, maxW: bw - 16 * s, tag: 'sa:price', group: 'sa:barg' });
       const tx = x + w - 17 * s, ty = by + bh / 2, tr = 15 * s * Math.max(0, tick);
       if (tr > 0.5) { ctx.beginPath(); ctx.arc(tx, ty, tr, 0, Math.PI * 2); ctx.fillStyle = '#3fb62e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#134f0f'; ctx.stroke(); pictoCheck(ctx, tx, ty, tr * 1.4, '#fff'); }
-      ui.record({ x, y: by, w, h: bh }, 'sa:bar');
+      ui.record({ x, y: by, w, h: bh }, 'sa:bar', 'sa:barg'); // (the price is the bar's own label: one group)
     } },
     { h: 66 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('sa:get', 'Get it', x, y, w, 66 * s, { kind: 'primary', shimmer: el > 1.5, size: 27 * s }) },
     { h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('sa:later', 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
@@ -4051,7 +4051,7 @@ function goalNow() {
   return { key: g.key, price: upPrice(list) };
 }
 // the goal's ring round a purse's coin (r: the coin's radius)
-function goalRingAt(x, y, r) { const g = goalNow(); if (g) drawGoalRing(ctx, x, y, r * 1.34, purse.shown() / g.price, G.t, save.calm); }
+function goalRingAt(x, y, r) { const g = goalNow(); if (g) drawGoalRing(ctx, x, y, r * 1.26, purse.shown() / g.price, G.t, save.calm); }
 function markItems() {
   const w = save.wallet, tr = DR.dirState(save).trials || {}, items = [];
   for (const id of E.SKIN_ORDER) if (id !== 'classic') items.push({ key: 'skin:' + id, kind: 'skin', price: upPrice(E.SKINS[id].price), owned: (w.skins || []).includes(id), tried: (tr.skins || []).includes(id) });
@@ -10104,7 +10104,7 @@ function winShopTile(r, x, y, w, h, s, shim) {
   const disc = (px, rr, lit) => { ctx.beginPath(); ctx.arc(px, cy, rr, 0, 7); ctx.fillStyle = lit ? 'rgba(255,255,255,0.62)' : 'rgba(255,255,255,0.3)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(122,62,4,0.35)'; ctx.stroke(); };
   disc(dx, R, true);
   if (pics[0]) markArt(pics[0].key, dx, cy + 1 * s, R * 1.62); else shopIcon(ctx, dx, cy, R * 1.3);
-  if (pics[0] && r.shopT.fresh) { const tr = R * 0.36, tx0 = dx + R * 0.72, ty0 = cy + R * 0.66; ctx.beginPath(); ctx.arc(tx0, ty0, tr, 0, TAU); ctx.fillStyle = '#3fb62e'; ctx.fill(); ctx.lineWidth = 1.6 * s; ctx.strokeStyle = '#134f0f'; ctx.stroke(); pictoCheck(ctx, tx0, ty0, tr * 1.5, '#fff'); } // yours to get now
+  if (pics[0] && r.shopT.fresh && !r.shopT.goal) { const tr = R * 0.36, tx0 = dx + R * 0.72, ty0 = cy + (r.shopT.reach ? -R * 0.66 : R * 0.66); ctx.beginPath(); ctx.arc(tx0, ty0, tr, 0, TAU); ctx.fillStyle = '#3fb62e'; ctx.fill(); ctx.lineWidth = 1.6 * s; ctx.strokeStyle = '#134f0f'; ctx.stroke(); pictoCheck(ctx, tx0, ty0, tr * 1.5, '#fff'); } // yours to get now
   if (r.shopT.goal) drawGoalRing(ctx, dx, cy, R + 2 * s, purse.shown() / r.shopT.goal.price, G.t, save.calm); // the savings goal: its ring fills as the coins land
   else if (r.shopT.reach) { // its price, on a chip under its picture
     const ps = 13 * s, pt = String(r.shopT.reach.price), pw = ui.measure(pt, ps) + ps * 2.1, py = cy + R - ps * 0.55;
@@ -11505,16 +11505,26 @@ function drawFailPage() {
     // 0.8.21 spend821 "Retry with <booster>": the booster that answers how it was lost, at its coin price, beside RETRY
     // (one tap: the coins fly into it and the retry starts with it armed); not on the stuck row, which has its own help
     const RW = G.retryWith && G.retryWith.run === G.run && !three ? G.retryWith : null;
+    const rwW = (h) => Math.round(h * (sd ? 1 : 2.05)); // (on its side a square tile, as on the level card's strip: the room is RETRY's)
     const rwBtn = (x, y, h) => {
-      const bw = Math.round(h * (sd ? 1.9 : 2.05)), ok = RW.bought || save.wallet.coins >= RW.price, B = ui.button('retry:with', '', x, y, bw, h, { kind: ok ? 'gold' : 'off', dim: 1, round: 18 * s, ...(RW.bought ? { disabled: true, keepFace: true } : {}) });
-      const ic = h * 0.72, ix = x + h * 0.52, k = save.calm ? 1 : 1 + 0.06 * Math.sin(G.t * 3.2);
-      ctx.save(); ctx.translate(ix, B.cy); ctx.scale(k, k); ctx.translate(-ix, -B.cy); drawBoosterIcon(ctx, RW.id, ix, B.cy, ic, G.t); ctx.restore();
-      const t = String(RW.price), ts = 19 * s, tx = x + h * 0.98, cw = 9 * s;
+      const bw = rwW(h), ok = RW.bought || save.wallet.coins >= RW.price, B = ui.button('retry:with', '', x, y, bw, h, { kind: ok ? 'gold' : 'off', dim: 1, round: 18 * s, ...(RW.bought ? { disabled: true, keepFace: true } : {}) });
+      const ic = h * (sd ? 0.5 : 0.72), ix = x + h * (sd ? 0.5 : 0.52), iy = sd ? y + h * 0.38 : B.cy, k = save.calm ? 1 : 1 + 0.06 * Math.sin(G.t * 3.2);
+      ctx.save(); ctx.translate(ix, iy); ctx.scale(k, k); ctx.translate(-ix, -iy); drawBoosterIcon(ctx, RW.id, ix, iy, ic, G.t); ctx.restore();
+      { const rr = h * (sd ? 0.13 : 0.17), rx = sd ? x + rr + 3 * s : ix - ic * 0.42, ry = sd ? y + rr + 3 * s : iy - ic * 0.36; ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.fillStyle = '#3cb043'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); ICON.retry(ctx, rx, ry, rr * 1.25); } // the retry's arrow on it: "retry with this"
+      const t = String(RW.price);
+      if (sd) { // the price on a chip along its foot
+        const ps = Math.min(h * 0.22, 14 * s), pw = Math.min(h - 6 * s, ui.measure(t, ps) + ps * 2), py = y + h - ps * 1.45 - 5 * s;
+        ui.roundRect(x + h / 2 - pw / 2, py, pw, ps * 1.45, ps * 0.72); ctx.fillStyle = 'rgba(42,26,10,0.88)'; ctx.fill();
+        drawCoin(ctx, x + h / 2 - pw / 2 + ps * 0.72, py + ps * 0.72, ps * 0.5, G.t);
+        ui.text(t, x + h / 2 - pw / 2 + ps * 1.3, py + ps * 0.74, { size: ps, color: '#ffe27a', maxW: pw - ps * 1.4, tag: 'fail:rwprice', group: 'btn:retry:with' });
+        return bw;
+      }
+      const ts = 19 * s, tx = x + h * 0.98, cw = 9 * s;
       drawCoin(ctx, tx + cw, B.cy, cw, G.t);
       ui.text(t, tx + 2 * cw + 5 * s, B.cy + 0.5 * s, { size: ts, color: '#fff', stroke: 'rgba(60,30,4,0.8)', strokeW: 3 * s, maxW: x + bw - (tx + 2 * cw + 5 * s) - 6 * s, tag: 'fail:rwprice', group: 'btn:retry:with' });
       return bw;
     };
-    const retryBtn = (x, y, w, h, o) => { const dx = sd ? sqBtns(x, y, h) : 0, rw = RW ? rwBtn(x + w - Math.round(h * (sd ? 1.9 : 2.05)), y, h) + 10 * s : 0; ui.button('retry', 'RETRY', x + dx, y, w - dx - rw, h, o); };
+    const retryBtn = (x, y, w, h, o) => { const dx = sd ? sqBtns(x, y, h) : 0, rw = RW ? rwBtn(x + w - rwW(h), y, h) + 10 * s : 0; ui.button('retry', 'RETRY', x + dx, y, w - dx - rw, h, o); };
     const RTH = Math.max(lead ? BH * s : RH * s, 56); // (a kid's thumb: RETRY never under 56 px)
     const retryRow = () => B.push(lead ? { h: RTH, gap: (sd ? 8 : 10) * s, draw: (x, y, w) => retryBtn(x, y, w, RTH, { kind: 'primary', icon: ICON.retry, size: 22 * s }) }
       : { h: RTH, gap: (sd ? 8 : 14) * s, draw: (x, y, w) => retryBtn(x, y, w, RTH, { kind: 'primary', shimmer: top !== 'spin' && top !== 'help', icon: ICON.retry, size: 27 * s }) });

@@ -1829,7 +1829,7 @@ export function drawStore(ui, ctx, W, H, state) {
     ui.button('store:coins', '', bx, by, bw, bh, { kind: 'gold', shimmer: coinFl > 0, iconS: 1, size: balSize, icon: (c, X, Y) => {
       const gx = X - grpW / 2;
       drawCoin(c, gx + cr, Y, cr * (1 + 0.15 * coinFl), t);
-      if (state.goalFrac != null) drawGoalRing(c, gx + cr, Y, cr * 1.32, state.goalFrac, t, ui.calm); // 0.8.21: the savings goal's ring
+      if (state.goalFrac != null) drawGoalRing(c, gx + cr, Y, cr * 1.24, state.goalFrac, t, ui.calm); // 0.8.21: the savings goal's ring
       ui.record({ x: gx, y: Y - cr, w: 2 * cr, h: 2 * cr }, 'store:coinicon', 'btn:store:coins'); // where the coins fly to (main.js)
       ui.text(balStr, gx + 2 * cr + 6 * hs + balW / 2, Y, { size: balSize, align: 'center', color: '#fff', stroke: '#6b3d04', strokeW: Math.max(2 * hs, balSize * 0.15), shadow: '#6b3d04', shadowD: balSize * 0.07, tag: 'store:balance', group: 'btn:store:coins' });
       const pcx = gx + grpW - pr; // the "+": the coin packs
@@ -2516,7 +2516,7 @@ export function drawGoalRing(ctx, cx, cy, r, frac, t = 0, calm = false) {
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = lw + 2; ctx.strokeStyle = 'rgba(30,14,4,0.55)'; ctx.stroke();
   if (f > 0) {
     if (full && !calm) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = lw * 2.4; ctx.strokeStyle = `rgba(120,240,90,${(0.25 + 0.2 * Math.sin(t * 5)).toFixed(3)})`; ctx.stroke(); }
-    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.lineWidth = lw; ctx.strokeStyle = full ? '#6ee04a' : '#ffd23a'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.lineWidth = lw; ctx.strokeStyle = full ? '#6ee04a' : '#ffffff'; ctx.stroke(); // (white: it reads on the gold buttons and the dark chips alike)
   }
   ctx.restore();
 }

@@ -556,7 +556,7 @@ export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 2
 // Each trait is drawn on its own across the whole range, so mixes exist that no named kind covers. The report then
 // works backwards: for each trait, what happened to the third of the crowd lowest in it against the third highest.
 const RANGE = { easy: [0, 0.6], dare: [0, 0.8], skill: [0.25, 0.8], mins: [5, 35], sess: [1, 3], patience: [2, 8], quit: [0.05, 0.4], video: [0, 1], coin: [0, 0.8], boost: [0.1, 0.9], cosmetic: [0, 0.9], shop: [0, 0.7], wheel: [0, 0.5], pay: [0, 0], notif: [0.1, 0.8], tap: [0.05, 0.5], stars: [0, 0.4] };
-export function crowd({ n = 2000, days = 30, seed = 1 } = {}) {
+export function crowd({ n = 2000, days = 30, seed = 1, keep = false } = {}) {
   const R = rng(seed * 7 + 99), people = [];
   for (let i = 0; i < n; i++) {
     const P = {}; for (const [k, [a, b]] of Object.entries(RANGE)) P[k] = k === 'sess' || k === 'patience' ? Math.round(a + R() * (b - a)) : a + R() * (b - a);
@@ -572,7 +572,7 @@ export function crowd({ n = 2000, days = 30, seed = 1 } = {}) {
     rows[t] = Object.fromEntries(Object.entries(OUT).map(([k, f]) => [k, [mean(lo.map((p) => f(p.S))), mean(hi.map((p) => f(p.S)))]]));
   }
   const all = Object.fromEntries(Object.entries(OUT).map(([k, f]) => [k, mean(people.map((p) => f(p.S)))]));
-  return { n, all, rows, spend: spendRows(people.map((p) => p.S)), bad: people.flatMap((p) => p.S.bad), outs: Object.keys(OUT) };
+  return { n, all, rows, spend: spendRows(people.map((p) => p.S)), bad: people.flatMap((p) => p.S.bad), outs: Object.keys(OUT), people: keep ? people : undefined };
 }
 
 // ---------------------------------------------------------------- random clickers: not people, a test of the rules
