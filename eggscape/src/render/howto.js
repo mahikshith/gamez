@@ -740,6 +740,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (rollA) { ctx.save(); ctx.translate(ex, ey); ctx.rotate(rollA); ctx.translate(-ex, -ey); }
     if (!(toy && toy.look && toy.look.hide)) drawE(ex, ey, eggS * sq, stone, worry, toy ? toy.look : null); // hide: the toy draws its own actor there (the bulk chick)
     if (rollA) ctx.restore();
+    if (act && act.over && AR) { ctx.save(); try { act.over(ctx, SA, AR); } catch (e) { /* art must never break the card */ } ctx.restore(); } // 0.8.21 coco: an actor's pass over the egg (his tail across its front)
     if (eAlpha < 1) ctx.restore();
     if (miss > 0 && miss < 1) { ctx.save(); ctx.globalAlpha *= Math.min(1, miss * 6) * (1 - seg(miss, 0.8, 1)); cross(ctx, ex - eggS * 0.62, ey + eggS * 0.1, Z * 0.085); ctx.restore(); } // the egg is lost: a red cross (the tick's twin)
   }
