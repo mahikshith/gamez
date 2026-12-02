@@ -17,7 +17,7 @@ const outlineW = (s) => Math.max(3.4, 120 / s);
 
 export const KIND = {
   glow: { name: 'Glow chick', base: '#fff3b0', shade: '#f4c23c', hi: '#ffffff', belly: '#fffbe6', glow: '255,236,120', orb: ['#fff6c0', '#d99a12', '#4a2a02'], line: 'Tap it once: FLASH! Burns thorns near it, stuns snakes and scares the eagle. Nearby eggs get blown about.' },
-  dash: { name: 'Dash chick', base: '#ff8a2e', shade: '#d9561a', hi: '#ffc58a', belly: '#ffe2bd', glow: '255,140,50', orb: ['#ffc898', '#c24a10', '#3d1202'], line: 'Tap it once: it zooms along its channel, bonks snakes dizzy and grabs orbs. It can zoom right past a gap!' },
+  dash: { name: 'Dash chick', base: '#ff8a2e', shade: '#d9561a', hi: '#ffc58a', belly: '#ffe2bd', glow: '255,140,50', orb: ['#ffc898', '#c24a10', '#3d1202'], line: 'Tap it once: it zooms along its ring and knocks every thorn in its path away. It bonks snakes dizzy and grabs orbs too!' },
   swoop: { name: 'Swoop chick', base: '#55aef7', shade: '#2f72cc', hi: '#b8e2ff', belly: '#e6f5ff', glow: '90,175,255', orb: ['#c4e6ff', '#1f63c4', '#061c42'], line: 'Tap it once: it flies up through the ring above, tearing down a thorn curtain, then glides down.' },
   bulk: { name: 'Bulk chick', base: '#8ad44c', shade: '#4f9a2a', hi: '#cdf596', belly: '#e8f8c8', glow: '130,215,80', orb: ['#d4f5a8', '#3f8a1e', '#0f2a06'], line: 'Tap it once: it puffs up big and heavy for 5 s. Squashes thorns, snakes bounce off. Too big for gaps!' },
   pick: { name: 'Drill Chick', base: '#ad78ea', shade: '#7444ba', hi: '#dcc2ff', belly: '#f1e6ff', glow: '175,120,240', orb: ['#e2ccff', '#6630b0', '#1d0840'], line: 'Tap it once: its drill beak shatters ice under it for 6 s. On a normal ring it only chips thorns.' },
@@ -1837,9 +1837,35 @@ export function drawRoars(ctx, sim, t, k) {
 }
 export const roarOn = () => ROARS.length > 0;
 
+// 0.8.21 the dash's cuts (mykee: "when it uses its power we need an effect and sfx; don't make everything circular"):
+// where the dashing chick knocks a thorn off, a bright blade of light crosses the spot along its run, with a thin
+// cross-cut; straight strokes, no rings. World space, y up. { x, y, dx, dy, t0 }
+const SLASHES = [];
+const DASH_TRAIL = new WeakMap(); // egg -> { t, pts: its last positions, newest first } (the dash's tail)
+const SLASH_T = 0.34;
+function drawSlashes(ctx, t, px) {
+  for (let i = SLASHES.length - 1; i >= 0; i--) {
+    const S = SLASHES[i];
+    if (S.t0 == null) S.t0 = t;
+    const u = (t - S.t0) / SLASH_T;
+    if (u < 0 || u >= 1) { if (u >= 1 || u < -1) SLASHES.splice(i, 1); continue; }
+    const grow = Math.min(1, u / 0.25), fade = 1 - u, L = 0.95 * grow, w = 0.13 * fade;
+    for (const [ax, ay, len, wd, col] of [[S.dx, S.dy, L, w, `rgba(255,150,50,${0.85 * fade})`], [S.dx, S.dy, L * 0.8, w * 0.45, `rgba(255,255,255,${fade})`], [-S.dy * 0.75 + S.dx * 0.66, S.dx * 0.75 + S.dy * 0.66, L * 0.55, w * 0.4, `rgba(255,240,200,${0.9 * fade})`]]) {
+      const nx = -ay, ny = ax, cx = S.x + S.dx * 0.25 * u, cy = S.y + S.dy * 0.25 * u;
+      ctx.fillStyle = col;
+      ctx.beginPath(); // a blade: pointed at both ends, widest in the middle
+      ctx.moveTo(cx - ax * len / 2, cy - ay * len / 2);
+      ctx.lineTo(cx + nx * wd, cy + ny * wd);
+      ctx.lineTo(cx + ax * len / 2, cy + ay * len / 2);
+      ctx.lineTo(cx - nx * wd, cy - ny * wd);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+}
 export function drawChickFX(ctx, sim, t, k) {
   chickMoods(sim, t);
   const px = 1 / k;
+  drawSlashes(ctx, t, px);
   for (const e of sim.eggs) {
     if (!e.alive || e.saved || !e.chick || !e.powK || !e.body) continue;
     const p = e.body.getPosition(), kind = e.chickKind;
@@ -1875,18 +1901,45 @@ export function drawChickFX(ctx, sim, t, k) {
         ctx.stroke();
       }
     } else if (kind === 'dash') {
+      // 0.8.21: a comet tail that follows the curve of its ring (it runs along a channel), three speed lines in it and a
+      // chevron of pushed air ahead of its beak. All strokes along the run: nothing round.
       const v = e.body.getLinearVelocity(), sp = Math.hypot(v.x, v.y) || 1, ux = v.x / sp, uy = v.y / sp;
       const f = clamp(e.powT / DASH_T, 0, 1);
+      // the tail runs through where it has really been (its last positions), so it bends with the ring and never points
+      // somewhere it did not go
+      let H = DASH_TRAIL.get(e);
+      if (!H || t - H.t > 0.25 || t < H.t) DASH_TRAIL.set(e, (H = { t, pts: [] }));
+      if (!H.pts.length || Math.hypot(H.pts[0].x - p.x, H.pts[0].y - p.y) > 0.05) { H.pts.unshift({ x: p.x, y: p.y }); if (H.pts.length > 22) H.pts.length = 22; }
+      H.t = t;
+      const T = H.pts, n = T.length;
       ctx.lineCap = 'round';
-      for (let i = 0; i < 5; i++) {
-        const off = (i - 2) * 0.08, L = (0.25 + 0.15 * ((i * 7) % 3)) * (0.5 + f), sh = mod(t * 9 + i * 0.37, 1) * 0.15;
-        const x0 = p.x - uy * off - ux * (0.3 + sh), y0 = p.y + ux * off - uy * (0.3 + sh);
-        ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.75)' : 'rgba(255,170,80,0.7)';
-        ctx.lineWidth = Math.max(2.5 * px, 0.035);
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x0 - ux * L, y0 - uy * L);
-        ctx.stroke();
+      if (n > 2) {
+        for (const [wid, col, part] of [[0.19, '255,140,50', 1], [0.09, '255,240,200', 0.65]]) {
+          const m = Math.max(3, Math.round(n * part)), L = [], Rr = [];
+          for (let i = 0; i < m; i++) {
+            const A = T[Math.max(0, i - 1)], B = T[Math.min(n - 1, i + 1)], dx = A.x - B.x, dy = A.y - B.y, l = Math.hypot(dx, dy) || 1, w = wid * (1 - i / (m - 1));
+            L.push([T[i].x - (dy / l) * w, T[i].y + (dx / l) * w]); Rr.push([T[i].x + (dy / l) * w, T[i].y - (dx / l) * w]);
+          }
+          const g = ctx.createLinearGradient(T[0].x, T[0].y, T[m - 1].x, T[m - 1].y);
+          g.addColorStop(0, `rgba(${col},${0.85 * (0.45 + 0.55 * f)})`); g.addColorStop(1, `rgba(${col},0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+          for (let i = 1; i < m; i++) ctx.lineTo(L[i][0], L[i][1]);
+          for (let i = m - 1; i >= 0; i--) ctx.lineTo(Rr[i][0], Rr[i][1]);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.lineWidth = Math.max(2 * px, 0.028);
+        for (let i = 0; i < 3; i++) { // speed lines sliding back along the tail
+          const sh = mod(t * 7 + i * 0.37, 1), j = Math.min(n - 3, 2 + Math.floor(sh * (n - 4))), A = T[j], B = T[Math.min(n - 1, j + 2)], dx = A.x - B.x, dy = A.y - B.y, l = Math.hypot(dx, dy) || 1, off = (i - 1) * 0.1;
+          if (j < 1) continue;
+          ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - sh)})`;
+          ctx.beginPath(); ctx.moveTo(A.x - (dy / l) * off, A.y + (dx / l) * off); ctx.lineTo(B.x - (dy / l) * off, B.y + (dx / l) * off); ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = `rgba(255,255,255,${0.55 + 0.35 * Math.sin(t * 40)})`; ctx.lineWidth = Math.max(3 * px, 0.04); ctx.lineJoin = 'round';
+      for (const d of [0.34, 0.47]) { // the chevrons ahead of it
+        const hx = p.x + ux * d, hy = p.y + uy * d, s2 = 0.16 - (d - 0.34) * 0.4;
+        ctx.beginPath(); ctx.moveTo(hx - ux * s2 - uy * s2, hy - uy * s2 + ux * s2); ctx.lineTo(hx, hy); ctx.lineTo(hx - ux * s2 + uy * s2, hy - uy * s2 - ux * s2); ctx.stroke();
       }
     } else if (kind === 'swoop') {
       // a tapered speed streak along the path behind it, and wind lines peeling off both sides (softer in the glide)
@@ -2002,7 +2055,7 @@ export function chickEvent(ev, fx, api) {
       api.toast?.(ev.kind === 'peck' ? 'Sun chick: tap it for a SUN ROAR!' : `${C.name}: tap it to use its power!`);
       break;
     case 'chickPower':
-      if (C) fx.wave(ev.x, ev.y, 0.6, `rgb(${C.glow})`, 0.3, 0.06);
+      if (C && ev.kind !== 'dash') fx.wave(ev.x, ev.y, 0.6, `rgb(${C.glow})`, 0.3, 0.06); // (the dash sets off with dust and a gust, no ring: its effects are straight)
       if (ev.kind === 'dash') { audio.play('wind_gust', { pitch: 1.8, vol: 0.8 }); fx.dust(ev.x, ev.y - 0.2, 6); }
       if (ev.kind === 'swoop') audio.play('wind_gust', { pitch: 1.3, vol: 0.7 });
       if (ev.kind === 'bulk') { audio.play('bubble_on', { pitch: 0.6 }); fx.dust(ev.x, ev.y - 0.25, 10, 'rgba(200,240,160,0.8)'); popup(ev.x, ev.y + 0.7, 'PUFF!', { color: '#b6f070', size: 24, life: 0.9 }); }
@@ -2038,7 +2091,17 @@ export function chickEvent(ev, fx, api) {
       break;
     case 'chickDashEnd':
       fx.dust(ev.x, ev.y - 0.2, 5);
+      if (ev.n > 0) popup(ev.x, ev.y + 0.7, 'CLEARED!', { sub: ev.n > 1 ? `${ev.n} thorns gone` : 'A thorn gone', color: '#ffb057', size: 26, life: 1.1 });
       break;
+    case 'chickDashClear': { // the dash knocks a thorn (or a thorn curtain) off: a blade of light, chips thrown along its run, a snap that climbs
+      SLASHES.push({ x: ev.x, y: ev.y, dx: ev.dx, dy: ev.dy, t0: null });
+      if (SLASHES.length > 12) SLASHES.shift();
+      audio.play('thorn_snap', { pitch: Math.min(2, 1.05 + 0.12 * (ev.total || 1)), vol: 0.9 });
+      audio.play('steel_clang', { pitch: 1.9, vol: 0.25 });
+      fx.chips(ev.x + ev.dx * 0.2, ev.y + ev.dy * 0.2, ev.curtain ? '#5a8a3a' : '#c8384a', ev.curtain ? 10 : 6, 3.4);
+      fx.shake = Math.max(fx.shake, 0.12);
+      break;
+    }
     case 'chickGlide':
       fx.sparkle(ev.x, ev.y, 8, '#bfe6ff');
       break;

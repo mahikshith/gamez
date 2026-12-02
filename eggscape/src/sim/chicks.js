@@ -9,7 +9,8 @@
 // One tap = one power (sim.tapChick(id)). Every chick still never cracks, counts as a saved egg and is bait.
 //   glow  : FLASH (GLOW_R): burns thorns in range, stuns snakes and the salamander, dazes the eagle, scares rats home. Blows nearby eggs outward.
 //   dash  : shoots along its channel the way it faces for DASH_T: knocks snakes (and the salamander) dizzy, takes orbs it passes,
-//           pecks grey spikes away. It can shoot right over a gap.
+//           and CLEARS ITS PATH (0.8.21): every thorn it passes on the rings of its channel is knocked off, red or grey, a
+//           whole cluster at a time, and a thorn curtain in its way is torn down. It can shoot right over a gap.
 //   swoop : flies up through the ring above (clearing a thorn curtain and thorns it passes), then glides
 //           and plucks the thorns on the ring it lands on. Going up costs progress.
 //   bulk  : puffs up for BULK_T: heavy, too long to fit a gap, snakes bounce off it (it plugs the channel),
@@ -33,16 +34,16 @@ const ROAR_R = 99; // every villain, wherever it is
 // egg fields: tint (kind before hatching), hatchT (hatch countdown), chickKind, powU (1 = power used / none),
 // powK (active phase, 0 = none), powT (phase time left), powA (ring index / dash direction), face (-1 | 1),
 // bulk (puffed time left), powX/powY (where the power went off, for the art)
-export const CHICK_KEYS = ['tint', 'hatchT', 'chickKind', 'powU', 'powK', 'powT', 'powA', 'face', 'bulk', 'powX', 'powY'];
+export const CHICK_KEYS = ['tint', 'hatchT', 'chickKind', 'powU', 'powK', 'powT', 'powA', 'face', 'bulk', 'powX', 'powY', 'dashN'];
 
 export const HATCH_DELAY = 0.6;
 export const GLOW_R = 1.6;
-export const DASH_T = 1.2, DASH_V = 6.5;
+export const DASH_T = 1.2, DASH_V = 6.5, DASH_REACH = 0.42; // DASH_REACH: how far beyond its body (m) a dashing chick knocks thorns off
 const SWOOP_V = 4.5, SWOOP_RISE_MAX = 1.1, SWOOP_GLIDE = 1.6, PLUCK_LEN = 0.9;
 export const BULK_T = 5, BULK_LEN = 0.62; // half length of the puffed body along the channel (2.2x the chick)
 export const PICK_T = 0.55, ICE_LEN = 0.8, ICE_GAP_T = 6;
 const STUN_T = 3, DAZE_EAGLE = 2.2, EAGLE_UP = 1.2;
-const CHICK_R = 0.3;
+export const CHICK_R = 0.3;
 
 const P = (rad, ang) => Vec2(rad * Math.cos(ang), rad * Math.sin(ang));
 
@@ -294,7 +295,33 @@ export const chickMethods = {
       this.takeOrb(egg, o);
       this.chickGain += 3;
     }
-    if (egg.powT <= 0) { egg.powK = 0; this.emit('chickDashEnd', { egg, x: p.x, y: p.y }); }
+    // 0.8.21 THE DASH CLEARS ITS PATH (mykee 2026-12-02: "right now the dash chick is redundant, it dashes through and
+    // does nothing. What if the dash chick dashes and clears the obstacles in that ring?"). Until now it only pecked
+    // grey spikes it happened to touch. Now every thorn within DASH_REACH of it goes, with its whole cluster, on the
+    // floor it runs on and on the ceiling over it; a thorn curtain it reaches is torn down. Plain rule, no dice.
+    const reach = CHICK_R + DASH_REACH;
+    for (const ring of this.rings) {
+      for (const th of ring.thorns) {
+        if (!th.alive) continue;
+        const q = ring.body.getWorldPoint(P((th.base + th.tip) / 2, th.a));
+        if (Math.hypot(q.x - p.x, q.y - p.y) > reach) continue;
+        const cl = this.thornCluster(th);
+        for (const x of cl) this.removeThorn(x, 'peck');
+        this.chickGain += cl.length; egg.dashN = (egg.dashN || 0) + cl.length;
+        this.emit('chickDashClear', { egg, x: q.x, y: q.y, n: cl.length, total: egg.dashN, dx: tx, dy: ty });
+      }
+      for (const g of ring.gaps) {
+        const C = g.curtain;
+        if (!C || !C.alive || C.burning) continue;
+        const q = ring.body.getWorldPoint(P(ring.r, g.a));
+        if (Math.hypot(q.x - p.x, q.y - p.y) > reach + 0.1) continue;
+        C.alive = false; C.burn = 1; // torn down, nothing left to draw
+        for (const f of C.fixes) this.killFix.push([ring.body, f]);
+        this.chickGain += 4; egg.dashN = (egg.dashN || 0) + 1;
+        this.emit('chickDashClear', { egg, x: q.x, y: q.y, n: 1, total: egg.dashN, dx: tx, dy: ty, curtain: true });
+      }
+    }
+    if (egg.powT <= 0) { egg.powK = 0; this.emit('chickDashEnd', { egg, x: p.x, y: p.y, n: egg.dashN || 0 }); }
   },
 
   // ---------- swoop: phase 1 rises through ring powA, phase 2 glides down, landing plucks thorns
@@ -466,7 +493,7 @@ export const chickMethods = {
     const k = egg.chickKind;
     if (other.kind === 'thorn' && other.thorn.alive && other.thorn.ext >= 0.5) {
       const th = other.thorn;
-      if (k === 'dash' && th.kind === 'blunt') {
+      if (k === 'dash') { // (0.8.21: any thorn, not only the grey ones; dashStep's sweep usually has it first)
         c.setEnabled(false);
         this.defer(() => { if (!th.alive) return; const cl = this.thornCluster(th), p = egg.body.getPosition(); for (const x of cl) this.removeThorn(x, 'peck'); this.chickGain += cl.length; this.emit('chickPeck', { egg, x: p.x, y: p.y, n: cl.length }); });
         return true;
