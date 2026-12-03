@@ -10,7 +10,7 @@ const L = mixLevel(LEVELS[15], { rule: 'brawl' }); // vault 16, two snakes (a hu
 // a staged meeting: both snakes laid along channel `c` (or straight across it), heads at the given angles
 const mid = (sim, c) => (c === 0 ? sim.rings[0].r * 0.45 : (sim.rings[c - 1].r + sim.rings[c].r) / 2);
 const lay = (sim, S, a, rad, sign, radial = 0) => { // sign: the way it heads along the channel (+ counter-clockwise); radial: +1 heads outward, -1 inward
-  S.a = a; S.rad = rad; S.inside = true; S.wait = 0; S.stun = 0; S.knock = 0; S.back = 0; S.drowsy = 0; S.duel = null; S.foeT = 0; S.foeCD = 0; S.strike = 0; S.pts = [];
+  S.a = a; S.rad = rad; S.inside = true; S.wait = 0; S.stun = 0; S.knock = 0; S.back = 0; S.drowsy = 0; S.duel = null; S.strike = 0; S.pts = [];
   for (let k = 0; k < 40; k++) S.pts.push(sim.trailPt(S, {}, radial ? a : a - sign * k * 0.05 / rad, radial ? rad - radial * k * 0.05 : rad));
 };
 const stage = (da, o = {}) => { // heads `da` radians apart at the top of channel 2, facing each other (or as o says)
@@ -36,6 +36,7 @@ const n = (log, t) => log.filter((e) => e.type === t).length;
   const log = run(sim, 0.4);
   ok(n(log, 'snakeClash') === 1 && A.stun > 0 && B.stun > 0, 'two heads meeting face to face crash: both dazed');
   ok(n(log, 'snakeSpot') === 0, 'a crash is not a duel');
+  ok(sim.rings[sim.rings.length - 1].gaps.some((g) => g.curtain && g.curtain.burning && !g.curtain.venom), 'in a Villain Brawl the crash\'s sparks burn the nearest thorns on the way out');
 }
 { // 3. the venom duel
   const { sim, A, B } = stage(0.8);
@@ -83,22 +84,28 @@ const n = (log, t) => log.filter((e) => e.type === t).length;
   lay(sim, A, Math.PI / 2 - 0.2, r, 1); lay(sim, B, Math.PI / 2 + 0.2, r, -1);
   ok(sim.duelSees(A, B) === true, 'the same meeting at the top of the vault is a duel');
 }
-{ // 7. who goes looking for a fight: only where two or more snakes share a vault, and never a sneak or a greedy one
-  const s11 = new Sim(LEVELS[10], { mode: 'medium' }); let sought = {}; // road level 11: a hunter and a sneak
-  for (let i = 0; i < 40 / DT && s11.state === 'play'; i++) { s11.step(DT); s11.events.length = 0; for (const S of s11.snakes) if (S.foe) sought[S.brain] = 1; }
-  ok(s11.snakes.length === 2 && !sought.sneak && !sought.greedy, 'road level 11: the sneak never goes looking for the other one');
+{ // 7. OWN WAY (mykee 2026-12-03 04:31: "if the snakes are brawling and heading together then who follows the eggs"):
+  // no snake ever leaves its prey for another snake. Two snakes in sight of each other but not allowed to fight
+  // (the last fight is fresh) go on exactly as two snakes that have never heard of duels: each to its own prey.
+  const a = stage(0.9), b = stage(0.9); a.sim.clashCD = 99; b.sim.clashCD = 99; b.sim.duelSees = () => false;
+  ok(a.sim.duelLine(a.A, a.B) === true, 'staged: two snakes in full sight of each other');
+  run(a.sim, 4); run(b.sim, 4);
+  const key = (m) => JSON.stringify(m.snakes.map((S) => [S.tgt, +S.a.toFixed(6), +S.rad.toFixed(6)]));
+  ok(key(a.sim) === key(b.sim) && a.sim.snakes.every((S) => !S.duel), 'in sight of a rival each snake keeps to its own prey and its own way, step for step');
   const lone = LEVELS.find((l) => Array.isArray(l.snake) ? l.snake.length === 1 : l.snake && !Array.isArray(l.snake)), s1 = new Sim(lone, { mode: 'medium' }); let any = 0;
-  for (let i = 0; i < 25 / DT && s1.state === 'play'; i++) { s1.step(DT); for (const e of s1.events) if (e.type === 'snakeSpot' || e.type === 'venomHit') any++; s1.events.length = 0; if (s1.snakes.some((S) => S.foe || S.duel || S.drowsy > 0)) any++; }
+  for (let i = 0; i < 25 / DT && s1.state === 'play'; i++) { s1.step(DT); for (const e of s1.events) if (e.type === 'snakeSpot' || e.type === 'venomHit') any++; s1.events.length = 0; if (s1.snakes.some((S) => S.duel || S.drowsy > 0)) any++; }
   ok(s1.snakes.length === 1 && any === 0, `a lone snake (level ${lone.id}) knows nothing of all this`);
 }
-{ // 8. nobody plays: fights do happen, and they never stall the snakes (his complaint about the old rule)
+{ // 8. fights never stall the snakes (his complaint about the old rule): rings turning on five brawl vaults for a minute
   let fights = 0, stood = 0, time = 0;
   for (const v of [9, 16, 22, 32, 49]) {
     const sim = new Sim(mixLevel(LEVELS[v - 1], { rule: 'brawl' }), { mode: 'medium' });
-    for (let i = 0; i < 60 / DT && sim.state === 'play'; i++) { sim.step(DT); for (const e of sim.events) if (e.type === 'venomHit' || e.type === 'snakeClash') fights++; sim.events.length = 0; for (const S of sim.snakes) { time += DT; if (S.duel || (S.stun > 0 && S.hurt === 'clash')) stood += DT; } }
+    for (let i = 0; i < 60 / DT && sim.state === 'play'; i++) {
+      const k = Math.floor(sim.t / 2.5), r = sim.rings[1 + k % (sim.rings.length - 1)]; for (const q of sim.rings) if (q !== r) q.held = false; if (!r.motor) { r.held = true; r.target = r.body.getAngle() + (k % 2 ? -0.4 : 0.4); }
+      sim.step(DT); for (const e of sim.events) if (e.type === 'venomHit' || e.type === 'snakeClash') fights++; sim.events.length = 0; for (const S of sim.snakes) { time += DT; if (S.duel || (S.stun > 0 && S.hurt === 'clash')) stood += DT; }
+    }
   }
-  ok(fights >= 4, `five brawl vaults, nobody plays: ${fights} fights`);
-  ok(stood / time < 0.08, `the snakes stand still for a fight ${(100 * stood / time).toFixed(1)}% of the time (under 8%)`);
+  ok(stood / time < 0.05, `five brawl vaults with the rings turning: ${fights} fights, the snakes stand still for one ${(100 * stood / time).toFixed(1)}% of the time (under 5%)`);
 }
 console.log(bad ? `Snake fights: ${bad} FAILED` : 'Snake fights: all checks pass');
 process.exit(bad ? 1 : 0);

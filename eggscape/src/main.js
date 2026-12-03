@@ -5752,17 +5752,14 @@ function predEvent(ev, fx) {
       popup(ev.x, ev.y + 0.75, '!', { color: '#ffe14a', size: 34, life: 0.7, solo: true });
       break;
     case 'venomHit': // the glob lands: a green splash, and that snake goes drowsy
-      audio.play('lava_sizzle', { vol: 0.8, pitch: 1.5 });
-      audio.play('squish', { intensity: 0.8, pitch: 0.8 });
-      fx.chips(ev.x, ev.y, '#8be04e', 12, 2.4);
-      fx.smoke(ev.x, ev.y, 4, 'rgba(120,200,80,0.5)');
-      fx.wave(ev.x, ev.y, 0.7, '#c9ff9e', 0.35, 0.06);
-      popup(ev.x, ev.y + 0.7, 'VENOM!', { color: '#a8f06a', size: 26, sub: '+' + ev.pts, life: 1.2 });
+      powerFx('snake:venom', ev.x, ev.y, ev, audio, fx); // its own shape and sound (render/powerfx.js venomSplat): a jagged splat, flung drops, drips
+      hitStop(0.07); fx.shake = Math.max(fx.shake, 0.4); fx.punch = 1;
+      popup(ev.x, ev.y + 1.35, 'VENOM!', { color: '#a8f06a', size: 26, sub: '+' + ev.pts, life: 1.2 }); // (above the splat, not on it)
       hen('happy', 1);
       once('duel', 'Snakes that see each other fight! The one hit by venom goes slow and cannot bite.');
       break;
     case 'venomSpit':
-      if (ev.duel) ev = { ...ev, rival: 1 };
+      if (ev.duel) { powerFx('snake:spit', ev.x, ev.y, ev, audio, fx); break; } // the duel's spit is a thick stream of its own (render/powerfx.js venomJet)
       audio.play('squish', { intensity: 0.5, pitch: 1.4 });
       fx.burst(ev.x, ev.y, ev.rival ? 10 : 6, (i, a, b) => ({ x: ev.x, y: ev.y, vx: (ev.tx - ev.x) * (1.5 + a) + (b - 0.5), vy: (ev.ty - ev.y) * (1.5 + a) + (b - 0.5), drag: 2, life: ev.rival ? 0.5 : 0.4, size: ev.rival ? 0.07 : 0.04, color: '#8be04e' })); // at a salamander: bigger, so the duel reads
       break;

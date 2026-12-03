@@ -147,6 +147,37 @@ const FX = {
     for (let i = 0; i < 3; i++) { const x = (i - 1) * R * 0.45, L = 0.08 + 0.5 * ss(0.15, 0.95, u) * (0.6 + 0.4 * rnd(E.seed + 9 + i)); ctx.save(); ctx.translate(x, -R * 0.45); ctx.rotate(Math.PI); leaf(ctx, L, 0.07, 0.8); ink(ctx, '#b77cf2', px, 2.4, '#4f2386'); ctx.restore(); }
     ctx.fillStyle = '#f0dcff'; poly(ctx, [[-R * 0.45, R * 0.18], [-R * 0.2, R * 0.3], [-R * 0.12, R * 0.2], [-R * 0.38, R * 0.08]]); ctx.fill();
   },
+  // SNAKE VENOM DUEL, the spit: a thick stream of venom arcs from the mouth to the other snake's face, a fat glob at
+  // its head, the tail of the stream catching up (E.o.tx, E.o.ty: where it lands)
+  venomJet(ctx, E, u, px) {
+    const dx = (E.o.tx ?? E.x) - E.x, dy = (E.o.ty ?? E.y) - E.y, D = Math.hypot(dx, dy) || 1, nx = -dy / D, ny = dx / D, bow = Math.min(0.55, D * 0.24) * (E.seed % 2 ? 1 : -1);
+    const at = (q) => [dx * q + nx * bow * Math.sin(q * Math.PI), dy * q + ny * bow * Math.sin(q * Math.PI)];
+    const h = clamp(u / 0.6, 0, 1), tl = clamp((u - 0.22) / 0.6, 0, 1), N = 12, A = [], B = [];
+    for (let i = 0; i <= N; i++) {
+      const q = tl + (h - tl) * (i / N), [x, y] = at(q), [x2, y2] = at(Math.min(1, q + 0.02)), l = Math.hypot(x2 - x, y2 - y) || 1, ox = -(y2 - y) / l, oy = (x2 - x) / l;
+      const w = (0.035 + 0.13 * Math.pow(i / N, 1.4)) * (1 + 0.22 * Math.sin(i * 1.7 + u * 30));
+      A.push([x + ox * w, y + oy * w]); B.unshift([x - ox * w, y - oy * w]);
+    }
+    if (h > tl + 0.01) { poly(ctx, [...A, ...B]); ink(ctx, '#8fe04a', px, 2.8, '#2f6b14'); line(ctx, A.slice(2, N - 1), 1.6 * px, '#e4ffb0'); }
+    for (let i = 0; i < (low() ? 3 : 6); i++) { const q = tl + (h - tl) * rnd(E.seed + i), [x, y] = at(q), o = (rnd(E.seed + 20 + i) - 0.5) * 0.6; ctx.save(); ctx.translate(x + nx * o, y + ny * o - 0.25 * u * rnd(E.seed + 30 + i)); ctx.rotate(Math.PI); leaf(ctx, 0.1, 0.035, 0.75); ink(ctx, '#8fe04a', px, 1.8, '#2f6b14'); ctx.restore(); }
+    if (h < 0.999 || u < 0.66) { // the glob: wobbling, glossy
+      const [x, y] = at(h), r = 0.21, P = []; for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU, q = r * (1 + 0.2 * Math.sin(a * 3 + u * 42)); P.push([x + Math.cos(a) * q, y + Math.sin(a) * q]); }
+      poly(ctx, P); ink(ctx, '#a6ee5a', px, 3, '#2f6b14'); ctx.fillStyle = '#f2ffd6'; poly(ctx, [[x - r * 0.5, y + r * 0.2], [x - r * 0.2, y + r * 0.5], [x - r * 0.05, y + r * 0.3], [x - r * 0.35, y + r * 0.05]]); ctx.fill();
+    }
+  },
+  // SNAKE VENOM DUEL, the hit: a jagged splat bursts over the face, long drops fly off it, and it runs down in drips
+  venomSplat(ctx, E, u, px) {
+    const R = 0.82 * back(u / 0.16), n = 11, P = [];
+    for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * TAU + 0.2, r = R * (i % 2 ? 0.52 : 1) * (0.75 + 0.5 * rnd(E.seed + i)); P.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    for (let i = 0; i < (low() ? 4 : 7); i++) { // drops flung outward, long first, shortening as they fly
+      const a = (i / 7) * TAU + rnd(E.seed + 40 + i), d = R * (0.9 + 1.6 * out3(u / 0.5) * (0.6 + 0.4 * rnd(E.seed + 50 + i))), L = 0.36 * (1 - ss(0.35, 0.8, u)) + 0.07;
+      ctx.save(); ctx.rotate(a - Math.PI / 2); ctx.translate(0, d - L); leaf(ctx, L, 0.08, 0.7); ink(ctx, '#8fe04a', px, 2.4, '#2f6b14'); ctx.restore();
+    }
+    poly(ctx, P); ink(ctx, '#8fe04a', px, 3.2, '#2f6b14');
+    ctx.save(); ctx.scale(0.56, 0.56); poly(ctx, P); ctx.fillStyle = '#c4f77a'; ctx.fill(); ctx.restore();
+    for (let i = 0; i < 4; i++) { const x = (i - 1.5) * R * 0.36, L = 0.1 + 0.75 * ss(0.12, 0.9, u) * (0.5 + 0.5 * rnd(E.seed + 9 + i)); ctx.save(); ctx.translate(x, -R * 0.35); ctx.rotate(Math.PI); leaf(ctx, L, 0.085, 0.82); ink(ctx, '#7fd03e', px, 2.4, '#2f6b14'); ctx.restore(); }
+    ctx.fillStyle = '#f2ffd6'; poly(ctx, [[-R * 0.4, R * 0.22], [-R * 0.16, R * 0.36], [-R * 0.08, R * 0.24], [-R * 0.32, R * 0.1]]); ctx.fill();
+  },
   // PHOENIX chick: two wings of flame sweep up over the spot
   flamewings(ctx, E, u, px) {
     const sw = -0.5 + 0.85 * out3(u / 0.45);
@@ -344,6 +375,9 @@ const FX = {
 // snd: [sound, pitch, vol] layers from the bank (src/audio.js); the first layer is the power's own voice
 const R = (ev, fx, d, snd, more) => ({ ev, fx, d, snd, ...more });
 export const PFX = {
+  // a villain's own attack (sim.js DUEL card): the snakes' venom duel
+  'snake:spit': R('venomSpit', 'venomJet', 0.5, [['wind_gust', 2.6, 0.7], ['squish', 1.5, 0.8]]),
+  'snake:venom': R('venomHit', 'venomSplat', 1.1, [['lava_sizzle', 1.7, 0.9], ['squish', 0.55, 1]]),
   // power chicks (render/chicks.js chickEvent)
   'chick:glow': R('chickFlash', 'beams', 0.6, [['thunder', 1.6, 0.8], ['fire_ignite', 1.4, 1]]),
   'chick:dash': R('chickPower', 'dashBlades', 0.34, [['wind_gust', 1.8, 0.8]], { ext: ['render/chicks.js', 'drawSlashes'] }),
@@ -407,6 +441,7 @@ const SPAWN = {
   'strike:phoenix': (fx, x, y) => fx.burst(x, y, 10, (i, a, b) => ({ x: x + (a - 0.5) * 0.5, y, vx: (a - 0.5) * 2, vy: 1.2 + b * 2.2, drag: 1.3, life: 0.5 + b * 0.5, size: 0.05 + a * 0.05, color: i % 3 ? '#ff6a1a' : '#ffb02a', hot: '#fff3b0', type: 'flame' })),
   'boost:stone': (fx, x, y) => fx.chips(x, y - 0.2, '#8a8078', 7, 2.4),
   'boost:sponge': (fx, x, y) => fx.burst(x, y - 0.3, 6, (i, a, b) => ({ x: x + (a - 0.5) * 0.8, y: y - 0.3, vx: (a - 0.5) * 2.4, vy: 0.8 + b * 1.4, g: 9, life: 0.6, size: 0.035 + a * 0.02, color: '#bfe6ff', type: 'drop', floor: y - 0.7 })),
+  'snake:venom': (fx, x, y) => { fx.chips(x, y, '#8be04e', 14, 3); fx.smoke(x, y, 4, 'rgba(120,200,80,0.5)'); },
   'perk:lava': (fx, x, y) => fx.smoke(x, y + 0.25, 2),
   'perk:dino': (fx, x, y) => fx.chips(x, y, '#5fd16a', 5, 2),
   'perk:gator': (fx, x, y, o) => fx.chips(o.vx ?? x, o.vy ?? y, '#4aa84f', 5, 2),

@@ -191,12 +191,13 @@ const CLASH = { r: 0.45, stun: 2.2, cd: 6, knock: 1.1, pts: 250, orbs: ['fire_re
 //             flies `fly` s. A snake hit before it has spat swallows its own: the quicker one wins, equals hit each other.
 //   effect  : DROWSY for `drowsy` s (x the mode's stun; a bruiser's thick hide halves it; a spitter's venom is
 //             half as strong again): it crawls at `slow` x its speed and cannot bite. Not the crash's daze: it never stops dead.
-//   seeks   : a hunter or a bruiser that senses another snake within `sense` m (walls or not: it smells it) goes for
-//             the rival before its prey, for `seek` s at most, then lets it be for `rest` s. A sneak and a greedy
-//             one never go looking for a fight. So the player sees them leave the eggs to settle it.
+//   own way : NO snake ever leaves its prey to go looking for a fight (mykee 2026-12-03 04:31: "if the snakes are
+//             brawling and heading together then who follows the eggs or chicks ... each villain should have its own
+//             brain"). Each keeps its own hunt; they fight only when their own ways bring them face to face, and
+//             they spit from where they stand. (A first version sent hunters after a rival: taken out the same hour.)
 //   limits  : `cd` s before the next fight of any kind; a drowsy snake neither fights nor is spat at; the one hit
 //             turns away from the other. In a Villain Brawl the venom also eats the nearest thorns on the way out.
-const DUEL = { near: 0.45, far: 3.2, sense: 3.6, seek: 6, rest: 8, spot: 0.6, fly: 0.3, drowsy: 4.5, slow: 0.3, cd: 9, pts: 150, draw: { sneak: 0.1, hunter: 0.45, greedy: 0.85, bruiser: 1.25 } };
+const DUEL = { near: 0.45, far: 3.2, cone: 0.3, spot: 0.6, fly: 0.3, drowsy: 4.5, slow: 0.3, cd: 9, pts: 150, draw: { sneak: 0.1, hunter: 0.45, greedy: 0.85, bruiser: 1.25 } };
 const BACK_T = 5, TRAIL = 0.05, STRIKE_T = 0.3, STRIKE_R = 0.35; // s a snake backs off a protected egg; m between trail points
 const VENOM_T = 2.5; // s from the hiss to a melted barrier (Medium)
 const BURN_T = 1; // s for a flame egg to burn a barrier down
@@ -1446,7 +1447,7 @@ export class Sim {
       this.snakes.push({
         id: i, size, rad: this.outerR + 1.0, a: Math.PI / 2 + deg(S.a ?? [0, 125, -125][i % 3]), speed: (S.speed || 0.55) * P.snake * (K.speed || 1) * this.ag,
         wait: (S.delay ?? 3 + i * 5) / this.ag, len: (S.len || 1.7) * 3.4 * size * (K.len || 1), pts: [], mouthOpen: 0, eaten: 0, inside: false,
-        gone: 0, tgt: 0, mood: null, moodT: 0, blocked: 0, spit: null, duel: null, drowsy: 0, foe: 0, foeT: 0, foeCD: 0,
+        gone: 0, tgt: 0, mood: null, moodT: 0, blocked: 0, spit: null, duel: null, drowsy: 0,
         kind: SNAKE_KIND[S.kind] ? S.kind : 'classic', skin, venomK: K.venom || 1, backK: K.back || 1,
         stun: 0, back: 0, knock: 0, flee: -1, strike: 0, lunge: 0, odo: 0, shove: 0, hurt: '', rival: 0, rivalD: 0, rivalId: -1,
         carried: false, carryX: 0, carryY: 0, held: 0, // the eagle's talons (carryStep)
@@ -1567,21 +1568,8 @@ export class Sim {
       if (d < best) { best = d; egg = e; }
     }
     S.tgt = egg ? egg.id : 0;
-    // 0.8.21 THE VENOM DUEL: a rival close by comes before the prey (DUEL card: seeks)
-    S.foe = 0;
-    if (S.foeCD > 0) S.foeCD -= dt;
-    else if (this.snakes.length > 1 && !(this.clashCD > 0) && !(S.drowsy > 0) && hc < n && (this.level.rivals || S.brain === 'hunter' || S.brain === 'bruiser')) {
-      let fo = null, fd = this.level.rivals ? 99 : DUEL.sense; // level `rivals` (a Villain Brawl): sworn enemies, each looks for the other all over the vault
-      for (const O of this.snakes) {
-        if (O === S || O.gone || !O.inside || O.pts.length < 6 || O.stun > 0 || O.drowsy > 0 || O.flee >= 0 || O.held || this.chAt(O.rad) >= n) continue;
-        const d = Math.hypot(O.pts[0].x - hx, O.pts[0].y - hy); if (d < fd) { fd = d; fo = O; }
-      }
-      if (!fo) S.foeT = 0;
-      else if ((S.foeT = (S.foeT || 0) + dt) > DUEL.seek) { S.foeT = 0; S.foeCD = DUEL.rest; }
-      else { const q = fo.pts[0]; egg = { rival: 1, id: 0, body: { getPosition: () => q } }; S.foe = fo.id + 1; S.strike = 0; }
-    }
     if (!egg || this.channelOf(egg) !== hc) S.strike = 0;
-    if (S.kind === 'spitter' && this.venomStep(S, dt, hc, egg)) return; // (a spitter after a rival burns itself a window to it)
+    if (S.kind === 'spitter' && this.venomStep(S, dt, hc, egg)) return;
     const mid = (c) => (c >= n ? this.outerR + 0.35 : c === 0 ? this.rings[0].r * 0.45 : (this.rings[c - 1].r + this.rings[c].r) / 2);
     const edge = RING_TH / 2 + br * 0.7;
     const lo = hc > 0 ? this.rings[hc - 1].r + edge : 0, hi = hc < n ? this.rings[hc].r - edge : 1e9;
@@ -1594,8 +1582,7 @@ export class Sim {
         const d = Math.hypot(p.x - hx, p.y - hy), reach = 0.28 + br + (egg.chick ? CHICK_R - 0.24 : 0);
         S.mouthOpen = Math.max(S.mouthOpen, clamp(1.6 - d, 0, 1));
         // strike: in range it holds still and coils (STRIKE_T), then lunges; an egg that rolls away is spared
-        if (egg.rival) { if (d < 1.8) S.foeT += 3 * dt; if (d < reach + STRIKE_R + 0.5) return; } // it is at the rival and waits for its face, but not for long
-        else if (S.strike > 0 || d < reach + STRIKE_R) {
+        if (S.strike > 0 || d < reach + STRIKE_R) {
           if (d > reach + STRIKE_R + 0.15) S.strike = 0;
           else if (S.drowsy > 0) { S.strike = 0; return; } // drowsy: it sways in front of its prey and cannot bite
           else if ((S.strike += dt) < STRIKE_T) return;
@@ -1822,7 +1809,7 @@ export class Sim {
     const dx = hb.x - ha.x, dy = hb.y - ha.y, d = Math.hypot(dx, dy);
     if (d > DUEL.far || (this.chAt(A.rad) === this.chAt(B.rad) && d < DUEL.near * (A.size + B.size))) return false;
     const [ax, ay] = this.snakeDir(A), [bx, by] = this.snakeDir(B);
-    if ((ax * dx + ay * dy) / d < 0.3 || (bx * -dx + by * -dy) / d < 0.3) return false; // each must have the other in FRONT of it (a head turns about 70 degrees): beside or behind is no fight, and a tail never is
+    if ((ax * dx + ay * dy) / d < DUEL.cone || (bx * -dx + by * -dy) / d < DUEL.cone) return false; // each must have the other in FRONT of it (its head turns to it): behind is no fight, and a tail never is
     const qa = dx * dx + dy * dy, qb = 2 * (ha.x * dx + ha.y * dy), c0 = ha.x * ha.x + ha.y * ha.y;
     for (const ring of this.rings) { // every ring the line crosses must be open there
       const r = ring.r + (ring.r < Math.min(A.rad, B.rad) ? -0.15 : 0), disc = qb * qb - 4 * qa * (c0 - r * r);

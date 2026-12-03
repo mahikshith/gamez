@@ -51,17 +51,17 @@ export const SNAKE_SKIN = {
   vine: { line: '#1d2a0e', body: '#6fae2e', shade: '#4a7f1c', light: '#b3e06a', belly: '#e6f0a8', plate: '#b9c770', mark: '#3d6a16', mark2: '#9cd04a', brow: '#d7ef7a', pat: 'band', eye: ['#ffb02e', '#c46a0a'] },
 };
 export const SERPENT_PALETTES = SNAKE_SKIN; // one shared table for every long-bodied creature
-const ICE = [191, 230, 255], RIM = '#2f6f9e';
+const ICE = [191, 230, 255], RIM = '#2f6f9e', SICK = [205, 222, 150]; // SICK: a pale, washed-out yellow green (it must read on the green snake too)
 const EYE = { white: [251, 246, 230], iris: [166, 226, 46], irisLo: [72, 150, 24], hunt: [255, 178, 31], huntLo: [196, 92, 10], pupil: [22, 10, 30] };
 const palCache = new Map();
 // a skin (SNAKE_SKIN key or a palette object of the same shape) as css + rgb, tinted toward ice by k; cached in tenths
-function palette(skin, k) {
-  const P = typeof skin === 'object' && skin ? skin : SNAKE_SKIN[skin] || SNAKE_SKIN.violet, q = Math.round(clamp01(k) * 10);
+function palette(skin, k, sick = 0) { // sick: tinted toward venom green instead (a snake with venom in it)
+  const P = typeof skin === 'object' && skin ? skin : SNAKE_SKIN[skin] || SNAKE_SKIN.violet, q = Math.round(clamp01(sick > 0 ? sick : k) * 10) + (sick > 0 ? 11 : 0);
   let byQ = palCache.get(P);
   if (!byQ) palCache.set(P, (byQ = []));
   if (byQ[q]) return byQ[q];
-  const f = 0.55 * (q / 10), o = { pat: P.pat };
-  const tint = (c) => [c[0] + (ICE[0] - c[0]) * f, c[1] + (ICE[1] - c[1]) * f, c[2] + (ICE[2] - c[2]) * f];
+  const T = sick > 0 ? SICK : ICE, f = (sick > 0 ? 0.62 : 0.55) * ((q % 11) / 10), o = { pat: P.pat };
+  const tint = (c) => [c[0] + (T[0] - c[0]) * f, c[1] + (T[1] - c[1]) * f, c[2] + (T[2] - c[2]) * f];
   for (const n in P) if (n !== 'pat') { o[n + 'C'] = tint(hexRgb(P[n])); o[n] = css(o[n + 'C']); }
   const eye = { ...EYE, ...(P.eye ? { iris: hexRgb(P.eye[0]), irisLo: hexRgb(P.eye[1]) } : {}) };
   for (const n in eye) { o['e_' + n] = tint(eye[n]); }
@@ -774,7 +774,7 @@ export function drawSnake(ctx, pts, r, t = 0, opts = {}) {
   try {
     opts = opts || {};
     const A = opts.anim || null, frozen = clamp01(opts.frozen || 0);
-    const P = palette(opts.skin || 'violet', Math.max(frozen, clamp01(opts.ice || 0)));
+    const P = palette(opts.skin || 'violet', Math.max(frozen, clamp01(opts.ice || 0)), frozen > 0 || opts.ice > 0 ? 0 : clamp01(opts.sick || 0));
     const Wh = r * 1.9 * clamp(opts.thick || 1, 0.4, 3);
     const step = Math.max(Wh * 0.22, 0.5);
     let n = sample(pts, step, opts.wave === 0 ? 6 : 14);
@@ -908,17 +908,38 @@ function drawHeadAt(ctx, P, opts, A, H, Wh, lw, t) {
   const venom = clamp01(opts.venom || 0);
   if (venom > 0.05) { ctx.save(); ctx.translate(mx, my); drawVenomDrip(ctx, Wh * 0.55, d, venom, t); ctx.restore(); }
   starsPass(true);
-  // drowsy from venom: green bubbles wobble up from the head and pop (never the dizzy stars)
+  // VENOM in it (a duel): a cap of slime sits on its head and runs down in long drips that fall off; a few fat
+  // bubbles pop above it. The cap shrinks as the venom wears off, so the player reads how long it lasts.
   const bub = clamp01(opts.bubbles || 0);
-  if (bub > 0) for (let i = 0; i < 5; i++) {
-    const u = (t * 0.75 + i * 0.2 + (opts.id || 0) * 0.37) % 1, rr = Math.max(3.4, (4.6 + 3.2 * ((i * 7) % 5) / 4) * H.hu) * (0.55 + 0.6 * u);
-    const x = H.hx + d * 4 * H.hu + (i - 2) * 8.5 * H.hu + Math.sin(t * 3 + i * 1.9) * 3 * H.hu, y = H.hy + bob - (16 + 40 * u) * H.hu;
-    ctx.globalAlpha = bub * (u < 0.85 ? 0.9 : 0.9 * (1 - (u - 0.85) / 0.15));
-    ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU);
-    ctx.fillStyle = 'rgba(150,232,84,0.8)'; ctx.fill();
-    ctx.lineWidth = Math.max(0.8, rr * 0.28); ctx.strokeStyle = '#3f8a1d'; ctx.stroke();
-    ctx.beginPath(); ctx.arc(x - rr * 0.32, y - rr * 0.32, rr * 0.26, 0, TAU); ctx.fillStyle = '#efffd0'; ctx.fill();
-    ctx.globalAlpha = 1;
+  if (bub > 0) {
+    const hu = H.hu, cx = H.hx + d * 1 * hu, cy = H.hy + bob - 17 * hu, W = 9.5 * hu * (0.55 + 0.45 * bub), hgt = 4.2 * hu * (0.5 + 0.5 * bub), id = opts.id || 0;
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx - W, cy + hgt * 0.5);
+    ctx.bezierCurveTo(cx - W * 1.05, cy - hgt * 0.9, cx - W * 0.3, cy - hgt * 1.5, cx, cy - hgt * 1.25);
+    ctx.bezierCurveTo(cx + W * 0.4, cy - hgt * 1.5, cx + W * 1.05, cy - hgt * 0.8, cx + W, cy + hgt * 0.5);
+    for (let i = 3; i >= 0; i--) { // the lower edge: four drips of their own length, each growing, letting go, starting again
+      const x1 = cx - W + ((i + 1) / 4) * 2 * W, x0 = cx - W + (i / 4) * 2 * W, xm = (x0 + x1) / 2, u = (t * (0.5 + 0.13 * ((i + id) % 3)) + i * 0.31 + id * 0.17) % 1;
+      const L = hgt * (0.4 + (1.0 + 0.8 * ((i + id) % 2)) * Math.min(1, u * 1.5)) * bub;
+      ctx.bezierCurveTo(x1 - (x1 - xm) * 0.2, cy + hgt * 0.6, xm + W * 0.1, cy + hgt * 0.5 + L, xm, cy + hgt * 0.5 + L);
+      ctx.bezierCurveTo(xm - W * 0.1, cy + hgt * 0.5 + L, x0 + (xm - x0) * 0.2, cy + hgt * 0.6, x0, cy + hgt * 0.5);
+    }
+    ctx.closePath();
+    ctx.globalAlpha = Math.min(1, bub * 1.6); ctx.fillStyle = '#8fe04a'; ctx.fill(); ctx.lineWidth = Math.max(1.1, 1.5 * hu); ctx.strokeStyle = '#2f6b14'; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx - W * 0.35, cy - hgt * 0.75, W * 0.3, hgt * 0.22, -0.35, 0, TAU); ctx.fillStyle = '#e4ffb0'; ctx.fill(); // its shine
+    for (let i = 0; i < 4; i++) { // drops that have let go
+      const u = (t * (0.5 + 0.13 * ((i + id) % 3)) + i * 0.31 + id * 0.17) % 1; if (u < 0.67) continue;
+      const q = (u - 0.67) / 0.33, x = cx - W + ((i + 0.5) / 4) * 2 * W, y = cy + hgt * (2.6 + 8 * q * q) * bub, rr = Math.max(1.6, 2.2 * hu) * (1 - 0.4 * q);
+      ctx.beginPath(); ctx.moveTo(x, y - rr * 1.9); ctx.quadraticCurveTo(x + rr * 1.3, y + rr * 0.2, x, y + rr); ctx.quadraticCurveTo(x - rr * 1.3, y + rr * 0.2, x, y - rr * 1.9); ctx.closePath();
+      ctx.fillStyle = '#8fe04a'; ctx.fill(); ctx.lineWidth = Math.max(0.9, hu); ctx.stroke();
+    }
+    for (let i = 0; i < 3; i++) { // fat bubbles rising off the cap, popping at the top
+      const u = (t * 0.6 + i * 0.33 + id * 0.37) % 1, rr = Math.max(3, (4.2 + 2.6 * i) * hu * 0.6) * (0.5 + 0.7 * u);
+      const x = cx + (i - 1) * 8 * hu + Math.sin(t * 3 + i * 1.9) * 3 * hu, y = cy - hgt * 1.4 - (3 + 26 * u) * hu;
+      ctx.globalAlpha = bub * (u < 0.85 ? 0.9 : 0.9 * (1 - (u - 0.85) / 0.15));
+      ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.fillStyle = 'rgba(150,232,84,0.75)'; ctx.fill(); ctx.lineWidth = Math.max(0.8, rr * 0.25); ctx.strokeStyle = '#3f8a1d'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x - rr * 0.32, y - rr * 0.32, rr * 0.26, 0, TAU); ctx.fillStyle = '#efffd0'; ctx.fill();
+    }
+    ctx.restore();
   }
 }
 // a face without anim state (palette strips): from expr / mouthOpen / venom
@@ -1158,7 +1179,7 @@ export function serpentPath(sim, S, A, t) {
   }
   // 4. lateral wave along the normal; strike coil and lunge; a stunned body goes slack; a thawed one shakes
   const M = out.length, lam = 1.35 * Math.sqrt(sz), L = M ? out[M - 1].s : 0;
-  const sp = sim.spitPhase && S.vsK !== undefined && sim.spitPhase(S), rear = sp ? (sp.fly < 0 ? sp.rear : Math.max(0, 1 - sp.fly * 3)) : 0;
+  const sp = sim.spitPhase && S.vsK !== undefined && sim.spitPhase(S), rear = sp ? (sp.fly < 0 ? sp.rear : Math.max(0, 1 - sp.fly * 3)) * (sp.duel ? 0.35 : 1) : 0; // (a duel: it rears only a little, so its head stays where the venom is aimed)
   const coil = Math.max(S.strike > 0 ? Math.min(1, S.strike / 0.3) : 0, rear), lunge = S.lunge > 0 ? Math.sin(Math.PI * Math.min(1, (1 - S.lunge) / 0.4)) * (1 - S.lunge) ** 0.5 : 0;
   const res = [];
   for (let i = 0; i < M; i++) {
@@ -1286,8 +1307,9 @@ export function drawSnakes(ctx, sim, t, k) {
     const r = 0.1 * Math.pow(S.size || 1, 0.6) * k;
     const o = { id: S.id, thick: 1.16, head: 5.4, wave: 0, skin: S.skin, kind: S.kind, anim: A,
       breath: 1 + 0.045 * idle * Math.sin(at * 2.3 + S.id), crown: sim.level.boss === 'snake' && S.size > 1.2,
-      venom: sk > 0 && sk < 0.25 ? sk / 0.25 : sp && sp.fly < 0 ? sp.rear : S.drowsy > 0 ? 0.55 * clamp01(S.drowsy / 0.6) : 0,
-      bubbles: S.drowsy > 0 && !dizzy ? clamp01(S.drowsy / 0.6) : 0,
+      venom: sk > 0 && sk < 0.25 ? sk / 0.25 : sp && sp.fly < 0 && !sp.duel ? sp.rear : 0, // (a duel: nothing wells at the mouth, the stream is the venom: mykee "it looked like a bubble at snake head")
+      bubbles: S.drowsy > 0 && !dizzy ? clamp01(S.drowsy / 1.2) : 0, // (the slime cap: it shrinks over the last 1.2 s)
+      sick: S.drowsy > 0 && !dizzy ? clamp01(S.drowsy / 0.6) * (0.72 + 0.28 * Math.sin(t * 5 + S.id)) : 0, // its skin goes venom green, pulsing
       flash: zap > 0 ? (Math.sin(t * 60) > 0 ? 0.85 : 0.35) * zap : 0,
       frozen: iced ? clamp01((t - A.ice0) / 0.2) : 0,
       ice: !iced && thawK < 1 ? clamp01(1 - thawK / 0.45) : 0,
@@ -1304,7 +1326,7 @@ export function drawSnakes(ctx, sim, t, k) {
       pxSpace(ctx, x, y, k, () => drawVenom(ctx, 0, 0, 0.1 * k, t, 1));
     }
     // a spitter's glob arcing at the wall, with a dripping trail
-    if (sp && sp.fly >= 0 && sp.fly < 1) {
+    if (sp && !sp.duel && sp.fly >= 0 && sp.fly < 1) { // (a duel's spit is drawn as one stream: render/powerfx.js venomJet)
       const q = sim.venomPt(S), bl = Math.hypot(bx, by) || 1, fx = bx / bl, fy = by / bl;
       heads.push(() => {
         const hx = A.mouthX !== undefined ? A.mouthX / k : path[0].x + fx * 0.4, hy = A.mouthY !== undefined ? -A.mouthY / k : path[0].y + fy * 0.4;
