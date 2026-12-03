@@ -44,7 +44,7 @@ export const FROG = {
   every: 6, hopWarn: 0.7, land: 0.3, // s between hops (Medium), crouch + puff telegraph, landing squash
   reach: 2.4, scareReach: 3.6, // m of arc to the gap it hops through
   tongue: 1.5, lickWarn: 0.5, tongueT: 0.4, gulpT: 0.65, lickCD: 4, // m, s
-  scareR: 1.7, snakeR: 1.15, scareCD: 4, scareHop: 1.5, // m, s, height factor of the escape hop
+  scareR: 1.7, snakeR: 1.15, snakeGap: 0.3, scareCD: 4, scareHop: 1.5, // m, s, height factor of the escape hop
   hunt: 2.5, // s: an egg in another channel brings the next hop forward to this gap since the last one (0.8.10: the frog hunts)
   grab: 0.35, // fraction of the tongue phase at which it reaches its prey
   hang: 0.12, // sin(angle) past which a frog's surface is a ceiling and it drops
@@ -279,6 +279,16 @@ export const frogMethods = {
     if (idle && F.scareCD <= 0) {
       const th = this.frogThreat(F);
       if (th) { if (F.eg >= 0) this.frogRelease(F, 'scare'); this.frogScare(F, th); return; }
+    }
+    if (idle && F.ph !== 'crouch') {
+      // 0.8.23: its fright rests for scareCD seconds and only looks into its own channels, but a turning ring can carry
+      // it into a snake that stands or paces on the other side of its ring (tools/test-twists.mjs, frog+snake on vault
+      // 26 once a shut-out snake paces). About to touch a snake's head it hops clear whatever the rest: two creatures
+      // never stand on each other.
+      for (const S of this.snakes || []) {
+        const h = !S.gone && S.inside && !(S.flee >= 0) && S.pts[0];
+        if (h && Math.hypot(h.x - F.x, h.y - F.y) < 0.29 * (S.size + 1.3) + FROG.snakeGap) { if (F.eg >= 0) this.frogRelease(F, 'scare'); this.frogScare(F, { x: h.x, y: h.y, by: 'snake' }); return; }
+      }
     }
     switch (F.ph) {
       case 'sit': {

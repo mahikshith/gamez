@@ -140,7 +140,7 @@ function fight(mode, secs = 90) {
     const B = sim.band;
     if (B.sack.length && (B.ph === 'crank' || B.ph === 'reach') && B.dur - B.t > 0.4 && B.hitCD <= 0) { const r = sim.rings[B.ri]; if (Math.abs(r.target - r.body.getAngle()) < 0.01) r.target -= B.dir * deg(25); }
     sim.step();
-    for (const ev of sim.events) { if (ev.type === 'bandDrop' || ev.type === 'bandSpill') freed[ev.egg.id] = sim.t; if ((ev.type === 'break' || ev.type === 'crack') && ev.egg && (ev.egg.hc || sim.t - (freed[ev.egg.id] ?? -9) < 1.0)) broke++; }
+    for (const ev of sim.events) { if (ev.type === 'bandDrop' || ev.type === 'bandSpill') freed[ev.egg.id] = sim.t; if ((ev.type === 'break' || ev.type === 'crack') && ev.why !== 'fuse' && ev.egg && (ev.egg.hc || sim.t - (freed[ev.egg.id] ?? -9) < 1.0)) broke++; /* 0.8.23: level 6's clock is 55 s (44 s on Hard): the clock running out inside these 50 s is not his doing */ }
     for (const ev of sim.events) if (/^band|^thief/.test(ev.type)) log.push({ t: +sim.t.toFixed(3), type: ev.type, why: ev.why, hits: ev.hits, n: ev.n, ring: ev.ring, dir: ev.dir });
     sim.events.length = 0;
     if (sim.band.done && !sim.band.spill.length && i % 60 === 0 && log.some((e) => e.type === 'bandSpill')) break;
@@ -444,7 +444,7 @@ function cranking(o = {}) { const sim = setup(o); until(sim, 'crank'); run(sim, 
       sim.step();
       for (const ev of sim.events) {
         if (ev.type === 'bandDrop' || ev.type === 'bandSpill') freed[ev.egg.id] = sim.t;
-        if ((ev.type === 'break' || ev.type === 'crack') && ev.egg && (ev.egg.hc || sim.t - (freed[ev.egg.id] ?? -9) < 1.0)) broke++;
+        if ((ev.type === 'break' || ev.type === 'crack') && ev.why !== 'fuse' && ev.egg && (ev.egg.hc || sim.t - (freed[ev.egg.id] ?? -9) < 1.0)) broke++; /* 0.8.23: level 6's clock is 55 s (44 s on Hard): the clock running out inside these 50 s is not his doing */
         if (/^band/.test(ev.type)) log.push(ev);
       }
       sim.events.length = 0;

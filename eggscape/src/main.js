@@ -9547,15 +9547,20 @@ function drawLevelIntro1(L, acc) {
       carRow(rx, cy, rw); wayRow(rx, wy, rw);
       header(x0, hdrY, W0); bottom(rx, rw);
     } else {
-      const nb = (nF ? 1 : 0) + (goals ? 1 : 0) + (showBoost ? 1 : 0) + (ringStripH(x0, rw, s) > 0 ? 1 : 0) + 1, avail = A.y1 - mb - top;
-      const want = (nF ? faceH(faceD(rw)) : 0) + (goals ? STARH : 0), rest = bottomH(rw, 0) - mb;
+      const avail = A.y1 - mb - top, rest = bottomH(rw, 0) - mb, strip = ringStripH(x0, rw, s) > 0;
+      // 0.8.23 (qa-overlap rs-strip at 853x384): with the ring speed strip on the card (levels 2 to 5, until it is tried)
+      // a low screen has no room for the row of faces as well: the strip lay over them. The faces sit out until the
+      // strip has gone; nothing is shrunk to fit.
+      const nF2 = nF && !(strip && faceH(faceD(rw, 0.82)) + (goals ? STARH * 0.82 : 0) + rest + 4 * s * 5 > avail) ? nF : 0;
+      const nb = (nF2 ? 1 : 0) + (goals ? 1 : 0) + (showBoost ? 1 : 0) + (strip ? 1 : 0) + 1;
+      const want = (nF2 ? faceH(faceD(rw)) : 0) + (goals ? STARH : 0);
       const fit = want > 0 ? clamp((avail - rest - 8 * s * nb) / want, 0.82, 1) : 1;
-      const D = faceD(rw, fit), SH = STARH * fit, used = (nF ? faceH(D) : 0) + (goals ? SH : 0) + rest;
+      const D = faceD(rw, fit), SH = STARH * fit, used = (nF2 ? faceH(D) : 0) + (goals ? SH : 0) + rest;
       const g = Math.max(4 * s, (avail - used) / nb);
       let by = top + g;
       drawStage(V);
       if (goals) { aimRow(rx, by, rw, SH); by += SH + g; } else perkCorner(V.x + V.w - 8 * s, V.y + V.h - 8 * s);
-      if (nF) faceRow(rx, by, rw, D);
+      if (nF2) faceRow(rx, by, rw, D);
       header(x0, hdrY, W0);
       bottom(rx, rw, g);
     }
@@ -12653,7 +12658,8 @@ function drawLevels() {
       ui.text('OPEN!', cx, cy + cr * 0.62 + ts * 0.78, { size: ts, align: 'center', color: '#fff', noRecord: true });
     }
     const rect = { x: cx - cr, y: cy - cr, w: 2 * cr, h: cr * 1.9 };
-    if (rect.y >= vt && rect.y + rect.h <= tapBot && !(ctaOn && wide && rect.x + rect.w > ctaX - 6 * u && rect.y + rect.h > ctaY - 6 * u)) {
+    const gearZ = 56 * u, underGear = !ctaOn && rect.x < A.x + pad + gearZ + 6 * u && rect.y + rect.h > A.y1 - pad - gearZ - 6 * u; // (0.8.23: with no PLAY bar the gear stands alone at the lower left: a chest that scrolls under it keeps no tap, one tap is one thing)
+    if (rect.y >= vt && rect.y + rect.h <= tapBot && !underGear && !(ctaOn && wide && rect.x + rect.w > ctaX - 6 * u && rect.y + rect.h > ctaY - 6 * u)) {
       // (a side road's tap squares give way to the chest: one tap is one thing)
       const over = (o) => o.x < rect.x + rect.w && o.x + o.w > rect.x && o.y < rect.y + rect.h && o.y + o.h > rect.y;
       ui.buttons = ui.buttons.filter((o) => !(/^sq:\d+:path$/.test(o.id) && over(o))); ui.rects = ui.rects.filter((o) => !(/^btn:sq:\d+:path$/.test(o.tag) && over(o)));
