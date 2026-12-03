@@ -85,11 +85,13 @@
   g.globalAlpha = 0.95; g.fillStyle = w; g.fillRect(R - q, R - q, 2 * q, 2 * q);
 })(); } catch (e) {}</script>
 <script>try { (function () { // THE CIRCLE (see #spHole above): its curve, for this script and for src/ui/opening.js (window.__op)
-  var C = { rx: 1.08, ry: 1.24, dy: 0.02, win: 0.25, open: 0.4, pace: 1.7, reach: 0.62, h0: 0.012, len: 2000, wait: 120, step: 1.03 };
+  var C = { rx: 1.08, ry: 1.24, dy: 0.02, win: 0.25, pace: 2, push: 0.06, reach: 0.62, h0: 0.012, len: 2000, wait: 120, step: 1.03 };
   // at k of the way: s the circle's scale, z the zoom of the picture it is cut out of. g: { h0: the scale the circle starts
-  // at, zr: how far the way zooms }. It opens to the egg's own window (win) in the first `open` of the way, and the
-  // zoom grows as k ** pace (a soft start, no rush at the end)
-  function at(k, g) { k = k < 0 ? 0 : k > 1 ? 1 : k; var o = Math.min(1, k / C.open), top = Math.max(g.h0, C.win), z = Math.pow(g.zr, Math.pow(k, C.pace)); return { z: z, s: (g.h0 + (top - g.h0) * (1 - Math.pow(1 - o, 3))) * z }; }
+  // at, zr: where it ends, in egg windows (win) }. 0.8.23 (mykee 2026-12-03 17:23: "rather than stopping at the wall and
+  // then increasing ... one single effect ... it should swallow the entire logo as a whole"): ONE growth, k ** pace, from
+  // a dot in the egg's middle out over the shell, the wings and the whole screen, never held at the egg's inner wall;
+  // the logo itself hardly moves (push), so the circle is seen to pass over all of it
+  function at(k, g) { k = k < 0 ? 0 : k > 1 ? 1 : k; return { z: 1 + C.push * k, s: g.h0 + (C.win * g.zr - g.h0) * Math.pow(k, C.pace) }; }
   // the key times of a way: one whenever the circle has grown by `step`, so that the opposite scale of the kept picture
   // holds it still on the screen to a fraction of a pixel
   function keys(g) { var ks = [0], s0 = at(0, g).s, k, s; for (k = 0.0005; k < 1; k += 0.0005) { s = at(k, g).s; if (s0 <= 0 ? s > 0.004 : s / s0 >= C.step) { ks.push(k); s0 = s; } } ks.push(1); return ks; }
