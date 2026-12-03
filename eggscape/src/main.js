@@ -332,6 +332,20 @@ function dailyLevel() {
   if (tw.n >= 0 && DECK.includes(tw.n)) { if (!dailyLevel.L || dailyLevel.n !== tw.n) { dailyLevel.L = dailyTwist(tw.n, LEVELS); dailyLevel.n = tw.n; } return dailyLevel.L; }
   return DAILY[day % DAILY.length];
 }
+// 0.8.22 the stamp card on the home page's Daily button: one small egg for each place on the card along the button's
+// foot, white once stamped; the last place is the chest's (gold). No words: it only says how near the chest is.
+function dailyPips(cx, cy, U, paid) {
+  const of = TWIST_CARD.stamps, n = clamp(Math.floor(save.daily.card || 0), 0, of - 1), sp = 11 * U, x0 = cx - (sp * (of - 1)) / 2;
+  ctx.save();
+  for (let i = 0; i < of; i++) {
+    const x = x0 + i * sp, on = i < n, last = i === of - 1, w = (last ? 4.6 : 3.4) * U, h = (last ? 4.6 : 4.4) * U;
+    ctx.beginPath();
+    if (last) { ctx.rect(x - w, cy - h * 0.8, w * 2, h * 1.6); ctx.fillStyle = paid ? 'rgba(255,255,255,0.45)' : '#ffe27a'; } // the chest: a small gold box
+    else { for (let j = 0; j <= 16; j++) { const an = (j / 16) * TAU, sy = Math.sin(an), px = x + w * Math.cos(an) * (1 + 0.15 * sy), py = cy + h * sy; if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); ctx.fillStyle = on ? '#fffdf0' : 'rgba(60,20,0,0.28)'; }
+    ctx.fill(); ctx.lineWidth = 1.2 * U; ctx.strokeStyle = 'rgba(70,30,4,0.7)'; ctx.stroke();
+  }
+  ctx.restore();
+}
 // time to the next Daily Vault: it turns over at local midnight (the same clock today() uses), so it survives reloads
 const dailyNextText = () => { const d = new Date(), m = Math.max(1, Math.ceil((new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d) / 6e4)), h = Math.floor(m / 60); return h ? `Next ${h}h ${String(m % 60).padStart(2, '0')}m` : `Next ${m}m`; };
 const dailyBest = () => (save.daily.day === today() ? save.daily.best : 0);
@@ -10372,6 +10386,7 @@ function winExtras(r) {
   if (r.online > 0) L.push({ k: 'online', v: r.online });
   if (dare > 0) L.push({ k: 'dare', v: dare });
   if (r.perkCoins > 0) L.push({ k: 'perk', v: r.perkCoins });
+  if (r.stamp && r.stamp.coins > 0) L.push({ k: 'card', v: r.stamp.coins }); // 0.8.22 the Daily's stamp card: its chest's coins join the pill as the chest opens, from the chest
   const sum = L.reduce((a, b) => a + b.v, 0);
   return (r.exList = sum < (r.coins || 0) ? L : []); // (a Golden Hour doubling folds them in: then the pill is one number)
 }
@@ -10426,7 +10441,8 @@ function winSeq(r) {
   const S = { o, slots, all, badge, flame, side0, nEgg, toks, mult, stamp, scoreEnd: end, best: end + 0.04, pill, pillEnd, ex, fly, land, tiles, done: Math.max(tiles + 0.5, flame ? flame.land + 0.4 : 0) };
   const cues = [];
   if (r.stamp) { // 0.8.22 the Daily's stamp: it drops in once the score has counted; a full card opens its chest
-    S.cardAt = S.best + 0.06; S.done = Math.max(S.done, S.cardAt + (r.stamp.full ? 1.5 : 0.8));
+    const exC = S.ex.find((q) => q.k === 'card'); // (a full card: the chest opens just before its coins leave it for the pill)
+    S.cardAt = exC ? exC.at - 0.5 : S.best + 0.06; S.done = Math.max(S.done, S.cardAt + (r.stamp.full ? 1.5 : 0.8));
     cues.push([S.cardAt + STAMP_FALL, () => { audio.play(r.stamp.full ? 'tada' : 'hud_pop', r.stamp.full ? { intensity: 0.7 } : { vol: 0.7, pitch: 0.8 + 0.12 * r.stamp.n }); buzz(r.stamp.full ? 'win' : 'tick'); }]);
   }
   if (r.direct) for (let g = 0; g < 3; g++) cues.push([0.1 + 0.09 * g, () => audio.play('hud_pop', { vol: 0.3, pitch: 0.9 + 0.1 * g })]); // the chips pop in
@@ -10917,11 +10933,12 @@ function drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn) {
   if (!done && !Db) ex.forEach((q) => { // each small burst: its icon and "+N" pop beside the pill, then slide into it
     const a = (pt - q.at) / 0.34;
     if (a <= 0 || a >= 1) return;
-    const sx = R.x1 - 6 * s, sy = T.coinY - h * 0.95, k1 = clamp(a / 0.4, 0, 1), k2 = ss01((a - 0.45) / 0.55);
+    const fromC = q.k === 'card' && T.card && T.card.chest ? T.card.chest : null; // (the stamp card's coins come out of its chest)
+    const sx = fromC ? fromC.x : R.x1 - 6 * s, sy = fromC ? fromC.y : T.coinY - h * 0.95, k1 = clamp(a / 0.4, 0, 1), k2 = ss01((a - 0.45) / 0.55);
     const x = lerp(sx, R.pill.x + 20 * s, k2), y = lerp(sy, T.coinY, k2), sc = backK(k1) * (1 - 0.5 * k2), fs = 17 * s;
     ctx.save(); ctx.globalAlpha = 1 - k2 * k2; ctx.translate(x, y); ctx.scale(sc, sc);
     if (q.k === 'online') for (let i = 0; i < 3; i++) { const bh = (5 + 3.5 * i) * s; ui.roundRect(-30 * s + i * 5 * s, 7 * s - bh, 3.6 * s, bh, 1.4 * s); ctx.fillStyle = '#2d9a3a'; ctx.fill(); }
-    else if (q.k === 'dare') pictoFlame(ctx, -24 * s, 0, 22 * s); else drawEggIcon(ctx, -24 * s, 0, 20 * s, 'alive');
+    else if (q.k === 'dare') pictoFlame(ctx, -24 * s, 0, 22 * s); else if (q.k === 'card') drawCoin(ctx, -24 * s, 0, 10 * s, 0); else drawEggIcon(ctx, -24 * s, 0, 20 * s, 'alive');
     ui.text('+' + q.v, -10 * s, 0.5 * s, { size: fs, color: '#2d8a1c', stroke: '#fffaf0', strokeW: 4 * s, noRecord: true });
     ctx.restore();
   });
@@ -10992,6 +11009,7 @@ function winStampRow(C, S, B, s, pt, done, calm, side) {
   }
   { // the chest at the row's end: shut and dull until the card's last win, then it opens and its booster hops out
     const x = x0 + (of - 1) * sp, cs = eh * 1.5, oa = C.full ? (C.still || done || calm ? 9 : a - STAMP_FALL * 0.4) : -1;
+    B.chest = { x, y: by - eh * 0.75 };
     if (oa >= 0) drawChest(ctx, x, by - eh * 0.5, cs, G.t, 'open', oa < 9 ? oa : undefined);
     else drawChest(ctx, x, by - eh * 0.5, cs, G.t, C.n >= of - 1 && C.still ? 'ready' : 'locked'); // (one win away: it hops now and then)
     if (oa > 0.35 && C.booster) {
@@ -12014,7 +12032,7 @@ function drawTitle() {
   const bankIn = bankOn && bx + bw / 2 + 8 * U + bankEw > A.x1 - 2 * U; // 0.8.16: no room beside the row: the egg ends the row, on the column's right edge
   const tw = (bw - 16 * U - (bankIn ? bankEw + 8 * U : 0)) / 3, /* 0.8.14: one gutter, 8 units, across and down the block */ paid = save.daily.paid === today();
   pop(0.33, bx - bw / 2 + tw / 2, ry + rh / 2, () => ui.button('levels', 'Levels', bx - bw / 2, ry, tw, rh, { kind: 'secondary', icon: ICON.grid, size: 17 * U }));
-  pop(0.4, bx - bw / 2 + tw * 1.5 + 8 * U, ry + rh / 2, () => ui.button('daily', paid ? dailyNextText() : 'Daily', bx - bw / 2 + tw + 8 * U, ry, tw, rh, paid ? { kind: 'off', size: 13 * U } : { kind: 'orange', icon: ICON.day, size: 17 * U }));
+  pop(0.4, bx - bw / 2 + tw * 1.5 + 8 * U, ry + rh / 2, () => { ui.button('daily', paid ? dailyNextText() : 'Daily', bx - bw / 2 + tw + 8 * U, ry, tw, rh, paid ? { kind: 'off', size: 13 * U } : { kind: 'orange', icon: ICON.day, size: 17 * U }); dailyPips(bx - bw / 2 + tw * 1.5 + 8 * U, ry + rh - 11 * U, U, paid); });
   pop(0.47, bx - bw / 2 + tw * 2.5 + 16 * U, ry + rh / 2, () => purseBtn(bx - bw / 2 + 2 * (tw + 8 * U), ry, tw, rh, 18 * U));
   // the Golden Egg Bank: a small glass egg beside the coins, filling as wins drop coins in (tap: its card in the shop)
   if (bankOn) {
