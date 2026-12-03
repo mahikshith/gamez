@@ -3,8 +3,9 @@
 //
 // Honest by design (the owner's guardrails, and Google Play's rule for random items that can be bought):
 //   - not every pull wins (mykee, 12:41: "remove every spin wins, because every spin doesn't win"): on SPIN.miss
-//     pulls in a hundred three villains come up and take the prize. It is a row of its own with its own stated odds,
-//     never a staged near miss ("two the same and the third just past" is never shown);
+//     pulls in a hundred a villain comes up and takes the prize (0.8.23: on a mixed row of three different
+//     pictures; only a prize lines up). It has its own stated odds, and it is never a staged near miss ("two the
+//     same and the third just past" is never shown);
 //   - a lost pull is lost (0.8.16, mykee after playing 0.8.15: "for every turn users were able to get a reward ... it
 //     shouldn't be like that ... the entire game will revolve around rotating the slot machine"). 0.8.15 gave the coins
 //     back on a villain row and a free Try again after a video, so every pull ended in a prize and nothing was ever

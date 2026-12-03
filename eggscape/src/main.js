@@ -12732,8 +12732,8 @@ function practiceIcon(k, x, y, r, t) {
 // Rules: spin.js (the odds, the three ways to spin, what a prize turns into). Art: render/slot.js, a three-reel
 // machine with a lever (mykee: "a three column turning slot machine like Jetpack Joyride uses"). This page asks spin.js
 // for the result FIRST (it is in the wallet and saved before a reel moves), then runs the three reels onto it.
-// Every pull ends on three of a kind: three of a prize win it, three villains take it (mykee, 12:41: "every spin
-// doesn't win"). A mixed row is never shown, so there is no staged near miss, and nothing is lost by closing the game
+// Three of a prize win it; the pull the villains take (mykee, 12:41: "every spin doesn't win") stops on three
+// different pictures, one of them the villain (0.8.23). Two the same are never shown, so there is no staged near miss, and nothing is lost by closing the game
 // mid-spin. The machine never sells coins: a coin spin with too few coins says so and stops.
 // The cast (mykee: "character pictures for powerups and villains ... the hen should have proper expressions and
 // movements"): the reels show the booster that is really being won, the player's own power chick for a Chick Charge
@@ -12756,7 +12756,7 @@ const spinBoost = () => { const all = E.BOOSTER_ORDER.filter((b) => b !== 'scare
 // the reels' pictures with the cast put in
 const spinReels = (C) => spinSlices().map((sl) => (sl.kind === 'villain' ? { ...sl, who: C.who } : sl.kind === 'booster' ? { ...sl, item: sl.id === 'b2' ? C.item2 : C.item } : sl.kind === 'charge' ? { ...sl, chick: C.chick } : sl));
 const villainName = (k) => `The ${(VILLAIN_INFO[k] || {}).name || "villain"}`;
-const sliceName = (s) => (s.kind === 'villain' ? 'Three villains' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : 'Rare bird');
+const sliceName = (s) => (s.kind === 'villain' ? 'A villain' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : 'Rare bird');
 const sliceNote = (s) => (s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'rare' ? 'An outfit or a chick you do not own' : '');
 // the prize's picture: the reveal's hero and the odds sheet's rows share it
 // age (chest only): seconds since it opened (under 0: still shut, its lid jumping harder as the moment comes); left out = open, at rest
@@ -12800,11 +12800,13 @@ const NUDGE_KEY = 'egg.spinNudge';
 function nudgeRead() { try { const o = JSON.parse(localStorage.getItem(NUDGE_KEY) || '{}') || {}; return { n: Math.max(0, o.n | 0), taps: Array.isArray(o.taps) ? o.taps.slice(-3) : [] }; } catch (e) { return { n: 0, taps: [] }; } }
 const nudgeOn = () => { const o = nudgeRead(); return o.n < 5 || (o.taps.length >= 3 && !o.taps.some(Boolean)); };
 function nudgeNote(tapped) { const o = nudgeRead(); o.n++; o.taps = [...o.taps, !!tapped].slice(-3); try { localStorage.setItem(NUDGE_KEY, JSON.stringify(o)); } catch (e) { /* (a private window: the hand just shows again) */ } }
+// the row a machine nobody has pulled yet rests on: three different prizes (never a villain, never two the same)
+function restRow() { const SL = spinSlices(), n = SL.length, pick = SL.map((q, i) => i).filter((i) => SL[i].kind !== 'villain').slice(0, 3); return [0, 1, 2].map((r) => stripPos(r, pick[r] ?? r, n)); }
 function openSpin() {
   if (!SP.open(save) || G.screen === 'spin') return;
   const b1 = spinBoost();
   land.clear();
-  G.spin = { from: G.screen, reels: G.spin && G.spin.reels ? G.spin.reels.map((p) => Math.round(p)) : [0, 1, 2], run: null, st: 'idle', leverT: -9, tickT: -9, buzzT: -9, sheet: false, lit: false,
+  G.spin = { from: G.screen, reels: G.spin && G.spin.reels ? G.spin.reels.map((p) => Math.round(p)) : restRow(), run: null, st: 'idle', leverT: -9, tickT: -9, buzzT: -9, sheet: false, lit: false,
     cast: { who: spinVillain(), item: b1, item2: spinBoost(), chick: spinChick() }, hx: 0.5, hv: 0, henN: 0, stops: 0, miss: false, missT: -99, idleT: G.t, lvK: 0, lvV: 0, lv: null };
   resetHen('spin');
   G.getMore = null; G.detail = null; G.toasts = []; G.toast = null;
@@ -12848,8 +12850,18 @@ async function spinGo(how) {
   if (res.miss) { ledWhy = 'spin'; BR.why(save, 'spin', 'vil', how); persist(); S.got = null; S.big = 0; S.missHow = how; }
   else spinPrize(S, res, how, w0, c0);
   // each reel runs on by whole turns and comes to rest on the result's picture
+  // 0.8.23 (mykee 2026-12-03: "all three reels are always aligned ... like real machines: three aligned = a prize;
+  // otherwise the reels show different things"): only a prize lines up. The villains' pull stops on three DIFFERENT
+  // pictures: the villain on one reel (any of the three) and two different prizes on the others, never two the same,
+  // so there is still no "two the same and the third just past" to tease anyone. Looks only: the roll is made above.
   const SL = spinSlices(), n = SL.length, idx = SL.findIndex((q) => q.id === res.slice.id);
-  S.run = [0, 1, 2].map((r) => { const a0 = S.reels[r], k = stripPos(r, idx, n); let a1 = Math.ceil(a0) + (2 + r) * n; a1 += (((k - a1) % n) + n) % n; return { a0, a1, t0: G.t + 0.16 + r * 0.04, dur: REEL_T[r], done: false, want: false, stop: null }; });
+  const row = [idx, idx, idx];
+  if (res.miss) {
+    const pool = SL.map((q, i) => i).filter((i) => SL[i].kind !== 'villain'), vr = Math.floor(Math.random() * 3);
+    for (let r = 0; r < 3; r++) if (r !== vr && pool.length) row[r] = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    S.vilReel = vr;
+  } else S.vilReel = -1;
+  S.run = [0, 1, 2].map((r) => { const a0 = S.reels[r], k = stripPos(r, row[r], n); let a1 = Math.ceil(a0) + (2 + r) * n; a1 += (((k - a1) % n) + n) % n; return { a0, a1, t0: G.t + 0.16 + r * 0.04, dur: REEL_T[r], done: false, want: false, stop: null }; });
   S.lit = false; S.leverT = G.t;
   audio.play('slot_lever'); buzz('tap');
   if (save.calm) { S.run.forEach((r, i) => { S.reels[i] = r.a1; }); S.run = null; S.st = S.miss ? 'stolen' : 'stopped'; S.tStop = G.t; S.lit = !S.miss; if (S.miss) { S.missT = G.t; S.vSide = -1; audio.play('slot_miss'); } } else { S.st = 'spinning'; audio.play('slot_spin', { intensity: 1, vol: 0.8 }); }
@@ -12962,7 +12974,13 @@ function drawSpin() {
   // it where the hen walks, then the controls right under her, and what is left over goes between them. Landscape: the
   // hen's patch of floor, the machine, the controls beside them. 0.8.17: no odds button under the controls (a small
   // round "i" on the cabinet's corner opens the odds page): that height went to the hen and the gaps.
-  const top = P.bottom + 6 * u, bot = A.y1 - 10 * u, bh = (wide ? 66 : 72) * u, ctlH = 36 * u + bh;
+  const top = P.bottom + 6 * u, bot = A.y1 - 10 * u, bh = (wide ? 66 : 72) * u;
+  // 0.8.23 (mykee 2026-12-03 17:32: "those buttons are not properly handled ... a parabolic kind of buttons, adjusted
+  // to accommodate all the spacing"): three ways in one straight row cut their words ("Spin 4..."). With three, they
+  // stand on a curve: the two spins up on its arms, each half the row wide and tipped along it, NEXT in its dip at the
+  // thumb. One or two buttons keep the straight row (they have the room).
+  const arc3 = !W.free && !!W.ad && W.coin != null, arcDrop = bh + 12 * u, ctlH0 = 36 * u + bh;
+  let ctlH = ctlH0 + (arc3 ? arcDrop : 0);
   let mx, my, mw, mh, hh, cX, cY, cW, floorY, henX, beside = false;
   if (wide) {
     cW = Math.min(340 * u, A.w * 0.42);
@@ -12979,7 +12997,7 @@ function drawSpin() {
       // sweep817 (mykee: "fix landscape orientation: too much empty UI space"): a phone on its side. The machine at the
       // full height on the right, its lever by the right thumb; on the left the hen's patch of floor (the same floor as
       // the machine's feet) and over her the meter and the ways to spin, the room left shared as even gaps
-      beside = true; mw = mwA; mh = mw * 0.78;
+      beside = true; mw = mwA; mh = mw * 0.78; ctlH = ctlH0; // (a phone on its side: the straight row, the price alone on the coin spin)
       mx = A.x1 - P.pad - mw * 1.091; my = top + (areaH - mh * 1.04) / 2; floorY = my + mh * 1.02;
       const lx = A.x + P.pad, lW = mx - P.pad - lx;
       cW = Math.min(360 * u, lW); cX = lx + (lW - cW) / 2;
@@ -13007,7 +13025,7 @@ function drawSpin() {
       const prev = S.reels[i], pos = reelAt(r, G.t);
       S.reels[i] = pos; speed[i] = (pos - prev) / dtF;
       if (Math.floor(pos) !== Math.floor(prev) && !r.done && G.t - S.tickT > 0.05) { S.tickT = G.t; audio.play('slot_tick', { vol: 0.55, pitch: 0.92 + 0.1 * i }); if (G.t - S.buzzT > 0.16 && speed[i] < 9) { S.buzzT = G.t; buzz('tick'); } }
-      if (G.t >= reelLock(r) && !r.done) { r.done = true; S.joltT = G.t; S.stops++; S.henN++; audio.play('slot_stop', { pitch: (S.miss ? [0.84, 0.75, 0.667] : [1, 1.125, 1.26])[i] }); buzz('pick'); } // it locks as it overshoots: the clunk (a step up for each prize, a step down for each villain), and the cabinet takes the knock
+      if (G.t >= reelLock(r) && !r.done) { r.done = true; S.joltT = G.t; S.stops++; S.henN++; audio.play('slot_stop', { pitch: S.miss ? (i === S.vilReel ? 0.667 : S.stops > 1 ? 0.8 : 1) : [1, 1.125, 1.26][i] }); buzz('pick'); } // it locks as it overshoots: the clunk (a step up for each prize, a step down for each villain), and the cabinet takes the knock
     });
     if (S.run.every((r) => G.t >= reelEnd(r))) {
       S.run.forEach((r, i) => { S.reels[i] = r.a1; }); S.run = null; S.tStop = G.t; S.henN++;
@@ -13064,7 +13082,7 @@ function drawSpin() {
     const tx = spinning ? [0.2, 0.5, 0.8][Math.min(2, S.stops)] : 0.5; // she trots to stand under the reel that locks next
     const dtH = calm ? 0 : clamp(G.t - (S.henT || G.t), 0, 0.05), want = clamp((tx - S.hx) * 6, -0.34, 0.34); // machine-widths a second: a trot, never a slide
     S.hv += (want - S.hv) * (1 - Math.exp(-dtH * 10)); S.hx = calm ? tx : clamp(S.hx + S.hv * dtH, 0.16, 0.84); S.henT = G.t;
-    const mood = spinning ? (S.miss && S.stops > 0 ? 'gasp' : S.stops > 0 ? 'happy' : 'worried') : S.st === 'stopped' || S.st === 'prize' ? (S.big >= 1 ? 'dance' : 'happy') : stolen ? (sT < 0.45 ? 'gasp' : 'cry') : G.t - S.missT < 5 ? 'sad' : G.t - (S.doneT || -9) < 1.2 && !S.miss ? 'happy' : 'idle';
+    const mood = spinning ? (S.miss && (S.stops > 1 || (S.run && S.run[S.vilReel] && S.run[S.vilReel].done)) ? 'gasp' : S.stops > 0 ? 'happy' : 'worried') : S.st === 'stopped' || S.st === 'prize' ? (S.big >= 1 ? 'dance' : 'happy') : stolen ? (sT < 0.45 ? 'gasp' : 'cry') : G.t - S.missT < 5 ? 'sad' : G.t - (S.doneT || -9) < 1.2 && !S.miss ? 'happy' : 'idle';
     const drift = calm ? 0 : (S.hv * mw * (beside ? 0.1 : 1)) / (hh / 100), hxp = henX(S.hx);
     ui.record({ x: hxp - hh * 0.4, y: floorY - hh * 0.9, w: hh * 0.8, h: hh * 0.9 }, 'spin:hen');
     drawHenAnim(ctx, mood, hxp, floorY - hh * 0.5, hh, G.t, { key: 'spin', face: 1, n: S.henN, drift, calm, danger: spinning && !S.stops ? 0.5 : 0 });
@@ -13145,16 +13163,19 @@ function drawSpin() {
     const by = y + 36 * u, opts = [W.ad && 'ad', W.coin != null && 'coin'].filter(Boolean);
     // 0.8.19 (mykee: "users are quite confused, they have to depend on the back button"): once a pull is over, and whenever
     // no free spin is left, NEXT stands in the row at thumb level (it leaves as Back does; the back button stays)
-    const nextOn = !!(S.doneT || S.st !== 'idle' || !W.free), solo = nextOn && !W.free && !opts.length, nw = nextOn ? (solo ? w : Math.max(w * 0.34, 104 * u)) : 0, w2 = nextOn && !solo ? w - nw - 10 * u : w;
-    if (nextOn) ui.button('spin:next', 'NEXT', x + w - nw, by, nw, bh, { kind: W.free ? 'secondary' : 'primary', shimmer: idle && !W.free, icon: ICON.next, size: (solo ? 27 : 22) * u, ...off });
+    const arc = arc3 && !beside, ARC_A = 0.07; // (the arms' tip, in radians: about four degrees)
+    const tip = (bx, bw, a, fn) => { if (!arc) return fn(); ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate(a); ctx.translate(-(bx + bw / 2), -(by + bh / 2)); fn(); ctx.restore(); };
+    const nextOn = !!(S.doneT || S.st !== 'idle' || !W.free), solo = nextOn && !W.free && !opts.length, nw = arc ? w * 0.62 : nextOn ? (solo ? w : Math.max(w * 0.34, 104 * u)) : 0, w2 = arc ? w : nextOn && !solo ? w - nw - 10 * u : w;
+    if (arc) ui.button('spin:next', 'NEXT', x + (w - nw) / 2, by + arcDrop, nw, bh, { kind: 'primary', shimmer: idle, icon: ICON.next, size: 27 * u, ...off });
+    else if (nextOn) ui.button('spin:next', 'NEXT', x + w - nw, by, nw, bh, { kind: W.free ? 'secondary' : 'primary', shimmer: idle && !W.free, icon: ICON.next, size: (solo ? 27 : 22) * u, ...off });
     if (W.free) ui.button('spin:go', M.bank > 1 ? `SPIN  x${M.bank}` : 'SPIN', x, by, w2, bh, { kind: 'primary', shimmer: idle, size: 29 * u, iconS: 1.15, icon: (c, X, Y, S2) => drawSlotIcon(c, X, Y, S2 * 0.46, calm ? 0 : G.t), ...off });
     else if (!opts.length) { /* NEXT alone, the whole row */ }
     else opts.forEach((k, i) => {
       const bw = (w2 - 10 * u * (opts.length - 1)) / opts.length, bx = x + i * (bw + 10 * u), rich = W.coin != null && save.wallet.coins >= W.coin;
       const sh = k === 'coin' && !calm && G.t - (S.shortT || -9) < 0.4 ? Math.sin((G.t - S.shortT) * 40) * 4 * u : 0; // too few coins: the button shakes its head
       if (k === 'retry') ui.button('spin:retry', 'Try again', bx, by, bw, bh, W.retry === 'free' || ads.premium ? { kind: 'primary', shimmer: idle, size: 22 * u, icon: (c, X, Y, S2) => drawSlotIcon(c, X, Y, S2 * 0.46, 0), ...off } : { kind: 'ad', ad: true, shimmer: idle, size: 22 * u, ...off });
-      else if (k === 'ad') ui.button('spin:ad', ads.premium ? 'Free spin' : 'Spin', bx, by, bw, bh, ads.premium ? { kind: 'secondary', size: 22 * u, icon: (c, X, Y, S2) => drawSlotIcon(c, X, Y, S2 * 0.46, 0), ...off } : { kind: 'ad', ad: true, size: 22 * u, ...off });
-      else { ui.button('spin:coin', bw < 112 * u ? String(W.coin) : `Spin ${W.coin}`, bx + sh, by, bw, bh, { kind: rich ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S2) => drawCoin(c, X, Y, S2 * 0.5, G.t), size: 22 * u, ...off }); spendFx.at('spin', { x: bx, y: by, w: bw, h: bh }); }
+      else if (k === 'ad') tip(bx, bw, ARC_A, () => ui.button('spin:ad', ads.premium ? 'Free spin' : 'Spin', bx, by, bw, bh, ads.premium ? { kind: 'secondary', size: (arc ? 25 : 22) * u, icon: (c, X, Y, S2) => drawSlotIcon(c, X, Y, S2 * 0.46, 0), ...off } : { kind: 'ad', ad: true, size: (arc ? 25 : 22) * u, ...off }));
+      else { tip(bx, bw, -ARC_A, () => ui.button('spin:coin', bw < 112 * u ? String(W.coin) : `Spin ${W.coin}`, bx + sh, by, bw, bh, { kind: rich ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S2) => drawCoin(c, X, Y, S2 * 0.5, G.t), size: (arc ? 25 : 22) * u, ...off })); spendFx.at('spin', { x: bx, y: by, w: bw, h: bh }); }
     });
     // 0.8.17 spend moment 'spin': the villains took the last pull and a coin spin is in reach: a shine over its button, a tag swings on it
     if (lost && idle && W.coin != null && save.wallet.coins >= W.coin && G.t - S.missT > 0.8) spendOnce('spin', 'spin', [{ id: 'spin', kind: 'tag', slot: 'spin', key: 'spin:' + today() + ':' + SP.state(save).t.coin, price: 0, tagArt: (c, x, y, h) => drawSlotIcon(c, x, y, h * 0.5, 0) }]);

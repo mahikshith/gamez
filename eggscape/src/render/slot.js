@@ -1,9 +1,10 @@
 // The Lucky Spin's machine (0.8.15, mykee: "a three column turning slot machine like Jetpack Joyride uses, not this
 // circular spin"). A red fairground cabinet with three reels, a lever at its side and the hen on its roof.
 // Nothing here decides anything: main.js asks spin.js for the prize first (it is in the wallet and saved before a reel
-// moves) and this file only turns the three reels onto that result's picture. Every pull ends on three of a kind:
-// three of a prize win it, three villains take it (mykee, 12:41: "every spin doesn't win"). A mixed row is never
-// shown, so there is no "two the same and the third just past" to tease anyone into another pull.
+// moves) and this file only turns the three reels onto that result's pictures. Three of a prize win it. A pull the
+// villains take (mykee, 12:41: "every spin doesn't win") stops on three DIFFERENT pictures, one of them the villain
+// (0.8.23, mykee: "three aligned = a prize; otherwise the reels show different things"): never two the same, so
+// there is no "two the same and the third just past" to tease anyone into another pull.
 // The pictures are the game's own cast (mykee: "character pictures for powerups and villains"): the booster that is
 // really being won, the player's own power chick for a Chick Charge, a villain he has already met.
 //
@@ -240,7 +241,7 @@ export function drawSlot(ctx, x, y, w, h, slices, reels, o = {}) {
       const y1 = cy + G.R * Math.sin(a1), y2 = cy + G.R * Math.sin(a2), cv = symbol(slices[stripAt(r, k, n)], c, dpr), v1 = (a1 - (th - G.al)) / (2 * G.al), v2 = (a2 - (th - G.al)) / (2 * G.al);
       const far = 1 - Math.cos(th), nar = c * 0.05 * far; // further round the drum: a touch narrower, and darker
       ctx.globalAlpha = a;
-      if (bad > 0 && k === k0 && !off) { // the villain in the row cackles in place: it bobs and squashes with each laugh, a little bigger; its neighbours fade
+      if (bad > 0 && k === k0 && !off && slices[stripAt(r, k, n)].kind === 'villain') { // the villain in the row cackles in place: it bobs and squashes with each laugh, a little bigger; its neighbours fade
         const lg = o.calm ? 0 : Math.abs(Math.sin(t * 12 + r * 1.1)) * bad, j = o.calm ? 0 : Math.sin(t * 26 + r * 2) * c * 0.012 * bad, z = c * (1 + 0.07 * bad), zy = z * (1 - 0.07 * lg), zx = z * (1 + 0.04 * lg);
         const cxT = wx + G.cw / 2 + j, cyT = (y1 + y2) / 2 - lg * c * 0.05 + (z - zy) / 2;
         ctx.drawImage(cv, cxT - zx / 2, cyT - zy / 2, zx, zy);
