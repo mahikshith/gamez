@@ -11914,10 +11914,35 @@ function failStars(mx, y, R, s) {
 // pops in on its own beat, ~0.9 s in all. Input is never blocked (hit rects are laid out at their final spot). Calm: instant.
 // 0.8.19 the opening (src/ui/opening.js) plays over the first page: short for a player who has been here before
 function startOpening(short = bestTotal() > 0) {
-  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm, short, sound: (n, o) => audio.play(n, o), end: (st) => { diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
+  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm, short, sound: (n, o) => audio.play(n, o), keep: shotKeep, end: (st) => { diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
   G.startOpening = startOpening; G.homeIntro = G.opening ? 2 : true; G.screenT = 0;
   if (!G.opening) appBooted();
 }
+// 0.8.22 THE OPENING'S PICTURE (mykee: "let the circle and transition do its thing rather than occupying the logo first").
+// The circle can only open at once if it has a page to show, and the game needs seconds before it can draw one. So at
+// every opening the home page, as it stands under the layer before its pieces arrive (its world: sky, farm, ground), is
+// kept as a small picture on this phone (localStorage, never sent anywhere). At the next opening the template's script
+// shows it through the circle while the game is read, and src/ui/opening.js changes it for the live page, whose pieces
+// then arrive as always. Taken while the layer still covers the page and only compositor animations move: a hitch here
+// is not seen.
+const SHOT = { key: 'eggscape_open_shot', cv: null };
+function shotKeep() {
+  if (G.screen !== 'title' || save.calm) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  if (!(W > 0 && H > 0) || !canvas.width || Math.abs(canvas.clientWidth - W) > 1 || Math.abs(canvas.clientHeight - H) > 1) return;
+  try {
+    const k = Math.min(1, (W * 1.5) / canvas.width), cv = SHOT.cv || (SHOT.cv = document.createElement('canvas'));
+    cv.width = Math.round(canvas.width * k); cv.height = Math.round(canvas.height * k);
+    cv.getContext('2d').drawImage(canvas, 0, 0, cv.width, cv.height);
+    cv.toBlob((blob) => {
+      if (!blob) return;
+      const rd = new FileReader();
+      rd.onload = () => { try { localStorage.setItem(SHOT.key, `${W}x${H}|${rd.result}`); } catch (e) { shotDrop(); } };
+      rd.readAsDataURL(blob);
+    }, 'image/jpeg', 0.84);
+  } catch (e) { /* no picture: the next opening waits for the page, as the first one did */ }
+}
+function shotDrop() { try { localStorage.removeItem(SHOT.key); } catch (e) { /* no storage */ } }
 // 0.8.21: the opening is the page's own first picture (src/index.template.html #splash), sent through into the page by
 // src/ui/opening.js. Nothing of it is drawn on the canvas: the canvas only tells it each frame that the page is painted.
 function drawOpening() {
@@ -11972,7 +11997,7 @@ function drawTitle() {
   const tall = !wide && A.h >= A.w * 1.9, SETZ = A.w < 380 ? 44 : Math.max(40 * u, 48), SETO = A.w < 380 ? 0 : 10 * u; // SETZ (lint819): the Settings corner button, a thumb's 48 px at least; SETO: its corner gap, smaller on a narrow phone so it clears the logo
   const logoS = tall ? bw / 5.02 : wide ? Math.min(80 * u, A.w * 0.5 / 7.3, A.h / 5.4) : Math.min(66 * u, A.w / 7.3, A.h / 6);
   const ty = tall ? A.y + 20 * u + SETZ + logoS * 0.57 : A.y + Math.max(16 * u + logoS / 2, Math.min(A.h * 0.12, 72 * u));
-  const opw = !!G.opening && G.opening.word(); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
+  const opw = !!G.opening && (G.opening.word() || G.opening.covers()); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
   const logo = drawLogo(ctx, 'EGGSCAPE', lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
   ui.record(logo, 'title:logo');
   const subY = ty + logoS * 0.5 + 23 * u; // (lint819: 6 px clear of the title's letters)
@@ -12100,7 +12125,7 @@ function mapHeaderH() { const u = ui.u, HB = Math.max(46 * u, 48), rh = Math.max
 function levelPageTop() { return ui.A.y + mapHeaderH(); }
 function mapLayoutNow() {
   const A = ui.A, k = `${W_}x${H_}x${A.x}x${A.y}x${A.w}x${A.h}x${ui.u}`;
-  if (!G.mapL || G.mapL.key !== k) { G.mapL = MS.mapLayout({ W: W_, A, u: ui.u, n: LEVELS.length }); G.mapL.key = k; MSIDE.sidePlan(G.mapL); } // (the side quests' doors first: the scenery keeps off them)
+  if (!G.mapL || G.mapL.key !== k) { G.mapL = MS.mapLayout({ W: W_, A, u: ui.u, n: LEVELS.length }); G.mapL.key = k; G.mapL.chestStops = LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? i : -1)).filter((i) => i >= 0); MSIDE.sidePlan(G.mapL); } // (the side quests' doors first: the scenery keeps off them)
   return G.mapL;
 }
 // scroll so map y sits at view fraction f (0 top .. 1 bottom of the map view)
@@ -13794,6 +13819,7 @@ function askReset() { if (OF.childSafe(save)) G.parent = { reset: true, q: OF.pa
 // the wipe: the save starts again with what src/reset.js keeps, the store is asked for the purchases, home
 function doReset() {
   const fresh = RS.resetSave(save, defaultSave());
+  shotDrop(); // (the opening's kept picture shows the old game)
   xsClose(); G.settingsOpen = false; closeAlbum();
   loadSave(fresh); lastCoins = null;
   G.fails = {}; G.got = null; G.party = null; G.detail = null; G.parent = null; G.offer = null; G.nudge = null; G.toasts = []; G.toast = null;

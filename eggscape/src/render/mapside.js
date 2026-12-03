@@ -330,8 +330,12 @@ export function beanSpot(L, w) {
   L._bean[w] = null; // (a band laid out while this runs asks for it again: nothing yet)
   const u = L.u, { out: hard, soft } = blockers(L, w), keep = (L._side || []).some((p) => p.w === w) ? sideKeep(L, w) : [];
   const hit = (b, B) => b.x0 < B.x1 && b.x1 > B.x0 && b.y0 < B.y1 && b.y1 > B.y0;
+  // every treasure chest near this band (L.chestStops, main.js: a world can hold more than its boss's, and the world
+  // below keeps one at this band's foot). The plant is tapped as a whole box: never across a chest's own touch box
+  const chests = (L.chestStops || []).filter((i) => L.stops[i] && Math.abs(L.stops[i].w - w) <= 1).map((i) => { const c = chestSpot(L, i, L.A, u); return { x0: c.x - c.cr - 4 * u, x1: c.x + c.cr + 4 * u, y0: c.y - c.cr - 4 * u, y1: c.y + c.cr + 4 * u }; });
   let best = null;
   const FY = []; for (let k = 0; k <= 14; k++) FY.push(0.52 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.06); // from the band's middle outwards
+  for (let k = 0; k <= 13; k++) FY.push(0.55 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.06); // then the heights between those (a chest or a landmark can leave only a narrow gap)
   for (const strict of [2, 1, 0]) { // (2: clear of the world's small props too; 0: it may cover a landmark's corner where nothing else fits)
    for (const sz of [1, 0.82]) { // (a crowded world: a smaller plant before a covered landmark)
     if (best) break;
@@ -342,6 +346,7 @@ export function beanSpot(L, w) {
         const b = { x0: p.x - hw, x1: p.x + hw, y0: p.y - h, y1: p.y + 8 * u };
         if (b.x0 < L.A.x + 2 * u || b.x1 > L.A.x1 - 2 * u || roadHit(L, b, 8 * u)) continue;
         const body = [{ x0: p.x - 24 * u * sz, x1: p.x + 24 * u * sz, y0: p.y - h * 0.72, y1: p.y + 6 * u }, { x0: p.x - 36 * u * sz, x1: p.x + 36 * u * sz, y0: p.y - h, y1: p.y - h * 0.66 }]; // what it really covers: the slim stem with its leaves, the cloud and chest on top
+        if (chests.some((B) => hit(b, B))) continue;
         if ([...hard.filter((B) => strict || !B.lm), ...keep, ...(strict > 1 ? soft : [])].some((B) => body.some((q) => hit(q, B)))) continue;
         best = { x: p.x, y: p.y, h, w, box: b, strict }; break;
       }
