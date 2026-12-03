@@ -752,12 +752,22 @@ function drawSummit(ctx, L, sy, t, calm) {
   ctx.beginPath(); ctx.moveTo(x + 37 * u, y - 52 * u); ctx.lineTo(x + 37 * u + 26 * u, y - 46 * u + (calm ? 0 : Math.sin(t * 4) * 2 * u)); ctx.lineTo(x + 37 * u, y - 38 * u); ctx.closePath(); ctx.fillStyle = '#e8402e'; ctx.fill();
 }
 
-export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1) {
+// 0.8.23 (mykee 2026-12-03 18:16: "make it scroll even more smoother ... for the world map as well. I feel that there
+// is a stutter when we are scrolling down or up"). Measured: the land, the road and the stops are pictures, but the
+// living cast was painted from scratch every frame, 600 to 900 strokes and fills of a frame's 1,100. While the map
+// MOVES (o.moving: a finger on it, a fling, the camera's glide) each band's cast is one picture, painted once at the
+// moment the finger lands and only blitted after; main.js stops the cast's clock for as long, so the picture and the
+// live cast show the same pose where they hand over (nothing jumps). At rest the cast is live again, at full rate.
+let castHoldAt = -9;
+export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
   L.sy = sy;
+  const hold = !!o.moving && !PERF.low && typeof document !== 'undefined', now = o.now ?? t;
+  if (hold) castHoldAt = now; else if (!PERF.low && CASTC.size && now - castHoldAt > 3) { for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); } } // (still for a while: the pictures go back to the phone)
   if (L.TOP + 60 * L.u - sy > vt) drawSummit(ctx, L, sy, t, calm);
   for (let w = 0; w < L.nw; w++) {
     const top = L.bandTop(w) - 120 * L.u - sy, bot = L.bandTop(w) + L.BH + 40 * L.u - sy;
     if (bot < vt || top > vb) continue;
+    if (hold) { castCached(ctx, L, w, sy, t, calm, Math.min(DPR, 2), true); continue; }
     if (PERF.low && typeof document !== 'undefined') { castCached(ctx, L, w, sy, t, calm, DPR); continue; }
     castBand(ctx, L, w, sy, t, calm, vt, vb);
   }
@@ -788,15 +798,15 @@ export function mapRelease(keepWorld = -1) {
 // 2026-11-19 Low graphics: a band's creatures are painted onto their own canvas 12 times a second (bands take turns)
 // and that picture is stamped every frame, so scrolling stays smooth while the cast still moves
 const CASTC = new Map();
-function castCached(ctx, L, w, sy, t, calm, DPR) {
+function castCached(ctx, L, w, sy, t, calm, DPR, hold = false) {
   const u = L.u, y0 = L.bandTop(w) - 120 * u, h = L.BH + 160 * u, key = `${L.W}x${h.toFixed(1)}x${DPR}`;
   let E = CASTC.get(w);
-  if (!E || E.key !== key) { E = { cv: (E && E.cv) || document.createElement('canvas'), key, t: -1 }; E.cv.width = Math.ceil(L.W * DPR); E.cv.height = Math.ceil(h * DPR); CASTC.set(w, E); }
-  if (E.t < 0 || t - E.t >= 1 / 12 || t < E.t) {
+  if (!E || E.key !== key) { E = { cv: (E && E.cv) || document.createElement('canvas'), key, t: -1, at: null }; E.cv.width = Math.ceil(L.W * DPR); E.cv.height = Math.ceil(h * DPR); CASTC.set(w, E); }
+  if (hold ? E.at !== t : E.t < 0 || t - E.t >= 1 / 12 || t < E.t) { // (held: once for this stopped clock; else twelve times a second)
     const c = E.cv.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, E.cv.width, E.cv.height); c.setTransform(DPR, 0, 0, DPR, 0, 0);
     castBand(c, L, w, y0, t, calm);
-    E.t = t + (w % 2) * 0.04; // neighbouring bands repaint on different frames
+    E.t = t + (w % 2) * 0.04; E.at = t; // neighbouring bands repaint on different frames
   }
   ctx.drawImage(E.cv, 0, y0 - sy, L.W, h);
   if (CASTC.size > 4) for (const k of [...CASTC.keys()]) { if (Math.abs(k - w) > 1) { freeCanvas(CASTC.get(k).cv); CASTC.delete(k); } }

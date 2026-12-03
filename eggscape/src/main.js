@@ -4350,6 +4350,21 @@ function tourShopItems() {
 }
 // 0.8.23 the feature finger (tour.js FEAT): on the map, or on a win page whose show is over, the ring and the teaching
 // hand on a feature he has left alone for a while (the shop first). ready: the page is still and nothing else points.
+// 0.8.23 smoother scrolling: while the map moves, a living decoration is a picture too (made once as the move
+// begins, at the cast's stopped clock, so nothing jumps where it hands back). ok: it may be held now (not while it is
+// pressed or growing). The box is in screen px; draw(c) paints it live in screen coordinates.
+const MAPSPR = new Map();
+function mapHeld(key, ok, x0, y0, w, h, draw) {
+  const C = G.mapCast;
+  if (!C || !C.mv || !ok || typeof document === 'undefined') { if (MAPSPR.size && (!C || G.t - C.mvT > 3)) { for (const e of MAPSPR.values()) freeCanvas(e.cv); MAPSPR.clear(); } return draw(ctx); }
+  const d = Math.min(DPR, 2), cw = Math.ceil(w * d), ch = Math.ceil(h * d);
+  let E = MAPSPR.get(key);
+  if (!E || E.seq !== C.seq || E.cw !== cw || E.ch !== ch) {
+    E = { cv: (E && E.cv) || document.createElement('canvas'), seq: C.seq, cw, ch }; E.cv.width = cw; E.cv.height = ch;
+    const c = E.cv.getContext('2d'); c.setTransform(d, 0, 0, d, -x0 * d, -y0 * d); draw(c); MAPSPR.set(key, E);
+  }
+  ctx.drawImage(E.cv, x0, y0, w, h);
+}
 const FEAT_BTN = { shop: /^(shop|win:shop)$/, spin: /^spin$/, side: /^sq:\d+$/, run: /^lucky$/ };
 function featBtn(key) { const b = key === 'side' ? (G.featSide && G.featSide.t === G.t ? ui.buttons.find((q) => q.id === G.featSide.id) : null) : ui.buttons.find((q) => FEAT_BTN[key].test(q.id) && !q.disabled); return b && b.w > 0 ? b : null; }
 function drawFeatFinger(ready) {
@@ -12412,7 +12427,15 @@ function drawLevels() {
     }
   }
   if (ui.skin && ui.skin.pack && ui.skin.pack.bg) drawRoadDress(ctx, L, sy, vt, H_, t, ui.skin.pack.bg, calm);
-  MS.drawCast(ctx, L, sy, vt, H_, t, calm, DPR);
+  { // 0.8.23 smoother scrolling: while the map moves its cast is a picture and its clock stands still (mapscene.js drawCast)
+    const C = G.mapCast || (G.mapCast = { t, last: t, sy, mvT: -9 });
+    if ((G.pdrag && G.pdrag.sc === S) || Math.abs(sy - C.sy) > 0.4) C.mvT = G.t; // a finger on the map (before it moves: the pictures are made while all is still), a fling, the camera's own glide
+    C.sy = sy;
+    const mv = G.t - C.mvT < 0.12 && G.t >= C.mvT;
+    if (mv && !C.mv) C.seq = (C.seq || 0) + 1; C.mv = mv; // (each move makes its pictures anew: the clock ran on in between)
+    if (!mv) C.t += clamp(t - C.last, 0, 0.1); C.last = t;
+    MS.drawCast(ctx, L, sy, vt, H_, C.t, calm, DPR, { moving: mv, now: G.t });
+  }
   const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW && !(G.midOpen && nx >= G.midOpen.g); // (not while its world's gate, or a mid gate before it, opens)
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u; // 0.8.16: on the page column, clear of the bottom edge
   const tapBot = ctaOn && !wide ? ctaY - 6 * u : vb; // stops under the PLAY bar keep no tap target
@@ -12509,7 +12532,7 @@ function drawLevels() {
       let grow = 1; // the first time it is seen it grows out of the ground (once: save.seen.bean)
       if (!save.seen.bean && !calm) { if (G.beanT0 == null || G.beanSeq !== G.scrSeq) { G.beanT0 = t; G.beanSeq = G.scrSeq; } grow = clamp((t - G.beanT0 - 0.7) / 1.2, 0, 1); if (grow >= 1) { save.seen.bean = 1; persist(); } else if (grow > 0 && !G.beanSnd) { G.beanSnd = 1; audio.play('hud_pop', { vol: 0.6, pitch: 0.7 }); } }
       else if (!save.seen.bean) { save.seen.bean = 1; persist(); }
-      if (grow > 0) MSIDE.drawBean(ctx, b.x, b.y - sy, b.h, t, { state, calm, p, u, grow, chest: drawChest });
+      if (grow > 0) mapHeld('bean' + w, p === 0 && grow >= 1, b.x - b.h * 0.9, b.y - sy - b.h * 1.75, b.h * 1.8, b.h * 2.05, (c) => MSIDE.drawBean(c, b.x, b.y - sy, b.h, G.mapCast.t, { state, calm, p, u, grow, chest: drawChest }));
     }
   }
   // the boss treasures: a chest beside every boss stop, on the side away from where the hen would stand
@@ -12520,9 +12543,9 @@ function drawLevels() {
     if (y < vt - r * 3 || y > H_ + r * 3 || !envOpen(st0.w)) continue;
     const cr = spot.cr, cx = spot.x; // 0.8.17 (mapfarm.js chestSpot): the outer side, unless the screen edge or a neighbouring stop is in the way
     const cy = spot.y - sy, beaten = bossBeaten(Lv.id), opened = E.treasureOpened(save.wallet, Lv.id), state = opened ? 'open' : beaten ? 'ready' : 'locked';
-    const bob = state === 'ready' && !calm ? Math.abs(Math.sin(t * 3 + i)) * 4 * u : 0;
+    const bob = state === 'ready' && !calm ? Math.abs(Math.sin(G.mapCast.t * 3 + i)) * 4 * u : 0;
     ctx.beginPath(); ctx.ellipse(cx, cy + cr * 0.55, cr * 0.7, cr * 0.16, 0, 0, 7); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fill();
-    drawChest(ctx, cx, cy - bob, cr * 1.7, t + i, state);
+    mapHeld('chest' + i, true, cx - cr * 1.6, cy - cr * 2.2, cr * 3.2, cr * 3.4, (c) => drawChest(c, cx, cy - bob, cr * 1.7, G.mapCast.t + i, state));
     if (state === 'locked') drawPadlock(cx, cy + cr * 0.12, Math.min(9 * u, cr * 0.28), null);
     if (state === 'ready') { // a gold tag under it: there is something to open
       const ts = 12 * u, tw = ui.measure('OPEN!', ts) + 14 * u;
