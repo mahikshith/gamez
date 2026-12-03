@@ -1,14 +1,19 @@
 // THE PLAYER'S HEAT, proven (0.8.21). The Pacer raises the villains' heat for a player who wins with ease
 // (src/engine/pacer.js HEATS, aggroFor; src/sim/sim.js AGGRO). A level may only be played at a heat the planner has won
-// it at: `node tools/planner-modes.mjs <mode> --aggro=<k>`. Every level is proven at tier 1 (the level as built). The
-// table lists, per mode, the levels the planner did NOT win at the top tier, with the highest tier it did win them at.
-// A level missing here is proven at the top. Rerun the proofs after any change to a villain or a level.
+// it at. BUILT BY tools/heatcaps-from-logs.mjs from the lines of tools/prove-top.mjs (all three modes, all 60 levels):
+// do not edit by hand. The table lists, per mode, the levels the planner did NOT win at the mode's top tier (Easy 3,
+// Medium 5, Hard 5), with the highest tier it did win them at. A level missing here is proven at the top.
+// Rerun the proofs after any change to a villain, a level or a clock.
 export const HEAT_TOP = 5;
-// 2026-12-02 proofs (tiers: 1 = as built, 2 = heat 1.12, 3 = 1.24, 4 = 1.36). Plain planner, and `--depth2` where it
-// gave up (Medium 17, 23, 38, 39, 47; Hard 23, 33). Hard 38 stays at tier 1 on its 0.8.19 proof (the planner alone does
-// not finish it at any heat).
+// 2026-12-03 proofs. Filed at tier 1 because the nest's goal was met while the planner was still in play (a win: saved
+// eggs stay saved): easy 37; medium 37; hard 37, 38, 59.
 export const HEAT_CAP = {
-  medium: { 7: 3, 11: 3, 17: 3, 23: 3, 24: 3, 37: 3, 38: 3, 39: 2, 47: 3 },
-  hard: { 7: 1, 11: 2, 14: 3, 23: 3, 27: 3, 32: 1, 33: 2, 37: 2, 38: 1, 39: 1, 46: 3, 57: 3 },
+  easy: { 8: 1, 11: 1, 12: 1, 15: 1, 33: 1, 37: 1, 40: 2, 44: 1, 48: 1, 52: 1, 56: 1, 60: 1 },
+  medium: { 7: 3, 11: 1, 12: 1, 14: 2, 15: 1, 17: 1, 19: 4, 20: 1, 22: 4, 23: 1, 27: 2, 28: 4, 29: 1, 33: 1, 34: 4, 35: 1, 36: 1, 37: 1, 38: 1, 39: 1, 41: 1, 46: 4, 47: 1, 59: 1 },
+  hard: { 7: 1, 8: 4, 11: 1, 12: 1, 13: 4, 14: 4, 15: 1, 18: 1, 19: 3, 20: 1, 22: 1, 23: 1, 25: 1, 27: 1, 32: 1, 33: 1, 35: 1, 36: 1, 37: 1, 38: 1, 39: 1, 40: 3, 41: 1, 42: 4, 46: 4, 47: 1, 52: 1, 54: 1, 56: 1, 57: 3, 58: 1, 59: 1 },
 };
+// the levels the planner did not win even as built (they are played at tier 1; the Pacer still eases them after losses)
+export const HEAT_UNPROVEN = { easy: [], medium: [], hard: [27, 39] };
+// the levels whose proof was not run (played at tier 1, the level as built, until it is)
+export const HEAT_UNRUN = { easy: [44, 48, 52, 56, 60], medium: [], hard: [] };
 export const heatCap = (id, mode) => { const c = (HEAT_CAP[mode] || {})[id]; return c == null ? HEAT_TOP : c; };

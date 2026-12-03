@@ -8,6 +8,9 @@
 // The planner times it was last run with are kept in tools/retime-times.json.
 import fs from 'node:fs';
 export const CLOCK = { firstX: 1.8, firstAdd: 8, first: 5, x: 1.5, add: 6, min: 20, firstMin: 30, goalGap: 10 };
+// A clock the rule would cut too far: Hard runs on 0.8 of it. Level 52's Hard win takes 97.3 s (the proof at 115 s lost,
+// at 140 s won: 2026-12-03), so its clock does not go under 140.
+export const FLOOR = { 52: 140 };
 const r5 = (v) => Math.round(v / 5) * 5;
 export const clockFor = (id, t) => Math.max(id <= CLOCK.first ? CLOCK.firstMin : CLOCK.min, r5(id <= CLOCK.first ? t * CLOCK.firstX + CLOCK.firstAdd : t * CLOCK.x + CLOCK.add));
 if (process.argv[1] && process.argv[1].endsWith('retime.mjs')) {
@@ -20,7 +23,7 @@ if (process.argv[1] && process.argv[1].endsWith('retime.mjs')) {
   src = src.replace(/(\bid: (\d+), [^\n]*?\btime: )(\d+)([^\n]*)/g, (all, pre, id, old, rest) => {
     id = +id; old = +old;
     if (!old || T[id] == null) { out.push(`L${id}: kept ${old}${old ? ' (no planner time)' : ' (no clock)'}`); return all; }
-    const t = Math.min(old, clockFor(id, T[id])); // a clock is only ever cut here
+    const t = Math.min(old, Math.max(FLOOR[id] || 0, clockFor(id, T[id]))); // a clock is only ever cut here
     let note = '';
     rest = rest.replace(/(bonus: \{kind: "time", s: )(\d+)/, (b, p, s) => { const s2 = Math.min(+s, t - CLOCK.goalGap); if (s2 !== +s) note = `, time goal ${s} -> ${s2}`; return p + s2; });
     n++; out.push(`L${id}: planner ${T[id]}s, clock ${old} -> ${t}${note}`);
