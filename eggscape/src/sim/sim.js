@@ -198,6 +198,7 @@ const CLASH = { r: 0.45, stun: 2.2, cd: 6, knock: 1.1, pts: 250, orbs: ['fire_re
 //   limits  : `cd` s before the next fight of any kind; a drowsy snake neither fights nor is spat at; the one hit
 //             turns away from the other. In a Villain Brawl the venom also eats the nearest thorns on the way out.
 const DUEL = { near: 0.45, far: 3.2, cone: 0.3, spot: 0.6, fly: 0.3, drowsy: 4.5, slow: 0.3, cd: 9, pts: 150, draw: { sneak: 0.1, hunter: 0.45, greedy: 0.85, bruiser: 1.25 } };
+const PROWL = { pace: 0.7, arc: 1.0, len: 1.7, hiss: 1.0, every: 4.5 }; // 0.8.23 a snake kept out by a sealed ring: its speed x, how far it paces to each side of the sealed gap (rad at most, m of arc), s it hisses at it, s between hisses
 const BACK_T = 5, TRAIL = 0.05, STRIKE_T = 0.3, STRIKE_R = 0.35; // s a snake backs off a protected egg; m between trail points
 const VENOM_T = 2.5; // s from the hiss to a melted barrier (Medium)
 const BURN_T = 1; // s for a flame egg to burn a barrier down
@@ -1573,7 +1574,7 @@ export class Sim {
     const mid = (c) => (c >= n ? this.outerR + 0.35 : c === 0 ? this.rings[0].r * 0.45 : (this.rings[c - 1].r + this.rings[c].r) / 2);
     const edge = RING_TH / 2 + br * 0.7;
     const lo = hc > 0 ? this.rings[hc - 1].r + edge : 0, hi = hc < n ? this.rings[hc].r - edge : 1e9;
-    let ga = S.a + 0.6 * (S.side || 1), gr = mid(hc), thru = false; // nothing to hunt: slither along the channel (its own way round)
+    let ga = S.a + 0.6 * (S.side || 1), gr = mid(hc), thru = false, pace = 1; // nothing to hunt: slither along the channel (its own way round)
     if (egg) {
       const p = egg.body.getPosition(), ec = this.channelOf(egg);
       if (ec === hc) {
@@ -1619,10 +1620,29 @@ export class Sim {
           ga = ra + gap.a;
           // through only while the gap lines up with the head; otherwise back into the channel
           if (gd < (gap.len - br * 1.2) / (2 * ring.r)) { gr = ec < hc ? ring.r - 0.3 : ring.r + 0.3; thru = true; }
-        } else ga = S.a; // no way through: wait
+        } else if (ring.gaps.some((x) => this.snakeGap(x))) ga = S.a; // another snake lies in the only way through: wait for it
+        else {
+          // 0.8.23 SEALED (mykee 2026-12-03 17:23, level 7: "the snake was completely stuck ... not moving at all"): every
+          // way through this ring is a thorn curtain, a shut door or a grate. It never stands idle: it paces along the
+          // ring in front of the nearest sealed gap, and each time it passes it noses up to it and hisses at what keeps it out.
+          let sg = null, sd = 1e9;
+          for (const g of ring.gaps) { const d = Math.abs(wrap(ra + g.a - S.a)); if (d < sd) { sd = d; sg = g; } }
+          const P = S.prowl || (S.prowl = { dir: S.side || 1, hiss: 0, cd: 0.5 });
+          P.cd -= dt; pace = PROWL.pace;
+          if (!sg) ga = S.a + 0.6 * P.dir; // a ring with no opening at all: round and round
+          else if (P.hiss > 0) {
+            P.hiss -= dt; ga = ra + sg.a; gr = ec < hc ? lo : hi;
+            S.mouthOpen = Math.max(S.mouthOpen, 0.55 + 0.4 * Math.sin(this.t * 11));
+          } else {
+            const span = Math.min(PROWL.arc, PROWL.len / Math.max(S.rad, 0.5)), off = wrap(S.a - (ra + sg.a));
+            if (off * P.dir > span) P.dir = -P.dir;
+            ga = S.a + P.dir * 0.5;
+            if (Math.abs(off) < 0.08 && P.cd <= 0) { P.hiss = PROWL.hiss; P.cd = PROWL.every; this.emit('snakeProwl', { x: hx, y: hy, id: S.id, kind: sg.curtain ? 'curtain' : sg.grate ? 'grate' : 'door' }); }
+          }
+        }
       }
     }
-    const sp = S.speed * (S.drowsy > 0 ? DUEL.slow : 1) * dt, ar = Math.max(S.rad, 0.3);
+    const sp = S.speed * pace * (S.drowsy > 0 ? DUEL.slow : 1) * dt, ar = Math.max(S.rad, 0.3);
     let da = clamp(wrap(ga - S.a), -sp / ar, sp / ar);
     const bar = this.barrierAt(S, hc, da, br);
     if (bar) { da = 0; if (!bar.venom) this.startSpit(S, bar); }

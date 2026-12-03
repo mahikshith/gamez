@@ -5776,6 +5776,9 @@ function predEvent(ev, fx) {
       popup(ev.x, ev.y + 0.5, 'Hsss!', { color: '#a8f06a', size: 18, life: 0.9 });
       once('barrier', 'The snake is stuck behind the wall. Its venom melts it soon!');
       break;
+    case 'snakeProwl': // 0.8.23 kept out by a sealed ring: it noses up to the thorns (door, grate) and hisses at them
+      audio.play('snake_hiss', { vol: 0.55, pitch: 1.15 });
+      break;
     case 'snakeSpot': // the venom duel: two snakes have seen each other: both rear up and hiss
       audio.play('snake_hiss', { vol: 0.9, pitch: 1 + 0.12 * (ev.id % 2) });
       popup(ev.x, ev.y + 0.75, '!', { color: '#ffe14a', size: 34, life: 0.7, solo: true });
