@@ -74,6 +74,7 @@ export function mixLevel(base, pick = {}) {
   if (pick.rule === 'dark') L.chickEggs = [{ kind: 'glow', hatched: true }]; // the lantern
   if (pick.rule === 'brawl') { // Villain Brawl: thorns seal the way out, two rival snakes slip in through them from two sides; when the two crash, the sparks burn the nearest thorns away (sim.js clashStep). No other fire in the vault
     L.snake = [{ delay: 3, speed: 0.4, a: 20 }, { delay: 4.5, speed: 0.4, a: 160, brain: 'greedy' }];
+    L.rivals = 1; // sworn enemies: each looks for the other all over the vault (sim DUEL card)
     for (const g of L.rings[L.rings.length - 1].gaps) g.curtain = 1;
     L.orbs = (L.orbs || []).filter((q) => !/^fire/.test(q.type));
   }

@@ -180,6 +180,23 @@ const SNAKE_BRAIN = {
 };
 const SNAKE_BODY = 0.29, SNAKE_LANE = 0.28; // two snakes as DRAWN (a fat, waving body, a big head) touch at SNAKE_BODY x (size + size) metres between their middle lines; a lane's offset from the channel's middle (only two slim ones fit side by side)
 const CLASH = { r: 0.45, stun: 2.2, cd: 6, knock: 1.1, pts: 250, orbs: ['fire_red', 'rockskin', 'feather'] };
+// THE VENOM DUEL (mykee 2026-12-03 03:25: "when two snakes see each other in the wild, they get into the fight ... a
+// venom power-up ... get into a fight and get drowsy, other than getting head on"). The attack card:
+//   sees    : a straight line from face to face, no longer than `far` m, through open gaps only: the player opens or
+//             shuts that window by turning a ring. Each must have the other in FRONT of it: one behind the other's
+//             tail never fights (his standing rule: a head at a tail is no fight). In one channel not closer than
+//             `near` x their sizes (closer is the head-on crash). Never at the vault's left and right ends (off screen).
+//   warns   : both stop, rear up and hiss for `spot` s (event snakeSpot), venom welling at the mouth.
+//   attacks : each spits after its own draw time (its brain: the sneak is quickest, the bruiser slowest); the glob
+//             flies `fly` s. A snake hit before it has spat swallows its own: the quicker one wins, equals hit each other.
+//   effect  : DROWSY for `drowsy` s (x the mode's stun; a bruiser's thick hide halves it; a spitter's venom is
+//             half as strong again): it crawls at `slow` x its speed and cannot bite. Not the crash's daze: it never stops dead.
+//   seeks   : a hunter or a bruiser that senses another snake within `sense` m (walls or not: it smells it) goes for
+//             the rival before its prey, for `seek` s at most, then lets it be for `rest` s. A sneak and a greedy
+//             one never go looking for a fight. So the player sees them leave the eggs to settle it.
+//   limits  : `cd` s before the next fight of any kind; a drowsy snake neither fights nor is spat at; the one hit
+//             turns away from the other. In a Villain Brawl the venom also eats the nearest thorns on the way out.
+const DUEL = { near: 0.45, far: 3.2, sense: 3.6, seek: 6, rest: 8, spot: 0.6, fly: 0.3, drowsy: 4.5, slow: 0.3, cd: 9, pts: 150, draw: { sneak: 0.1, hunter: 0.45, greedy: 0.85, bruiser: 1.25 } };
 const BACK_T = 5, TRAIL = 0.05, STRIKE_T = 0.3, STRIKE_R = 0.35; // s a snake backs off a protected egg; m between trail points
 const VENOM_T = 2.5; // s from the hiss to a melted barrier (Medium)
 const BURN_T = 1; // s for a flame egg to burn a barrier down
@@ -1429,7 +1446,7 @@ export class Sim {
       this.snakes.push({
         id: i, size, rad: this.outerR + 1.0, a: Math.PI / 2 + deg(S.a ?? [0, 125, -125][i % 3]), speed: (S.speed || 0.55) * P.snake * (K.speed || 1) * this.ag,
         wait: (S.delay ?? 3 + i * 5) / this.ag, len: (S.len || 1.7) * 3.4 * size * (K.len || 1), pts: [], mouthOpen: 0, eaten: 0, inside: false,
-        gone: 0, tgt: 0, mood: null, moodT: 0, blocked: 0, spit: null,
+        gone: 0, tgt: 0, mood: null, moodT: 0, blocked: 0, spit: null, duel: null, drowsy: 0, foe: 0, foeT: 0, foeCD: 0,
         kind: SNAKE_KIND[S.kind] ? S.kind : 'classic', skin, venomK: K.venom || 1, backK: K.back || 1,
         stun: 0, back: 0, knock: 0, flee: -1, strike: 0, lunge: 0, odo: 0, shove: 0, hurt: '', rival: 0, rivalD: 0, rivalId: -1,
         carried: false, carryX: 0, carryY: 0, held: 0, // the eagle's talons (carryStep)
@@ -1517,7 +1534,10 @@ export class Sim {
         if (Math.hypot(q.x - m.q.x, q.y - m.q.y) > m.d + 1e-4) { this.snakeBack(S, Math.max(0.6, S.speed * 1.5) * dt); S.strike = 0; if (!(S.stun > 0)) { S.mood = 'shock'; S.moodT = 0.3; } return; }
       }
     }
+    if (S.drowsy > 0) S.drowsy -= dt; // venom in it (a duel): slow, and it cannot bite
+    if (S.duel && (S.stun > 0 || S.knock > 0)) S.duel = null; // something hit it in the middle of a duel
     if (S.stun > 0) { S.stun -= dt; return; } // dazed
+    if (S.duel) { this.duelStep(S, dt); return; }
     if (S.rival > 0) { S.rival -= dt; S.strike = 0; S.blocked = 0; S.mouthOpen = Math.max(S.mouthOpen, 0.55 + 0.45 * Math.sin(this.t * 9)); return; } // face-off with the salamander
     if (S.back > 0) { S.back -= dt; this.snakeBack(S, 0.5 * S.speed * dt); S.blocked = 0; return; } // backing off, head still forward
     if (S.spit) { this.spitStep(S, dt, br); return; }
@@ -1547,8 +1567,21 @@ export class Sim {
       if (d < best) { best = d; egg = e; }
     }
     S.tgt = egg ? egg.id : 0;
+    // 0.8.21 THE VENOM DUEL: a rival close by comes before the prey (DUEL card: seeks)
+    S.foe = 0;
+    if (S.foeCD > 0) S.foeCD -= dt;
+    else if (this.snakes.length > 1 && !(this.clashCD > 0) && !(S.drowsy > 0) && hc < n && (this.level.rivals || S.brain === 'hunter' || S.brain === 'bruiser')) {
+      let fo = null, fd = this.level.rivals ? 99 : DUEL.sense; // level `rivals` (a Villain Brawl): sworn enemies, each looks for the other all over the vault
+      for (const O of this.snakes) {
+        if (O === S || O.gone || !O.inside || O.pts.length < 6 || O.stun > 0 || O.drowsy > 0 || O.flee >= 0 || O.held || this.chAt(O.rad) >= n) continue;
+        const d = Math.hypot(O.pts[0].x - hx, O.pts[0].y - hy); if (d < fd) { fd = d; fo = O; }
+      }
+      if (!fo) S.foeT = 0;
+      else if ((S.foeT = (S.foeT || 0) + dt) > DUEL.seek) { S.foeT = 0; S.foeCD = DUEL.rest; }
+      else { const q = fo.pts[0]; egg = { rival: 1, id: 0, body: { getPosition: () => q } }; S.foe = fo.id + 1; S.strike = 0; }
+    }
     if (!egg || this.channelOf(egg) !== hc) S.strike = 0;
-    if (S.kind === 'spitter' && this.venomStep(S, dt, hc, egg)) return;
+    if (S.kind === 'spitter' && this.venomStep(S, dt, hc, egg)) return; // (a spitter after a rival burns itself a window to it)
     const mid = (c) => (c >= n ? this.outerR + 0.35 : c === 0 ? this.rings[0].r * 0.45 : (this.rings[c - 1].r + this.rings[c].r) / 2);
     const edge = RING_TH / 2 + br * 0.7;
     const lo = hc > 0 ? this.rings[hc - 1].r + edge : 0, hi = hc < n ? this.rings[hc].r - edge : 1e9;
@@ -1561,8 +1594,10 @@ export class Sim {
         const d = Math.hypot(p.x - hx, p.y - hy), reach = 0.28 + br + (egg.chick ? CHICK_R - 0.24 : 0);
         S.mouthOpen = Math.max(S.mouthOpen, clamp(1.6 - d, 0, 1));
         // strike: in range it holds still and coils (STRIKE_T), then lunges; an egg that rolls away is spared
-        if (S.strike > 0 || d < reach + STRIKE_R) {
+        if (egg.rival) { if (d < 1.8) S.foeT += 3 * dt; if (d < reach + STRIKE_R + 0.5) return; } // it is at the rival and waits for its face, but not for long
+        else if (S.strike > 0 || d < reach + STRIKE_R) {
           if (d > reach + STRIKE_R + 0.15) S.strike = 0;
+          else if (S.drowsy > 0) { S.strike = 0; return; } // drowsy: it sways in front of its prey and cannot bite
           else if ((S.strike += dt) < STRIKE_T) return;
         }
         if (S.strike >= STRIKE_T) {
@@ -1600,7 +1635,7 @@ export class Sim {
         } else ga = S.a; // no way through: wait
       }
     }
-    const sp = S.speed * dt, ar = Math.max(S.rad, 0.3);
+    const sp = S.speed * (S.drowsy > 0 ? DUEL.slow : 1) * dt, ar = Math.max(S.rad, 0.3);
     let da = clamp(wrap(ga - S.a), -sp / ar, sp / ar);
     const bar = this.barrierAt(S, hc, da, br);
     if (bar) { da = 0; if (!bar.venom) this.startSpit(S, bar); }
@@ -1728,11 +1763,14 @@ export class Sim {
     S.rad = T[0].r; S.a = T[0].a;
   }
 
-  // Clash (Breaker's rivals): heads meeting face to face in a channel, or one head running into the other's
-  // body, starts a fight. Both are shoved back along their trails, dazed, and it sheds a helpful orb.
+  // Clash (Breaker's rivals): two heads meeting face to face in a channel starts a fight. Both are shoved back along
+  // their trails, dazed, and it sheds a helpful orb.
+  // STANDING RULE (mykee 2026-12-03 03:21: "only if and only if both the snakes hit head on their faces, only then
+  // they'll get into the drowsy effect, because or else they keep stalling every single time"): a head that runs into
+  // another snake's body or tail is NOT a clash. It stops there, hisses and goes round (the wall rule in snakeStep).
   clashStep(dt) {
     if (this.clashCD > 0) { this.clashCD -= dt; return; }
-    const L = this.snakes.filter((S) => !S.gone && S.inside && S.pts.length > 5 && !(S.stun > 0) && !(S.knock > 0));
+    const L = this.snakes.filter((S) => !S.gone && S.inside && S.pts.length > 5 && !(S.stun > 0) && !(S.knock > 0) && !S.duel);
     const dir = (S) => { const h = S.pts[0], q = S.pts[3], l = Math.hypot(h.x - q.x, h.y - q.y) || 1; return [(h.x - q.x) / l, (h.y - q.y) / l]; };
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
       const A = L[i], B = L[j], ha = A.pts[0], hb = B.pts[0], c = this.chAt(A.rad);
@@ -1741,15 +1779,7 @@ export class Sim {
         const [ax, ay] = dir(A), [bx, by] = dir(B);
         if (ax * bx + ay * by < -0.3) hit = { x: (ha.x + hb.x) / 2, y: (ha.y + hb.y) / 2 };
       }
-      for (const [P, Q] of [[A, B], [B, A]]) {
-        if (hit) break;
-        const h = P.pts[0], w = (SNAKE_BODY + 0.012) * (P.size + Q.size); // (0.8.21: a head now stops at a body, so the clash starts at that touch, not inside it)
-        for (let k = 4; k < Q.pts.length; k += 2) {
-          const q = Q.pts[k];
-          if (Math.abs(q.x - h.x) < w && Math.abs(q.y - h.y) < w && Math.hypot(q.x - h.x, q.y - h.y) < w) { hit = { x: (h.x + q.x) / 2, y: (h.y + q.y) / 2 }; break; }
-        }
-      }
-      if (!hit) continue;
+      if (!hit) { if (this.duelSees(A, B)) { this.duelStart(A, B); return; } continue; }
       { const lo = A.size < B.size || (A.size === B.size && A.id > B.id) ? A : B; lo.side = -(lo.side || 1); lo.shun = lo.tgt; lo.shunT = 6; } // 0.8.21 after a fight they part: the smaller one goes round the other way, after other prey
       for (const S of [A, B]) {
         if (S.spit) { const b = this.barriers[S.spit.b]; if (b) b.venom = 0; S.spit = null; }
@@ -1757,17 +1787,95 @@ export class Sim {
         S.mood = 'ouch'; S.moodT = 0.5; S.mouthOpen = 1;
       }
       const n = this.rings.length, r = Math.hypot(hit.x, hit.y), ch = clamp(this.chAt(r), 0, n - 1), type = CLASH.orbs[this.clashN++ % CLASH.orbs.length];
-      if (this.level.rule === 'brawl') { // Villain Brawl: the crash throws sparks, and the nearest thorn curtain on the way out catches fire
-        const ring = this.rings[n - 1], ha = Math.atan2(hit.y, hit.x); let bg = null, bd = 9;
-        for (const g of ring.gaps) { const C = g.curtain; if (!C || !C.alive || C.burning) continue; const d = Math.abs(wrap(ring.body.getAngle() + g.a - ha)); if (d < bd) { bd = d; bg = g; } }
-        if (bg) { bg.curtain.burning = true; const q = ring.body.getWorldPoint(Vec2(ring.r * Math.cos(bg.a), ring.r * Math.sin(bg.a))); this.emit('curtainBurn', { x: q.x, y: q.y, ring: ring.i }); this.emit('brawlSpark', { x: hit.x, y: hit.y, tx: q.x, ty: q.y }); }
-      }
+      this.brawlOpen(hit.x, hit.y, 0); // Villain Brawl: the crash throws sparks at the thorns on the way out
       this.addOrb(type, ch, Math.atan2(hit.y, hit.x), 'clash', Math.min(r, this.orbFloor(ch)));
       this.predPts += CLASH.pts;
       this.clashCD = CLASH.cd;
       this.emit('snakeClash', { x: hit.x, y: hit.y, power: type, pts: CLASH.pts, a: A.id, b: B.id });
       return;
     }
+  }
+
+  // Villain Brawl: a fight (a crash's sparks, a duel's venom) opens the nearest live thorn curtain on the way out
+  brawlOpen(x, y, venom) {
+    if (this.level.rule !== 'brawl') return;
+    const n = this.rings.length, ring = this.rings[n - 1], ha = Math.atan2(y, x); let bg = null, bd = 9;
+    for (const g of ring.gaps) { const C = g.curtain; if (!C || !C.alive || C.burning) continue; const d = Math.abs(wrap(ring.body.getAngle() + g.a - ha)); if (d < bd) { bd = d; bg = g; } }
+    if (!bg) return;
+    bg.curtain.burning = true; bg.curtain.venom = venom ? 1 : 0; // venom eats it (green), sparks burn it
+    const q = ring.body.getWorldPoint(Vec2(ring.r * Math.cos(bg.a), ring.r * Math.sin(bg.a)));
+    this.emit('curtainBurn', { x: q.x, y: q.y, ring: ring.i, venom });
+    this.emit('brawlSpark', { x, y, tx: q.x, ty: q.y, venom });
+  }
+
+  // THE VENOM DUEL (card at DUEL). Do A and B see each other's FACES? A straight line from head to head, no further than
+  // DUEL.far, that crosses every ring between them through an open gap (a window the player can open or shut by
+  // turning the ring), with no wall, body or other villain on it; and neither has the other behind it.
+  snakeDir(S) { const h = S.pts[0], q = S.pts[3], l = Math.hypot(h.x - q.x, h.y - q.y) || 1; return [(h.x - q.x) / l, (h.y - q.y) / l]; }
+  duelSees(A, B) {
+    for (const S of [A, B]) if (S.drowsy > 0 || S.back > 0 || S.wait > 0 || S.spit || S.vsK >= 0 || S.rival > 0 || S.held || S.carried || S.flee >= 0 || S.quit) return false;
+    return this.duelLine(A, B);
+  }
+  duelLine(A, B) {
+    const n = this.rings.length, ha = A.pts[0], hb = B.pts[0], vis = this.rings[n - 1].r - 1.6; // the vault's left and right ends sit at the edge of a phone screen, and a fight must be SEEN: not there
+    if (this.chAt(A.rad) >= n || this.chAt(B.rad) >= n || Math.abs(ha.x) > vis || Math.abs(hb.x) > vis) return false;
+    const dx = hb.x - ha.x, dy = hb.y - ha.y, d = Math.hypot(dx, dy);
+    if (d > DUEL.far || (this.chAt(A.rad) === this.chAt(B.rad) && d < DUEL.near * (A.size + B.size))) return false;
+    const [ax, ay] = this.snakeDir(A), [bx, by] = this.snakeDir(B);
+    if ((ax * dx + ay * dy) / d < 0.3 || (bx * -dx + by * -dy) / d < 0.3) return false; // each must have the other in FRONT of it (a head turns about 70 degrees): beside or behind is no fight, and a tail never is
+    const qa = dx * dx + dy * dy, qb = 2 * (ha.x * dx + ha.y * dy), c0 = ha.x * ha.x + ha.y * ha.y;
+    for (const ring of this.rings) { // every ring the line crosses must be open there
+      const r = ring.r + (ring.r < Math.min(A.rad, B.rad) ? -0.15 : 0), disc = qb * qb - 4 * qa * (c0 - r * r);
+      if (disc <= 0) continue;
+      for (const sg of [-1, 1]) {
+        const t = (-qb + sg * Math.sqrt(disc)) / (2 * qa);
+        if (t <= 0 || t >= 1) continue;
+        const phi = Math.atan2(ha.y + dy * t, ha.x + dx * t), ra = ring.body.getAngle();
+        if (![...ring.gaps.filter((g) => !(g.shut && g.o < 0.5) && !(g.curtain && g.curtain.alive)), ...this.venomHoles(ring)].some((g) => Math.abs(wrap(ra + g.a - phi)) < (g.len - 0.2) / (2 * ring.r))) return false;
+      }
+    }
+    const onLine = (x, y, R) => { const t = ((x - ha.x) * dx + (y - ha.y) * dy) / qa; return t > 0.12 && t < 0.88 && Math.hypot(ha.x + dx * t - x, ha.y + dy * t - y) < R; };
+    for (const b of this.barriers) if (b.alive) { const q = this.barrierPoint(b, 0.5); if (onLine(q.x, q.y, b.w / 2 + 0.1)) return false; } // a wall between them
+    for (const O of this.snakes) { // a body between them (a third snake's, or one of their own curled round)
+      if (O.gone || !O.inside) continue;
+      for (let i = O === A || O === B ? 12 : 0; i < O.pts.length; i += 3) if (onLine(O.pts[i].x, O.pts[i].y, 0.2 * O.size)) return false;
+    }
+    for (const O of this.snakeOthers()) if (onLine(O.x, O.y, 0.3 * (O.size || 1))) return false; // another villain between them
+    return true;
+  }
+  duelStart(A, B) {
+    for (const [S, O] of [[A, B], [B, A]]) {
+      S.duel = { o: O.id, t: 0, w: S.kind === 'spitter' ? DUEL.draw.sneak : DUEL.draw[S.brain] ?? DUEL.draw.hunter, spat: 0 };
+      S.strike = 0; S.blocked = 0; S.mood = null;
+      this.emit('snakeSpot', { x: S.pts[0].x, y: S.pts[0].y, id: S.id });
+    }
+    this.clashCD = DUEL.cd;
+  }
+  duelStep(S, dt) {
+    const D = S.duel, O = this.snakes.find((o) => o.id === D.o), h = S.pts[0];
+    S.strike = 0; S.blocked = 0;
+    D.t += dt;
+    if (!D.spat) {
+      if (!O || O.gone || O.stun > 0 || O.held || O.carried || O.flee >= 0) { S.duel = null; return; } // the other one is out of it: it lets it be
+      if (O.duel && D.t < DUEL.spot && (D.n = (D.n || 0) + 1) % 12 === 0 && !this.duelLine(S, O)) { S.duel = null; O.duel = null; S.mood = O.mood = null; this.emit('duelOff', { a: S.id, b: O.id }); return; } // the window shut while they were still hissing: they lose sight of each other
+      if (D.t >= DUEL.spot + D.w) { D.spat = D.t; S.mouthOpen = 1; const q = O.pts[0]; this.emit('venomSpit', { x: h.x, y: h.y, tx: q.x, ty: q.y, id: S.id, duel: 1 }); }
+      return;
+    }
+    if (D.t < D.spat + DUEL.fly) return;
+    S.duel = null; // the glob lands
+    if (!(S.drowsy > 0)) { S.mood = 'grin'; S.moodT = 0.7; }
+    if (O && !O.gone && O.inside && !(O.flee >= 0)) this.venomHit(O, S);
+  }
+  // a glob of venom lands on snake O: drowsy
+  venomHit(O, by) {
+    if (O.duel && !O.duel.spat) O.duel = null; // hit before it could spit: it swallows its own
+    O.drowsy = DUEL.drowsy * this.PM.stun * (O.brain === 'bruiser' ? 0.5 : 1) * (by.kind === 'spitter' ? 1.5 : 1);
+    O.strike = 0; O.mood = 'ouch'; O.moodT = 0.5; O.mouthOpen = 1;
+    O.side = -(O.side || 1); O.shun = O.tgt; O.shunT = 6; // it turns away from the one that got it
+    const h = O.pts[0];
+    this.predPts += DUEL.pts;
+    this.emit('venomHit', { x: h.x, y: h.y, id: O.id, by: by.id, pts: DUEL.pts });
+    this.brawlOpen(h.x, h.y, 1);
   }
 
   // The level is decided: on a win each snake starts (0.35 s), then flees back out along its trail and has faded
@@ -1808,8 +1916,14 @@ export class Sim {
     }
     return true;
   }
-  venomPt(S) { const ring = this.rings[S.vsR], a = ring.body.getAngle() + S.vsA; return { x: ring.r * Math.cos(a), y: ring.r * Math.sin(a) }; }
-  spitPhase(S) { return S.vsK < 0 ? null : { rear: Math.min(1, S.vsK / SPIT.rear), fly: S.vsK < SPIT.rear ? -1 : (S.vsK - SPIT.rear) / SPIT.fly }; }
+  venomPt(S) {
+    if (S.duel) { const O = this.snakes.find((o) => o.id === S.duel.o), q = O && O.pts[0]; return q ? { x: q.x, y: q.y } : { x: S.pts[0].x, y: S.pts[0].y }; } // a duel: at the other one's face
+    const ring = this.rings[S.vsR], a = ring.body.getAngle() + S.vsA; return { x: ring.r * Math.cos(a), y: ring.r * Math.sin(a) };
+  }
+  spitPhase(S) {
+    if (S.duel) { const D = S.duel; return { rear: Math.min(1, D.t / DUEL.spot), fly: D.spat ? (D.t - D.spat) / DUEL.fly : -1, duel: 1, spot: D.t < DUEL.spot }; }
+    return S.vsK < 0 ? null : { rear: Math.min(1, S.vsK / SPIT.rear), fly: S.vsK < SPIT.rear ? -1 : (S.vsK - SPIT.rear) / SPIT.fly };
+  }
   // holes a spitter's venom burnt in a ring: gaps for snakes as well as eggs ({a, len} in ring space, like gaps)
   venomHoles(ring) {
     const out = [];
@@ -2496,7 +2610,7 @@ export class Sim {
 
   predState() {
     return {
-      snakes: this.snakes.map((S) => ({ ...S, pts: S.pts.map((q) => ({ ...q })), spit: S.spit ? { ...S.spit } : null })),
+      snakes: this.snakes.map((S) => ({ ...S, pts: S.pts.map((q) => ({ ...q })), spit: S.spit ? { ...S.spit } : null, duel: S.duel ? { ...S.duel } : null })),
       barriers: this.barriers.map((b) => [b.alive, b.melt, b.burn, b.fire, b.venom]),
       eagle: this.eagle ? { ...this.eagle } : null,
       danger: this.danger,
@@ -2507,7 +2621,7 @@ export class Sim {
 
   predLoad(P) {
     if (!P) return;
-    this.snakes = P.snakes.map((S) => ({ ...S, pts: S.pts.map((q) => ({ ...q })), spit: S.spit ? { ...S.spit } : null }));
+    this.snakes = P.snakes.map((S) => ({ ...S, pts: S.pts.map((q) => ({ ...q })), spit: S.spit ? { ...S.spit } : null, duel: S.duel ? { ...S.duel } : null }));
     P.barriers.forEach(([alive, melt, burn, fire, venom], i) => {
       const b = this.barriers[i];
       Object.assign(b, { melt, burn, fire, venom });
@@ -3017,7 +3131,7 @@ export class Sim {
         if (C.vine) { C.u = 0; C.w = C.vine.wait; C.burning = false; C.burn = 0; } // burnt back to the root: it regrows
         else for (const f of C.fixes) this.killFix.push([ring.body, f]);
         const q = ring.body.getWorldPoint(Vec2(ring.r * Math.cos(g.a), ring.r * Math.sin(g.a)));
-        this.emit('curtainGone', { x: q.x, y: q.y, ring: ring.i, vine: !!C.vine });
+        this.emit('curtainGone', { x: q.x, y: q.y, ring: ring.i, vine: !!C.vine, venom: C.venom ? 1 : 0 });
       }
       for (const g of ring.gaps) {
         const C = g.curtain;

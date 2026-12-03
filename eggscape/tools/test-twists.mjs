@@ -82,14 +82,17 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   const base = LEVELS[56], before = JSON.stringify(base), L = mixLevel(base, { rule: 'brawl' }), out = L.rings[L.rings.length - 1];
   ok(L.name === 'Villain Brawl' && Array.isArray(L.snake) && L.snake.length === 2 && out.gaps.every((g) => g.curtain) && !(L.orbs || []).some((o) => /^fire/.test(o.type)), 'brawl: two snakes, every way out sealed with thorns, no fire lying in the vault');
   ok(JSON.stringify(base) === before, 'brawl: the vault it came from is not touched');
-  const sim = new Sim(L, { mode: 'medium' }), ring = () => sim.rings[sim.rings.length - 1]; let crash = 0, inside = 0, burnt = 0;
-  for (let i = 0; i < 40 / DT && sim.state === 'play' && !burnt; i++) {
-    sim.step(DT); if (sim.snakes.some((S) => S.inside && S.pts[0] && Math.hypot(S.pts[0].x, S.pts[0].y) < ring().r - 0.2)) inside = 1;
-    for (const e of sim.events) if (e.type === 'snakeClash') crash++; sim.events.length = 0;
-    if (crash && ring().gaps.some((g) => g.curtain && (g.curtain.burning || !g.curtain.alive))) burnt = 1;
-  }
+  const sim = new Sim(L, { mode: 'medium' }), ring = () => sim.rings[sim.rings.length - 1]; let inside = 0;
+  for (let i = 0; i < 40 / DT && sim.state === 'play' && !inside; i++) { sim.step(DT); sim.events.length = 0; if (sim.snakes.some((S) => S.inside && S.pts[0] && Math.hypot(S.pts[0].x, S.pts[0].y) < ring().r - 0.2)) inside = 1; }
   ok(inside === 1, 'brawl: a snake slips through the thorns into the vault');
-  ok(crash > 0 && burnt === 1, 'brawl: the two snakes crash and the thorns on the way out catch fire');
+  { // a real fight in a real run (vault 16, nobody plays): since 2026-12-03 a fight is a head-on crash or a venom duel, never a head at a tail
+    const s3 = new Sim(mixLevel(LEVELS[15], { rule: 'brawl' }), { mode: 'medium' }), out3 = s3.rings[s3.rings.length - 1]; let fight = 0, open = 0;
+    for (let i = 0; i < 45 / DT && s3.state === 'play' && !open; i++) {
+      s3.step(DT); for (const e of s3.events) if (e.type === 'snakeClash' || e.type === 'venomHit') fight++; s3.events.length = 0;
+      if (fight && out3.gaps.some((g) => g.curtain && (g.curtain.burning || !g.curtain.alive))) open = 1;
+    }
+    ok(L.rivals === 1 && fight > 0 && open === 1, 'brawl: the two snakes are rivals, they fight, and the thorns on the way out go');
+  }
   const plain = new Sim(mixLevel(base, { cast: ['snake'] }), { mode: 'medium' }), g = { curtain: { alive: true } };
   ok(plain.snakeGap(g) === false && sim.snakeGap(g) === true, 'only in a brawl does a snake pass a live thorn curtain');
   let lost = 0, n = 0; // nobody plays: the level is not won by waiting

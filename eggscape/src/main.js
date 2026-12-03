@@ -4426,13 +4426,20 @@ function v3Event(ev, fx) {
       popup(ev.x, ev.y + 0.5, 'Smash!', { color: '#e6e6e6', size: 20, life: 0.9 });
       break;
     case 'brawlSpark': // Villain Brawl: the crash's sparks fly to the thorns on the way out
-      for (let k = 1; k <= 9; k++) fx.sparkle(ev.x + (ev.tx - ev.x) * k / 9, ev.y + (ev.ty - ev.y) * k / 9, k === 9 ? 10 : 3, k % 2 ? '#ff9a3c' : '#ffe27a');
+      for (let k = 1; k <= 9; k++) fx.sparkle(ev.x + (ev.tx - ev.x) * k / 9, ev.y + (ev.ty - ev.y) * k / 9, k === 9 ? 10 : 3, ev.venom ? (k % 2 ? '#8be04e' : '#d6ff9a') : k % 2 ? '#ff9a3c' : '#ffe27a'); // a duel's venom: green
       break;
     case 'curtainBurn':
-      audio.play('fire_ignite');
-      fx.smoke(ev.x, ev.y, 4);
+      audio.play(ev.venom ? 'lava_sizzle' : 'fire_ignite');
+      fx.smoke(ev.x, ev.y, 4, ev.venom ? 'rgba(120,200,80,0.5)' : undefined);
       break;
     case 'curtainGone':
+      if (ev.venom) { // a duel's venom ate it
+        audio.play('lava_sizzle', { vol: 0.9, pitch: 1.2 });
+        fx.smoke(ev.x, ev.y, 7, 'rgba(120,200,80,0.5)');
+        fx.chips(ev.x, ev.y, '#8be04e', 12, 2.5);
+        popup(ev.x, ev.y + 0.5, 'Melted!', { color: '#a8f06a', size: 20 });
+        break;
+      }
       audio.play('fire_burn');
       fx.smoke(ev.x, ev.y, 7);
       fx.chips(ev.x, ev.y, '#ff8a3a', 10, 2.5);
@@ -5733,7 +5740,22 @@ function predEvent(ev, fx) {
       popup(ev.x, ev.y + 0.5, 'Hsss!', { color: '#a8f06a', size: 18, life: 0.9 });
       once('barrier', 'The snake is stuck behind the wall. Its venom melts it soon!');
       break;
+    case 'snakeSpot': // the venom duel: two snakes have seen each other: both rear up and hiss
+      audio.play('snake_hiss', { vol: 0.9, pitch: 1 + 0.12 * (ev.id % 2) });
+      popup(ev.x, ev.y + 0.75, '!', { color: '#ffe14a', size: 34, life: 0.7, solo: true });
+      break;
+    case 'venomHit': // the glob lands: a green splash, and that snake goes drowsy
+      audio.play('lava_sizzle', { vol: 0.8, pitch: 1.5 });
+      audio.play('squish', { intensity: 0.8, pitch: 0.8 });
+      fx.chips(ev.x, ev.y, '#8be04e', 12, 2.4);
+      fx.smoke(ev.x, ev.y, 4, 'rgba(120,200,80,0.5)');
+      fx.wave(ev.x, ev.y, 0.7, '#c9ff9e', 0.35, 0.06);
+      popup(ev.x, ev.y + 0.7, 'VENOM!', { color: '#a8f06a', size: 26, sub: '+' + ev.pts, life: 1.2 });
+      hen('happy', 1);
+      once('duel', 'Snakes that see each other fight! The one hit by venom goes slow and cannot bite.');
+      break;
     case 'venomSpit':
+      if (ev.duel) ev = { ...ev, rival: 1 };
       audio.play('squish', { intensity: 0.5, pitch: 1.4 });
       fx.burst(ev.x, ev.y, ev.rival ? 10 : 6, (i, a, b) => ({ x: ev.x, y: ev.y, vx: (ev.tx - ev.x) * (1.5 + a) + (b - 0.5), vy: (ev.ty - ev.y) * (1.5 + a) + (b - 0.5), drag: 2, life: ev.rival ? 0.5 : 0.4, size: ev.rival ? 0.07 : 0.04, color: '#8be04e' })); // at a salamander: bigger, so the duel reads
       break;
@@ -6373,6 +6395,7 @@ function update(dt) {
     const A = ring.body.getAngle() + g.a, off = curtainFront(g.len, RING_TH, C.burn) / ring.r;
     for (const sd of [-1, 1]) {
       const a = A + sd * off, x = ring.r * Math.cos(a), y = ring.r * Math.sin(a);
+      if (C.venom) { if (Math.random() < 0.45) G.fx.smoke(x, y + 0.1, 1, 'rgba(120,200,80,0.5)'); if (Math.random() < 0.3) G.fx.chips(x, y, '#8be04e', 1, 1.2); continue; } // venom eating it: green fizz, no fire
       G.fx.flameAt(x, y + 0.04, 1.15); G.fx.flameAt(x, y - 0.06, 0.9);
       if (Math.random() < 0.06) G.fx.smoke(x, y + 0.25, 1);
     }

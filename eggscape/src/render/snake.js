@@ -327,6 +327,7 @@ const FACE = {
   ouch: { lid: 0, low: 0, brow: -0.5, tilt: -0.8, pup: 1, mouth: 0.3, teeth: 1, hunt: 0, sq: 1, spi: 0, smile: -0.8, loll: 0 },
   shock: { lid: 0, low: 0, brow: 1, tilt: -0.6, pup: 0.3, mouth: 0.38, teeth: 0, hunt: 0, sq: 0, spi: 0, smile: -0.4, loll: 0 },
   dizzy: { lid: 0.32, low: 0.12, brow: 0.15, tilt: -0.9, pup: 1, mouth: 0.2, teeth: 0, hunt: 0, sq: 0, spi: 1, smile: -0.5, loll: 1 },
+  drowsy: { lid: 0.66, low: 0.3, brow: 0.35, tilt: -0.5, pup: 0.75, mouth: 0.3, teeth: 0, hunt: 0, sq: 0, spi: 0, smile: -0.35, loll: 1 }, // venom in it (a duel): heavy lids, tongue out; green bubbles, not stars
   frozen: { lid: 0.48, low: 0, brow: 0.6, tilt: -0.4, pup: 0.4, mouth: 0.12, teeth: 0, hunt: 0, sq: 0, spi: 0, smile: -0.3, loll: 0 },
 };
 FACE.taste = FACE.idle; FACE.blink = FACE.idle;
@@ -907,6 +908,18 @@ function drawHeadAt(ctx, P, opts, A, H, Wh, lw, t) {
   const venom = clamp01(opts.venom || 0);
   if (venom > 0.05) { ctx.save(); ctx.translate(mx, my); drawVenomDrip(ctx, Wh * 0.55, d, venom, t); ctx.restore(); }
   starsPass(true);
+  // drowsy from venom: green bubbles wobble up from the head and pop (never the dizzy stars)
+  const bub = clamp01(opts.bubbles || 0);
+  if (bub > 0) for (let i = 0; i < 5; i++) {
+    const u = (t * 0.75 + i * 0.2 + (opts.id || 0) * 0.37) % 1, rr = Math.max(3.4, (4.6 + 3.2 * ((i * 7) % 5) / 4) * H.hu) * (0.55 + 0.6 * u);
+    const x = H.hx + d * 4 * H.hu + (i - 2) * 8.5 * H.hu + Math.sin(t * 3 + i * 1.9) * 3 * H.hu, y = H.hy + bob - (16 + 40 * u) * H.hu;
+    ctx.globalAlpha = bub * (u < 0.85 ? 0.9 : 0.9 * (1 - (u - 0.85) / 0.15));
+    ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU);
+    ctx.fillStyle = 'rgba(150,232,84,0.8)'; ctx.fill();
+    ctx.lineWidth = Math.max(0.8, rr * 0.28); ctx.strokeStyle = '#3f8a1d'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x - rr * 0.32, y - rr * 0.32, rr * 0.26, 0, TAU); ctx.fillStyle = '#efffd0'; ctx.fill();
+    ctx.globalAlpha = 1;
+  }
 }
 // a face without anim state (palette strips): from expr / mouthOpen / venom
 function faceFor(opts, t) {
@@ -1048,7 +1061,8 @@ function snakeWant(S, A, sim) {
   if (S.daze > 0) return 'dizzy';
   if (S.rival > 0) { const el = (S.rivalD || 3.3) - S.rival; return el < 1.3 ? 'hiss' : el < 1.6 ? 'strike' : 'snarl'; }
   const sp = sim.spitPhase && sim.spitPhase(S);
-  if (sp) return sp.fly < 0 ? 'snarl' : 'strike';
+  if (sp) return sp.spot ? 'hiss' : sp.fly < 0 ? 'snarl' : 'strike';
+  if (S.drowsy > 0) return 'drowsy';
   if (S.mood === 'chew') return Math.floor(sim.t * 8) % 2 ? 'chew1' : 'chew0';
   if (S.mood === 'grin') return 'grin';
   if (S.lunge > 0.45) return 'strike';
@@ -1236,7 +1250,7 @@ export function drawSnakes(ctx, sim, t, k) {
     const at = A.at;
     A.blk += (S.blocked - A.blk) * Math.min(1, A.dt * 2.5);
     const dizzy = !iced && (S.stun > 0 && S.hurt !== 'burn' || S.daze > 0);
-    if (!iced) A.slack += ((dizzy ? 1 : 0) - A.slack) * Math.min(1, A.dt * 4);
+    if (!iced) A.slack += ((dizzy ? 1 : S.drowsy > 0 && !S.duel ? 0.5 : 0) - A.slack) * Math.min(1, A.dt * 4);
     const dOdo = Math.abs((S.odo || 0) - A.odo); A.odo = S.odo || 0;
     if (!iced) A.drift += A.dt * (dOdo > 1e-4 || entering ? 0.5 : 0.08) * 1.35;
     A.shake = thawK < 1 ? Math.max(0, 1 - Math.max(0, thawK - 0.15) / 0.6) : 0;
@@ -1250,7 +1264,7 @@ export function drawSnakes(ctx, sim, t, k) {
     const rv = S.rival > 0 && sim.sals && sim.sals.find((c) => c.id === S.rivalId && c.pts.length);
     if (iced) look = A.lookW || 0;
     else if (rv) { const q = rv.pts[0]; look = clamp(lerpA(0, Math.atan2(q.y - h.y, q.x - h.x) - Math.atan2(by, bx), 1), -1.1, 1.1); }
-    else if (sp) { const q = sim.venomPt(S); look = clamp(lerpA(0, Math.atan2(q.y - h.y, q.x - h.x) - Math.atan2(by, bx), 1), -1.1, 1.1); }
+    else if (sp) { const q = sim.venomPt(S), lim = sp.duel ? 1.3 : 1.1; look = clamp(lerpA(0, Math.atan2(q.y - h.y, q.x - h.x) - Math.atan2(by, bx), 1), -lim, lim); } // (a duel: it turns its face right at the other one)
     else if (egg && !(S.stun > 0) && S.flee < 0) {
       const p = egg.body.getPosition(), d = Math.hypot(p.x - h.x, p.y - h.y), lim = S.strike > 0 || S.lunge > 0 ? 1.1 : 0.5;
       look = clamp(lerpA(0, Math.atan2(p.y - h.y, p.x - h.x) - Math.atan2(by, bx), 1), -lim, lim) * clamp(1.4 - d / 3, 0.2, 1);
@@ -1272,7 +1286,8 @@ export function drawSnakes(ctx, sim, t, k) {
     const r = 0.1 * Math.pow(S.size || 1, 0.6) * k;
     const o = { id: S.id, thick: 1.16, head: 5.4, wave: 0, skin: S.skin, kind: S.kind, anim: A,
       breath: 1 + 0.045 * idle * Math.sin(at * 2.3 + S.id), crown: sim.level.boss === 'snake' && S.size > 1.2,
-      venom: sk > 0 && sk < 0.25 ? sk / 0.25 : sp && sp.fly < 0 ? sp.rear : 0,
+      venom: sk > 0 && sk < 0.25 ? sk / 0.25 : sp && sp.fly < 0 ? sp.rear : S.drowsy > 0 ? 0.55 * clamp01(S.drowsy / 0.6) : 0,
+      bubbles: S.drowsy > 0 && !dizzy ? clamp01(S.drowsy / 0.6) : 0,
       flash: zap > 0 ? (Math.sin(t * 60) > 0 ? 0.85 : 0.35) * zap : 0,
       frozen: iced ? clamp01((t - A.ice0) / 0.2) : 0,
       ice: !iced && thawK < 1 ? clamp01(1 - thawK / 0.45) : 0,
