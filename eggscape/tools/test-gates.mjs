@@ -18,15 +18,15 @@ ok(spots.filter((g) => g % PER_ENV === G.mid).length === LEVELS.length / PER_ENV
 ok([0, 1, 1.5, 2, 3, 4].every((h) => M.gateBase(3, M.gateRate(h)) === 0 && M.gateBase(3, G.flat) === 0) && spots.filter((g) => g <= 5).length === 1, "world 1's mid gate (before level 4) asks nothing: the first five levels stay free of gates");
 
 // ---- the need per heat band
-ok(M.gateRate(0) === 1.2 && M.gateRate(1) === 1.2 && M.gateRate(1.49) === 1.2, 'heat under 1.5: 1.2 stars a level');
-ok(M.gateRate(1.5) === 1.5 && M.gateRate(2.5) === 1.5 && M.gateRate(3) === 1.5, 'heat 1.5 to 3: 1.5 a level');
-ok(M.gateRate(3.5) === 1.8 && M.gateRate(4) === 1.8, 'heat over 3: 1.8 a level');
-ok(M.gateBase(6, 1.2) === 7 && M.gateBase(9, 1.2) === 10 && M.gateBase(9, 1.5) === 13 && M.gateBase(9, 1.8) === 16 && M.gateBase(30, 1.8) === 54, 'the need: the rate over the levels before the gate, floored (before level 10: 10 / 13 / 16)');
-ok(step(null, { i: 9, hot: 4 }).n === 16 && step(null, { i: 9, hot: 0 }).n === 10, 'fixed when he reaches it, from his heat then');
+ok(M.gateRate(0) === 1.5 && M.gateRate(1) === 1.5 && M.gateRate(1.49) === 1.5, 'heat under 1.5: 1.5 stars a level');
+ok(M.gateRate(1.5) === 2 && M.gateRate(2.5) === 2 && M.gateRate(3) === 2, 'heat 1.5 to 3: 2.0 a level');
+ok(M.gateRate(3.5) === 2.4 && M.gateRate(4) === 2.4 && M.gateRate(5) === 2.4, 'heat over 3: 2.4 a level');
+ok(M.gateBase(6, 1.5) === 9 && M.gateBase(9, 1.5) === 13 && M.gateBase(9, 2) === 18 && M.gateBase(9, 2.4) === 21 && M.gateBase(30, 2.4) === 72, 'the need: the rate over the levels before the gate, floored (before level 10: 13 / 18 / 21)');
+ok(step(null, { i: 9, hot: 4 }).n === 21 && step(null, { i: 9, hot: 0 }).n === 13, 'fixed when he reaches it, from his heat then');
 
-// ---- the buffer: three stars a level; even the strongest player may miss 40% of them
-const worst = Math.max(...spots.map((g) => M.gateBase(g, M.gateRate(4)) / (3 * g)));
-ok(spots.every((g) => [0, 1, 2, 3, 4].every((h) => M.gateBase(g, M.gateRate(h)) <= Math.floor((1 - G.buffer) * 3 * g + 1e-9))), `the buffer holds at every gate and heat: at most ${(worst * 100).toFixed(0)}% of the stars before a gate are needed (a 40% miss is always allowed)`);
+// ---- the buffer: three stars a level; even the strongest player may miss 20% of them
+const worst = Math.max(...spots.map((g) => M.gateBase(g, M.gateRate(5)) / (3 * g)));
+ok(G.buffer === 0.2 && spots.every((g) => [0, 1, 2, 3, 4, 5].every((h) => M.gateBase(g, M.gateRate(h)) <= Math.floor((1 - G.buffer) * 3 * g + 1e-9))), `the buffer holds at every gate and heat: at most ${(worst * 100).toFixed(0)}% of the stars before a gate are needed (a 20% miss is always allowed)`);
 
 // ---- never up
 {
@@ -34,9 +34,9 @@ ok(spots.every((g) => [0, 1, 2, 3, 4].every((h) => M.gateBase(g, M.gateRate(h)) 
   r = step(r, { i: 12, hot: 4 }); ok(r.n === n0, `his heat rises after he reached it: the need stays ${n0} (never up)`);
   r = step(r, { i: 12, hot: 4, stars: 3 }); ok(r.n === n0, 'stars coming in change nothing but whether it is met');
   let h = step(null, { i: 12, hot: 4 }); const hi = h.n; h = step(h, { i: 12, hot: 2 }); const mid = h.n; h = step(h, { i: 12, hot: 0 }); const lo = h.n; h = step(h, { i: 12, hot: 4 });
-  ok(hi === 21 && mid === 18 && lo === 14 && h.n === 14, `the heat falls: ${hi} -> ${mid} -> ${lo}, and stays ${h.n} when it rises again`);
+  ok(hi === 28 && mid === 24 && lo === 18 && h.n === 18, `the heat falls: ${hi} -> ${mid} -> ${lo}, and stays ${h.n} when it rises again`);
 }
-// ---- eases after three losses in a row on a level before it, one star each time, floor 1.0 a level
+// ---- eases after three losses in a row on a level before it, one star each time, floor 1.2 a level
 {
   let r = step(null, { i: 12, hot: 4 }); const n0 = r.n;
   r = step(r, { i: 12, hot: 4, soft: { 10: 2 } }); ok(r.n === n0, 'two losses in a row: no change');
@@ -45,20 +45,20 @@ ok(spots.every((g) => [0, 1, 2, 3, 4].every((h) => M.gateBase(g, M.gateRate(h)) 
   r = step(r, { i: 12, hot: 4, soft: { 10: 6 } }); ok(r.n === n0 - 2, 'six in a row: two less');
   r = step(r, { i: 12, hot: 4, soft: {} }); r = step(r, { i: 12, hot: 4, soft: { 10: 3 } }); ok(r.n === n0 - 3, 'a win ends the run; three more losses later: one less again');
   for (let k = 0; k < 40; k++) { r = step(r, { i: 12, hot: 4, soft: {} }); r = step(r, { i: 12, hot: 4, soft: { 4: 3 } }); }
-  ok(r.n === 12, `never under 1.0 a level (${r.n} before level 13)`);
+  ok(r.n === 14, `never under 1.2 a level (${r.n} before level 13)`);
 }
-// ---- the Adaptive help switch off: 1.4 a level for everyone, no easing, never above what he had
+// ---- the Adaptive help switch off: 1.7 a level for everyone, no easing, never above what he had
 {
-  ok([0, 2, 4].every((h) => step(null, { i: 12, hot: h, adaptive: false }).n === 16), 'the switch off: 1.4 a level whatever the heat (16 before level 13)');
-  ok(step(step(null, { i: 12, hot: 4, adaptive: false }), { i: 12, hot: 4, adaptive: false, soft: { 10: 9 } }).n === 16, 'the switch off: losses ease nothing');
-  ok(step(step(null, { i: 12, hot: 0 }), { i: 12, adaptive: false }).n === 14, 'switched off after he reached it at a lower need: it stays the lower one (never up)');
+  ok([0, 2, 4].every((h) => step(null, { i: 12, hot: h, adaptive: false }).n === 20), 'the switch off: 1.7 a level whatever the heat (20 before level 13)');
+  ok(step(step(null, { i: 12, hot: 4, adaptive: false }), { i: 12, hot: 4, adaptive: false, soft: { 10: 9 } }).n === 20, 'the switch off: losses ease nothing');
+  ok(step(step(null, { i: 12, hot: 0 }), { i: 12, adaptive: false }).n === 18, 'switched off after he reached it at a lower need: it stays the lower one (never up)');
 }
 // ---- passed for good; coins
 {
-  const r = step(null, { i: 9, hot: 4, stars: 16 });
+  const r = step(null, { i: 9, hot: 4, stars: 21 });
   ok(r.ok === 1 && M.gateMet(r, 0) && M.gateMet(step(r, { i: 9, hot: 4, stars: 0 }), 0), 'met once: open for good');
-  const paid = { ...step(null, { i: 9, hot: 4, stars: 12 }), ok: 1, paid: 1 };
-  ok(paid.n === 16 && M.gatePriceFor(16, 12) === 1500 && M.gatePriceFor(16, 15) === M.SINKS.gate.floor && M.gatePriceFor(16, 16) === 0, 'coins open it for the stars it misses (375 a star, at least 750, nothing at the need); the need is not touched');
+  const paid = { ...step(null, { i: 9, hot: 4, stars: 17 }), ok: 1, paid: 1 };
+  ok(paid.n === 21 && M.gatePriceFor(21, 17) === 1500 && M.gatePriceFor(21, 20) === M.SINKS.gate.floor && M.gatePriceFor(21, 21) === 0, 'coins open it for the stars it misses (375 a star, at least 750, nothing at the need); the need is not touched');
   ok(/save\.gateNeed = \{ \.\.\.\(save\.gateNeed \|\| \{\}\), \[g\]: \{ \.\.\.\(gateRec\(g\) \|\| \{ n: gateNeed\(g\), lc: \{\} \}\), ok: 1, paid: 1 \} \}/.test(MAIN) && /if \(g !== gateStand\(\) \|\| !isMidGate\(g\) \|\| earlyDays\(\) \|\| !price\) break;/.test(MAIN), 'main.js: coins open only the gate he stands at, never in the early days, and keep its need');
 }
 // ---- what the rule reads: stars, wins and losses only

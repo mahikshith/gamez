@@ -60,14 +60,21 @@ export const PACE = {
 // (k: villains travel that much faster and rest that much less, snakes come in sooner, the eagle dives more often, the
 // breather after a loss is shorter; telegraphs, reaches, the level's time and its layout never change).
 //   up     a first-try win with three stars: a whole tier; with two stars: half a tier
-//   hold   any other win
-//   down   a loss: a whole tier, at once
-//   caps   levels 1 and 2 are always the level as built; levels 3 to 5 at most tier 2; a level lost twice in a row is
-//          played at tier 1 at most, three times at tier 0 (gentler than built); Easy never goes over tier 1; and no
-//          level is ever played hotter than the planner has won it (src/data/heatcaps.js)
+//   hold   any other win, and (0.8.23) every loss: the player's heat itself never drops for a lost try
+//   ease   0.8.23, the owner's rule (2026-12-03 17:39): "Only and only if the user couldn't be able to beat the level 2
+//          to 3 times, only then you should be reducing difficulty, but only for that particular level": a level lost
+//          twice in a row is played as built (tier 1), three times gentler than built (tier 0), THAT level only; the
+//          next level starts at his full heat again. A level that was only won after that easing takes half a tier off
+//          his heat (it was over his head: "modify according to the user capability")
+//   deal   0.8.23 ("make the game more challenging ... irrespective of what mode they are in"; the heat did nothing on
+//          a level with no villain): from tier HEATS.more on the nest asks for one more egg than the level as built
+//          (dealLevel: 3 of 3 where the level says 2 of 3), on every level, in every mode
+//   caps   levels 1 and 2 are always the level as built; Easy goes up to tier 3; and no level is ever played hotter
+//          than the planner has won it, dealt as it would be played (src/data/heatcaps.js, tools/prove-heat.mjs)
+// The level's TIME is the same for everyone and is never part of this (it was cut for everyone in 0.8.23: levels.js).
 // Like everything in this file it reads wins, losses and stars only (never coins, purchases, videos or being online),
 // and the Settings switch "Adaptive help" turns it off (every level as built).
-export const HEATS = { k: [0.9, 1, 1.12, 1.24, 1.36], start: 1, top: 4, up3: 1, up2: 0.5, down: 1, teach: 2, early: 5, earlyCap: 2, lost2: 1, lost3: 0, mode: { easy: 1, medium: 4, hard: 4 } };
+export const HEATS = { k: [0.9, 1, 1.15, 1.3, 1.45, 1.6], start: 1, top: 5, up3: 1, up2: 0.5, eased: 0.5, more: 2, teach: 2, lost2: 1, lost3: 0, mode: { easy: 3, medium: 5, hard: 5 } };
 export const heatK = (tier) => { const t = Math.max(0, Math.min(HEATS.top, +tier || 0)), i = Math.min(HEATS.top - 1, Math.floor(t)); return Math.round((HEATS.k[i] + (HEATS.k[i + 1] - HEATS.k[i]) * (t - i)) * 1000) / 1000; };
 
 const num = (v) => (Number.isFinite(+v) ? +v : 0);
@@ -171,23 +178,30 @@ export function result(save, r = {}) {
   const P = pacState(save), id = +r.id;
   if (!(id > 0)) return;
   if (r.won) {
+    const lostHere = num(P.soft[id]);
     delete P.soft[id]; delete P.hint[id]; delete P.gift[id]; // (a replay for stars that goes badly gets its hint and its booster again)
     P.ft3 = r.first && r.stars >= 3 ? P.ft3 + 1 : 0;
-    { const up = r.first && r.stars >= 3 ? HEATS.up3 : r.first && r.stars === 2 ? HEATS.up2 : 0, was = P.hot; P.hot = clamp(P.hot + up, 0, HEATS.top); if (P.hot !== was) note(P, 'heat:' + P.hot, `level ${id} won first try with ${r.stars} stars: the villains' heat goes from ${was} to ${P.hot}`); }
+    { const up = r.first && r.stars >= 3 ? HEATS.up3 : r.first && r.stars === 2 ? HEATS.up2 : lostHere >= 2 ? -HEATS.eased : 0, was = P.hot; P.hot = clamp(P.hot + up, 0, HEATS.top);
+      if (P.hot !== was) note(P, 'heat:' + P.hot, up > 0 ? `level ${id} won first try with ${r.stars} stars: his heat goes from ${was} to ${P.hot}` : `level ${id} was won only after ${lostHere} losses and its easing: his heat goes from ${was} to ${P.hot}`); }
     if (r.dare && r.dare.met) { P.dare.met++; P.dared[id] = 1; }
     if (P.cur && P.cur.lv === id) P.cur = null;
-  } else { P.soft[id] = num(P.soft[id]) + 1; P.ft3 = 0; const was = P.hot; P.hot = clamp(P.hot - HEATS.down, 0, HEATS.top); if (P.hot !== was) note(P, 'heat:' + P.hot, `level ${id} lost: the villains' heat drops from ${was} to ${P.hot}`); }
+  } else { P.soft[id] = num(P.soft[id]) + 1; P.ft3 = 0; } // (0.8.23: a loss eases THIS level after two of them, aggroFor; his heat stays)
   if (P.dare.wait > 0) P.dare.wait--;
 }
-// the heat a level is played at. ctx: { levelId, mode } -> { tier, k (the sim's opts.aggro), why }
+// the heat a level is played at. ctx: { levelId, mode, cap (tests only: in place of the proof table's cap) } -> { tier, k (the sim's opts.aggro), more (eggs the nest asks for on top of the level's own), why }
 export function aggroFor(save, ctx = {}) {
   const id = +ctx.levelId, mode = ctx.mode || 'medium';
-  if (!on(save)) return { tier: 1, k: 1, why: 'adaptive help is off: every level as built' };
-  if (!(id > HEATS.teach)) return { tier: 1, k: 1, why: 'the first levels teach: as built' };
+  if (!on(save)) return { tier: 1, k: 1, more: 0, why: 'adaptive help is off: every level as built' };
+  if (!(id > HEATS.teach)) return { tier: 1, k: 1, more: 0, why: 'the first levels teach: as built' };
   const P = pacState(save), lost = losses(save, id);
-  const caps = [[P.hot, `his heat is ${P.hot}`], [HEATS.mode[mode] ?? HEATS.top, `${mode} mode`], [id <= HEATS.early ? HEATS.earlyCap : HEATS.top, 'one of the first five levels'], [heatCap(id, mode), 'the hottest the planner has won this level'], [lost >= 3 ? HEATS.lost3 : lost >= 2 ? HEATS.lost2 : HEATS.top, `${lost} losses in a row here`]];
+  const caps = [[P.hot, `his heat is ${P.hot}`], [HEATS.mode[mode] ?? HEATS.top, `${mode} mode`], [ctx.cap ?? heatCap(id, mode), 'the hottest the planner has won this level'], [lost >= 3 ? HEATS.lost3 : lost >= 2 ? HEATS.lost2 : HEATS.top, `${lost} losses in a row here`]];
   const c = caps.reduce((a, b) => (b[0] < a[0] ? b : a));
-  return { tier: c[0], k: heatK(c[0]), why: `tier ${c[0]} (x${heatK(c[0])}): ${c[1]}` };
+  return { tier: c[0], k: heatK(c[0]), more: c[0] >= HEATS.more ? 1 : 0, why: `tier ${c[0]} (x${heatK(c[0])}${c[0] >= HEATS.more ? ', one more egg' : ''}): ${c[1]}` };
+}
+// the level as it is played at a heat: the same vault, the nest asking for `more` eggs on top (never more than there are)
+export function dealLevel(level, heat) {
+  const more = heat && heat.more > 0 && level ? Math.min(level.eggs || 0, (level.target || 1) + heat.more) - (level.target || 1) : 0;
+  return more > 0 ? { ...level, target: (level.target || 1) + more, dealt: { more } } : level;
 }
 // the level card was left after `secs` seconds (the Tally's clock): what he looks at
 export function card(save, secs) {

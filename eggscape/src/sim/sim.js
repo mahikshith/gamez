@@ -102,7 +102,7 @@ export const MAGNET = { pull: 2.4, same: 1.5, lead: 0.3, vmax: 3 }; // the pull 
 // 0.8.21 the turn rule (step(): one grab of one ring is one turn): notch = how far (radians) a ring must go under the
 // player's hand before the grab counts; regrip = seconds a stopped, released ring still belongs to the same turn
 export const TURN = { notch: 0.12, regrip: 0.5 };
-export const AGGRO = { min: 0.9, max: 1.36 }; // the player's heat (see the constructor)
+export const AGGRO = { min: 0.9, max: 1.6 }; // the player's heat (see the constructor)
 export const ORB_TYPES = ['fire_red', 'fire_black', 'fire_green', 'fire_gold', 'stone', 'bubble', 'water', 'thunder', 'thorn', 'magnet', 'twin',
   'hourglass', 'feather', 'rockskin', 'curse', 'frost', ...P2_TYPES];
 export const LEGACY_ORB = { fire: 'fire_red', steel: 'stone', foxcurse: 'curse' }; // old item ids (levels and saves); v3.6 renamed the curse orb

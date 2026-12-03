@@ -3,7 +3,7 @@
 // it at: `node tools/planner-modes.mjs <mode> --aggro=<k>`. Every level is proven at tier 1 (the level as built). The
 // table lists, per mode, the levels the planner did NOT win at the top tier, with the highest tier it did win them at.
 // A level missing here is proven at the top. Rerun the proofs after any change to a villain or a level.
-export const HEAT_TOP = 4;
+export const HEAT_TOP = 5;
 // 2026-12-02 proofs (tiers: 1 = as built, 2 = heat 1.12, 3 = 1.24, 4 = 1.36). Plain planner, and `--depth2` where it
 // gave up (Medium 17, 23, 38, 39, 47; Hard 23, 33). Hard 38 stays at tier 1 on its 0.8.19 proof (the planner alone does
 // not finish it at any heat).

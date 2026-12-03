@@ -166,13 +166,15 @@ export const GATE = {
   mid: 3, // the mid gate: before a world's 4th level
   free: 5, // a gate in front of the first five levels asks nothing (world 1's mid gate): the teaching levels stay open
   // the rate by the Pacer's heat (0..4, 1 to start): a player who wins easily is asked for more, one who struggles for less
-  rates: [[1.5, 1.2], [3, 1.5], [Infinity, 1.8]], // [heat below, rate]; heat 3 exactly is the middle band
-  flat: 1.4, // the Adaptive help switch off: the old world rule (1.4 a level) for everyone
-  floor: 1.0, // the losses below never take the need under this rate
+  // 0.8.23 (mykee 2026-12-03 17:44: "we are making the total number of stars for unlocking way more easier ... user should
+  // go back and play the game to earn the stars"): 1.2 / 1.5 / 1.8 became 1.5 / 2.0 / 2.4 (the heat now goes 0..5)
+  rates: [[1.5, 1.5], [3, 2.0], [Infinity, 2.4]], // [heat below, rate]; heat 3 exactly is the middle band
+  flat: 1.7, // the Adaptive help switch off: one rate for everyone (it was the old world rule, 1.4 a level)
+  floor: 1.2, // the losses below never take the need under this rate
   lossRun: 3, // three losses in a row on a level before a reached gate: one star less, each time
-  // THE BUFFER: three stars are possible a level; even the top rate leaves 40% of all of them to miss (1.8 of 3).
+  // THE BUFFER: three stars are possible a level; even the top rate leaves 20% of all of them to miss (2.4 of 3).
   // Needs are floored (never rounded up), so a gate never asks more than buffer allows.
-  buffer: 0.4,
+  buffer: 0.2,
 };
 // the level indices that have a gate in front of them (0-based, in road order): 3, 6, 9, ...
 export const gateSpots = (n, perEnv) => { const r = []; for (let i = 1; i < int(n); i++) if (i % perEnv === 0 || i % perEnv === GATE.mid) r.push(i); return r; };

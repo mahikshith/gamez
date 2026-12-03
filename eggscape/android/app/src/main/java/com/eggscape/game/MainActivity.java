@@ -509,7 +509,16 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
-    @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) { hideBars(); if (web != null) web.post(this::pushSafe); } }
+    /*
+     * 0.8.23 (mykee: "the game should automatically go into the pause mode when the users scroll from the top of the
+     * notification bar"): the notification shade, a call's banner or a system dialog take the window's focus without
+     * pausing the activity, so the page never hears of it. Tell it: a level in play goes to its pause page.
+     */
+    @Override public void onWindowFocusChanged(boolean f) {
+        super.onWindowFocusChanged(f);
+        if (f) { hideBars(); if (web != null) web.post(this::pushSafe); }
+        else { try { if (web != null) web.evaluateJavascript("window.__eggFocus&&window.__eggFocus(false)", null); } catch (Throwable e) { /* page not up yet */ } }
+    }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); lastSafe = ""; lastInsets = null; if (web != null) web.post(this::pushSafe); }
 

@@ -156,28 +156,40 @@ const plan = (s, id, o = {}) => PA.failPlan(s, { levelId: id, boss: id % 5 === 0
 }
 // ---- 7 the player's heat (0.8.21): how hard the villains hunt follows how the player wins and loses, and nothing else
 {
-  const H = PA.HEATS, at = (s, id, mode = 'medium') => PA.aggroFor(s, { levelId: id, mode });
+  const H = PA.HEATS, at = (s, id, mode = 'medium') => PA.aggroFor(s, { levelId: id, mode, cap: H.top }); // (the rules, apart from the proof table; the table itself is checked below with the real call)
+  const real = (s, id, mode = 'medium') => PA.aggroFor(s, { levelId: id, mode });
   const s = fresh();
   ok(at(s, 1).k === 1 && at(s, 2).k === 1 && at(s, 9).tier === 1, 'a new player meets every level as built (tier 1)');
   for (const id of [1, 2]) PA.result(s, { id, won: true, stars: 3, first: true });
-  ok(at(s, 2).tier === 1 && at(s, 4).tier === H.earlyCap && at(s, 9).tier === 3, `two first-try three-star wins: levels 1 and 2 stay as built, 3 to 5 stop at tier ${H.earlyCap}, the rest are at tier 3`);
-  PA.result(s, { id: 6, won: true, stars: 3, first: true }); PA.result(s, { id: 7, won: true, stars: 3, first: true });
-  ok(at(s, 9).tier === H.top && at(s, 9).k === H.k[H.top], `it tops out at tier ${H.top} (x${H.k[H.top]})`);
+  ok(at(s, 2).tier === 1 && at(s, 4).tier === 3 && at(s, 10).tier === 3, 'two first-try three-star wins: levels 1 and 2 stay as built, every later level is at tier 3 (0.8.23: no low cap on levels 3 to 5)');
+  PA.result(s, { id: 4, won: true, stars: 3, first: true }); PA.result(s, { id: 6, won: true, stars: 3, first: true });
+  ok(PA.heat(s) === H.top && at(s, 10).tier === H.top && at(s, 10).k === H.k[H.top], `it tops out at tier ${H.top} (x${H.k[H.top]})`);
   PA.result(s, { id: 8, won: true, stars: 1, first: true }); PA.result(s, { id: 8, won: true, stars: 3, first: false });
-  ok(at(s, 9).tier === H.top, 'a scraped win and a replay hold it where it is');
-  PA.result(s, { id: 9, won: false });
-  ok(at(s, 10).tier === H.top - 1 && at(s, 9).tier === H.top - 1, 'one loss: a whole tier down, at once');
-  PA.result(s, { id: 9, won: false });
-  ok(at(s, 9).tier === H.lost2 && at(s, 10).tier === H.top - 2, 'lost twice in a row: that level is played as built (other levels follow the heat)');
-  PA.result(s, { id: 9, won: false });
-  ok(at(s, 9).tier === H.lost3 && at(s, 9).k < 1, `lost three times: gentler than built (x${at(s, 9).k})`);
+  ok(at(s, 10).tier === H.top, 'a scraped win and a replay hold it where it is');
+  // 0.8.23 the owner's rule: a level eases only after 2 to 3 losses of that same level, and only that level
+  PA.result(s, { id: 10, won: false });
+  ok(PA.heat(s) === H.top && at(s, 10).tier === H.top && at(s, 13).tier === H.top, 'one loss: nothing eases, here or anywhere');
+  PA.result(s, { id: 10, won: false });
+  ok(at(s, 10).tier === H.lost2 && at(s, 10).more === 0 && at(s, 13).tier === H.top && PA.heat(s) === H.top, 'lost twice in a row: THAT level is played as built; every other level stays at his full heat');
+  PA.result(s, { id: 10, won: false });
+  ok(at(s, 10).tier === H.lost3 && at(s, 10).k < 1 && at(s, 13).tier === H.top, `lost three times: that level gentler than built (x${at(s, 10).k}), the others untouched`);
+  PA.result(s, { id: 10, won: true, stars: 1, first: false });
+  ok(PA.heat(s) === H.top - H.eased && at(s, 10).tier === H.top - H.eased, `won only after its easing: his heat comes down by ${H.eased} (it was over his head), and the level is back at his heat`);
+  // the deal: from tier HEATS.more on the nest asks for one more egg, on every level, the vault itself untouched
+  {
+    const L4 = LEVELS.find((L) => L.id === 4), L3 = LEVELS.find((L) => L.id === 3), h = at(s, 4), d = PA.dealLevel(L4, h);
+    ok(h.more === 1 && d !== L4 && d.target === L4.target + 1 && L4.target === 2 && d.rings === L4.rings && d.time === L4.time, `level 4 at tier ${h.tier}: ${d.target} of ${d.eggs} eggs (as built ${L4.target}), the same rings and time; the level's own data is not changed`);
+    ok(PA.dealLevel(L3, at(s, 3)) === L3, 'a level that already asks for every egg is dealt as it is');
+    ok(PA.dealLevel(L4, at(fresh(), 4)) === L4 && PA.dealLevel(L4, { tier: 0, k: 0.9, more: 0 }) === L4, 'at tier 1 and under: the level as built');
+    ok(LEVELS.every((L) => { const x = PA.dealLevel(L, { more: 1 }); return x.target <= x.eggs && x.target - L.target <= 1; }), 'never more eggs than there are, never more than one on top');
+  }
   const hot = fresh(); for (const id of [1, 2, 3, 4, 5]) PA.result(hot, { id, won: true, stars: 3, first: true });
-  ok(at(hot, 20, 'easy').tier <= H.mode.easy && at(hot, 20, 'hard').tier === H.top, 'Easy never goes over the level as built; Hard follows the heat');
+  ok(at(hot, 20, 'easy').tier <= H.mode.easy && H.mode.easy >= H.more && at(hot, 20, 'hard').tier === H.top && real(hot, 20, 'hard').tier === Math.min(H.top, HC.heatCap(20, 'hard')), `Easy goes up to tier ${H.mode.easy} (0.8.23: challenging in every mode); Hard follows the heat`);
   hot.adapt = false; ok(at(hot, 20).k === 1, 'the Adaptive help switch off: every level as built'); hot.adapt = true;
   const rich = JSON.parse(JSON.stringify(hot)); ENG.boot(rich); rich.wallet = { ...rich.wallet, coins: 99999, payer: true, noAds: true, collector: true }; rich.offers = { ads: 500 }; rich.online = false;
-  ok(JSON.stringify(LEVELS.map((L) => at(hot, L.id))) === JSON.stringify(LEVELS.map((L) => at(rich, L.id))), 'coins, purchases, videos and being online change nothing about the heat, on all 60 levels');
-  let capOk = true, n = 0; for (const mode of ['medium', 'hard']) for (const [id, c] of Object.entries(HC.HEAT_CAP[mode] || {})) { n++; if (!(c >= 0 && c < HC.HEAT_TOP) || at(hot, +id, mode).tier > c) capOk = false; }
-  ok(capOk, `no level is played hotter than the planner has won it (${n} capped level/mode pairs in src/data/heatcaps.js)`);
+  ok(JSON.stringify(LEVELS.map((L) => [at(hot, L.id), real(hot, L.id)])) === JSON.stringify(LEVELS.map((L) => [at(rich, L.id), real(rich, L.id)])), 'coins, purchases, videos and being online change nothing about the heat, on all 60 levels');
+  let capOk = true, n = 0; for (const mode of ['easy', 'medium', 'hard']) for (const L of LEVELS) { const c = HC.heatCap(L.id, mode); n++; if (!(c >= 1 && c <= HC.HEAT_TOP) || real(hot, L.id, mode).tier > c) capOk = false; }
+  ok(capOk, `no level is played hotter than the planner has won it (${n} level/mode pairs against src/data/heatcaps.js)`);
   // what the number changes in the sim: the villains' pace, never the level's time, its layout or a telegraph
   const L8 = LEVELS.find((L) => L.id === 8), a = new Sim(L8, { mode: 'medium' }), b = new Sim(L8, { mode: 'medium', aggro: H.k[H.top] });
   const lay = (sim) => JSON.stringify({ t: sim.timeLimit, rings: sim.rings.map((r) => [r.i, r.speed, r.gaps && r.gaps.length, r.thorns && r.thorns.length]), eggs: sim.eggs.length, pm: sim.PM });

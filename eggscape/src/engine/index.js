@@ -83,7 +83,7 @@ HUB.add('tally', {
 HUB.add('pacer', {
   read: PA.read, failPlan: PA.failPlan, asked: PA.asked, declined: PA.declined, retryGift: PA.retryGift, gave: PA.gave, losses: PA.losses,
   restart: PA.restart, result: PA.result, card: PA.card, cards: PA.cards, dareFor: PA.dareFor, dareTake: PA.dareTake, dareStart: PA.dareStart,
-  dareMet: PA.dareMet, dareCoins: PA.dareCoins, dared: PA.dared, marks: PA.marks, heat: PA.heat, line: PA.line, trace: PA.trace, aggroFor: PA.aggroFor,
+  dareMet: PA.dareMet, dareCoins: PA.dareCoins, dared: PA.dared, marks: PA.marks, heat: PA.heat, line: PA.line, trace: PA.trace, aggroFor: PA.aggroFor, dealLevel: PA.dealLevel,
   on(type, d) { if (type === 'open' && d.fresh) PA.session(d.save); },
 });
 
@@ -161,7 +161,8 @@ export const pacer = {
   marks: (save, ctx = {}) => HUB.ask('pacer', 'marks', [save, ctx], []),
   heat: (save) => HUB.ask('pacer', 'heat', [save], 1), // 0.8.21 gates821: the star gates' rate (MINT.gateRate)
   trace: (save) => HUB.ask('pacer', 'trace', [save], []),
-  aggroFor: (save, ctx = {}) => HUB.ask('pacer', 'aggroFor', [save, ctx], null) || { tier: 1, k: 1, why: 'pacer off: the level as built' }, // 0.8.21 the player's heat
+  aggroFor: (save, ctx = {}) => HUB.ask('pacer', 'aggroFor', [save, ctx], null) || { tier: 1, k: 1, more: 0, why: 'pacer off: the level as built' }, // 0.8.21 the player's heat
+  dealLevel: (level, heat) => HUB.ask('pacer', 'dealLevel', [level, heat], null) || level, // 0.8.23 the level as dealt at that heat
 };
 // the speed log's lines: one per subsystem, and who is up
 export function lines(save, ctx = {}) {

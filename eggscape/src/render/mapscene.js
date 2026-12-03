@@ -563,6 +563,36 @@ export function drawRoad(ctx, L, sy, vt, vb, doneTo) {
   }
 }
 
+// 0.8.23 THE LEAD (mykee 2026-12-03 17:33: "a progressive blinking kind of a thing or golden kind of a thing on the map
+// where the path leads next. Even if it is split, we should show the split direction ... an animated kind of a thing"):
+// a golden bed that breathes and a row of arrowheads that march along it to where the player goes next, for as long as
+// the map is up (the fork's one-time pulse was easy to miss). P: [{ x, y }] in map space, from where he is to the goal.
+// o: { u, w (the road's width there), calm (no motion: the arrowheads stand) }
+export function drawLead(ctx, P, sy, t, o = {}) {
+  const u = o.u || 1, n = P.length, w = o.w || 12 * u;
+  if (n < 2) return;
+  const cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
+  const len = cum[n - 1]; if (len < 16 * u) return;
+  let ci = 1;
+  const at = (s) => { if (s <= 0) return P[0]; if (s >= len) return P[n - 1]; while (ci > 1 && cum[ci - 1] > s) ci--; while (ci < n - 1 && cum[ci] < s) ci++; const f = (s - cum[ci - 1]) / Math.max(1e-6, cum[ci] - cum[ci - 1]); return { x: P[ci - 1].x + (P[ci].x - P[ci - 1].x) * f, y: P[ci - 1].y + (P[ci].y - P[ci - 1].y) * f }; };
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); for (let i = 0; i < n; i++) { if (i) ctx.lineTo(P[i].x, P[i].y - sy); else ctx.moveTo(P[i].x, P[i].y - sy); }
+  const br = o.calm ? 0.5 : 0.4 + 0.22 * Math.sin(t * 3.2);
+  ctx.strokeStyle = `rgba(255,208,74,${br.toFixed(3)})`; ctx.lineWidth = w * 0.62; ctx.stroke();
+  ctx.strokeStyle = `rgba(255,246,200,${(br * 0.7).toFixed(3)})`; ctx.lineWidth = w * 0.16; ctx.stroke();
+  const gap = Math.max(22 * u, w * 0.75), c = w * 0.2, off = o.calm ? gap / 2 : (t * 56 * u) % gap;
+  for (let s = off; s < len - 2 * u; s += gap) {
+    const p = at(s), q = at(Math.min(len, s + 3 * u)), a = Math.atan2(q.y - p.y, q.x - p.x), e = Math.min(1, s / (16 * u), (len - s) / (16 * u));
+    if (!(e > 0.02)) continue;
+    ctx.save(); ctx.translate(p.x, p.y - sy); ctx.rotate(a); ctx.globalAlpha *= e;
+    ctx.beginPath(); ctx.moveTo(-c, -c * 1.05); ctx.lineTo(c * 0.55, 0); ctx.lineTo(-c, c * 1.05);
+    ctx.strokeStyle = 'rgba(122,68,0,0.75)'; ctx.lineWidth = Math.max(3.4 * u, c * 0.95); ctx.stroke();
+    ctx.strokeStyle = '#fff3b8'; ctx.lineWidth = Math.max(1.9 * u, c * 0.5); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 // ------------------------------------------------------------------ the live layer: the cast and moving bits
 const HKEYS = {};
 // 0.8.12: a creature that wanders walks one way facing that way, eases to a stop, turns round (a quick squash

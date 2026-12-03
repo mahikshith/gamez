@@ -5,7 +5,7 @@ import { RING_TH, clamp, lerp } from './sim/geom.js';
 import { curtainFront, vineFront, drawEagle as devEagle } from './render/v3art.js'; // where a burning thorn curtain's fire has got to; the eagle rig (dev face strips)
 import { LEVELS } from './data/levels.js';
 import { DAILY } from './data/daily.js';
-import { twistOfDay, dailyTwist } from './data/twists.js'; // 0.8.22 the Daily Twist
+import { twistOfDay, dailyTwist, VILLAIN_KEYS as TWIST_VILLAINS } from './data/twists.js'; // 0.8.22 the Daily Twist
 import { DECK } from './data/twistdeck.js';
 import * as RUN from './run.js';
 import { THEMES, createBackdrop, setSceneCalm } from './themes.js';
@@ -715,7 +715,8 @@ function startLevel(i, opts = {}) {
   if (DEV && BG_FORCE) G.theme = THEMES.find((th) => th.id === BG_FORCE) || G.theme; // dev: ?bg=coop forces a level's backdrop theme
   G.boost = i === -3 ? { ...RUN.runBoost(luckyS()), ...(opts.boost || {}) } : opts.boost || {}; // (a run's lent powers start every vault of it)
   introAutoPick(G.level, i);
-  G.heat = i >= 0 ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: save.mode }) : { tier: 1, k: 1, why: 'not a road level' }; // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
+  G.heat = i >= 0 ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: save.mode }) : { tier: 1, k: 1, why: 'not a road level' };
+  if (i >= 0) G.level = ENG.pacer.dealLevel(G.level, G.heat); // 0.8.23 the level as dealt at his heat: the same vault, the nest may ask for one more egg (a copy; LEVELS[i] is never changed) // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
   puzzleReset(G); G.catchPid = null;
   G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ...G.boost, strike: strikeFor(G.level, i), perk: i === -2 ? null : eggPerkId() });
   releaseRings(G.sim.rings); stampSweep(); // 0.8.10: the last level's ring and prop pictures go back to the phone now (render/cvfree.js)
@@ -3839,7 +3840,7 @@ function guardNote() {
 // 2026-11-23 the pause page's Skip level (src/skip.js holds the rule): a real journey level, not won, not skipped
 // before, not the last, not level 1 while the first-run coach teaches; one rewarded video the player picks. It sits
 // quietly on the pause page: no pop-up offers it.
-const skipLv = () => ({ id: G.level ? G.level.id : 0, count: LEVELS.length, journey: G.li >= 0 && LEVELS[G.li] === G.level && !G.demo, coaching: !!G.teach || firstRun(), won: !!G.level && bestStarsOf(G.level.id) > 0 });
+const skipLv = () => ({ id: G.level ? G.level.id : 0, count: LEVELS.length, journey: G.li >= 0 && !!G.level && LEVELS[G.li].id === G.level.id && !G.demo, coaching: !!G.teach || firstRun(), won: !!G.level && bestStarsOf(G.level.id) > 0 });
 // can this level be skipped now: in play (the pause page) or once it is lost (the fail card)
 const skipNow = () => !!G.sim && (G.screen === 'fail' ? G.sim.state !== 'play' : G.sim.state === 'play') && SK.canSkip(save, skipLv());
 // how it can be paid now, in button order (src/skip.js skipWays): 'ticket' | 'ad', then 'coins'; none before level 3 is won
@@ -5026,11 +5027,21 @@ function turnTick() {
 // built, one line says so over the vault, once per try (the Pacer's tier: pacer.js HEATS)
 function heatTick() {
   const sim = G.sim, H = G.heat;
-  if (!sim || !H || G.heatSaid === sim || sim.state !== 'play' || G.screen !== 'play' || sim.t < 1.2 || fuseIntroOn() || lessonOn()) return;
-  G.heatSaid = sim;
-  if (H.tier >= 2) { popup(0, sim.outerR * 0.5, H.tier >= 4 ? 'Villains on fire!' : H.tier >= 3 ? 'Villains fired up!' : 'Villains warming up!', { color: '#ff9a4a', size: 24, life: 1.6, solo: true }); audio.play('fire_ignite', { vol: 0.5, pitch: 0.8 + 0.1 * H.tier }); }
-  else if (H.tier < 1) popup(0, sim.outerR * 0.5, 'Villains take it easy', { color: '#bfe6ff', size: 22, life: 1.6, solo: true });
+  if (!sim || !H || sim.state !== 'play' || G.screen !== 'play' || fuseIntroOn() || lessonOn()) return;
+  const S = G.heatSaid && G.heatSaid.sim === sim ? G.heatSaid : (G.heatSaid = { sim, n: 0 });
+  // 0.8.23: first what changed for THIS try's win (the nest asks for one more egg), then how the villains hunt
+  if (S.n === 0 && sim.t >= 1.2) {
+    S.n = 1;
+    if (G.level && G.level.dealt && G.level.dealt.more) { popup(0, sim.outerR * 0.5, (G.level.target || 1) >= (G.level.eggs || 0) ? 'Every egg home!' : `${G.level.target} eggs home!`, { color: '#ffe066', size: 26, life: 1.8, solo: true }); audio.play('score_tick', { vol: 0.6, pitch: 0.8 }); S.wait = 2.4; }
+  }
+  if (S.n === 1 && sim.t >= 1.2 + (S.wait || 0)) {
+    S.n = 2;
+    if (!levelHasVillain(G.level)) return;
+    if (H.tier >= 2) { popup(0, sim.outerR * 0.5, H.tier >= 5 ? 'Villains on the hunt!' : H.tier >= 4 ? 'Villains on fire!' : H.tier >= 3 ? 'Villains fired up!' : 'Villains warming up!', { color: '#ff9a4a', size: 24, life: 1.6, solo: true }); audio.play('fire_ignite', { vol: 0.5, pitch: 0.8 + 0.1 * H.tier }); }
+    else if (H.tier < 1) popup(0, sim.outerR * 0.5, 'Villains take it easy', { color: '#bfe6ff', size: 22, life: 1.6, solo: true });
+  }
 }
+const levelHasVillain = (L) => !!L && TWIST_VILLAINS.some((k) => L[k]);
 function handleEvents() {
   turnTick(); heatTick();
   const sim = G.sim;
@@ -12124,7 +12135,7 @@ function drawCrown(cx, cy, s) {
 // the top. Art and layout: render/mapscene.js. Here: the scroll (drag + momentum, like Practice), the stops as buttons,
 // the hen at the next level, world signs, gate cards on worlds behind their star gate, and the fixed header and PLAY.
 const mapWide = () => ui.A.w > ui.A.h * 1.25; // landscape: one header row, PLAY in the corner
-function mapHeaderH() { const u = ui.u, HB = Math.max(46 * u, 48), rh = Math.max(44 * u, 46); return mapWide() ? 14 * u + HB + 8 * u + 20 * u : 14 * u + HB + 12 * u + rh + 10 * u + 26 * u; } // (the header's buttons keep a thumb's size on a small screen: the page under it starts where they end) // back row, shop/chest row, progress line
+function mapHeaderH() { const u = ui.u, HB = Math.max(46 * u, 48), rh = Math.max(44 * u, 46); return mapWide() ? 14 * u + HB + 12 * u : 14 * u + HB + 12 * u + rh + 14 * u; } // (the header's buttons keep a thumb's size on a small screen: the page under it starts where they end) // back row, shop/chest row (0.8.23: no progress line under them any more)
 function levelPageTop() { return ui.A.y + mapHeaderH(); }
 function mapLayoutNow() {
   const A = ui.A, k = `${W_}x${H_}x${A.x}x${A.y}x${A.w}x${A.h}x${ui.u}`;
@@ -12327,6 +12338,16 @@ function drawLevels() {
     let pulse = null;
     if (st !== 'locked' && !calm && q.y - sy > vt && q.y - sy < H_ - 60 * u) { const k = q.key, ps = G.sidePulse; if (ps[k] == null) ps[k] = G.t + 0.25; pulse = (G.t - ps[k]) / 1.6; }
     MSIDE.drawSideFork(ctx, L, q, sy, st, { pulse });
+    if (st === 'open' && !SW) MS.drawLead(ctx, q.fork.A, sy, t, { u, w: MSIDE.forkW(L), calm }); // 0.8.23 the lead: an open side quest not won yet shows its way off the road, all the time
+  }
+  // 0.8.23 the lead on the road: from the last stop he has walked to the nest he plays next (not while the hen walks)
+  if (!TR && !SW && curI > 0 && playable(curI)) {
+    const a = L.stops[curI - 1], b = L.stops[curI], P = [];
+    if (a && b && Math.min(a.y, b.y) - sy < H_ + 40 * u && Math.max(a.y, b.y) - sy > vt - 40 * u) {
+      const n = Math.max(2, Math.ceil(Math.abs(a.y - b.y) / 6));
+      for (let k = 0; k <= n; k++) { const y = a.y + ((b.y - a.y) * k) / n; P.push({ x: L.pathX(y), y }); }
+      MS.drawLead(ctx, P, sy, t, { u, w: L.roadW, calm });
+    }
   }
   if (ui.skin && ui.skin.pack && ui.skin.pack.bg) drawRoadDress(ctx, L, sy, vt, H_, t, ui.skin.pack.bg, calm);
   MS.drawCast(ctx, L, sy, vt, H_, t, calm, DPR);
@@ -12634,13 +12655,7 @@ function drawLevels() {
   const titleL = X0 + HB + remB + 18 * u, titleR = (wide ? mx : chipX) - 18 * u, wname = WORLDS[wv] || 'Levels';
   const rbw = clamp(ui.measure(wname, 20 * u) + 36 * u, Math.min(120 * u, titleR - titleL), titleR - titleL);
   ui.ribbon(wname, (titleL + titleR) / 2, hy - 18 * u, rbw, 36 * u, { color: MS.WORLD_LOOK[wv].accent, size: 20 * u, tag: 'levels:title' });
-  // how far along: a thin bar of the whole journey and the levels still to play
-  const cleared = LEVELS.reduce((a, Lv) => a + (bestStarsOf(Lv.id) > 0 ? 1 : 0), 0), left = LEVELS.length - cleared;
-  const py = wide ? Y0 + HB + 12 * u : rowY + rh + 10 * u + 10 * u, pw = Math.min(A.w - 2 * pad, (wide ? 340 : 440) * u), px0 = A.cx - pw / 2;
-  const lt = left ? `${left} level${left === 1 ? '' : 's'} to go` : 'Every level cleared!', ltw = ui.measure(lt, 13 * u), bw3 = pw - ltw - 12 * u;
-  ui.roundRect(px0, py - 4 * u, bw3, 8 * u, 4 * u); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
-  if (cleared) { ui.roundRect(px0, py - 4 * u, Math.max(8 * u, bw3 * cleared / LEVELS.length), 8 * u, 4 * u); ctx.fillStyle = '#f6c454'; ctx.fill(); }
-  ui.text(lt, px0 + pw, py + 0.5 * u, { size: 13 * u, align: 'right', color: '#fff', stroke: 'rgba(30,14,4,0.65)', strokeW: 2.5 * u, tag: 'levels:left' });
+  // (0.8.23, mykee 2026-12-03 17:27: "at the top of the world map never show 56 levels to go or the progress bar": the bar of the whole journey and its count are gone; the map itself shows how far he is)
   // the big PLAY at the foot of the screen (the map runs on under it)
   if (ctaOn) {
     if (!wide) { const fb = ctx.createLinearGradient(0, ctaY - 30 * u, 0, H_); fb.addColorStop(0, 'rgba(20,10,30,0)'); fb.addColorStop(1, 'rgba(20,10,30,0.5)'); ctx.fillStyle = fb; ctx.fillRect(0, ctaY - 30 * u, W_, H_ - ctaY + 30 * u); }
@@ -14057,7 +14072,15 @@ async function boot() {
     else { talView.t0 = performance.now(); engOpen(); }
     audioHold('hidden', document.hidden);
   });
-  window.addEventListener('blur', clearKeys);
+  // 0.8.23 (mykee 2026-12-03 17:46: "the game should automatically go into the pause mode when the users scroll from the
+  // top of the notification bar"): the notification shade, the control centre, a call or a system dialog take the
+  // window's focus but leave the page "visible", so visibilitychange never fires for them. The shells say so
+  // (window.__eggFocus(false): MainActivity.onWindowFocusChanged, GameViewController.resignedActive) and a browser
+  // says it with blur. A level in play goes to its pause page; nothing else changes, and an ad that covers the game is
+  // not a reason (the game is not in play under it, and G.adBusy holds it anyway).
+  const focusLost = () => { clearKeys(); if (G.screen === 'play' && G.sim && G.sim.state === 'play' && !G.adBusy && !ads.busy) press('pause'); };
+  window.addEventListener('blur', focusLost);
+  window.__eggFocus = (on) => { if (!on) focusLost(); };
   installApp(() => backPress()); // Android back button (see app.js): backPress below; false on the home page (the shell asks for a second press within 2 s, then leaves)
   portal.onPause(() => { G.paused = true; clearKeys(); audioHold('portal', true); });
   portal.onResume(() => { G.paused = false; last = performance.now(); audioHold('portal', false); });

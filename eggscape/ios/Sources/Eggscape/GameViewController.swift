@@ -26,6 +26,9 @@ final class GameViewController: UIViewController {
                            name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         center.addObserver(self, selector: #selector(becameActive),
                            name: UIApplication.didBecomeActiveNotification, object: nil)
+        // 0.8.23: Notification Centre, Control Centre, a call or an alert over the game: a level in play pauses
+        center.addObserver(self, selector: #selector(resignedActive),
+                           name: UIApplication.willResignActiveNotification, object: nil)
         makeWebView()
     }
 
@@ -158,6 +161,10 @@ final class GameViewController: UIViewController {
         trims += 1
         run("window.__eggTrim&&window.__eggTrim(15)")
         refreshTick()
+    }
+
+    @objc private func resignedActive() {
+        run("window.__eggFocus&&window.__eggFocus(false)")
     }
 
     @objc private func becameActive() {
