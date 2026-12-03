@@ -17,7 +17,7 @@ import { drawVillainPortrait } from './villain-art.js';
 import { freeCanvas } from './cvfree.js';
 
 const TAU = Math.PI * 2;
-export const SLICE_COL = { c1: ['#ffe27a', '#ffc21f'], b1: ['#8fd6ff', '#3fa4ea'], cp: ['#b99bff', '#7a48e8'], c2: ['#ffd070', '#ffa51f'], ch: ['#8ff0e0', '#22b8a8'], sh: ['#c8ec80', '#7cba2c'], b2: ['#7fb4ff', '#2f74dc'], c3: ['#ffb070', '#f47a1a'], sk: ['#ff9db0', '#e8486a'], rare: ['#7a5ad0', '#33206e'], vil: ['#6a3a52', '#2a1226'] };
+export const SLICE_COL = { c1: ['#ffe27a', '#ffc21f'], b1: ['#8fd6ff', '#3fa4ea'], cp: ['#b99bff', '#7a48e8'], c2: ['#ffd070', '#ffa51f'], ch: ['#8ff0e0', '#22b8a8'], sh: ['#c8ec80', '#7cba2c'], b2: ['#7fb4ff', '#2f74dc'], c3: ['#ffb070', '#f47a1a'], sk: ['#ff9db0', '#e8486a'], rare: ['#7a5ad0', '#33206e'], vil: ['#6a3a52', '#2a1226'], vr: ['#8a6ad8', '#4a2c8a'] };
 const WOOD = ['#b9793a', '#8a5426', '#4a2a10'];
 
 // ---- the prize pictures (also used by the odds sheet and the prize reveal)
@@ -74,7 +74,8 @@ export function drawVillainCard(ctx, who, cx, cy, s, t = 0) {
 // the picture of one row's prize, about s across. sl: { id, kind, n } and, when the caller knows them, the cast:
 // item (which booster), chick (whose Chick Charge), who (which villain)
 export function drawSliceIcon(ctx, sl, cx, cy, s, t = 0) {
-  if (sl.kind === 'villain') drawVillainCard(ctx, sl.who, cx, cy, s, t);
+  if (sl.kind === 'ward') { for (const d of [-1, 1, 0]) drawVillainCard(ctx, sl.who, cx + d * s * 0.27, cy + (d ? s * 0.05 : -s * 0.02), s * (d ? 0.56 : 0.66), t); } // 0.8.23 the villains' own row: three of him
+  else if (sl.kind === 'villain') drawVillainCard(ctx, sl.who, cx, cy, s, t);
   else if (sl.kind === 'coins') {
     if (sl.id === 'c1') drawCoin(ctx, cx, cy, s * 0.36, t);
     else if (sl.id === 'c2') { drawCoin(ctx, cx - s * 0.16, cy + s * 0.05, s * 0.3, t); drawCoin(ctx, cx + s * 0.16, cy - s * 0.03, s * 0.32, t); }

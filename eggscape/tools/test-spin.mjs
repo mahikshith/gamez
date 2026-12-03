@@ -174,5 +174,28 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   ok(!seen && BOOSTERS.scare.price === 700 && Object.values(BOOSTERS).every((b) => b.price <= BOOSTERS.scare.price), 'the random booster slice never gives a Scarecrow (it has its own slice and its own odds)');
   ok(COUPON.max === 1, 'one ticket at a time');
 }
+{ // 0.8.23 the villains' own row (mykee: "even if all the three line up for a villain, we should give benefit")
+  const vr = SP.TABLE.find((t) => t.id === 'vr'), w0 = { ...defaultWallet(), coins: 100 };
+  ok(vr && vr.kind === 'ward' && SP.TABLE.reduce((a, t) => a + t.w, 0) === 100, 'three of a villain is a prize in the table, and the weights still add up to 100');
+  const O = SP.odds(), sum = O.reduce((a, o) => a + o.pct, 0);
+  ok(Math.abs(sum - 100) < 1e-9 && O.some((o) => o.kind === 'ward' && o.pct > 0) && O.some((o) => o.kind === 'villain' && o.pct === SP.SPIN.miss), 'the odds page lists it with its own odds beside the lost pull; all of it adds up to 100%');
+  const sv = mk(), ST = SP.strip(sv), WH = SP.wheel(sv);
+  ok(!ST.some((o) => o.kind === 'ward') && WH.some((o) => o.kind === 'ward') && ST.filter((o) => o.kind === 'villain').length === 1 && ST.length === WH.length - 1, 'it has no tile of its own on the reels: the row is three of the one villain tile');
+  const P = SP.prizeFor(vr, w0, () => 0, 1, { wardWho: 'frog' }), w1 = SP.grant(w0, P);
+  ok(P.kind === 'ward' && P.item === 'frog' && P.worth > 0 && P.worth < BOOSTERS.scare.price && SP.wardsHeld(w1, 'frog') === 1 && w1.coins === 100, `the prize: a head start against that villain (worth ${P.worth}, a share of a Scarecrow), held in the purse`);
+  let wf = w0; for (let i = 0; i < SP.WARD.max; i++) wf = SP.grant(wf, SP.prizeFor(vr, wf, () => 0, 1, { wardWho: 'frog' }));
+  const over = SP.prizeFor(vr, wf, () => 0, 1.5, { wardWho: 'frog' }), none = SP.prizeFor(vr, w0, () => 0, 1, {});
+  ok(SP.wardsHeld(wf, 'frog') === SP.WARD.max && over.kind === 'coins' && over.instead === 'ward' && over.n > 0, `at most ${SP.WARD.max} held against one villain; then it pays coins instead (x the tier)`);
+  ok(none.kind === 'coins' && none.instead === 'ward' && none.n > 0, 'no villain left ahead of him: coins instead (never an empty row)');
+  const s = mk(); s.spin = { ...SP.state(s), bank: 1, n: 5 };
+  const lo = SP.TABLE.slice(0, SP.TABLE.indexOf(vr)).reduce((a, t) => a + t.w, 0) / 100, x = (lo + 0.01) * (1 - SP.SPIN.miss / 100);
+  const r = SP.spin(s, 'free', 'd1', seq(x), { wardWho: 'snake' });
+  ok(r && !r.miss && r.slice.id === 'vr' && r.prize.item === 'snake' && SP.wardsHeld(s.wallet, 'snake') === 1, 'a pull that lands on it wins: it is in the wallet before a reel moves');
+  const { Sim } = await import('../src/sim/sim.js'); const { LEVELS } = await import('../src/data/levels.js');
+  const a = new Sim(LEVELS[6], { mode: 'medium', ward: SP.WARD.secs }), b = new Sim(LEVELS[6], { mode: 'medium' }), c = new Sim(LEVELS[6], { mode: 'medium', scare: true, ward: SP.WARD.secs });
+  ok(a.scareT === SP.WARD.secs && b.scareT === 0 && c.scareT > a.scareT, `in the level: every villain keeps away ${SP.WARD.secs} s at the start (the Scarecrow's rule, shorter; a ticked Scarecrow keeps its own time)`);
+  const sw = (await import('../src/economy.js')).sanitizeWallet({ wards: { frog: 9, 'bad key!': 2, snake: 'x', weasel: 1 } });
+  ok(sw.wards.frog === SP.WARD.max && sw.wards.weasel === 1 && Object.keys(sw.wards).length === 2, 'a broken record in the save is made safe');
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall spin checks passed');
 process.exit(bad ? 1 : 0);

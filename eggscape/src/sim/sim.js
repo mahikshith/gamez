@@ -280,7 +280,7 @@ export class Sim {
     this.lastSaveT = -9;
     // v3 physics: global power timers, lava rocks, icicles
     this.slowT = 0; this.curseT = 0; this.jitT = 0; this.guardT = 0; this.skinT = 0;
-    this.scareT = opts.scare ? SCARE_S : 0; this.scareTick = 0; // 0.8.15 Scarecrow booster: every villain keeps away while it stands
+    this.scareT = opts.scare ? SCARE_S : opts.ward > 0 ? Math.min(SCARE_S, opts.ward) : 0; this.scare0 = this.scareT; this.scareTick = 0; // (0.8.23 opts.ward: the spin's head start, the same rule for a few seconds) // 0.8.15 Scarecrow booster: every villain keeps away while it stands
     this.lavaRocks = []; this.icicles = [];
     const LV = typeof level.lava === 'object' && level.lava, IC = level.icicles;
     this.v3T = { lava: LV ? LV.delay ?? 5 : -1, ice: IC ? IC.delay ?? 4 : -1 };
@@ -3117,7 +3117,7 @@ export class Sim {
     off('skinT', 'rockskin');
     off('curseT', 'curse');
     if (this.scareT > 0) { // the Scarecrow: whoever is in the vault, or comes in, is scared off again and again until it falls
-      const first = this.scareT === SCARE_S;
+      const first = this.scareT === (this.scare0 || SCARE_S);
       if ((this.scareTick -= DT) <= 0) { this.scareTick = 0.6; this.scareQuiet = !first; this.p2All('scare', Math.min(2.5, this.scareT + 0.6)); this.scareQuiet = false; }
       off('scareT', 'scarecrow');
     }

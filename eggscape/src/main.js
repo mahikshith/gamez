@@ -718,7 +718,14 @@ function startLevel(i, opts = {}) {
   G.heat = i >= 0 ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: save.mode }) : { tier: 1, k: 1, why: 'not a road level' };
   if (i >= 0) G.level = ENG.pacer.dealLevel(G.level, G.heat); // 0.8.23 the level as dealt at his heat: the same vault, the nest may ask for one more egg (a copy; LEVELS[i] is never changed) // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
   puzzleReset(G); G.catchPid = null;
-  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ...G.boost, strike: strikeFor(G.level, i), perk: i === -2 ? null : eggPerkId() });
+  // 0.8.23 the Lucky Spin's head start (spin.js WARD): a road level where a villain he holds one against lives uses one
+  // up, and every villain keeps away its few seconds (not on top of a Scarecrow he ticked himself)
+  G.ward = null;
+  if (i >= 0 && !G.boost.scare && save.wallet && save.wallet.wards) {
+    const who = villainKinds(G.level).find((k) => SP.wardsHeld(save.wallet, k) > 0);
+    if (who) { const w = E.sanitizeWallet(save.wallet); w.wards = { ...w.wards, [who]: w.wards[who] - 1 }; save.wallet = E.sanitizeWallet(w); G.ward = { who, secs: SP.WARD.secs }; persist(); }
+  }
+  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ward: G.ward ? G.ward.secs : 0, ...G.boost, strike: strikeFor(G.level, i), perk: i === -2 ? null : eggPerkId() });
   releaseRings(G.sim.rings); stampSweep(); // 0.8.10: the last level's ring and prop pictures go back to the phone now (render/cvfree.js)
   MS.mapRelease(i >= 0 ? envOf(i) : -1); // and the map's pictures: only the played world's band waits for the way back
   G.sim.ringSpeed = ringSpeed();
@@ -4111,6 +4118,7 @@ function landWhere(art) {
   const w = save.wallet;
   if (art.startsWith('boost:')) return { dest: 'bag', n: E.ownedCount(w, art.slice(6)) };
   if (art === 'charge') return { dest: 'bag', n: w.charges };
+  if (art.startsWith('ward:')) return { dest: 'bag', n: SP.wardsHeld(w, art.slice(5)) };
   if (art === 'ally') return { dest: 'bag', n: (w.tickets || {}).ally || 0 };
   if (/^(egg|hen|chick):/.test(art)) return { dest: 'shop' };
   return null;
@@ -5043,6 +5051,12 @@ function turnTick() {
 }
 // 0.8.21 the player's heat made visible: a moment into a try whose villains hunt harder (or gentler) than the level as
 // built, one line says so over the vault, once per try (the Pacer's tier: pacer.js HEATS)
+// 0.8.23 the head start says so once, as play begins
+function wardTick() {
+  const sim = G.sim, W = G.ward;
+  if (!W || W.said === sim || !sim || sim.state !== 'play' || G.screen !== 'play' || fuseIntroOn() || lessonOn() || sim.t < 0.3) return;
+  W.said = sim; popup(0, -sim.outerR * 0.45, `Head start: ${W.secs} s!`, { color: '#bfe6ff', size: 24, life: 1.8, solo: true }); audio.play('hud_pop', { vol: 0.6, pitch: 1.2 });
+}
 function heatTick() {
   const sim = G.sim, H = G.heat;
   if (!sim || !H || sim.state !== 'play' || G.screen !== 'play' || fuseIntroOn() || lessonOn()) return;
@@ -5061,7 +5075,7 @@ function heatTick() {
 }
 const levelHasVillain = (L) => !!L && TWIST_VILLAINS.some((k) => L[k]);
 function handleEvents() {
-  turnTick(); heatTick();
+  turnTick(); heatTick(); wardTick();
   const sim = G.sim;
   const fx = G.fx;
   for (const ev of sim.events) {
@@ -6972,7 +6986,7 @@ function drawScarecrowAt(sim, k, t) {
   drawBoosterIcon(ctx, 'scare', 0, -h * 0.5, h, calm ? 0 : t);
   ctx.restore();
   if (left > 0) { // the dial: a white disc, a green rim that runs down (orange in the last five seconds), the seconds in it
-    const r = Math.max(11, h * 0.2), cy = -h * 1.16 - r, f = clamp(left / SCARE_S, 0, 1), hot = left <= 5, beat = hot && !calm ? 1 + 0.08 * Math.sin(t * 12) : 1;
+    const r = Math.max(11, h * 0.2), cy = -h * 1.16 - r, f = clamp(left / (sim.scare0 || SCARE_S), 0, 1), hot = left <= Math.min(5, (sim.scare0 || SCARE_S) * 0.3), beat = hot && !calm ? 1 + 0.08 * Math.sin(t * 12) : 1;
     ctx.save(); ctx.translate(0, cy); ctx.scale(beat * pop, beat * pop);
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = Math.max(1.5, r * 0.12); ctx.strokeStyle = '#4a2c10'; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, r * 0.76, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.lineWidth = r * 0.24; ctx.lineCap = 'round'; ctx.strokeStyle = hot ? '#f08a1c' : '#3aa82c'; ctx.stroke();
@@ -9555,7 +9569,7 @@ function pauseHelpApply() {
   const H = G.pauseHelp, sim = G.sim;
   if (!H || H.run !== G.run || H.used || !sim || sim.state !== 'play') return;
   H.used = true;
-  if (H.id === 'scare') { sim.scareT = SCARE_S; sim.scareTick = 0; }
+  if (H.id === 'scare') { sim.scareT = sim.scare0 = SCARE_S; sim.scareTick = 0; }
   else if (H.id === 'stone') { const e = sim.aliveEggs()[0]; if (e) { sim.setStone(e, true); e.stone = Math.max(e.stone || 0, 8); } }
   else G.freeRewind = true;
   popPrize(E.BOOSTERS[H.id].name, (c, x, y, S, t) => drawBoosterIcon(c, H.id, x, y, S, t), null, 0.5);
@@ -12763,7 +12777,7 @@ function practiceIcon(k, x, y, r, t) {
 // machine and the cast tell it: a prize rises out of the tray and flies to where it lives (coins onto the purse in the
 // header, a thing into the bag); a villain row flashes red, the cabinet sags and smokes, the villains cackle in place.
 const TAU = Math.PI * 2;
-const spinSlices = () => SP.wheel(save);
+const spinSlices = () => SP.strip(save); // the reels' tiles (the odds page lists SP.wheel: the villains' own row too)
 // the thieves that can come up on the reels, with the voice each has in the game; only ones this player has met
 const SPIN_VILLAINS = { weasel: 'weasel_snicker', snake: 'snake_hiss', rats: 'rat_squeak', octopus: 'ink_squirt', frog: 'tongue_lick', eagle: 'eagle_screech', salamander: 'sal_huff', chameleon: 'tongue_lick', hermit: 'crab_snap', gator: 'gator_snap', spider: 'gear_whir', 'boss:raccoon': 'weasel_snicker', monkey: 'gecko_chirp', penguin: 'squish', urchin: 'stun_stars' }; // 0.8.18: Bandit, Coco, Pip and Spike
 for (const c of ['ice', 'woods', 'sea', 'cave', 'goggles', 'bow']) SPIN_VILLAINS['kits:' + c] = 'weasel_snicker'; // 0.8.18 kits: mama in the costume of the world she was met in (only once met: save.seen)
@@ -12776,11 +12790,11 @@ const spinBoost = () => { const all = E.BOOSTER_ORDER.filter((b) => b !== 'scare
 // the reels' pictures with the cast put in
 const spinReels = (C) => spinSlices().map((sl) => (sl.kind === 'villain' ? { ...sl, who: C.who } : sl.kind === 'booster' ? { ...sl, item: sl.id === 'b2' ? C.item2 : C.item } : sl.kind === 'charge' ? { ...sl, chick: C.chick } : sl));
 const villainName = (k) => `The ${(VILLAIN_INFO[k] || {}).name || "villain"}`;
-const sliceName = (s) => (s.kind === 'villain' ? 'A villain' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : 'Rare bird');
-const sliceNote = (s) => (s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'rare' ? 'An outfit or a chick you do not own' : '');
+const sliceName = (s) => (s.kind === 'ward' ? 'Three villains' : s.kind === 'villain' ? 'A villain' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : 'Rare bird');
+const sliceNote = (s) => (s.kind === 'ward' ? `It keeps away ${SP.WARD.secs} s in your next level with it` : s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'rare' ? 'An outfit or a chick you do not own' : '');
 // the prize's picture: the reveal's hero and the odds sheet's rows share it
 // age (chest only): seconds since it opened (under 0: still shut, its lid jumping harder as the moment comes); left out = open, at rest
-function spinArt(c, art, x, y, s, t, age) { if (art === 'chest') { if (age == null) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open'); else if (age < 0) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'ready', undefined, clamp(1 + age / 0.32, 0, 1)); else drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open', age); } else if (art === 'ticket') drawTicket(c, x, y, s * 0.9); else if (art === 'skip') drawItemArt(c, 'skip', x, y, s, t); else drawPart(c, art, x, y, s, t); }
+function spinArt(c, art, x, y, s, t, age) { if (art === 'chest') { if (age == null) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open'); else if (age < 0) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'ready', undefined, clamp(1 + age / 0.32, 0, 1)); else drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open', age); } else if (art === 'ticket') drawTicket(c, x, y, s * 0.9); else if (art.startsWith('ward:')) { drawVillainCard(c, art.slice(5), x, y, s * 0.8, t); drawPart(c, 'boost:scare', x + s * 0.3, y + s * 0.26, s * 0.42, t); } else if (art === 'skip') drawItemArt(c, 'skip', x, y, s, t); else drawPart(c, art, x, y, s, t); }
 const REEL_T = [1.9, 2.55, 3.3]; // seconds each reel runs on its own: left, middle, right (the last one keeps you waiting)
 // 0.8.17 TAP TO STOP (mykee: "the moment they tap on the screen the slot machine slowly stops"): while the reels turn,
 // each tap stops the next reel still at speed (left, middle, right); it eases down over about STOP_T, runs a touch past
@@ -12821,6 +12835,13 @@ function nudgeRead() { try { const o = JSON.parse(localStorage.getItem(NUDGE_KEY
 const nudgeOn = () => { const o = nudgeRead(); return o.n < 5 || (o.taps.length >= 3 && !o.taps.some(Boolean)); };
 function nudgeNote(tapped) { const o = nudgeRead(); o.n++; o.taps = [...o.taps, !!tapped].slice(-3); try { localStorage.setItem(NUDGE_KEY, JSON.stringify(o)); } catch (e) { /* (a private window: the hand just shows again) */ } }
 // the row a machine nobody has pulled yet rests on: three different prizes (never a villain, never two the same)
+// the villain a head start can be won against: one he has met whose levels are not all behind him (the first such
+// level from where he stands on the road); none: null (the row pays coins instead, as the odds page says)
+function spinWardWho() {
+  const from = Math.max(0, nextIdx()), met = Object.keys(SPIN_VILLAINS).filter((k) => save.seen['v:' + k] && hasPortrait(k) && !/^kits:/.test(k));
+  const ahead = met.filter((k) => LEVELS.slice(from).some((L) => villainKinds(L).includes(k)));
+  return ahead.length ? ahead[Math.floor(Math.random() * ahead.length)] : null; // (which villain is looks and place only: the roll itself is spin.js's one draw)
+}
 function restRow() { const SL = spinSlices(), n = SL.length, pick = SL.map((q, i) => i).filter((i) => SL[i].kind !== 'villain').slice(0, 3); return [0, 1, 2].map((r) => stripPos(r, pick[r] ?? r, n)); }
 function openSpin() {
   if (!SP.open(save) || G.screen === 'spin') return;
@@ -12862,12 +12883,13 @@ async function spinGo(how) {
   land.clear(); S.landOff = 0; // (the last prize's chips go)
   const snap = (w) => JSON.stringify({ ...E.sanitizeWallet(w), coins: 0 }), w0 = snap(save.wallet), c0 = E.sanitizeWallet(save.wallet).coins, M0 = SP.meter(save);
   // THE RESULT IS ROLLED HERE, before a reel moves (and saved): taps on the reels only choose when each one stops
-  const res = SP.spin(save, how, day);
+  const wardWho = spinWardWho();
+  const res = SP.spin(save, how, day, Math.random, { wardWho });
   if (!res) return;
   S.shown = { W, M: M0 }; // the controls keep showing what they showed until the reels have stopped: they must not give the result away
   S.res = res; S.miss = !!res.miss; S.stops = 0; S.henN++; S.popT = 0; S.flyT = 0; S.tapped = false; S.nudge = !save.calm && nudgeOn();
   // the cast for this pull: the booster really won (else any), his chick, and a villain he knows (a new face each time)
-  S.cast = { who: res.miss ? spinVillain(S.cast.who) : S.cast.who, item: res.prize && res.prize.kind === 'booster' && res.slice.id === 'b1' ? res.prize.item : S.cast.item, item2: res.prize && res.prize.kind === 'booster' && res.slice.id === 'b2' ? res.prize.item : S.cast.item2, chick: spinChick() };
+  S.cast = { who: res.prize && res.prize.kind === 'ward' ? res.prize.item : res.miss ? spinVillain(S.cast.who) : S.cast.who, item: res.prize && res.prize.kind === 'booster' && res.slice.id === 'b1' ? res.prize.item : S.cast.item, item2: res.prize && res.prize.kind === 'booster' && res.slice.id === 'b2' ? res.prize.item : S.cast.item2, chick: spinChick() };
   if (res.miss) { ledWhy = 'spin'; BR.why(save, 'spin', 'vil', how); persist(); S.got = null; S.big = 0; S.missHow = how; }
   else spinPrize(S, res, how, w0, c0);
   // each reel runs on by whole turns and comes to rest on the result's picture
@@ -12875,7 +12897,7 @@ async function spinGo(how) {
   // otherwise the reels show different things"): only a prize lines up. The villains' pull stops on three DIFFERENT
   // pictures: the villain on one reel (any of the three) and two different prizes on the others, never two the same,
   // so there is still no "two the same and the third just past" to tease anyone. Looks only: the roll is made above.
-  const SL = spinSlices(), n = SL.length, idx = SL.findIndex((q) => q.id === res.slice.id);
+  const SL = spinSlices(), n = SL.length, idx = SL.findIndex((q) => (res.slice.kind === 'ward' ? q.kind === 'villain' : q.id === res.slice.id)); // (the ward's row: three of the villain's own tile)
   const row = [idx, idx, idx];
   if (res.miss) {
     const pool = SL.map((q, i) => i).filter((i) => SL[i].kind !== 'villain'), vr = Math.floor(Math.random() * 3);
@@ -12961,14 +12983,14 @@ function spinPrize(S, res, how, w0, c0) {
   purse.hold(c0 - res.paid); // the prize's coins land on the purse with the prize, not before
   const chick = P.kind === 'chick' ? STRIKES.find((k) => k.id === P.item) : null, coins = P.kind === 'coins' || conv, w = save.wallet;
   S.big = P.rare || P.kind === 'coupon' || res.slice.id === 'c3' ? 1 : 0.4; // how loud the machine cheers
-  const art = coins ? 'coins' : P.kind === 'booster' ? 'boost:' + P.item : P.kind === 'coupon' ? 'ticket' : P.kind === 'charge' ? 'charge' : P.kind === 'skip' ? 'skip' : P.kind === 'hen' ? 'hen:' + P.item : 'chick:' + P.item;
+  const art = coins ? 'coins' : P.kind === 'ward' ? 'ward:' + P.item : P.kind === 'booster' ? 'boost:' + P.item : P.kind === 'coupon' ? 'ticket' : P.kind === 'charge' ? 'charge' : P.kind === 'skip' ? 'skip' : P.kind === 'hen' ? 'hen:' + P.item : 'chick:' + P.item;
   S.got = {
-    name: coins ? `${gained} coins` : P.kind === 'booster' ? (P.n > 1 ? `${P.n} x ${P.name}` : P.name) : P.kind === 'hen' ? `${P.name} outfit` : chick ? chick.name : P.name,
+    name: coins ? `${gained} coins` : P.kind === 'ward' ? 'Head start!' : P.kind === 'booster' ? (P.n > 1 ? `${P.n} x ${P.name}` : P.name) : P.kind === 'hen' ? `${P.name} outfit` : chick ? chick.name : P.name,
     art, coins: gained > 0 ? gained : 0, from: c0 - res.paid,
     // 0.8.16 (mykee: "if the user gets any power up from the reward machine, they should know what exactly it does")
-    what: coins ? '' : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
+    what: coins ? '' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
     // where it lives: coins on the purse; boosters, charges and tickets in the bag (with how many there are now); looks in the shop
-    where: coins ? null : P.kind === 'booster' ? { dest: 'bag', n: E.ownedCount(w, P.item) } : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : { dest: 'shop' },
+    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? { dest: 'bag', n: E.ownedCount(w, P.item) } : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : { dest: 'shop' },
   };
 }
 // the prize out of the tray: it rises and grows (SPIN_POP), shows its name and what it does (spinHold), then flies
@@ -13045,7 +13067,7 @@ function drawSpin() {
       if (r.want && !r.stop) { if (reelSettling(r, G.t)) r.want = false; else if (reelAt(r, G.t + 0.01) - reelAt(r, G.t) >= 0.07) stopReel(S, i); } // a tap while it wound up: now
       const prev = S.reels[i], pos = reelAt(r, G.t);
       S.reels[i] = pos; speed[i] = (pos - prev) / dtF;
-      if (Math.floor(pos) !== Math.floor(prev) && !r.done && G.t - S.tickT > 0.05) { S.tickT = G.t; audio.play('slot_tick', { vol: 0.55, pitch: 0.92 + 0.1 * i }); if (G.t - S.buzzT > 0.16 && speed[i] < 9) { S.buzzT = G.t; buzz('tick'); } }
+      if (Math.floor(pos) !== Math.floor(prev) && !r.done && G.t - S.tickT > 0.05) { S.tickT = G.t; audio.play('slot_tick', { vol: 0.55, pitch: 0.92 + 0.1 * i }); if (G.t - S.buzzT > (speed[i] < 9 ? 0.11 : 0.085)) { S.buzzT = G.t; buzz(speed[i] < 9 ? 'tick' : 'notch'); } } // 0.8.23 (mykee: "proper scrollable haptics when the roulette is running"): the whole run is felt, a light ratchet while the reels fly, a firmer tick for each tile as they slow (it was the slow tiles only)
       if (G.t >= reelLock(r) && !r.done) { r.done = true; S.joltT = G.t; S.stops++; S.henN++; audio.play('slot_stop', { pitch: S.miss ? (i === S.vilReel ? 0.667 : S.stops > 1 ? 0.8 : 1) : [1, 1.125, 1.26][i] }); buzz('pick'); } // it locks as it overshoots: the clunk (a step up for each prize, a step down for each villain), and the cabinet takes the knock
     });
     if (S.run.every((r) => G.t >= reelEnd(r))) {
@@ -13213,7 +13235,7 @@ function drawSpin() {
   }
   if (!idle) { ui.buttons.length = 0; ui.buttons.push({ id: 'spin:skip', x: -1e4, y: -1e4, w: 3e4, h: 3e4 }); } // a tap anywhere: the next reel stops (and later, the prize goes on its way)
   if (land.active()) land.draw(ctx, u, A, { ...LAND_KIT, ui, purse: S.purseR }); // the purse (and the bag) in the header, and what flies into them
-  if (S.sheet) drawSpinOdds(spinSlices().map((sl) => (sl.kind === 'villain' ? { ...sl, who: S.cast.who } : sl)));
+  if (S.sheet) drawSpinOdds(SP.wheel(save).map((sl) => (sl.kind === 'villain' || sl.kind === 'ward' ? { ...sl, who: S.cast.who } : sl)));
 }
 // the odds: every prize on the reels, what it is, how often it comes
 function spinBack() { if (!themeBack(ctx, ui.skin, W_, H_, H_ * 0.8, true)) { const bg = ctx.createLinearGradient(0, 0, 0, H_); bg.addColorStop(0, '#221a52'); bg.addColorStop(0.6, '#3d2560'); bg.addColorStop(1, '#5a2a5e'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W_, H_); } }

@@ -144,7 +144,7 @@ export function noteFreeCoins(adDay, day) {
 export function defaultWallet() {
   return { coins: 0, owned: {}, skins: ['classic'], skin: 'classic', chests: 0, charges: 0, henSkins: ['classic'], henSkin: 'classic', noAds: false, daily: '',
     // 2026-11-16 shop revamp: owned power chicks, the Golden Egg Bank, coin items, and what real money bought
-    chicks: [], bank: 0, golden: 0, tickets: { ally: 0, skip: 0 }, noInter: false, payer: false, spend: 0, lastBuyAt: 0, starter: false, season: '', premDay: '', tokens: [], treasures: [],
+    chicks: [], bank: 0, golden: 0, tickets: { ally: 0, skip: 0 }, noInter: false, payer: false, spend: 0, lastBuyAt: 0, starter: false, season: '', premDay: '', tokens: [], treasures: [], wards: {},
     // 2026-11-20 shop 2.0: The Whole Coop owned; the boosters tried free from the shop (Free sample), and today's claim
     collector: false, sampled: [], sampleDay: '', sampleId: '',
     // 0.8.15: a half-price ticket held (0 or 1)
@@ -191,6 +191,7 @@ export function sanitizeWallet(w) {
   out.golden = int(w.golden, 99);
   const tk = w.tickets && typeof w.tickets === 'object' ? w.tickets : {};
   out.tickets = { ally: int(tk.ally, MAX_TICKETS), skip: int(tk.skip, MAX_TICKETS) };
+  { const wd = w.wards && typeof w.wards === 'object' ? w.wards : {}; out.wards = {}; for (const [k, v] of Object.entries(wd)) { const n = int(v, 3); if (n > 0 && /^[a-z:]{2,24}$/.test(k)) out.wards[k] = n; } } // 0.8.23 the spin's villain row: head starts held, by villain (spin.js WARD)
   out.noInter = !!w.noInter;
   out.payer = !!w.payer;
   out.spend = Math.max(0, Math.round((Number(w.spend) || 0) * 100) / 100);

@@ -49,8 +49,8 @@ export const SPIN = { every: 3, from: 3, bankMax: 3, adPerDay: 3, coin: [400, 55
 
 // The prizes. w = weight = the odds in percent of a pull that wins (they add up to 100).
 export const TABLE = [
-  { id: 'c1', kind: 'coins', n: FAUCETS.spin.coins[0], w: 22 }, // 0.8.17 the Mint: 20 / 40 / 100 (were 30 / 60 / 150)
-  { id: 'b1', kind: 'booster', n: 1, w: 17 },
+  { id: 'c1', kind: 'coins', n: FAUCETS.spin.coins[0], w: 16 }, // (0.8.23: 22 -> 16 and b1 17 -> 15: their share went to the villains' own row, vr) // 0.8.17 the Mint: 20 / 40 / 100 (were 30 / 60 / 150)
+  { id: 'b1', kind: 'booster', n: 1, w: 15 },
   { id: 'cp', kind: 'coupon', n: 1, w: 8 }, // 0.8.15: a half-price ticket for one thing to own (economy.js COUPON)
   { id: 'c2', kind: 'coins', n: FAUCETS.spin.coins[1], w: 16 },
   { id: 'ch', kind: 'charge', n: 1, w: 12 },
@@ -59,7 +59,16 @@ export const TABLE = [
   { id: 'c3', kind: 'coins', n: FAUCETS.spin.coins[2], w: 5 },
   { id: 'sk', kind: 'skip', n: 1, w: 4 },
   { id: 'rare', kind: 'rare', n: 1, w: 3 },
+  // 0.8.23 (mykee 2026-12-03 18:16: "even if all the three line up for a villain, we should give benefit ... 2 or 3
+  // seconds kind of an advantage for the user during that particular villain; if the user has already crossed it, some
+  // other bonus"): THREE of a villain is a prize of its own, with its own stated odds: a head start against him. In the
+  // next level he lives in, every villain keeps away for WARD.secs at the start (the Scarecrow's rule, shorter). The
+  // villain is one still ahead on the road (main.js); with none ahead, or WARD.max held already, it pays coins instead.
+  // It is a row of the SAME villain tile the lost pull shows once, so it has no tile of its own on the reels (strip()).
+  { id: 'vr', kind: 'ward', n: 1, w: 8 },
 ];
+export const WARD = { secs: 6, max: 3, scareS: 20 };
+export const wardsHeld = (wallet, who) => Math.max(0, Math.min(WARD.max, Math.floor(Number(((wallet && wallet.wards) || {})[who]) || 0)));
 const TOTAL = TABLE.reduce((a, s) => a + s.w, 0);
 // the villains' row: no prize
 export const VILLAIN = { id: 'vil', kind: 'villain', n: 0 };
@@ -70,6 +79,7 @@ export const hitRate = () => { let n = 0; for (let k = 0; k <= SPIN.missRow; k++
 // the odds of one pull as shown to the player: every prize, then the villains: [{ id, kind, n, pct }] (they add up to 100)
 export const odds = () => [...TABLE.map((s) => ({ id: s.id, kind: s.kind, n: s.n, pct: ((s.w * 100) / TOTAL) * (1 - MISS) })), { ...VILLAIN, pct: SPIN.miss }];
 // the wheel as drawn for this save: [{ id, kind, n (coins already x tier), pct }]
+export const strip = (save) => wheel(save).filter((o) => o.kind !== 'ward'); // the reels' tiles: every prize and the villain (three of him are the ward's row)
 export const wheel = (save) => odds().map((o) => (o.kind === 'coins' ? { ...o, n: Math.round((o.n * coinX(save)) / 5) * 5 } : o));
 // each slice's arc on the wheel as fractions of a turn, clockwise from the top: [{ id, a0, a1 }]
 export function slices() { let a = 0; return TABLE.map((s) => { const a0 = a; a += s.w / TOTAL; return { id: s.id, a0, a1: a }; }); }
@@ -137,8 +147,13 @@ export function roll(rand = Math.random) {
 }
 // what a slice turns into for this wallet (which booster, which rare bird). rand picks among equals.
 // -> { id, kind, n, item?, name, worth }   kind: coins | booster | charge | skip | hen | chick
-export function prizeFor(slice, wallet, rand = Math.random, x = 1) {
+export function prizeFor(slice, wallet, rand = Math.random, x = 1, ctx = {}) {
   const pick = (list) => list[Math.min(list.length - 1, Math.floor(rand() * list.length))];
+  if (slice.kind === 'ward') { // ctx.wardWho: a villain still ahead of him (main.js); none, or the most already held: coins
+    const who = ctx && ctx.wardWho;
+    if (!who || wardsHeld(wallet, who) >= WARD.max) { const n = Math.round((FAUCETS.spin.coins[1] * x) / 5) * 5; return { id: slice.id, kind: 'coins', n, name: `${n} coins`, worth: n, instead: 'ward' }; }
+    return { id: slice.id, kind: 'ward', n: 1, item: who, name: 'Head start', worth: Math.round((BOOSTERS.scare.price * WARD.secs) / WARD.scareS / 5) * 5 };
+  }
   if (slice.kind === 'coins') { const n = Math.round((slice.n * x) / 5) * 5; return { id: slice.id, kind: 'coins', n, name: `${n} coins`, worth: n }; }
   if (slice.kind === 'charge') return { id: slice.id, kind: 'charge', n: slice.n, name: CHARGE_ITEM.name, worth: CHARGE_ITEM.price * slice.n };
   if (slice.kind === 'skip') return { id: slice.id, kind: 'skip', n: 1, name: ITEMS.skip.name, worth: ITEMS.skip.price };
@@ -165,6 +180,7 @@ export function grant(wallet, P) {
   if (P.kind === 'coins') w.coins += P.n;
   else if (P.kind === 'booster') return giftBooster(w, P.item, P.n); // a full stack pays the Mint's gift share in coins (a quarter), so a winning pull is never empty
   else if (P.kind === 'coupon') w.coupon = 1;
+  else if (P.kind === 'ward') w.wards = { ...w.wards, [P.item]: Math.min(WARD.max, wardsHeld(w, P.item) + 1) };
   else if (P.kind === 'charge') { const n = Math.min(P.n, MAX_CHARGES - w.charges); w.charges += n; w.coins += Math.round(((P.n - n) * CHARGE_ITEM.price * GIFT_FULL) / 5) * 5; } // 0.8.17: a full sack pays the Mint's gift share
   else if (P.kind === 'skip') { if (w.tickets.skip < MAX_TICKETS) w.tickets = { ...w.tickets, skip: w.tickets.skip + 1 }; else w.coins += ITEMS.skip.price; }
   else if (P.kind === 'hen') { if (!ownsHenSkin(w, P.item)) w.henSkins = [...w.henSkins, P.item]; else w.coins += P.worth; }
@@ -176,7 +192,7 @@ export function grant(wallet, P) {
 // -> null when that way is not open, else { prize, slice, how, paid, miss } with save.wallet and save.spin updated.
 // One draw decides: the top SPIN.miss hundredths of it are the villains' row (when this pull may lose at all), the
 // rest is spread over the prizes by their weights. On a villain row prize is null; what the pull cost is spent.
-export function spin(save, how, dayStr, rand = Math.random) {
+export function spin(save, how, dayStr, rand = Math.random, ctx = {}) {
   const W = ways(save, dayStr), S = state(save);
   if (how === 'free' ? !W.free : how === 'ad' ? !W.ad : how !== 'coin' || W.coin == null || sanitizeWallet(save.wallet).coins < W.coin) return null;
   const sure = W.sure, x = Math.min(0.999999, Math.max(0, rand()));
@@ -187,7 +203,7 @@ export function spin(save, how, dayStr, rand = Math.random) {
   S.n++; S.again = 0;
   if (!sure && x >= 1 - MISS) { S.miss++; return { prize: null, slice: VILLAIN, how, paid, miss: true }; } // the villains: no prize
   S.miss = 0;
-  const slice = roll(() => (sure ? x : x / (1 - MISS))), prize = prizeFor(slice, save.wallet, rand, coinX(save));
+  const slice = roll(() => (sure ? x : x / (1 - MISS))), prize = prizeFor(slice, save.wallet, rand, coinX(save), ctx);
   save.wallet = grant(save.wallet, prize);
   return { prize, slice, how, paid, miss: false };
 }
@@ -200,7 +216,7 @@ export function meanWorth(wallet, x = 1) {
     else if (s.kind === 'rare') {
       const hens = HEN_SKIN_ORDER.filter((h) => !HEN_SKINS[h].premium && HEN_SKINS[h].price > 0 && !ownsHenSkin(wallet, h)).map((h) => HEN_SKINS[h].price), ch = CHICK_IDS.filter((c) => !ownsChick(wallet, c)).map((c) => CHICK_PRICES[c]), all = [...hens, ...ch];
       v += (s.w / TOTAL) * (all.length ? all.reduce((a, b) => a + b, 0) / all.length : SPIN.rareCoins);
-    } else v += (s.w / TOTAL) * prizeFor(s, wallet, () => 0, x).worth;
+    } else v += (s.w / TOTAL) * prizeFor(s, wallet, () => 0, x, { wardWho: 'weasel' }).worth;
   }
   return v;
 }
