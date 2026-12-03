@@ -78,6 +78,24 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(PAIR_OK.size >= 4 && !fails.length, `${n} runs of the cleared pairs: no villain ever stands on another` + (fails.length ? ': ' + fails.slice(0, 6).join(' | ') : ''));
   ok([...PAIR_OK].every((p) => p === p.split('+').sort().join('+') && p.split('+').every((c) => CASTS[c])), 'cleared pairs are named sorted, from the cast list');
 }
+{ // Villain Brawl: thorns seal the way out, two snakes slip through them, their crash burns the nearest thorns away
+  const base = LEVELS[56], before = JSON.stringify(base), L = mixLevel(base, { rule: 'brawl' }), out = L.rings[L.rings.length - 1];
+  ok(L.name === 'Villain Brawl' && Array.isArray(L.snake) && L.snake.length === 2 && out.gaps.every((g) => g.curtain) && !(L.orbs || []).some((o) => /^fire/.test(o.type)), 'brawl: two snakes, every way out sealed with thorns, no fire lying in the vault');
+  ok(JSON.stringify(base) === before, 'brawl: the vault it came from is not touched');
+  const sim = new Sim(L, { mode: 'medium' }), ring = () => sim.rings[sim.rings.length - 1]; let crash = 0, inside = 0, burnt = 0;
+  for (let i = 0; i < 40 / DT && sim.state === 'play' && !burnt; i++) {
+    sim.step(DT); if (sim.snakes.some((S) => S.inside && S.pts[0] && Math.hypot(S.pts[0].x, S.pts[0].y) < ring().r - 0.2)) inside = 1;
+    for (const e of sim.events) if (e.type === 'snakeClash') crash++; sim.events.length = 0;
+    if (crash && ring().gaps.some((g) => g.curtain && (g.curtain.burning || !g.curtain.alive))) burnt = 1;
+  }
+  ok(inside === 1, 'brawl: a snake slips through the thorns into the vault');
+  ok(crash > 0 && burnt === 1, 'brawl: the two snakes crash and the thorns on the way out catch fire');
+  const plain = new Sim(mixLevel(base, { cast: ['snake'] }), { mode: 'medium' }), g = { curtain: { alive: true } };
+  ok(plain.snakeGap(g) === false && sim.snakeGap(g) === true, 'only in a brawl does a snake pass a live thorn curtain');
+  let lost = 0, n = 0; // nobody plays: the level is not won by waiting
+  for (const v of [7, 9, 11, 22, 26, 32]) { const s2 = new Sim(mixLevel(LEVELS[v - 1], { rule: 'brawl' }), { mode: 'medium' }); for (let i = 0; i < 60 / DT && s2.state === 'play'; i++) s2.step(DT); n++; if (!s2.savedLog.length) lost++; }
+  ok(lost === n, `brawl: nobody plays on ${n} vaults, no egg gets home by itself`);
+}
 { // Freeze Frame: the gate
   const L = mixLevel(LEVELS[8], { rule: 'freeze', cast: ['raccoon'] }), sim = new Sim(L, { mode: 'medium' }), G = {};
   ok(ruleOf(sim) === 'freeze', 'the rule is read from the level');

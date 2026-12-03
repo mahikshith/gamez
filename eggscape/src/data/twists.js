@@ -3,14 +3,14 @@
 // different combinations are okay, but never ever repeatable kind of a thing".
 // A twist level is DEALT from four dials, never hand-built:
 //   VAULT  the rings, thorns, pads, orbs and barriers of a campaign level (any of the 60)
-//   TWIST  level.rule ('' | 'freeze' | 'dark' | 'catch', src/puzzle.js)
+//   TWIST  level.rule ('' | 'freeze' | 'dark' | 'catch', src/puzzle.js; 'brawl': sim.js snakeGap and clashStep)
 //   CAST   which villains walk in (CASTS below: each is the level data that villain needs, nothing else)
 //   WORLD  the theme (backdrop, ring look), and with it the feel
 //   MODS   parts the engine already has, laid onto the vault by data (MODS below): linked rings, a portal, moon
 //          gravity, gusts, thunder. mykee 2026-12-02 17:56: "two opposite rings that one twists the other ... we could
 //          also make the portal kind of a level ... space kind of levels as well, with a different set of twists".
 // mixLevel(base, pick) returns plain level data for the Sim. Pure data: no DOM, no save, no coins.
-export const TWIST_NAME = { freeze: 'Freeze Frame', dark: 'Lights Out', catch: 'Mama Catch' };
+export const TWIST_NAME = { freeze: 'Freeze Frame', dark: 'Lights Out', catch: 'Mama Catch', brawl: 'Villain Brawl' };
 
 // every key of level data that brings a villain or a fight in: a mix starts from an empty vault
 export const VILLAIN_KEYS = ['weasel', 'raccoon', 'snake', 'snakes', 'frog', 'monkey', 'penguin', 'rats', 'kits', 'salamander', 'chameleon', 'eagle',
@@ -72,6 +72,11 @@ export function mixLevel(base, pick = {}) {
   if (pick.theme) L.theme = pick.theme;
   if (pick.rule) L.rule = pick.rule;
   if (pick.rule === 'dark') L.chickEggs = [{ kind: 'glow', hatched: true }]; // the lantern
+  if (pick.rule === 'brawl') { // Villain Brawl: thorns seal the way out, two rival snakes slip in through them from two sides; when the two crash, the sparks burn the nearest thorns away (sim.js clashStep). No other fire in the vault
+    L.snake = [{ delay: 3, speed: 0.4, a: 20 }, { delay: 4.5, speed: 0.4, a: 160, brain: 'greedy' }];
+    for (const g of L.rings[L.rings.length - 1].gaps) g.curtain = 1;
+    L.orbs = (L.orbs || []).filter((q) => !/^fire/.test(q.type));
+  }
   L.name = pick.name || TWIST_NAME[pick.rule] || L.name;
   L.id = pick.id || 900 + (base.id || 0);
   L.twist = { vault: base.id, rule: pick.rule || '', cast: [...(pick.cast || [])], mods: [...(pick.mods || [])] };

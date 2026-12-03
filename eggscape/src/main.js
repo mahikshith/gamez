@@ -4425,6 +4425,9 @@ function v3Event(ev, fx) {
       fx.chips(ev.x, ev.y, '#aab2bd', 8, 2.5);
       popup(ev.x, ev.y + 0.5, 'Smash!', { color: '#e6e6e6', size: 20, life: 0.9 });
       break;
+    case 'brawlSpark': // Villain Brawl: the crash's sparks fly to the thorns on the way out
+      for (let k = 1; k <= 9; k++) fx.sparkle(ev.x + (ev.tx - ev.x) * k / 9, ev.y + (ev.ty - ev.y) * k / 9, k === 9 ? 10 : 3, k % 2 ? '#ff9a3c' : '#ffe27a');
+      break;
     case 'curtainBurn':
       audio.play('fire_ignite');
       fx.smoke(ev.x, ev.y, 4);

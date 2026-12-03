@@ -1757,6 +1757,11 @@ export class Sim {
         S.mood = 'ouch'; S.moodT = 0.5; S.mouthOpen = 1;
       }
       const n = this.rings.length, r = Math.hypot(hit.x, hit.y), ch = clamp(this.chAt(r), 0, n - 1), type = CLASH.orbs[this.clashN++ % CLASH.orbs.length];
+      if (this.level.rule === 'brawl') { // Villain Brawl: the crash throws sparks, and the nearest thorn curtain on the way out catches fire
+        const ring = this.rings[n - 1], ha = Math.atan2(hit.y, hit.x); let bg = null, bd = 9;
+        for (const g of ring.gaps) { const C = g.curtain; if (!C || !C.alive || C.burning) continue; const d = Math.abs(wrap(ring.body.getAngle() + g.a - ha)); if (d < bd) { bd = d; bg = g; } }
+        if (bg) { bg.curtain.burning = true; const q = ring.body.getWorldPoint(Vec2(ring.r * Math.cos(bg.a), ring.r * Math.sin(bg.a))); this.emit('curtainBurn', { x: q.x, y: q.y, ring: ring.i }); this.emit('brawlSpark', { x: hit.x, y: hit.y, tx: q.x, ty: q.y }); }
+      }
       this.addOrb(type, ch, Math.atan2(hit.y, hit.x), 'clash', Math.min(r, this.orbFloor(ch)));
       this.predPts += CLASH.pts;
       this.clashCD = CLASH.cd;
@@ -1866,8 +1871,9 @@ export class Sim {
   snakesNear(x, y, R) { return this.snakes.filter((S) => !S.gone && S.inside && S.pts.length && Math.hypot(S.pts[0].x - x, S.pts[0].y - y) < R); }
 
   // a gap the snake can slither through: not a shut door, a live thorn curtain or a grate
+  // (Villain Brawl, level.rule 'brawl': the thorns seal the way out for the eggs only, a snake slips through them)
   snakeGap(g) {
-    return !(g.shut && g.o < 0.5) && !(g.curtain && g.curtain.alive) && !g.grate;
+    return !(g.shut && g.o < 0.5) && !(g.curtain && g.curtain.alive && this.level.rule !== 'brawl') && !g.grate;
   }
 
   // A live barrier in the snake's channel that its head would run into (moving by da). A barrier that
