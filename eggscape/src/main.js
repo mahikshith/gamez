@@ -1361,7 +1361,8 @@ function pointerDown(e) {
     const inR = (R) => R && x >= R.x && x <= R.x + R.w && y >= R.y && y <= R.y + R.h;
     const land = ui.A.w > ui.A.h * 1.15, cx = inR(G.carRect) && G.carS && G.carS.max > 0 ? G.carS : inR(G.stripRect) && G.stripS && G.stripS.max > 0 ? G.stripS : null; // (0.8.18: the chick row, or the card's row of faces; card819: the booster strip)
     const cy = inR(G.ipRect) && G.ipage && G.ipage.max > 0 ? G.ipage : land && inR(G.ipRectR) && G.ipageR && G.ipageR.max > 0 ? G.ipageR : null;
-    if (cx || cy) G.pdrag = { pid: e.pointerId, cand: { x: cx, y: cy }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] };
+    const px = cx || (G.introPages && !G.stkCard && !save.calm && !G.got && !xfModal() ? introPager() : null); // 0.8.23: anywhere else a sideways drag turns the card's page
+    if (px || cy) G.pdrag = { pid: e.pointerId, cand: { x: px, y: cy }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] };
   }
   if (G.screen === 'store') { // 0.8.21 the shop's dial and stage: a sideways drag turns the row, an up/down one scrolls the page (the first clear move picks)
     if (!save.calm && G.screenT < 0.45) { G.screenT = 0.45; XF.t0 = -9; } // a tap skips the way in (and still does its job)
@@ -1466,7 +1467,7 @@ function pointerMove(e) {
       if (pts.length) for (const q of pts) pd.smp.push([hx ? q.clientX : q.clientY, q.timeStamp || now]); else pd.smp.push([c, now]);
       while (pd.smp.length > 2 && now - pd.smp[0][1] > 100) pd.smp.shift();
       pd.last = c; pd.lt = now;
-      if (pd.sc.pager) pagerDrag(-(pd.s0 + (pd.y0 - c))); // the shop's pages follow the finger
+      if (pd.sc.pager) (pd.sc.intro ? ipagerDrag : pagerDrag)(-(pd.s0 + (pd.y0 - c))); // the shop's pages (and the level card's two) follow the finger
       else dragTo(pd.sc, pd.s0 + (pd.y0 - c) * (pd.ax === 'x' && pd.gain ? pd.gain : 1), scrollLim()); // follows the finger; past an end it stretches (scroll.js)
     }
     return;
@@ -1512,7 +1513,7 @@ function pointerUp(e) {
   if (G.catchPid === e.pointerId) G.catchPid = null;
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   const pd = G.pdrag;
-  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && pd.sc.pager) pagerRelease(flingSpeed(pd)); else if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
+  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && pd.sc.pager) (pd.sc.intro ? ipagerRelease : pagerRelease)(flingSpeed(pd)); else if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
   if (G.screen === 'wonder') wonder.pointerUp(e); // WONDER
   const ct = G.chickTap; // v3.2: tap = power
   if (ct && ct.pid === e.pointerId && Math.hypot(e.clientX - ct.x, e.clientY - ct.y) < 14 * ui.u && G.t - ct.t < 0.45 && G.sim) { G.sim.tapChick(ct.id); buzz('chick'); }
@@ -1718,7 +1719,7 @@ async function press(id) {
         const A = G.pickAsk && G.pickAsk.lid === G.level.id ? G.pickAsk : (G.pickAsk = { lid: G.level.id, n: 0, t: 0 });
         A.n++; A.t = G.t;
         if (A.n < 3) {
-          G.itab = 'chicks'; if (G.ipage) { G.ipage.y = 0; G.ipage.v = 0; G.ipage.to = null; } // the Chicks tab (0.8.14: on a phone on its side too)
+          ipagerTab('chicks'); // the Chicks tab (0.8.14: on a phone on its side too)
           audio.play('cluck', { pitch: 0.8, vol: 0.5 });
           break; // 0.8.18 words818: no words: the hand taps the chicks faster and the tiles jump (pickJump)
         }
@@ -1727,10 +1728,7 @@ async function press(id) {
         G.stkSel = { lid: G.level.id, id: S.id }; G.introPick = { id: S.id, t: G.t, lid: G.level.id };
         G.sim.stkEquip(strikeFor(G.level, G.li));
       }
-      if (G.screen === 'intro' && G.li >= 0 && save.wallet) { // card819: owned boosters that fit, none ticked: the first tap shows them (ui/nudge.js)
-        const U = boostUse(G.level), nid = playNudge({ won3: !earlyDays(), owned: save.wallet.owned || {}, order: E.BOOSTER_ORDER, first: U.first, last: U.last, hide: G.golden ? ['golden'] : [], ticked: G.boostSel ? G.boostSel.size : 0, nudged: !!(G.goNudge && G.goNudge.lid === G.level.id && G.goNudge.seq === G.scrSeq) });
-        if (nid) { G.goNudge = { lid: G.level.id, seq: G.scrSeq, t0: G.t, id: nid }; audio.play('hud_pop', { vol: 0.5 }); buzz('settle'); break; }
-      }
+      if (G.itab !== 'chicks' && introNudge()) break; // card819: owned boosters that fit, none ticked: the first tap shows them (0.8.23: on the level page, where the boosters are)
       { const T = introChicks(); if (T.id) { save.lastStk = T.id; if (T.choice) save.seen.pickN = (save.seen.pickN || 0) + 1; persist(); } }
       if (worldOpener(G.level)) { save.intro[G.level.id] = 1; persist(); }
       pacerGo(); // the level card's dare: taken or declined (the Pacer)
@@ -2370,10 +2368,10 @@ async function press(id) {
         G.boostLast = b;
       } else if (id === 'car:prev' || id === 'car:next') { // the chick picker's arrows: one chick back / on (the row glides, the stage plays it)
         const R = G.car; if (R && R.step) { const k = clamp(Math.round((R.to != null ? R.to : R.y) / R.step) + (id === 'car:next' ? 1 : -1), 0, Math.round(R.max / R.step)); R.v = 0; R.to = k * R.step; audio.play('ui_tap'); }
-      } else if (id === 'inext') { await press('itab:chicks');
+      } else if (id === 'inext') { if (introNudge()) return; await press('itab:chicks'); // (owned boosters, none ticked: the first tap shows them, as PLAY did)
       } else if (id && id.startsWith('itab:')) { // the level page's tabs
         if (G.itab !== id.slice(5)) buzz('settle'); // (0.8.17: a light tick as the tab changes)
-        if (G.itab !== id.slice(5)) { G.itab = id.slice(5); if (G.ipage) { G.ipage.y = 0; G.ipage.v = 0; G.ipage.to = null; } }
+        ipagerTab(id.slice(5)); // 0.8.23: the page slides in from its side
       } else if (id === 'party:tap') { // the unlock party: a tap skips to the coins
         const R = G.party; if (R && R.phase === 'show') { R.t0 = G.t - partyEnd(R.sku === PREMIUM_SKU ? E.bundleParts(R.sku).chicks.length : 0); R.cues = 99; R.arrived = true; }
       } else if (id === 'party:close') { G.party = null;
@@ -8454,6 +8452,14 @@ function introBackdrop() {
   if (G.screenT > 0.25) captureBack(); // after the first frames (the scene settles): reuse it from now on
 }
 
+// card819 (ui/nudge.js): PLAY or NEXT with owned boosters that fit and none ticked: the first tap shows them. -> nudged
+function introNudge() {
+  if (!(G.screen === 'intro' && G.li >= 0 && save.wallet)) return false;
+  const U = boostUse(G.level), nid = playNudge({ won3: !earlyDays(), owned: save.wallet.owned || {}, order: E.BOOSTER_ORDER, first: U.first, last: U.last, hide: G.golden ? ['golden'] : [], ticked: G.boostSel ? G.boostSel.size : 0, nudged: !!(G.goNudge && G.goNudge.lid === G.level.id && G.goNudge.seq === G.scrSeq) });
+  if (!nid) return false;
+  G.goNudge = { lid: G.level.id, seq: G.scrSeq, t0: G.t, id: nid }; audio.play('hud_pop', { vol: 0.5 }); buzz('settle');
+  return true;
+}
 // which chicks this level offers: { open, id (the equipped one), choice (2+ to pick from), need (a first-timer must tap one) }
 function introChicks() {
   const open = strikesOpen(), K = G.sim && G.sim.stk;
@@ -8523,7 +8529,8 @@ function chickCard(S, x, y, w, h, s, o) {
     pictoWarn(ctx, tx + iz / 2, ty, iz * 0.7); ui.text(PW[1], tx + iz + 6 * s, ty, { size: 13 * s, color: ui.C.warn, maxW: tw - iz - 6 * s, noRecord: true });
   } else {
     const ah = h - 2 * pad - o.textH;
-    artStage(pad, pad, w - 2 * pad, ah, s, () => drawStrikeStage(ctx, S.id, pad, pad + 2 * s, w - 2 * pad, ah - 4 * s, G.t));
+    const big = o.bare ? 0.3 : 0; // (a picture tile: the chick a third bigger, feet on the same line)
+    artStage(pad, pad, w - 2 * pad, ah, s, () => drawStrikeStage(ctx, S.id, pad, pad + 2 * s - (ah - 4 * s) * big * 0.9, w - 2 * pad, (ah - 4 * s) * (1 + big), G.t));
     // (the power badge moved off the art, 2026-11-19, mykee: it covered the chick; it now leads the power line below)
     const bz = Math.min(ah * 0.5, w * 0.36);
     if (o.locked) { ui.roundRect(pad + 1.5 * s, pad + 3.5 * s, w - 2 * pad - 3 * s, ah - 7 * s, 12 * s); ctx.fillStyle = 'rgba(10,14,30,0.38)'; ctx.fill(); }
@@ -8532,16 +8539,21 @@ function chickCard(S, x, y, w, h, s, o) {
       ctx.beginPath(); ctx.arc(lx, ly, lz * 0.62, 0, 7); ctx.fillStyle = '#25355c'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
       ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = lz * 0.12; ctx.beginPath(); ctx.arc(lx, ly - lz * 0.12, lz * 0.2, Math.PI, 0); ctx.stroke();
       ctx.fillStyle = '#ffd24a'; ui.roundRect(lx - lz * 0.3, ly - lz * 0.12, lz * 0.6, lz * 0.42, lz * 0.08); ctx.fill();
-      const price = o.locked.price, ph = Math.min(22 * s, ah * 0.4), pw = Math.min(w - 2 * pad - 6 * s, ph * 2 + ui.measure(String(price), ph * 0.7)), px = w / 2 - pw / 2, py = pad + ah - ph - 3 * s;
+      const price = o.locked.price, ph = o.bare ? Math.min(25 * s, o.textH - 4 * s) : Math.min(22 * s, ah * 0.4), pw = Math.min(w - 2 * pad - 6 * s, ph * 2 + ui.measure(String(price), ph * 0.7)), px = w / 2 - pw / 2, py = o.bare ? pad + ah + (o.textH - ph) / 2 + 1 * s : pad + ah - ph - 3 * s; // (a picture tile: the price under the art, where an open chick has its power's badge)
       ui.roundRect(px, py, pw, ph, ph / 2); ctx.fillStyle = o.locked.canAfford ? '#3eb42d' : '#8a7a68'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.stroke();
       drawCoin(ctx, px + ph * 0.55, py + ph / 2, ph * 0.36, G.t);
       ui.text(String(price), px + ph * 1.0 + (pw - ph) / 2 - ph * 0.1, py + ph / 2 + 0.5 * s, { size: ph * 0.7, align: 'center', color: '#fff', maxW: pw - ph, noRecord: true });
     }
+    if (o.bare && !o.locked) { // a picture tile: under the art only the power's badge
+      const by = pad + ah + o.textH / 2 + 1 * s;
+      ctx.beginPath(); ctx.arc(w / 2, by, o.bd / 2, 0, 7); ctx.fillStyle = '#25355c'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
+      pictoPower(ctx, S.id, w / 2, by, o.bd * 0.86, G.t);
+    }
     let ty = pad + ah + o.ns * 0.75;
     const nmCol = S.col ? ui.tint(S.col[1], -0.3) : ui.C.ink;
-    (o.two ? S.name.split(' ') : [S.name]).forEach((wd) => { ui.text(wd, w / 2, ty, { size: o.ns, align: 'center', color: nmCol, maxW: w - 2 * pad, noRecord: true }); ty += o.ns * 1.1; });
+    if (!o.bare) (o.two ? S.name.split(' ') : [S.name]).forEach((wd) => { ui.text(wd, w / 2, ty, { size: o.ns, align: 'center', color: nmCol, maxW: w - 2 * pad, noRecord: true }); ty += o.ns * 1.1; });
     ty += o.ls * 0.3;
-    o.lines.forEach((l, j) => {
+    if (!o.bare) o.lines.forEach((l, j) => {
       if (j === 0) { // a solid round badge with the power's pictogram, then the power in words
         const bd = o.ls * 1.75, tw = Math.min(ui.measure(l, o.ls), w - 2 * pad - bd - 5 * s), x0 = w / 2 - (bd + 5 * s + tw) / 2;
         ctx.save(); ctx.globalAlpha = 1;
@@ -8965,7 +8977,7 @@ function heroBackdrop(gy, info, shade) {
   ctx.fillStyle = g; if (shade.x != null) ctx.fillRect(L0, 0, W_ - L0, H_); else ctx.fillRect(0, L0, W_, H_ - L0);
   const t = ctx.createLinearGradient(0, 0, 0, 90 * ui.u); t.addColorStop(0, 'rgba(14,8,4,0.35)'); t.addColorStop(1, 'rgba(14,8,4,0)'); // the header's ground
   ctx.fillStyle = t; ctx.fillRect(0, 0, W_, 90 * ui.u);
-  captureBack();
+  if (!G.ipgDraw) captureBack();
 }
 // a word bubble over what was tapped (a star, a perk, a face without a scene): 1.5 s, then it fades
 function lcTipDraw(s) {
@@ -9005,7 +9017,46 @@ function lcPress(id) {
   audio.play('ui_tap'); G.lcPop = { id, t0: G.t };
   say();
 }
+// 0.8.23 THE CARD'S TWO PAGES (mykee 17:23: "make it a carousel too, two cards instead of one: boosters and the rest on
+// one, power chicks on the other; swipe; NEXT first, then PLAY"). The level page and the chicks' page stand side by
+// side over the one still world: a sideways drag pulls the other in with the finger, NEXT and Back slide to it. The
+// shop's pager, for two pages (G.ipg.x: this page's offset in px; tab2 / side: the other page and where it stands).
+// Calm motion: the page changes without a slide.
+const IPAGES = ['level', 'chicks'];
+function introPager() { return G.ipg || (G.ipg = { pager: true, intro: true, x: 0, v: 0, y: 0, max: 0, tab2: null, side: 1, t: G.t }); }
+function ipagerRest() { const PG = G.ipg; if (PG) { PG.x = 0; PG.tab2 = null; } }
+function ipagerDrag(x) {
+  const PG = introPager(), dir = x < 0 ? 1 : -1, nb = G.introPages ? IPAGES[IPAGES.indexOf(G.itab || 'level') + dir] : null;
+  if (!nb) { PG.x = x * 0.28; PG.tab2 = null; return; } // no page that way: it stretches a little and comes back
+  PG.tab2 = nb; PG.side = dir; PG.x = x;
+}
+function ipagerSwap(dir) { const PG = introPager(), old = G.itab || 'level'; G.itab = PG.tab2; PG.tab2 = old; PG.x += dir * W_; PG.side = -dir; if (G.ipage) { G.ipage.y = 0; G.ipage.v = 0; G.ipage.to = null; } if (save.calm) ipagerRest(); }
+function ipagerRelease(v) { const PG = introPager(); if (!PG.tab2) return; if (Math.abs(PG.x) > W_ * 0.3 || (v * PG.side > 500 && Math.abs(PG.x) > 14 * ui.u)) { ipagerSwap(PG.side); buzz('settle'); } }
+function ipagerTab(tab) { // NEXT, Back, the chick's face: the page slides in from its own side
+  const PG = introPager(), old = G.itab || 'level'; if (old === tab) return;
+  const dir = IPAGES.indexOf(tab) > IPAGES.indexOf(old) ? 1 : -1;
+  G.itab = tab; if (G.ipage) { G.ipage.y = 0; G.ipage.v = 0; G.ipage.to = null; }
+  if (save.calm || G.screen !== 'intro') { ipagerRest(); return; }
+  PG.tab2 = old; PG.side = -dir; PG.x = dir * W_ * 0.85; PG.t = G.t;
+}
+function ipagerStep() {
+  const PG = G.ipg; if (!PG) return null;
+  if (!(G.pdrag && G.pdrag.moved && G.pdrag.sc === PG) && (PG.x || PG.tab2)) { const dt = clamp(G.t - PG.t, 0, 0.05); PG.x *= Math.exp(-dt * 13); if (Math.abs(PG.x) < 0.7) ipagerRest(); }
+  PG.t = G.t;
+  return PG.x || PG.tab2 ? PG : null;
+}
 function drawLevelIntro(L, acc) {
+  const PG = ipagerStep();
+  if (!PG) { G.ipgDraw = false; drawLevelIntro1(L, acc); return; }
+  const me = G.itab || 'level', b0 = ui.buttons.length, r0 = ui.rects.length;
+  G.ipgDraw = true; // (the backdrop is not kept as this visit's still picture while a page is off its place)
+  try {
+    if (PG.tab2) { G.itab = PG.tab2; ctx.save(); ctx.translate(PG.x + PG.side * W_, 0); try { drawLevelIntro1(L, acc); } finally { ctx.restore(); G.itab = me; } ui.buttons.length = b0; ui.rects.length = r0; }
+    ctx.save(); ctx.translate(PG.x, 0); try { drawLevelIntro1(L, acc); } finally { ctx.restore(); }
+    if (Math.abs(PG.x) > 3) { ui.buttons.length = b0; ui.rects.length = r0; } // a page off its place: nothing in it can be pressed
+  } finally { G.ipgDraw = false; }
+}
+function drawLevelIntro1(L, acc) {
   ui.calm = save.calm;
   const u = ui.u, A = ui.A, C = ui.C, calm = save.calm, low = PERF.low, st = G.screenT;
   const land = A.w > A.h * 1.15;
@@ -9015,13 +9066,14 @@ function drawLevelIntro(L, acc) {
   const hardLv = isHardLevel(L) && G.li >= 0 && save.mode !== 'easy'; // 0.8.15: the level before each boss (sim.js HARD_LEVEL)
   const INK = 'rgba(40,20,5,0.9)';
   const pg = G.ipage || (G.ipage = { y: 0, v: 0, max: 0, t: G.t, lid: null });
-  if (pg.lid !== L.id + ':' + G.li) { pg.lid = L.id + ':' + G.li; pg.y = 0; pg.v = 0; G.itab = 'level'; G.lcTip = null; }
+  if (pg.lid !== L.id + ':' + G.li) { pg.lid = L.id + ':' + G.li; pg.y = 0; pg.v = 0; G.itab = 'level'; G.lcTip = null; ipagerRest(); }
   G.ipRect = null; G.ipRectR = null; G.ipAnchor = {}; G.carRect = null; G.carS = null; // (nothing on this page scrolls up and down)
   const T = introChicks(), locked = lockedChicks();
   if (!T.open.length && locked.length) T.id = null;
   const items = [...T.open.map((S) => ({ S })), ...locked.map((c) => ({ S: STRIKE[c.id], locked: c }))];
   const hasCh = items.length > 0, pick = hasCh && G.itab === 'chicks';
-  const early = earlyDays(), showBoost = !!save.wallet && !early;
+  const early = earlyDays(), showBoost = !!save.wallet && !early && !pick; // 0.8.23: the boosters live on the level page; the chicks have the second page to themselves
+  G.introPages = hasCh; // (the pager: a sideways drag turns the page only when there is a second one)
   const s = u * clamp(A.w / (390 * u), 0.82, 1), pad = 16 * u;
   const th = G.theme && G.theme.palette;
   const W0 = Math.min(A.w - 2 * pad, land ? 1180 * s : 520 * s), x0 = A.cx - W0 / 2;
@@ -9072,7 +9124,7 @@ function drawLevelIntro(L, acc) {
   const bigButton = (x, y, w) => {
     const nb0 = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done, bs = (land ? 27 : 30) * s, k = calm ? 1 : nb0 ? 1 + 0.06 * Math.abs(Math.sin((G.t - G.goNudge.t0) * Math.PI * 1.6)) : 1 + 0.022 * (0.5 - 0.5 * Math.cos((G.t * Math.PI * 2) / 1.7)); // breathing: the eye lands here (card819: it beats while the nudge waits)
     ctx.save(); if (k !== 1) { ctx.translate(x + w / 2, y + BTN / 2); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + BTN / 2)); }
-    if (!pick && T.need) ui.button('inext', 'NEXT', x, y, w, BTN, { kind: 'primary', shimmer: true, icon: ICON.next, size: bs }); // a chick to pick first: on to the picker
+    if (!pick && hasCh) ui.button('inext', 'NEXT', x, y, w, BTN, { kind: 'primary', shimmer: true, icon: ICON.next, size: bs }); // 0.8.23 (mykee: "two cards ... NEXT first, then PLAY"): the level page leads on to the chicks' page, PLAY is there
     else ui.button('go', pick && T.need ? 'PICK A CHICK' : 'PLAY', x, y, w, BTN, pick && T.need ? { kind: 'off', size: bs * 0.89 } : { kind: 'primary', shimmer: true, icon: ICON.play, size: bs }); // need: the button says what is missing (it still takes the tap and nudges)
     ctx.restore();
   };
@@ -9097,9 +9149,11 @@ function drawLevelIntro(L, acc) {
     return P;
   };
   const LENT = G.li === -3 && luckyS() ? luckyS().powers : [], LENT_H = 46 * s;
+  const DOTS = hasCh ? 14 * s : 0; // the two pages' dots, over the button
   const bottom = (x, w, g = gp) => { // from the bottom of the safe rect up; returns the top of what it drew
     let y = A.y1 - mb - BTN;
     bigButton(x, y, w);
+    if (DOTS) { y -= DOTS; for (let i = 0; i < 2; i++) { const on = (i === 1) === pick; ctx.beginPath(); ctx.arc(x + w / 2 + (i - 0.5) * 16 * s, y + DOTS * 0.42, (on ? 4.2 : 3.2) * s, 0, TAU); ctx.fillStyle = on ? '#ffd23a' : 'rgba(255,246,220,0.5)'; ctx.fill(); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(40,20,5,0.6)'; ctx.stroke(); } }
     G.stripRect = null; G.stripS = null;
     if (LENT.length) { // a Lucky Run's vault: the powers lent so far stand over PLAY (they start this vault, free)
       y -= g + LENT_H; const is = LENT_H * 0.92, sp = is + 10 * s, x0 = x + w / 2 - (sp * (LENT.length - 1)) / 2;
@@ -9116,7 +9170,7 @@ function drawLevelIntro(L, acc) {
     if (rh > 0) { y -= g + rh; ringSpeedStrip(x, y, w, s); }
     return y;
   };
-  const bottomH = (w, g = gp) => mb + BTN + (LENT.length ? g + LENT_H : 0) + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
+  const bottomH = (w, g = gp) => mb + BTN + DOTS + (LENT.length ? g + LENT_H : 0) + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
   // card819: PLAY with no booster ticked (press 'go', ui/nudge.js): the owned ones' tick boxes pulse, a ghost finger taps the
   // best one (1.2 s), PLAY beats until a tick or the next tap. Calm: a steady gold rim, no finger.
   const NG = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done ? G.goNudge : null;
@@ -9294,7 +9348,13 @@ function drawLevelIntro(L, acc) {
       ui.buttons.push({ id: 'star:' + i, ...rect });
     });
   };
-  const STARH = 64 * s;
+  const STARH = 72 * s;
+  // the aim: the goals and, at their right in the same row, the chips in force (never more than two fifths of the row)
+  const aimRow = (x, y, w, h) => {
+    if (!perks.length) return goalRow(x, y, w, h);
+    const f = Math.min(1, (h * 0.86) / (PR * 2), (w * 0.4) / (perks.length * PR * 2 + (perks.length - 1) * PG)), wd = (perks.length * PR * 2 + (perks.length - 1) * PG) * f;
+    goalRow(x, y, w - wd - 8 * s, h); perkRow(x + w - wd, y + h / 2, f);
+  };
   // the perks in force (the Pacer's dare, the win streak's free boosters, a free try, the egg skin's power): their badges
   // in the stage's lower right corner, right edge at xr, feet at yb. (The 0.8.19 card rebuild left perkRow uncalled: the
   // dare could not be taken any more. qa-overlap's pacer-dare state caught it.)
@@ -9326,8 +9386,10 @@ function drawLevelIntro(L, acc) {
     const r0 = ui.rects.length, b0 = ui.buttons.length, cy = y + CTOP, tl = [];
     const ns = land ? Math.min(15 * s, ...items.map(({ S }) => (15 * s * (cw - 14 * s)) / Math.max(1, ui.measure(S.name, 15 * s)))) : Math.min(17 * s, cw / 7.2), ls = Math.min(13.5 * s, cw / 9);
     const lines = items.map(({ S }) => (land ? [] : wrapText((POWER_WORDS[S.id] || [''])[0], ls, cw - 14 * s - ls * 2.2).slice(0, 1)));
-    const two = !land && items.some(({ S }) => ui.measure(S.name, ns) > cw - 14 * s), textH = land ? ns * 1.15 + 8 * s : ns * 1.15 * (two ? 2 : 1) + 6 * s + ls * 1.2 + ls * 0.6 + 6 * s;
-    const az = 44 * s, ay = cy + 7 * s + (ch - 14 * s - textH) / 2 - az / 2, aL = nI > 1 && ci > 0 ? x - az * 0.37 : null, aR = nI > 1 && ci < nI - 1 ? x + w - az * 0.63 : null;
+    // (0.8.23, the card's second page: the tiles are pictures: the chick and its power's badge. The one in focus has its
+    // name and what it does over the stage, so a tile repeats no words: 22 to 26 words on the page before, 12 at most now)
+    const two = false, bd = Math.min(30 * s, cw * 0.26), textH = bd + 8 * s;
+    const az = Math.max(44, 44 * s), cutG = Math.max(6.5, 7 * s), ay = cy + 7 * s + (ch - 14 * s - textH) / 2 - az / 2, aLx = Math.max(x - az * 0.37, A.x + 2), aRx = Math.min(x + w - az * 0.63, A.x + A.w - az - 2), aL = nI > 1 && ci > 0 ? aLx : null, aR = nI > 1 && ci < nI - 1 ? aRx : null;
     ctx.save(); ctx.beginPath(); ctx.rect(x - 8 * s, y, w + 16 * s, rowH); ctx.clip();
     const Asel = (G.cardSel || (G.cardSel = {})), Afoc = (G.cardFoc || (G.cardFoc = {}));
     const ease = (M, id, want) => { const q = M[id] || (M[id] = { v: want, t: G.t }); const dt = Math.min(0.05, Math.max(0, G.t - q.t)); q.t = G.t; q.v += (want - q.v) * Math.min(1, dt * 14); return q.v; };
@@ -9337,9 +9399,9 @@ function drawLevelIntro(L, acc) {
       const sel = ease(Asel, S.id, S.id === T.id ? 1 : 0), foc = ease(Afoc, S.id, i === ci ? 1 : 0);
       const pk = G.introPick && G.introPick.id === S.id ? G.introPick : null, bt = pk ? G.t - pk.t : 9;
       ctx.save(); ctx.globalAlpha *= 1 - (T.need ? 0.1 : 0.22) * (1 - foc);
-      chickCard(S, rx, cy, cw, ch, s, { sel, foc, lockR: rx + cw / 2 < x + w / 2 - 1, dim: false, locked: LK, tipGlow: !!(LK && G.introTip && G.introTip.id === S.id), need: T.need, i, acc: G.introAcc, wide: false, lines: lines[i], ls, ns, two, textH, ...pickJump(bt, !!LK, T) });
+      chickCard(S, rx, cy, cw, ch, s, { sel, foc, lockR: rx + cw / 2 < x + w / 2 - 1, dim: false, locked: LK, tipGlow: !!(LK && G.introTip && G.introTip.id === S.id), need: T.need, i, acc: G.introAcc, wide: false, bare: true, bd, lines: lines[i], ls, ns, two, textH, ...pickJump(bt, !!LK, T) });
       ctx.restore();
-      const x0r = Math.max(rx, aL != null ? aL + az + 2 * s : -1e9), x1r = Math.min(rx + cw, aR != null ? aR - 2 * s : 1e9);
+      const x0r = Math.max(rx, aLx + az + cutG), x1r = Math.min(rx + cw, aRx - cutG); // (both sides alike, an arrow there or not: the row of tap boxes stays centred)
       if (x1r - x0r < 12 * s) return;
       const rect = { x: x0r, y: cy, w: x1r - x0r, h: ch }, bid = LK ? 'stk:buy:' + S.id : 'stk:pick:' + S.id;
       ui.record(rect, 'btn:' + bid, 'btn:' + bid); ui.buttons.push({ id: bid, ...rect });
@@ -9357,7 +9419,7 @@ function drawLevelIntro(L, acc) {
   const cS = nI ? items[carCenter()] : null;
   // the chick in focus on the hero: its power playing, its name, what it does and its downside in a few words
   const pickHero = (V) => {
-    ui.record(V, 'panel:hero');
+    ui.record(V, 'panel:art:hero');
     if (!cS) return;
     const S = cS.S, Hc = G.howC || (G.howC = { id: null, t0: G.t });
     if (Hc.id !== S.id) { Hc.id = S.id; Hc.t0 = G.t; }
@@ -9375,18 +9437,21 @@ function drawLevelIntro(L, acc) {
     if (PW[1] && V.h > 230 * s) line(PW[1], yy, '#ffb8a0', (X, Y) => pictoWarn(ctx, X, Y, wfs * 1.1));
   };
   // its way in under the row: taken (a green check), one to take, or locked (free at a later level, or unlock now)
-  const WAYH = 38 * s;
+  const WAYH = Math.max(44, 40 * s);
   const wayRow = (x, y, w) => {
     if (!cS) return;
     const S = cS.S, LK = cS.locked, cy = y + WAYH / 2;
     if (LK) {
       const tip = G.introTip && G.introTip.id === S.id ? shortTip(G.introTip.line) || G.introTip.line : '';
-      const free = tip || (S.premium ? 'Premium chick' : `Free at level ${S.unlock}`), buy = !early;
-      const bw = buy ? Math.min(w * 0.5, ui.measure(`Unlock ${LK.price}`, 18 * s) + 64 * s) : 0, fw = w - bw - (buy ? 10 * s : 0);
-      const fx = x + (buy ? 0 : (w - Math.min(fw, ui.measure(free, 16 * s) + 30 * s)) / 2), lz = 18 * s, lx = fx + lz * 0.55;
-      ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = lz * 0.14; ctx.beginPath(); ctx.arc(lx, cy - lz * 0.12, lz * 0.24, Math.PI, 0); ctx.stroke(); ctx.fillStyle = '#ffd24a'; ui.roundRect(lx - lz * 0.36, cy - lz * 0.14, lz * 0.72, lz * 0.56, lz * 0.1); ctx.fill();
-      ui.text(free, fx + lz * 1.25, cy, { size: 16 * s, color: tip ? '#bfe2ff' : '#fff3cf', stroke: INK, strokeW: 4 * s, maxW: fw - lz * 1.3, tag: 'intro:way0' });
-      if (buy) ui.button('stk:buy:' + S.id, `Unlock ${LK.price}`, x + w - bw, y, bw, WAYH, { kind: LK.canAfford ? 'primary' : 'secondary', icon: (c, X, Y, Z) => drawCoin(c, X, Y, Z * 0.5, G.t), size: 18 * s });
+      const free = tip || (S.premium ? '' : `Level ${S.unlock}`), buy = !early; // (a premium chick wears its crown: no words for it)
+      // one group on the row's middle: the padlock and the level that frees it (none for a premium chick), then the way to unlock it now
+      const fs = 17 * s, lz = 18 * s, bw = buy ? Math.min(w * 0.5, ui.measure(`Unlock ${LK.price}`, fs) + 64 * s) : 0, gp = buy && free ? 14 * s : 0;
+      const tw = free ? Math.min(ui.measure(free, fs), w - bw - gp - lz * 1.3) : 0, fw = free ? lz * 1.25 + tw : 0, fx = x + (w - fw - gp - bw) / 2, lx = fx + lz * 0.55;
+      if (free) {
+        ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = lz * 0.14; ctx.beginPath(); ctx.arc(lx, cy - lz * 0.12, lz * 0.24, Math.PI, 0); ctx.stroke(); ctx.fillStyle = '#ffd24a'; ui.roundRect(lx - lz * 0.36, cy - lz * 0.14, lz * 0.72, lz * 0.56, lz * 0.1); ctx.fill();
+        ui.text(free, fx + lz * 1.25, cy, { size: fs, color: tip ? '#bfe2ff' : '#fff3cf', stroke: INK, strokeW: 4 * s, maxW: tw + 1, tag: 'intro:way0' });
+      }
+      if (buy) ui.button('stk:buy:' + S.id, `Unlock ${LK.price}`, fx + fw + gp, y, bw, WAYH, { kind: LK.canAfford ? 'primary' : 'secondary', icon: (c, X, Y, Z) => drawCoin(c, X, Y, Z * 0.5, G.t), size: fs });
     } else if (S.id === T.id) {
       const str = 'Your chick', pw = ui.measure(str, 17 * s) + 52 * s, px = x + w / 2 - pw / 2, ph = 34 * s, py = cy - ph / 2;
       ui.roundRect(px, py, pw, ph, ph / 2); ctx.fillStyle = '#4cae2e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#2f7a1c'; ctx.stroke();
@@ -9422,14 +9487,16 @@ function drawLevelIntro(L, acc) {
       let slack = avail - fixed() - stH - nbk * gmin;
       if (slack > 0) { const gr = 1 + clamp((slack * 0.35) / Math.max(1, (nF ? faceH(D) : 0) + SH), 0, 0.16), f0 = fixed(); SH *= gr; D = faceD(iw, gr); slack -= fixed() - f0; }
       const g = Math.max(6 * s, gmin + Math.max(0, slack) / nbk);
+      // 0.8.23 (mykee: "fit the goals and the side chips into the goals: show the AIM at the top, with its information"):
+      // the three goals lead the page, the chips in force (the streak's flame, a free try, the egg's power) in the same
+      // row beside them; who is in the level stands under the stage, over the boosters
       let y = top + g;
-      const fy = nF ? y : null; if (nF) y += faceH(D) + g;
+      const sy = goals ? y : null; if (goals) y += SH + g;
       const V = { x: A.x + 4 * s, y, w: Vw, h: stH }; y += stH + g;
-      const sy = goals ? y : null;
-      stageBack(V, { y: (goals ? sy : y) - g * 0.5 });
+      const fy = nF ? y : null;
+      stageBack(V, { y: y - g * 0.5 });
       drawStage(V);
-      if (goals) goalRow(x0, sy, iw, SH);
-      perkCorner(x0 + iw, V.y + V.h - 6 * s);
+      if (goals) aimRow(x0, sy, iw, SH); else perkCorner(x0 + iw, V.y + V.h - 6 * s);
       if (nF) faceRow(x0, fy, iw, D);
       header(x0, hdrY, iw);
       bottom(x0, iw, g);
@@ -9453,9 +9520,8 @@ function drawLevelIntro(L, acc) {
       const g = Math.max(4 * s, (avail - used) / nb);
       let by = top + g;
       drawStage(V);
-      if (nF) { faceRow(rx, by, rw, D); by += faceH(D) + g; }
-      if (goals) goalRow(rx, by, rw, SH);
-      perkCorner(V.x + V.w - 8 * s, V.y + V.h - 8 * s);
+      if (goals) { aimRow(rx, by, rw, SH); by += SH + g; } else perkCorner(V.x + V.w - 8 * s, V.y + V.h - 8 * s);
+      if (nF) faceRow(rx, by, rw, D);
       header(x0, hdrY, W0);
       bottom(rx, rw, g);
     }
