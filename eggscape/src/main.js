@@ -12521,7 +12521,7 @@ function drawLevels() {
   // 0.8.22 the Lucky Run's door: a beanstalk beside the road in every world he has reached, once a run can be dealt to him
   // (render/mapside.js beanSpot). No button: the plant itself is tapped. The day's chest waits on its cloud; today's run
   // played: the cloud is bare (the page still opens)
-  if (luckyReady() || luckyS()) {
+  if (BEAN_DOOR && (luckyReady() || luckyS())) {
     const S = luckyS(), state = (S && !S.over) || luckyFree() ? 'ready' : 'done', wMax = envOf(clamp((save.unlocked || 1) - 1, 0, LEVELS.length - 1));
     for (let w = 0; w <= wMax && w < L.nw; w++) {
       const b = MSIDE.beanSpot(L, w); if (!b) continue;
@@ -13385,6 +13385,11 @@ function spinRowBlock(s, o = {}) {
 // state is save.run = { day, live, n } (day: the day a run that paid was played; live: the run in hand, it survives a
 // closed app; n: runs started, the next run's seed). One page (screen 'lucky') carries the run: its trail of five
 // vaults up to the chest, the pick of one of three powers after a win, and the end, where the chest opens.
+// 0.8.23 (mykee 2026-12-03 19:33: "that ladder kind of a thing ... with hen jumping on one of the leaves ... I didn't
+// like that design at all. I would prefer a diverging map pathway"): the beanstalk door is OFF the map, so its ladder
+// page is not reached by a player. The run's rules (run.js) and its vaults stay: they come back as a branch of the map
+// itself (the trails). A run left in hand keeps its chest until then.
+const BEAN_DOOR = false;
 const luckyS = () => (save.run && save.run.live) || null;
 const luckyReady = () => RUN.runReady(LEVELS, DECK, save.unlocked || 1);
 const luckyFree = () => RUN.runFree(save, today());
