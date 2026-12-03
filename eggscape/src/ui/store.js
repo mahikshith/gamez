@@ -1087,7 +1087,7 @@ function drawDeal(ui, ctx, D, x, y, w, h, s, t, st) {
   if (!it) return;
   ui.frame(x, y, w, fh, { s, r: 16 * s, fw: 5 * s, lip, record: true, tag: 'panel:card:deal', wa: '#fff1a8', wb: '#ffc83a', wc: '#c98a10', glow: '#ffe27a', glowA: fa });
   if (!D.done) ui.buttons.push({ id: 'tile:' + D.key, x, y, w, h: fh });
-  const a = fh - 2 * p, ax = x + p, ay = y + p;
+  const bh = Math.max(44, 46 * s), a = D.done ? fh - 2 * p : fh - 2 * p - bh - 8 * s, ax = x + p, ay = y + p; // 0.8.23: the button runs the card's whole width under the picture and the words (it was a short 42 px one beside the picture)
   ui.well(ax, ay, a, a, { s, r: 12 * s, a: '#ffe9a8', b: '#fff7d8', shade: 'rgba(120,70,0,0.25)', border: 'rgba(150,100,20,0.5)' });
   ui.record({ x: ax, y: ay, w: a, h: a }, 'store:icon:deal');
   const bounce = fl < 0.6 ? 1 + 0.2 * Math.sin((fl / 0.6) * Math.PI) : 1;
@@ -1100,19 +1100,18 @@ function drawDeal(ui, ctx, D, x, y, w, h, s, t, st) {
     ui.text('New deal tomorrow', tx + tw / 2, y + fh * 0.74, { size: 14 * s, align: 'center', maxW: tw, color: C.ink2, tag: 'store:dealnext' });
     return;
   }
-  let cy = ay + 2 * s;
-  ui.text(it.name, tx + tw / 2, cy + nameS * 0.6, { size: nameS, align: 'center', maxW: tw, color: C.ink, tag: 'store:name:deal' }); cy += nameS * 1.3;
+  ui.text(it.name, tx + tw / 2, ay + a * 0.2, { size: nameS, align: 'center', maxW: tw, color: C.ink, tag: 'store:name:deal' });
   // the normal price, struck through, then the deal price, both with a coin
   const ps = 17 * s, wasS = String(D.was), nowS = String(D.price), ww = ui.measure(wasS, ps * 0.85), nw = ui.measure(nowS, ps * 1.15), cr = ps * 0.5, gap = 12 * s;
-  const tot = cr * 2 + 4 * s + ww + gap + cr * 2 + 4 * s + nw; let px = tx + tw / 2 - tot / 2; const py = cy + ps * 0.6;
+  const tot = cr * 2 + 4 * s + ww + gap + cr * 2 + 4 * s + nw; let px = tx + tw / 2 - tot / 2; const py = ay + a * 0.53;
   drawCoin(ctx, px + cr, py, cr * 0.85, t); px += cr * 2 + 4 * s;
   ui.text(wasS, px, py, { size: ps * 0.85, color: 'rgba(110,70,30,0.75)', tag: 'store:dealwas' });
   ctx.strokeStyle = '#e8402e'; ctx.lineWidth = 2.5 * s; ctx.beginPath(); ctx.moveTo(px - 2 * s, py + 3 * s); ctx.lineTo(px + ww + 2 * s, py - 3 * s); ctx.stroke(); px += ww + gap;
   drawCoin(ctx, px + cr, py, cr, t); px += cr * 2 + 4 * s;
-  ui.num(nowS, px, py, { size: ps * 1.15, tag: 'store:dealnow' }); cy += ps * 1.45;
-  ui.text(OFF_TAG + ' today', tx + tw / 2, cy + 7 * s, { size: 13.5 * s, align: 'center', maxW: tw, color: '#c0392b', tag: 'store:dealoff' });
-  const bh = 42 * s, ok = st.wallet.coins >= D.price;
-  ui.button('deal:buy', nowS, tx, ay + a - bh, tw, bh, { kind: ok ? 'primary' : 'off', icon: coinIcon(t), size: 19 * s, shimmer: ok && !ui.calm });
+  ui.num(nowS, px, py, { size: ps * 1.15, tag: 'store:dealnow' });
+  ui.text(OFF_TAG + ' today', tx + tw / 2, ay + a * 0.85, { size: 13.5 * s, align: 'center', maxW: tw, color: '#c0392b', tag: 'store:dealoff' });
+  const ok = st.wallet.coins >= D.price;
+  ui.button('deal:buy', nowS, x + p, y + fh - p - bh, w - 2 * p, bh, { kind: ok ? 'primary' : 'off', icon: coinIcon(t), size: 19 * s, shimmer: ok && !ui.calm });
 }
 
 // FREE TODAY: the daily gift, a free sample (or a free boost for a video), free coins for a video. Tiles that act on a tap.
@@ -1684,72 +1683,102 @@ function packRooms(ctx, skus, fc, x, y, w, h, cx, cy, t, s, calm) {
 }
 // ---- Featured: the one-time packs round The Whole Coop (mykee: "optimize for 4.99", "easy to compare")
 export const PACK_ROW = ['starter_nest', 'eggscape_collector', 'eggscape_premium']; // the Coop opens in the centre
-// THE COMPARE STRIP: one fixed row of what the packs can hold; for a pack each is lit (with its real count) or grey
-const CMP = [
-  { art: 'levels', of: (B) => (B.premium ? '' : null) },
-  { art: 'chicks', of: (B) => { const k = B.chicks.filter((c) => CHICK_IDS.includes(c)).length; return k ? 'x' + k : null; } },
-  { art: 'golden', of: (B) => (B.premium ? '' : null) },
-  { art: 'hens', of: (B) => { const k = B.hens.filter((h) => h !== 'golden').length; return k ? 'x' + k : null; } },
-  { art: 'eggs', of: (B) => { const k = B.eggs.filter((e) => e !== 'golden').length; return k ? 'x' + k : null; } },
-  { art: 'chicks9', of: (B) => { const k = B.chicks.filter((c) => !CHICK_IDS.includes(c)).length; return k ? 'x' + k : null; } },
-  { art: 'coins', of: (B) => (B.coins ? fmtNum(B.coins) : null) },
-];
-const cmpOf = (sku) => { const B = bundleParts(sku); return CMP.map((C) => C.of(B)); };
-const cmpOne = (sku, q) => { if (CMP[q].art !== 'hens') return null; const H2 = bundleParts(sku).hens.filter((h) => h !== 'golden'); return H2.length === 1 ? 'hen:' + H2[0] : null; }; // one outfit: that outfit's own picture
-function cmpArt(ctx, art, cx, cy, c, t) {
-  if (art === 'golden') { drawHenSkinPreview(ctx, 'golden', cx - c * 0.08, cy + c * 0.02, c * 0.82, t); drawSkinPreview(ctx, 'golden', cx + c * 0.24, cy + c * 0.2, c * 0.34, t); return; }
-  drawPart(ctx, art, cx, cy, c, t);
-}
-const cmpH = (c, s) => c + 20 * s;
-// the strip at (x, y), w wide, cells c: lit by the row's position (a cross-fade between two packs); the centred pack's
-// lit cells pop in one after another (age: since it settled), then a light sweeps over them now and then
-function drawCompare(ui, ctx, skus, f, x, y, w, c, s, t, age, calm) {
-  const n = CMP.length, g = (w - n * c) / (n - 1), i0 = Math.max(0, Math.min(skus.length - 1, Math.floor(f))), i1 = Math.min(skus.length - 1, i0 + 1), a = clamp01(f - i0);
-  const A = cmpOf(skus[i0]), B = cmpOf(skus[i1]), near = a < 0.5 ? A : B;
-  ui.record({ x, y, w, h: cmpH(c, s) }, 'store:cmp');
-  let j = 0;
-  for (let q = 0; q < n; q++) {
-    const cx = x + q * (c + g) + c / 2, cy = y + c / 2, lit = (A[q] != null ? 1 - a : 0) + (B[q] != null ? a : 0);
-    let pop = 1;
-    if (near[q] != null) { const el = age - 0.12 - j * 0.09; j++; pop = calm || el > 0.4 ? 1 : el <= 0 ? 0.001 : backOut(el / 0.3); }
-    // the cell: dark and grey when the pack lacks it
-    ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill(); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.stroke();
-    if (lit < 0.999) {
-      ctx.save(); ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); ctx.clip(); ctx.globalAlpha *= 0.4;
-      cmpArt(ctx, CMP[q].art, cx, cy, c * 0.86, 0);
-      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(cx - c / 2, cy - c / 2, c, c);
-      ctx.restore();
-    }
-    if (lit > 0.001) {
-      ctx.save(); ctx.globalAlpha *= lit; ctx.translate(cx, cy); ctx.scale(pop, pop); ctx.translate(-cx, -cy);
-      ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); const gg = ctx.createLinearGradient(0, cy - c / 2, 0, cy + c / 2); gg.addColorStop(0, '#fffbe8'); gg.addColorStop(1, '#ffe39a'); ctx.fillStyle = gg; ctx.fill();
-      ctx.lineWidth = 2 * s; ctx.strokeStyle = '#e8a116'; ctx.stroke();
-      cmpArt(ctx, cmpOne(a < 0.5 ? skus[i0] : skus[i1], q) || CMP[q].art, cx, cy - (near[q] ? 2 * s : 0), c * 0.86, t);
-      if (!calm) { // the sweep of light
-        const ph = ((t * 0.45 + q * 0.035) % 1.6) - 0.3;
-        if (ph > 0 && ph < 1) { ctx.save(); ui.roundRect(cx - c / 2, cy - c / 2, c, c, 11 * s); ctx.clip(); const lx = x + ph * (w + 2 * c) - c, lg = ctx.createLinearGradient(lx - c * 0.5, 0, lx + c * 0.5, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,0.55)'); lg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = lg; ctx.fillRect(cx - c / 2, cy - c / 2, c, c); ctx.restore(); }
-      }
-      ctx.restore();
-    }
-    if (near[q] && lit > 0.3) { ctx.save(); ctx.globalAlpha *= Math.min(1, lit * 1.4) * Math.min(1, pop); countBadge(ui, ctx, near[q], cx, cy + c / 2 + 1 * s, s, 'store:cmp:' + q, 'store:cmp', c + g - 2 * s); ctx.restore(); }
+// 0.8.23 THE PACK, LAID OUT (mykee 17:23: "congested ... spread the animation over the whole screen so the player
+// understands what he gets ... fix it for all the packs"; the Featured page "serene, full screen"). The pile of hens on
+// eggs and the strip of seven cream tiles under it are gone. A pack is now ROWS over its whole stage, nothing on top of
+// anything: the hero row (the open padlock for every level, the Golden Hen with her egg or the pack's outfit, the
+// coins), then the outfits, the eggs, the chicks. Each group stands on its own pool of light with its real count on a
+// badge under it (counted from bundleParts). The packs still compare at a glance: a smaller pack simply has fewer
+// rows, drawn larger. The pieces pop in one after another when a pack settles, then breathe. Calm: still.
+const PACK_HENS = ['pirate', 'royal', 'santa', 'elf', 'cocoa', 'snowy'], PACK_EGGS = ['galaxy', 'thunder', 'lava', 'pearl', 'robot', 'dino', 'candy'];
+const pickOf = (pref, have, n) => [...pref.filter((k) => have.includes(k)), ...have.filter((k) => !pref.includes(k))].slice(0, n);
+// a pack's rows: [[group...]...]; a group: { n: its badge ('' = none), items: [{ w, h (in row heights), draw(ctx, cx, feetY, H, t) }] }
+function packRowsOf(sku, wide) {
+  const B = bundleParts(sku), rows = [];
+  const outfits = B.hens.filter((h) => h !== 'golden'), eggs = B.eggs.filter((e) => e !== 'golden'), ch = B.chicks.filter((c) => CHICK_IDS.includes(c)), pc = B.chicks.filter((c) => !CHICK_IDS.includes(c));
+  const hen = (id, k) => ({ w: 1.02 * k, h: k, draw: (c, cx, fy, H, t) => drawHenSkinPreview(c, id, cx, fy - H * k * 0.5, H * k, t) });
+  const egg = (id, k) => ({ w: 0.5 * k, h: 0.66 * k, draw: (c, cx, fy, H, t) => drawSkinPreview(c, id, cx, fy - H * k * 0.33, H * k * 0.66, t) });
+  const tok = (id, k) => ({ w: 0.6 * k, h: 0.62 * k, draw: (c, cx, fy, H, t) => drawStrikeToken(c, id, cx, fy - H * k * 0.31, H * k * 0.28, t, true) });
+  const hero = [];
+  if (B.premium) hero.push({ n: '', key: 'levels', items: [{ w: 0.56, h: 0.6, draw: (c, cx, fy, H, t) => drawPart(c, 'levels', cx, fy - H * 0.3, H * 0.62, t) }] });
+  const one = outfits.length < 3; // a pack with one outfit: she is the hero
+  if (B.premium) hero.push({ n: '', key: 'golden', items: [hen('golden', 1), egg('golden', 0.62)] });
+  else if (one && outfits.length) hero.push({ n: '', key: 'hen', items: outfits.map((id) => hen(id, 1)) });
+  if (B.coins) hero.push({ n: fmtNum(B.coins), key: 'coins', items: [{ w: 0.74, h: 0.6, draw: (c, cx, fy, H, t) => coinPile(c, cx, fy - H * 0.3, H * 0.92, 5, t) }] });
+  rows.push(hero);
+  if (!one && outfits.length) rows.push([{ n: 'x' + outfits.length, key: 'hens', items: pickOf(PACK_HENS, outfits, wide ? 3 : 4).map((id) => hen(id, 0.92)) }]);
+  if (eggs.length > 1) rows.push([{ n: 'x' + eggs.length, key: 'eggs', items: pickOf(PACK_EGGS, eggs, wide ? 4 : 6).map((id) => egg(id, 1.2)) }]);
+  else if (eggs.length) hero.splice(hero.length - 1, 0, { n: '', key: 'egg', items: eggs.map((id) => egg(id, 0.8)) });
+  const cr = [];
+  if (ch.length) cr.push({ n: 'x' + ch.length, key: 'chicks', items: ch.slice(0, 6).map((id) => tok(id, 1.15)) });
+  if (pc.length) cr.push({ n: 'x' + pc.length, key: 'chicks9', items: pc.slice(0, 3).map((id) => tok(id, 1.15)) });
+  if (cr.length) rows.push(cr);
+  if (rows.length <= 2 && hero.length > 1 && !wide) { // a small pack: the hero stands alone, large; the padlock and the coins get the last row
+    const side = hero.filter((g) => g.key === 'levels' || g.key === 'coins'); rows[0] = hero.filter((g) => !side.includes(g)); rows.push(side);
   }
+  rows[0].hero = 1;
+  if (wide && rows.length > 2) { // a low wide stage: two rows side by side at a time
+    const m = []; for (let k = 0; k < rows.length; k += 2) m.push([...rows[k], ...(rows[k + 1] || [])]);
+    return m;
+  }
+  return rows;
+}
+const GAP_IN = 0.1, GAP_GRP = 0.42; // between the pieces of a group, between two groups (in row heights)
+const rowUnits = (row) => row.reduce((a, g, k) => a + g.items.reduce((b, it) => b + it.w, 0) + (g.items.length - 1) * GAP_IN + (k ? GAP_GRP : 0), 0);
+// the pack `sku` over the stage (x, y, w, h), its centre at cx; age: seconds since it settled in the ring; rec: this is
+// the centred pack (its badges are text for the layout check). Returns the rect it fills.
+function drawPackScene(ui, ctx, sku, cx, y, w, h, s, t, age, calm, rec) {
+  const badge = 24 * s, availW = w * 0.94;
+  const fit = (rows) => { const wt = rows.map((row) => (row.hero ? 1.35 : 1)), wsum = wt.reduce((a, b) => a + b, 0); return rows.map((row, r) => Math.min((h * wt[r] / wsum - badge) * 0.82, availW / rowUnits(row), w * 0.46)); }; // the hero's row is the tallest
+  // tall (a row for each kind) or two kinds to a row: whichever draws its smallest piece larger on this stage
+  let rows = packRowsOf(sku, false), HS = fit(rows);
+  if (rows.length > 2) { const r2 = packRowsOf(sku, true), H2 = fit(r2); if (Math.min(...H2) > Math.min(...HS) * 1.1) { rows = r2; HS = H2; } }
+  const n = rows.length;
+  const used = HS.reduce((a, H) => a + H + badge, 0), gap = Math.min((h - used) / (n + 1), 60 * s), top = y + (h - used - gap * (n - 1)) / 2;
+  let yy = top, idx = 0, x0 = cx, x1 = cx;
+  rows.forEach((row, r) => {
+    const H = HS[r], fy = yy + H, tw = rowUnits(row) * H;
+    let xx = cx - tw / 2;
+    x0 = Math.min(x0, xx); x1 = Math.max(x1, xx + tw);
+    row.forEach((g, k) => {
+      if (k) xx += GAP_GRP * H;
+      const gw = (g.items.reduce((b, it) => b + it.w, 0) + (g.items.length - 1) * GAP_IN) * H, gcx = xx + gw / 2;
+      // the pool of light the group stands on
+      ctx.save(); ctx.translate(gcx, fy); ctx.scale(1, 0.22); const pg = ctx.createRadialGradient(0, 0, 0, 0, 0, gw * 0.62); pg.addColorStop(0, 'rgba(255,255,255,0.42)'); pg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(0, 0, gw * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      let pop = 1;
+      g.items.forEach((it, q) => {
+        const el = age - 0.08 - idx * 0.045; idx++;
+        pop = calm || el > 0.4 ? 1 : el <= 0 ? 0 : backOut(el / 0.32);
+        const ix = xx + it.w * H / 2, bob = calm ? 0 : Math.sin(t * 1.5 + idx * 1.3) * H * 0.018;
+        if (pop > 0.01) {
+          ctx.save(); ctx.fillStyle = 'rgba(30,10,50,0.2)'; ctx.beginPath(); ctx.ellipse(ix, fy, it.w * H * 0.36 * pop, H * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.translate(ix, fy); ctx.scale(pop, pop); ctx.translate(-ix, -fy);
+          it.draw(ctx, ix, fy - H * 0.03 + bob, H, t + q * 0.8 + r);
+          ctx.restore();
+        }
+        xx += (it.w + (q < g.items.length - 1 ? GAP_IN : 0)) * H;
+      });
+      if (g.n && pop > 0.5) { ctx.save(); ctx.globalAlpha *= clamp01(pop); countBadge(ui, ctx, g.n, gcx, fy + badge * 0.56, s * 1.25, rec ? 'store:pk:' + g.key : null, rec ? 'store:stage:' + sku : null); ctx.restore(); }
+    });
+    yy += H + badge + gap;
+  });
+  return { x: x0, y: top, w: x1 - x0, h: yy - gap - top };
 }
 // the packs' stage, compare strip, name, line, button and dial inside the block (x, y, w, h) of the Featured list
 // the pack block's layout (the list draws it; the page's room needs the same stage centre a little earlier)
 function packLay(x, y, w, h, s, land) {
   const dialH = (land ? 80 : 100) * s, btnH = (land ? 56 : 62) * s, nameS = (land ? 22 : 26) * s, lineS = (land ? 13.5 : 15) * s;
   const dialY = y + h - dialH;
-  let stage, col, c;
+  let stage, col;
   if (!land) {
-    c = Math.min(50 * s, (w - 6 * 8 * s) / 7);
-    const btnY = dialY - 14 * s - btnH, stripY = btnY - 16 * s - cmpH(c, s), lineY = stripY - 12 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 8 * s - nameS * 0.55;
-    stage = { x, y, w, h: nameY - nameS * 0.7 - 4 * s - y }; col = { x, w, nameY, lineY, stripY, btnY };
+    const btnY = dialY - 14 * s - btnH, lineY = btnY - 16 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 8 * s - nameS * 0.55;
+    stage = { x, y, w, h: nameY - nameS * 0.7 - 8 * s - y }; col = { x, w, nameY, lineY, btnY };
   } else {
-    const sw = w * 0.46, cw2 = w - sw - 10 * s; c = Math.min(42 * s, (cw2 - 6 * 6 * s) / 7);
-    const btnY = dialY - 8 * s - btnH, stripY = btnY - 12 * s - cmpH(c, s), nameY = stripY - 12 * s - nameS * 0.55, lineY = null;
-    stage = { x, y, w: sw, h: dialY - y }; col = { x: x + sw + 10 * s, w: cw2, nameY, lineY, stripY, btnY };
+    const sw = w * 0.56, cw2 = w - sw - 10 * s;
+    const btnY = dialY - 8 * s - btnH, lineY = btnY - 14 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 8 * s - nameS * 0.55;
+    stage = { x, y, w: sw, h: dialY - y }; col = { x: x + sw + 10 * s, w: cw2, nameY, lineY, btnY };
   }
-  return { dialH, btnH, nameS, lineS, dialY, stage, col, c, scx: stage.x + stage.w / 2, scy: stage.y + stage.h * 0.52 };
+  return { dialH, btnH, nameS, lineS, dialY, stage, col, scx: stage.x + stage.w / 2, scy: stage.y + stage.h * 0.52 };
 }
 function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, AW, roomDone) {
   const n = skus.length, R = state.car || CAR0, calm = ui.calm;
@@ -1760,40 +1789,36 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
   carStep(R, n, PST, t, !!state.carHeld, calm);
   const f = Math.max(-0.45, Math.min(n - 0.55, R.y / PST)), fc = Math.max(0, Math.min(n - 1, f)), ci = Math.max(0, Math.min(n - 1, Math.round(f))), sku = skus[ci];
   const items = skus.map((k) => ({ key: 'iap:' + k, owned: false, icon: (c, cx, cy, it, tt) => drawBanner(c, k, cx, cy, it * 0.96, it * 0.7, tt, st.wallet) }));
-  const { dialH, btnH, nameS, lineS, dialY, stage, col, c } = packLay(x, y, w, h, s, land);
-  // the stage: a warm light on the shop's floor (gold for the Coop), the pack's cast big, sliding with the row
+  const { dialH, btnH, nameS, lineS, dialY, stage, col } = packLay(x, y, w, h, s, land);
+  // the stage: the pack laid out over all of it (drawPackScene), sliding with the row
   const scx = stage.x + stage.w / 2, scy = stage.y + stage.h * 0.52, coopW = skus.reduce((a, k, i) => a + (k === 'eggscape_collector' ? clamp01(1 - Math.abs(i - fc)) : 0), 0);
   if (!roomDone) packRooms(ctx, skus, fc, 0, y, AW + 2 * OX, h, scx, scy, t, s, calm); // (edge to edge; the page paints it full screen when it can) // each pack's own room, cross-fading with the row
-  const pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1, age = t - (R.popT || -9);
-  const sq = calm ? 1 : pe < 1 ? 0.55 + 0.45 * backOut(pe) : age < 0.4 ? 1 - 0.06 * Math.sin((age / 0.4) * Math.PI * 2) * (1 - age / 0.4) : 1;
-  const bw = Math.min(stage.w - 2 * (8 + 56 + 6) * s, stage.h * 1.5), bh = Math.min(stage.h * 0.74, bw * 0.98), slide = PST;
-  ctx.save(); ctx.beginPath(); ctx.rect(OX, stage.y - 20 * s, AW, stage.h + 20 * s); ctx.clip();
+  const pe = T < 0.6 ? clamp01((T - 0.1) / 0.32) : 1, age = calm ? 9 : Math.min(t - (R.popT || -9), T - 0.2), slide = PST;
+  const tagH = 15 * s * 1.45 + 10 * s, sy = stage.y + tagH, sh = stage.h - tagH; // (the room over the scene: the Coop's one badge)
+  let SR = null;
+  ctx.save(); ctx.beginPath(); ctx.rect(OX, stage.y - 20 * s, land ? stage.x + stage.w - OX : AW, stage.h + 20 * s); ctx.clip();
   for (let i = 0; i < n; i++) {
     const d = i - f; if (Math.abs(d) >= 1) continue;
-    const by = scy + bh * 0.44, X = scx + d * slide;
     ctx.save(); if (pe < 1) ctx.globalAlpha *= clamp01(pe * 3);
-    ctx.fillStyle = 'rgba(20,8,50,0.3)'; ctx.beginPath(); ctx.ellipse(X, by, bw * 0.36, bh * 0.05, 0, 0, Math.PI * 2); ctx.fill();
-    const k = i === ci ? sq : 1, kz = 1 - 0.14 * Math.abs(d); ctx.translate(X, by); ctx.scale(kz / Math.sqrt(k), kz * k); ctx.translate(-X, -by);
-    drawBanner(ctx, skus[i], scx + d * slide, scy, bw, bh, t + i, st.wallet, skus[i] === 'eggscape_collector' ? 1.06 : skus[i] === 'starter_nest' ? 1.3 : 1); // (the Starter's hen and coins are drawn smaller by the banner: brought up to the others)
-    if (!calm) for (let q = 0; q < 3; q++) sparkle(ctx, scx + d * slide + Math.cos(q * 2.1 + i) * bw * 0.44, scy + Math.sin(q * 2.1 + i) * bh * 0.42, 7 * s, 0.5 + 0.5 * Math.sin(t * 2.4 + q * 2));
+    const X = scx + d * slide, kz = 1 - 0.1 * Math.abs(d); ctx.translate(X, scy); ctx.scale(kz, kz); ctx.translate(-X, -scy);
+    const r1 = drawPackScene(ui, ctx, skus[i], X, sy, stage.w, sh, s, t + i, i === ci ? age : 9, calm, i === ci && Math.abs(d) < 0.04);
+    if (i === ci) SR = { x: r1.x - d * slide, y: r1.y, w: r1.w, h: r1.h };
     ctx.restore();
   }
   ctx.restore();
-  ui.record({ x: scx - bw / 2, y: scy - bh / 2, w: bw, h: bh }, 'store:stage:' + sku);
-  ui.buttons.push({ id: 'tile:iap:' + sku, x: scx - bw / 2, y: scy - bh / 2, w: bw, h: bh }); // the art: what is inside, in its sheet
-  // the one badge: "Best value" on the Coop (true: it holds all of Unlock Everything and more), over its art
-  if (coopW > 0.05) { ctx.save(); ctx.globalAlpha *= coopW; const ps = 15 * s, pw = ui.measure('Best value', ps) + 14 * s; pill(ui, ctx, 'Best value', scx - pw / 2 + (skus.indexOf('eggscape_collector') - f) * slide, Math.max(stage.y + 4 * s, scy - bh * 0.5 - ps * 1.45 - 4 * s), ps, '#e8402e', 'store:tag:best', s); ctx.restore(); }
-  const az = 56 * s, ay = scy - az / 2;
-  if (ci > 0) ui.button('dial:prev', '', OX + 8 * s, ay, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
-  if (ci < n - 1) ui.button('dial:next', '', (land ? stage.x + stage.w : OX + AW) - 8 * s - az, ay, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
-  // the name, the value line (bundleValue: priced from the tables), the compare strip, the button
+  if (SR) { ui.record(SR, 'store:stage:' + sku); ui.buttons.push({ id: 'tile:iap:' + sku, ...SR }); } // the art: what is inside, in its sheet
+  // the one badge: "Best value" on the Coop (true: it holds all of Unlock Everything and more), over its scene
+  if (coopW > 0.05) { ctx.save(); ctx.globalAlpha *= coopW; const ps = 15 * s, pw = ui.measure('Best value', ps) + 14 * s; pill(ui, ctx, 'Best value', scx - pw / 2 + (skus.indexOf('eggscape_collector') - f) * slide, stage.y + 2 * s, ps, '#e8402e', 'store:tag:best', s); ctx.restore(); }
+  // the name with the row's arrows at its sides (thumb level, clear of the scene), the value line (bundleValue: priced from the tables), the button
   const ta = calm ? 1 : clamp01(1 - Math.abs(f - Math.round(f)) * 1.6), ccx = col.x + col.w / 2;
+  const az = Math.max(44, 48 * s), ay = col.nameY + (col.lineY - col.nameY) * 0.4 - az / 2;
+  if (ci > 0) ui.button('dial:prev', '', col.x + 2 * s, ay, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
+  if (ci < n - 1) ui.button('dial:next', '', col.x + col.w - 2 * s - az, ay, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
+  const nameW = col.w - 2 * (az + 10 * s);
   ctx.save(); ctx.globalAlpha *= Math.max(0.2, ta);
-  ui.text(IAP[sku].name, ccx, col.nameY, { size: nameS, align: 'center', maxW: col.w - 8 * s, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
-  if (col.lineY != null) ui.text('Worth ' + fmtNum(bundleValue(sku)) + ' coins', ccx, col.lineY, { size: lineS, align: 'center', maxW: col.w - 16 * s, color: '#fff', stroke: '#2a1450', strokeW: 3.5 * s, tag: 'store:stline' });
+  ui.text(IAP[sku].name, ccx, col.nameY, { size: nameS, align: 'center', maxW: nameW, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
+  ui.text('Worth ' + fmtNum(bundleValue(sku)) + ' coins', ccx, col.lineY, { size: lineS, align: 'center', maxW: nameW, color: '#fff', stroke: '#2a1450', strokeW: 3.5 * s, tag: 'store:stline' });
   ctx.restore();
-  const sw2 = Math.min(col.w, 7 * c + 6 * 12 * s);
-  drawCompare(ui, ctx, skus, fc, ccx - sw2 / 2, col.stripY, sw2, c, s, t, age, calm);
   const it = iapItem(sku, st, { big: true }), bwid = Math.min(col.w - 2 * s, 340 * s);
   ui.button(it.btn.id, it.btn.label, ccx - bwid / 2, col.btnY, bwid, btnH, { kind: sku === 'eggscape_collector' ? 'gold' : 'primary', size: 26 * s, shimmer: true });
   const de = T < 0.7 ? outCubic((T - 0.14) / 0.3) : 1;
@@ -1992,7 +2017,7 @@ function drawStore1(ui, ctx, W, H, state) {
   const dealRow = () => { // TODAY'S DEAL (none when nothing is left to offer)
     if (!st.deal) return;
     head("Today's deal", 'deal');
-    const dh = 150 * s;
+    const dh = Math.max(196 * s, 150 * s + 54);
     add(dh, (x, y, w) => { const dw = Math.min(w, 520 * s); drawDeal(ui, ctx, st.deal, x + (w - dw) / 2, y, dw, dh, s, t, st); }, null, 6 * s);
   };
   if (tab === 'deals' && !money) { // web: nothing for money; the free row, then where coins go
@@ -2065,7 +2090,12 @@ function drawStore1(ui, ctx, W, H, state) {
   if (!state.dragging) glideStep(SC, dt, lim);
   let total = 0;
   const at = {};
-  rows.forEach((R, i) => { total += i ? R.before : 0; R.off = total; if (R.key) at[R.key] = total; total += R.h; });
+  rows.forEach((R, i) => { total += i ? R.before : 0; }); rows.forEach((R) => { total += R.h; });
+  // 0.8.23 a list shorter than the page (the web's Free tab): the room left is shared out evenly over, between and under
+  // its sections, so the page is one balanced column from the tabs to the bottom edge (it stood at the top over a bare band)
+  const heads = rows.filter((R) => R.head).length, air = total < avail && heads ? Math.min(70 * s, (avail - total) / (heads + 1)) : 0;
+  total = 0;
+  rows.forEach((R, i) => { total += (i ? R.before : 0) + (R.head ? air : 0); R.off = total; if (R.key) at[R.key] = total; total += R.h; });
   SC.max = Math.max(0, total - avail);
   if (SC.want) { // a section ('coins', 'bank', 'premium'...) lands at the top; a card ('chick:frost', 'iap:coins_s') a little under it, whole, and gets a ring
     const ri = rowOf[SC.want], R = ri != null ? rows[ri] : null;
