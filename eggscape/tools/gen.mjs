@@ -9,6 +9,7 @@
 //        node tools/gen.mjs <ids> --splice                     (only those levels are written; every other level keeps
 //                                                               its text in levels.js exactly: the hand-tuned first five)
 //        node tools/gen.mjs --worker <id> --tries N --out <file>
+import { clockFor } from './retime.mjs';
 import { fork } from 'node:child_process';
 import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -541,8 +542,7 @@ function pick(id, found) {
 function fuse(c, spec) {
   const id = gidOf(spec);
   if (spec.noFuse) return 0;
-  const t = (id <= 2 ? c.plannerT * 3 + 25 : c.plannerT * 2.2 + 15) * (spec.fuseX || 1);
-  return Math.max(id <= 2 ? 45 : 30, Math.min(spec.fuseX ? 240 : 160, Math.round(t / 5) * 5));
+  return clockFor(id, c.plannerT); // 0.8.23: the clocks cut for everyone (tools/retime.mjs CLOCK; it was plannerT x 2.2 + 15, x 3 + 25 on the first two)
 }
 
 function levelText(L) {

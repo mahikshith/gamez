@@ -44,7 +44,7 @@ const win = (s, stars = 3, first = true) => noteRun(s, { won: true, stars, first
 }
 { // the shelf itself
   const L = SHELF.map((k) => { const [w, id] = k.split(':'); return w === 'hen' ? HEN_SKINS[id] : SKINS[id]; });
-  ok(L.every((T) => T && T.price >= 800 && T.price <= 1500 && !T.premium && !T.world), 'every shelf look exists, is sold for 800 to 1500 coins, is not Premium and not a world outfit');
+  ok(L.every((T) => T && T.price >= 2000 && T.price <= 3750 && !T.premium && !T.world), 'every shelf look exists, is sold for 2000 to 3750 coins (0.8.23: the same looks, x2.5 with every look), is not Premium and not a world outfit');
   ok(SHELF.every((k) => !CHEST_SKINS.includes(k.slice(5))) && new Set(SHELF).size === SHELF.length, 'no star-chest skin on the shelf, nothing twice');
   ok(KIT.every((b) => BOOSTERS[b]), 'the kit is real boosters');
 }

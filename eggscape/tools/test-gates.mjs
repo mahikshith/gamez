@@ -58,7 +58,7 @@ ok(G.buffer === 0.2 && spots.every((g) => [0, 1, 2, 3, 4, 5].every((h) => M.gate
   const r = step(null, { i: 9, hot: 4, stars: 21 });
   ok(r.ok === 1 && M.gateMet(r, 0) && M.gateMet(step(r, { i: 9, hot: 4, stars: 0 }), 0), 'met once: open for good');
   const paid = { ...step(null, { i: 9, hot: 4, stars: 17 }), ok: 1, paid: 1 };
-  ok(paid.n === 21 && M.gatePriceFor(21, 17) === 1500 && M.gatePriceFor(21, 20) === M.SINKS.gate.floor && M.gatePriceFor(21, 21) === 0, 'coins open it for the stars it misses (375 a star, at least 750, nothing at the need); the need is not touched');
+  ok(paid.n === 21 && M.gatePriceFor(21, 17) === 3000 && M.gatePriceFor(21, 20) === M.SINKS.gate.floor && M.gatePriceFor(21, 21) === 0, 'coins open it for the stars it misses (750 a star, at least 1500, nothing at the need); the need is not touched');
   ok(/save\.gateNeed = \{ \.\.\.\(save\.gateNeed \|\| \{\}\), \[g\]: \{ \.\.\.\(gateRec\(g\) \|\| \{ n: gateNeed\(g\), lc: \{\} \}\), ok: 1, paid: 1 \} \}/.test(MAIN) && /if \(g !== gateStand\(\) \|\| !isMidGate\(g\) \|\| earlyDays\(\) \|\| !price\) break;/.test(MAIN), 'main.js: coins open only the gate he stands at, never in the early days, and keep its need');
 }
 // ---- what the rule reads: stars, wins and losses only

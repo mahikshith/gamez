@@ -74,7 +74,7 @@ export const PACE = {
 // The level's TIME is the same for everyone and is never part of this (it was cut for everyone in 0.8.23: levels.js).
 // Like everything in this file it reads wins, losses and stars only (never coins, purchases, videos or being online),
 // and the Settings switch "Adaptive help" turns it off (every level as built).
-export const HEATS = { k: [0.9, 1, 1.15, 1.3, 1.45, 1.6], start: 1, top: 5, up3: 1, up2: 0.5, eased: 0.5, more: 2, teach: 2, lost2: 1, lost3: 0, mode: { easy: 3, medium: 5, hard: 5 } };
+export const HEATS = { k: [0.9, 1, 1.15, 1.3, 1.45, 1.6], start: 1, top: 5, up3: 1, up2: 0.5, eased: 0.5, more: 2, teach: 2, lost2: 1, lost3: 0, mode: { easy: 3, medium: 5, hard: 5 }, slack2: 0.1, slack3: 0.25 };
 export const heatK = (tier) => { const t = Math.max(0, Math.min(HEATS.top, +tier || 0)), i = Math.min(HEATS.top - 1, Math.floor(t)); return Math.round((HEATS.k[i] + (HEATS.k[i + 1] - HEATS.k[i]) * (t - i)) * 1000) / 1000; };
 
 const num = (v) => (Number.isFinite(+v) ? +v : 0);
@@ -192,16 +192,20 @@ export function result(save, r = {}) {
 export function aggroFor(save, ctx = {}) {
   const id = +ctx.levelId, mode = ctx.mode || 'medium';
   if (!on(save)) return { tier: 1, k: 1, more: 0, why: 'adaptive help is off: every level as built' };
-  if (!(id > HEATS.teach)) return { tier: 1, k: 1, more: 0, why: 'the first levels teach: as built' };
-  const P = pacState(save), lost = losses(save, id);
+  // (0.8.23: the clocks were cut for everyone; a level lost twice running gets a little of it back, three times more)
+  const P = pacState(save), lost = losses(save, id), slack = lost >= 3 ? HEATS.slack3 : lost >= 2 ? HEATS.slack2 : 0;
+  if (!(id > HEATS.teach)) return { tier: 1, k: 1, more: 0, slack, why: 'the first levels teach: as built' };
   const caps = [[P.hot, `his heat is ${P.hot}`], [HEATS.mode[mode] ?? HEATS.top, `${mode} mode`], [ctx.cap ?? heatCap(id, mode), 'the hottest the planner has won this level'], [lost >= 3 ? HEATS.lost3 : lost >= 2 ? HEATS.lost2 : HEATS.top, `${lost} losses in a row here`]];
   const c = caps.reduce((a, b) => (b[0] < a[0] ? b : a));
-  return { tier: c[0], k: heatK(c[0]), more: c[0] >= HEATS.more ? 1 : 0, why: `tier ${c[0]} (x${heatK(c[0])}${c[0] >= HEATS.more ? ', one more egg' : ''}): ${c[1]}` };
+  return { tier: c[0], k: heatK(c[0]), more: c[0] >= HEATS.more ? 1 : 0, slack, why: `tier ${c[0]} (x${heatK(c[0])}${c[0] >= HEATS.more ? ', one more egg' : ''}): ${c[1]}` };
 }
 // the level as it is played at a heat: the same vault, the nest asking for `more` eggs on top (never more than there are)
+// and, on a level lost two or three times running, a longer clock (`slack`: a share of the level's own)
 export function dealLevel(level, heat) {
   const more = heat && heat.more > 0 && level ? Math.min(level.eggs || 0, (level.target || 1) + heat.more) - (level.target || 1) : 0;
-  return more > 0 ? { ...level, target: (level.target || 1) + more, dealt: { more } } : level;
+  const slack = heat && heat.slack > 0 && level && level.time ? heat.slack : 0;
+  if (!(more > 0) && !slack) return level;
+  return { ...level, ...(more > 0 ? { target: (level.target || 1) + more } : {}), ...(slack ? { time: Math.round(level.time * (1 + slack)) } : {}), dealt: { more: Math.max(0, more), slack } };
 }
 // the level card was left after `secs` seconds (the Tally's clock): what he looks at
 export function card(save, secs) {

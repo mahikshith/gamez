@@ -22,6 +22,17 @@
 // all of them, so what a win buys is unchanged. COIN_X is that factor: economy.js sanitizeWallet uses it once to bring
 // a purse saved by an older version up to the new money (wallet.cx).
 export const COIN_X = 5;
+// 0.8.23 THE SHOP, PRICED IN WINS (mykee 2026-12-03 17:35, after 0.8.22: "the eggs, the hens, everything in the shop
+// you made it way cheaper ... we need a robust coin engine, the shop engine"). The x5 of 0.8.21 kept every ratio, and
+// that ratio was the trouble: a hen after five levels. Every price is now its 0.8.21 number times the raise of its
+// kind (SHOP.x), and it follows the typical win (three eggs, three stars, first try, online): if a win's coins are
+// ever changed, the prices move by the same share, so what a win buys cannot drift by accident. `wins` is the band
+// each kind must stay in, counted in typical wins (tools/test-mint.mjs fails outside it). Coin packs for money grow
+// by `coins`, so money buys about what it bought. One price for everyone; nothing here reads the player.
+export const SHOP = { step: 50, winAt: 162, x: { booster: 1.5, charge: 1.5, item: 1.5, look: 2.5, hen: 2.5, chick: 2, coins: 2, gate: 2 },
+  wins: { booster: [1.5, 4.5], charge: [1.5, 2.5], item: [3, 7.5], look: [9, 24], hen: [12, 32], chick: [24, 38], premiumChick: [70, 115] } };
+export const typicalWin = () => { const w = winParts({ stars: 3, saved: 3, eggs: 3, perfect: true, fresh: true }).total; return w + onlineBonus(w); };
+export const shopPrice = (kind, base) => (base > 0 ? Math.max(SHOP.step, Math.round((base * SHOP.x[kind] * typicalWin()) / SHOP.winAt / SHOP.step) * SHOP.step) : 0);
 export const FAUCETS = {
   // a level won. The parts are paid offline; online play adds `online` on top (below). Hard levels pay `hard` times.
   // 0.8.21 spend821: perfect 20 -> 10. Measured (tools/sim-players.mjs, the crowd): the players who left with the biggest
@@ -78,7 +89,7 @@ export const FAUCETS = {
 export const SINKS = {
   // a world opens by stars, or for the stars it is missing. Only the NEXT world can be opened, and only once the world
   // before it is open and its boss is won (or skipped). A player at the star target pays nothing: it simply opens.
-  gate: { starsPerLevel: 1.4, perStar: 375, floor: 750, why: 'a star is worth about three wins; a world is earned in order' },
+  gate: { starsPerLevel: 1.4, get perStar() { return shopPrice('gate', 375); }, get floor() { return shopPrice('gate', 750); }, why: 'a star is worth four to five wins (0.8.23: it was about three, and worlds were bought instead of earned); a world is earned in order' },
   things: { why: 'egg skins, hen outfits and the premium chicks: the coin catalogue (economy.js), counted by tools/test-mint.mjs' },
   boosters: { why: 'boosters, kits, charges and tickets: endless, counted apart' },
   coinSpin: { why: 'three a day at a climbing price (spin.js SPIN.coin x the wheel size): always more than a pull is worth' },
@@ -88,7 +99,7 @@ export const SINKS = {
 // coins from videos + spins + daily gifts in one day, however many are taken (the Daily Vault and level wins are play)
 export const DAY = { ceiling: 1250 };
 // targets the simulator must show (tools/test-mint.mjs)
-export const TARGETS = { ownAllDay: 45, commuterDay30: 0.41, purseAt: 12,
+export const TARGETS = { ownAllDay: 45, commuterDay30: 0.41, purseAt: 20,
   // 0.8.21 spend821 (mykee, 2026-12-02: "users always have a smaller amount of coins, so that they will see the ads and
   // spend money"), held by DESIGN and the same for everyone: one-tap spending at the moment of need, the spend prompt,
   // the savings goal, and these faucets. Nothing reads who paid or what someone owns to pay him less or charge him more.

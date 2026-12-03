@@ -6,7 +6,7 @@ import * as OR from '../src/engine/oracle.js';
 import * as CO from '../src/engine/conduct.js';
 import * as HE from '../src/engine/herald.js';
 import * as TA from '../src/engine/tally.js';
-import { defaultWallet, BOOSTERS } from '../src/economy.js';
+import { defaultWallet, BOOSTERS, CHARGE_ITEM } from '../src/economy.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const mk = (o = {}) => ({ unlocked: 12, wallet: { ...defaultWallet(), coins: 100 }, ...o });
@@ -37,7 +37,7 @@ const HOUR = 3600000, DAY = 24 * HOUR, T0 = new Date(2026, 10, 24, 18, 0, 0).get
   LE.level(s);
   const L = LE.ledState(s), F = LE.flow(s);
   ok(L.all.in.win === 30 && L.all.in.treasure === 200 && L.all.out.shop === 60, 'coins in and out are filed by reason');
-  ok(L.all.gi === 3 && L.all.gw === BOOSTERS.stone.price + 450 && L.all.bought === 1 && L.all.used === 1, 'free items, bought items and used items are told apart');
+  ok(L.all.gi === 3 && L.all.gw === BOOSTERS.stone.price + 2 * CHARGE_ITEM.price && L.all.bought === 1 && L.all.used === 1, 'free items, bought items and used items are told apart');
   ok(F.levels === 1 && F.in === 230 && F.out === 60 && Math.abs(F.sinkShare - 60 / 230) < 1e-9 && F.stock === 3, 'the flow of the last levels: ' + LE.line(s));
   s.wallet.coins += 850; LE.sync(s, 'iap', 'd1');
   ok(LE.ledState(s).iap === 850 && LE.ledState(s).all.in.iap == null, 'coins bought with money are filed apart from the played economy');

@@ -43,14 +43,14 @@ E.setPlatform(false);
 // ---- 2. the rules
 { // worlds open in order; the price is the stars missing
   ok(M.worldNeed(1, 5) === 7 && M.worldNeed(3, 5) === 21 && M.worldNeed(1, 6) === 8 && M.worldNeed(2, 6) === 17, 'stars per world scale with the levels in a world (7 a world of five, about 8.4 of six)');
-  ok(M.gatePrice(1, 7, 5) === 0 && M.gatePrice(1, 6, 5) === 750 && M.gatePrice(1, 4, 5) === 1125 && M.gatePrice(2, 0, 5) === 5250, 'the price: 375 a missing star, at least 750, nothing at the star target');
+  ok(M.gatePrice(1, 7, 5) === 0 && M.gatePrice(1, 6, 5) === 1500 && M.gatePrice(1, 4, 5) === 2250 && M.gatePrice(2, 0, 5) === 10500, 'the price: 750 a missing star, at least 1500, nothing at the star target (0.8.23: twice what it was)');
   const open = (set) => (j) => set.includes(j), boss = (set) => (j) => set.includes(j);
   const ahead = M.gateBuy(3, { stars: 99, perEnv: 5, coins: 99999, open: open([0, 1]), bossPassed: boss([0, 1]) });
   ok(!ahead.ok && ahead.why === 'order', 'a world two ahead is refused, however rich and however many stars');
   const noBoss = M.gateBuy(2, { stars: 0, perEnv: 5, coins: 99999, open: open([0, 1]), bossPassed: boss([0]) });
   ok(!noBoss.ok && noBoss.why === 'order', 'the next world is refused until the boss before it is won');
-  const next = M.gateBuy(2, { stars: 10, perEnv: 5, coins: 2000, open: open([0, 1]), bossPassed: boss([0, 1]) });
-  ok(next.ok && next.price === 1500, 'the next world with its boss won: 4 stars missing cost 1500');
+  const next = M.gateBuy(2, { stars: 10, perEnv: 5, coins: 4000, open: open([0, 1]), bossPassed: boss([0, 1]) });
+  ok(next.ok && next.price === 3000, 'the next world with its boss won: 4 stars missing cost 3000');
   ok(!M.gateBuy(2, { stars: 10, perEnv: 5, coins: 1499, open: open([0, 1]), bossPassed: boss([0, 1]) }).ok, 'too few coins: refused');
   // the simulator's copy of main.js envOpen: a bought far gate opens nothing before its turn
   const S = { stars: {}, wallet: E.defaultWallet(), gates: { 4: 1 }, skipped: {} };
@@ -87,12 +87,12 @@ E.setPlatform(false);
 {
   const all = purse({ all: true }), none = purse({ all: false }), chick = Math.min(...E.CHICK_IDS.map((id) => E.CHICK_PRICES[id]));
   console.log('     purse after level ' + Object.keys(all).join(' / ') + ': every free thing ' + Object.values(all).join(' / ') + '; no videos ' + Object.values(none).join(' / '));
-  const at = M.TARGETS.purseAt, p = all[at], w = Math.floor((at - 1) / PER_ENV); // the world he is in at level 12
+  const at = M.TARGETS.purseAt, p = all[at], w = Math.floor((at - 1) / PER_ENV); // the world he is in at that level (0.8.23: level 20, it was 12: chicks cost twice as much)
   ok(p >= chick && p < 2 * chick, `through level ${at} with every free thing taken: ${p} coins, about one chick (${chick})`);
   const S = { stars: Object.fromEntries(LEVELS.slice(0, at).map((L) => [L.id, 2])), wallet: E.defaultWallet(), gates: {}, skipped: {} }, stars = 2 * at;
   const two = M.gateBuy(w + 2, { stars, perEnv: PER_ENV, coins: p, open: (j) => envOpen(S, j), bossPassed: () => false });
   ok(!two.ok && two.why === 'order', `and the purse cannot open world ${w + 3} (two ahead): refused by the order rule`);
-  ok(none[10] >= 1500, `the first ten levels are not stingy without videos: ${none[10]} coins at level 10 (a booster is 200 to 450)`);
+  ok(none[10] >= 1500, `the first ten levels are not stingy without videos: ${none[10]} coins at level 10 (a booster is 300 to 700)`);
 }
 
 // ---- 5. owning everything: the simulator's targets
@@ -138,6 +138,22 @@ E.setPlatform(false);
   ok(held.every(([, r]) => r.sink7 >= T.kindSpend), 'every kind that mostly stays spends at least 60% (past the first week): ' + held.map(([k, r]) => `${k} ${Math.round(r.sink7 * 100)}%`).join(', ') + (free.length ? ' | most leave in week one, not held: ' + free.map(([k, r]) => `${k} ${Math.round(r.sink7 * 100)}% (${r.d7}% on day 7)`).join(', ') : ''));
   const bad8 = held.filter(([, r]) => !lean(r.weeks)).map(([k, r]) => k + ' ' + r.weeks.map((w) => `${w.purse}/${w.dear}`).join(' '));
   ok(!bad8.length, 'and each of them ends every week with a median purse under the dearest thing he does not own' + (bad8.length ? ': ' + bad8.join('; ') : ''));
+}
+// ---- 9. the shop, priced in wins (0.8.23, mykee 2026-12-03: "everything in the shop you made it way cheaper ... we
+// need a robust coin engine, the shop engine"): every price sits in its kind's band of typical wins, so the shop and
+// what a win pays cannot drift apart by accident; a change to either must be made on purpose, here and in mint.js SHOP
+{
+  const W = M.typicalWin(), S = M.SHOP, inBand = (k, list) => list.filter(([, p]) => !(p / W >= S.wins[k][0] && p / W <= S.wins[k][1])).map(([id, p]) => `${id} ${p} (${(p / W).toFixed(1)} wins)`);
+  ok(W === S.winAt, `the typical win (three eggs, three stars, first try, online) pays ${W}, the number the prices were set at (${S.winAt})`);
+  const prem = Object.keys(E.PREMIUM_CHICKS);
+  const sets = { booster: Object.values(E.BOOSTERS).map((b) => [b.id, b.price]), charge: [[E.CHARGE_ITEM.id, E.CHARGE_ITEM.price]], item: Object.values(E.ITEMS).filter((i) => i.price > 0).map((i) => [i.id, i.price]),
+    look: Object.values(E.SKINS).filter((x) => x.price > 0).map((x) => [x.id, x.price]), hen: Object.values(E.HEN_SKINS).filter((x) => x.price > 0 && !x.premium).map((x) => [x.id, x.price]),
+    chick: Object.entries(E.CHICK_PRICES).filter(([id]) => !prem.includes(id)), premiumChick: Object.entries(E.PREMIUM_CHICKS) };
+  for (const [k, list] of Object.entries(sets)) { const out = inBand(k, list); ok(list.length > 0 && !out.length, `${k}: ${list.length} prices, ${Math.min(...list.map((q) => q[1]))} to ${Math.max(...list.map((q) => q[1]))} coins = ${S.wins[k][0]} to ${S.wins[k][1]} typical wins` + (out.length ? ' | outside: ' + out.join(', ') : '')); }
+  ok(E.BOOSTERS.stone.price === 300 && E.SKINS.speckled.price === 1500 && E.HEN_SKINS.farmer.price === 2000 && E.CHICK_PRICES.freeze === 4000 && E.IAP.coins_250.coins === 2500, 'the first of each shelf: a booster 300, an egg look 1,500, a hen 2,000, a chick 4,000; the smallest coin pack 2,500');
+  ok(E.HEN_SKINS.farmer.price / W >= 12, `the first hen is ${(E.HEN_SKINS.farmer.price / W).toFixed(1)} perfect wins away (it was 4.9: a hen after five levels)`);
+  ok(M.shopPrice('hen', 800) === 2000 && M.shopPrice('hen', 0) === 0, 'a price is its base x the raise of its kind, in steps of 50; a free thing stays free');
+  ok(Object.values(M.SHOP.x).every((x) => x >= 1), 'no kind was made cheaper');
 }
 console.log(bad ? `\n${bad} FAILED` : '\nall mint checks passed');
 process.exit(bad ? 1 : 0);

@@ -189,7 +189,7 @@ const ids = (evs, type = 'perk') => evs.filter((e) => e.type === type).map((e) =
   ok(E.perkCoins('classic', 30, 3) === 30 && E.perkCoins('frosty', 30, 3) === 30, 'a skin without a coin power pays the plain coins');
   const w = E.sanitizeWallet({ ...E.defaultWallet(), coins: 0 });
   ok(E.payWin(w, E.perkCoins('golden', 30, 3), false).coins === 35, 'the win pays the power coins through payWin');
-  ok(E.SKINS.golden.price === 1500 && E.SKINS.treasure.price === 1100, 'no power changed a price');
+  ok(E.SKINS.golden.price === 3750 && E.SKINS.treasure.price === 2750 && E.SKINS.frosty.price === 2250, 'no power changed a price (0.8.23: 1500, 1100 and the powerless Frosty\'s 900, all x2.5 with every look)');
 }
 
 // ---------------------------------------------------------------- a rewind keeps what the power has spent

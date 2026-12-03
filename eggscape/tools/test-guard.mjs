@@ -7,6 +7,7 @@ const GD = await import('../src/guard.js');
 const { ads } = await import('../src/ads.js');
 let fails = 0;
 const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
+const PC = E.IAP.eggscape_premium.coins; // the coins in Unlock Everything (0.8.23: priced by the mint's shop table)
 const H = 3600 * 1000, T0 = 1764000000000;
 
 // ---------------------------------------------------------------- refunds
@@ -20,10 +21,10 @@ const chk = (st, owned, now) => { const r = GD.check(st.guard, st.wallet, owned,
 
 // a player who bought an outfit with coins first, then Unlock Everything
 let w0 = E.defaultWallet();
-w0.coins = 2500; w0 = E.buyHenSkin(w0, 'farmer'); // 800 coins: his own
+w0.coins = E.HEN_SKINS.farmer.price + 1700; w0 = E.buyHenSkin(w0, 'farmer'); // bought with coins: his own
 let st = { wallet: w0, guard: null };
 st = buy(st, 'eggscape_premium', 'tokP');
-ok(st.wallet.noAds && st.wallet.coins === 1700 + 7500 && st.guard.ents.eggscape_premium.tok === 'tokP' && st.guard.ents.eggscape_premium.coins === 7500, 'premium grant remembered with its token and its coins');
+ok(st.wallet.noAds && st.wallet.coins === 1700 + PC && st.guard.ents.eggscape_premium.tok === 'tokP' && st.guard.ents.eggscape_premium.coins === PC, 'premium grant remembered with its token and its coins');
 ok(st.guard.ents.eggscape_premium.add.eggs.includes('golden') && st.guard.ents.eggscape_premium.add.chicks.length === E.CHICK_IDS.length, 'the grant record holds what it really added');
 st.wallet = { ...st.wallet, henSkin: 'golden', skin: 'golden' };
 st.wallet.coins -= 8500; // he spent most of it
@@ -43,13 +44,13 @@ ok(r.wallet.coins === 0 && !r.revoked.length, 'a revoked purchase is not revoked
 
 // buy again: everything comes back (a new token, a normal purchase)
 let b2 = buy({ wallet: rv.wallet, guard: rv.guard }, 'eggscape_premium', 'tokP2');
-ok(b2.wallet.noAds && b2.wallet.coins === 7500 && E.ownsHenSkin(b2.wallet, 'golden') && b2.wallet.chicks.length === E.CHICK_IDS.length && !b2.guard.ents.eggscape_premium.off, 're-buy restores everything');
+ok(b2.wallet.noAds && b2.wallet.coins === PC && E.ownsHenSkin(b2.wallet, 'golden') && b2.wallet.chicks.length === E.CHICK_IDS.length && !b2.guard.ents.eggscape_premium.off, 're-buy restores everything');
 // the same purchase seen again after all (a false revoke): the unlock and the coins taken come back
 let rich = buy({ wallet: { ...E.defaultWallet(), coins: 10 }, guard: null }, 'eggscape_premium', 'tokQ');
 rich = chk(chk(rich, [], T0 + H), [], T0 + 3 * H);
-ok(!rich.wallet.noAds && rich.wallet.coins === 10, 'revoked: 7500 coins taken, 10 left');
+ok(!rich.wallet.noAds && rich.wallet.coins === 10, 'revoked: its coins taken, 10 left');
 const back = buy(rich, 'eggscape_premium', 'tokQ', true);
-ok(back.wallet.noAds && back.wallet.coins === 7510, 'the same token listed again: unlock and coins back');
+ok(back.wallet.noAds && back.wallet.coins === PC + 10, 'the same token listed again: unlock and coins back');
 
 // listed again between two misses: the count starts over
 let fl = buy({ wallet: E.defaultWallet(), guard: null }, 'eggscape_premium', 'tokF');
@@ -70,7 +71,7 @@ ok(dev.wallet.noAds && !Object.keys(dev.guard.ents).length, 'stub unlock kept (n
 // consumables are not tracked
 let cp = buy({ wallet: E.defaultWallet(), guard: null }, 'coins_850', 'tokC');
 cp = chk(chk(cp, [], T0 + H), [], T0 + 3 * H);
-ok(cp.wallet.coins === 4250 && !cp.guard.ents.coins_850, 'coin packs are left alone');
+ok(cp.wallet.coins === E.IAP.coins_850.coins && !cp.guard.ents.coins_850, 'coin packs are left alone');
 
 // Unlock Everything refunded, The Whole Coop still owned: the coop keeps every perk
 let two = buy({ wallet: E.defaultWallet(), guard: null }, 'eggscape_premium', 'tP');
@@ -87,11 +88,11 @@ ok(!sn.wallet.starter && E.iapAvailable(sn.wallet, 'starter_nest') && !sn.wallet
 // restore on every start (again: true) keeps the first record's coins
 let rs = buy({ wallet: E.defaultWallet(), guard: null }, 'eggscape_premium', 'tR');
 rs = buy(rs, 'eggscape_premium', 'tR', true);
-ok(rs.guard.ents.eggscape_premium.coins === 7500 && rs.wallet.coins === 7500, 'the restore at every start keeps the grant record');
+ok(rs.guard.ents.eggscape_premium.coins === PC && rs.wallet.coins === PC, 'the restore at every start keeps the grant record');
 // an old save (granted before this record existed): the restore adds the record, nothing is paid twice
 let ol = { wallet: E.grantIap(E.defaultWallet(), 'eggscape_premium', 'tO', 1).wallet, guard: undefined };
 ol = buy(ol, 'eggscape_premium', 'tO', true);
-ok(ol.guard.ents.eggscape_premium && ol.guard.ents.eggscape_premium.coins === 0 && ol.wallet.coins === 7500, 'an old grant gets its record at the next restore (its coins are not reclaimed)');
+ok(ol.guard.ents.eggscape_premium && ol.guard.ents.eggscape_premium.coins === 0 && ol.wallet.coins === PC, 'an old grant gets its record at the next restore (its coins are not reclaimed)');
 
 // the bridge: window.__eggStore after a successful query
 const save = { wallet: E.defaultWallet() };
