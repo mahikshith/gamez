@@ -103,9 +103,13 @@ const menaceKey = (L) => CAST_KEYS.find((k) => L[CASTS[k].key]) || '';
 // villains he has already met there. `day` walks his own list, so two days running are never the same deal. Returns
 // the deck number, or -1 (nothing fits yet: the plain Daily Vault stays).
 let FIRST = null; // the first road level each villain is met on
-export function twistOfDay(day, levels, deck, unlocked) {
+// the deals of a deck this player is ready for (the Daily Twist and Lucky Run, src/run.js, share this)
+export function deckFit(levels, deck, unlocked) {
   if (!FIRST) { FIRST = {}; for (const k of CAST_KEYS) { const L = levels.find((l) => l[CASTS[k].key]); FIRST[k] = L ? L.id : 1e9; } }
-  const fit = deck.filter((n) => { const T = dealPick(n, levels); return T.vault < unlocked && T.cast.every((c) => FIRST[c] < unlocked); });
+  return deck.filter((n) => { const T = dealPick(n, levels); return T.vault < unlocked && T.cast.every((c) => FIRST[c] < unlocked); });
+}
+export function twistOfDay(day, levels, deck, unlocked) {
+  const fit = deckFit(levels, deck, unlocked);
   return fit.length ? fit[((day % fit.length) + fit.length) % fit.length] : -1;
 }
 // a dealt level as the Daily Twist plays it (its own name where the twist has none: the cast was swapped)

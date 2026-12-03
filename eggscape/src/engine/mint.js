@@ -53,6 +53,10 @@ export const FAUCETS = {
   // card starts again. It only ever adds: a day missed takes no stamp away, there is no clock on it, and it is the same
   // for everyone. Five wins for less than one level win's coins: 20 coins a day at the very most.
   twistCard: { stamps: 5, coins: 100, ceiling: 'once per five Daily wins (five days at the fastest)', why: 'a reason to come back to the Daily that never punishes a missed day; measured: under 3% of a daily player\'s coins' },
+  // 0.8.22 Lucky Run (src/run.js; mykee 2026-12-03: "Lucky run + daily twist"): five dealt vaults in a row, one free
+  // run a calendar day. Each win drops the next step into the run's chest; a loss ends the run and the chest stays his.
+  // A whole run pays `chest` summed (175) and one booster: about a win and a half for five wins without a miss.
+  luckyRun: { chest: [15, 20, 30, 45, 65], perDay: 1, ceiling: 'one free run a day, 175 coins at the very most', why: 'the powers lent inside the run are the fun; the chest is a thank-you, smaller than the wins it took' },
   // a free booster into a full stack (GIFT_MAX) pays this share of its price in coins (economy.js GIFT_FULL): was 0.5,
   // which made every booster prize of a strong player's spins a coin prize
   giftFull: { share: 0.25, ceiling: 'per gift into a full stack', why: 'a winning pull is never empty, but a full bag is no coin mine' },
