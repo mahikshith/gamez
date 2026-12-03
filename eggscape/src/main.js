@@ -38,7 +38,7 @@ import { ALLY_DEMOS } from './data/ally-demos.js';
 import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
-import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge } from './ui/store.js';
+import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
 import * as SK from './skip.js'; // 2026-11-23: the pause page's Skip level (one rewarded video)
@@ -1369,7 +1369,7 @@ function pointerDown(e) {
     // 0.8.21 (mykee 12:15, 12:17: "the swipe in shop between featured, powerups, hens ... that doesn't overlap with the
     // bottom"): ONE rule. A sideways drag on the bottom dial turns the products; a sideways drag anywhere above it
     // slides to the next page (the pager); up and down scrolls a list
-    const dial = !!(R && R.rectX && R.max > 0 && inR(R.rectX[1])), stageTab = G.storeTab === 'hens' || G.storeTab === 'skins';
+    const dial = !!(R && R.rectX && R.max > 0 && inR(R.rectX[1])), stageTab = STAGE_TABS.includes(G.storeTab);
     G.pdrag = { pid: e.pointerId, cand: { x: dial ? R : shopPager(), y: !stageTab && G.sscroll.max > 0 ? G.sscroll : null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [], gain: dial && R.gainDial > 0 ? R.gainDial : 1 }; // (on the dial: its thumbnails follow the finger)
   }
   if (G.shopHand) G.shopHand = null; // the shop hand (map) goes on any tap; the tap itself still does its job

@@ -650,7 +650,7 @@ function coinItemCard(id, st) {
 function chickItem(S, st) {
   const w = st.wallet, mine = ownsChick(w, S.id) || (!S.premium && st.reach >= S.unlock), price = CHICK_PRICES[S.id], ok = w.coins >= price;
   return withTicket({
-    key: 'chick:' + S.id, name: S.name, owned: mine, badge: mine || S.premium ? null : 'Lv ' + S.unlock, premium: !!S.premium,
+    key: 'chick:' + S.id, name: S.name, owned: mine, stLine: S.up, // stLine: the stage's line (what it does; the long line with the downside is on its sheet) badge: mine || S.premium ? null : 'Lv ' + S.unlock, premium: !!S.premium,
     line: S.premium ? `${S.up} Downside: ${S.down}${mine ? '' : ' Premium: coins only.'}` : mine ? 'Yours: usable in every level with villains.' : `Free at level ${S.unlock}. Or unlock it now.`,
     flash: flashOf(st, 'chick:' + S.id),
     icon: (ctx, cx, cy, it, t, bounce) => {
@@ -1302,6 +1302,7 @@ function roomOf(key) {
   if (key.startsWith('hen:')) return henRoom(id);
   if (key.startsWith('set:')) return SETS[id] ? henRoom(SETS[id].hen) : 'room';
   if (key.startsWith('skin:')) return EGG_ROOM[id] || 'room';
+  if (key.startsWith('chick:')) { const S = STRIKES.find((q) => q.id === id); return S && !S.premium && S.unlock ? WORLD_THEME[Math.min(WORLD_THEME.length - 1, Math.floor((S.unlock - 1) / 6))] : 'room'; } // 0.8.23: a power chick stands in the world that gives it
   return 'room';
 }
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -1457,9 +1458,37 @@ function stageItem(ctx, it, cx, feetY, hh, maxW, t, calm, sq) {
   const k = it.key, id = k.slice(k.indexOf(':') + 1);
   if (k.startsWith('hen:')) return stageHen(ctx, id, cx, feetY, Math.min(hh * 0.72, maxW * 0.78), t, calm, sq);
   if (k.startsWith('skin:')) return stageEgg(ctx, id, cx, feetY - hh * 0.08, eggH(hh, maxW), t, calm, sq);
+  if (it.power) return stagePower(ctx, it, cx, feetY, hh, maxW, t, calm, sq);
   if (k.startsWith('set:') && SETS[id]) { const S = SETS[id], H = Math.min(hh * 0.8, maxW * 0.8); stageHen(ctx, S.hen, cx - H * 0.18, feetY, H, t, calm, sq); stageEgg(ctx, S.egg, cx + H * 0.34, feetY - H * 0.02, H * 0.34, t + 1, calm, sq); }
 }
 const eggH = (hh, maxW) => Math.min(hh * 0.6, maxW * 0.5);
+// 0.8.23 a power-up on the stage: its own picture, large, floating over a pool of its colour, with slow sparks rising
+// (Calm: still). The number in the bag sits on a small badge at its lower right.
+function stagePower(ctx, it, cx, feetY, hh, maxW, t, calm, sq) {
+  const sz = Math.min(hh * 0.78, maxW * (it.key.startsWith('kit:') && it.parts.length > 3 ? 0.8 : 0.98)), bob = calm ? 0 : Math.sin(t * 1.7) * sz * 0.022, cy = feetY - sz * 0.56 + bob, hue = it.hue || '#ffd36a';
+  ctx.save();
+  const pool = ctx.createRadialGradient(cx, feetY, 0, cx, feetY, sz * 0.5); pool.addColorStop(0, hue); pool.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.globalAlpha *= 0.42; ctx.translate(cx, feetY); ctx.scale(1, 0.2); ctx.fillStyle = pool; ctx.beginPath(); ctx.arc(0, 0, sz * 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(cx, feetY, sz * (0.24 - bob / sz), sz * 0.04, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  if (!calm) for (let i = 0; i < 6; i++) { // slow sparks in its colour
+    const ph = (t * 0.22 + i / 6) % 1, a = Math.sin(ph * Math.PI), X = cx + Math.sin(i * 2.4 + t * 0.5) * sz * 0.42, Y = feetY - ph * sz * 0.95;
+    ctx.save(); ctx.globalAlpha *= a * 0.7; ctx.fillStyle = hue; ctx.beginPath(); ctx.arc(X, Y, sz * 0.013 * (1 + (i % 3) * 0.4), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(1 / Math.sqrt(sq), sq); it.icon(ctx, 0, 0, sz, t, 1); ctx.restore();
+}
+// every power-up in one row, the ones played with most first; sec: the old list's section names (a way in may ask for one)
+function powerItems(st) {
+  const L = [];
+  const put = (sec, list) => list.forEach((it, i) => L.push(tileLook({ ...it, power: true, sec: i ? null : sec }, L.length)));
+  put('boosts', BOOSTER_ORDER.map((id) => boosterItem(id, st)));
+  put('kits', KIT_ORDER.map((id) => kitItem(id, st)));
+  put('helpers', ITEM_ORDER.map((id) => coinItemCard(id, st)));
+  put('charges', CHARGE_PACKS.map((P) => chargeItem(P, st)));
+  put('chicks', STRIKES.filter((S) => !S.premium).map((S) => chickItem(S, st)));
+  put('premium', STRIKES.filter((S) => S.premium).map((S) => chickItem(S, st)));
+  return L;
+}
 const WEAR = { Equipped: 'Wearing', Equip: 'Wear' };
 // the one big button for the centred item: its own id and state (a price with a coin, Wear, Wearing, Unlock all)
 function bigButton(ui, ctx, it, x, y, w, h, s, t, st) {
@@ -1473,6 +1502,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   const OX = AR.x, OY = AR.y, AW = AR.w, AH = AR.h, s = P.s, calm = ui.calm, wallet = st.wallet;
   let items;
   if (tab === 'hens') items = [...HEN_SKIN_ORDER.filter((id) => st.money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)), ...SET_ORDER.filter((id) => setAvailable(wallet, id)).map((id) => setItem(id, st))];
+  else if (tab === 'boosters') items = powerItems(st);
   else items = SKIN_ORDER.map((id) => skinItem(id, st));
   // 0.8.21 spend821: a look the purse does not reach yet can be pinned as the savings goal ("Save for it"); the one pinned
   // keeps its price on the button (a tap opens Get more coins, as before) and the purse's ring fills toward it
@@ -1482,18 +1512,18 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   const T = calm || state.enterT == null ? 9 : state.enterT;
   // the layout: the dial on the bottom edge, the button over it at thumb level, the line and the name over that
   const bottom = OY + AH - 8 * s, dialH = (land ? 86 : 112) * s, dialY = bottom - dialH, btnH = (land ? 58 : 64) * s;
-  const nameS = (land ? 24 : 28) * s, lineS = (land ? 14 : 15.5) * s;
+  const nameS = (land ? 24 : 28) * s, lineS = (land ? 14 : 15.5) * s, row2 = tab === 'boosters' ? lineS * 1.25 : 0; // 0.8.23: a power-up's line may take two rows (never cut, never shrunk)
   let stage, col;
-  if (!land) { const btnY = dialY - 16 * s - btnH, lineY = btnY - 16 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 9 * s - nameS * 0.55; stage = { x: OX, y: top, w: AW, h: nameY - nameS * 0.7 - 4 * s - top }; col = { x: OX + P.pad, w: AW - 2 * P.pad, nameY, lineY, btnY }; }
-  else { const sw = AW * 0.56, btnY = dialY - 10 * s - btnH, lineY = btnY - 14 * s - lineS * 0.6, nameY = lineY - lineS * 0.6 - 8 * s - nameS * 0.55; stage = { x: OX, y: top, w: sw, h: dialY - top }; col = { x: OX + sw, w: AW - sw - P.pad, nameY, lineY, btnY }; }
+  if (!land) { const btnY = dialY - 16 * s - btnH, lineY = btnY - 16 * s - lineS * 0.6, nameY = lineY - row2 - lineS * 0.6 - 9 * s - nameS * 0.55; stage = { x: OX, y: top, w: AW, h: nameY - nameS * 0.7 - 4 * s - top }; col = { x: OX + P.pad, w: AW - 2 * P.pad, nameY, lineY, btnY }; }
+  else { const sw = AW * 0.56, btnY = dialY - 10 * s - btnH, lineY = btnY - 14 * s - lineS * 0.6, nameY = lineY - row2 - lineS * 0.6 - 8 * s - nameS * 0.55; stage = { x: OX, y: top, w: sw, h: dialY - top }; col = { x: OX + sw, w: AW - sw - P.pad, nameY, lineY, btnY }; }
   // the row: where it opens (the wanted item, else what is worn), then its glide and spring
-  const SC = state.scroll || {}, want = SC.want, wi = want ? items.findIndex((it) => it.key === want) : -1, step = Math.round(stage.w * 0.92); // one item = the stage's slide: the hen follows the finger 1:1
+  const SC = state.scroll || {}, want = SC.want, wi = want ? items.findIndex((it) => it.key === want || it.sec === want) : -1, step = Math.round(stage.w * 0.92); // one item = the stage's slide: the hen follows the finger 1:1
   const keyNow = tab + ':' + n;
   if (R.key !== keyNow || wi >= 0) {
     const worn = items.findIndex((it) => it.btn && it.btn.keepFace && it.btn.label === 'Equipped'), k0 = wi >= 0 ? wi : Math.max(0, worn);
     R.key = keyNow; R.v = 0; R.tgt = null; R.goto = null; R.go = 0; R.at = k0; R.popT = t;
     if (wi >= 0 && !calm) { R.y = Math.max(0, Math.min(n - 1, k0 + (k0 > 1 ? -1.6 : 1.6))) * step; R.goto = k0; } else R.y = k0 * step; // a wanted item: the dial turns to it from close by
-    if (wi >= 0) { SC.hl = { key: want, t0: t, dur: SC.hlDur || 1.2, point: !!SC.point }; }
+    if (wi >= 0 && items[wi].key === want) { SC.hl = { key: want, t0: t, dur: SC.hlDur || 1.2, point: !!SC.point }; }
   }
   if (want) SC.want = null;
   if (R.step && R.step !== step && R.key === keyNow) { R.y = (R.y / R.step) * step; if (R.tgt != null) R.tgt = (R.tgt / R.step) * step; } // the screen turned
@@ -1531,6 +1561,11 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   }
   ctx.restore();
   const artH = stage.h * 0.72, artW = Math.min(stage.w - 2 * (P.pad * 0.6 + 64 * s), artH * 0.9);
+  if (it.power && it.count > 0 && Math.abs(f - ci) < 0.08) { // 0.8.23: how many are in the bag, on a small green badge by the picture
+    const bs = 19 * s, str = '\u00d7' + it.count, bw2 = Math.max(46 * s, ui.measure(str, bs) + 22 * s), bh2 = 34 * s, bx2 = scx + artW * 0.28, by2 = feetY - artH * 0.2;
+    ui.roundRect(bx2, by2, bw2, bh2, bh2 / 2); ctx.fillStyle = '#2f8f2a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ui.text(str, bx2 + bw2 / 2, by2 + bh2 / 2, { size: bs, align: 'center', color: '#fff', tag: 'store:stcount' });
+  }
   ui.record({ x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }, 'store:stage:' + it.key);
   ui.buttons.push({ id: 'tile:' + it.key, x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }); // the item itself: its sheet (what it is, in a few words)
   // the arrows at the stage's sides (the row turns one step)
@@ -1541,10 +1576,11 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   const ta = calm ? 1 : clamp01(Math.abs(f - Math.round(f)) < 0.5 ? 1 - Math.abs(f - Math.round(f)) * 1.6 : 0.2);
   const ccx = col.x + col.w / 2;
   ctx.save(); ctx.globalAlpha *= ta;
-  ui.text(it.name, ccx, col.nameY, { size: nameS, align: 'center', maxW: col.w - 8 * s, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
-  const P2 = it.perk, line = P2 ? P2.line : it.line || '', icW = P2 ? lineS * 1.5 : 0, lw = Math.min(ui.measure(line, lineS), col.w - 16 * s - icW);
+  const P2 = it.perk, line = P2 ? P2.line : it.stLine || it.line || '', icW = P2 ? lineS * 1.5 : 0, lw = Math.min(ui.measure(line, lineS), col.w - 16 * s - icW);
+  const LW = row2 ? wrapLines(ui, line, lineS, col.w - 16 * s).slice(0, 2) : [line], up = row2 && LW.length < 2 ? row2 : 0; // (one row: the name comes down to it, so the gap is always the same)
+  ui.text(it.name, ccx, col.nameY + up, { size: nameS, align: 'center', maxW: col.w - 8 * s, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
   if (P2) pictoPerk(ctx, P2.icon, ccx - (lw + icW) / 2 + lineS * 0.6, col.lineY, lineS * 1.2, t);
-  ui.text(line, ccx + icW / 2, col.lineY, { size: lineS, align: 'center', maxW: col.w - 16 * s - icW, color: '#fff4e0', stroke: '#2a1450', strokeW: 3.5 * s, tag: 'store:stline' });
+  LW.forEach((l, i) => ui.text(l, ccx + icW / 2, col.lineY - (LW.length - 1 - i) * lineS * 1.25, { size: lineS, align: 'center', maxW: col.w - 16 * s - icW, color: '#fff4e0', stroke: '#2a1450', strokeW: 3.5 * s, tag: 'store:stline' + (i || '') }));
   ctx.restore();
   const bw = Math.min(col.w - 2 * s, 340 * s), bx = ccx - bw / 2;
   const bb = bigButton(ui, ctx, it, bx, col.btnY, bw, btnH, s, t, st);
@@ -1769,6 +1805,7 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
 
 // The shop's tabs: Deals | Power-ups | Hens | Eggs.
 // 2026-11-20 shop 2.0: Deals became Featured (free things first, three bundles, coin packs last); the id stays 'deals'
+export const STAGE_TABS = ['boosters', 'hens', 'skins']; // the tabs that are one stage with the dial (main.js: no page scroll there)
 export const STORE_TABS = [['deals', 'Featured'], ['boosters', 'Power-ups'], ['hens', 'Hens'], ['skins', 'Eggs']];
 // on the web (no real money) the first tab is the free things: the daily gift, a free sample, free coins for a video
 const WEB_TABS = [['deals', 'Free'], ['boosters', 'Power-ups'], ['hens', 'Hens'], ['skins', 'Eggs']];
@@ -1810,7 +1847,7 @@ function drawStore1(ui, ctx, W, H, state) {
   const P = ui.pageBox(cw, AR);
 
   // the shop's own room: deep violet, a soft light from above, slow rays (still when reduced motion is on)
-  const stageTab = tab === 'hens' || tab === 'skins', tabH0 = Math.max((D.tabH + 2) * s, 44);
+  const stageTab = STAGE_TABS.includes(tab), tabH0 = Math.max((D.tabH + 2) * s, 44); // 0.8.23: Power-ups too (mykee: he loves the centre carousel; that tab did not have it)
   let stg = null;
   if (part === 'head') { /* the pages are drawn already */ }
   else if (stageTab) stg = drawStage(ui, ctx, W, H, AR, P, P.bottom + 8 * s + tabH0 + 8 * s, tab, st, state, t); // 0.8.21: Hens and Eggs: the stage paints the whole page (its own worlds), the header over it
@@ -2014,19 +2051,6 @@ function drawStore1(ui, ctx, W, H, state) {
     if (cols === 1) { const artH = 118 * s, hh = bundleTallH('bundle_helper', cw, artH, s, false); add(hh, (x, y, w) => drawBundleTall(ui, ctx, 'bundle_helper', x, y, w, hh, s, t, st, { artH }), null, 6 * s); }
     else { const hh = 156 * s; add(hh, (x, y, w) => drawBundleWide(ui, ctx, 'bundle_helper', x, y, w, hh, s, t, st), null, 6 * s); }
     cards([bankItem(st)]);
-  } else if (tab === 'boosters') {
-    head('Kits'); // bundles for coins first: a few boosts together for less
-    tiles(KIT_ORDER.map((id) => kitItem(id, st)));
-    head('Boosts', 'boosts');
-    tiles(BOOSTER_ORDER.map((id) => boosterItem(id, st)));
-    head('Helpers');
-    tiles(ITEM_ORDER.map((id) => coinItemCard(id, st)));
-    head('Chick Charges');
-    tiles(CHARGE_PACKS.map((P) => chargeItem(P, st)));
-    head('Power chicks', 'chicks');
-    tiles(STRIKES.filter((S) => !S.premium).map((S) => chickItem(S, st)));
-    head('Premium chicks', 'premium'); // coins only: never in a level unlock or a chick pack
-    tiles(STRIKES.filter((S) => S.premium).map((S) => chickItem(S, st)));
   } else if (tab === 'hens') {
     const sets = SET_ORDER.filter((id) => setAvailable(wallet, id));
     if (sets.length) { head('Sets', 'sets'); tiles(sets.map((id) => setItem(id, st)), null, cols === 1 ? 2 : 4); head('Outfits'); } // two big tiles a row: the pair is the picture
