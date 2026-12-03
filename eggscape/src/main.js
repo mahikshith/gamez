@@ -2335,7 +2335,7 @@ async function press(id) {
         // test build: the chick lab (v3.2), one practice vault per chick kind
         const k = id.slice(5), d = k === 'frog' ? FROG_DEMO : [...CHICK_DEMOS, ...SEA_DEMOS, ...POWER_DEMOS, ...THIEF_DEMOS, ...ALLY_DEMOS, ...REEF_DEMOS, ...BAYOU_DEMOS, ...LAB_DEMOS].find((x) => x.kind === k);
         if (d) { G.demo = d; startLevel(-2); }
-      } else if (id && id.startsWith('sq:') && id !== 'sq:bonus') { // 0.8.17: a side quest's door on the map ('sq:' + world): the hen walks the trail, then its card
+      } else if (id && id.startsWith('sq:') && id !== 'sq:bonus') { TR.featNote(save, 'side'); // 0.8.17: a side quest's door on the map ('sq:' + world): the hen walks the trail, then its card
         const q = MSIDE.sidePlan(mapLayoutNow()).find((p) => p.w === parseInt(id.slice(3), 10)), nx = nextIdx(); // (0.8.18: 'sq:' + world + ':path' is a tap on its fork)
         if (q && !G.sideWalk && SQ.sideOpen(save, q, allOpen())) { G.mapTravel = null; G.sideReveal = null; G.sideWalk = { q, t0: G.screenT, from: playable(nx) && envOpen(envOf(nx)) ? nx : q.i }; audio.play('hen_hop'); } // she walks from her nest
       } else if (id === 'sq:bonus') { // the Extras page's Bonus vaults: the map, at the first open side quest (else the first one)
@@ -2613,7 +2613,7 @@ function pagerStep() { // once a frame, before the shop is drawn
   PG.t = G.t;
   return PG.x || PG.tab2 ? { x: PG.x, tab2: PG.tab2, side: PG.side, scroll: PG.o && PG.o.scroll, car: PG.o && PG.o.car } : null;
 }
-function openStore(tab, want = null, point = false) { // point: the thing gets the ring and the tapping hand for ~4 s (openStoreOn)
+function openStore(tab, want = null, point = false) { TR.featNote(save, 'shop'); // point: the thing gets the ring and the tapping hand for ~4 s (openStoreOn)
   if (G.screen !== 'store') { G.storeFrom = G.screen; G.storeFlash = null; setScreen('store'); }
   shopSeen(); // the shop mark goes off: what the coins reach is in front of the player now
   G.storeTab = tab || storeTabFor(want);
@@ -3893,6 +3893,7 @@ const pacerWhy = (moment, pick, why) => { if (why) BR.why(save, moment, pick, 'p
 // after a loss (onFail, the Director's help already picked): the pop-up, a free hint, a free Scarecrow at a boss
 function pacerFail() {
   const L = G.level, id = L.id;
+  TR.featPlayed(save); // 0.8.23 the feature finger counts finished levels (tour.js)
   ENG.pacer.result(save, { id, won: false }); gateSync(); // (0.8.21 gates821: three losses in a row ease the gate he stands at)
   const P = ENG.pacer.failPlan(save, { levelId: id, boss: !!L.boss, early: earlyDays(), canSkip: SK.canSkip(save, skipLv()), now: Date.now() });
   G.stuckAsk = null;
@@ -4001,6 +4002,7 @@ function pacerWin() {
     G.dare = null;
     pacerWhy('win', 'dare:' + d.kind, `dare ${d.short} on level ${L.id} ${met ? `met: +${add} coins` : 'missed: the win pays as usual'}`);
   }
+  TR.featPlayed(save);
   ENG.pacer.result(save, { id: L.id, won: true, stars: r.stars, first: !(a.tries > 0), mode: sim.mode, dare: d ? { kind: d.kind, met } : null });
 }
 // the chip on the level card's perks row: a flame-edged pill, the dare and what it pays; a tap lights it (taken)
@@ -4337,6 +4339,22 @@ function tourShopItems() {
   for (const id of E.SKIN_ORDER) if (id !== 'classic') out.push({ key: 'skin:' + id, owned: (w.skins || []).includes(id), canTry: DR.canTry(save, 'skin', id, false) && ok('skin:' + id) });
   for (const id of E.HEN_SKIN_ORDER) if (id !== 'classic' && !E.HEN_SKINS[id].premium) out.push({ key: 'hen:' + id, owned: (w.henSkins || []).includes(id), canTry: DR.canTry(save, 'hen', id, false) && ok('hen:' + id) });
   return out;
+}
+// 0.8.23 the feature finger (tour.js FEAT): on the map, or on a win page whose show is over, the ring and the teaching
+// hand on a feature he has left alone for a while (the shop first). ready: the page is still and nothing else points.
+const FEAT_BTN = { shop: /^(shop|win:shop)$/, spin: /^spin$/, side: /^sq:\d+$/, run: /^lucky$/ };
+function featBtn(key) { const b = key === 'side' ? (G.featSide && G.featSide.t === G.t ? ui.buttons.find((q) => q.id === G.featSide.id) : null) : ui.buttons.find((q) => FEAT_BTN[key].test(q.id) && !q.disabled); return b && b.w > 0 ? b : null; }
+function drawFeatFinger(ready) {
+  if (!G.featShow) {
+    if (!ready || G.featSeq === G.scrSeq || G.screenT < 1.2 || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen) return;
+    const on = {}; for (const k of TR.FEAT.keys) on[k] = !!featBtn(k);
+    const key = TR.featPick(save, { screen: G.screen, levelId: tourLv(), busy: !!(G.mapTravel || G.treasure || G.sideWalk || G.sideReveal), on, rich: !!shopMarkNow().on });
+    if (!key) return;
+    G.featShow = { key, t0: G.t, seq: G.scrSeq }; G.featSeq = G.scrSeq; TR.featNote(save, key); persist(); audio.play('hud_pop', { vol: 0.5 });
+  }
+  const T = G.featShow, B = T.seq === G.scrSeq && !modalOpen() ? featBtn(T.key) : null, look = B ? focusLook({ t0: T.t0, dur: TR.FEAT.len, point: true }, G.t, save.calm) : null;
+  if (!look) { G.featShow = null; return; }
+  focusDraw(ctx, ui, look, B, 14 * ui.u, ui.u, { x: B.x + B.w * 0.74, y: B.y + B.h * 0.62, size: 44 });
 }
 // the shop, once level 3 is won (map or pause page; B: the shop button on this page): the ring and the hand on it and,
 // in a bubble, one egg to try free. A tap on the shop from that same page opens on that egg (its sheet: Try it free).
@@ -11203,6 +11221,7 @@ function winOverlay(r, S, T, D, pt, done) {
   if (T.score && T.box) winSides(r, S, T, D, s, pt, done);
   winWhy(r, S, T, s, pt, done);
   winGoalHand(r, S, T, s, pt, done);
+  drawFeatFinger((done || pt > S.done + 0.6) && !revealing(r) && !(r.handT0 != null && !r.goalTapped)); // 0.8.23: after the goals' own hand
 }
 // 0.8.23 (mykee 2026-12-03 17:26: "a ghost finger on those goals ... for the initial 2 to 3 levels ... so that the user
 // knows to click on those"): on the win pages of the first WIN_HAND levels, once the page's own show is over, the
@@ -12455,7 +12474,7 @@ function drawLevels() {
         const cuts = [{ ...D, y1: Math.min(D.y1, ob.y - 1) }, { ...D, y0: Math.max(D.y0, ob.y + ob.h + 1) }, { ...D, x1: Math.min(D.x1, ob.x - 1) }, { ...D, x0: Math.max(D.x0, ob.x + ob.w + 1) }];
         Object.assign(D, cuts.reduce((a2, c) => ((c.x1 - c.x0) * (c.y1 - c.y0) > (a2.x1 - a2.x0) * (a2.y1 - a2.y0) ? c : a2)));
       }
-      if (D.x1 - D.x0 >= 30 * u && D.y1 - D.y0 >= 30 * u && ok(D)) { ui.button(id, '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); p = calm ? 0 : ui.pressAmt(id, ui.pressedId === id); }
+      if (D.x1 - D.x0 >= 30 * u && D.y1 - D.y0 >= 30 * u && ok(D)) { ui.button(id, '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); if (st === 'open') G.featSide = { id, t: G.t }; p = calm ? 0 : ui.pressAmt(id, ui.pressedId === id); }
       for (const r of MSIDE.forkTaps(L, q)) { const R2 = { x0: r.x0, x1: r.x1, y0: r.y0 - sy, y1: r.y1 - sy }; if (ok(R2)) { const rr = { x: R2.x0, y: R2.y0, w: R2.x1 - R2.x0, h: R2.y1 - R2.y0 }; ui.record(rr, 'btn:' + id + ':path', 'btn:' + id); ui.buttons.push({ id: id + ':path', ...rr }); } } // (one group with the door: they are the same thing)
     }
     const bo = (k) => { const q2 = k - 1; return 1 + 2.7 * q2 * q2 * q2 + 1.7 * q2 * q2; }, pop = rv && !calm && srS >= popAt ? 0.8 + 0.2 * bo(clamp((srS - popAt) / 0.4, 0, 1)) : 1;
@@ -12696,6 +12715,7 @@ function drawLevels() {
   waitMark(X1, wmY, 46 * u); // 0.8.17: rewards that waited for a connection, over PLAY's right end
   drawShopTour(G.shopBtnAny && G.shopBtnAny.t === G.t ? G.shopBtnAny : null); // 0.8.17: once level 3 is won, where the shop is (tour.js)
   drawShopHand(); // 0.8.14: once, the first time the shop mark turns on
+  drawFeatFinger(!gmS); // 0.8.23: a feature left alone for a while (tour.js FEAT)
   if (S.max > 0 && !calm) { // a thin scroll thumb
     const th = Math.max(30 * u, vh * vh / L.H), ty2 = vt + clamp(S.y / S.max, 0, 1) * (vh - th - 4 * u);
     ui.roundRect(A.x1 - 5 * u, ty2, 3 * u, th, 1.5 * u); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
@@ -12804,6 +12824,7 @@ function nudgeNote(tapped) { const o = nudgeRead(); o.n++; o.taps = [...o.taps, 
 function restRow() { const SL = spinSlices(), n = SL.length, pick = SL.map((q, i) => i).filter((i) => SL[i].kind !== 'villain').slice(0, 3); return [0, 1, 2].map((r) => stripPos(r, pick[r] ?? r, n)); }
 function openSpin() {
   if (!SP.open(save) || G.screen === 'spin') return;
+  TR.featNote(save, 'spin');
   const b1 = spinBoost();
   land.clear();
   G.spin = { from: G.screen, reels: G.spin && G.spin.reels ? G.spin.reels.map((p) => Math.round(p)) : restRow(), run: null, st: 'idle', leverT: -9, tickT: -9, buzzT: -9, sheet: false, lit: false,
@@ -13326,7 +13347,7 @@ function luckyLevel() { const n = RUN.runDeal(luckyS()); if (!luckyLevel.L || lu
 // this win's place on the run's row of the win page (winStampRow): five eggs, then the chest that grows
 const luckyStamp = () => { const S = luckyS() || { wins: 0, chest: 0 }; return { run: true, n: S.wins + 1, of: RUN.RUN_LEN + 1, full: false, coins: 0, chest0: S.chest, chest: S.chest + RUN.runStep(S.wins) }; };
 const luckySeed = () => { const d = new Date(), day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); return day * 7919 + ((save.run && save.run.n) || 0) * 104729; }; // the next run's seed: the day, and how many runs he has started
-function luckyOpen() { const S = luckyS(); portal.gameplayStop(); if (S && !S.over && !S.deals.every((n) => DECK.includes(n))) { luckyEnd(); return; } // (a run kept from before an update, with a deal the deck no longer holds: it ends here, its chest paid)
+function luckyOpen() { TR.featNote(save, 'run'); const S = luckyS(); portal.gameplayStop(); if (S && !S.over && !S.deals.every((n) => DECK.includes(n))) { luckyEnd(); return; } // (a run kept from before an update, with a deal the deck no longer holds: it ends here, its chest paid)
   G.lucky = { mode: S && !S.over && S.offer ? 'pick' : 'start', t0: G.t }; setScreen('lucky'); }
 function luckyGo() {
   let S = luckyS();

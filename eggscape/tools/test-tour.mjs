@@ -70,5 +70,30 @@ const QUIET = { screen: 'play', levelId: 2, won1: true, quiet: true };
     ok(/TR\.tourMay|G\.ppTour/.test(body), `${fn}: asks tour.js (and through it the Brain's gate)`);
   }
 }
+// ---- 0.8.23 the feature finger: a feature left alone for FEAT.idle finished levels is pointed at, the shop first
+{
+  const F = TR.FEAT, won3 = () => { const s = mk({ 1: 3, 2: 3, 3: 3 }); TR.tourMark(s, 'shop'); return s; };
+  const all = { shop: true, spin: true, side: true, run: true }, C = (o = {}) => ({ screen: 'levels', on: all, ...o });
+  const play = (s, n) => { for (let i = 0; i < n; i++) TR.featPlayed(s); return s; };
+  ok(TR.featPick(play(mk({ 1: 3, 2: 3 }), 9), C()) === null, 'feature finger: nothing is pointed at before level 3 is won');
+  { const s = play(mk({ 1: 3, 2: 3, 3: 3 }), 9); ok(TR.featPick(s, C()) === null, 'feature finger: the shop\'s own first tour comes first'); }
+  let s = won3();
+  ok(TR.featPick(play(s, F.idle - 1), C()) === null && TR.featPick(play(s, 1), C()) === 'shop', `feature finger: after ${F.idle} finished levels without a visit, the shop`);
+  ok(TR.featPick(s, C({ screen: 'play' })) === null && TR.featPick(s, C({ screen: 'fail' })) === null && TR.featPick(s, C({ busy: true })) === null, 'feature finger: only on the map or a win page, never in play, on a fail page or over something else');
+  ok(TR.featPick(s, C({ screen: 'win' })) === 'shop', 'feature finger: a win page counts (NEXT after NEXT never passes the map)');
+  TR.featNote(s, 'shop');
+  ok(TR.featPick(s, C()) === 'spin', 'feature finger: shown (or opened) counts as a visit; the next feature left alone follows, one a page');
+  for (const k of ['spin', 'side', 'run']) TR.featNote(s, k);
+  ok(TR.featPick(s, C()) === null && TR.featPick(play(s, F.idle - 1), C()) === null, 'feature finger: then nothing for a while (once in a while, never every page)');
+  ok(TR.featPick(play(s, 1), C()) === 'shop', `feature finger: and again after ${F.idle} more levels`);
+  ok(TR.featPick(s, C({ on: { ...all, shop: false } })) === 'spin' && TR.featPick(s, C({ on: {} })) === null, 'feature finger: only a feature whose button is on the page');
+  s = won3(); play(s, F.rich);
+  ok(TR.featPick(s, C()) === null && TR.featPick(s, C({ rich: true })) === 'shop' && F.rich < F.idle, `feature finger: with coins that reach something in the shop, after ${F.rich} levels already`);
+  const a = won3(), b = won3(); play(a, 6); play(b, 6); b.wallet = { ...b.wallet, noAds: true, coins: 99999 }; b.dir = { ...b.dir, spent: { all: 9999 } };
+  ok(TR.featPick(a, C()) === TR.featPick(b, C()), 'feature finger: the same for a player who paid and one who did not');
+  ok(TR.featIdle({ feat: { n: -4, at: { shop: 'x' } } }, 'shop') === 0 && TR.featPlayed({}).feat.n === 1, 'feature finger: a broken record in the save is made safe');
+  const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), i = src.indexOf('function drawFeatFinger('), body = src.slice(i, src.indexOf('\n}\n', i));
+  ok(i > 0 && !/price|coins|iap|offer|sku|buy/i.test(body) && /TR\.featPick/.test(body), 'drawFeatFinger: shows where things are, never a price or an offer, and asks tour.js');
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

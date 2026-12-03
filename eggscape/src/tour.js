@@ -59,3 +59,33 @@ export function shopTaste(items) {
   const t = L.find((i) => /^skin:/.test(i.key)) || L[0];
   return t ? t.key : null;
 }
+
+// ---------------------------------------------------------------- 0.8.23 THE FEATURE FINGER
+// mykee 2026-12-03 18:17: "if the user did not click on the shop button for 5 to 7 levels ... show ghost finger on top
+// of the shop ... we should have some dynamic rule: if the user did not interact with any of the features ... a ghost
+// finger, or blinking ... the user should be able to interact with all the features that we properly build"; 17:23:
+// "when the player has enough coins after 3 or 4 levels, a ghost finger should point to the shop, once in a while".
+// One rule for every feature that has a button on the page (FEAT.keys, in the order they are asked): the save counts
+// the levels he finishes (won or lost); a feature he has not opened, nor been shown, for FEAT.idle of them gets the ring
+// and the teaching hand for FEAT.len seconds, on the map or on a win page whose show is over. The shop sooner
+// (FEAT.rich) while his coins reach something there he does not own. One feature a page visit, the longest wait first
+// only by this order; being shown counts as a visit, so it comes back only after FEAT.idle more levels: once in a
+// while, never every page. Never before level 3 is won, never in play, never a price, a word, a clock or an offer:
+// it shows where the thing is, and any tap ends it. The same for every player: nothing here reads what he paid.
+export const FEAT = { idle: 5, rich: 3, len: 4.5, keys: ['shop', 'spin', 'side', 'run'], screens: ['levels', 'win'] };
+const featS = (save) => { const f = save && save.feat && typeof save.feat === 'object' ? save.feat : {}; return { n: Math.max(0, Math.floor(Number(f.n) || 0)), at: f.at && typeof f.at === 'object' ? { ...f.at } : {} }; };
+// a level was finished (a win or a loss)
+export function featPlayed(save) { const f = featS(save); save.feat = { n: f.n + 1, at: f.at }; return save; }
+// he opened the feature himself, or it was just pointed at
+export function featNote(save, key) { if (!FEAT.keys.includes(key)) return save; const f = featS(save); save.feat = { n: f.n, at: { ...f.at, [key]: f.n } }; return save; }
+export const featIdle = (save, key) => { const f = featS(save); return f.n - Math.min(f.n, Math.max(0, Math.floor(Number(f.at[key]) || 0))); };
+// which feature to point at now, or null. ctx: { screen, busy, on: { key: its button is on the page and may be tapped },
+//   rich (his coins reach something in the shop he does not own) }
+export function featPick(save, ctx = {}) {
+  if (!save || ctx.busy || !FEAT.screens.includes(ctx.screen) || earlyDays(save)) return null;
+  if (!tourSeen(save, 'shop')) return null; // the shop's own first tour comes first
+  if (!gate(save, 'home', { ...ctx, tour: true }).nudge) return null;
+  const on = ctx.on || {};
+  for (const key of FEAT.keys) if (on[key] && featIdle(save, key) >= (key === 'shop' && ctx.rich ? FEAT.rich : FEAT.idle)) return key;
+  return null;
+}

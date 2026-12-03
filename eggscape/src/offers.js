@@ -36,12 +36,12 @@ const DAY = 864e5, MIN = 6e4;
 const dayKey = (now) => { const d = new Date(gameNow(now)); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 
 const TEXT = {
-  starter_nest: { title: 'Starter Nest', line: 'A small start: 3,000 coins, 3 Chick Charges, 2 of every boost and the Cocoa Hen. Only once.' },
-  bundle_helper: { title: 'Helper Bundle', line: 'Stuck here? 4,000 coins, 5 Chick Charges, 3 Ally Tickets and 2 of every boost.' },
+  starter_nest: { title: 'Starter Nest', line: `A small start: ${IAP.starter_nest.coins.toLocaleString('en-US')} coins, 3 Chick Charges, 2 of every boost and the Cocoa Hen. Only once.` },
+  bundle_helper: { title: 'Helper Bundle', line: `Stuck here? ${IAP.bundle_helper.coins.toLocaleString('en-US')} coins, 5 Chick Charges, 3 Ally Tickets and 2 of every boost.` },
   egg_bank: { title: 'Your Golden Egg Bank is full', line: 'Crack it open and take every coin inside.' },
   skip_videos: { title: 'Rewards without waiting', line: 'Unlock Everything gives every reward at once. One payment, yours for good.' }, // 0.8.17: the benefit first
   eggscape_premium: { title: 'Unlock Everything', line: 'One payment and the game is yours: every bonus at once, every level open, all six power chicks and the Golden Hen.' },
-  eggscape_collector: { title: 'The Whole Coop', line: 'Every hen outfit, every egg, the three premium chicks and 15,000 coins. Forever.' },
+  eggscape_collector: { title: 'The Whole Coop', line: `Every hen outfit, every egg, the three premium chicks and ${IAP.eggscape_collector.coins.toLocaleString('en-US')} coins. Forever.` },
   charge_ad: { title: 'A free Chick Charge', line: 'Watch a short video and your power chick is ready at once next try.' },
   coins_ad: { title: 'Free coins', line: 'Watch a short video for free coins.' },
 };
