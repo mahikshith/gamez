@@ -309,6 +309,10 @@ const BONUS_COINS = MINT.FAUCETS.bonusGoal.coins; // (0.8.21: 75, the Mint's)
 const AD_BOOST = ['golden', 'time', 'stone', 'sponge']; // the intro card's free booster, by level
 // Daily Vault (C7): one pre-validated layout per day, the same for everyone; level index -1
 const DAILY_COINS = MINT.FAUCETS.dailyVault.coins; // 0.8.17 the Mint: 15 (was 40)
+// 0.8.22 the Daily's stamp card (engine/mint.js twistCard): today's first Daily win is one stamp (save.daily.card counts
+// them); the last stamp of a card pays its chest with the win and the card starts again. A missed day changes nothing.
+const TWIST_CARD = MINT.FAUCETS.twistCard;
+const dailyStamp = () => { const n = Math.max(0, Math.min(TWIST_CARD.stamps - 1, Math.floor(save.daily.card || 0))) + 1; return { n, of: TWIST_CARD.stamps, full: n >= TWIST_CARD.stamps, coins: n >= TWIST_CARD.stamps ? TWIST_CARD.coins : 0 }; }; // what today's first win would stamp
 // 0.8.17: the game's own day (src/clock.js): it only moves forward, so moving the phone's date back and forth no longer
 // repeats the chest, the samples, the spins and the freebies (same 'YYYY-MM-DD' key as before)
 const today = () => CK.today();
@@ -6143,9 +6147,10 @@ function computeResult() {
   const bonusCoins = bonus && !save.bonus[sk(L.id, sim.mode)] && G.li >= 0 ? BONUS_COINS : 0;
   // 0.8.17 the Mint: a level won again without a new star pays its replay share (40%); Easy pays its share (FAUCETS.easy)
   let coins = E.levelCoins({ stars, saved: st.saved, eggs: st.total, perfect: st.perfect, levelId: L.id, hard: isHardLevel(L) && G.li >= 0, fresh: G.li >= 0 ? stars > bestStarsOf(L.id) : true, easy: G.li >= 0 && sim.mode === 'easy' }).total + bonusCoins;
-  if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS : 0; // the Daily Vault pays once a day; a lab vault pays nothing
+  const stamp = G.li === -1 && stars && save.daily.paid !== today() ? dailyStamp() : null; // 0.8.22 the Daily's stamp card
+  if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
-  return { broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
+  return { broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
     goals: goals.map((g, i) => ({ long: g.long, kind: g.kind, bk: g.b && g.b.kind, ok: sc.met[i], res: GL.outcome(g, F, sc.met[i]) })) }; // (kind: the win page's badge icon)
 }
 
@@ -6157,7 +6162,13 @@ function recordResult() {
     // a lab vault (test build) touches no save
   } else if (G.li < 0) {
     if (save.daily.day !== today()) save.daily = { ...save.daily, day: today(), best: 0 };
-    if (r.stars > 0) { save.daily.best = Math.max(save.daily.best, r.total); save.daily.paid = today(); }
+    if (r.stars > 0) {
+      if (r.stamp && save.daily.paid !== today()) { // the stamp, and on a full card its booster (the chest's coins came with the win's)
+        save.daily.card = r.stamp.full ? 0 : r.stamp.n; save.daily.cards = (save.daily.cards || 0) + (r.stamp.full ? 1 : 0);
+        if (r.stamp.full) { r.stamp.booster = E.BOOSTER_ORDER[(save.daily.cards - 1) % E.BOOSTER_ORDER.length]; save.wallet = E.giftBooster(save.wallet, r.stamp.booster); }
+      }
+      save.daily.best = Math.max(save.daily.best, r.total); save.daily.paid = today();
+    }
   } else if (r.stars > 0) {
     const key = sk(id, G.sim.mode); // the mode this run was played in, even if changed on the pause card
     save.stars[key] = Math.max(save.stars[key] || 0, r.stars);
@@ -10414,6 +10425,10 @@ function winSeq(r) {
   const tiles = land + 0.3; // (the purse's landing pop is seen before it hands over to the Shop tile)
   const S = { o, slots, all, badge, flame, side0, nEgg, toks, mult, stamp, scoreEnd: end, best: end + 0.04, pill, pillEnd, ex, fly, land, tiles, done: Math.max(tiles + 0.5, flame ? flame.land + 0.4 : 0) };
   const cues = [];
+  if (r.stamp) { // 0.8.22 the Daily's stamp: it drops in once the score has counted; a full card opens its chest
+    S.cardAt = S.best + 0.06; S.done = Math.max(S.done, S.cardAt + (r.stamp.full ? 1.5 : 0.8));
+    cues.push([S.cardAt + STAMP_FALL, () => { audio.play(r.stamp.full ? 'tada' : 'hud_pop', r.stamp.full ? { intensity: 0.7 } : { vol: 0.7, pitch: 0.8 + 0.12 * r.stamp.n }); buzz(r.stamp.full ? 'win' : 'tick'); }]);
+  }
   if (r.direct) for (let g = 0; g < 3; g++) cues.push([0.1 + 0.09 * g, () => audio.play('hud_pop', { vol: 0.3, pitch: 0.9 + 0.1 * g })]); // the chips pop in
   if (r.direct) slots.forEach((sl, q) => {
     if (!sl.miss) cues.push([sl.at + CHIP_ANT, () => audio.play('flap', { vol: 0.35, pitch: 1.2 + 0.12 * q })]); // lift-off (its star's bell rings as it stamps, each a note higher: update())
@@ -10717,7 +10732,10 @@ function drawWinPage() {
   // 0.8.19: the stars stand on an arc (a shallow parabola, the middle one highest and a little bigger), larger than
   // before; the goals' chips have their own row low on the page, under her; Double coins is a big button over NEXT
   // (lint819, on its side: NEXT and Retry 56 px for a thumb, 6 px between rows; the video and the tiles a little lower to make the room)
-  let D = side ? { R: 30, sp: 74, br: 21, num: 48, scoreH: dblOn ? 54 : 76, noBest: dblOn, coinH: 40, tileH: 62, dblH: 80, btnH: 64, g: 7 } : { R: 46, sp: 108, br: 28, num: 66, scoreH: 96, coinH: 48, tileH: 84, dblH: 104, btnH: 70, g: 10 };
+  let D = side ? { R: 30, sp: 74, br: 21, num: 48, scoreH: dblOn ? 54 : 76, noBest: dblOn, coinH: 40, tileH: 62, dblH: 80, btnH: 64, g: 7, cardH: 46 } : { R: 46, sp: 108, br: 28, num: 66, scoreH: 96, coinH: 48, tileH: 84, dblH: 104, btnH: 70, g: 10, cardH: 60 };
+  // 0.8.22 the Daily's stamp card (engine/mint.js twistCard): its row stands between the score and the coins. Today's first
+  // win lands its stamp there (r.stamp); a second win the same day shows the card as it stands
+  const CARD = first || G.li !== -1 ? null : r.stamp || { n: clamp(Math.floor(save.daily.card || 0), 0, TWIST_CARD.stamps - 1), of: TWIST_CARD.stamps, still: true };
   const starH = () => 6 + 2.85 * D.R + 6, chipH = () => 2.4 * D.br + 6;
   let stH = 0;
   const BL = inCard && (done || pt > S.done) && !revealing(r) ? (calm ? 1 : 0.5 + 0.5 * Math.sin(G.t * 4.2)) : null; // all settled: what was missed blinks softly (Calm: a steady outline)
@@ -10785,6 +10803,9 @@ function drawWinPage() {
             if (!calm && !r.skipped) CB.confetti(ctx, cx, by, a, { n: 22, speed: 230 * s, g: 380 * s, life: 1.2, seed: 5, size: 5.5 * s, spread: Math.PI * 1.2 });
           } else { ctx.save(); ctx.globalAlpha *= done ? 1 : clamp(a / 0.3, 0, 1); ui.text('Best ' + fmtN(r.prevBest), cx, by + (done ? 0 : 6 * s * (1 - clamp(a / 0.3, 0, 1))), { size: 16 * s, align: 'center', color: '#fff', stroke: 'rgba(30,60,14,0.85)', strokeW: 3.5 * s, maxW: w, tag: 'win:best', group: 'win:score' }); ctx.restore(); }
         };
+      if (CARD) B.push({ h: D.cardH * s, gap: 4 * s, right: true, // the Daily's stamp card: four eggs and a chest in a row on the meadow
+        at: (x, y, w) => { T.card = { x: x + w / 2, y: y + (D.cardH * s) / 2, w, h: D.cardH * s }; },
+        draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99 || !inCard) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } winStampRow(CARD, S, T.card, s, pt, done, calm, side); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
       B.push({ h: D.coinH * s, gap: D.g * s, right: true, // the coins: the pill, the bursts that join it, the purse they fly into
         at: (x, y, w) => { T.coinY = y + D.coinH * s / 2; T.coinX = x + w / 2; const top = T.score.y - D.num * 0.56 * s - D.g * s, bot = y + D.coinH * s; T.meadow = { x: x + w / 2, y: (top + bot) / 2, h: bot - top, w }; }, // (the goals' moments play here, before the score comes)
         draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
@@ -10936,6 +10957,51 @@ function drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn) {
 // tail of glints, turning into a gold star on the way, and its star stamps as it arrives; back in its place the chip
 // re-forms with a green tick. A missed goal's chip turns grey and shakes its head, and stays. rest: the end state
 // (Calm, a skip, a page that comes after the reveals). bl: all settled, the grey ones blink (Calm: a steady outline).
+// 0.8.22 the Daily's stamp card on the win page: one egg for each Daily won (a pale place waits for the next), and a
+// chest at the row's end that the card's last win opens. No words, no frame: the things stand on the meadow.
+// C: { n, of, full, still, booster } (main.js dailyStamp; still: nothing lands now). B: { x, y, w, h } the row's box.
+const STAMP_FALL = 0.3;
+function winStampRow(C, S, B, s, pt, done, calm, side) {
+  const of = C.of, eh = B.h * 0.8, ew = eh * 0.78, sp = Math.min(64 * s, (B.w - 24 * s) / of), x0 = B.x - (sp * (of - 1)) / 2, by = B.y + eh * 0.5;
+  const a = C.still ? 9 : done || calm ? 9 : pt - (S.cardAt ?? 0), k0 = done || calm ? 1 : clamp((pt - (S.side0 ?? 0)) / 0.3, 0, 1); // the row comes with the score
+  if (k0 <= 0) return;
+  const eggAt = (x, yb, w, h) => { ctx.beginPath(); for (let j = 0; j <= 28; j++) { const an = (j / 28) * TAU, sy = Math.sin(an), px = x + (w / 2) * Math.cos(an) * (1 + 0.15 * sy), py = yb - h / 2 + (h / 2) * sy; if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); }; // an egg standing on (x, yb): round, wider low down
+  ctx.save(); ctx.globalAlpha *= k0;
+  for (let i = 0; i < of - 1; i++) {
+    const x = x0 + i * sp, now = !C.still && i === C.n - 1, on = i < C.n - (now ? 1 : 0) || (now && a >= 0) || (C.full && i < of - 1);
+    if (!side) { ctx.beginPath(); ctx.ellipse(x, by + 1.5 * s, ew * 0.5, eh * 0.09, 0, 0, TAU); ctx.fillStyle = 'rgba(20,60,10,0.28)'; ctx.fill(); } // its shadow on the grass (a phone on its side: the row stands over the sky)
+    if (!on || (now && a < STAMP_FALL)) { // the place that waits: a pale egg, dashed
+      ctx.save(); eggAt(x, by, ew, eh); ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill(); ctx.setLineDash([4 * s, 4 * s]); ctx.lineWidth = 2 * s; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.stroke(); ctx.restore();
+    }
+    if (!on) continue;
+    const f = now ? clamp(a / STAMP_FALL, 0, 1) : 1, dy = now ? -(1 - f * f) * B.h * 1.5 : 0, sq = now && a > STAMP_FALL && a < STAMP_FALL + 0.3 ? 1 - 0.18 * Math.sin(((a - STAMP_FALL) / 0.3) * Math.PI) : 1; // it drops in, squashes once
+    ctx.save(); ctx.translate(x, by + dy); ctx.scale(2 - sq, sq); ctx.globalAlpha *= now ? Math.min(1, f * 3) : 1;
+    eggAt(0, 0, ew, eh); const g = ctx.createLinearGradient(0, -eh, 0, 0); g.addColorStop(0, '#ffe08a'); g.addColorStop(1, '#f58a1c'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2.4 * s; ctx.strokeStyle = '#7a3a08'; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(-ew * 0.2, -eh * 0.72, ew * 0.1, eh * 0.13, -0.5, 0, TAU); ctx.fill(); // its shine
+    ctx.save(); eggAt(0, 0, ew, eh); ctx.clip(); ctx.strokeStyle = '#fffdf0'; ctx.lineWidth = eh * 0.1; ctx.lineCap = 'butt'; ctx.beginPath(); // the twist: two white bands winding round it (never a letter)
+    for (const o of [-0.16, 0.2]) { ctx.moveTo(-ew * 0.7, -eh * (0.5 + o) + eh * 0.16); ctx.bezierCurveTo(-ew * 0.2, -eh * (0.5 + o) + eh * 0.3, ew * 0.2, -eh * (0.5 + o) - eh * 0.22, ew * 0.7, -eh * (0.5 + o) - eh * 0.06); }
+    ctx.stroke(); ctx.restore();
+    eggAt(0, 0, ew, eh); ctx.lineWidth = 2.4 * s; ctx.strokeStyle = '#7a3a08';
+    ctx.stroke();
+    ctx.restore();
+    if (now && a > STAMP_FALL && a < STAMP_FALL + 0.55 && !calm) { // its landing: six short rays and a few blades of grass, no ring
+      const q = (a - STAMP_FALL) / 0.55; ctx.save(); ctx.globalAlpha *= 1 - q; ctx.strokeStyle = '#fff6c0'; ctx.lineWidth = 3 * s * (1 - q); ctx.lineCap = 'round'; ctx.beginPath();
+      for (let j = 0; j < 6; j++) { const an = -Math.PI * (0.1 + 0.16 * j), r0 = ew * (0.7 + 0.5 * q), r1 = r0 + ew * 0.35; ctx.moveTo(x + Math.cos(an) * r0, by - eh * 0.45 + Math.sin(an) * r0); ctx.lineTo(x + Math.cos(an) * r1, by - eh * 0.45 + Math.sin(an) * r1); }
+      ctx.stroke(); ctx.restore();
+    }
+  }
+  { // the chest at the row's end: shut and dull until the card's last win, then it opens and its booster hops out
+    const x = x0 + (of - 1) * sp, cs = eh * 1.5, oa = C.full ? (C.still || done || calm ? 9 : a - STAMP_FALL * 0.4) : -1;
+    if (oa >= 0) drawChest(ctx, x, by - eh * 0.5, cs, G.t, 'open', oa < 9 ? oa : undefined);
+    else drawChest(ctx, x, by - eh * 0.5, cs, G.t, C.n >= of - 1 && C.still ? 'ready' : 'locked'); // (one win away: it hops now and then)
+    if (oa > 0.35 && C.booster) {
+      const q = clamp((oa - 0.35) / 0.4, 0, 1), bs = eh * 0.62 * backK(q), bx = x + sp * 0.02, byy = by - eh * (1.0 + 0.35 * ss01(q));
+      if (bs > 1) drawBoosterIcon(ctx, C.booster, bx, byy, bs * 1.25, G.t); // the booster itself, no disc under it
+    }
+  }
+  ctx.restore();
+  ui.record({ x: x0 - sp / 2, y: B.y - B.h / 2, w: sp * of, h: B.h }, 'win:card', 'win:score');
+}
 function winChips(r, P, rest, bl) {
   const calm = save.calm, br = P.br, t = r.t, late = [];
   rest = rest || calm;

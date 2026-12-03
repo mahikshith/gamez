@@ -48,6 +48,11 @@ export const FAUCETS = {
   // a Chick Charge won into a full sack pays the giftFull share of its price (was its whole price)
   spin: { coins: [50, 100, 250], tierX: [1, 1.1, 1.2, 1.3], coupon: 100, ceiling: 'three video spins a day, two spins for time played, two cheer-up spins', why: 'the wheel is for fun and items, not a second purse' },
   dailyVault: { coins: 25, ceiling: 'once a day, won', why: 'main.js DAILY_COINS: on top of the level\'s own coins; at 40 it paid more than the daily chest' },
+  // 0.8.22 the Daily's stamp card (mykee 2026-12-03 picked "Lucky run + daily twist", a daily mix "with a streak reward").
+  // Every Daily won, once a day, is one stamp; the card's last stamp opens a chest (these coins and one booster) and the
+  // card starts again. It only ever adds: a day missed takes no stamp away, there is no clock on it, and it is the same
+  // for everyone. Five wins for less than one level win's coins: 20 coins a day at the very most.
+  twistCard: { stamps: 5, coins: 100, ceiling: 'once per five Daily wins (five days at the fastest)', why: 'a reason to come back to the Daily that never punishes a missed day; measured: under 3% of a daily player\'s coins' },
   // a free booster into a full stack (GIFT_MAX) pays this share of its price in coins (economy.js GIFT_FULL): was 0.5,
   // which made every booster prize of a strong player's spins a coin prize
   giftFull: { share: 0.25, ceiling: 'per gift into a full stack', why: 'a winning pull is never empty, but a full bag is no coin mine' },

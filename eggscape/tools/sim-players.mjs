@@ -295,7 +295,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
       prompt('home', now, `${d}:${s}:home`);
       if (save.unlocked >= WORLD.dailyFrom && save.daily.paid !== dayKey(now)) { // the Daily Vault: one fresh run a day
         now += 80000; S.tries++;
-        if (yes(sig(WORLD.steep * (P.skill - WORLD.dailyDiff)))) { S.wins++; save.daily = { day: dayKey(now), paid: dayKey(now) }; const vc = E.levelCoins({ stars: 2, saved: 2, eggs: 3 }).total + MINT.FAUCETS.dailyVault.coins; save.wallet = E.payWin(save.wallet, vc + MINT.onlineBonus(vc, online), true).wallet; sync('vault', now); SP.noteWin(save, true); SP.notePlayed(save, dayKey(now)); spinAll(now); }
+        if (yes(sig(WORLD.steep * (P.skill - WORLD.dailyDiff)))) { S.wins++; const TC = MINT.FAUCETS.twistCard, stampN = (save.daily.card || 0) + 1, cardFull = stampN >= TC.stamps; /* 0.8.22 the Daily's stamp card, as main.js recordResult */ save.daily = { day: dayKey(now), paid: dayKey(now), card: cardFull ? 0 : stampN, cards: (save.daily.cards || 0) + (cardFull ? 1 : 0) }; if (cardFull) save.wallet = E.giftBooster(save.wallet, E.BOOSTER_ORDER[(save.daily.cards - 1) % E.BOOSTER_ORDER.length]); const vc = E.levelCoins({ stars: 2, saved: 2, eggs: 3 }).total + MINT.FAUCETS.dailyVault.coins + (cardFull ? TC.coins : 0); save.wallet = E.payWin(save.wallet, vc + MINT.onlineBonus(vc, online), true).wallet; sync('vault', now); SP.noteWin(save, true); SP.notePlayed(save, dayKey(now)); spinAll(now); }
       }
       let sideDone = false; // a side quest at most once a session
       while (now < end) {
