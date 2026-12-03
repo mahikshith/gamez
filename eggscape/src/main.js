@@ -11100,6 +11100,12 @@ function winChips(r, P, rest, bl) {
 // arc to her top left, where it settles with a pop as the badge (1.5x the old one). Calm or skipped: the badge.
 function winFlame(r, S, T, s, pt, done) {
   if (!(r.hot >= 2) || !T.box) return;
+  const cov = T.meadow ? 0 : whyCover(r, pt, done); // (no meadow: a goal's moment plays up here, winSky)
+  if (cov > 0.99) return;
+  if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; winFlameDraw(r, S, T, s, pt, done); ctx.restore(); ui.aBase = 1; return; }
+  winFlameDraw(r, S, T, s, pt, done);
+}
+function winFlameDraw(r, S, T, s, pt, done) {
   const F = S.flame, calm = save.calm, ch = 74 * s, nt = String(r.hot), nfs = 40 * s, cw = ch * 0.95 + ui.measure(nt, nfs) + 14 * s, cx0 = T.box.x + 2 * s, cy0 = T.box.y + 4 * s;
   const Bd = { x: cx0 + ch * 0.5, y: cy0 + ch * 0.5, S: ch * 0.78 }, a = done || calm || !F ? 99 : pt - F.at, la = done || calm || !F ? 99 : pt - F.land;
   if (a < 0) return;
@@ -11196,6 +11202,21 @@ function winOverlay(r, S, T, D, pt, done) {
   const s = T.R / D.R;
   if (T.score && T.box) winSides(r, S, T, D, s, pt, done);
   winWhy(r, S, T, s, pt, done);
+  winGoalHand(r, S, T, s, pt, done);
+}
+// 0.8.23 (mykee 2026-12-03 17:26: "a ghost finger on those goals ... for the initial 2 to 3 levels ... so that the user
+// knows to click on those"): on the win pages of the first WIN_HAND levels, once the page's own show is over, the
+// teaching hand taps the goals' badges one after the other until the player has tapped one (then never on that page;
+// a tap plays the goal's moment). Calm motion: a still hand on the first badge.
+const WIN_HAND = 3;
+function winGoalHand(r, S, T, s, pt, done) {
+  if (!(done || pt > S.done + 0.4) || revealing(r) || !r.goals || !T.chips || r.goalTapped || G.li < 0 || !G.level || G.level.id > WIN_HAND || winIn(r) < 1) return;
+  if (r.handT0 == null) r.handT0 = G.t + 0.7;
+  const el = G.t - r.handT0; if (el < 0) return;
+  const q = save.calm ? 0 : Math.floor(el / 1.8) % 3, c = T.chips[q], look = focusLook({ t0: r.handT0, dur: 1e9, point: true }, G.t, save.calm);
+  if (!c || !look) return;
+  const a = save.calm ? 1 : Math.min(1, (el % 1.8) / 0.2, (1.8 - (el % 1.8)) / 0.2);
+  teachHand(ctx, c.x + T.br * 0.18, c.y + T.br * 0.35 + (1 - look.bob) * 8 * s, 46 * s, look.press, a);
 }
 // 0.8.18 (mykee: "there is a lot of empty space on the left and right of the scorecard; utilize that with really cool
 // animations so the user feels good"): the things that make the score stand beside it and fly into it: the eggs home pop
@@ -11292,7 +11313,10 @@ function winWobble(r, S, q, pt, done) {
 // Calm: the missed reasons stand still there for the first 2 s (a tap on a star: that one for 1.5 s).
 const WHY_BIG = WHY_K * 1.6; // the icon's size in the meadow (times its badge)
 function winWhy(r, S, T, s, pt, done) {
-  const br = T.br, M = T.meadow || { x: T.mid.x, y: T.mid.y, h: 150 * s, w: T.box.w };
+  // 0.8.23 (mykee 2026-12-03 17:23, level 1's page: "it is overlapping ... when the user click on the goals"): a page with
+  // no score (the first levels) has no meadow, and the moment used to play at the page's middle, on her head. There it
+  // plays in the sky between the stars and her comb (winSky), and the streak's flame gives way while it does.
+  const br = T.br, M = T.meadow || winSky(T, s);
   const glow = (x, y, R, a) => { if (a <= 0.01) return; ctx.save(); ctx.globalAlpha = a; const gr = ctx.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, 'rgba(255,252,235,0.9)'); gr.addColorStop(0.5, 'rgba(255,248,220,0.45)'); gr.addColorStop(1, 'rgba(255,248,220,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fill(); ctx.restore(); };
   // the icon on the left, the words beside it (one size: the "Best" line's 1.8x; a long line shrinks a little, whole)
   const lay = (txt, k, fs0 = 29 * s) => {
@@ -11338,6 +11362,11 @@ function winWhy(r, S, T, s, pt, done) {
     words(txt, L.tx, iy, L.fs, ok, wa * 1.4, 0.7 + 0.3 * backK(clamp((a - 0.44) / 0.26, 0, 1)));
   }
 }
+// the place of a goal's moment on a page with no meadow: the sky under the stars, over her head
+function winSky(T, s) {
+  const ft = sceneAt(T.box, T.henH), top = T.row ? T.row.y + T.row.h + 6 * s : T.box.y, bot = Math.max(top + 2.6 * T.br, ft.gy - T.henH * 1.04 - 6 * s);
+  return { x: T.box.x + T.box.w / 2, y: (top + bot) / 2, h: Math.min((bot - top) * 0.82, T.br * 4.2) / 0.94, w: T.box.w, sky: true }; // (h: the icon's full height there is 0.94 of it, see winWhy's k)
+}
 // how much a goal's moment hides what stands in the meadow at the time (the score, the coins: a replay, or Calm's 2 s)
 function whyCover(r, pt, done) {
   if (r.why && G.t - r.why.t0 < WHY_LEN) { const a = G.t - r.why.t0; return save.calm ? 1 : ss01(a / 0.2) * (1 - ss01((a - 1.3) / 0.2)); }
@@ -11369,7 +11398,7 @@ function winStarTap(r, x, y) { // (0.8.19: a chip, or the star it made / the dul
   if (!r.starHit || winIn(r) < 1) return false;
   let g = (r.chipHit || []).findIndex((h) => Math.hypot(x - h.x, y - h.y) < Math.max(h.br * 1.4, 30 * ui.u));
   if (g < 0) { const q = r.starHit.findIndex((h) => Math.hypot(x - h.x, y - h.y) < h.R * 1.1); if (q < 0) return false; g = goalAt(r, q); }
-  r.why = { q: g, t0: G.t };
+  r.why = { q: g, t0: G.t }; r.goalTapped = true;
   if (!save.calm) audio.play('flap', { vol: 0.3, pitch: 1.3 });
   return true;
 }
