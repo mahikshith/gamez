@@ -2765,74 +2765,103 @@ function drawTreasurePage() {
   dim(0.78);
   const fresh = T.openedAt != null ? G.t - T.openedAt : 9;
   const trName = bossTreasureName(Lb), title = opened ? (fresh < 9 ? 'Treasure collected!' : trName) : beaten ? trName + '!' : trName;
-  // 0.8.16 (mykee: full screen, bigger art): the room a tall phone leaves goes to the pictures, first the coming
-  // villains (up to the column's width), then the chest. chH: the chest block's height in units; pMax: a portrait's side.
+  // 0.8.23 (mykee on the 0.8.22 page: "reads as a stats card ... no filler cream colours; properly full screen and
+  // animated"): one scene, no panels. The chest stands in the middle with what it holds floating over it (a picture and
+  // its count each); while it is locked its guard stands beside it; the chick that joins next hops at its other side;
+  // the next world's villains wait in a row under it, on no tiles. Twelve words at most. chH: the scene's height in
+  // units; pMax: a coming villain's side.
+  const guard = !beaten && Lb && Lb.boss && hasPortrait('boss:' + Lb.boss) ? 'boss:' + Lb.boss : null;
+  const age = T.t != null ? G.t - T.t : 9, popAt = (d, len = 0.3) => { if (save.calm) return 1; const k = clamp((age - d) / len, 0, 1), c = 1.70158 * 1.3; return k >= 1 ? 1 : 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+  const prizes = [['coin', String(R.coins)], ['boost', '×1'], ['charge', '×' + R.charges]];
+  const FS = 16.5, BS = 23; // the page's two sizes under its title (FS: the purse's and the bag's own)
+  const INK = 'rgba(40,20,5,0.9)';
   const build = (chH, pMax) => (s, iw) => {
-    const B = [], ck = chH / 118;
-    B.push({ h: chH * s, gap: 2 * s, draw: (x, y, w2) => { // the chest: locked, glowing, or open with its prizes flying out
-      const cx = x + w2 / 2, cy = y + 64 * ck * s;
-      if (opened && fresh < 1.4 && !save.calm) { const a = fresh / 1.4; sunburst(cx, cy, 120 * s * (0.6 + a), `rgba(255,226,120,${0.35 * (1 - a)})`, 14); }
-      drawChest(ctx, cx, cy, 92 * ck * s, G.t, opened ? 'open' : beaten ? 'ready' : 'locked', opened && !save.calm && fresh < 9 ? fresh : undefined);
-      if (!beaten) drawPadlock(cx, cy + 14 * ck * s, 13 * ck * s, null);
-      ui.record({ x: cx - 50 * ck * s, y, w: 100 * ck * s, h: 112 * ck * s }, 'tr:art');
-    } });
-    B.push(lineBlock(beaten ? (opened ? 'You opened this treasure.' : `You beat ${bossName}. It is yours!`) : `Beat ${bossName} (Level ${T.id}) to open it.`, 16.5 * s, { tag: 'tr:status', gap: 4 * s, color: beaten ? ui.C.ink : ui.C.ink2 }));
-    // what is inside: coins, a booster, Chick Charges
-    const items = [['coin', `${R.coins} coins`], ['boost', `${(E.BOOSTERS[R.booster] || {}).name || 'Booster'} booster`], ['charge', `${R.charges} Chick Charges`]];
-    // 0.8.16 (design critique: three short rows left half the well empty): the prizes stand side by side, each a big
-    // picture with its words under it, across the column's whole width
-    const cw3 = (iw - 16 * s) / items.length, wr = items.map(([, txt]) => wrapText(txt, 15 * s, cw3 - 8 * s).slice(0, 2)), nl = Math.max(...wr.map((l) => l.length));
-    const IH = 26 * s + 50 * s + nl * 18 * s + 12 * s;
-    B.push({ h: IH, gap: 10 * s, draw: (x, y, w2) => {
-      ui.well(x, y, w2, IH, { s, a: '#f3e2bd', b: '#fbf0d6' });
-      ui.text(opened ? 'YOU GOT' : 'INSIDE', x + w2 / 2, y + 14 * s, { size: 13.5 * s, align: 'center', color: ui.C.ink2, tag: 'tr:inhead' });
-      items.forEach(([k], i) => {
-        const ix = x + 8 * s + cw3 * (i + 0.5), iy = y + 26 * s + 25 * s;
-        if (k === 'coin') drawCoin(ctx, ix, iy, 19 * s, G.t); else if (k === 'boost') drawBoosterIcon(ctx, R.booster, ix, iy, 48 * s, G.t); else pictoPower(ctx, 'thunder', ix, iy, 44 * s, G.t);
-        ui.record({ x: ix - 22 * s, y: iy - 22 * s, w: 44 * s, h: 44 * s }, 'tr:itemart' + i);
-        wr[i].forEach((l, j) => ui.text(l, ix, iy + 25 * s + 11 * s + j * 18 * s, { size: 15 * s, align: 'center', color: ui.C.ink, maxW: cw3 - 6 * s, tag: 'tr:item' + i + ':' + j }));
-        if (opened) pictoCheck(ctx, ix + 22 * s, iy - 16 * s, 20 * s);
+    const B = [], SH = chH * s;
+    B.push({ h: SH, gap: 2 * s, draw: (x, y0, w2) => {
+      const pz = Math.min(SH * 0.2, w2 * 0.19, 96 * s), band = pz * 1.42 + FS * s * 1.5 + 8 * s, base0 = y0 + SH - (chick ? FS * s * 1.9 : 4 * s);
+      const sides = (guard ? 1 : 0) + (chick ? 1 : 0), cz = Math.max(40 * s, Math.min(w2 * (sides === 2 ? 0.42 : sides ? 0.5 : 0.62), (base0 - y0 - band) / 1.22));
+      // the room a tall phone leaves over: a third over the prizes, a third between them and the chest, a third under it
+      const free = Math.max(0, base0 - y0 - band - cz * 1.22), y = y0 + free / 3, base = base0 - free / 3;
+      const cx = x + w2 / 2 + (guard && !chick ? -w2 * 0.16 : chick && !guard ? w2 * 0.16 : 0), cy = base - cz * 0.52;
+      // the chest: locked, glowing, or open with its prizes flying out
+      const ck = popAt(0, 0.35);
+      ctx.save(); ctx.translate(cx, base); ctx.scale(ck, ck); ctx.translate(-cx, -base);
+      if (opened && fresh < 1.4 && !save.calm) { const a = fresh / 1.4; sunburst(cx, cy, cz * 1.3 * (0.6 + a), `rgba(255,226,120,${0.35 * (1 - a)})`, 14); }
+      drawChest(ctx, cx, cy, cz, G.t, opened ? 'open' : beaten ? 'ready' : 'locked', opened && !save.calm && fresh < 9 ? fresh : undefined);
+      if (!beaten) drawPadlock(cx, cy + cz * 0.15, cz * 0.14, null);
+      ctx.restore();
+      ui.record({ x: cx - cz * 0.54, y: cy - cz * 0.7, w: cz * 1.08, h: cz * 1.22 }, 'tr:art');
+      // what it holds, floating over it in an arc: each bobs on its own beat; on opening they leap out of the chest
+      const out = opened && fresh < 0.5 && !save.calm ? 1 - Math.pow(1 - fresh / 0.5, 3) : 1, spread = Math.min(w2 * 0.3, pz * 2.1);
+      prizes.forEach(([k, num], i) => {
+        const tx = x + w2 / 2 + (i - 1) * spread, ty = y + pz * 0.62 + (i === 1 ? 0 : pz * 0.3), bob = save.calm ? 0 : Math.sin(G.t * 2.1 + i * 1.9) * 3 * s;
+        const px = cx + (tx - cx) * out, py = cy + (ty - cy) * out + bob * out, k2 = popAt(0.18 + i * 0.09) * (0.35 + 0.65 * out);
+        ctx.save(); ctx.translate(px, py); ctx.scale(k2, k2); ctx.translate(-px, -py);
+        if (!PERF.low) { const g = ctx.createRadialGradient(px, py, pz * 0.1, px, py, pz * 0.95); g.addColorStop(0, 'rgba(255,250,220,0.75)'); g.addColorStop(1, 'rgba(255,250,220,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, pz * 0.95, 0, TAU); ctx.fill(); }
+        if (k === 'coin') drawCoin(ctx, px, py, pz * 0.43, G.t); else if (k === 'boost') drawBoosterIcon(ctx, R.booster, px, py, pz * 1.08, G.t); else pictoPower(ctx, 'thunder', px, py, pz, G.t);
+        if (opened) pictoCheck(ctx, px + pz * 0.46, py - pz * 0.36, Math.max(20 * s, pz * 0.36));
+        ctx.restore();
+        ui.record({ x: tx - pz / 2, y: ty - pz / 2, w: pz, h: pz }, 'tr:itemart' + i, 'tr:item' + i);
+        if (out >= 1) ui.text(num, tx, ty + pz * 0.5 + FS * s * 0.72, { size: FS * s, align: 'center', color: '#fff', stroke: INK, strokeW: 4.5 * s, alpha: clamp((age - 0.3 - i * 0.09) / 0.2, 0, 1), tag: 'tr:item' + i + ':0', group: 'tr:item' + i });
       });
+      const sd = Math.min(cz * 1.05, (sides === 2 ? (w2 - cz * 1.08) / 2 : guard ? w2 - (cx + cz * 0.54 - x) : cx - cz * 0.54 - x) * 1.18); // (a portrait fills about two thirds of its box)
+      if (guard) { // its guard, on the same floor as the chest
+        const gx = cx + cz * 0.54 + sd * 0.5, gk = popAt(0.25);
+        ctx.save(); ctx.translate(gx, base); ctx.scale(gk, gk); ctx.translate(-gx, -base);
+        ctx.beginPath(); ctx.ellipse(gx, base - sd * 0.04, sd * 0.36, sd * 0.06, 0, 0, TAU); ctx.fillStyle = 'rgba(20,30,50,0.2)'; ctx.fill();
+        drawVillainPortrait(ctx, guard, gx, base - sd * 0.5, sd, G.t);
+        ctx.restore();
+        ui.record({ x: gx - sd * 0.4, y: base - sd * 0.9, w: sd * 0.8, h: sd * 0.9 }, 'tr:guard');
+      }
+      if (chick) { // the chick that joins next, and its name
+        const lx = cx - cz * 0.54 - sd * 0.5, lk = popAt(0.32), cb = Math.min(sd, cz * 0.7) * 1.3; // (never taller than the chest)
+        ctx.save(); ctx.translate(lx, base); ctx.scale(lk, lk); ctx.translate(-lx, -base);
+        drawStrikeStage(ctx, chick.id, lx - cb / 2, base - cb * 0.9, cb, cb, G.t);
+        ctx.restore();
+        ui.record({ x: lx - sd * 0.4, y: base - sd * 0.8, w: sd * 0.8, h: sd * 0.8 }, 'tr:chickart', 'tr:chick');
+        ui.text(chick.name, lx, base + FS * s * 1.15, { size: FS * s, align: 'center', color: '#fff', stroke: INK, strokeW: 4.5 * s, maxW: Math.max(sd * 1.5, cx - cz * 0.5 - x), tag: 'tr:chickname', group: 'tr:chick' });
+      }
     } });
-    if (chick) { // the chick that joins next: its art, what it does, from which level
-      const ul = wrapText(chick.up, 15 * s, iw - 120 * s).slice(0, 3), CH = Math.max(104 * s, 30 * s + 22 * s + ul.length * 19 * s + 10 * s);
-      B.push({ right: true, h: CH, gap: 10 * s, draw: (x, y, w2) => {
-        ui.well(x, y, w2, CH, { s, a: '#e3f2ff', b: '#f4faff' });
-        const aw = 96 * s; artStage(x + 8 * s, y + (CH - aw) / 2, aw, aw, s, () => drawStrikeStage(ctx, chick.id, x + 8 * s, y + (CH - aw) / 2 + 4 * s, aw, aw - 8 * s, G.t));
-        const tx = x + aw + 20 * s, tw = w2 - aw - 30 * s;
-        let ty = y + 18 * s;
-        ui.text(beaten ? 'NEW CHICK JOINS YOU' : 'UNLOCKS A NEW CHICK', tx, ty, { size: 12.5 * s, color: '#2f6fa8', maxW: tw, tag: 'tr:chickhead' }); ty += 22 * s;
-        ui.text(chick.name, tx, ty, { size: 18 * s, color: chick.col ? ui.tint(chick.col[1], -0.3) : ui.C.ink, maxW: tw, tag: 'tr:chickname' }); ty += 22 * s;
-        ul.forEach((l, i) => { ui.text(l, tx, ty, { size: 15 * s, color: ui.C.ink, maxW: tw, tag: 'tr:chickup' + i }); ty += 19 * s; });
-      } });
-    }
-    if (nk.length) { // the next world's new villains, big enough to recognise
-      const P = Math.min(pMax * s, (iw - (nk.length - 1) * 10 * s) / nk.length), NH = 30 * s + P + 38 * s;
-      B.push({ right: true, h: NH, gap: 10 * s, draw: (x, y, w2) => {
-        ui.text(`COMING UP IN ${(WORLDS[w] || 'the next world').toUpperCase()}`, x + w2 / 2, y + 12 * s, { size: 13.5 * s, align: 'center', color: ui.C.ink2, maxW: w2, tag: 'tr:nexthead' });
+    if (!opened) B.push(lineBlock(beaten ? 'It is yours!' : `Beat ${bossCalled(Lb) || 'the boss'}!`, FS * s, { tag: 'tr:status', gap: 8 * s, color: '#fff', stroke: INK, strokeW: 4.5 * s }));
+    if (nk.length) { // the next world's new villains, big enough to recognise: themselves, on no tile
+      const P = Math.min(pMax * s, (iw - (nk.length - 1) * 10 * s) / nk.length), NH = FS * s * 1.5 + P + 6 * s;
+      B.push({ right: true, h: NH, gap: 14 * s, draw: (x, y, w2) => {
+        { // "next": two chevrons, then the world's name (no word for it)
+          const nm = WORLDS[w] || 'A new world', tw = Math.min(ui.measure(nm, FS * s), w2 - FS * s * 2), az = FS * s * 0.5, nx = x + w2 / 2 - (az * 2.4 + tw) / 2, ny = y + FS * s * 0.62;
+          ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+          for (const [lw, col] of [[az * 0.85, INK], [az * 0.42, '#fff']]) { ctx.lineWidth = lw; ctx.strokeStyle = col; for (let c = 0; c < 2; c++) { const ax = nx + az * 0.3 + c * az * 0.8; ctx.beginPath(); ctx.moveTo(ax, ny - az * 0.6); ctx.lineTo(ax + az * 0.6, ny); ctx.lineTo(ax, ny + az * 0.6); ctx.stroke(); } }
+          ctx.restore();
+          ui.text(nm, nx + az * 2.4, ny, { size: FS * s, color: '#fff', stroke: INK, strokeW: 4.5 * s, maxW: tw + 1, tag: 'tr:nexthead' });
+        }
         const x0 = x + w2 / 2 - (nk.length * P + (nk.length - 1) * 10 * s) / 2;
         nk.forEach((k, i) => {
-          const I = VILLAIN_INFO[k] || { group: 'creature', name: k }, bg = PORTRAIT_BG[I.group] || PORTRAIT_BG.creature, px = x0 + i * (P + 10 * s), py = y + 26 * s;
-          ui.well(px, py, P, P, { s, r: 12 * s, a: bg[0], b: bg[1], border: 'rgba(40,24,10,0.7)', shade: 'rgba(0,0,10,0.45)', paint: () => drawVillainPortrait(ctx, k, px + P / 2, py + P / 2, P, G.t + i * 0.7) });
-          wrapText(I.name, 12.5 * s, P + 8 * s).slice(0, 2).forEach((l, j) => ui.text(l, px + P / 2, py + P + 12 * s + j * 14 * s, { size: 12.5 * s, align: 'center', color: ui.C.ink, maxW: P + 8 * s, tag: 'tr:nk' + i + ':' + j }));
+          const px = x0 + i * (P + 10 * s) + P / 2, py = y + FS * s * 1.5 + P / 2, fl = py + P * 0.46, kk = popAt(0.4 + i * 0.08);
+          ctx.save(); ctx.translate(px, fl); ctx.scale(kk, kk); ctx.translate(-px, -fl);
+          if ((VILLAIN_INFO[k] || {}).group !== 'hazard') { ctx.beginPath(); ctx.ellipse(px, fl, P * 0.36, P * 0.06, 0, 0, TAU); ctx.fillStyle = 'rgba(20,30,50,0.2)'; ctx.fill(); } // (a creature stands on the grass; thorns, ice and wind have no feet)
+          drawVillainPortrait(ctx, k, px, py, P, G.t + i * 0.7);
+          ctx.restore();
+          ui.record({ x: px - P * 0.42, y: py - P * 0.42, w: P * 0.84, h: P * 0.88 }, 'tr:nk' + i);
         });
       } });
     }
     B.push({ right: true, thumb: true, h: 58 * s, gap: 14 * s, draw: (x, y, w2) => {
-      if (beaten && !opened) ui.button('tr:open', 'OPEN', x, y, w2, 58 * s, { kind: 'gold', shimmer: true, size: 24 * s });
-      else if (!beaten && Lb && playable(LEVELS.indexOf(Lb))) { const hw = (w2 - 10 * s) / 2; ui.button('tr:close', 'Close', x, y, hw, 58 * s, { kind: 'tertiary', size: 19 * s }); ui.button('tr:play', `Play Level ${T.id}`, x + hw + 10 * s, y, hw, 58 * s, { kind: 'primary', icon: ICON.play, size: 18 * s }); }
-      else ui.button('tr:close', opened ? 'Great!' : 'Close', x, y, w2, 58 * s, { kind: 'primary', size: 22 * s });
+      if (beaten && !opened) ui.button('tr:open', 'OPEN', x, y, w2, 58 * s, { kind: 'gold', shimmer: true, size: BS * s });
+      else if (!beaten && Lb && playable(LEVELS.indexOf(Lb))) { const bz = 58 * s; ui.button('tr:close', '', x, y, bz, bz, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: bz / 2 }); ui.button('tr:play', `Play Level ${T.id}`, x + bz + 12 * s, y, w2 - bz - 12 * s, 58 * s, { kind: 'primary', icon: ICON.play, size: BS * s }); }
+      else ui.button('tr:close', opened ? 'Great!' : 'Close', x, y, w2, 58 * s, { kind: 'primary', size: BS * s });
     } });
-    if (!chick && w >= 7 && opened) B.push({ right: true, thumb: true, h: 44 * s, gap: 8 * s, draw: (x, y, w2) => ui.button('tr:shop', 'See premium chicks', x, y, w2, 44 * s, { kind: 'secondary', size: 16 * s }) });
+    if (!chick && w >= 7 && opened) B.push({ right: true, thumb: true, h: 44 * s, gap: 8 * s, draw: (x, y, w2) => ui.button('tr:shop', 'See premium chicks', x, y, w2, 44 * s, { kind: 'secondary', size: FS * s }) });
     return B;
   };
-  let chH = 118, pMax = 64;
+  let chH = 190, pMax = 64;
   const A = ui.A, u = ui.u;
   if (cardFull({}, A)) {
-    const iw1 = fullInner(A, u) / u, rest = build(118, 64)(1, iw1).reduce((a, b) => a + (b.gap ?? 10) + b.h, 0) + CARD_HEAD + 22;
+    const iw1 = fullInner(A, u) / u, rest = build(190, 64)(1, iw1).reduce((a, b) => a + (b.gap ?? 10) + b.h, 0) + CARD_HEAD + 22;
     let extra = Math.max(0, (A.y1 - Math.max(G.hudBottom, A.y) - 30 * u) / u - rest - 30);
-    if (nk.length) { const d = Math.min(extra, (iw1 - (nk.length - 1) * 10) / nk.length - 64, 30); pMax += Math.max(0, d); extra -= Math.max(0, d); }
-    chH = Math.min(118 + extra, 190);
+    if (nk.length) { const d = Math.min(extra * 0.3, (iw1 - (nk.length - 1) * 10) / nk.length - 64, 46); pMax += Math.max(0, d); extra -= Math.max(0, d); }
+    chH = Math.min(190 + extra, 520);
+  } else if (A.w > A.h * 1.15) { // held sideways: the scene's column takes the height the page has
+    const left = build(190, 64)(1, 330).filter((b) => !b.right).reduce((a, b) => a + (b.gap ?? 10) + b.h, 0) + CARD_HEAD + 22;
+    chH = Math.min(190 + Math.max(0, (A.y1 - Math.max(G.hudBottom, A.y) - 30 * u) / u - left - 4), 320);
   }
   stackCard(title, build(chH, pMax), { ribbon: '#d89a1c', grow: 1.15, twoCol: true, mid: false }); // 0.8.16: landscape opens into two columns (the whole card used to shrink to 0.58)
 }
@@ -8085,6 +8114,7 @@ function pageScene(crestY, sunY, o = {}) {
   if (a < 1) { ctx.fillStyle = '#1c120a'; ctx.globalAlpha = 0.45 * (1 - a); ctx.fillRect(0, 0, ui.w, ui.h); ctx.globalAlpha = 1; } // (under a fade-in: the board sinks first)
   sceneBack({ cx: ui.A.cx, gy: crestY - hh * 0.03, hh, sy: sunY }, a, !o.evening);
   ctx.restore();
+  if (a >= 1 && ui.texts) ui.texts.length = 0; // (dev builds, the layout rules: words the scene covers edge to edge are no longer on the page)
 }
 const HALO = 'rgba(255,250,236,0.92)';
 function stackCard(title, build, o = {}) { // (frame818: dark words on the page's sky carry a light rim while it draws)

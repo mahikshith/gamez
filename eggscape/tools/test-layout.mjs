@@ -55,6 +55,8 @@ const STATES = [
   ['pause', `const E = __egg; E.press('pause'); ${F(30)}`],
   ['win', `${SAVE(12)} E.start(11); E.press('go'); E.frame(1 / 60); E.showResult('win', 3); ${F(400)}`],
   ['fail', `${SAVE(12)} E.start(11); ${F(20)} ${TO_PLAY} E.step(14); E.showResult('fail'); ${F(120)}`],
+  ['treasure-locked', `${SAVE(12)} E.G.screen = 'levels'; ${F(20)} E.press('tr:boss:12'); ${F(90)}`],
+  ['treasure-open', `${SAVE(13)} E.G.screen = 'levels'; ${F(20)} E.press('tr:boss:12'); ${F(60)} E.press('tr:open'); ${F(240)}`],
   ['store', `${SAVE(20)} E.G.screen = 'title'; E.press('shop'); ${F(30)}`],
   ['lucky', `${SAVE(61)} E.G.screen = 'title'; E.press('lucky'); ${F(40)}`], // 0.8.22 the Lucky Run's page: the beanstalk and PLAY
   ['lucky-pick', `${SAVE(61)} E.save.run = { day: '', n: 1, live: { seed: 1, deals: [35, 18, 31, 50, 39], at: 1, powers: [], chest: 15, wins: 1, over: false, won: false, offer: ['sponge', 'snips', 'golden'] } }; E.G.screen = 'title'; E.press('lucky'); ${F(60)}`], // and the pick of one of three powers
