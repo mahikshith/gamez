@@ -113,7 +113,7 @@ export function drawPraise(ctx, ui, P, now, o) {
   ctx.translate(cx, cy); ctx.rotate(tilt); ctx.scale(k, k); ctx.translate(-cx, -cy);
   const C = COL[B.tier];
   if (B.icon === 'bolt') bolt(ctx, cx - w / 2 + ic / 2, cy, ic); else if (B.icon === 'clock') clock(ctx, cx - w / 2 + ic / 2, cy, ic, age);
-  ui.text(B.word, cx + ic / 2, cy, { size, align: 'center', color: C.c, stroke: C.s, strokeW: Math.max(3, size * 0.2), shadow: C.s, alpha: a, tag: 'praise', group: 'praise' });
+  ui.text(B.word, cx + ic / 2, cy, { still: true, size, align: 'center', color: C.c, stroke: C.s, strokeW: Math.max(3, size * 0.2), shadow: C.s, alpha: a, tag: 'praise', group: 'praise' });
   ui.aBase = 1;
   ctx.restore();
   return { x: cx - w / 2, y: cy - h / 2, w, h };

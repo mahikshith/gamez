@@ -6,7 +6,8 @@
 //     road and clear of every other stop;
 //   play, on the phone: shut = no tap; open = the door and the fork take a tap; the hen WALKS (no jump between two frames)
 //     from her nest to the door and the vault's card opens; back from the vault she walks home to her nest; the road's
-//     own stops still take their taps.
+//     own stops still take their taps;
+//   left alone: each of the ten vaults loses no egg in its first 8 seconds with no touch.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright'); // (as the .cjs QA tools: found through NODE_PATH)
 import http from 'node:http';
@@ -99,6 +100,23 @@ for (const w of [1, 0, 7]) {
   ok(o.screen === 'wonder' && o.frames < 200, `world ${w + 1}: the hen walks to the door and its vault opens (${o.key}, ${o.frames} frames)`);
   ok(o.went > 40 && o.jump < 24, `world ${w + 1}: she walks ${o.went} px, never more than ${o.jump} px in a frame (no jump)`);
   ok(bk.screen === 'levels' && bk.walk && bk.done && bk.home && bk.jump < 24 && bk.frames > 30, `world ${w + 1}: back on the map she walks home to her nest (${bk.frames} frames, step ${bk.jump} px)`);
+}
+// left alone: no quest may lose an egg by itself in its first 8 seconds (0.8.23: Mama's Call II dropped its first egg
+// on a thorn at 1.9 s and failed at 3.0 s with no touch at all)
+for (let w = 0; w < 10; w++) {
+  const top = w === 0 ? 4 : w * 6 + 5;
+  const r = await p.evaluate(([w, top]) => {
+    const E = __egg; SAVE(top); MAP(w); E.press('sq:' + w);
+    for (let k = 0; k < 400 && E.G.screen === 'levels'; k++) F(1);
+    F(30); E.press('wv:go');
+    const S = E.wonder.state, g = S.game; let first = 0, end = '';
+    const lostN = () => g.sims.reduce((a, s) => { const q = s.stats ? s.stats() : null; return a + ((q && (q.broken || q.lost || q.eaten)) || 0); }, 0);
+    for (let f = 1; f <= 480 && !first && !end; f++) { F(1); if (lostN() > 0) first = f / 60; else if (g.state === 'lost' || g.state === 'fail') end = g.state; }
+    const out = { key: S.level && S.level.key, screen: E.G.screen, first, end, state: g.state };
+    E.press('wv:map'); F(2); for (let i = 0; i < 300 && E.G.sideWalk; i++) F(1); F(5);
+    return out;
+  }, [w, top]);
+  ok(r.screen === 'wonder' && !r.first && !r.end, `world ${w + 1} (${r.key}): left alone for 8 s it loses no egg (${r.first ? 'first egg lost at ' + r.first.toFixed(1) + ' s' : r.end || r.state})`);
 }
 // the road's own stop still opens its level beside a fork
 const lvOk = await p.evaluate(() => { const E = __egg; SAVE(11); MAP(1); const id = 'lv:11'; if (!E.ui.buttons.some((x) => x.id === id)) return 'no ' + id; E.press(id); F(5); return E.G.screen; });

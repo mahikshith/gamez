@@ -642,6 +642,7 @@ const wonder = createWonder({ ctx, ui, audio, size: () => ({ W: W_, H: H_, DPR }
     henStage: (b, s, win) => henStage(b, s, win), artStage: (x, y, w, h, s, d) => artStage(x, y, w, h, s, d), tiles: (items, s, cols) => pauseTiles(items, s, cols),
     sunburst: (cx, cy, R, col, n) => sunburst(cx, cy, R, col, n), feathers: (a) => winFeathers(a), dim: (a) => dim(a), purse: () => purse,
     bare: (title, build, o) => bareStack(title, build, o), bareHead: () => BARE_HEAD, scene: (at, a, warm) => sceneBack(at, a, warm), sceneAt: (box, henH) => sceneAt(box, henH), // 0.8.18 the frameless pages
+    bigStage: (side) => { const hb = G.hudBottom; G.hudBottom = ui.A.y; try { return bigStage(side); } finally { G.hudBottom = hb; } }, // 0.8.23: a side quest's win opens with the road's show
     SLAM, slam: (x, y, R, v, calm, q) => slamStar(x, y, R, v, calm, q), coinRow: (cx, cy, h, s, o) => coinRow(cx, cy, h, s, o), settle: () => { purse.settle(); purse.release(); } } }); // 0.8.17 win817: the win pages' stars and coins, one family
 
 function themeFor(level) {
@@ -3746,14 +3747,14 @@ function drawWaitList() {
     return [
       ...L.map((it, i) => ({ h: 76 * s, gap: i > (wide ? 1 : 0) ? 10 * s : 14 * s, right: wide && i % 2 === 1, thumb: true, draw: (x, y, w) => {
         ui.well(x, y, w, 76 * s, { s });
-        const ax = x + 42 * s, ay = y + 38 * s, bw = 128 * s;
+        const ax = x + 42 * s, ay = y + 38 * s, bw = Math.min(128 * s, w * 0.4), tw = w - bw - 84 * s - 20 * s; // (0.8.23: on a tall phone the row grows but not its width: the button keeps to two fifths, the words get the rest)
         if (it.kind === 'coins') for (const [dx, dy] of [[-10, 7], [10, 7], [0, -7]]) drawCoin(ctx, ax + dx * s, ay + dy * s, 14 * s, G.t + dx);
         else drawSlotIcon(ctx, ax, ay, 24 * s, save.calm ? 0 : G.t);
         ui.record({ x: x + 12 * s, y: y + 12 * s, w: 60 * s, h: 52 * s }, 'wl:art' + i);
         if (it.kind === 'coins') {
-          ui.num('+' + it.n, x + 84 * s, y + 28 * s, { size: 24 * s, tag: 'wl:n' + i, maxW: w - bw - 104 * s });
-          ui.text('coins', x + 84 * s, y + 54 * s, { size: 14 * s, color: C.ink2, tag: 'wl:u' + i, maxW: w - bw - 104 * s });
-        } else ui.text('Lucky Spin', x + 84 * s, y + 38 * s, { size: 19 * s, color: C.ink, tag: 'wl:n' + i, maxW: w - bw - 104 * s });
+          ui.num('+' + it.n, x + 84 * s, y + 28 * s, { size: 24 * s, tag: 'wl:n' + i, maxW: tw });
+          ui.text('coins', x + 84 * s, y + 54 * s, { size: 14 * s, color: C.ink2, tag: 'wl:u' + i, maxW: tw });
+        } else ['Lucky', 'Spin'].forEach((wd, j) => ui.text(wd, x + 84 * s, y + (27 + j * 23) * s, { size: 19 * s, color: C.ink, tag: 'wl:n' + i + (j || ''), group: 'wl:n' + i, maxW: tw })); // (two short lines, as the coins' rows: never squeezed)
         const full = it.kind === 'coins' && WT.room(save.waiting, day) < it.n; // over today's ceiling: it waits for tomorrow
         ui.button('wait:go:' + it.id, full ? 'Tomorrow' : 'Watch', x + w - bw - 10 * s, y + 13 * s, bw, 50 * s, full ? { kind: 'off', disabled: true, size: 17 * s } : { kind: 'ad', ad: true, shimmer: i === 0, size: 19 * s });
       } })),
@@ -6721,6 +6722,7 @@ function render() {
   setSpriteCalm(save.calm); // reduced motion holds the flat sprites still
   setSceneCalm(save.calm); // and the farm scenes' live touches (src/render/farmscene.js)
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ui.clock = t; ui.calm = !!save.calm; // (text life, 0.8.23: the words' entrances run on the game's clock)
   ui.begin();
   setAdOff(!ads.videoOk); // 0.8.17: offline (or no video loaded): every video button shows its offline state
   if (G.screen === 'wonder' || (G.screen === 'info' && G.infoFrom === 'wonder')) { wonder.render(); if (G.screen === 'info') drawInfo(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // WONDER (the "i" panel can sit over a Wonder Vault)
@@ -8358,7 +8360,7 @@ function drawIntro() {
     // on the left, its power playing on the right over the lines and GOT IT.
     const wideC = ui.A.w > ui.A.h * 1.15, th = G.theme && G.theme.palette, PW = POWER_WORDS[S.id] || ['', ''];
     if (!G.stkShow || G.stkShow.id !== S.id) G.stkShow = { id: S.id, t0: G.t };
-    const one = (alts, fs, w) => alts.find((q) => q && ui.measure(q, fs) <= w) || alts[alts.length - 1];
+    const one = (alts, fs, w) => alts.find((q) => q && ui.measure(q, fs) <= w * 0.9) || alts[alts.length - 1]; // (0.8.23, mykee: "The two nearest rings ice over" ran to the screen's edge on his phone: a line that fits only by a hair gives way to its shorter form)
     const plan = chickPlan(S.id, '', 'snake'), ho = { rooster: allyIcon, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
     const hb0 = G.hudBottom; G.hudBottom = ui.A.y; // the page starts at the top of the safe area (drawHUD skips 'intro'), like the world's new-thing card
     try { stackCard('New chick!', (s, iw) => {
@@ -8428,7 +8430,9 @@ function introPlans(L) {
 }
 function introStage(P, s, iw, lines = 3) {
   // the stage takes the room the page has left (a tall phone: nearly square; a short one: a wide strip), never less than 0.6 of its width
-  const room = (ui.A.y1 - ui.A.y - 30 * ui.u) / s - (250 + 24 * lines), capH = 36 * s, n = P.length;
+  // (0.8.23, mykee: "never cut off": a caption too long for one line takes two; the block is as tall as its longest caption)
+  const capL = (str) => wrapText(str || '', 18 * s, iw * 0.94).slice(0, 2), capN = Math.max(1, ...P.map((q) => Math.max(capL(q.cap).length, q.kind ? capL(threatWords(q.kind)).length : 1)));
+  const room = (ui.A.y1 - ui.A.y - 30 * ui.u) / s - (250 + 24 * lines) - (capN - 1) * 22, capH = (14 + capN * 22) * s, n = P.length;
   const stH = ui.A.w > ui.A.h * 1.15 ? clamp(ui.A.y1 - ui.A.y - 30 * ui.u - (CARD_HEAD + 22) * s - capH - 8 * s, iw * 0.5, iw * 0.9) : clamp(room * s, iw * 0.6, Math.min(iw * 1.12, 440 * s)); // (on its side: the left column's full height)
   return { h: stH + capH, gap: 4 * s, draw: (x, y, w) => {
     const I = G.introP;
@@ -8438,7 +8442,7 @@ function introStage(P, s, iw, lines = 3) {
     heroDemo(plan, G.t - I.t0, x, y, w, stH, 1, ho, true); // (frame818: no box; its edges melt into the page)
     ui.record({ x, y, w, h: stH }, 'wintro:stage');
     const harmNow = plan.kind && !save.calm && (ho._phase === 'harm' || (!plan.harm && ho._pt < 1.6));
-    ui.text(harmNow ? threatWords(plan.kind) : plan.cap, x + w / 2, y + stH + capH / 2 + 1 * s, { size: 18 * s, align: 'center', color: harmNow ? '#b8321e' : '#2d6a1c', maxW: w, tag: 'wintro:cap' });
+    { const ls = capL(harmNow ? threatWords(plan.kind) : plan.cap), y0 = y + stH + capH / 2 + 1 * s - (ls.length - 1) * 11 * s; ls.forEach((l, i) => ui.text(l, x + w / 2, y0 + i * 22 * s, { size: 18 * s, align: 'center', color: harmNow ? '#b8321e' : '#2d6a1c', maxW: w, tag: 'wintro:cap' + (i || ''), group: 'wintro:cap' })); }
   } };
 }
 
@@ -10362,7 +10366,7 @@ function bigStage(side) {
   if (side) { // landscape: she stands left of centre, the stars beside her at chest height
     const hh = Math.min(A.h * 0.34, (avail - band) / 1.45, A.w * 0.22), y = top + (avail - band - hh * 1.45) / 2;
     const box = { x: A.x, y, w: A.w * 0.8, h: hh * 1.45 }, R = Math.min(A.w * 0.05, hh * 0.2);
-    const sx = A.x + A.w * 0.4 + hh * 0.62 + R * 2.9;
+    const sx = A.x + A.w * 0.4 + hh * 0.62 + R * 4.1; // (0.8.23: clear of her wing and beak: the first star stood on them)
     return { box, henH: hh, R, stars: [0, 1, 2].map((k) => ({ x: sx + (k - 1) * R * 2.6, y: y + hh * 0.75 - (k === 1 ? R * 0.35 : 0) })), titleY: y + hh * 1.45 + band * 0.5, titleX: A.x + A.w * 0.4, full: { x: 0, y: top, w: ui.w, h: avail } };
   }
   // 2026-11-15: she was a full-screen close-up ("hen just comes up to the screen"): now a stage-sized figure with room around her

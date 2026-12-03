@@ -149,7 +149,7 @@ export const WONDER_LEVELS = [
     pitch: 'The storm turns', tip: 'Meet the gap',
     wonder: { kind: 'mama', start: -90 },
     rings: [
-      { gaps: [{ a: 90 }], thorns: [{ a: 180, n: 2 }, { a: -120, n: 1 }] },
+      { gaps: [{ a: 90 }], thorns: [{ a: 180, n: 2 }, { a: -150, n: 1 }] }, // (0.8.23: its lone thorn stood at -120, a hair from where the two eggs come to rest: left alone, one cracked after 1.9 s and the vault was lost after 3. At -150 the start is safe and the left way round is still shut)
       { gaps: [{ a: -150 }], thorns: [{ a: 155, n: 2 }] },
       { motor: 10, gaps: [{ a: 30, len: 0.9 }], thorns: [{ a: -90, n: 3 }, { a: 15, n: 1 }] },
     ],

@@ -49,6 +49,7 @@ export function mix(h1, h2, k) {
 // a button palette from one base colour (level tiles, anything themed)
 export const faceOf = (hex) => ({ a: tint(hex, 0.32), b: hex, lip: tint(hex, -0.38), line: tint(hex, -0.66), ink: '#fff' });
 
+const bounceOut = (p) => { const n = 7.5625, d = 2.75; if (p < 1 / d) return n * p * p; if (p < 2 / d) return n * (p -= 1.5 / d) * p + 0.75; if (p < 2.5 / d) return n * (p -= 2.25 / d) * p + 0.9375; return n * (p -= 2.625 / d) * p + 0.984375; };
 const backOut = (p) => { const c = 1.9; p = Math.min(1, Math.max(0, p)); return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
 
 let INK = '#fff'; // the colour the glyph icons draw in (a button sets it to its ink, and to a shade for the icon's drop edge)
@@ -65,6 +66,9 @@ export class UI {
     this.debug = false;
     this.fr = 0; // frames drawn: drives the press springs and the CTA shimmer
     this.calm = false; // reduced motion: no squash, no shimmer
+    this.clock = 0; // the game's clock in seconds (main.js sets it before every frame): the words' entrances run on it
+    this.life = new Map(); // text life (0.8.23): key -> { t0, fr, d }: when each worded text last came on
+    this.lifeN = 0; // worded texts that came on in this frame (each a beat after the one before)
     this.skin = null; // the hen skin's UI theme (data/skin-ui.js): button palettes, ribbon, frame wood, button deco
     this.spring = {};
     this.C = C;
@@ -94,6 +98,8 @@ export class UI {
     this.rects.length = 0;
     this.buttons.length = 0;
     this.fr++;
+    this.lifeN = 0;
+    if (this.life.size > 700) for (const [k, v] of this.life) if (v.fr < this.fr - 900) this.life.delete(k);
   }
 
   record(r, tag, group, extra) {
@@ -119,10 +125,14 @@ export class UI {
     ctx.font = this.font(size);
     let w = ctx.measureText(str).width;
     if (w > maxW) {
-      const s2 = Math.max(size * 0.62, (size * maxW) / w);
-      size = s2;
-      ctx.font = this.font(size);
-      w = ctx.measureText(str).width;
+      // (0.8.23, mykee: "never cut off": a line too long for its room shrinks to fit, down to half its size, before a
+      // single letter is dropped; the layout rules still report it as squeezed, to be worded shorter or wrapped)
+      const lo = size * 0.5;
+      for (let n = 0; n < 4 && w > maxW && size > lo; n++) { // (a font does not scale to the last pixel: step down until it is in)
+        size = Math.max(lo, ((size * maxW) / w) * 0.985);
+        ctx.font = this.font(size);
+        w = ctx.measureText(str).width;
+      }
       while (w > maxW && str.length > 2) {
         str = str.slice(0, -2) + '…';
         w = ctx.measureText(str).width;
@@ -137,30 +147,67 @@ export class UI {
     if (o.alpha !== undefined) ctx.globalAlpha = o.alpha * this.aBase;
     ctx.lineJoin = 'round';
     const sw = o.strokeW || Math.max(2, size * 0.16);
-    if (o.shadow) {
-      const d = o.shadowD || size * 0.08;
-      ctx.lineWidth = o.stroke ? sw : Math.max(1, size * 0.04);
-      ctx.strokeStyle = o.shadow;
-      ctx.fillStyle = o.shadow;
-      if (o.stroke) ctx.strokeText(str, left, by + d);
-      ctx.fillText(str, left, by + d);
+    const paint = (S, lx, dy) => {
+      if (o.shadow) {
+        const d = o.shadowD || size * 0.08;
+        ctx.lineWidth = o.stroke ? sw : Math.max(1, size * 0.04);
+        ctx.strokeStyle = o.shadow;
+        ctx.fillStyle = o.shadow;
+        if (o.stroke) ctx.strokeText(S, lx, by + dy + d);
+        ctx.fillText(S, lx, by + dy + d);
+      }
+      if (o.stroke) {
+        ctx.lineWidth = sw;
+        ctx.strokeStyle = o.stroke;
+        ctx.strokeText(S, lx, by + dy);
+      } else if (this.halo && !o.shadow && !o.grad && darkInk(o.color)) { // frame818: dark words on a frameless page's sky get a soft light rim
+        ctx.lineWidth = Math.max(2, size * 0.2);
+        ctx.strokeStyle = this.halo;
+        ctx.strokeText(S, lx, by + dy);
+      }
+      if (o.grad) {
+        const g = ctx.createLinearGradient(0, top + dy, 0, top + dy + size);
+        g.addColorStop(0.15, o.grad[0]);
+        g.addColorStop(0.85, o.grad[1]);
+        ctx.fillStyle = g;
+      } else ctx.fillStyle = o.color || '#fff';
+      ctx.fillText(S, lx, by + dy);
+    };
+    // 0.8.23 (mykee: "wherever there is text, animate it to catch the eye, never plain static text"): text life. Every
+    // worded text comes on with a quick grow and a little overshoot the first time it shows, and again when it comes
+    // back after being away; the texts of one frame come one a beat after the other, in drawing order. A title
+    // (o.wave) comes letter by letter, each dropping in with a bounce, and a ripple runs through it every few seconds.
+    // Numbers that tick (a timer, a purse) have no letters and are left alone; so is everything under reduced motion.
+    let L = null;
+    if (!this.calm && !o.still && /[A-Za-z]{2}/.test(str0)) {
+      const key = (o.tag || '') + '|' + str0.replace(/[0-9]+/g, '#');
+      L = this.life.get(key);
+      if (!L) this.life.set(key, L = { t0: this.clock, fr: 0, d: 0 });
+      if (L.fr < this.fr - 2) { L.t0 = this.clock; L.d = Math.min(this.lifeN++ * 0.035, 0.42); } // new, or back after a while
+      L.fr = this.fr;
     }
-    if (o.stroke) {
-      ctx.lineWidth = sw;
-      ctx.strokeStyle = o.stroke;
-      ctx.strokeText(str, left, by);
-    } else if (this.halo && !o.shadow && !o.grad && darkInk(o.color)) { // frame818: dark words on a frameless page's sky get a soft light rim
-      ctx.lineWidth = Math.max(2, size * 0.2);
-      ctx.strokeStyle = this.halo;
-      ctx.strokeText(str, left, by);
-    }
-    if (o.grad) {
-      const g = ctx.createLinearGradient(0, top, 0, top + size);
-      g.addColorStop(0.15, o.grad[0]);
-      g.addColorStop(0.85, o.grad[1]);
-      ctx.fillStyle = g;
-    } else ctx.fillStyle = o.color || '#fff';
-    ctx.fillText(str, left, by);
+    const age = L ? this.clock - L.t0 - L.d : 9;
+    if (L && o.wave && age < 60) {
+      const a0 = ctx.globalAlpha, n = str.length;
+      for (let i = 0; i < n; i++) {
+        const ch = str[i];
+        if (ch === ' ') continue;
+        const lx = left + (i ? ctx.measureText(str.slice(0, i)).width : 0), ti = age - i * 0.035;
+        if (ti <= 0) continue;
+        const k = Math.min(1, ti / 0.34), drop = k >= 1 ? 0 : -size * 0.9 * (1 - bounceOut(k));
+        const ph = (age % 5.5) - 3 - i * 0.05, rip = ph > 0 && ph < 0.42 ? -size * 0.14 * Math.sin((ph / 0.42) * Math.PI) : 0;
+        ctx.globalAlpha = a0 * Math.min(1, ti / 0.09);
+        paint(ch, lx, drop + rip);
+      }
+      ctx.globalAlpha = a0;
+    } else if (L && age < 0.3) {
+      if (age > 0) {
+        const k = age / 0.3, sc = 0.7 + 0.3 * backOut(k), a0 = ctx.globalAlpha, mx = left + w / 2;
+        ctx.save(); ctx.globalAlpha = a0 * Math.min(1, k * 3.2); ctx.translate(mx, y); ctx.scale(sc, sc); ctx.translate(-mx, -y);
+        paint(str, left, 0);
+        ctx.restore();
+      }
+    } else paint(str, left, 0);
     const aNow = ctx.globalAlpha;
     ctx.globalAlpha = this.aBase; // as before the kit: text leaves alpha at the base (1 unless a panel is fading in)
     const r = { x: left, y: top, w, h: size };
@@ -385,7 +432,7 @@ export class UI {
     ctx.moveTo(x + 6 * s, y + h - 4 * s); ctx.lineTo(x + w - 6 * s, y + h - 4 * s);
     ctx.stroke();
     ctx.setLineDash([]);
-    if (text) this.text(text, cx, y + h / 2, { size: o.size || h * 0.6, align: 'center', maxW: w - 20 * s, color: '#fff', stroke: line, strokeW: Math.max(2.5, h * 0.11), shadow: line, tag: o.tag, group: o.group, noRecord: o.noRecord });
+    if (text) this.text(text, cx, y + h / 2, { size: o.size || h * 0.6, align: 'center', maxW: w - 20 * s, color: '#fff', stroke: line, strokeW: Math.max(2.5, h * 0.11), shadow: line, wave: o.wave !== false, tag: o.tag, group: o.group, noRecord: o.noRecord });
   }
 
   // ---- the one page header (0.8.14 alignment pass): every full page (shop, Settings, Extras, Practice) lays its header

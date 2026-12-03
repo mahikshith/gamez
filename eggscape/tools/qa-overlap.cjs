@@ -100,7 +100,7 @@ const srv = http.createServer((q, r) => {
       await check(`side-w${w + 1}-card`, (w) => { const E = __egg; E.press('sq:' + w); for (let i = 0; i < 300 && E.G.screen !== 'wonder'; i++) E.frame(1 / 60); for (let i = 0; i < 60; i++) E.frame(1 / 60); return E.G.screen === 'wonder' ? E.overlaps() : [['side card', 'did not open: ' + E.G.screen]]; }, w, true);
       await check(`side-w${w + 1}-play`, () => { const E = __egg; E.press('wv:go'); for (let i = 0; i < 60; i++) E.frame(1 / 60); return E.overlaps(); }, 0, false);
       await check(`side-w${w + 1}-pause`, () => { const E = __egg; E.press('wv:pause'); for (let i = 0; i < 30; i++) E.frame(1 / 60); const o = E.overlaps(); E.press('wv:resume'); E.frame(1 / 60); return o; }, 0, w === 1);
-      await check(`side-w${w + 1}-won`, () => { const E = __egg; E.wonder.state.game.end('won'); for (let i = 0; i < 200; i++) E.frame(1 / 60); return E.overlaps(); }, 0, true);
+      await check(`side-w${w + 1}-won`, () => { const E = __egg; E.wonder.state.game.end('won'); for (let i = 0; i < 280; i++) E.frame(1 / 60); /* 0.8.23: the win opens with a 1.9 s show */ return E.overlaps(); }, 0, true);
       await check(`side-w${w + 1}-failed`, () => { const E = __egg; E.press('wv:retry'); for (let i = 0; i < 5; i++) E.frame(1 / 60); E.wonder.state.game.end('failed'); for (let i = 0; i < 200; i++) E.frame(1 / 60); return E.overlaps(); }, 0, w === 1);
       await check(`side-w${w + 1}-back`, () => { const E = __egg; E.press('wv:map'); for (let i = 0; i < 40; i++) E.frame(1 / 60); return E.G.screen === 'levels' ? E.overlaps() : [['side map', 'did not return: ' + E.G.screen]]; }, 0, false);
     }

@@ -520,7 +520,7 @@ export function createWonder(env) {
   function drawHUD() {
     const g = S.game, A = ui.A, u = ui.u, pad = 10 * u, st = g.stats(), L = S.level, X0 = A.x + pad, Y0 = A.y + pad;
     ui.calm = env.save().calm;
-    if (S.side) ui.button('wv:pause', '', X0, Y0, 44 * u, 44 * u, { kind: 'hud', icon: ICON.pause, iconS: 1.1, round: 14 * u }); // a side quest: the pause page (Resume, Retry, Map)
+    if (S.side) ui.button('wv:pause', '', X0, Y0, Math.max(44, 44 * u), Math.max(44, 44 * u), { kind: 'hud', icon: ICON.pause, iconS: 1.1, round: 14 * u }); // a side quest: the pause page (Resume, Retry, Map)
     else ui.button('wv:quit', '', X0, Y0, 44 * u, 44 * u, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: 14 * u });
     // right: eggs home (per vault) and the clock (or the attempt count)
     const eggsTxt = st.per.map((p) => `${p.saved}/${p.target}`).join('  '), right = g.kind === 'plan' ? `Try ${st.attempts}` : fmt(g.timeLeft);
@@ -643,7 +643,7 @@ export function createWonder(env) {
     if (/2$/.test(L.key)) { // the II badge on the picture's corner
       const k = pic / 150, tw = 30 * k, th = 20 * k, tx = px + pic / 2 - tw + 6 * k, ty = py - pic / 2 - 6 * k;
       ui.roundRect(tx, ty, tw, th, th / 2); ctx.fillStyle = '#d8402e'; ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = '#3a0a04'; ctx.stroke();
-      ui.text('II', tx + tw / 2, ty + th / 2 + 0.5 * k, { size: 14 * k, align: 'center', color: '#fff', tag: 'wv:introII', group: 'wv:introPic' });
+      ctx.fillStyle = '#fff'; for (const d of [-1, 1]) { ui.roundRect(tx + tw / 2 + d * 4.2 * k - 1.9 * k, ty + 4.6 * k, 3.8 * k, th - 9.2 * k, 1.6 * k); ctx.fill(); } // two bars: the second vault of its kind (0.8.23: a mark, not letters, on the art)
     }
   }
   // one centred line of ink on the page
@@ -657,6 +657,15 @@ export function createWonder(env) {
     K.dim(sd ? 0.74 : 0.6);
     const build = (stH) => (s) => {
       const B = [];
+      B.push({ h: 34 * s, gap: 2 * s, draw: (x, y, w) => { // 0.8.23 (the road's card: "aim on top"): the eggs to bring home and the clock, as pictures
+        const g = S.game, st = g.stats(), tl = g.timeLimit || 0, fs = 19 * s, ink = 'rgba(40,22,8,0.9)';
+        const a = '\u00d7' + st.target, b2 = tl ? `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}` : '';
+        const aw = 30 * s + ui.measure(a, fs), bw = b2 ? 32 * s + ui.measure(b2, fs) : 0, gp = b2 ? 24 * s : 0, cy = y + 17 * s;
+        let gx = x + w / 2 - (aw + gp + bw) / 2;
+        ui.record({ x: gx, y, w: aw + gp + bw, h: 34 * s }, 'wv:aim');
+        drawEggIcon(ctx, gx + 12 * s, cy, 28 * s, 'alive'); ui.text(a, gx + 30 * s, cy, { size: fs, color: '#fff', stroke: ink, strokeW: 3.5 * s, tag: 'wv:aimEggs', group: 'wv:aim' });
+        if (b2) { gx += aw + gp; pictoClock(ctx, gx + 13 * s, cy, 27 * s); ui.text(b2, gx + 32 * s, cy, { size: fs, color: '#fff', stroke: ink, strokeW: 3.5 * s, tag: 'wv:aimTime', group: 'wv:aim' }); }
+      } });
       if (stH > 0) B.push({ h: stH * s, gap: 4 * s, draw: (x, y, w) => picStage(x, y, w, stH * s, s, true) });
       // (card819, mykee: no explaining text under the title: the picture plays the vault's trick by itself)
       B.push({ h: 40 * s, gap: 8 * s, draw: (x, y, w) => { // the stars it has (sockets until won) and the coins its next win pays
@@ -672,9 +681,9 @@ export function createWonder(env) {
     if (sd) {
       const card = K.page(L.name, build(0), { ...sd.cardO, ribbon: RIB });
       const { box } = K.stage(sd, card);
-      picStage(box.x, box.y, box.w, box.h, u, false, { x1: A.x + 8 * u + 46 * u + 4 * u, y1: A.y + 6 * u + 46 * u + 4 * u });
+      picStage(box.x, box.y, box.w, box.h, u, false, { x1: A.x + 8 * u + Math.max(44, 46 * u) + 4 * u, y1: A.y + 6 * u + Math.max(44, 46 * u) + 4 * u });
     } else K.page(L.name, build(roomFor(build, 120, 520)), { full: true, ribbon: RIB }); // (card819: the line under the title is gone: the picture takes its room)
-    const bs = 46 * u; // back to the map: the header's corner (on the page's top edge, level with the ribbon)
+    const bs = Math.max(44, 46 * u); // back to the map: the header's corner (on the page's top edge, level with the ribbon)
     ui.button('wv:map', '', A.x + 8 * u, A.y + 6 * u, bs, bs, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: bs / 2 });
   }
   function drawPause() {
@@ -706,15 +715,24 @@ export function createWonder(env) {
       picStage(box.x, box.y, box.w, box.h, u, false);
     } else K.page('Paused', build(roomFor(build, 100, 420)), { full: true, ribbon: RIB });
   }
-  const SIDE_STAR0 = 0.3, SIDE_EGG0 = 0.95, SIDE_PILL = 1.25, SIDE_FLY = 1.6, SIDE_DONE = 2.4; // the side win page's beats (s)
+  const SIDE_STAR0 = 0.3, SIDE_EGG0 = 0.95, SIDE_PILL = 1.25, SIDE_FLY = 1.6; // the side win page's beats (s)
+  // 0.8.23 (mykee: the side quests' "post-level celebrations" were not right: a win went straight to a small page): a win
+  // opens with the road's show: she dances large in the middle of the scene, rays turning behind her, the stars slam
+  // in big over her head and the title pops under her feet; then she flies to her place on the page as it rises and the
+  // eggs and coins follow. A tap skips to the end; reduced motion shows the finished page.
+  const SIDE_SHOW = 1.5, SIDE_IN = 0.4, SIDE_LATE = SIDE_SHOW + SIDE_IN - 0.85, SIDE_DONE = 2.4 + SIDE_LATE;
   // 0.8.18 (mykee: "I want this screen to not have boundaries"): the win and fail pages are the road's frameless pages:
   // the scene (a noon sky, or a soft evening) edge to edge, her knoll, the meadow down to the buttons; the ribbon, the
   // stars, the eggs, the coins and the buttons float on it. Landscape: she stands on the left, the rest on the right.
   function drawSideEnd() {
     const g = S.game, A = ui.A, u = ui.u, z = env.size(), win = S.card === 'win', st = g.stats(), stars = g.stars(), calm = env.save().calm, P = S.pay;
     ui.calm = calm;
-    const wide = A.w > A.h * 1.15, k = calm ? 1 : ease(S.cardT / 0.45), seed = S.level.id || 0;
-    K.dim(0.6 + 0.14 * k);
+    const wide = A.w > A.h * 1.15, seed = S.level.id || 0;
+    const show = win && !calm && !S.skip, kin = show ? clamp((S.cardT - SIDE_SHOW) / SIDE_IN, 0, 1) : 1; // the show, then the page comes in
+    const k = win ? kin * kin * (3 - 2 * kin) : calm ? 1 : ease(S.cardT / 0.45), de = show ? Math.min(1, S.cardT / 0.3) : k, inCard = k >= 1, late = win && !calm ? SIDE_LATE : 0;
+    const starV = (i) => (calm ? 9 : S.cardT - SIDE_STAR0 - i * 0.24);
+    const starBeat = (i) => { if (starV(i) >= K.SLAM && !S['st' + i]) { S['st' + i] = 1; if (!calm && !S.skip) { audio.play('star', { intensity: i / 2, pitch: 1 + i * 0.12 }); if (env.buzz) env.buzz('star'); } } };
+    K.dim(0.6 + 0.14 * de);
     const near = st.target >= 2 && st.saved === st.target - 1, timeout = !win && !!g.timeLimit && g.timeLeft <= 0;
     const title = win ? (stars === 3 ? 'Perfect!' : stars === 2 ? 'Great job!' : 'Vault cracked!') : near ? 'So close!' : timeout ? 'Out of time!' : 'Oh no!'; // 0.8.19: the line under the stars says why (the title said "broke", the line "lost")
     const T = {}; // where her place is (the scene's knoll stands under it)
@@ -724,43 +742,42 @@ export function createWonder(env) {
       const B = [];
       // 0.8.17 win817 (the road's win page, one family): the stars slam onto their sockets, the eggs home pop in as one
       // line, the "+N" pill pops and its coins fly into the purse beside it; a tap skips to the end (pointerDown)
-      if (win) B.push({ h: 96 * s, gap: 0, right: R, draw: (x, y, w) => {
-        const Rr = 38 * s, sp = 100 * s, cx = x + w / 2;
-        for (let i = 0; i < 3; i++) {
-          const v = calm ? 9 : S.cardT - SIDE_STAR0 - i * 0.24, sx = cx + (i - 1) * sp, sy = y + Rr + 10 * s - (i === 1 ? 8 * s : 0);
-          drawStar(ctx, sx, sy, Rr, false, 1, true);
-          if (i >= stars) continue;
-          if (v >= K.SLAM && !S['st' + i]) { S['st' + i] = 1; if (!calm && !S.skip) { audio.play('star', { intensity: i / 2, pitch: 1 + i * 0.12 }); if (env.buzz) env.buzz('star'); } }
-          K.slam(sx, sy, Rr, v, calm || S.skip, i);
-        }
-        ui.record({ x: cx - sp - Rr, y: y + 2 * s, w: 2 * (sp + Rr), h: 2 * Rr + 10 * s }, 'wv:stars');
-      } });
+      if (win) B.push({ h: 96 * s, gap: 0, right: R,
+        at: (x, y, w) => { const Rr = 38 * s, sp = 100 * s, cx = x + w / 2; T.stars = [0, 1, 2].map((i) => ({ x: cx + (i - 1) * sp, y: y + Rr + 10 * s - (i === 1 ? 8 * s : 0), R: Rr })); T.srow = { x: cx - sp - Rr, y: y + 2 * s, w: 2 * (sp + Rr), h: 2 * Rr + 10 * s }; },
+        draw: () => {
+          T.stars.forEach((p, i) => {
+            drawStar(ctx, p.x, p.y, p.R, false, 1, true); // the sockets wait for the stars of the show
+            if (i >= stars || !inCard) return;
+            starBeat(i); K.slam(p.x, p.y, p.R, starV(i), calm || S.skip, i);
+          });
+          ui.record(T.srow, 'wv:stars');
+        } });
       else B.push({ h: 34 * s, gap: 4 * s, right: R, draw: (x, y, w) => { // why it failed: an icon and a few words, floating
-        const t = near ? 'Just one egg short' : timeout ? 'No time left' : 'Too many eggs lost', tw = ui.measure(t, 20 * s) + 36 * s, x0 = x + w / 2 - tw / 2;
+        const t = near ? 'Just one egg short' : timeout ? 'No time left' : 'Too many eggs lost', tw = ui.measure(t, 18 * s) + 36 * s, x0 = x + w / 2 - tw / 2;
         if (near) drawEggIcon(ctx, x0 + 12 * s, y + 17 * s, 26 * s, 'alive'); else if (timeout) pictoClock(ctx, x0 + 12 * s, y + 17 * s, 30 * s); else pictoBroken(ctx, x0 + 12 * s, y + 17 * s, 30 * s);
-        ui.text(t, x0 + 32 * s, y + 17 * s, { size: 20 * s, color: '#fff', stroke: ink, strokeW: 4 * s, maxW: w - 36 * s, tag: 'wv:cardline' });
+        ui.text(t, x0 + 32 * s, y + 17 * s, { size: 18 * s, color: '#fff', stroke: ink, strokeW: 4 * s, maxW: w - 36 * s, tag: 'wv:cardline' });
       } });
       if (stH > 0) B.push({ h: stH * s, gap: (win ? 6 : 8) * s, at: (x, y, w) => { T.box = { x, y, w, h: stH * s }; T.henH = Math.min(0.685 * stH, wide ? 170 : 210) * s; }, draw: () => {
-        drawCelebration(ctx, win ? S.cheer : 'encourage', henT, T.box, { pw: win ? routinePower(stars) : 0.5, calm, henH: T.henH, seed, clip: { x: 0, y: 0, w: z.W, h: z.H } });
+        if (inCard || !win) drawCelebration(ctx, win ? S.cheer : 'encourage', henT, T.box, { pw: win ? routinePower(stars) : 0.5, calm, henH: T.henH, seed, clip: { x: 0, y: 0, w: z.W, h: z.H } });
         ui.record(T.box, 'wv:hen');
       } });
       // the eggs: one line of eggs (a win: popping in one by one; a fail: the slots, the ones home filled in, and the count)
-      B.push({ h: (win ? 40 : 58) * s, gap: 8 * s, right: R, draw: (x, y, w) => {
+      B.push({ h: (win ? 40 : 64) * s, gap: 8 * s, right: R, draw: (x, y, w) => {
         const n = win ? st.total : Math.max(1, st.target), saved = st.saved, sp = Math.min(40 * s, (w - 20 * s) / Math.max(1, n)), es = Math.min(32 * s, sp * 0.9), mid = x + w / 2;
-        for (let i = 0; i < n; i++) { const q = !win || calm || S.skip ? 1 : clamp((S.cardT - SIDE_EGG0 - i * 0.07) / 0.25, 0, 1); if (q <= 0) continue; const ex = mid + (i - (n - 1) / 2) * sp, ey = y + 20 * s; ctx.save(); ctx.translate(ex, ey); ctx.scale(backOut(q), backOut(q)); drawEggIcon(ctx, 0, 0, es, i < saved ? 'saved' : 'slot'); ctx.restore(); }
+        for (let i = 0; i < n; i++) { const q = !win || calm || S.skip ? 1 : clamp((S.cardT - late - SIDE_EGG0 - i * 0.07) / 0.25, 0, 1); if (q <= 0) continue; const ex = mid + (i - (n - 1) / 2) * sp, ey = y + 20 * s; ctx.save(); ctx.translate(ex, ey); ctx.scale(backOut(q), backOut(q)); drawEggIcon(ctx, 0, 0, es, i < saved ? 'saved' : 'slot'); ctx.restore(); }
         ui.record({ x: mid - (n * sp) / 2, y: y + 20 * s - es / 2, w: n * sp, h: es }, 'wv:eggs');
-        if (!win) ui.text(`${saved}/${n}`, mid, y + 47 * s, { size: 18 * s, align: 'center', maxW: w - 16 * s, color: '#fff', stroke: ink, strokeW: 3.5 * s, tag: 'wv:eggsn' });
+        if (!win) ui.text(`${saved}/${n}`, mid, y + 53 * s, { size: 18 * s, align: 'center', maxW: w - 16 * s, color: '#fff', stroke: ink, strokeW: 3.5 * s, tag: 'wv:eggsn' });
       } });
       if (win && P) B.push({ h: 48 * s, gap: 10 * s, right: R, draw: (x, y, w) => { // what it paid, then its coins fly into the purse beside it
-        const k0 = calm || S.skip ? 1 : clamp((S.cardT - SIDE_PILL) / 0.3, 0, 1);
+        const k0 = calm || S.skip ? 1 : clamp((S.cardT - late - SIDE_PILL) / 0.3, 0, 1);
         ctx.save(); if (k0 < 1) ctx.globalAlpha = ui.aBase = k0; // (0.8.18: the purse comes with the pill, not alone on the meadow)
         const Rw = K.coinRow(x + w / 2, y + 24 * s, 42 * s, s, { txt: '+' + P.coins, k: k0, tag: 'wv:pay' });
         ctx.restore(); ui.aBase = 1;
-        if (!S.flown && (calm || S.skip || S.cardT > SIDE_FLY)) { S.flown = true; if (env.coinsFly) env.coinsFly(P, Rw.pill, 0.5); if (calm || S.skip) K.settle(); }
+        if (!S.flown && (calm || S.skip || S.cardT > SIDE_FLY + late)) { S.flown = true; if (env.coinsFly) env.coinsFly(P, Rw.pill, 0.5); if (calm || S.skip) K.settle(); }
       } });
       if (win) B.push({ h: 70 * s, gap: 12 * s, right: R, draw: (x, y, w) => { // Map big and thick in the thumb zone, Again small beside it
         const rw = w * 0.3;
-        ui.button('wv:retry', 'Again', x, y, rw, 70 * s, { kind: 'secondary', icon: ICON.retry, size: 18 * s });
+        ui.button('wv:retry', 'Again', x, y, rw, 70 * s, { kind: 'secondary', icon: ICON.retry, size: 21 * s }); // (the purse's size: three sizes on the page)
         ui.button('wv:map', 'Map', x + rw + 10 * s, y, w - rw - 10 * s, 70 * s, { kind: 'primary', icon: ICON.grid, size: 30 * s });
       } });
       else {
@@ -773,10 +790,33 @@ export function createWonder(env) {
     const rest = build(0)(1).reduce((a, b) => a + (b.gap ?? 10) + b.h, 0), stH = wide ? Math.max(90, (A.h - 18 * u) / u - 16) : clamp((A.h - 18 * u) / u - K.bareHead() - rest - 6, win ? 110 : 130, 460); // (her place takes what the rest leaves)
     const o = { ribbon: RIB, ...(wide ? { twoCol: true, maxW: Math.min(A.w - 32 * u, 900 * u) } : {}) };
     K.bare(title, build(stH), { ...o, hidden: true });
-    K.scene(K.sceneAt(T.box, T.henH), k, win);
-    if (win) K.feathers(0.5 * k);
+    K.scene(K.sceneAt(T.box, T.henH), de, win);
+    if (win) K.feathers(0.5 * de);
     // the page rises from below (landscape: from the right); the scene fades in under it
-    K.bare(title, build(stH), { ...o, ...(wide ? { dx: (1 - k) * z.W * 0.5 } : { dy: (1 - k) * z.H * 0.5 }) });
+    const dx = wide ? (1 - k) * z.W * 0.55 : 0, dy = wide ? 0 : (1 - k) * z.H * 0.55;
+    if (inCard) { K.bare(title, build(stH), o); return; }
+    if (!win) { K.bare(title, build(stH), { ...o, dx, dy }); return; }
+    // the show, and her flight onto the page (the road's win, main.js drawWin)
+    const BIG = K.bigStage(wide), Lr = (a, b) => a + (b - a) * k;
+    const ta = 1 - clamp((S.cardT - SIDE_SHOW + 0.15) / 0.3, 0, 1); // the big title under her feet goes as the page (which has its own) comes
+    if (ta > 0.01) {
+      const ts = Math.min(34 * u, A.w * 0.085), tw = Math.min(A.w - 56 * u, ui.measure(title, ts) + 60 * u), pk = ui.pop(S.cardT, 0.35);
+      ctx.save(); ctx.globalAlpha = ta; ui.aBase = ta;
+      ctx.translate(BIG.titleX, BIG.titleY); ctx.scale(pk, pk); ctx.translate(-BIG.titleX, -BIG.titleY);
+      ui.ribbon(title, BIG.titleX, BIG.titleY - ts * 0.85, tw, ts * 1.7, { color: RIB, size: ts, noRecord: true });
+      ui.aBase = 1; ctx.restore();
+    }
+    if (k > 0) K.bare(title, build(stH), { ...o, dx, dy });
+    else { ctx.save(); ctx.globalAlpha = Math.min(1, S.cardT * 3); K.sunburst(BIG.box.x + BIG.box.w / 2, BIG.box.y + BIG.box.h - BIG.henH * 0.55, Math.max(z.W, z.H) * 0.75, 'rgba(255,236,170,0.1)', 14); ctx.restore(); }
+    const fq = stars === 3 ? (starV(2) - 0.06) / 0.42 : -1, hop = fq > 0 && fq < 1 ? Math.sin(fq * Math.PI) * BIG.henH * 0.16 * (1 - k) : 0; // three of three: she jumps with the last star
+    const box = { x: Lr(BIG.box.x, T.box.x + dx), y: Lr(BIG.box.y, T.box.y + dy) - Math.sin(k * Math.PI) * z.H * 0.05 - hop, w: Lr(BIG.box.w, T.box.w), h: Lr(BIG.box.h, T.box.h) };
+    drawCelebration(ctx, S.cheer, henT, box, { pw: routinePower(stars), calm, henH: Lr(BIG.henH, T.henH), seed, clip: BIG.full });
+    BIG.stars.forEach((p, i) => { // the stars: big over her in the show, then onto their sockets on the page
+      const q = T.stars[i], x = Lr(p.x, q.x + dx), y = Lr(p.y, q.y + dy), Rr = Lr(BIG.R, q.R);
+      if (k <= 0) drawStar(ctx, x, y, Rr, false, 1, true);
+      if (i >= stars) return;
+      starBeat(i); K.slam(x, y, Rr, starV(i), false, i);
+    });
   }
 
   // ---------------------------------------------------------------- the Extras screen (menu): Wonder Vaults + Practice
