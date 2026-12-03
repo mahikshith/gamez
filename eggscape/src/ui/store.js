@@ -1234,8 +1234,10 @@ function drawTile(ui, ctx, item, x, y, w, h, s, t) {
     ui.text(String(TK.was), wx, wy, { size: ws, color: 'rgba(255,255,255,0.82)', tag: 'store:was:' + item.key, group: 'store:chip:' + item.key });
     ctx.save(); ctx.strokeStyle = '#ff5a48'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(wx - 1.5 * s, wy + ws * 0.2); ctx.lineTo(wx + wasW - 5.5 * s, wy - ws * 0.2); ctx.stroke(); ctx.restore();
     const tg = '-50%', ts = 10.5 * s, pw = ui.measure(tg, ts) + 12 * s, ph = ts * 1.7, px = x + w - pw - 5 * s, py = y + 5 * s; // the tag sits in the tile's corner, the art keeps its size
-    ui.roundRect(px, py, pw, ph, ph / 2); ctx.fillStyle = TICKET_COL; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(40,15,80,0.7)'; ctx.stroke();
-    ui.text(tg, px + pw / 2, py + ph / 2 + 0.5 * s, { size: ts, align: 'center', color: '#fff', tag: 'store:off:' + item.key, group: 'store:tart:' + item.key });
+    if (!item.why) { // (0.8.21: a tile that wears the FOR YOU ribbon keeps its top for the ribbon: the struck-through price on the chip says the half price)
+      ui.roundRect(px, py, pw, ph, ph / 2); ctx.fillStyle = TICKET_COL; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(40,15,80,0.7)'; ctx.stroke();
+      ui.text(tg, px + pw / 2, py + ph / 2 + 0.5 * s, { size: ts, align: 'center', color: '#fff', tag: 'store:off:' + item.key, group: 'store:tart:' + item.key });
+    }
   }
   if (coinChip) drawCoin(ctx, tx + ls * 0.5, cy0 + chipH / 2, ls * 0.5, t);
   else if (B.ad) drawAdBadge(ctx, tx, cy0 + chipH / 2, ls * 1.2, ls * 0.86); // a video: the same film badge as every ad button

@@ -7,7 +7,7 @@
 //   starter_nest  non-payer, level 8+ or 3+ sessions, shown at most 3 times, only in the first 7 days, never once bought
 //   charge_ad     3+ fails in a row on a level: a free Chick Charge for a rewarded ad (once per level)
 //   bundle_helper the same, but only if that ad was declined on this level (once per level, at most once a day)
-//   egg_bank      won a level lost 2+ times before, and the bank holds 600+ (every 3 days)
+//   egg_bank      won a level lost 2+ times before, and the bank holds BANK_OPEN or more (every 3 days)
 //   premium       level 12+ and 3+ distinct play days (every 7 days)
 //   skip_videos   non-payer of Unlock Everything who watched 3+ videos today or 8+ in all, at a win or home (every 3 days):
 //                 'Rewards without waiting' (the old 'Skip the videos') leads to the Unlock Everything sheet; outranks the generic premium rule, no level 12 / play-day need
