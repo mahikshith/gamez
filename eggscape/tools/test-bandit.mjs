@@ -185,8 +185,12 @@ for (const mode of ['easy', 'medium', 'hard']) {
   run(sim, BAND.hunt.medium + 20);
   ok(['hide', 'wait', 'gone'].includes(W.ph) && W.t > 1e8, `after its short hunt (${BAND.hunt.medium} s) it goes home and stays there (${W.ph})`);
   const sim2 = setup();
-  run(sim2, 40);
-  ok(sim2.bandWeaselT().ph === 'wait', 'without the whistle the weasel never comes out');
+  run(sim2, BAND.whistleAt.medium - 5);
+  ok(sim2.bandWeaselT().ph === 'wait' && !sim2.band.whistled, `before the whistle the weasel stays in its den (${BAND.whistleAt.medium - 5} s)`);
+  // 0.8.23 (mykee: "I have never seen weasel coming out of its den"): left alone he whistles it up himself
+  const log2 = []; for (let i = 0; i < 20 / DT; i++) { sim2.step(DT); for (const e of sim2.events) log2.push({ ...e, t: sim2.t }); sim2.events.length = 0; }
+  ok(sim2.band.whistled === 1 && log2.filter((e) => e.type === 'bandWhistle').length === 1, `never shaken, he whistles on his own after ${BAND.whistleAt.medium} s (at ${(log2.find((e) => e.type === 'bandWhistle') || {}).t?.toFixed(1)} s)`);
+  ok(log2.some((e) => /^thief/.test(e.type)), 'and the weasel comes out of its den');
 }
 
 // ---------------------------------------------------------------- 0.8.18 the stand-off: the whistled weasel comes for its share

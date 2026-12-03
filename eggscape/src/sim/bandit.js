@@ -28,7 +28,7 @@
 //     a Chick Strike make him reel (STUN), the frost freezes him.
 //   HOP: after each hurt he hops to a new perch: the floor of the next ring inward (r >= BAND.minR, never the nest ring)
 //     on the OTHER side of the bottom, so the fight moves into the vault and he cranks the other way.
-//   WHISTLE: once, after the second hurt, two fingers in his mouth: the level's waiting weasel (level.weasel with a long
+//   WHISTLE: once, after the second hurt (0.8.23: or BAND.whistleAt s into the level, whichever is first), two fingers in his mouth: the level's waiting weasel (level.weasel with a long
 //     delay) comes out for a short hunt (BAND.hunt s), then is sent home to its den for good.
 //   THE STAND-OFF (0.8.18, the owner: "a real little scene, not a swap"): when the whistled weasel's hunt is over it does
 //     not slink home at once: it comes along its run to below his perch for its share (COME), they FREEZE and look at
@@ -92,6 +92,7 @@ export const BAND = {
   fall: 1.5, // s the fall to the yard
   dizzy: 1.3, whistle: 1.7, call: 0.55, // s; the weasel is called this far into the whistle
   hunt: m3(8, 10, 12), // s the weasel he whistles up hunts before it is sent home
+  whistleAt: m3(40, 30, 24), // 0.8.23 s into the level: not yet hurt twice by then, he whistles all the same (the weasel is never left out of the fight)
   dash: m3(2.4, 2.8, 3.1), // m/s he scurries on the yard to catch an egg falling his side
   catchR: 0.55, catchH: 0.8, // m: he catches an egg this close to his sack's mouth (this high over the yard)
   stuff: 0.65, laugh: 1.0, // s (on the yard)
@@ -297,6 +298,8 @@ export const banditMethods = {
         if (seen && this.bandReach(B)) break; // (no attack token, or the breather: he sits on it, eyes on the egg)
         if ((B.t -= dt) > 0) break;
         if (B.duel) break; // the weasel is coming for its share (bandMeet moves him)
+        // 0.8.23 (mykee 2026-12-03 17:31, level 6: "I have never seen weasel coming out of its den"): left alone this long he whistles it up himself
+        if (!B.whistled && this.t >= this.bandM(BAND.whistleAt) && this.state === 'play' && this.bandWeaselT()) { this.bandSet(B, 'whistle', BAND.whistle); B.whistled = 1; break; }
         const go = this.bandChase(B); // the eggs are kept from him: he goes after them (a telegraph, then a hop)
         if (go) { this.bandEye(B, go); break; }
         if (B.pry) { if (!this.bandPryEggs(B)) { B.pry = 0; B.push = 1; } else B.dir = this.bandPryDir(B); } // the pry: the short way round
