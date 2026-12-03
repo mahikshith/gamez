@@ -5,7 +5,8 @@
 // the world unless a ring is turning; Mama Catch's nest follows its goal.
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
-import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, PAIR_OK, mixLevel, dealMix } from '../src/data/twists.js';
+import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, PAIR_OK, mixLevel, dealMix, dealPick, twistOfDay, dailyTwist } from '../src/data/twists.js';
+import { DECK } from '../src/data/twistdeck.js';
 import { puzzleLive, ruleOf } from '../src/puzzle.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
@@ -117,6 +118,22 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(Math.abs(sim.nest.getPosition().x - (x0 + 2)) < 0.15, 'the nest reaches the finger within a second');
   sim.nestGoal = 999; for (let i = 0; i < 2 / DT; i++) sim.step(DT);
   ok(sim.nest.getPosition().x <= sim.outerR + 0.85, 'and never leaves the vault');
+}
+{ // the Daily Twist: today's deal from the proven deck, only one the player is ready for
+  const all = Array.from({ length: 60 }, (_, i) => i), first = {}; for (const k of CAST_KEYS) { const L = LEVELS.find((l) => l[CASTS[k].key]); first[k] = L ? L.id : 1e9; }
+  ok(twistOfDay(100, LEVELS, all, 1) === -1 && twistOfDay(100, LEVELS, [], 61) === -1, 'daily twist: a new player, or an empty deck, keeps the plain Daily Vault');
+  let ready = 0, seen = new Set(), same = 0, prev = -2;
+  for (const un of [6, 12, 25, 61]) for (let d = 0; d < 40; d++) {
+    const n = twistOfDay(d, LEVELS, all, un); if (n < 0) continue; const T = dealPick(n, LEVELS);
+    if (T.vault < un && T.cast.every((c) => first[c] < un)) ready++; else ready = -1e9;
+    if (un === 61) { seen.add(n); if (n === prev) same++; prev = n; }
+  }
+  ok(ready > 0, 'daily twist: always a vault he has passed, with villains he has met on the road');
+  ok(seen.size === 40 && same === 0, 'daily twist: forty days, forty different deals for a player at the end of the road');
+  const P = dealPick(7, LEVELS), L7 = dealMix(7, LEVELS);
+  ok(P.vault === L7.twist.vault && P.rule === L7.twist.rule && String(P.cast) === String(L7.twist.cast) && String(P.mods) === String(L7.twist.mods), 'what a deal is can be read without building the level');
+  ok(dailyTwist(2, LEVELS).name === 'Villain Swap' && dailyTwist(0, LEVELS).name === 'Freeze Frame', 'a swapped cast with no other twist is named Villain Swap');
+  ok(DECK.every((n) => Number.isInteger(n) && n >= 0) && DECK.every((n) => dealMix(n, LEVELS).rings.length >= 4), `the shipped deck (${DECK.length} deals) holds only vaults of four rings or more`);
 }
 console.log(bad ? `Twists: ${bad} FAILED` : 'Twists: all checks pass');
 process.exit(bad ? 1 : 0);

@@ -5,6 +5,8 @@ import { RING_TH, clamp, lerp } from './sim/geom.js';
 import { curtainFront, vineFront, drawEagle as devEagle } from './render/v3art.js'; // where a burning thorn curtain's fire has got to; the eagle rig (dev face strips)
 import { LEVELS } from './data/levels.js';
 import { DAILY } from './data/daily.js';
+import { twistOfDay, dailyTwist } from './data/twists.js'; // 0.8.22 the Daily Twist
+import { DECK } from './data/twistdeck.js';
 import { THEMES, createBackdrop, setSceneCalm } from './themes.js';
 import { bodyCache, ringCache, releaseRings } from './render/ringart.js';
 import { dragTo, grab, glideStep, snapPx, scrollFeel } from './scroll.js';
@@ -318,8 +320,13 @@ function adCd() {
   return Math.max(3601, Math.ceil((m - d) / 1000)); // done for today ('Tomorrow')
 }
 function dailyLevel() {
-  const d = new Date();
-  return DAILY[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % DAILY.length];
+  const d = new Date(), day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  // 0.8.22 the Daily Twist: today's deal from the proven deck, pinned for the day (levels he opens later today do not
+  // change it); nothing in the deck fits him yet = the plain Daily Vault, as always
+  let tw = save.daily.tw; const key = today();
+  if (!tw || tw.day !== key) { tw = save.daily.tw = { day: key, n: twistOfDay(day, LEVELS, DECK, save.unlocked || 1) }; persist(); }
+  if (tw.n >= 0 && DECK.includes(tw.n)) { if (!dailyLevel.L || dailyLevel.n !== tw.n) { dailyLevel.L = dailyTwist(tw.n, LEVELS); dailyLevel.n = tw.n; } return dailyLevel.L; }
+  return DAILY[day % DAILY.length];
 }
 // time to the next Daily Vault: it turns over at local midnight (the same clock today() uses), so it survives reloads
 const dailyNextText = () => { const d = new Date(), m = Math.max(1, Math.ceil((new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d) / 6e4)), h = Math.floor(m / 60); return h ? `Next ${h}h ${String(m % 60).padStart(2, '0')}m` : `Next ${m}m`; };
@@ -8901,8 +8908,8 @@ function drawLevelIntro(L, acc) {
   const u = ui.u, A = ui.A, C = ui.C, calm = save.calm, low = PERF.low, st = G.screenT;
   const land = A.w > A.h * 1.15;
   G.introAcc = tintHex(/^#[0-9a-f]{6}$/i.test((ui.skin && ui.skin.ribbon) || '') ? ui.skin.ribbon : acc);
-  const kinds = G.li >= 0 && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : [];
-  const label = G.li === -2 ? 'Lab' : G.li < 0 ? 'Daily Vault' : `${L.id} · ${L.name}`;
+  const kinds = (G.li >= 0 || (G.li === -1 && L.twist)) && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : []; // (0.8.22 the Daily Twist shows today's villain: the vault is one he knows, the villain in it is new there)
+  const label = G.li === -2 ? 'Lab' : G.li < 0 ? (L.twist ? 'Daily Twist' : 'Daily Vault') : `${L.id} · ${L.name}`;
   const hardLv = isHardLevel(L) && G.li >= 0 && save.mode !== 'easy'; // 0.8.15: the level before each boss (sim.js HARD_LEVEL)
   const INK = 'rgba(40,20,5,0.9)';
   const pg = G.ipage || (G.ipage = { y: 0, v: 0, max: 0, t: G.t, lid: null });

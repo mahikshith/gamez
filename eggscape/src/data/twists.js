@@ -86,7 +86,7 @@ export function mixLevel(base, pick = {}) {
 
 // the n-th mix of a deck, the same on every phone: walks vaults, twists and casts at coprime strides so no two
 // neighbours share a vault, a twist or a villain. (Which mixes SHIP is decided by proofs, not by this walk.)
-export function dealMix(n, levels, rules = ['freeze', 'dark', '']) {
+export function dealMix(n, levels, rules = ['freeze', 'dark', ''], pickOnly = false) {
   const vaults = levels.filter((l) => !l.boss && !l.bossFight && !l.water && !l.shape);
   const base = vaults[(n * 7 + 3) % vaults.length], rule = rules[n % rules.length];
   const a = CAST_KEYS[(n * 5 + 1) % CAST_KEYS.length], b = CAST_KEYS[(n * 3 + 4) % CAST_KEYS.length];
@@ -94,6 +94,20 @@ export function dealMix(n, levels, rules = ['freeze', 'dark', '']) {
   const cast = [a === own ? CAST_KEYS[(CAST_KEYS.indexOf(a) + 1) % CAST_KEYS.length] : a];
   if (n % 4 === 3 && b !== cast[0] && PAIR_OK.has([cast[0], b].sort().join('+'))) cast.push(b); // every fourth mix may be a pair of villains, if that pair is cleared
   const mods = n % 3 === 1 ? [MOD_KEYS[((n - 1) / 3 | 0) % MOD_KEYS.length]] : []; // every third mix carries one mod
-  return mixLevel(base, { rule, cast, mods });
+  return pickOnly ? { vault: base.id, rule, cast, mods } : mixLevel(base, { rule, cast, mods });
 }
+export const dealPick = (n, levels) => dealMix(n, levels, undefined, true); // what deal n is, without building the level
 const menaceKey = (L) => CAST_KEYS.find((k) => L[CASTS[k].key]) || '';
+
+// THE DAILY TWIST (mykee 2026-12-03 03:20 "Lucky run + daily twist"): today's deal from the proven deck
+// (src/data/twistdeck.js). Only a deal the player is ready for: a vault he has already passed on the road, with
+// villains he has already met there. `day` walks his own list, so two days running are never the same deal. Returns
+// the deck number, or -1 (nothing fits yet: the plain Daily Vault stays).
+let FIRST = null; // the first road level each villain is met on
+export function twistOfDay(day, levels, deck, unlocked) {
+  if (!FIRST) { FIRST = {}; for (const k of CAST_KEYS) { const L = levels.find((l) => l[CASTS[k].key]); FIRST[k] = L ? L.id : 1e9; } }
+  const fit = deck.filter((n) => { const T = dealPick(n, levels); return T.vault < unlocked && T.cast.every((c) => FIRST[c] < unlocked); });
+  return fit.length ? fit[((day % fit.length) + fit.length) % fit.length] : -1;
+}
+// a dealt level as the Daily Twist plays it (its own name where the twist has none: the cast was swapped)
+export function dailyTwist(n, levels) { const L = dealMix(n, levels); if (!L.rule) L.name = 'Villain Swap'; return L; }
