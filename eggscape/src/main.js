@@ -7,6 +7,7 @@ import { LEVELS } from './data/levels.js';
 import { DAILY } from './data/daily.js';
 import { twistOfDay, dailyTwist } from './data/twists.js'; // 0.8.22 the Daily Twist
 import { DECK } from './data/twistdeck.js';
+import * as RUN from './run.js';
 import { THEMES, createBackdrop, setSceneCalm } from './themes.js';
 import { bodyCache, ringCache, releaseRings } from './render/ringart.js';
 import { dragTo, grab, glideStep, snapPx, scrollFeel } from './scroll.js';
@@ -709,10 +710,10 @@ function startLevel(i, opts = {}) {
   G.run = (G.run || 0) + 1;
   G.li = i;
   if (i !== -2) G.demo = null; // 0.8.17: a practice vault played before does not follow into the road (it turned off the skip and the Pacer there)
-  G.level = i === -2 && G.demo ? G.demo : i < 0 ? dailyLevel() : LEVELS[i]; // -2: a dev chick demo (v3.2)
+  G.level = i === -2 && G.demo ? G.demo : i === -3 ? luckyLevel() : i < 0 ? dailyLevel() : LEVELS[i]; // -2: a dev chick demo (v3.2); -3: a vault of a Lucky Run (0.8.22)
   G.theme = themeFor(G.level);
   if (DEV && BG_FORCE) G.theme = THEMES.find((th) => th.id === BG_FORCE) || G.theme; // dev: ?bg=coop forces a level's backdrop theme
-  G.boost = opts.boost || {};
+  G.boost = i === -3 ? { ...RUN.runBoost(luckyS()), ...(opts.boost || {}) } : opts.boost || {}; // (a run's lent powers start every vault of it)
   introAutoPick(G.level, i);
   G.heat = i >= 0 ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: save.mode }) : { tier: 1, k: 1, why: 'not a road level' }; // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
   puzzleReset(G); G.catchPid = null;
@@ -725,7 +726,7 @@ function startLevel(i, opts = {}) {
     save.seen.portalTip = 1; G.portalTip = 1;
   }
   G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.henAt = null; G.stkHint = null; G.stkHintN = 0;
-  G.golden = !!opts.golden;
+  G.golden = !!opts.golden || (i === -3 && !!G.boost.golden);
   G.adBoost = opts.adBoost || null;
   G.freeRewind = !!G.boost.rewind;
   perfNewLevel(save); // Auto's 30 fps fallback is decided again in each level
@@ -1569,6 +1570,7 @@ function backPress() {
     case 'info': press('info:close'); return true;
     case 'store': case 'practice': case 'extras': case 'levels': press('back'); return true; // (the album: back to Extras)
     case 'spin': press('spin:back'); return true;
+    case 'lucky': if (!(G.lucky && G.lucky.pick)) press('lucky:done'); return true;
     case 'wonder': return wonder.back(); // a side quest's card -> the map; play -> its pause page -> play; an end page -> the map
     case 'intro':
       if (G.stkCard) { press('stk:gotit'); return true; } // a chick's card on the level page: it closes
@@ -1692,6 +1694,8 @@ async function press(id) {
     case 'levels':
       if (leaveAsk('levels')) break;
       portal.gameplayStop();
+      if (G.li === -3 && (G.screen === 'pause' || G.screen === 'play')) { luckyEnd(); break; } // leaving a run's vault in play ends the run (the chest stays his)
+      if (G.li === -3 && G.screen === 'intro') { luckyOpen(); break; } // from a run vault's card: back to the run's page, nothing lost
       if (G.screen !== 'title' && G.demo && G.level === G.demo) { setScreen('practice'); break; } // a practice vault goes back to the Practice screen, where it was opened
       G.world = clamp(envOf(nextIdx()), 0, Math.ceil(LEVELS.length / ROAD.PER_ENV) - 1);
       setScreen('levels');
@@ -1753,6 +1757,11 @@ async function press(id) {
     case 'daily':
       startLevel(-1);
       break;
+    case 'lucky': luckyOpen(); break; // 0.8.22 the Lucky Run's page
+    case 'lucky:go': luckyGo(); break;
+    case 'lucky:pick:stone': case 'lucky:pick:golden': case 'lucky:pick:time': case 'lucky:pick:sponge': case 'lucky:pick:nest': case 'lucky:pick:snips': case 'lucky:pick:scare': luckyPick(id.slice(11)); break;
+    case 'lucky:take': if (G.lucky && G.lucky.sel) luckyPick(G.lucky.sel, true); break;
+    case 'lucky:done': luckyDone(); break;
     case 'stk:buy:freeze': case 'stk:buy:thunder': case 'stk:buy:bomb': case 'stk:buy:decoy': case 'stk:buy:tornado': case 'stk:buy:glue':
     case 'stk:buy:phoenix': case 'stk:buy:tock': case 'stk:buy:bubble':
       G.chickBuy = id.slice(8); // a locked chick on the intro: its small buy sheet
@@ -2103,6 +2112,7 @@ async function press(id) {
       break;
     case 'restart':
     case 'retry': {
+      if (G.li === -3) { await press('levels'); break; } // a run's vault has one try
       portal.gameplayStop();
       if (id === 'retry' && G.screen === 'fail') { save.streak = 0; persist(); }
       if (id === 'restart' && G.screen === 'pause') pacerRestart(); // a restart that hides a loss counts as one (the Pacer)
@@ -2117,6 +2127,7 @@ async function press(id) {
       if (G.adBusy) break;
       if (G.screen === 'win') await breakThen(() => {});
       const n = Math.min(LEVELS.length - 1, G.li + 1);
+      if (G.li === -3) { luckyNext(); break; }
       if (G.li < 0) { setScreen(G.demo && G.level === G.demo ? 'practice' : 'title'); break; }
       if (G.li === LEVELS.length - 1) { setScreen('levels'); break; }
       { // 0.8.21 gates821: at a shut gate (the level before it, or a replay for stars) the map opens ON the gate and shows
@@ -6050,7 +6061,7 @@ function goalsLive(sim) {
   return G.goals.map((g) => GL.judge(g, F) !== 'lost');
 }
 function watchStars() {
-  if (G.screen !== 'play' || !G.sim || G.sim.state !== 'play' || G.li === -1 || !G.goals) return;
+  if (G.screen !== 'play' || !G.sim || G.sim.state !== 'play' || G.li === -1 || G.li === -3 || !G.goals) return;
   if ((G.goalTick = (G.goalTick || 0) + 1) % 6) return; // ten times a second is plenty
   const F = GL.facts(G.sim), st = G.goals.map((g) => GL.judge(g, F));
   const now = st.map((q) => q !== 'lost'), was = G.goalOk || [true, true, true];
@@ -6135,7 +6146,7 @@ function drawStarLost() {
 }
 const TRAY_STARS = (u) => 6 * u + 3 * 15 * u; // the width the tray's star group takes
 function drawTrayStars(x, y, u) {
-  if (G.li === -1) return;
+  if (G.li === -1 || G.li === -3) return;
   const ok = G.goalOk || [true, true, true];
   ctx.fillStyle = 'rgba(255,232,196,0.3)';
   ctx.fillRect(x, y - 9 * u, 1.5 * u, 18 * u);
@@ -6161,7 +6172,7 @@ function computeResult() {
   const bonusCoins = bonus && !save.bonus[sk(L.id, sim.mode)] && G.li >= 0 ? BONUS_COINS : 0;
   // 0.8.17 the Mint: a level won again without a new star pays its replay share (40%); Easy pays its share (FAUCETS.easy)
   let coins = E.levelCoins({ stars, saved: st.saved, eggs: st.total, perfect: st.perfect, levelId: L.id, hard: isHardLevel(L) && G.li >= 0, fresh: G.li >= 0 ? stars > bestStarsOf(L.id) : true, easy: G.li >= 0 && sim.mode === 'easy' }).total + bonusCoins;
-  const stamp = G.li === -1 && stars && save.daily.paid !== today() ? dailyStamp() : null; // 0.8.22 the Daily's stamp card
+  const stamp = G.li === -3 ? luckyStamp() : G.li === -1 && stars && save.daily.paid !== today() ? dailyStamp() : null; // 0.8.22 the Daily's stamp card (a Lucky Run's vault: its place on the run's row)
   if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
   return { broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
@@ -6174,6 +6185,8 @@ function recordResult() {
   G.gatePre = G.li >= 0 ? gateStand() : -1; // (0.8.21 gates821: the gate he stood at before this run's stars count)
   if (G.li === -2) {
     // a lab vault (test build) touches no save
+  } else if (G.li === -3) {
+    save.run = { ...save.run, live: RUN.runWin(luckyS()) }; // the chest grows; the run moves on (or is whole)
   } else if (G.li < 0) {
     if (save.daily.day !== today()) save.daily = { ...save.daily, day: today(), best: 0 };
     if (r.stars > 0) {
@@ -6326,9 +6339,10 @@ function update(dt) {
     G.endCard = null;
     if (G.run === C.run && G.sim && G.screen === 'play') {
       if (C.kind === 'win' && G.result) { setScreen('win'); audio.play('level_win'); buzz('win'); }
-      else if (C.kind === 'fail' && G.sim.state === 'failed') { setScreen('fail'); audio.play('level_fail'); }
+      else if (C.kind === 'fail' && G.sim.state === 'failed') { if (G.li === -3) luckyEnd(); else setScreen('fail'); audio.play('level_fail'); } // (a Lucky Run ends on a loss: no fail page, no Retry)
     }
   }
+  luckyTick(); // 0.8.22 a power picked: on to the next vault; the run's chest shown: back to the map
   offerMoments();
   spendTick(); // 0.8.17 the spend moments
   easyTick();
@@ -6643,6 +6657,7 @@ function render() {
     if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps();
     return;
   }
+  if (G.screen === 'lucky') { drawLucky(); drawToast(); drawModals(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // 0.8.22 the Lucky Run's page: its own sky and scene, no vault behind it
   const sim = G.sim;
   const fx = G.fx;
   if (DEV && G.probe) G.probe('bd0');
@@ -7436,7 +7451,7 @@ function hudStill(V, timeTxt) {
   const needTxt = `${st.saved}/${needN}`, needS = 18 * u;
   const needW = ui.measure(needTxt.replace(/\d/g, '0'), needS);
   const pillH = 34 * u;
-  const starW = G.li === -1 ? 0 : TRAY_STARS(u);
+  const starW = G.li === -1 || G.li === -3 ? 0 : TRAY_STARS(u);
   const trayPillW = 10 * u + trayW + 9 * u + needW + 13 * u + starW;
   const timeS = 21 * u;
   const timeW = timeTxt ? ui.measure(timeTxt.replace(/\d/g, '0'), timeS) : 0;
@@ -7556,7 +7571,7 @@ function drawSideHUD() {
   for (const e of sim.eggs) if (!e.fled) states.push(e.saved ? 'saved' : e.alive ? 'alive' : 'broken');
   while (states.length < slots) states.push('empty');
   const needTxt = `${st.saved}/${needN}`, needS = 18 * u, needW = ui.measure(needTxt.replace(/\d/g, '0'), needS);
-  const starW = G.li === -1 ? 0 : TRAY_STARS(u);
+  const starW = G.li === -1 || G.li === -3 ? 0 : TRAY_STARS(u);
   const icon = Math.min(26 * u * Math.min(1, 4.5 / slots), (cw - 32 * u - needW - starW) / slots / 0.9), traySpace = icon * 0.9, trayW = slots * traySpace;
   const trayPillW = 10 * u + trayW + 9 * u + needW + 13 * u + starW, ty = y + pillH / 2;
   ui.glass(X0, y, trayPillW, pillH, met ? { a: 'rgba(52,96,36,0.92)', b: 'rgba(26,58,18,0.92)', border: 'rgba(190,255,150,0.6)' } : {});
@@ -8934,8 +8949,8 @@ function drawLevelIntro(L, acc) {
   const u = ui.u, A = ui.A, C = ui.C, calm = save.calm, low = PERF.low, st = G.screenT;
   const land = A.w > A.h * 1.15;
   G.introAcc = tintHex(/^#[0-9a-f]{6}$/i.test((ui.skin && ui.skin.ribbon) || '') ? ui.skin.ribbon : acc);
-  const kinds = (G.li >= 0 || (G.li === -1 && L.twist)) && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : []; // (0.8.22 the Daily Twist shows today's villain: the vault is one he knows, the villain in it is new there)
-  const label = G.li === -2 ? 'Lab' : G.li < 0 ? (L.twist ? 'Daily Twist' : 'Daily Vault') : `${L.id} · ${L.name}`;
+  const kinds = (G.li >= 0 || ((G.li === -1 || G.li === -3) && L.twist)) && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : []; // (0.8.22 the Daily Twist shows today's villain: the vault is one he knows, the villain in it is new there)
+  const label = G.li === -2 ? 'Lab' : G.li === -3 ? `Lucky Run · ${luckyS() ? luckyS().at + 1 : 1} of ${RUN.RUN_LEN}` : G.li < 0 ? (L.twist ? 'Daily Twist' : 'Daily Vault') : `${L.id} · ${L.name}`;
   const hardLv = isHardLevel(L) && G.li >= 0 && save.mode !== 'easy'; // 0.8.15: the level before each boss (sim.js HARD_LEVEL)
   const INK = 'rgba(40,20,5,0.9)';
   const pg = G.ipage || (G.ipage = { y: 0, v: 0, max: 0, t: G.t, lid: null });
@@ -9020,10 +9035,16 @@ function drawLevelIntro(L, acc) {
     if (P.on) { S.hold = true; S.y = P.y / P.step; S.k = clamp(Math.round(S.y), 0, S.max); } else { S.hold = false; P.y = (S.y ?? 0) * P.step; }
     return P;
   };
+  const LENT = G.li === -3 && luckyS() ? luckyS().powers : [], LENT_H = 46 * s;
   const bottom = (x, w, g = gp) => { // from the bottom of the safe rect up; returns the top of what it drew
     let y = A.y1 - mb - BTN;
     bigButton(x, y, w);
     G.stripRect = null; G.stripS = null;
+    if (LENT.length) { // a Lucky Run's vault: the powers lent so far stand over PLAY (they start this vault, free)
+      y -= g + LENT_H; const is = LENT_H * 0.92, sp = is + 10 * s, x0 = x + w / 2 - (sp * (LENT.length - 1)) / 2;
+      LENT.forEach((id, j) => { ctx.beginPath(); ctx.ellipse(x0 + j * sp, y + LENT_H * 0.94, is * 0.36, is * 0.07, 0, 0, TAU); ctx.fillStyle = 'rgba(8,4,2,0.4)'; ctx.fill(); drawBoosterIcon(ctx, id, x0 + j * sp, y + LENT_H / 2 + (calm ? 0 : Math.sin(G.t * 2.4 + j * 1.2) * 2 * s), is, G.t); });
+      ui.record({ x: x0 - is / 2, y, w: sp * (LENT.length - 1) + is, h: LENT_H }, 'intro:lent');
+    }
     if (showBoost) {
       y -= g + STRIP; const st0 = boostState(), P = stripDrag(st0.scroll);
       drawBoosterStrip(ui, ctx, x, y, w, STRIP, st0);
@@ -9034,7 +9055,7 @@ function drawLevelIntro(L, acc) {
     if (rh > 0) { y -= g + rh; ringSpeedStrip(x, y, w, s); }
     return y;
   };
-  const bottomH = (w, g = gp) => mb + BTN + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
+  const bottomH = (w, g = gp) => mb + BTN + (LENT.length ? g + LENT_H : 0) + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
   // card819: PLAY with no booster ticked (press 'go', ui/nudge.js): the owned ones' tick boxes pulse, a ghost finger taps the
   // best one (1.2 s), PLAY beats until a tick or the next tap. Calm: a steady gold rim, no finger.
   const NG = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done ? G.goNudge : null;
@@ -9567,10 +9588,10 @@ function drawPause() {
   };
   // the thumb's row: Retry, Resume, Shop; under it Help and Skip
   const block = (x, y, w) => {
-    const cy = y + RH / 2, shop = sold, RW = shop ? w - 2 * D - 2 * 22 * q : w - D - 22 * q;
-    ui.button('restart', '', x, cy - D / 2, D, D, { kind: 'secondary', icon: ICON.retry, iconS: 1.5, round: D / 2 });
-    ui.button('resume', '', x + D + 22 * q, y, RW, RH, { kind: 'primary', shimmer: true, icon: ICON.play, iconS: 1.9, size: 30 * q, round: RH / 2 });
-    R.go = { x: x + D + 22 * q, y, w: RW, h: RH };
+    const cy = y + RH / 2, shop = sold, one = G.li === -3, RW = one ? w : shop ? w - 2 * D - 2 * 22 * q : w - D - 22 * q, rx = one ? x : x + D + 22 * q; // (a Lucky Run's vault has one try: no Retry, Resume takes the row)
+    if (!one) ui.button('restart', '', x, cy - D / 2, D, D, { kind: 'secondary', icon: ICON.retry, iconS: 1.5, round: D / 2 });
+    ui.button('resume', '', rx, y, RW, RH, { kind: 'primary', shimmer: true, icon: ICON.play, iconS: 1.9, size: 30 * q, round: RH / 2 });
+    R.go = { x: rx, y, w: RW, h: RH };
     if (shop) {
       const bx = x + w - D, by = cy - D / 2;
       ui.button('shop', '', bx, by, D, D, { kind: 'gold', icon: (c, X, Y, S) => shopIcon(c, X, Y, S * 1.15), iconS: 1.5, round: D / 2 });
@@ -10751,7 +10772,7 @@ function drawWinPage() {
   let D = side ? { R: 30, sp: 74, br: 21, num: 48, scoreH: dblOn ? 54 : 76, noBest: dblOn, coinH: 40, tileH: 62, dblH: 80, btnH: 64, g: 7, cardH: 46 } : { R: 46, sp: 108, br: 28, num: 66, scoreH: 96, coinH: 48, tileH: 84, dblH: 104, btnH: 70, g: 10, cardH: 60 };
   // 0.8.22 the Daily's stamp card (engine/mint.js twistCard): its row stands between the score and the coins. Today's first
   // win lands its stamp there (r.stamp); a second win the same day shows the card as it stands
-  const CARD = first || G.li !== -1 ? null : r.stamp || { n: clamp(Math.floor(save.daily.card || 0), 0, TWIST_CARD.stamps - 1), of: TWIST_CARD.stamps, still: true };
+  const CARD = first || (G.li !== -1 && G.li !== -3) ? null : r.stamp || { n: clamp(Math.floor(save.daily.card || 0), 0, TWIST_CARD.stamps - 1), of: TWIST_CARD.stamps, still: true };
   const starH = () => 6 + 2.85 * D.R + 6, chipH = () => 2.4 * D.br + 6;
   let stH = 0;
   const BL = inCard && (done || pt > S.done) && !revealing(r) ? (calm ? 1 : 0.5 + 0.5 * Math.sin(G.t * 4.2)) : null; // all settled: what was missed blinks softly (Calm: a steady outline)
@@ -10822,9 +10843,10 @@ function drawWinPage() {
       if (CARD) B.push({ h: D.cardH * s, gap: 4 * s, right: true, // the Daily's stamp card: four eggs and a chest in a row on the meadow
         at: (x, y, w) => { T.card = { x: x + w / 2, y: y + (D.cardH * s) / 2, w, h: D.cardH * s }; },
         draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99 || !inCard) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } winStampRow(CARD, S, T.card, s, pt, done, calm, side); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
-      B.push({ h: D.coinH * s, gap: D.g * s, right: true, // the coins: the pill, the bursts that join it, the purse they fly into
-        at: (x, y, w) => { T.coinY = y + D.coinH * s / 2; T.coinX = x + w / 2; const top = T.score.y - D.num * 0.56 * s - D.g * s, bot = y + D.coinH * s; T.meadow = { x: x + w / 2, y: (top + bot) / 2, h: bot - top, w }; }, // (the goals' moments play here, before the score comes)
-        draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
+      const coinH = G.li === -3 ? 0 : D.coinH; // (a Lucky Run's vault pays into the run's chest, the row above: no coin row)
+      B.push({ h: coinH * s, gap: coinH ? D.g * s : 0, right: true, // the coins: the pill, the bursts that join it, the purse they fly into
+        at: (x, y, w) => { T.coinY = y + coinH * s / 2; T.coinX = x + w / 2; const top = T.score.y - D.num * 0.56 * s - D.g * s, bot = y + coinH * s; T.meadow = { x: x + w / 2, y: (top + bot) / 2, h: bot - top, w }; }, // (the goals' moments play here, before the score comes)
+        draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99 || !coinH) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
       if (tilesOn) B.push({ h: D.tileH * s, gap: D.g * s, right: true, // the last beat: where the new coins can go
         at: (x, y, w) => { T.tiles = { x, y, w, h: D.tileH * s }; const tw = WL ? (w - 10 * s) / 2 : w, R = Math.min(33 * s, D.tileH * s * 0.37); T.shopCoin = { x: x + 14 * s + 2 * R + 22 * s, y: y + (D.tileH * s - Math.min(6 * u, D.tileH * s * 0.13)) / 2 + 16 * s }; T.tw = tw; },
         draw: (x, y, w) => {
@@ -10848,7 +10870,7 @@ function drawWinPage() {
     B.push({ h: D.btnH * s, gap: (D.g + 2) * s, right: true, draw: (x, y, w) => { // NEXT, big and thick, in the thumb zone; Retry small beside it
       if (!inCard) return;
       const bh = D.btnH * s;
-      if (first) { ui.button('next', 'NEXT', x, y, w, bh, { kind: 'primary', shimmer: true, icon: ICON.next, size: 30 * s }); return; }
+      if (first || G.li === -3) { ui.button('next', 'NEXT', x, y, w, bh, { kind: 'primary', shimmer: true, icon: ICON.next, size: 30 * s }); return; } // (a Lucky Run's vault has one try: no Retry beside it)
       const rw = w * 0.3;
       ui.button('restart', 'Retry', x, y, rw, bh, { kind: 'secondary', icon: ICON.retry, size: 18 * s });
       ui.button('next', last ? 'ALL LEVELS' : 'NEXT', x + rw + 10 * s, y, w - rw - 10 * s, bh, { kind: 'primary', icon: ICON.next, size: 30 * s });
@@ -10982,7 +11004,7 @@ function winStampRow(C, S, B, s, pt, done, calm, side) {
   const of = C.of, eh = B.h * 0.8, ew = eh * 0.78, sp = Math.min(64 * s, (B.w - 24 * s) / of), x0 = B.x - (sp * (of - 1)) / 2, by = B.y + eh * 0.5;
   const a = C.still ? 9 : done || calm ? 9 : pt - (S.cardAt ?? 0), k0 = done || calm ? 1 : clamp((pt - (S.side0 ?? 0)) / 0.3, 0, 1); // the row comes with the score
   if (k0 <= 0) return;
-  const eggAt = (x, yb, w, h) => { ctx.beginPath(); for (let j = 0; j <= 28; j++) { const an = (j / 28) * TAU, sy = Math.sin(an), px = x + (w / 2) * Math.cos(an) * (1 + 0.15 * sy), py = yb - h / 2 + (h / 2) * sy; if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); }; // an egg standing on (x, yb): round, wider low down
+  const eggAt = stampEggPath; // an egg standing on (x, yb): round, wider low down
   ctx.save(); ctx.globalAlpha *= k0;
   for (let i = 0; i < of - 1; i++) {
     const x = x0 + i * sp, now = !C.still && i === C.n - 1, on = i < C.n - (now ? 1 : 0) || (now && a >= 0) || (C.full && i < of - 1);
@@ -10993,13 +11015,7 @@ function winStampRow(C, S, B, s, pt, done, calm, side) {
     if (!on) continue;
     const f = now ? clamp(a / STAMP_FALL, 0, 1) : 1, dy = now ? -(1 - f * f) * B.h * 1.5 : 0, sq = now && a > STAMP_FALL && a < STAMP_FALL + 0.3 ? 1 - 0.18 * Math.sin(((a - STAMP_FALL) / 0.3) * Math.PI) : 1; // it drops in, squashes once
     ctx.save(); ctx.translate(x, by + dy); ctx.scale(2 - sq, sq); ctx.globalAlpha *= now ? Math.min(1, f * 3) : 1;
-    eggAt(0, 0, ew, eh); const g = ctx.createLinearGradient(0, -eh, 0, 0); g.addColorStop(0, '#ffe08a'); g.addColorStop(1, '#f58a1c'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2.4 * s; ctx.strokeStyle = '#7a3a08'; ctx.lineJoin = 'round'; ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(-ew * 0.2, -eh * 0.72, ew * 0.1, eh * 0.13, -0.5, 0, TAU); ctx.fill(); // its shine
-    ctx.save(); eggAt(0, 0, ew, eh); ctx.clip(); ctx.strokeStyle = '#fffdf0'; ctx.lineWidth = eh * 0.1; ctx.lineCap = 'butt'; ctx.beginPath(); // the twist: two white bands winding round it (never a letter)
-    for (const o of [-0.16, 0.2]) { ctx.moveTo(-ew * 0.7, -eh * (0.5 + o) + eh * 0.16); ctx.bezierCurveTo(-ew * 0.2, -eh * (0.5 + o) + eh * 0.3, ew * 0.2, -eh * (0.5 + o) - eh * 0.22, ew * 0.7, -eh * (0.5 + o) - eh * 0.06); }
-    ctx.stroke(); ctx.restore();
-    eggAt(0, 0, ew, eh); ctx.lineWidth = 2.4 * s; ctx.strokeStyle = '#7a3a08';
-    ctx.stroke();
+    drawStampEgg(ew, eh, s);
     ctx.restore();
     if (now && a > STAMP_FALL && a < STAMP_FALL + 0.55 && !calm) { // its landing: six short rays and a few blades of grass, no ring
       const q = (a - STAMP_FALL) / 0.55; ctx.save(); ctx.globalAlpha *= 1 - q; ctx.strokeStyle = '#fff6c0'; ctx.lineWidth = 3 * s * (1 - q); ctx.lineCap = 'round'; ctx.beginPath();
@@ -11010,7 +11026,11 @@ function winStampRow(C, S, B, s, pt, done, calm, side) {
   { // the chest at the row's end: shut and dull until the card's last win, then it opens and its booster hops out
     const x = x0 + (of - 1) * sp, cs = eh * 1.5, oa = C.full ? (C.still || done || calm ? 9 : a - STAMP_FALL * 0.4) : -1;
     B.chest = { x, y: by - eh * 0.75 };
-    if (oa >= 0) drawChest(ctx, x, by - eh * 0.5, cs, G.t, 'open', oa < 9 ? oa : undefined);
+    if (C.run) { // a Lucky Run's chest: it is his already, it grows with every win and carries its count (this win's coins roll in as the egg lands)
+      const u = done || calm ? 1 : clamp((a - STAMP_FALL) / 0.5, 0, 1), v = Math.round(C.chest0 + (C.chest - C.chest0) * ss01(u)), g = eh * (1.15 + 0.07 * (C.n - 1 + ss01(u))), pk = u > 0 && u < 1 ? 1 + 0.12 * Math.sin(u * Math.PI) : 1, fs = Math.min(17 * s, eh * 0.36);
+      drawChest(ctx, x + 5 * s, by - eh * 0.56, g * pk, G.t, 'ready');
+      ui.text(String(v), x, by + fs * 0.1, { size: fs, align: 'center', color: '#fff6c8', stroke: 'rgba(30,14,4,0.92)', strokeW: 4 * s, tag: 'win:runchest', group: 'win:score' });
+    } else if (oa >= 0) drawChest(ctx, x, by - eh * 0.5, cs, G.t, 'open', oa < 9 ? oa : undefined);
     else drawChest(ctx, x, by - eh * 0.5, cs, G.t, C.n >= of - 1 && C.still ? 'ready' : 'locked'); // (one win away: it hops now and then)
     if (oa > 0.35 && C.booster) {
       const q = clamp((oa - 0.35) / 0.4, 0, 1), bs = eh * 0.62 * backK(q), bx = x + sp * 0.02, byy = by - eh * (1.0 + 0.35 * ss01(q));
@@ -12364,6 +12384,23 @@ function drawLevels() {
     MSIDE.drawSideDoor(ctx, L, q, sy, rv ? (srS < popAt ? 'locked' : 'open') : st, { t, calm, stars: SQ.sideStars(save, q.key), DPR, p, pop, glow: rv && calm ? 0.8 : 0 });
     if (rv) MSIDE.drawSideBurst(ctx, L, q, sy, srS - popAt, calm);
   }
+  // 0.8.22 the Lucky Run's door: a beanstalk beside the road in every world he has reached, once a run can be dealt to him
+  // (render/mapside.js beanSpot). No button: the plant itself is tapped. The day's chest waits on its cloud; today's run
+  // played: the cloud is bare (the page still opens)
+  if (luckyReady() || luckyS()) {
+    const S = luckyS(), state = (S && !S.over) || luckyFree() ? 'ready' : 'done', wMax = envOf(clamp((save.unlocked || 1) - 1, 0, LEVELS.length - 1));
+    for (let w = 0; w <= wMax && w < L.nw; w++) {
+      const b = MSIDE.beanSpot(L, w); if (!b) continue;
+      const D = { x0: b.box.x0, x1: b.box.x1, y0: b.box.y0 - sy, y1: b.box.y1 - sy }; if (D.y1 < vt - 30 * u || D.y0 > H_ + 30 * u) continue;
+      let p = 0;
+      const free = D.y0 >= vt + 2 * u && D.y1 <= tapBot && !(ctaOn && wide && D.x1 > ctaX - 6 * u && D.y1 > ctaY - 6 * u) && !(D.x1 > wmX - 6 * u && D.y1 > wmY - 6 * u) && !ui.buttons.some((ob) => ob.id === 'lucky' || (D.x1 > ob.x && D.x0 < ob.x + ob.w && D.y1 > ob.y && D.y0 < ob.y + ob.h));
+      if (free && !G.sideWalk && !G.mapTravel) { ui.button('lucky', '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); p = calm ? 0 : ui.pressAmt('lucky', ui.pressedId === 'lucky'); }
+      let grow = 1; // the first time it is seen it grows out of the ground (once: save.seen.bean)
+      if (!save.seen.bean && !calm) { if (G.beanT0 == null || G.beanSeq !== G.scrSeq) { G.beanT0 = t; G.beanSeq = G.scrSeq; } grow = clamp((t - G.beanT0 - 0.7) / 1.2, 0, 1); if (grow >= 1) { save.seen.bean = 1; persist(); } else if (grow > 0 && !G.beanSnd) { G.beanSnd = 1; audio.play('hud_pop', { vol: 0.6, pitch: 0.7 }); } }
+      else if (!save.seen.bean) { save.seen.bean = 1; persist(); }
+      if (grow > 0) MSIDE.drawBean(ctx, b.x, b.y - sy, b.h, t, { state, calm, p, u, grow, chest: drawChest });
+    }
+  }
   // the boss treasures: a chest beside every boss stop, on the side away from where the hen would stand
   for (let i = 0; i < LEVELS.length; i++) {
     const Lv = LEVELS[i];
@@ -13184,6 +13221,190 @@ function spinRowBlock(s, o = {}) {
   } };
 }
 
+// ---------------------------------------------------------------- 0.8.22 LUCKY RUN
+// The rules live in src/run.js (pure, held by tools/test-run.mjs). Here: a vault of a run is level kind -3, the run's
+// state is save.run = { day, live, n } (day: the day a run that paid was played; live: the run in hand, it survives a
+// closed app; n: runs started, the next run's seed). One page (screen 'lucky') carries the run: its trail of five
+// vaults up to the chest, the pick of one of three powers after a win, and the end, where the chest opens.
+const luckyS = () => (save.run && save.run.live) || null;
+const luckyReady = () => RUN.runReady(LEVELS, DECK, save.unlocked || 1);
+const luckyFree = () => RUN.runFree(save, today());
+function luckyLevel() { const n = RUN.runDeal(luckyS()); if (!luckyLevel.L || luckyLevel.n !== n) { luckyLevel.L = dailyTwist(n, LEVELS); luckyLevel.n = n; } return luckyLevel.L; }
+// this win's place on the run's row of the win page (winStampRow): five eggs, then the chest that grows
+const luckyStamp = () => { const S = luckyS() || { wins: 0, chest: 0 }; return { run: true, n: S.wins + 1, of: RUN.RUN_LEN + 1, full: false, coins: 0, chest0: S.chest, chest: S.chest + RUN.runStep(S.wins) }; };
+const luckySeed = () => { const d = new Date(), day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); return day * 7919 + ((save.run && save.run.n) || 0) * 104729; }; // the next run's seed: the day, and how many runs he has started
+function luckyOpen() { const S = luckyS(); portal.gameplayStop(); if (S && !S.over && !S.deals.every((n) => DECK.includes(n))) { luckyEnd(); return; } // (a run kept from before an update, with a deal the deck no longer holds: it ends here, its chest paid)
+  G.lucky = { mode: S && !S.over && S.offer ? 'pick' : 'start', t0: G.t }; setScreen('lucky'); }
+function luckyGo() {
+  let S = luckyS();
+  if (S && !S.over && S.offer) return; // a power is still to be picked
+  if (!S || S.over) { // a new run: today's deals, the same on every phone that has opened the same road
+    if (!luckyFree() || !luckyReady()) return;
+    S = RUN.runStart(luckySeed(), LEVELS, DECK, save.unlocked || 1);
+    if (!S) return;
+    save.run = { day: today(), live: S, n: ((save.run && save.run.n) || 0) + 1 }; persist();
+  }
+  startLevel(-3);
+}
+function luckyNext() { const S = luckyS(); if (!S || S.over) { luckyEnd(); return; } G.lucky = { mode: 'pick', t0: G.t }; setScreen('lucky'); } // NEXT on a run vault's win page
+function luckyPick(id, take) { // a tap on a power shows what it does; PLAY (or a second tap on it) takes it
+  const S = luckyS(), R = G.lucky;
+  if (!S || !S.offer || !S.offer.includes(id) || !R || R.pick) return;
+  if (!take && R.sel !== id) { R.sel = id; R.selT = { id, t0: G.t }; audio.play('hud_pop', { vol: 0.6 }); buzz('tick'); return; }
+  R.pick = { id, t0: G.t, offer: S.offer.slice() };
+  save.run = { ...save.run, live: RUN.runPick(S, id) }; persist();
+  audio.play('power_pickup', { vol: 0.7 }); buzz('settle');
+}
+// what each power does, in six words at most (the page may carry twelve: its name, the power's, this line)
+const LUCKY_LINE = { stone: 'A stone shell for 8 s', golden: 'Survives one thorn hit', time: '15 more seconds', sponge: 'A soft first drop', nest: 'A wider basket', snips: 'No thorns at the start', scare: 'Villains stay away 20 s' };
+const LUCKY_PICK_T = 0.95; // s from the tap on a power to the next vault's card
+function luckyTick() { const R = G.lucky; if (G.screen !== 'lucky' || !R) return; if (R.pick && !R.left && G.t - R.pick.t0 >= (save.calm ? 0.3 : LUCKY_PICK_T)) { R.left = true; startLevel(-3); } if (R.mode === 'end' && R.shown && !G.got && !land.busy()) luckyDone(); }
+// the run is over (a loss, a vault left in play, or the fifth win): the chest is his, whatever it holds
+function luckyEnd() {
+  const S = RUN.runLose(luckyS()), pay = RUN.runPay(S), before = save.wallet.coins;
+  if (pay.coins > 0) save.wallet = E.addCoins(save.wallet, pay.coins);
+  if (pay.booster) save.wallet = E.giftBooster(save.wallet, pay.booster);
+  save.run = { day: pay.coins > 0 ? today() : '', live: null, n: (save.run && save.run.n) || 0 }; // (a run that ends with an empty chest does not use up the day)
+  ledger('win'); persist(); portal.gameplayStop();
+  if (pay.coins > 0) purse.hold(before);
+  G.lucky = { mode: 'end', t0: G.t, S, pay, shown: false };
+  setScreen('lucky');
+}
+function luckyDone() { G.lucky = null; G.world = clamp(envOf(nextIdx()), 0, Math.ceil(LEVELS.length / ROAD.PER_ENV) - 1); setScreen('levels'); }
+// the striped egg of a twist won (the Daily's stamp, a run's vault): standing on (0, 0), ew wide, eh tall
+const stampEggPath = (x, yb, w, h) => { ctx.beginPath(); for (let j = 0; j <= 28; j++) { const an = (j / 28) * TAU, sy = Math.sin(an), px = x + (w / 2) * Math.cos(an) * (1 + 0.15 * sy), py = yb - h / 2 + (h / 2) * sy; if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); };
+function drawStampEgg(ew, eh, s) {
+  stampEggPath(0, 0, ew, eh); const g = ctx.createLinearGradient(0, -eh, 0, 0); g.addColorStop(0, '#ffe08a'); g.addColorStop(1, '#f58a1c'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2.4 * s; ctx.strokeStyle = '#7a3a08'; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(-ew * 0.2, -eh * 0.72, ew * 0.1, eh * 0.13, -0.5, 0, TAU); ctx.fill(); // its shine
+  ctx.save(); stampEggPath(0, 0, ew, eh); ctx.clip(); ctx.strokeStyle = '#fffdf0'; ctx.lineWidth = eh * 0.1; ctx.lineCap = 'butt'; ctx.beginPath(); // the twist: two white bands winding round it (never a letter)
+  for (const o of [-0.16, 0.2]) { ctx.moveTo(-ew * 0.7, -eh * (0.5 + o) + eh * 0.16); ctx.bezierCurveTo(-ew * 0.2, -eh * (0.5 + o) + eh * 0.3, ew * 0.2, -eh * (0.5 + o) - eh * 0.22, ew * 0.7, -eh * (0.5 + o) - eh * 0.06); }
+  ctx.stroke(); ctx.restore();
+  stampEggPath(0, 0, ew, eh); ctx.lineWidth = 2.4 * s; ctx.strokeStyle = '#7a3a08'; ctx.stroke();
+}
+// The page. The run is a BEANSTALK: it grows from the meadow up to a cloud, the chest waits on the cloud, and each of
+// its five leaves is a vault (who waits in it stands on the leaf, with the vault's twist beside it; a vault won is its
+// striped egg; the hen stands on the last leaf she won). What he does stands at thumb level, on the earth under the
+// meadow: PLAY, or the three powers to pick from. A phone on its side: the beanstalk left, the hand right.
+function luckySky() { const R = G.lucky; if (!R.bg || !R.bg.sz) R.bg = backdropFor(THEMES.find((th) => th.id === 'farm') || G.theme, 97); return R.bg; } // always the farm's sky: the run is one place, whatever vault was played last
+function drawLucky() {
+  const R = G.lucky || (G.lucky = { mode: 'start', t0: G.t }), A = ui.A, calm = save.calm, wide = A.w > A.h * 1.15, t = G.t, el = t - R.t0;
+  const q = clamp((wide ? Math.min(A.w / 2, A.h * 1.15) : A.w) / 450, 0.78, 1.12), pad = 16 * q, HDR = 56 * q, ink = 'rgba(30,14,4,0.92)';
+  const S = R.mode === 'end' ? R.S : luckyS(), live = !!S && !S.over, free = luckyFree(), ready = luckyReady();
+  const TR = wide ? { x: A.x, y: A.y + HDR + 4 * q, w: A.w * 0.54, h: A.h - HDR - 4 * q - 34 * q } : { x: A.x, y: A.y + HDR + 12 * q, w: A.w, h: (A.h - HDR - 12 * q) * 0.66 };
+  const CR = wide ? { x: A.x + A.w * 0.56, y: A.y + HDR, w: A.w * 0.44 - pad, h: A.h - HDR } : { x: A.x, y: TR.y + TR.h, w: A.w, h: A.y1 - TR.y - TR.h };
+  const ground = TR.y + TR.h, bg = luckySky(), v = Math.min(q, TR.h / 600); // v: the beanstalk's own scale (a low page: a smaller plant)
+  bg.draw(ctx, t, null);
+  bg.drawGround(ctx, 0, ground, W_, H_ - ground, t);
+  { const sg = ctx.createLinearGradient(0, ground + 20 * q, 0, H_); sg.addColorStop(0, 'rgba(30,14,4,0)'); sg.addColorStop(1, 'rgba(30,14,4,0.5)'); ctx.fillStyle = sg; ctx.fillRect(0, ground + 20 * q, W_, H_ - ground - 20 * q); } // the earth falls into shade: the hand's part of the page
+  ui.record({ x: TR.x, y: TR.y, w: TR.w, h: TR.h }, 'panel:art:beanstalk');
+  // header: back, the page's name
+  ui.button('lucky:done', '', A.x + pad, A.y + 8 * q, HDR, HDR, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: HDR / 2 });
+  ui.text(R.mode === 'pick' && !R.pick ? 'Pick a power' : 'Lucky Run', A.cx, A.y + 8 * q + HDR / 2, { size: 30 * q, align: 'center', color: '#fff6c8', stroke: ink, strokeW: 6 * q, maxW: A.w - 2 * (HDR + pad + 10 * q), tag: 'lucky:title' });
+  // ---- the beanstalk
+  if (!S && free && ready && !R.pre) R.pre = RUN.runDeals(luckySeed(), LEVELS, DECK, save.unlocked || 1); // no run in hand: today's five already stand on their leaves
+  const wins = S ? S.wins : 0, at = S ? (S.over && S.won ? RUN.RUN_LEN : S.at) : 0, dl = S ? S.deals : free && ready ? R.pre : null, deals = dl && dl.length ? dl.map((n) => RUN.dealOf(n, LEVELS)) : null;
+  const sx = TR.x + TR.w / 2, topY = TR.y + 104 * v, U0 = 0.19, DU = 0.155, AMP = 44 * v;
+  const stemAt = (u) => ({ x: sx - AMP * Math.sin(((u - U0) / DU) * Math.PI + Math.PI / 2) * Math.min(1, u / 0.12) * (u > 0.9 ? (1 - u) / 0.1 : 1) + (calm ? 0 : Math.sin(t * 0.9 + u * 4) * 3 * v * u), y: ground + 6 * v + (topY - ground - 6 * v) * u });
+  const stemW = (u) => (25 - 12 * u) * v;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const [col, wk, dx] of [['#1c5220', 1, 0], ['#43a838', 0.76, 0], ['#8fdc5c', 0.2, -0.2]]) { // the stem: its dark edge, its green, a strip of light down its left
+    for (let j = 0; j < 44; j++) { const a = stemAt(j / 44), b = stemAt((j + 1) / 44), w = stemW((j + 0.5) / 44); ctx.beginPath(); ctx.moveTo(a.x + dx * w, a.y); ctx.lineTo(b.x + dx * w, b.y); ctx.lineWidth = w * wk; ctx.strokeStyle = col; ctx.stroke(); }
+  }
+  for (const [u, sd] of [[0.1, 1], [0.27, -1], [0.58, 1], [0.73, -1], [0.9, 1]]) { // tendrils: a thin curl here and there
+    const p = stemAt(u), r = 11 * v, w = stemW(u) * 0.4; ctx.beginPath(); ctx.moveTo(p.x + sd * w, p.y);
+    for (let j = 1; j <= 18; j++) { const an = (j / 18) * Math.PI * 2.6, rr = r * (1 - j / 26); ctx.lineTo(p.x + sd * (w + r * 1.2 + j * 0.9 * v - Math.cos(an) * rr), p.y - 4 * v - Math.sin(an) * rr); }
+    ctx.lineWidth = 3.2 * v; ctx.strokeStyle = '#2f8a2c'; ctx.stroke();
+  }
+  ctx.restore();
+  const leafOf = (i) => { const u = U0 + DU * i, p = stemAt(u), sd = i % 2 ? 1 : -1, Lf = 132 * v, sw = calm ? 0 : Math.sin(t * 1.3 + i * 1.7) * 0.03; return { u, sd, Lf, sw, rx: p.x + sd * stemW(u) * 0.3, ry: p.y, k: 1 - 0.035 * i, x: p.x + sd * (stemW(u) * 0.3 + Lf * 0.6), y: p.y - 4 * v }; };
+  const leaf = (L) => { // one big leaf from the stem outward: a pointed blade, a vein of light, a soft shade under what stands on it
+    ctx.save(); ctx.translate(L.rx, L.ry); ctx.rotate(L.sw * L.sd); ctx.scale(L.sd, 1);
+    const Lf = L.Lf, hw = 27 * v;
+    ctx.beginPath(); ctx.moveTo(0, 2 * v); ctx.bezierCurveTo(Lf * 0.25, -hw * 1.1, Lf * 0.75, -hw * 0.95, Lf, -3 * v); ctx.bezierCurveTo(Lf * 0.78, hw * 0.75, Lf * 0.25, hw * 0.95, 0, 2 * v); ctx.closePath();
+    const g = ctx.createLinearGradient(0, -hw, 0, hw); g.addColorStop(0, '#7fd655'); g.addColorStop(1, '#3a9a30'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 3 * v; ctx.strokeStyle = '#1c5220'; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(6 * v, 1 * v); ctx.quadraticCurveTo(Lf * 0.5, -5 * v, Lf * 0.93, -3 * v); ctx.lineWidth = 2.6 * v; ctx.strokeStyle = 'rgba(190,240,130,0.8)'; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(Lf * 0.6, -2 * v, Lf * 0.24, hw * 0.36, 0, 0, TAU); ctx.fillStyle = 'rgba(16,60,14,0.28)'; ctx.fill();
+    ctx.restore();
+  };
+  { // the cloud at the top, and the chest on it: the chest grows with every win and carries its count
+    const p = stemAt(1), coins = S ? S.chest : 0, cs = (78 + 6 * wins) * v, cw = 118 * v, by0 = p.y + 6 * v;
+    ctx.save();
+    const puff = (col, dy, gr) => { ctx.fillStyle = col; ctx.beginPath(); for (const [fx, fy, fr] of [[-0.8, 0.04, 0.27], [-0.44, -0.17, 0.39], [0.02, -0.25, 0.45], [0.47, -0.15, 0.39], [0.82, 0.05, 0.26], [-0.5, 0.16, 0.3], [-0.08, 0.2, 0.33], [0.36, 0.17, 0.31]]) { ctx.moveTo(p.x + fx * cw + (fr + gr) * cw, by0 + fy * cw + dy); ctx.arc(p.x + fx * cw, by0 + fy * cw + dy, (fr + gr) * cw, 0, TAU); } ctx.fill(); };
+    puff('rgba(96,140,190,0.5)', 6 * v, 0.012); puff('#ffffff', 0, 0); // a puffy cloud: its blue underside, then its white
+    ctx.restore();
+    drawChest(ctx, p.x, by0 - cw * 0.3 - cs * 0.36, cs, t, coins > 0 || !S ? 'ready' : 'locked');
+    if (coins > 0) { const fs = 24 * q, w = ui.measure(String(coins), fs), cy = by0 + cw * 0.2; drawCoin(ctx, p.x - w / 2 - fs * 0.3, cy, fs * 0.52, t); ui.text(String(coins), p.x + fs * 0.4, cy, { size: fs, align: 'center', color: '#fff6c8', stroke: ink, strokeW: 5 * v, tag: 'lucky:chest' }); }
+    ui.record({ x: p.x - cs / 2, y: by0 - cw * 0.3 - cs * 0.8, w: cs, h: cs * 0.9 }, 'lucky:chestart');
+    R.top = { x: p.x, y: by0 - cw * 0.3, cw };
+  }
+  const henLeaf = live || (S && !S.won) ? wins - 1 : -2; // the leaf she stands on (-1: the meadow; -2: the cloud, a whole run)
+  for (let i = RUN.RUN_LEN - 1; i >= 0; i--) { // the leaves, far ones first, and what stands on each
+    const L = leafOf(i), won = i < wins, cur = live && i === at && R.mode !== 'end';
+    leaf(L);
+    if (i === henLeaf && S) continue;
+    if (won) { ctx.save(); ctx.translate(L.x, L.y); drawStampEgg(40 * v, 52 * v, v); ctx.restore(); }
+    else {
+      const D = deals && deals[i], kind = D && D.cast.find((k) => hasPortrait(k)), bob = cur && !calm ? Math.abs(Math.sin(t * 3)) * 5 * v : 0, d = 78 * v * (cur ? 1.12 : 1);
+      if (kind) drawVillainPortrait(ctx, kind, L.x, L.y - d * 0.42 - bob, d, t);
+      else { ctx.save(); stampEggPath(L.x, L.y, 40 * v, 52 * v); ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fill(); ctx.setLineDash([4 * v, 4 * v]); ctx.lineWidth = 2 * v; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.stroke(); ctx.restore(); } // no run in hand: a place that waits
+      if (D && D.rule && TWIST_RULES.includes(D.rule)) drawRuleIcon(ctx, D.rule, L.x + L.sd * d * 0.5, L.y - d * 0.92 - bob, 22 * v, t); // its twist: ice, or night
+    }
+    ui.record({ x: L.x - 38 * v, y: L.y - 70 * v, w: 76 * v, h: 76 * v }, 'lucky:stop' + i);
+  }
+  { // the hen: on the meadow at the foot before the first win, then on the last leaf she won, at the end of a whole run by the chest
+    const hh = 92 * v, Lh = henLeaf >= 0 ? leafOf(henLeaf) : null, hx = Lh ? Lh.x : henLeaf === -2 && S ? R.top.x - R.top.cw * 0.62 : sx + 84 * v, hy = Lh ? Lh.y - hh * 0.42 : henLeaf === -2 && S ? R.top.y - hh * 0.36 : ground - hh * 0.4;
+    const mood = R.mode === 'end' ? (R.pay.coins > 0 ? 'happy' : 'sad') : R.mode === 'pick' ? 'happy' : !live && !free ? 'proud' : 'idle';
+    drawHenAnim(ctx, mood, hx, hy, hh, t, { key: 'lucky', face: Lh ? -Lh.sd : -1, calm, shadow: Lh ? 0 : 0.3 });
+    ui.record({ x: hx - hh * 0.4, y: hy - hh * 0.5, w: hh * 0.8, h: hh }, 'lucky:hen');
+    R.hen = { x: hx, y: hy, h: hh };
+  }
+  // ---- the hand's part
+  const BH = 86 * q, bw = Math.min(CR.w - 2 * pad, 440 * q), bx = CR.x + (CR.w - bw) / 2, by = A.y1 - Math.max(26 * q, A.h * 0.05) - BH, cx = CR.x + CR.w / 2;
+  const say = (str, y, size = 24 * q, tag = 'lucky:say') => ui.text(str, cx, y, { size, align: 'center', color: '#fff6e0', stroke: ink, strokeW: Math.max(4 * q, size * 0.19), maxW: CR.w - 2 * pad, tag });
+  const held = S ? S.powers : [];
+  if (R.mode === 'pick') { // three powers stand on the earth. A tap on one shows what it does (its name, one short line); PLAY takes it
+    const offer = R.pick ? R.pick.offer : (S && S.offer) || [], n = offer.length, cw = bw / Math.max(1, n), pk = R.pick, pa = pk ? (t - pk.t0) / LUCKY_PICK_T : 0;
+    if (!offer.includes(R.sel)) R.sel = offer[Math.min(1, n - 1)];
+    const is = Math.min(cw * 0.72, 88 * q, wide ? CR.h * 0.24 : 999), textH = 62 * q, blockH = is * 1.2 + textH, top = wide ? CR.y + Math.max(8 * q, (by - CR.y - blockH) / 2) : CR.y + Math.max(8 * q, (by - CR.y - blockH) * 0.45), cy = top + is * 0.6;
+    const a0 = calm ? 1 : clamp(el / 0.3, 0, 1);
+    ctx.save(); ctx.globalAlpha *= a0;
+    offer.forEach((id, j) => {
+      const x = bx + cw * (j + 0.5), mine = pk ? pk.id === id : R.sel === id, selT = R.selT && R.selT.id === id ? t - R.selT.t0 : 9;
+      const pop = calm ? 1 : backK(clamp((el - 0.12 - 0.09 * j) / 0.32, 0, 1)), bob = calm || pk || !mine ? 0 : Math.sin(t * 2.6) * 3 * q;
+      const b = pk ? { dy: 0 } : ui.button('lucky:pick:' + id, '', x - cw / 2 + 3 * q, cy - is * 0.62, cw - 6 * q, is * 1.24, { ghost: true });
+      let ix = x, iy = cy + bob + (b.dy || 0), sc = pop * (mine ? 1.14 + (calm ? 0 : 0.1 * Math.sin(clamp(selT / 0.25, 0, 1) * Math.PI)) : 0.9), al = mine || pk ? 1 : 0.85;
+      if (pk && mine) { const k2 = ss01(clamp((pa - 0.25) / 0.6, 0, 1)), H = R.hen; ix = x + (H.x - x) * k2; iy = iy + (H.y - iy) * k2 - Math.sin(k2 * Math.PI) * 70 * q; sc = (1.12 + 0.25 * Math.sin(clamp(pa / 0.25, 0, 1) * Math.PI)) * (1 - 0.62 * k2); al = 1 - clamp((pa - 0.88) / 0.12, 0, 1); } // the one he took: a hop, then up the beanstalk to her
+      else if (pk) { al = 1 - clamp(pa / 0.3, 0, 1); iy += 30 * q * clamp(pa / 0.3, 0, 1); } // the others sink back into the earth
+      if (al <= 0.01 || sc <= 0.01) return;
+      ctx.save(); ctx.globalAlpha *= al;
+      if (!(pk && mine)) { ctx.beginPath(); ctx.ellipse(x, cy + is * 0.56, is * 0.4 * (mine ? 1.1 : 0.8), is * 0.08, 0, 0, TAU); ctx.fillStyle = 'rgba(8,4,2,0.45)'; ctx.fill(); }
+      if (mine && !pk) { ctx.save(); ctx.translate(ix, iy); ctx.rotate(calm ? 0 : t * 0.35); ctx.strokeStyle = 'rgba(255,236,150,0.75)'; ctx.lineCap = 'round'; ctx.lineWidth = 4 * q; ctx.beginPath(); for (let r2 = 0; r2 < 8; r2++) { const an = (r2 / 8) * TAU; ctx.moveTo(Math.cos(an) * is * 0.66, Math.sin(an) * is * 0.66); ctx.lineTo(Math.cos(an) * is * 0.8, Math.sin(an) * is * 0.8); } ctx.stroke(); ctx.restore(); } // the one in hand: short rays turn round it
+      drawBoosterIcon(ctx, id, ix, iy, is * sc, t);
+      ctx.restore();
+    });
+    if (!pk) { // what the one in hand does, and PLAY to take it
+      const B = E.BOOSTERS[R.sel], ty = cy + is * 0.6 + 8 * q;
+      say(B.name, ty + 14 * q, 24 * q, 'lucky:pname');
+      say(LUCKY_LINE[R.sel] || '', ty + 44 * q, 17 * q, 'lucky:pline');
+      ui.button('lucky:take', '', bx, by, bw, BH, { kind: 'primary', shimmer: true, icon: ICON.play, iconS: 1.8, size: 28 * q, round: BH / 2 });
+    }
+    ctx.restore();
+    return;
+  }
+  if (R.mode === 'end' && R.pay.coins > 0) { // the chest opens (the game's own reveal), then the map
+    if (!R.shown && el >= (calm ? 0.1 : 0.7)) { R.shown = true; startGot({ name: R.S.won ? 'Lucky Run!' : 'Your chest', art: 'chest', coins: R.pay.coins, items: [{ art: 'coins', label: '+' + R.pay.coins }, ...(R.pay.booster ? [{ art: 'boost:' + R.pay.booster, label: E.BOOSTERS[R.pay.booster].name }] : [])] }); }
+    return;
+  }
+  // start: a new run, a run in hand, today's run already played, or a first vault lost (an empty chest: the run is free again)
+  const canGo = live || (free && ready), lost0 = R.mode === 'end';
+  const l1 = lost0 ? 'So close! Try again' : live ? `Vault ${at + 1} of ${RUN.RUN_LEN}` : !ready ? 'Win more levels first' : free ? 'Win five vaults in a row' : 'A new run tomorrow';
+  const l2 = ''; // (one line: the page's twelve words go to its name and this)
+  const top = wide ? CR.y + CR.h * 0.3 : CR.y + 24 * q, room = (canGo ? by : A.y1 - 20 * q) - top, hH = held.length ? 52 * q : 0, bh = 30 * q + (l2 ? 30 * q : 0) + hH, y0 = top + Math.max(0, (room - bh) / 2);
+  say(l1, y0 + 15 * q, 24 * q);
+  if (l2) say(l2, y0 + 47 * q, 17 * q, 'lucky:say2');
+  if (held.length) { const is = 44 * q, gap = 10 * q, w = held.length * is + (held.length - 1) * gap, y = y0 + 30 * q + (l2 ? 30 * q : 0) + 8 * q + is / 2; held.forEach((id, j) => drawBoosterIcon(ctx, id, cx - w / 2 + is / 2 + j * (is + gap), y, is, t)); ui.record({ x: cx - w / 2, y: y - is / 2, w, h: is }, 'lucky:held'); } // the powers lent so far
+  if (canGo) ui.button('lucky:go', '', bx, by, bw, BH, { kind: 'primary', shimmer: true, icon: ICON.play, iconS: 1.8, size: 28 * q, round: BH / 2 });
+}
 function drawPractice() {
   const u = ui.u, A = ui.A, pad = ui.pageBox().pad, S = G.pscroll, vb = A.y1; // the list scrolls down to the bottom of the safe rect
   ui.calm = save.calm;
@@ -13931,6 +14152,7 @@ if (DEV) window.__egg = {
   stampStats,
   perf: { bodyCache, ringCache, PERF, STEPS, hud: HUD_CACHE, hudLayers: HL, applySettings: () => { applySettings(save); setDPR(); } },
   mapJump(w) { G.world = w; G.mscroll.focus = ''; }, // map shots: show world w
+  beanPlan() { const L = mapLayoutNow(); return Array.from({ length: L.nw }, (_, w) => MSIDE.beanSpot(L, w)); }, // 0.8.22 QA: the Lucky Run's beanstalk, its spot in every world
   sidePlan() { const L = mapLayoutNow(); return MSIDE.sidePlan(L).map((q) => ({ w: q.w, key: q.key, i: q.i, j: q.j, x: q.x, y: q.y, R: q.R, box: q.box, pts: MSIDE.forkPts(q.fork).length, la: q.fork.la, lb: q.fork.lb, taps: MSIDE.forkTaps(L, q).length })); }, // 0.8.17 QA: the side quests' doors (0.8.18: on their forks)
   sideFocus(w) { G.world = w; G.sideFocus = w; G.mscroll.focus = ''; }, // map shots: centre side quest w's door
   mapScroll(y) { G.mscroll.y = y; G.mscroll.v = 0; G.mscroll.focus = G.world + ':' + G.mscroll.enter; },

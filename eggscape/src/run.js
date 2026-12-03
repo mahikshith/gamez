@@ -43,6 +43,7 @@ export function runStart(seed, levels, deck, unlocked) {
   const deals = runDeals(seed, levels, deck, unlocked);
   return deals.length ? { seed: seed >>> 0, deals, at: 0, powers: [], chest: 0, wins: 0, over: false, won: false, offer: null } : null;
 }
+export const dealOf = (n, levels) => dealPick(n, levels); // what a deal is ({ vault, rule, cast, mods }), for the run's page
 export const runDeal = (S) => (S && !S.over ? S.deals[S.at] : -1); // the deal to play now
 // the three powers offered after win number `wins` (1..4): different from each other and from what he already holds
 export function runOffer(S) {

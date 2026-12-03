@@ -26,6 +26,8 @@ import { LEVELS } from '../src/data/levels.js';
 import { HARD_IDS } from '../src/sim/sim.js';
 import { SKIP_COINS } from '../src/ads.js';
 import * as SQ from '../src/side.js';
+import * as RUN from '../src/run.js';
+import { DECK } from '../src/data/twistdeck.js';
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -65,6 +67,7 @@ export const WORLD = {
   cheerSpin: 0.7, // the cheer-up spin came during that losing run
   usdPerVideo: 0.01, // a rewarded video at a 10 dollar eCPM
   videoTire: 0.82, // each video already watched today makes the next "yes" this much less likely
+  runTry: 0.6, runStep: 0.05, runHelp: 0.12, // 0.8.22 the Lucky Run: how many of those who can take the day's run, how much harder each next vault is, how much each lent power helps
   dailyFrom: 6, dailyDiff: 0.4, // the Daily Vault: one fresh level a day from here on, of middling difficulty
   // 0.8.17 the Pacer (src/engine/pacer.js) and Easy mode
   easy: 1.0, // what Easy adds to winning (its fuse x1.6, a wider nest, the free ally), in the same units as a booster
@@ -149,13 +152,14 @@ export function gateSync(save) {
 }
 
 
+const RUN_FROM = (() => { for (let u = 1; u <= LEVELS.length + 1; u++) if (RUN.runReady(LEVELS, DECK, u)) return u; return Infinity; })(); // the first road level from which a Lucky Run can be dealt
 export function life(P, seed, days = 30, watch = null, opt = {}) {
   const PAC = opt.pacer !== false; // the Pacer and the Easy star rule (0.8.17); false = the rules before them
   const R = rng(seed), yes = (p) => R() < p;
   const save = { unlocked: 1, stars: {}, best: {}, wallet: E.defaultWallet(), streak: 0, daily: {}, adDay: null, gates: {}, gateNeed: {}, skipped: {}, mint: null, adapt: PAC };
   const S = { // what happened, for the report
     daysPlayed: 0, sessions: 0, cards: 0, cardsMax: 0, buys: {}, tries: 0, wins: 0, videos: 0, usd: 0, moneyAsks: 0, moneyAskEarly: 0, spins: { free: 0, ad: 0, coin: 0, miss: 0, retry: 0 }, bought: 0, used: 0, rewinds: 0, skips: 0, popups: 0, popSkips: 0, hints: 0, easyStars: 0, dares: 0, daresTook: 0, daresMet: 0, dareCoins: 0, leftOnLoss: false, prompts: 0, promptBuys: 0, tapBuys: 0, weeks: [], dears: [], shortDays: 0, pileDays: 0, unlocks: 0, coupons: 0, starved: 0, freeHelp: 0, asks: {},
-    gates: 0, gateCoins: 0, gatesStars: 0, replays: 0, replayCoins: 0, online: 0, dbl: 0, dblCoins: 0, chests: 0, dayMax: 0, gatedBy: 0, walled: 0, gateWaits: 0, waitAt: {}, midGates: 0, sideTries: 0, sideWins: 0, sideCoins: 0,
+    gates: 0, gateCoins: 0, gatesStars: 0, replays: 0, replayCoins: 0, online: 0, dbl: 0, dblCoins: 0, chests: 0, dayMax: 0, gatedBy: 0, walled: 0, gateWaits: 0, waitAt: {}, midGates: 0, sideTries: 0, sideWins: 0, sideCoins: 0, runs: 0, runWins: 0, runCoins: 0, runFull: 0,
     notes: 0, notesGone: 0, notesSameDay: 0, notesTapped: 0, notesPulled: 0, lapsedBack: 0, noteIds: {}, remAsks: 0, askedDay: -1, allowed: false, quitDay: -1, quitAt: 0, levelAt: {}, doneDay: -1, idleDays: 0, maxStock: 0, maxPurse: 0, stuckMax: 0, down: '', bad: [],
   };
   const fail = (m) => { if (S.bad.length < 5) S.bad.push(m); };
@@ -296,6 +300,15 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
       if (save.unlocked >= WORLD.dailyFrom && save.daily.paid !== dayKey(now)) { // the Daily Vault: one fresh run a day
         now += 80000; S.tries++;
         if (yes(sig(WORLD.steep * (P.skill - WORLD.dailyDiff)))) { S.wins++; const TC = MINT.FAUCETS.twistCard, stampN = (save.daily.card || 0) + 1, cardFull = stampN >= TC.stamps; /* 0.8.22 the Daily's stamp card, as main.js recordResult */ save.daily = { day: dayKey(now), paid: dayKey(now), card: cardFull ? 0 : stampN, cards: (save.daily.cards || 0) + (cardFull ? 1 : 0) }; if (cardFull) save.wallet = E.giftBooster(save.wallet, E.BOOSTER_ORDER[(save.daily.cards - 1) % E.BOOSTER_ORDER.length]); const vc = E.levelCoins({ stars: 2, saved: 2, eggs: 3 }).total + MINT.FAUCETS.dailyVault.coins + (cardFull ? TC.coins : 0); save.wallet = E.payWin(save.wallet, vc + MINT.onlineBonus(vc, online), true).wallet; sync('vault', now); SP.noteWin(save, true); SP.notePlayed(save, dayKey(now)); spinAll(now); }
+      }
+      // 0.8.22 the Lucky Run (src/run.js, as main.js luckyGo / luckyEnd): one run a day once five deals fit him; each vault a
+      // little harder than the last, each lent power a little help; a loss ends it, the chest stays his; an empty chest
+      // does not use up the day (its own dice, so the road's draws stay as they were)
+      if (save.unlocked >= RUN_FROM && RUN.runFree(save, dayKey(now)) && ys(WORLD.runTry)) {
+        let chest = 0, w = 0;
+        for (; w < RUN.RUN_LEN; w++) { now += 80000; if (!ys(sig(WORLD.steep * (P.skill - WORLD.dailyDiff - WORLD.runStep * w) + WORLD.runHelp * w))) break; chest += RUN.runStep(w); }
+        S.runs++; S.runWins += w; S.runCoins += chest; if (w >= RUN.RUN_LEN) S.runFull++;
+        if (chest > 0) { save.run = { day: dayKey(now) }; save.wallet = E.addCoins(save.wallet, chest); if (w >= RUN.RUN_LEN) save.wallet = E.giftBooster(save.wallet, RUN.RUN_POWERS[d % RUN.RUN_POWERS.length]); sync('win', now); }
       }
       let sideDone = false; // a side quest at most once a session
       while (now < end) {
@@ -488,6 +501,7 @@ export function town({ n = 300, days = 30, seed = 1, only = null, pacer = true, 
       remAsks: mean(L.map((s) => s.remAsks)), pulled: mean(L.filter((s) => s.allowed).map((s) => s.notesPulled)), lapsedBack: pct(L, (s) => s.lapsedBack > 0), noteIds: (() => { const A = {}; for (const s of L) for (const [k, v] of Object.entries(s.noteIds)) A[k] = (A[k] || 0) + v; return Object.fromEntries(Object.entries(A).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, +(v / n).toFixed(2)])); })(),
       asked: pct(L, (s) => s.askedDay >= 0), askedDay: med(L.filter((s) => s.askedDay >= 0).map((s) => s.askedDay)), allowed: pct(L, (s) => s.allowed), notes: mean(L.filter((s) => s.allowed).map((s) => s.notes)), notesGone: mean(L.filter((s) => s.allowed && s.quitDay >= 0).map((s) => s.notesGone)), tapped: mean(L.filter((s) => s.allowed).map((s) => s.notesTapped)),
       idle: mean(L.map((s) => (s.daysPlayed ? s.idleDays / s.daysPlayed : 0))),
+      runs: mean(L.map((s) => s.runs)), runWins: mean(L.filter((s) => s.runs).map((s) => s.runWins / s.runs)), runCoins: mean(L.map((s) => s.runCoins)), runFull: mean(L.filter((s) => s.runs).map((s) => (s.runFull * 100) / s.runs)), // 0.8.22 the Lucky Run
       oracle: Object.fromEntries(['win', 'back', 'video', 'coins'].map((k) => [k, { graded: pct(L, (s) => s.oracle[k].n >= OR.LEARN.min), n: med(L.map((s) => s.oracle[k].n)), rules: mean(ora(k, (o) => o.rules)), fit: mean(ora(k, (o) => o.fit)), learned: pct(L, (s) => s.oracle[k].learned), trusted: pct(L, (s) => s.oracle[k].trusted) }])),
       leftOnLoss: pct(L, (s) => s.leftOnLoss), doneDays: med(L.filter((s) => s.doneDay >= 0).map((s) => s.doneDay)), easyStars: mean(L.map((s) => s.easyStars)), popups: mean(L.map((s) => s.popups)), popSkips: mean(L.map((s) => s.popSkips)), hints: mean(L.map((s) => s.hints)),
       dares: mean(L.map((s) => s.dares)), daresTook: mean(L.map((s) => s.daresTook)), daresMet: mean(L.map((s) => s.daresMet)), dareCoins: mean(L.map((s) => s.dareCoins)), skips: mean(L.map((s) => s.skips)),
@@ -732,6 +746,7 @@ if (isMain) {
   row('coins in / out', (r) => `${Math.round(r.coinsIn)}/${Math.round(r.coinsOut)}`);
   row('spent of earned %', (r) => Math.round(r.sink * 100));
   row('purse at the end (median)', (r) => r.purse);
+  row('Lucky Runs: n|won|whole%|coins', (r) => `${r.runs.toFixed(0)}|${(r.runWins || 0).toFixed(1)}|${Math.round(r.runFull || 0)}|${Math.round(r.runCoins)}`); // 0.8.22: runs in the 30 days, vaults won a run, whole runs %, coins from runs
   // 0.8.21 spend821: where the coins go (the Mint's lean-purse targets)
   row('spent of earned, stayers %', (r) => Math.round(r.sink7 * 100));
   for (let i = 0; i < (T[names[0]].weeks || []).length; i++) row(`purse week ${i + 1} (dearest left)`, (r) => (r.weeks[i] && r.weeks[i].n ? `${r.weeks[i].purse} (${r.weeks[i].dear})` : '-'));

@@ -83,7 +83,7 @@ export const forkPts = (f) => f.A.concat(f.B.slice(1));
 export function sidePlan(L) {
   if (L._side) return L._side;
   const u = L.u, A = L.A, R = doorR(L), DB = doorBox(L), out = [], fw = forkW(L);
-  L._side = out; L.sideKeep = (w) => sideKeep(L, w); // (mapscene bandLayout keeps the props off them; set first: a band painted while this runs reads what is placed so far)
+  L._side = out; L.sideKeep = (w) => [...sideKeep(L, w), ...beanKeep(L, w)]; // (mapscene bandLayout keeps the props off them; set first: a band painted while this runs reads what is placed so far)
   for (const q of SIDE) {
     const i = q.i, st = L.stops[i];
     if (!st) continue;
@@ -317,5 +317,66 @@ export function drawSideBurst(ctx, L, q, sy, s, calm) {
   ctx.save(); ctx.globalAlpha = 1 - k;
   ctx.lineWidth = 4 * u * (1 - k) + 1; ctx.strokeStyle = '#e8c8ff'; ctx.beginPath(); ctx.arc(x, y, q.R * (1.1 + 1.3 * k), 0, TAU); ctx.stroke();
   for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.3, d = q.R * (1.2 + 1.6 * k); brightStar(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d, 6 * u * (1 - k * 0.5), true); }
+  ctx.restore();
+}
+
+// ---- 0.8.22 the Lucky Run's door on the map: a BEANSTALK beside the road (the run's own page is the same plant, tall:
+// main.js drawLucky). One spot a world, found once per layout: off the road and its stops, off the sign, the gate, the
+// boss chest, the landmarks and the side quest's fork; the world's small props keep off it in turn (L.sideKeep).
+export const beanH = (L) => 150 * L.u;
+export function beanSpot(L, w) {
+  L._bean = L._bean || {};
+  if (w in L._bean) return L._bean[w];
+  L._bean[w] = null; // (a band laid out while this runs asks for it again: nothing yet)
+  const u = L.u, { out: hard, soft } = blockers(L, w), keep = (L._side || []).some((p) => p.w === w) ? sideKeep(L, w) : [];
+  const hit = (b, B) => b.x0 < B.x1 && b.x1 > B.x0 && b.y0 < B.y1 && b.y1 > B.y0;
+  let best = null;
+  const FY = []; for (let k = 0; k <= 14; k++) FY.push(0.52 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.06); // from the band's middle outwards
+  for (const strict of [2, 1, 0]) { // (2: clear of the world's small props too; 0: it may cover a landmark's corner where nothing else fits)
+   for (const sz of [1, 0.82]) { // (a crowded world: a smaller plant before a covered landmark)
+    if (best) break;
+    const h = beanH(L) * sz, hw = 40 * u * sz;
+    for (const fy of FY) {
+      for (const [sd, fx] of [['L', 0.5], ['R', 0.5], ['L', 0.12], ['R', 0.88], ['L', 0.88], ['R', 0.12]]) {
+        const p = L.place(w, fy, sd, fx, h, hw); if (!p.fit) continue;
+        const b = { x0: p.x - hw, x1: p.x + hw, y0: p.y - h, y1: p.y + 8 * u };
+        if (b.x0 < L.A.x + 2 * u || b.x1 > L.A.x1 - 2 * u || roadHit(L, b, 8 * u)) continue;
+        const body = [{ x0: p.x - 24 * u * sz, x1: p.x + 24 * u * sz, y0: p.y - h * 0.72, y1: p.y + 6 * u }, { x0: p.x - 36 * u * sz, x1: p.x + 36 * u * sz, y0: p.y - h, y1: p.y - h * 0.66 }]; // what it really covers: the slim stem with its leaves, the cloud and chest on top
+        if ([...hard.filter((B) => strict || !B.lm), ...keep, ...(strict > 1 ? soft : [])].some((B) => body.some((q) => hit(q, B)))) continue;
+        best = { x: p.x, y: p.y, h, w, box: b, strict }; break;
+      }
+      if (best) break;
+    }
+   }
+  }
+  return (L._bean[w] = best);
+}
+export function beanKeep(L, w) { const b = beanSpot(L, w), u = L.u; return b ? [{ x0: b.box.x0 - 6 * u, x1: b.box.x1 + 6 * u, y0: b.box.y0 - 4 * u, y1: b.box.y1 + 6 * u }] : []; }
+// the plant: foot at (x, y), h tall with its cloud. o: { state: 'ready' | 'done', calm, p (press 0..1), u, chest: (ctx, x, y, s, t, state) => void }
+export function drawBean(ctx, x, y, h, t, o = {}) {
+  const u = o.u || 1, calm = !!o.calm, ready = o.state !== 'done', k = 1 - 0.06 * (o.p || 0), SH = h * 0.74;
+  const g = o.grow == null ? 1 : Math.max(0, Math.min(1, o.grow)), gy = g >= 1 ? 1 : 1 + 2.70158 * (g - 1) ** 3 + 1.70158 * (g - 1) ** 2; // growing: it shoots up, a little past, and settles
+  ctx.save(); ctx.translate(x, y); ctx.scale(k * (0.5 + 0.5 * g), k * gy); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.ellipse(0, 2 * u, h * 0.2, h * 0.045, 0, 0, TAU); ctx.fillStyle = 'rgba(20,50,10,0.3)'; ctx.fill(); // its shade on the ground
+  const at = (q) => ({ x: Math.sin(q * Math.PI * 3) * h * 0.075 * Math.min(1, q / 0.14) * (q > 0.88 ? (1 - q) / 0.12 : 1) + (calm ? 0 : Math.sin(t * 1.1 + q * 3) * 1.3 * u * q), y: -SH * q });
+  const sw = (q) => h * (0.085 - 0.04 * q);
+  for (const [col, wk, dx] of [['#1c5220', 1, 0], ['#43a838', 0.72, 0], ['#8fdc5c', 0.2, -0.2]]) {
+    for (let j = 0; j < 20; j++) { const a = at(j / 20), b = at((j + 1) / 20), w = sw((j + 0.5) / 20); ctx.beginPath(); ctx.moveTo(a.x + dx * w, a.y); ctx.lineTo(b.x + dx * w, b.y); ctx.lineWidth = w * wk; ctx.strokeStyle = col; ctx.stroke(); }
+  }
+  [[0.2, 1], [0.48, -1], [0.76, 1]].forEach(([q, sd], i) => { // three leaves
+    const p = at(q), Lf = h * (0.25 - 0.03 * i), hw = Lf * 0.24, swy = calm ? 0 : Math.sin(t * 1.4 + i * 1.9) * 0.05;
+    ctx.save(); ctx.translate(p.x + sd * sw(q) * 0.3, p.y); ctx.rotate(swy * sd - 0.12 * sd); ctx.scale(sd, 1);
+    ctx.beginPath(); ctx.moveTo(0, 1 * u); ctx.bezierCurveTo(Lf * 0.25, -hw * 1.1, Lf * 0.75, -hw, Lf, -1 * u); ctx.bezierCurveTo(Lf * 0.78, hw * 0.8, Lf * 0.25, hw, 0, 1 * u); ctx.closePath();
+    const g = ctx.createLinearGradient(0, -hw, 0, hw); g.addColorStop(0, '#7fd655'); g.addColorStop(1, '#3a9a30'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#1c5220'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3 * u, 0); ctx.quadraticCurveTo(Lf * 0.5, -2 * u, Lf * 0.9, -1 * u); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = 'rgba(190,240,130,0.8)'; ctx.stroke();
+    ctx.restore();
+  });
+  const top = at(1), cw = h * 0.2, cy = top.y - cw * 0.1 + (calm ? 0 : Math.sin(t * 0.9) * 1.5 * u);
+  const puff = (col, dy, gr) => { ctx.fillStyle = col; ctx.beginPath(); for (const [fx, fy, fr] of [[-0.8, 0.04, 0.27], [-0.44, -0.17, 0.39], [0.02, -0.25, 0.45], [0.47, -0.15, 0.39], [0.82, 0.05, 0.26], [-0.5, 0.16, 0.3], [-0.08, 0.2, 0.33], [0.36, 0.17, 0.31]]) { ctx.moveTo(top.x + fx * cw + (fr + gr) * cw, cy + fy * cw + dy); ctx.arc(top.x + fx * cw, cy + fy * cw + dy, (fr + gr) * cw, 0, TAU); } ctx.fill(); };
+  puff('rgba(60,90,130,0.55)', 2.5 * u, 0.05); puff(ready ? '#ffffff' : '#e4ebf2', 0, 0); // the cloud it reaches: an edge to stand out on a pale map, then its white
+  if (ready && o.chest) { // the day's chest waits on the cloud (today's run played: the cloud is bare)
+    if (!calm) { const q = (t * 0.55) % 1; ctx.save(); ctx.globalAlpha = Math.sin(q * Math.PI) * 0.9; ctx.strokeStyle = '#fff3b0'; ctx.lineWidth = 2.2 * u; ctx.beginPath(); for (let j = 0; j < 5; j++) { const an = -Math.PI * (0.18 + 0.16 * j), r0 = cw * (0.62 + 0.25 * q), r1 = r0 + cw * 0.22; ctx.moveTo(top.x + Math.cos(an) * r0, cy - cw * 0.55 + Math.sin(an) * r0); ctx.lineTo(top.x + Math.cos(an) * r1, cy - cw * 0.55 + Math.sin(an) * r1); } ctx.stroke(); ctx.restore(); } // short rays over it, now and then
+    o.chest(ctx, top.x, cy - cw * 0.5, cw * 1.15, t, 'ready');
+  }
   ctx.restore();
 }

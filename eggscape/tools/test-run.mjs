@@ -5,6 +5,7 @@ import { dealPick, dealMix } from '../src/data/twists.js';
 import * as RN from '../src/run.js';
 import * as MINT from '../src/engine/mint.js';
 import { BOOSTERS } from '../src/economy.js';
+import { readFileSync } from 'fs';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const ALL = LEVELS.length + 1;
@@ -56,6 +57,18 @@ ok(RN.runReady(LEVELS, DECK, ALL), 'a player at the end of the road has one');
   ok(F.luckyRun.chest.length === RN.RUN_LEN && F.luckyRun.chest.every((c, i, a) => !i || c > a[i - 1]), 'the chest\'s steps grow');
   ok(RN.runFull() < win * 2 && F.luckyRun.perDay === 1, `a whole run (${RN.runFull()} coins, one a day) pays less than two level wins (${win} each)`);
   ok(RN.runFree({}, '2026-12-03') && !RN.runFree({ run: { day: '2026-12-03' } }, '2026-12-03') && RN.runFree({ run: { day: '2026-12-02' } }, '2026-12-03'), 'one free run a calendar day; a missed day changes nothing');
+}
+{ // the game (src/main.js, read as text: it cannot be loaded without a browser)
+  const M = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const has = (t) => M.includes(t);
+  ok(has("import * as RUN from './run.js'") && has('RUN.runWin(luckyS())') && has('RUN.runLose(luckyS())') && has('RUN.runPay(S)') && has('RUN.runBoost(luckyS())'), 'the game plays a run by the rules module: a win, a loss, the pay and the lent powers all come from src/run.js');
+  ok(has("if (G.li === -3) luckyEnd(); else setScreen('fail')") && has("if (G.li === -3) { await press('levels'); break; } // a run's vault has one try"), 'a run vault lost goes to the run\'s end, never to the fail page, and Retry cannot replay it');
+  ok(has("if (G.li === -3 && (G.screen === 'pause' || G.screen === 'play')) { luckyEnd(); break; }"), 'leaving a run vault in play ends the run (the chest is paid)');
+  ok(has("save.run = { day: pay.coins > 0 ? today() : ''"), 'a run that ends with an empty chest does not use up the day');
+  ok(/if \(G\.li < 0\) coins = G\.li === -1 /.test(M) && has('const coinH = G.li === -3 ? 0 : D.coinH'), 'a run vault pays no coins of its own: its win goes into the run\'s chest (no coin row on its win page)');
+  ok(!/luckyRun\.chest|\[15, 20, 30, 45, 65\]/.test(M), 'the game holds none of the chest\'s numbers itself (they live in engine/mint.js)');
+  { const m = M.match(/const LUCKY_LINE = (\{[^}]*\});/), LL = m ? Function('return ' + m[1])() : {}; ok(RN.RUN_POWERS.every((p) => LL[p] && LL[p].split(/\s+/).length <= 6), 'every power a run lends says what it does in six words at most'); }
+  ok(has("case 'lucky:pick:stone':") && RN.RUN_POWERS.every((p) => has(`case 'lucky:pick:${p}':`)), 'every power a run can offer has its tap in the game');
 }
 console.log(bad ? `Lucky Run: ${bad} FAILED` : 'Lucky Run: all checks pass');
 process.exit(bad ? 1 : 0);

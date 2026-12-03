@@ -55,6 +55,8 @@ const STATES = [
   ['win', `${SAVE(12)} E.start(11); E.press('go'); E.frame(1 / 60); E.showResult('win', 3); ${F(400)}`],
   ['fail', `${SAVE(12)} E.start(11); ${F(20)} ${TO_PLAY} E.step(14); E.showResult('fail'); ${F(120)}`],
   ['store', `${SAVE(20)} E.G.screen = 'title'; E.press('shop'); ${F(30)}`],
+  ['lucky', `${SAVE(61)} E.G.screen = 'title'; E.press('lucky'); ${F(40)}`], // 0.8.22 the Lucky Run's page: the beanstalk and PLAY
+  ['lucky-pick', `${SAVE(61)} E.save.run = { day: '', n: 1, live: { seed: 1, deals: [35, 18, 31, 50, 39], at: 1, powers: [], chest: 15, wins: 1, over: false, won: false, offer: ['sponge', 'snips', 'golden'] } }; E.G.screen = 'title'; E.press('lucky'); ${F(60)}`], // and the pick of one of three powers
 ];
 
 const srv = http.createServer((q, r) => { fs.readFile(dist, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': 'text/html' }); r.end(d); }); }).listen(0);
