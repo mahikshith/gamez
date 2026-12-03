@@ -165,6 +165,14 @@ export const FLOORS = Object.keys(FLOOR);
 export function floorPlan(surf) { const F = FLOOR[surf] || FLOOR.ice; return { kind: null, move: 'floor', surf, cap: F[0], name: F[1], loop: F[2] }; }
 // 0.8.10 (mykee on L9: "Do they have to click on it?"): the power chick on the first level that has one: a saved egg fills
 // its badge, the finger taps it when it glows, the chick flies at the villain
+// 0.8.22 a twist's own rule, acted on the Daily Twist's card (mykee 2026-12-03 "Lucky run + daily twist"). No villain in
+// it: today's villain acts its own scene beside it. move 'rule', plan.rule names it. [name, words, loop, the still's time]
+const RULE = { freeze: ['Freeze Frame', 'Let go: everything stops', 5.6, 3.5], dark: ['Lights Out', 'Tap the glow chick: lights on', 5.2, 1.1] };
+export const RULES = Object.keys(RULE);
+const darkOn = (T) => seg(T, 1.45, 1.6) * (1 - seg(T, 3.75, 4.6)); // Lights Out: how far the flash holds the lights on
+// how dark the page behind a rule's scene is at scene time t (0..1): the level card lays its own night over its backdrop
+export function ruleNight(plan, t, calm) { if (!plan || plan.move !== 'rule' || plan.rule !== 'dark') return 0; const LP = plan.loop || LOOP; return calm ? 1 : 1 - darkOn(((t % LP) + LP) % LP); }
+export function rulePlan(rule) { const Q = RULE[rule]; return Q ? { kind: null, move: 'rule', rule, cap: Q[1], name: Q[0], loop: Q[2], calmT: Q[3] } : null; }
 export function chickTeach(id, villain = 'snake') { return { ...chickPlan(id, 'Full? Tap your chick', villain), teach: 1, name: 'Your chick' }; }
 // no villain in this level: the basic move
 export const BASIC = { kind: null, move: 'basic', cap: 'Drag a ring to turn it. Drop eggs into the basket.' };
@@ -180,7 +188,7 @@ const PCOL = { freeze: '#8fd8ff', thunder: '#ffe14a', bomb: '#ff8a3a', decoy: '#
 // ------------------------------------------------------------------ the stage
 export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   o._drop = null; o._carry = null; o._bubble = 0;
-  const LP = plan.loop || LOOP, calm = !!o.calm, T0 = calm ? (plan.move === 'floor' ? (plan.surf === 'ice' ? 4.75 : 1.4) : 2.25) : ((t % LP) + LP) % LP;
+  const LP = plan.loop || LOOP, calm = !!o.calm, T0 = calm ? (plan.calmT ?? (plan.move === 'floor' ? (plan.surf === 'ice' ? 4.75 : 1.4) : 2.25)) : ((t % LP) + LP) % LP;
   // the harm beat first (howToPlan(kind, { harm })), then the counter on its own clock; a soft cut between the two
   const HB = plan.harm && !calm ? HARM_T : 0, hp = HB > 0 && T0 < HB, T = hp || !HB ? T0 : T0 - HB;
   o._phase = hp ? 'harm' : 'beat'; o._pt = T;
@@ -488,6 +496,49 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
       const d = ease(seg(T, 2.4, 3.1)); th = -gap0 * d;
       eD = seg(T, 3.15, 3.55); done = seg(T, 3.55, 3.9);
     }
+  } else if (m === 'rule') { // 0.8.22 a twist's rule
+    vAlpha = 0; toy = { deco: { thorns: 0 }, look: null };
+    const land = nest.y - (Wd ? eggS * 0.42 : Z * 0.08);
+    const spot = (a, q, nx) => { const b = at(a, eggS * 0.5); return done > 0 ? { x: nx, y: land } : { x: b.x + (nx - b.x) * q, y: b.y + (land - b.y) * q * q }; };
+    if (plan.rule === 'freeze') {
+      // FREEZE FRAME: time moves only while a finger turns a ring. Three short drags; between them everything stands
+      // still: the clock's hand, and the egg in mid-air on its way down (the scene opens frozen, as the level does)
+      const W3 = [[0.7, 1.4], [2.2, 3.1], [4.0, 4.6]], i = T < 1.8 ? 0 : T < 3.55 ? 1 : 2, turn = [0.5, 0.65, 0.15];
+      const d = W3.map(([a, b]) => ease(seg(T, a, b)));
+      th = -gap0 * (turn[0] * d[0] + turn[1] * d[1] + turn[2] * d[2]);
+      hand = dragHand(at, T, W3[i][0], W3[i][1], 0.5, 0.5 - gap0 * turn[i]);
+      eD = 0.7 * seg(T, 2.8, 3.1) + 0.3 * seg(T, 4.0, 4.28); done = seg(T, 4.3, 4.65);
+      const live = calm ? 0 : Math.max(...W3.map(([a, b]) => Math.min(seg(T, a, a + 0.1), 1 - seg(T, b + 0.05, b + 0.25)))), fz = 1 - live;
+      const ran = W3.reduce((n, [a, b]) => n + clamp(T - a, 0, b - a), 0); // seconds of time that really went by
+      toy.over = () => {
+        const cl = { x: cx + w * 0.25, y: y + U * 0.27, r: Z * 0.085 };
+        clockFace(ctx, cl.x, cl.y, cl.r, ran * 2.1, fz);
+        if (fz > 0.01) {
+          ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha *= 0.55 * fz; ctx.fillStyle = '#b4d4f2'; ctx.fillRect(x, y, w, h); ctx.restore(); // every thing on the stage goes pale with frost (only the things: no veil, it would be a box on the page)
+          const e0 = spot(0, eD, nest.x);
+          for (const [fx2, fy2, fs, ph] of [[-0.3, 0.2, 1, 0], [0.06, 0.1, 0.7, 1.3], [-0.14, 0.44, 0.8, 2.1], [0.3, 0.5, 0.75, 0.6], [-0.33, 0.74, 0.6, 2.9]]) flake(ctx, cx + fx2 * w, y + fy2 * U, Z * 0.06 * fs * back01(fz), ph, fz);
+          if (eD > 0 && eD < 1) for (const sd of [-1, 1]) flake(ctx, e0.x + sd * eggS * 0.62, e0.y - eggS * 0.3 * sd, Z * 0.035 * back01(fz), sd, fz); // two crystals hold the egg in the air
+        }
+      };
+    } else {
+      // LIGHTS OUT: a night vault. The glow chick is the lantern, the egg and the basket only glimmer. A tap on the
+      // chick: its FLASH lights everything for a few seconds, long enough to turn the ring and bring both home
+      toy.look = { chick: 'glow' };
+      const G2 = gap0 + 0.4, dq = ease(seg(T, 2.2, 3.2)); th = -G2 * dq; // (the egg stands clear of the chick: 0.4 rad)
+      const ck = at(0, eggS * 0.5);
+      hand = T < 1.95 ? tapHand({ x: ck.x, y: ck.y, r: eggS * 0.5 }, T, 1.15, 1.55) : dragHand(at, T, 2.2, 3.2, 0.5, 0.5 - G2);
+      if (T > 1.5 && T < 2.3) toy.flash = { x: ck.x, y: ck.y, k: seg(T, 1.5, 2.3) };
+      eD = seg(T, 2.72, 3.05);
+      const tw = { show: true, a: -0.4, eD: seg(T, 3.22, 3.55) }; toy.twin = tw;
+      done = seg(T, 3.55, 3.9);
+      const on = calm ? 0 : darkOn(T), fl = calm ? 1 : 1 + 0.05 * Math.sin(t * 7.3) + 0.03 * Math.sin(t * 13.1);
+      toy.over = () => {
+        const a = 0.93 * (1 - on); if (a <= 0.01) return;
+        const c0 = spot(0, eD, nest.x), e2 = spot(tw.a, tw.eD, nest.x - eggS * 0.55), lr = Z * 0.36 * fl;
+        veil(ctx, x, y, w, h, '#060a1e', a, [[c0.x, c0.y, lr, 1], [e2.x, e2.y, eggS * 0.75, 0.6], [nest.x, nest.y - Z * 0.05, Z * 0.26, 0.75]], 'source-atop'); // only the scene's things go dark: the page's own night is the card's (ruleNight), a dark panel here would be a box
+        ctx.save(); ctx.globalAlpha *= 1 - on; const gr = ctx.createRadialGradient(c0.x, c0.y, 0, c0.x, c0.y, lr); gr.addColorStop(0, 'rgba(255,214,110,0.22)'); gr.addColorStop(1, 'rgba(255,214,110,0)'); ctx.fillStyle = gr; ctx.fillRect(c0.x - lr, c0.y - lr, lr * 2, lr * 2); ctx.restore(); // the lantern's warm light
+      };
+    }
   } else if (m === 'floor') { // 0.8.10: a ring floor of its own (the game's ring art in that material, through o.world)
     vAlpha = 0; toy = { deco: { mat: plan.surf, thorns: 0 }, look: null };
     const fall = (t0, t1) => { const k = seg(T, t0, t1); return (1 - k * k) * h * 0.55 * (T < t1 ? 1 : 0); }; // dropped in from the ring above
@@ -781,6 +832,78 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   if (done > 0) { ctx.save(); ctx.globalAlpha *= Math.min(1, done * 2); tick(ctx, nest.x + Z * 0.27, nest.y - Z * 0.2, Z * 0.1 * (0.6 + 0.4 * ease(done))); ctx.restore(); }
   // the hand on top of everything
   if (hand && hand.a > 0.01) drawHand(ctx, hand.x, hand.y, Z * 0.26, hand.press, hand.a * fade);
+  ctx.restore();
+}
+
+// ---- the rule scenes' own things (0.8.22)
+// a soft-edged veil over the stage: col everywhere but the holes [x, y, r, strength]. Its edges fade by themselves, so it
+// is never a box on the page (the level card's stage has no panel)
+let VC = null;
+function veil(ctx, x, y, w, h, col, a, holes, op) {
+  if (a <= 0.01 || typeof document === 'undefined') return;
+  const q = 0.5, cw = Math.max(2, Math.ceil(w * q)), ch = Math.max(2, Math.ceil(h * q));
+  if (!VC) VC = document.createElement('canvas');
+  if (VC.width !== cw || VC.height !== ch) { VC.width = cw; VC.height = ch; }
+  const g = VC.getContext('2d'); if (!g) return;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, cw, ch); g.fillStyle = col; g.fillRect(0, 0, cw, ch);
+  g.globalCompositeOperation = 'destination-out';
+  for (const [hx, hy, r, st] of holes) {
+    const X = (hx - x) * q, Y = (hy - y) * q, r2 = r * q, gr = g.createRadialGradient(X, Y, 0, X, Y, r2);
+    gr.addColorStop(0, `rgba(0,0,0,${st})`); gr.addColorStop(0.55, `rgba(0,0,0,${st * 0.8})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(X - r2, Y - r2, r2 * 2, r2 * 2);
+  }
+  const b = Math.min(cw, ch) * 0.13;
+  for (const [x0, y0, x1, y1, bx, by, bw, bh] of [[0, 0, 0, b, 0, 0, cw, b], [0, ch, 0, ch - b, 0, ch - b, cw, b], [0, 0, b, 0, 0, 0, b, ch], [cw, 0, cw - b, 0, cw - b, 0, b, ch]]) {
+    const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(bx, by, bw, bh);
+  }
+  ctx.save(); ctx.globalAlpha *= a; if (op) ctx.globalCompositeOperation = op; ctx.imageSmoothingEnabled = true; ctx.drawImage(VC, x, y, w, h); ctx.restore();
+}
+// an ice crystal: six arms with barbs (it stands still: nothing moves while time is stopped)
+function flake(ctx, x, y, r, ph, a) {
+  if (r <= 0.5) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ph); ctx.globalAlpha *= clamp(a, 0, 1); ctx.lineCap = 'round';
+  for (const [col, lw] of [['rgba(60,110,180,0.85)', r * 0.34], ['#f2fbff', r * 0.17]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const an = (i * TAU) / 6, ca = Math.cos(an), sa = Math.sin(an), bx = ca * r * 0.58, by = sa * r * 0.58, b = r * 0.34; ctx.moveTo(0, 0); ctx.lineTo(ca * r, sa * r); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(an + 0.8) * b, by + Math.sin(an + 0.8) * b); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(an - 0.8) * b, by + Math.sin(an - 0.8) * b); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+// the level's clock: its hand goes round only while time runs (ang), and ice sits on it while time is stopped (fz)
+function clockFace(ctx, x, y, r, ang, fz) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.beginPath(); ctx.arc(0, r * 0.1, r * 1.06, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = '#fff6e0'; ctx.fill(); ctx.lineWidth = r * 0.2; ctx.strokeStyle = '#7a4a12'; ctx.stroke();
+  ctx.strokeStyle = '#7a4a12'; ctx.lineWidth = r * 0.1; ctx.lineCap = 'round'; ctx.beginPath();
+  for (let i = 0; i < 4; i++) { const an = (i * TAU) / 4; ctx.moveTo(Math.cos(an) * r * 0.66, Math.sin(an) * r * 0.66); ctx.lineTo(Math.cos(an) * r * 0.8, Math.sin(an) * r * 0.8); }
+  ctx.stroke();
+  ctx.strokeStyle = '#d8342a'; ctx.lineWidth = r * 0.17; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(ang) * r * 0.62, -Math.cos(ang) * r * 0.62); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.14, 0, TAU); ctx.fillStyle = '#7a4a12'; ctx.fill();
+  if (fz > 0.02) { // a cap of ice with three icicles
+    ctx.globalAlpha *= clamp(fz, 0, 1); ctx.fillStyle = '#eaf7ff'; ctx.strokeStyle = '#6fa6dc'; ctx.lineWidth = r * 0.09; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.12, Math.PI * 1.1, Math.PI * 1.9);
+    for (const [u, len] of [[0.62, 0.5], [0.05, 0.75], [-0.55, 0.42]]) { const X = u * r, Y = -Math.sqrt(Math.max(0, 1 - u * u * 0.8)) * r * 0.62; ctx.lineTo(X + r * 0.16, Y); ctx.lineTo(X, Y + len * r * fz); ctx.lineTo(X - r * 0.16, Y); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+// a rule's face for the card's row: two bars of ice (time on hold), a moon with two stars (night)
+export function drawRuleIcon(ctx, rule, x, y, r, t = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round';
+  if (rule === 'freeze') {
+    for (const sd of [-1, 1]) {
+      const bx = sd * r * 0.27 - r * 0.15, by = -r * 0.42, bw = r * 0.3, bh = r * 0.84, g = ctx.createLinearGradient(0, by, 0, by + bh);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#a8d6ff');
+      rr(ctx, bx, by, bw, bh, r * 0.09); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = r * 0.075; ctx.strokeStyle = '#2f5f9e'; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; rr(ctx, bx + bw * 0.2, by + bh * 0.1, bw * 0.2, bh * 0.45, bw * 0.1); ctx.fill();
+    }
+    flake(ctx, r * 0.5, -r * 0.5, r * 0.26, t * 0.4, 1);
+  } else {
+    ctx.fillStyle = '#ffe9a6'; ctx.strokeStyle = '#8a6a1e'; ctx.lineWidth = r * 0.06;
+    ctx.beginPath(); ctx.arc(-r * 0.05, 0, r * 0.5, Math.PI * 0.3, Math.PI * 1.7); ctx.arc(r * 0.2, 0, r * 0.4, Math.PI * 1.62, Math.PI * 0.38, true); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff6c8';
+    for (const [sx, sy, ss, ph] of [[0.42, -0.42, 0.15, 0], [0.5, 0.3, 0.1, 2]]) star5(ctx, sx * r, sy * r, ss * r * (1 + 0.15 * Math.sin(t * 3 + ph)));
+  }
   ctx.restore();
 }
 

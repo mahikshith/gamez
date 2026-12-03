@@ -118,7 +118,7 @@ import { stampStats, stampSweep } from './render/stamp.js';
 import { cvStats, freeCanvas } from './render/cvfree.js';
 import * as CB from './render/celebrate.js'; // 0.8.15 the celebration kit: rays, bursts, confetti, arcs, the gift box, the bag
 import { REC, recInit, recWindow, recProbe, recDue, recPre, recGo, recIll } from './recover.js';
-import { drawHowTo, howToPlan, chickPlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
+import { drawHowTo, howToPlan, chickPlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
 import { createWonder } from './wonder.js'; // WONDER: the bonus world (own screen, own loop) and the Extras menu screen
 import * as SQ from './side.js'; // 0.8.17: the side quests (a Wonder Vault a world, off the road on the map)
 import * as MSIDE from './render/mapside.js'; // 0.8.17: their doors and trails on the map
@@ -8759,7 +8759,7 @@ function lcKnown(key, L) {
   for (const id of LC_IDX[key] || []) if (id !== L.id && bestStarsOf(id) > 0) n++;
   return n;
 }
-const LC_ORDER = { boss: 0, villain: 1, hazard: 2, ally: 3, teach: 4, power: 5, floor: 6, orb: 7 };
+const LC_ORDER = { rule: -1, boss: 0, villain: 1, hazard: 2, ally: 3, teach: 4, power: 5, floor: 6, orb: 7 };
 // what the card shows: the faces (in row order) and the demos that play by themselves (the new things, at most one; two on a boss)
 function lcThings(L, li, kinds) {
   const lid = L.id + ':' + li + ':' + G.run;
@@ -8780,6 +8780,10 @@ function lcThings(L, li, kinds) {
   for (const k of kinds) {
     const I = VILLAIN_INFO[k] || { name: k }, type = /^boss:/.test(k) || I.group === 'boss' ? 'boss' : I.group === 'hazard' || LC_HAZ.test(k) ? 'hazard' : 'villain';
     add({ key: 'v:' + k, type, kind: k, name: I.name, words: threatWords(k), plan: howToPlan(k, { harm: true }), art: (c, X, Y, r) => drawVillainPortrait(c, k, X, Y + r * 0.06, r * 2.15, G.t) });
+  }
+  if (L.twist && TWIST_RULES.includes(L.twist.rule)) { // 0.8.22 the Daily Twist: the day's own rule acts first (render/howto.js move 'rule')
+    const rule = L.twist.rule, p = rulePlan(rule);
+    add({ key: 'rule:' + rule, type: 'rule', name: p.name, words: p.cap, plan: p, bg: rule === 'dark' ? ['#3d4488', '#0b0f2e'] : ['#e2f4ff', '#6fb4e8'], art: (c, X, Y, r) => drawRuleIcon(c, rule, X, Y, r, G.t) });
   }
   if (lcThief(kinds) && G.sim && G.sim.ally && G.sim.ally.avail.includes('rooster') && !(li >= 0 && li < 4 && L.id < 5)) add({ key: 'rooster', type: 'ally', name: 'Papa Rooster', words: 'Tap: he chases thieves', plan: HOWTO_ROOSTER, art: (c, X, Y, r) => allyIcon(c, X, Y, r * 1.35) });
   out.sort((a, b) => LC_ORDER[a.type] - LC_ORDER[b.type]);
@@ -9061,6 +9065,10 @@ function drawLevelIntro(L, acc) {
     ui.buttons.push({ id: 'hero:tap', ...V }); ui.record(V, 'panel:hero');
     const fa = calm ? 1 : ease01(clamp((G.t - H.tx) / 0.3, 0, 1)), op = popK(0.05, 0.4), ho = howOpts({ boost: drawBoosterIcon }); G.howO = ho;
     const layers = [...(H.prev && fa < 1 ? [[H.prev, 1 - fa, H.pt0, true]] : []), [H.cur, fa, H.t0, false]];
+    { // 0.8.22 Lights Out's scene: the whole page goes to night with it (the faces and the buttons, drawn after, stay lit), never a dark box on a daylight page
+      let nk = 0; for (const [Q, a, t0] of layers) nk = Math.max(nk, a * ruleNight(Q.plan, G.t - t0, calm));
+      if (nk > 0.01) { ctx.save(); ctx.fillStyle = `rgba(6,10,30,${0.84 * nk})`; ctx.fillRect(0, 0, W_, H_); ctx.restore(); }
+    }
     for (const [Q, a, t0, old] of layers) { // the new scene comes in with a small pop (overshoot, settle); the old one steps back
       const sc = (calm ? 1 : old ? 1 - 0.05 * (1 - a) : 0.92 + 0.08 * backK(clamp((G.t - H.tx) / 0.45, 0, 1))) * (0.86 + 0.14 * op), cx = V.x + V.w / 2, cy = V.y + V.h * 0.6;
       ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
@@ -9094,7 +9102,7 @@ function drawLevelIntro(L, acc) {
       ctx.save(); ctx.translate(X, Y - (playing ? 3 * s : 0)); ctx.scale(k, k);
       ctx.beginPath(); ctx.ellipse(0, r * 0.98, r * 0.78, r * 0.16, 0, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill();
       if (playing && !low) { ctx.save(); ctx.shadowColor = '#7dff5a'; ctx.shadowBlur = 16 * s; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = '#5cbf3a'; ctx.fill(); ctx.restore(); }
-      const bg = F.type === 'chick' ? ['#bfe6ff', '#5a9fd8'] : F.type === 'boss' ? PORTRAIT_BG.boss : F.type === 'villain' ? PORTRAIT_BG.creature : F.type === 'hazard' ? PORTRAIT_BG.hazard : F.type === 'ally' ? ['#ffe0b8', '#e0864a'] : F.type === 'floor' ? ['#6f8fbf', '#2f4370'] : ['#fff4d6', '#e8b866'];
+      const bg = F.bg ? F.bg : F.type === 'chick' ? ['#bfe6ff', '#5a9fd8'] : F.type === 'boss' ? PORTRAIT_BG.boss : F.type === 'villain' ? PORTRAIT_BG.creature : F.type === 'hazard' ? PORTRAIT_BG.hazard : F.type === 'ally' ? ['#ffe0b8', '#e0864a'] : F.type === 'floor' ? ['#6f8fbf', '#2f4370'] : ['#fff4d6', '#e8b866'];
       const gr = ctx.createLinearGradient(0, -r, 0, r); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]);
       ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = gr; ctx.fill();
       ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r - 2 * s, 0, TAU); ctx.clip();

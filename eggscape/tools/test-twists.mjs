@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 // The twist mixer (0.8.21, src/data/twists.js, src/puzzle.js): node tools/test-twists.mjs   (exits 1 on a failure)
 // No browser. Every plain vault of the 60 with every cast of the mixer builds a Sim and runs ten seconds without an
 // error and without an egg lost by the mix alone standing still; the mix never changes the campaign level it came from;
@@ -128,6 +129,11 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(P.vault === L7.twist.vault && P.rule === L7.twist.rule && String(P.cast) === String(L7.twist.cast) && String(P.mods) === String(L7.twist.mods), 'what a deal is can be read without building the level');
   ok(dailyTwist(2, LEVELS).name === 'Villain Swap' && dailyTwist(0, LEVELS).name === 'Freeze Frame', 'a swapped cast with no other twist is named Villain Swap');
   ok(DECK.every((n) => Number.isInteger(n) && n >= 0) && DECK.every((n) => dealMix(n, LEVELS).rings.length >= 4), `the shipped deck (${DECK.length} deals) holds only vaults of four rings or more`);
+  // the Daily Twist's card acts the day's own rule (render/howto.js move 'rule'; that file needs the art, so its table is read as text)
+  const how = readFileSync(new URL('../src/render/howto.js', import.meta.url), 'utf8'), tab = (how.match(/const RULE = \{([^\n]*)\};/) || [])[1] || '';
+  const dealt = [...new Set(DECK.map((n) => dealPick(n, LEVELS).rule).filter(Boolean))];
+  ok(dealt.length > 0 && dealt.every((r) => new RegExp('\\b' + r + ': \\[').test(tab)), `every rule the deck deals (${dealt.join(', ')}) has its own acted scene for the card`);
+  ok(/type: 'rule'/.test(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')) && /rule: -1/.test(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')), "the card puts the rule's scene first in its row");
 }
 console.log(bad ? `Twists: ${bad} FAILED` : 'Twists: all checks pass');
 process.exit(bad ? 1 : 0);
