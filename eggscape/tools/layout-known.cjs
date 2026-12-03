@@ -7,20 +7,19 @@
 module.exports = [
   "450x1000 L6-intro FONTS page", // 6 font sizes: 13, 15, 20, 22, 27, 31
   "450x1000 fail FONTS page", // 5 font sizes: 15/16, 18/19, 21, 26, 29
-  "450x1000 fail WORDS page", // 25 words: Too many eggs broke Too many eggs lost more wins to a free spin ...
-  "450x1000 levels FONTS page", // 5 font sizes: 13, 15/16, 18, 21, 24
-  "450x1000 store FONTS page", // 5 font sizes: 13/14, 15/16, 18, 22, 26
-  "450x1000 store WORDS page", // 72 words: Shop Free Power-ups Hens Eggs Classic Equipped Speckled First crack is free Striped Takes ...
-  "450x1000 title FONTS page", // 5 font sizes: 13, 15, 18/19, 21, 29
+  "450x1000 fail WORDS page", // 23 words: Oh no! Too many eggs lost more wins to a free spin A farm ...
+  "450x1000 levels FONTS page", // 4 font sizes: 16, 18, 21, 24
+  "450x1000 store FONTS page", // 5 font sizes: 16/17, 19/20, 24, 26, 28
+  "450x1000 store WORDS page", // 21 words: Speckled Cream shell with brown freckles. Lucky Freckles First crack is free The power ...
+  "450x1000 title FONTS page", // 4 font sizes: 13, 18/19, 21, 29
   "450x1000 title WORDS page", // 13 words: Get every egg home to the hen FREE PLAY Level Levels Daily Extras
-  "450x1000 win FONTS page", // 8 font sizes: 14/15, 17/18, 19, 23, 25/26, 31, 41, 68
+  "450x1000 win FONTS page", // 8 font sizes: 14, 17/18, 19, 23, 25/26, 31, 41, 68
   "853x384 L12-play FONTS page", // 4 font sizes: 11, 13/14, 16, 18
   "853x384 fail FONTS page", // 5 font sizes: 12/13, 15/16, 17, 21, 24
-  "853x384 fail WORDS page", // 22 words: Too many eggs broke more wins to a free spin A farm friend can ...
-  "853x384 levels FONTS page", // 4 font sizes: 11, 13, 15, 18
-  "853x384 store FONTS page", // 5 font sizes: 10/11, 12/13, 16, 18, 22
-  "853x384 store WORDS page", // 42 words: Shop Free Power-ups Hens Eggs Classic Equipped Speckled First crack is free Striped Takes ...
-  "853x384 title FONTS page", // 6 font sizes: 11, 13, 15, 18/19, 22, 30
+  "853x384 fail WORDS page", // 20 words: Oh no! more wins to a free spin A farm friend can help RETRY ...
+  "853x384 store FONTS page", // 4 font sizes: 12, 14, 18/19, 21
+  "853x384 store WORDS page", // 21 words: Speckled Cream shell with brown freckles. Lucky Freckles First crack is free The power ...
+  "853x384 title FONTS page", // 5 font sizes: 11, 15, 18/19, 22, 30
   "853x384 title WORDS page", // 13 words: Get every egg home to the hen FREE PLAY Level Levels Daily Extras
-  "853x384 win FONTS page", // 8 font sizes: 12/13, 15/16, 17, 19, 22, 26, 35, 42
+  "853x384 win FONTS page", // 8 font sizes: 12, 15/16, 17, 19, 22, 26, 35, 42
 ];
