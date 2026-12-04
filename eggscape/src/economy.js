@@ -11,6 +11,7 @@
 import { WORLD_N, bossOf } from './road.js'; // 0.8.17: sixty levels, six a world
 import { worldOfId } from './road.js'; // 0.8.17 bandit
 import { FAUCETS, COIN_X, shopPrice, winParts, treasureCoins, chestCoins } from './engine/mint.js'; // 0.8.17: the coin loop's one table
+import { saleOf, salePrice } from './sales.js'; // 2026-12-04: the sale calendar (from the date only, the same for everyone)
 
 export const MAX_OWNED = 9;
 // 0.8.15 (the coin loop measured: more than one free booster or charge a level arrived and none was needed, so none was
@@ -814,7 +815,8 @@ export function claimSample(wallet, day, o = {}) {
 // no clock, no countdown: the shop only says "New deal tomorrow".
 export const DEAL_OFF = 0.3;
 // the item's normal coin price (kits and sets at their own bundle price), 0 when it cannot be the deal today
-function dealWas(w, key) {
+function dealWas(w, key, day) {
+  if (day && saleOf(key, day)) return 0; // 2026-12-04: an item on sale today is never also Today's Deal (the two never stack past half price)
   const [k, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
   if (k === 'kit') return KITS[id] && !kitFull(w, id) ? kitPrice(id) : 0;
   if (k === 'set') return setAvailable(w, id) ? setPrice(w, id) : 0;
@@ -838,7 +840,7 @@ export function dailyDeal(wallet, day) {
   // the day picks a place in the fixed list; the first item from there on that this wallet can take is the deal (buying
   // something else does not move it, only the deal item itself becoming owned does)
   const n = DEAL_ALL.length, at = (Math.imul(dayHash(day), 2654435761) >>> 0) % n;
-  for (let i = 0; i < n; i++) { const key = DEAL_ALL[(at + i) % n], was = dealWas(w, key); if (was > 0) return { key, price: dealPrice(was), was, done: false }; }
+  for (let i = 0; i < n; i++) { const key = DEAL_ALL[(at + i) % n], was = dealWas(w, key, day); if (was > 0) return { key, price: dealPrice(was), was, done: false }; }
   return null;
 }
 // buy today's deal: the item is the player's (outfits and eggs put on, as a normal buy does). New wallet, or null.
@@ -862,5 +864,68 @@ export function openBonusChest(wallet, levelId, o = {}) {
   const R = bonusChest(levelId), w = sanitizeWallet(wallet);
   w.coins += R.coins;
   if (!o.lend) giveBooster(w, R.booster);
+  return w;
+}
+
+// ---------------------------------------------------------------- the sale (2026-12-04, src/sales.js)
+// The list price of a thing a sale can hold (an egg skin, a hen outfit, a power-up, a level chick), 0 when this wallet
+// cannot buy it now (owned, a full bag, a premium outfit). Keys: 'skin:dino', 'hen:santa', 'boost:stone', 'chick:bomb'.
+export function saleList(wallet, key) {
+  const w = wallet || {}, i = String(key).indexOf(':'), k = String(key).slice(0, i), id = String(key).slice(i + 1);
+  if (k === 'skin') return SKINS[id] && SKINS[id].price > 0 && SKINS[id].trail == null && !ownsSkin(w, id) ? SKINS[id].price : 0;
+  if (k === 'hen') return HEN_SKINS[id] && !HEN_SKINS[id].premium && HEN_SKINS[id].price > 0 && !ownsHenSkin(w, id) ? HEN_SKINS[id].price : 0;
+  if (k === 'boost') return BOOSTERS[id] && ownedCount(w, id) < MAX_OWNED ? BOOSTERS[id].price : 0;
+  if (k === 'chick') return CHICK_PRICES[id] && !ownsChick(w, id) ? CHICK_PRICES[id] : 0;
+  return 0;
+}
+// today's sale price of an item for this wallet: { key, price, was, sale } or null (not on sale today, or not buyable)
+export function salePriceOf(wallet, key, day) {
+  const S = day ? saleOf(key, day) : null, was = S ? saleList(wallet, key) : 0;
+  return S && was ? { key, price: salePrice(was, S.off), was, sale: S } : null;
+}
+// buy an item at today's sale price: the ticket is not used (a sale is already the most a price may come down); looks
+// are put on, as a normal buy does; a power-up goes into the bag (it was bought). New wallet, or null.
+export function buySale(wallet, key, day) {
+  const P = salePriceOf(wallet, key, day);
+  if (!P || !wallet || (Number(wallet.coins) || 0) < P.price) return null;
+  const w = sanitizeWallet(wallet), i = key.indexOf(':'), k = key.slice(0, i), id = key.slice(i + 1);
+  w.coins -= P.price;
+  if (k === 'skin') { w.skins = [...w.skins, id]; w.skin = id; }
+  else if (k === 'hen') { w.henSkins = [...w.henSkins, id]; w.henSkin = id; }
+  else if (k === 'boost') w.owned = { ...w.owned, [id]: ownedCount(w, id) + 1 };
+  else if (k === 'chick') w.chicks = [...w.chicks, id];
+  return w;
+}
+
+// ---------------------------------------------------------------- the bundle of things tried (2026-12-04, rules section 1)
+// After a free try: "unlock it alone, or get it in a bundle pack with the other things the player tried". The bundle is
+// every egg skin, hen outfit and level chick the player tried and does not own (two at least, three at most, the one
+// that just ended first), for TRIED_OFF less than buying each one today (a sale price counts as today's price), never
+// under half of their list prices. The saving it shows is that true difference. One price for everyone.
+export const TRIED_OFF = 0.25;
+export function triedBundle(wallet, keys, day) {
+  const items = [];
+  for (const key of Array.isArray(keys) ? keys : []) {
+    if (items.length >= 3 || items.some((q) => q.key === key) || !/^(skin|hen|chick):/.test(key)) continue;
+    const was = saleList(wallet, key); if (!was) continue;
+    const S = day ? salePriceOf(wallet, key, day) : null;
+    items.push({ key, was, now: S ? S.price : was });
+  }
+  if (items.length < 2) return null;
+  const list = items.reduce((a, q) => a + q.was, 0), now = items.reduce((a, q) => a + q.now, 0);
+  const price = Math.max(Math.ceil(list * 0.5 / 10) * 10, Math.round((now * (1 - TRIED_OFF)) / 10) * 10);
+  return { items, keys: items.map((q) => q.key), list, now, price, save: now - price };
+}
+export function buyTriedBundle(wallet, keys, day) {
+  const B = triedBundle(wallet, keys, day);
+  if (!B || !wallet || (Number(wallet.coins) || 0) < B.price) return null;
+  const w = sanitizeWallet(wallet);
+  w.coins -= B.price;
+  for (const key of B.keys) {
+    const id = key.slice(key.indexOf(':') + 1);
+    if (key.startsWith('skin:')) { w.skins = [...w.skins, id]; w.skin = id; }
+    else if (key.startsWith('hen:')) { w.henSkins = [...w.henSkins, id]; w.henSkin = id; }
+    else w.chicks = [...w.chicks, id];
+  }
   return w;
 }

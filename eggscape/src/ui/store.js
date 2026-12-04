@@ -19,7 +19,8 @@ import { themeBack } from './theme.js';
 import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDER, TRAIL_SKINS, AD_REWARDS, MAX_OWNED, canAfford, canAffordSkin, ownedCount, ownsSkin, equippedSkin,
   CHARGE_PACKS, MAX_CHARGES, HEN_SKINS, HEN_SKIN_ORDER, ownsHenSkin, ITEMS, ITEM_ORDER, itemCount, CHICK_PRICES, ownsChick, skinPerk,
   IAP, COIN_PACKS, iapAvailable, usdHint, BANK_OPEN, BANK_CAP, BUNDLES, bundleParts, bundleTimes, CHICK_IDS,
-  KITS, KIT_ORDER, kitPrice, kitSave, kitFull, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, dailyDeal, DEAL_OFF, unlockPrice, couponHeld } from '../economy.js';
+  KITS, KIT_ORDER, kitPrice, kitSave, kitFull, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, dailyDeal, DEAL_OFF, unlockPrice, couponHeld, salePriceOf } from '../economy.js';
+import { salesOn } from '../sales.js'; // 2026-12-04: the sale calendar (the same for everyone, from the date)
 import { drawStrikeToken, STRIKES } from '../render/strike.js';
 import { drawHenPose, henPose, setHenSkin } from '../render/hen.js';
 import { skinId } from '../render/skins.js';
@@ -579,6 +580,15 @@ function strikeSub(ui, ctx, sub, x, y, size, s, right) {
   const w = ui.measure(sub.text, size), x0 = right ? x - w : x - w / 2;
   ctx.save(); ctx.strokeStyle = '#e8402e'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0 - 2 * s, y + size * 0.16); ctx.lineTo(x0 + w + 2 * s, y - size * 0.16); ctx.stroke(); ctx.restore();
 }
+// THE SALE (2026-12-04, src/sales.js): an item on sale today shows its list price struck through beside the sale price,
+// a red "-50%" in its corner, and buys through 'sale:<key>' at that price on its tile, its sheet and the Featured row.
+// It is the outermost price: a sale item is never Today's Deal, and a held ticket is kept (the sale is already half).
+const SALE_COL = '#e8402e';
+function withSale(item, st, key) {
+  const P = st.day && !item.owned && item.btn && !item.btn.disabled ? salePriceOf(st.wallet, key, st.day) : null;
+  if (!P) return item;
+  return { ...item, btn: { id: 'sale:' + key, label: String(P.price), coin: true, ...(st.wallet.coins >= P.price ? GREEN : GREY) }, sub: { text: String(P.was), color: 'rgba(110,70,30,0.8)', strike: true }, ticket: { was: P.was, price: P.price, sale: true }, sale: P, deal: null };
+}
 function withDeal(item, st) {
   const D = dealOn(st, item.key);
   if (!D || item.ticket) return item; // a ticket in hand is the better price: the item shows that
@@ -590,13 +600,15 @@ function boosterItem(id, st) {
   const owned = ownedCount(st.wallet, id);
   const ok = canAfford(st.wallet, id);
   const maxed = owned >= MAX_OWNED;
-  return {
+  const it = {
     key: id, name: b.name, line: b.line, owned: owned > 0, count: owned,
     flash: flashOf(st, id),
     icon: (ctx, cx, cy, it, t, bounce) => drawBoosterIcon(ctx, id, cx, cy, it * 0.78 * bounce, t),
     btn: { id: 'buy:' + id, label: maxed ? 'Max' : String(b.price), disabled: maxed, coin: !maxed, ...(ok ? GREEN : GREY) },
     sub: { text: 'Owned ' + owned, color: owned > 0 ? C.good : 'rgba(138,98,56,0.75)' },
   };
+  const S = withSale({ ...it, owned: false }, st, 'boost:' + id); // (a booster held is still for sale: more of it)
+  return S === it || !S.sale ? it : { ...S, owned: it.owned };
 }
 
 function skinItem(id, st) {
@@ -612,12 +624,12 @@ function skinItem(id, st) {
     btn = { id: 'skin:' + id, label: String(k.price), coin: true, ...(ok ? GREEN : GREY) };
   }
   const P = skinPerk(id);
-  return withDeal(withTicket({
+  return withSale(withDeal(withTicket({
     key: 'skin:' + id, name: k.name, line: k.line, perk: P, owned: owns, trying: !owns && st.trial && st.trial.skin === id, // perk: the power shows as its own chip and row (drawTile, main.js perkRow)
     flash: flashOf(st, 'skin:' + id),
     icon: (ctx, cx, cy, it, t, bounce) => drawSkinPreview(ctx, id, cx, cy + it * 0.02, it * 0.8 * bounce, t),
     btn, sub: null,
-  }, st, k.price), st);
+  }, st, k.price), st), st, 'skin:' + id);
 }
 
 function chargeItem(P, st) {
@@ -649,7 +661,7 @@ function coinItemCard(id, st) {
 
 function chickItem(S, st) {
   const w = st.wallet, mine = ownsChick(w, S.id) || (!S.premium && st.reach >= S.unlock), price = CHICK_PRICES[S.id], ok = w.coins >= price;
-  return withTicket({
+  return withSale(withTicket({
     key: 'chick:' + S.id, name: S.name, owned: mine, stLine: S.up, // stLine: the stage's line (what it does; the long line with the downside is on its sheet) badge: mine || S.premium ? null : 'Lv ' + S.unlock, premium: !!S.premium,
     line: S.premium ? `${S.up} Downside: ${S.down}${mine ? '' : ' Premium: coins only.'}` : mine ? 'Yours: usable in every level with villains.' : `Free at level ${S.unlock}. Or unlock it now.`,
     flash: flashOf(st, 'chick:' + S.id),
@@ -659,7 +671,7 @@ function chickItem(S, st) {
     },
     btn: mine ? OWNED('chick:' + S.id, 'Yours') : { id: 'chick:' + S.id, label: String(price), coin: true, ...(ok ? GREEN : GREY) },
     sub: mine ? null : { text: S.premium ? 'Premium chick' : 'Unlock now', color: S.premium ? '#b0700a' : C.ink2 },
-  }, st, mine ? 0 : price);
+  }, st, mine ? 0 : price), st, 'chick:' + S.id);
 }
 
 // the hen in a skin, standing, for the shop card (the global skin is put back right after)
@@ -677,12 +689,12 @@ function henItem(id, st) {
   else if (owns) btn = { id: 'hen:' + id, label: 'Equip', size: 19, kind: 'secondary' };
   else if (k.premium) btn = { id: 'tile:iap:' + PREMIUM, label: 'Unlock all', size: 16, kind: 'gold' }; // what Unlock Everything holds first
   else { const ok = w.coins >= k.price; btn = { id: 'hen:' + id, label: String(k.price), coin: true, ...(ok ? GREEN : GREY) }; }
-  return withDeal(withTicket({
+  return withSale(withDeal(withTicket({
     key: 'hen:' + id, name: k.name, line: k.line, owned: owns, trying: !owns && st.trial && st.trial.hen === id,
     flash: flashOf(st, 'hen:' + id),
     icon: (ctx, cx, cy, it, t, bounce) => drawHenSkinPreview(ctx, id, cx, cy + it * 0.04, it * 0.84 * bounce, t),
     btn, sub: null,
-  }, st, k.premium ? 0 : k.price), st);
+  }, st, k.premium ? 0 : k.price), st), st, 'hen:' + id);
 }
 
 const PREMIUM = 'eggscape_premium';
@@ -1234,7 +1246,7 @@ function drawTile(ui, ctx, item, x, y, w, h, s, t) {
     ctx.save(); ctx.strokeStyle = '#ff5a48'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(wx - 1.5 * s, wy + ws * 0.2); ctx.lineTo(wx + wasW - 5.5 * s, wy - ws * 0.2); ctx.stroke(); ctx.restore();
     const tg = '-50%', ts = 10.5 * s, pw = ui.measure(tg, ts) + 12 * s, ph = ts * 1.7, px = x + w - pw - 5 * s, py = y + 5 * s; // the tag sits in the tile's corner, the art keeps its size
     if (!item.why) { // (0.8.21: a tile that wears the FOR YOU ribbon keeps its top for the ribbon: the struck-through price on the chip says the half price)
-      ui.roundRect(px, py, pw, ph, ph / 2); ctx.fillStyle = TICKET_COL; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(40,15,80,0.7)'; ctx.stroke();
+      ui.roundRect(px, py, pw, ph, ph / 2); ctx.fillStyle = TK.sale ? SALE_COL : TICKET_COL; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(40,15,80,0.7)'; ctx.stroke();
       ui.text(tg, px + pw / 2, py + ph / 2 + 0.5 * s, { size: ts, align: 'center', color: '#fff', tag: 'store:off:' + item.key, group: 'store:tart:' + item.key });
     }
   }

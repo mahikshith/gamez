@@ -105,18 +105,33 @@ const ctx = (o = {}) => ({ levelId: 12, now: T0, nearMiss: false, timeout: false
   const CH = [{ id: 'bomb', name: 'Boom Chick', price: 450 }, { id: 'freeze', name: 'Frost Chick', price: 400 }];
   const win = (s, lv, o = {}) => { DR.noteResult(s, lv, true, {}); DR.tickTrial(s); const T = DR.winTaste(s, { levelId: lv, boss: lv % 5 === 0, chicks: CH, rand: () => 0, ...o }); if (T) DR.startTaste(s, T, T0, () => 0); return T; };
   const s = mk({ unlocked: 1 });
-  const early = [1, 2, 3, 4].map((lv) => win(s, lv));
-  ok(early.every((T) => T === null), 'no taste before the first boss');
+  // 2026-12-04 THE FIRST TASTES (the accepted rules, section 1): the level 3 win lends a booster sample, the level 5 boss
+  // win gives a power chick to try, then the rotation (it used to start with an egg skin at level 5: the egg's first
+  // taste is now the Lucky Spin's first pull, spin.js)
+  const { BOOSTERS } = await import('../src/economy.js'); const top = Math.max(...Object.values(BOOSTERS).map((b) => b.price));
+  const e1 = win(s, 1), e2 = win(s, 2), t3 = win(s, 3), e4 = win(s, 4);
+  ok(e1 === null && e2 === null && e4 === null, 'no taste at levels 1, 2 and 4');
+  ok(t3 && t3.kind === 'boost' && t3.first === 'sample' && BOOSTERS[t3.id].price === top, `the level 3 win: a booster sample for level 4, the dearest the bag has none of (${t3 && t3.id})`);
+  ok(DR.dirState(s).tasteN === 0 && DR.dirState(s).first.s === 1 && DR.winTaste(s, { levelId: 3, chicks: CH }) === null, 'the sample is outside the rotation, and comes once');
   const t1 = win(s, 5);
-  ok(t1 && t1.kind === 'skin' && t1.id === 'speckled', 'the first taste comes with the level 5 boss win: the cheapest egg skin');
-  ok(DR.trialSkin(s) === 'speckled', 'the egg skin is worn');
-  ok(DR.dirState(s).winsToSkin === 4, 'the counter winds up to 4..6');
+  ok(t1 && t1.kind === 'chick' && t1.id === 'freeze' && t1.first === 'chick', 'the level 5 boss win: the cheapest locked power chick to try in the next level');
+  ok(DR.trialChick(s) === 'freeze', 'the chick is open for the next level');
+  ok(DR.dirState(s).winsToSkin === 4 && DR.dirState(s).tasteN === 1, 'the counter winds up to 4..6: the rotation goes on from there');
   let got = [], lv = 6;
   while (got.length < 3 && lv < 40) { const T = win(s, lv++); if (T) got.push(T); }
   ok(got.map((T) => T.kind).join() === 'hen,chick,boost', `then the rotation: ${got.map((T) => T.kind).join()}`);
   ok(got[0].id === 'farmer' && !got.some((T) => T.kind === 'hen' && T.id === 'golden'), 'the cheapest outfit, never a premium one');
-  ok(got[1].id === 'freeze', 'the cheapest locked chick');
-  { const { BOOSTERS } = await import('../src/economy.js'); const top = Math.max(...Object.values(BOOSTERS).map((b) => b.price)); ok(BOOSTERS[got[2].id].price === top, `the dearest booster the bag has none of (${got[2].id})`); }
+  ok(got[1].id === 'bomb', 'the next locked chick (the Frost Chick was tried)');
+  ok(got[2].id !== t3.id && Object.keys(BOOSTERS).filter((k) => k !== t3.id).every((k) => BOOSTERS[k].price <= BOOSTERS[got[2].id].price), `the dearest booster not sampled before (${got[2].id})`);
+  { // dynamic (the rules' section 6): the player's taste orders the rotation, never when a try comes
+    ok(DR.tasteOrder(1, 'looks').slice(0, 2).join() === 'hen,skin' && DR.tasteOrder(2, 'power').slice(0, 2).join() === 'chick,boost' && DR.tasteOrder(1, 'mixed').join() === 'hen,chick,boost,skin', 'a looks lover gets the egg and outfit tries first, a power user the chick and booster tries; a mixed taste keeps the rotation');
+    const a = mk({ unlocked: 20 }), b = mk({ unlocked: 20 });
+    for (const x of [a, b]) Object.assign(DR.dirState(x), { tasteN: 2, winsToSkin: 0 });
+    const ta = DR.winTaste(a, { levelId: 20, chicks: CH, taste: 'looks' }), tb = DR.winTaste(b, { levelId: 20, chicks: CH, taste: 'power' });
+    ok(ta && tb && ta.kind === 'skin' && tb.kind === 'chick', `the same moment, two players: a looks lover tries an egg (${ta && ta.kind}), a power user a chick (${tb && tb.kind})`);
+    for (const x of [a, b]) DR.dirState(x).winsToSkin = 3;
+    ok(DR.winTaste(a, { levelId: 21, chicks: CH, taste: 'looks' }) === null && DR.winTaste(b, { levelId: 21, chicks: CH, taste: 'power' }) === null, 'and when the next try comes is the same for both (static)');
+  }
   { const c = mk({ unlocked: 12 }), D = DR.dirState(c); D.tasteN = 2; D.winsToSkin = 0; DR.startTaste(c, { kind: 'chick', id: 'freeze', name: 'Frost Chick' }, T0, () => 0);
     ok(DR.trialChick(c) === 'freeze', 'a chick on trial is open'); DR.tickTrial(c); DR.tickTrial(c); DR.tickTrial(c);
     ok(DR.trialChick(c) === null && !DR.homeNudge(c, { now: T0 }), 'after 3 levels it is locked again, and nothing asks'); }

@@ -92,7 +92,10 @@ E.setPlatform(false);
   const S = { stars: Object.fromEntries(LEVELS.slice(0, at).map((L) => [L.id, 2])), wallet: E.defaultWallet(), gates: {}, skipped: {} }, stars = 2 * at;
   const two = M.gateBuy(w + 2, { stars, perEnv: PER_ENV, coins: p, open: (j) => envOpen(S, j), bossPassed: () => false });
   ok(!two.ok && two.why === 'order', `and the purse cannot open world ${w + 3} (two ahead): refused by the order rule`);
-  ok(none[10] >= 1500, `the first ten levels are not stingy without videos: ${none[10]} coins at level 10 (a booster is 300 to 700)`);
+  // 1,450 (it was 1,500): since 0.8.23 the Spin's stage 1 (levels 4 to 12) holds small coins only, no 2nd or 3rd coin row
+  // (the accepted rules' section 4, mykee 16:41: "daily at least for the small powers and the small coins"), so the
+  // first ten levels pay about 2% less from the Spin. Still four boosters' worth at level 10.
+  ok(none[10] >= 1450, `the first ten levels are not stingy without videos: ${none[10]} coins at level 10 (a booster is 300 to 700)`);
 }
 
 // ---- 5. owning everything: the simulator's targets

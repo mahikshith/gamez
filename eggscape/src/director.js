@@ -44,9 +44,9 @@ export function dirState(save) {
     recent: Array.isArray(d.recent) ? d.recent.filter((x) => x === 'w' || x === 'f').slice(-12) : [],
     spent: { all: Math.max(0, Number(d.spent && d.spent.all) || 0), by: obj(d.spent && d.spent.by) },
     trials: { lv: obj(d.trials && d.trials.lv), day: d.trials && typeof d.trials.day === 'string' ? d.trials.day : '', n: Math.max(0, Number(d.trials && d.trials.n) || 0), chicks: Array.isArray(d.trials && d.trials.chicks) ? d.trials.chicks : [], skins: Array.isArray(d.trials && d.trials.skins) ? d.trials.skins : [], hens: Array.isArray(d.trials && d.trials.hens) ? d.trials.hens : [], boosts: Array.isArray(d.trials && d.trials.boosts) ? d.trials.boosts : [] },
-    trial: d.trial && SKINS[d.trial.id] && d.trial.left > 0 ? { id: d.trial.id, left: Math.floor(d.trial.left), from: Number(d.trial.from) || 0 } : null,
-    henTrial: d.henTrial && HEN_SKINS[d.henTrial.id] && d.henTrial.left > 0 ? { id: d.henTrial.id, left: Math.floor(d.henTrial.left), from: Number(d.henTrial.from) || 0 } : null,
-    chickTrial: d.chickTrial && CHICK_PRICES[d.chickTrial.id] && d.chickTrial.left > 0 ? { id: d.chickTrial.id, left: Math.floor(d.chickTrial.left), from: Number(d.chickTrial.from) || 0 } : null,
+    trial: tryClean(d.trial, SKINS),
+    henTrial: tryClean(d.henTrial, HEN_SKINS),
+    chickTrial: tryClean(d.chickTrial, CHICK_PRICES),
     tasteN: Math.max(0, Number(d.tasteN) || 0),
     keepAsk: d.keepAsk && SKINS[d.keepAsk] ? d.keepAsk : null,
     keepAskHen: d.keepAskHen && HEN_SKINS[d.keepAskHen] ? d.keepAskHen : null,
@@ -55,8 +55,24 @@ export function dirState(save) {
     welcomeAt: Number(d.welcomeAt) || 0,
     afford: obj(d.afford), affordAt: Math.max(0, Number(d.affordAt) || 0),
     hot: Math.max(0, Number(d.hot) || 0), hotLost: Math.max(0, Number(d.hotLost) || 0),
+    // 2026-12-04 (gifts, sales and the Lucky Spin): the first tastes given (s: the level 3 sample, c: the level 5 chick),
+    // the Lucky gift boxes (per level, per day), the tries that ended unbought ({ key, won, at }) and when each was last
+    // pointed at in the shop, and the last sale day the shop's hand showed
+    first: { s: d.first && d.first.s ? 1 : 0, c: d.first && d.first.c ? 1 : 0 },
+    box: { lv: obj(d.box && d.box.lv), day: d.box && typeof d.box.day === 'string' ? d.box.day : '', n: Math.max(0, Math.floor(Number(d.box && d.box.n) || 0)) },
+    ended: Array.isArray(d.ended) ? d.ended.filter((e) => e && typeof e.key === 'string' && /^(skin|hen|chick):/.test(e.key)).map((e) => ({ key: e.key, won: Math.max(0, Math.floor(Number(e.won) || 0)), at: Number(e.at) || 0 })).slice(-30) : [],
+    missAt: obj(d.missAt),
+    saleHand: typeof d.saleHand === 'string' ? d.saleHand : '',
   };
   return save.dir;
+}
+// a free try in the save: { id, left (levels), from, loan ('spin' | 'gift' when it is a loan), won (levels won with it) }
+function tryClean(t, table) {
+  if (!(t && table[t.id] && t.left > 0)) return null;
+  const o = { id: t.id, left: Math.floor(t.left), from: Number(t.from) || 0 };
+  if (t.loan === 'spin' || t.loan === 'gift') o.loan = t.loan;
+  if (Number(t.won) > 0) o.won = Math.floor(Number(t.won));
+  return o;
 }
 
 // ---- what happened
@@ -75,6 +91,7 @@ export function noteResult(save, levelId, won, info = {}) {
   D.att[levelId] = a;
   D.recent = [...D.recent, won ? 'w' : 'f'].slice(-12);
   if (won) D.winsToSkin = Math.max(0, D.winsToSkin - 1);
+  if (won) for (const T of [D.trial, D.henTrial, D.chickTrial]) if (T) T.won = (T.won || 0) + 1; // a try he won with (the reminder reads it)
   return a;
 }
 export const triesOn = (save, levelId) => (dirState(save).att[levelId] || {}).tries | 0; // tries on a level so far (0.8.21: the perfect run counts first tries, prize.js)
@@ -188,22 +205,27 @@ export function startSkinTrial(save, id, now, rand = Math.random) {
 }
 // a level finished (won or lost): one level less on each trial; at the end home asks "Keep it?". Returns the egg skin
 // whose trial just ended (or null); a hen outfit's end is noted the same way (keepAskHen)
-export function tickTrial(save) {
+export function tickTrial(save, now = 0) {
   const D = dirState(save), w = save.wallet || {};
   if (D.henTrial && --D.henTrial.left <= 0) {
-    const h = D.henTrial.id;
+    const h = D.henTrial.id, won = D.henTrial.won || 0;
     D.henTrial = null;
-    if (!(Array.isArray(w.henSkins) && w.henSkins.includes(h))) D.keepAskHen = h;
+    if (!(Array.isArray(w.henSkins) && w.henSkins.includes(h))) { D.keepAskHen = h; noteEnded(D, 'hen:' + h, won, now); }
   }
-  if (D.chickTrial && --D.chickTrial.left <= 0) D.chickTrial = null; // a chick on trial simply goes back to locked: no ask
+  if (D.chickTrial && --D.chickTrial.left <= 0) { // a chick on trial goes back to locked: no ask, but it is remembered as tried
+    const c = D.chickTrial.id, won = D.chickTrial.won || 0;
+    D.chickTrial = null;
+    if (!(Array.isArray(w.chicks) && w.chicks.includes(c))) noteEnded(D, 'chick:' + c, won, now);
+  }
   if (!D.trial) return null;
   D.trial.left--;
   if (D.trial.left > 0) return null;
-  const id = D.trial.id;
+  const id = D.trial.id, won = D.trial.won || 0;
   D.trial = null;
-  if (!(Array.isArray(w.skins) && w.skins.includes(id))) D.keepAsk = id;
+  if (!(Array.isArray(w.skins) && w.skins.includes(id))) { D.keepAsk = id; noteEnded(D, 'skin:' + id, won, now); }
   return id;
 }
+function noteEnded(D, key, won, now) { D.ended = [...D.ended.filter((e) => e.key !== key), { key, won, at: Number(now) || 0 }].slice(-30); }
 export const trialSkin = (save) => { const D = dirState(save); return D.trial ? D.trial.id : null; };
 export const trialHen = (save) => { const D = dirState(save); return D.henTrial ? D.henTrial.id : null; };
 export const trialChick = (save) => { const D = dirState(save); return D.chickTrial ? D.chickTrial.id : null; };
@@ -216,14 +238,27 @@ export const trialChick = (save) => { const D = dirState(save); return D.chickTr
 export const TASTE_KINDS = ['skin', 'hen', 'chick', 'boost'];
 // ctx: { levelId, boss (this win was a boss), chicks: [{ id, name, price }] locked chicks the next level could use
 // (empty when it cannot), rand } -> { kind, id, name } | null
+// 2026-12-04 THE FIRST TASTES (the accepted rules, section 1: "every player has felt a skin, a power-up and a power chick
+// by level 6"), the same for everyone: the level FIRST.sample win lends a booster sample for the next level (the level
+// card shows it waiting); the first pull of the Lucky Spin lends an egg skin (spin.js); the first boss win (level
+// FIRST.chick) gives a power chick to try in the next level, and the rotation goes on from there.
+// ctx.taste (the Brain's model: 'looks' | 'power' | 'mixed'): which kinds of the rotation come first for THIS player (a
+// player who collects looks gets the egg and outfit tries first, one who uses powers the chick and booster tries).
+// Which kind leads is the only thing it changes; when tries come, and their length, are the same for everyone.
+export const FIRST = { sample: 3, chick: 5 };
 export function winTaste(save, ctx = {}) {
-  const D = dirState(save);
-  if (D.tasteN === 0 ? !((ctx.levelId || 0) >= 5 && (ctx.boss || D.winsToSkin <= 0)) : D.winsToSkin > 0) return null;
-  for (let k = 0; k < TASTE_KINDS.length; k++) {
-    const kind = TASTE_KINDS[(D.tasteN + k) % TASTE_KINDS.length], T = tasteOf(save, kind, ctx);
-    if (T) return T;
-  }
+  const D = dirState(save), lv = ctx.levelId || 0;
+  if (lv === FIRST.sample && !D.first.s) { const T = tasteOf(save, 'boost', ctx); if (T) return { ...T, first: 'sample' }; }
+  if (lv === FIRST.chick && ctx.boss && !D.first.c && D.tasteN === 0) { const T = tasteOf(save, 'chick', ctx); if (T) return { ...T, first: 'chick' }; }
+  if (D.tasteN === 0 ? !(lv >= 5 && (ctx.boss || D.winsToSkin <= 0)) : D.winsToSkin > 0) return null;
+  for (const kind of tasteOrder(D.tasteN, ctx.taste)) { const T = tasteOf(save, kind, ctx); if (T) return T; }
   return null;
+}
+// the rotation from this taste on, the player's favoured kinds first (a stable order: the rotation itself is kept)
+export function tasteOrder(n, taste) {
+  const base = TASTE_KINDS.map((_, k) => TASTE_KINDS[(n + k) % TASTE_KINDS.length]);
+  const fav = taste === 'looks' ? ['skin', 'hen'] : taste === 'power' ? ['chick', 'boost'] : null;
+  return fav ? [...base.filter((k) => fav.includes(k)), ...base.filter((k) => !fav.includes(k))] : base;
 }
 // the first three tastes give the cheapest of a kind, later ones any (so the pricey ones feel like a climb)
 function pickOf(D, pool, price, rand) {
@@ -258,12 +293,25 @@ function tasteOf(save, kind, ctx) {
 // switch the taste on (a booster's +1 is paid by the caller: economy.tasteBooster) and wind the counter up again
 export function startTaste(save, T, now, rand = Math.random) {
   const D = dirState(save), L = { id: T.id, left: DIR.skinLevels, from: now };
+  if (T.first === 'sample') { D.first.s = 1; D.trials.boosts = [...D.trials.boosts, T.id].slice(-20); return; } // the level 3 sample: outside the rotation
+  if (T.first === 'chick') D.first.c = 1;
   if (T.kind === 'skin') { D.trial = L; D.trials.skins = [...D.trials.skins, T.id].slice(-30); }
   else if (T.kind === 'hen') { D.henTrial = L; D.trials.hens = [...D.trials.hens, T.id].slice(-40); }
   else if (T.kind === 'chick') { D.chickTrial = L; D.trials.chicks = [...D.trials.chicks, T.id].slice(-20); }
   else D.trials.boosts = [...D.trials.boosts, T.id].slice(-20);
   D.tasteN++;
   D.winsToSkin = DIR.tasteEvery[0] + Math.floor(rand() * (DIR.tasteEvery[1] - DIR.tasteEvery[0] + 1));
+}
+// a skin LOAN (2026-12-04): an egg skin worn for `levels` levels, lent by the Lucky Spin ('spin') or the gift box
+// ('gift'). It is a free try in every way (the egg on the board, its power, the "Keep it" card and the tried bundle
+// when it ends), so it uses the same place in the save; another egg on a try ends quietly.
+export function startLoan(save, id, levels, now = 0, src = 'spin') {
+  const D = dirState(save);
+  if (!SKINS[id]) return false;
+  D.trial = { id, left: Math.max(1, Math.floor(levels) || 1), from: Number(now) || 0, loan: src === 'gift' ? 'gift' : 'spin' };
+  D.trials.skins = [...D.trials.skins.filter((q) => q !== id), id].slice(-30);
+  if (D.keepAsk === id) D.keepAsk = null;
+  return true;
 }
 export function clearKeepAsk(save, kind = 'skin') { const D = dirState(save); if (kind === 'hen') D.keepAskHen = null; else D.keepAsk = null; }
 
@@ -382,4 +430,81 @@ export function promptFor(save, ctx = {}) {
   const why = (i) => (i.tried ? 'tried' : looks[i.key] ? 'looked' : fav[i.kind] ? 'taste' : '');
   const pick = items.filter((i) => why(i)).sort((a, b) => b.price - a.price || String(a.key).localeCompare(String(b.key)))[0];
   return pick ? { key: pick.key, kind: pick.kind, price: pick.price, why: why(pick) } : null;
+}
+
+// ---- 2026-12-04 THE LUCKY GIFT BOX (the accepted rules, section 2; mykee 16:38: "provide gifts as an encouragement ...
+// for the people who are losing"). On the SECOND loss in a row on a level the fail page opens a small gift box (with a
+// burst and the hen's cheer). At most once per level and GIFT_BOX.perDay a calendar day; it can never come on a first
+// loss (the first session's included), since it needs two in a row. It is free help: it draws on the day's one free-help
+// allowance (engine/mint.js HELP, main.js asks), and what it holds is for the NEXT try only (a booster is lent, a loan is
+// worn for GIFT_BOX.loanLevels levels), never stocked and never doubled. It never makes the level easier: the easing
+// after 2 to 3 fails is its own rule (the Pacer) and reads none of this.
+// What is inside is chosen for this player (dynamic, the rules' section 6), what it may be and how often is not:
+//   a skin loan when he is cruising (most of his last levels won: he is stuck HERE, not stuck), and an egg can be lent;
+//   the booster that answers the villain who beat him (villains on the level);
+//   a few coins when he is short of a thing he tried (its price is over his purse);
+//   else the booster that answers how he lost.
+export const GIFT_BOX = { at: 2, perDay: 2, loanLevels: 2, coins: 50, cruise: [8, 6] }; // cruise: [last n levels, of them won]
+const dk = (now) => (typeof now === 'string' ? now : dayKey(now || Date.now()));
+// ctx: { levelId, now (or a day key), villains, thorns, timeout, nearMiss, loan (an egg skin that can be lent, or null),
+//   tried: [{ key, price }] things he tried and does not own } -> { kind: 'loan' | 'boost' | 'coins', id?, n?, why } | null
+export function giftBox(save, ctx = {}) {
+  const D = dirState(save), lv = ctx.levelId, a = lv != null ? D.att[lv] : null;
+  if (!a || a.streak !== GIFT_BOX.at || a.tries < GIFT_BOX.at) return null;
+  if (D.box.lv[lv]) return null;
+  const day = dk(ctx.now);
+  if (D.box.day === day && D.box.n >= GIFT_BOX.perDay) return null;
+  const won = D.recent.slice(-GIFT_BOX.cruise[0]).filter((x) => x === 'w').length;
+  if (won >= GIFT_BOX.cruise[1] && ctx.loan && !D.trial) return { kind: 'loan', id: ctx.loan, n: GIFT_BOX.loanLevels, why: `cruising (${won} of the last ${GIFT_BOX.cruise[0]} won): a skin loan` };
+  if (ctx.villains) return { kind: 'boost', id: bestBoost(ctx), n: 1, why: 'a villain beat him: the booster that answers him' };
+  const coins = Math.max(0, Number(save.wallet && save.wallet.coins) || 0), short = (ctx.tried || []).find((t) => t && t.price > coins);
+  if (short) return { kind: 'coins', n: GIFT_BOX.coins, key: short.key, why: `short of ${short.key} he tried` };
+  return { kind: 'boost', id: bestBoost(ctx), n: 1, why: 'the booster that answers how he lost' };
+}
+export function noteGiftBox(save, levelId, now) {
+  const D = dirState(save), day = dk(now);
+  if (D.box.day !== day) { D.box.day = day; D.box.n = 0; }
+  D.box.n++; D.box.lv = { ...D.box.lv, [levelId]: 1 };
+}
+
+// ---- after a try ends: keep it, or the bundle of the things tried (the rules, section 1). The keys of every egg skin,
+// hen outfit and level chick he tried and does not own, the one that just ended first, then the newest. The prices
+// are economy.js's (unlockPrice for one, triedBundle for the bundle): one price for everyone.
+export function triedKeys(save, first = null) {
+  const D = dirState(save), w = save.wallet || {}, own = (k) => { const id = k.slice(k.indexOf(':') + 1); return k.startsWith('skin:') ? (w.skins || []).includes(id) : k.startsWith('hen:') ? (w.henSkins || []).includes(id) : (w.chicks || []).includes(id); };
+  const all = [...D.trials.skins.map((q) => 'skin:' + q), ...D.trials.hens.map((q) => 'hen:' + q), ...D.trials.chicks.map((q) => 'chick:' + q)];
+  const byAge = [...D.ended.map((e) => e.key).reverse(), ...all.reverse()];
+  return [...new Set([...(first ? [first] : []), ...byAge])].filter((k) => !own(k) && (k.startsWith('skin:') ? SKINS[k.slice(5)] && SKINS[k.slice(5)].price > 0 : k.startsWith('hen:') ? HEN_SKINS[k.slice(4)] && !HEN_SKINS[k.slice(4)].premium : !!CHICK_PRICES[k.slice(6)]));
+}
+
+// ---- the missed try (the rules, section 1 and 6): a try that ended without buying is pointed at in the shop (the ghost
+// finger on its glowing outline) on a later visit, at most once a week per item, never in play. Which one (dynamic):
+// a tried thing on sale today first, then one his coins reach now, then one he won a level with, then the newest.
+// ctx: { now, sale: { key: 1 } keys on sale today, price: (key) => coin price } -> { key, why } | null
+export const MISSED = { gapDays: 7 };
+export function missedPoint(save, ctx = {}) {
+  const D = dirState(save), now = ctx.now || Date.now(), coins = Math.max(0, Number(save.wallet && save.wallet.coins) || 0), w = save.wallet || {};
+  if (earlyDays(save)) return null;
+  const own = (k) => { const id = k.slice(k.indexOf(':') + 1); return k.startsWith('skin:') ? (w.skins || []).includes(id) : k.startsWith('hen:') ? (w.henSkins || []).includes(id) : (w.chicks || []).includes(id); };
+  const L = D.ended.filter((e) => !own(e.key) && !(now - (Number(D.missAt[e.key]) || 0) < MISSED.gapDays * DAY));
+  if (!L.length) return null;
+  const sale = ctx.sale || {}, price = ctx.price || (() => Infinity);
+  const why = (e) => (sale[e.key] ? 'sale' : price(e.key) <= coins ? 'afford' : e.won > 0 ? 'won' : 'tried');
+  const rank = { sale: 0, afford: 1, won: 2, tried: 3 };
+  const e = L.slice().reverse().sort((a, b) => rank[why(a)] - rank[why(b)])[0];
+  return { key: e.key, why: why(e) };
+}
+export function noteMissed(save, key, now) { const D = dirState(save); D.missAt = { ...D.missAt, [key]: now }; const ks = Object.keys(D.missAt); if (ks.length > 40) delete D.missAt[ks[0]]; }
+// ---- a sale day is a reason to show the shop once that day (the rules, section 5): true the first time it is asked
+// on a sale day (the caller shows the hand and notes it), never before level 3 is won
+export function saleHandDue(save, day, onSale) { const D = dirState(save); return !!onSale && !earlyDays(save) && D.saleHand !== day; }
+export function noteSaleHand(save, day) { dirState(save).saleHand = String(day); }
+// ---- which sale item is shown first (the rules' section 6, dynamic): the one he tried (newest try first), then the one
+// his coins almost reach (the smallest gap), then the calendar's own order. The items and their prices are the sale's,
+// the same for everyone; only the order is his. keys: the day's sale keys; price(key): its sale price -> keys, reordered
+export function saleOrder(save, keys, price = () => 0) {
+  const D = dirState(save), coins = Math.max(0, Number(save.wallet && save.wallet.coins) || 0);
+  const tried = [...D.ended.map((e) => e.key).reverse(), ...D.trials.skins.map((q) => 'skin:' + q), ...D.trials.hens.map((q) => 'hen:' + q), ...D.trials.chicks.map((q) => 'chick:' + q), ...D.trials.boosts.map((q) => 'boost:' + q)];
+  const ti = (k) => { const i = tried.indexOf(k); return i < 0 ? 1e9 : i; }, gap = (k) => Math.max(0, (Number(price(k)) || 0) - coins);
+  return keys.map((k, i) => ({ k, i })).sort((a, b) => ti(a.k) - ti(b.k) || gap(a.k) - gap(b.k) || a.i - b.i).map((x) => x.k);
 }

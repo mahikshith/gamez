@@ -17,7 +17,7 @@ import { drawVillainPortrait } from './villain-art.js';
 import { freeCanvas } from './cvfree.js';
 
 const TAU = Math.PI * 2;
-export const SLICE_COL = { c1: ['#ffe27a', '#ffc21f'], b1: ['#8fd6ff', '#3fa4ea'], cp: ['#b99bff', '#7a48e8'], c2: ['#ffd070', '#ffa51f'], ch: ['#8ff0e0', '#22b8a8'], sh: ['#c8ec80', '#7cba2c'], b2: ['#7fb4ff', '#2f74dc'], c3: ['#ffb070', '#f47a1a'], sk: ['#ff9db0', '#e8486a'], rare: ['#7a5ad0', '#33206e'], vil: ['#6a3a52', '#2a1226'], vr: ['#8a6ad8', '#4a2c8a'] };
+export const SLICE_COL = { c1: ['#ffe27a', '#ffc21f'], b1: ['#8fd6ff', '#3fa4ea'], cp: ['#b99bff', '#7a48e8'], c2: ['#ffd070', '#ffa51f'], ch: ['#8ff0e0', '#22b8a8'], sh: ['#c8ec80', '#7cba2c'], b2: ['#7fb4ff', '#2f74dc'], c3: ['#ffb070', '#f47a1a'], sk: ['#ff9db0', '#e8486a'], ln: ['#9ee8a0', '#3aa84a'], rs: ['#ffb8e0', '#d0488e'], rare: ['#7a5ad0', '#33206e'], vil: ['#6a3a52', '#2a1226'], vr: ['#8a6ad8', '#4a2c8a'] };
 const WOOD = ['#b9793a', '#8a5426', '#4a2a10'];
 
 // ---- the prize pictures (also used by the odds sheet and the prize reveal)
@@ -48,6 +48,14 @@ function qMark(ctx, x, y, r) {
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = '#fff6c8'; ctx.fill(); ctx.lineWidth = Math.max(1, r * 0.22); ctx.strokeStyle = '#4a2a10'; ctx.stroke();
   ctx.font = `600 ${r * 1.5}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#4a2a10'; ctx.fillText('?', x, y + r * 0.08);
+  ctx.restore();
+}
+// a small clock face (a loan is for a while): white dial, brown rim, two hands
+function clockBadge(ctx, x, y, r) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = Math.max(1, r * 0.24); ctx.strokeStyle = '#3a7a2a'; ctx.stroke();
+  ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1, r * 0.18); ctx.strokeStyle = '#2a4a1a';
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - r * 0.62); ctx.moveTo(x, y); ctx.lineTo(x + r * 0.45, y + r * 0.1); ctx.stroke();
   ctx.restore();
 }
 function sparkle(ctx, x, y, r, a = 1) {
@@ -89,7 +97,14 @@ export function drawSliceIcon(ctx, sl, cx, cy, s, t = 0) {
   else if (sl.kind === 'charge') drawStrikeToken(ctx, sl.chick || 'freeze', cx, cy, s * 0.4, t, true);
   else if (sl.kind === 'scare') drawBoosterIcon(ctx, 'scare', cx, cy, s * 0.9, t);
   else if (sl.kind === 'skip') drawItemArt(ctx, 'skip', cx, cy, s * 1.1, t);
-  else { // the rare bird: a golden egg that shines, with a "?"
+  else if (sl.kind === 'loan') { // 2026-12-04 an egg to TRY: an egg he does not own (the roll says which) with a little clock: it is lent, for a few levels
+    drawSkinPreview(ctx, sl.item || 'dino', cx - s * 0.04, cy + s * 0.02, s * 0.74, t);
+    clockBadge(ctx, cx + s * 0.27, cy + s * 0.25, s * 0.17);
+  } else if (sl.kind === 'keepskin') { // an egg to KEEP: a shining egg with a "?" (which one, the roll says)
+    drawSkinPreview(ctx, 'galaxy', cx, cy + s * 0.02, s * 0.74, t);
+    sparkle(ctx, cx - s * 0.34, cy - s * 0.2, s * 0.12, 0.6 + 0.4 * Math.sin(t * 3 + 1)); sparkle(ctx, cx + s * 0.31, cy + s * 0.25, s * 0.09, 0.6 + 0.4 * Math.sin(t * 3 + 3));
+    qMark(ctx, cx + s * 0.32, cy - s * 0.3, s * 0.16);
+  } else { // the rare bird: a golden egg that shines, with a "?"
     drawSkinPreview(ctx, 'golden', cx, cy + s * 0.02, s * 0.74, t);
     sparkle(ctx, cx - s * 0.34, cy - s * 0.22, s * 0.13, 0.6 + 0.4 * Math.sin(t * 3)); sparkle(ctx, cx + s * 0.3, cy + s * 0.26, s * 0.1, 0.6 + 0.4 * Math.sin(t * 3 + 2));
     qMark(ctx, cx + s * 0.32, cy - s * 0.3, s * 0.16);

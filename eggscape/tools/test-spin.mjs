@@ -61,7 +61,7 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const p = mk({ wallet: { ...defaultWallet(), coins: 10 } }); ok(SP.spin(p, 'coin', 'd1') === null && p.wallet.coins === 10, 'too few coins: no spin, nothing taken');
 }
 { // prizes land in the wallet; a full stack pays coins; the rare bird is something not owned
-  const s = mk(); for (let i = 0; i < 3; i++) SP.noteWin(s);
+  const s = mk(); for (let i = 0; i < 3; i++) SP.noteWin(s); s.spin.n = 5; s.spin.t = { day: 'd1', pulls: 1 }; // (not his first pull, nor today's: 2026-12-04)
   const r = SP.spin(s, 'free', 'd1', seq(0)); // the first prize: 10 coins (0.8.17 the Mint; it was 30)
   ok(r.prize.kind === 'coins' && s.wallet.coins === 5050, 'coins: +50');
   const w = SP.grant(defaultWallet(), { kind: 'booster', item: 'stone', n: 2 }); ok(ownedCount(w, 'stone') === 2, 'boosters: +2 Stone shell');
@@ -92,8 +92,10 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   ok(SP.tier(mk({ unlocked: 5 })) === 0 && SP.tier(mk({ unlocked: 13 })) === 1 && SP.tier(mk({ unlocked: 36 })) === 2 && SP.tier(mk({ unlocked: 54 })) === 3, 'the wheel has four sizes: worlds 1-2, 3-5, 6-8, 9-10');
   const w0 = SP.wheel(mk({ unlocked: 5 })), w3 = SP.wheel(mk({ unlocked: 54 }));
   ok(w0.find((o) => o.id === 'c1').n === 50 && w3.find((o) => o.id === 'c1').n === 65 && w3.find((o) => o.id === 'c3').n === 325, 'coin prizes grow with the world: 50 -> 65, 250 -> 325');
-  ok(w0.every((o, i) => o.pct === w3[i].pct), 'the odds are the same at every size');
-  const late = mk({ unlocked: 54 }); for (let i = 0; i < 3; i++) SP.noteWin(late);
+  // 2026-12-04 (the accepted rules, section 4): what can be won grows by stage, so the rows differ between the sizes; at
+  // one size every player meets the same odds (below and in tools/test-sales.mjs)
+  ok(SP.stage(mk({ unlocked: 5 })) === 1 && SP.stage(mk({ unlocked: 54 })) === 4 && w0.every((o) => w3.some((q) => q.id === o.id)), 'the wheel grows: every row of the first stage is still on the last one');
+  const late = mk({ unlocked: 54 }); for (let i = 0; i < 3; i++) SP.noteWin(late); late.spin.n = 5; late.spin.t = { day: 'd1', pulls: 1 };
   const c0 = late.wallet.coins, r = SP.spin(late, 'free', 'd1', seq(0));
   ok(r.prize.n === 65 && late.wallet.coins === c0 + 65, 'and the prize paid is the amount the wheel showed');
   ok([5, 13, 36, 54].every((u) => { const sv = mk({ unlocked: u }); return SP.meanWorth(defaultWallet(), SP.coinX(sv)) * SP.hitRate() < SP.ways(sv, 'd9').coin; }), 'at every size the first coin spin costs more than a spin is worth on average');
@@ -110,7 +112,7 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const w = SP.ways(s, 'd2'); ok(w.free && !w.ad && w.coin === null, 'it is a plain free spin: no video, no price');
 }
 { // the villains (0.8.16): 45 pulls in a hundred, never three times in a row, a lost pull is lost
-  const fresh = (bank = 0) => { const s = mk(); s.spin = { n: 5, bank }; return s; };
+  const fresh = (bank = 0) => { const s = mk(); s.spin = { n: 5, bank, t: { day: 'd1', pulls: 1 } }; return s; }; // (2026-12-04: today's first pull always wins: these pulls come after it)
   let s = fresh(1);
   const c0 = s.wallet.coins, m = SP.spin(s, 'free', 'd1', seq(0.56, 0));
   ok(m && m.miss && m.prize === null && m.slice.kind === 'villain' && s.wallet.coins === c0 && SP.banked(s) === 0, 'a draw in the top 45 hundredths: three villains, no prize, the banked spin is used');
@@ -138,11 +140,60 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   for (let i = 0; i < n; i++) { s.spin.bank = 1; const q = SP.spin(s, 'free', 'd1', r); if (q.miss) { miss++; run++; if (run > 2) two++; } else { run = 0; hit[q.slice.id] = (hit[q.slice.id] || 0) + 1; } last = q.miss; s.wallet.coins = 2500; }
   ok(two === 0, '60,000 pulls: the villains never came three times in a row');
   ok(Math.abs(miss / n - (1 - SP.hitRate())) < 0.006 && Math.abs(SP.hitRate() - 1 / 1.6525) < 1e-9, `and they took ${(miss / n * 100).toFixed(1)}% of all pulls (about 4 in 10 in the long run, as hitRate() says)`);
-  ok(SP.TABLE.every((t2) => Math.abs((hit[t2.id] || 0) / (n - miss) - t2.w / 100) < 0.008), 'among the winning pulls every prize comes at its weight');
+  ok(SP.table(SP.stage(s)).every((t2) => Math.abs((hit[t2.id] || 0) / (n - miss) - t2.w / 100) < 0.008), 'among the winning pulls every prize of his stage comes at its weight');
   const rich = fresh(0), poor = fresh(0); rich.wallet = { ...defaultWallet(), coins: 99999, payer: true, spend: 50 }; poor.wallet = { ...defaultWallet(), coins: 0 };
   let same = true; const ra = lcg(5), rb = lcg(5);
   for (let i = 0; i < 400; i++) { rich.spin.bank = 1; poor.spin.bank = 1; const x = SP.spin(rich, 'free', 'd1', ra), y = SP.spin(poor, 'free', 'd1', rb); if (x.miss !== y.miss) same = false; }
   ok(same, 'a rich payer and an empty purse meet the villains on exactly the same draws');
+}
+{ // 2026-12-04 THE SPIN GROWS WITH THE PLAYER (the accepted rules, section 4) and the first tastes (section 1)
+  const st = (u) => SP.stage(mk({ unlocked: u }));
+  ok(st(4) === 1 && st(12) === 1 && st(13) === 2 && st(30) === 2 && st(31) === 3 && st(48) === 3 && st(49) === 4 && st(60) === 4, 'stages: 1 from level 4, 2 once world 2\'s boss is won, 3 after world 5\'s, 4 after world 8\'s');
+  for (let k = 1; k <= 4; k++) {
+    const T = SP.table(k), O = SP.odds(k), sum = T.reduce((a, q) => a + q.w, 0), pct = O.reduce((a, o) => a + o.pct, 0);
+    ok(sum === 100 && Math.abs(pct - 100) < 1e-9 && T.every((q) => Math.abs(O.find((o) => o.id === q.id).pct - q.w * (1 - SP.SPIN.miss / 100)) < 1e-9), `stage ${k}: the weights add to 100, the odds shown add to 100 and match odds()`);
+    const small = T.filter((q) => q.id === 'c1' || q.kind === 'booster').reduce((a, q) => a + q.w, 0);
+    ok(small >= 45 && small <= 55, `stage ${k}: small coins and boosters are about half of the winning pulls (${small})`);
+    const ln = O.find((o) => o.id === 'ln');
+    ok(ln && Math.abs(100 / ln.pct - 12) < 0.5, `stage ${k}: a skin loan is about 1 pull in 12 (1 in ${(100 / ln.pct).toFixed(1)})`);
+  }
+  const ids = (k) => SP.table(k).map((q) => q.id).sort().join();
+  ok(ids(1) === ['c1', 'b1', 'ch', 'sh', 'cp', 'ln'].sort().join(), 'stage 1: small coins, boosters, Chick Charge, Scarecrow, coupon, skin loan');
+  ok(['c2', 'c3', 'b2', 'sk', 'vr'].every((id) => !SP.table(1).some((q) => q.id === id) && SP.table(2).some((q) => q.id === id)), 'stage 2 adds bigger coins, 2 boosters, the skip and the villains\' row');
+  ok(!SP.table(2).some((q) => q.id === 'rs') && SP.table(3).some((q) => q.id === 'rs') && Math.abs(100 / SP.odds(3).find((o) => o.id === 'rs').pct - 60) < 2, `stage 3 adds an egg skin to KEEP: about 1 pull in 60 (1 in ${(100 / SP.odds(3).find((o) => o.id === 'rs').pct).toFixed(1)})`);
+  ok(!SP.table(3).some((q) => q.id === 'rare') && SP.table(4).some((q) => q.id === 'rare') && Math.abs(100 / SP.odds(4).find((o) => o.id === 'rare').pct - 100) < 10, `stage 4 adds a hen outfit or a power chick to KEEP: about 1 pull in 100 (1 in ${(100 / SP.odds(4).find((o) => o.id === 'rare').pct).toFixed(1)})`);
+  // the odds read the stage only: a payer with a full purse and an empty newcomer at the same stage see the same wheel
+  const rich = mk({ unlocked: 33, wallet: { ...defaultWallet(), coins: 99999, payer: true, noAds: true }, offers: { ads: 40 } }), poor = mk({ unlocked: 33, wallet: defaultWallet() });
+  ok(JSON.stringify(SP.wheel(rich).map((o) => [o.id, o.pct])) === JSON.stringify(SP.wheel(poor).map((o) => [o.id, o.pct])), 'the same stage, the same odds: a rich payer who watches every video and an empty newcomer');
+  ok(!/wallet|coins|payer|noAds|premium|ads/.test(String(SP.odds) + String(SP.table) + String(SP.stage) + String(SP.tier)), 'odds(), table(), stage() and tier() read no purse, purchase, Premium or video');
+  // the very first pull lends an egg skin he does not own for 3 levels
+  const f = mk(); f.spin = { bank: 1 };
+  const r1 = SP.spin(f, 'free', 'd1', seq(0.99, 0.5));
+  ok(r1 && !r1.miss && r1.prize.kind === 'loan' && !f.wallet.skins.includes(r1.prize.item) && f.dir.trial && f.dir.trial.id === r1.prize.item && f.dir.trial.left === SP.SPIN.loan && f.dir.trial.loan === 'spin', `the very first pull always wins, and it lends an egg skin (${r1.prize.item}) for ${SP.SPIN.loan} levels`);
+  // the first pull of each day wins a small prize, whatever the draw
+  let smallOk = true;
+  for (let d = 2; d < 40; d++) { const g = mk(); g.spin = { n: 9, bank: 1, t: { day: 'old' } }; const q = SP.spin(g, 'free', 'd' + d, seq(0.99 - d / 100, d / 50)); if (!q || q.miss || !(q.slice.id === 'c1' || q.slice.id === 'b1')) smallOk = false; }
+  ok(smallOk, 'the first pull of each day always wins, and wins small coins or a booster (38 days, the top draws included)');
+  const g = mk(); g.spin = { n: 9, bank: 2, t: { day: 'd1', pulls: 0 } }; SP.spin(g, 'free', 'd1', seq(0.5)); const q2 = SP.spin(g, 'free', 'd1', seq(0.99));
+  ok(q2.miss, 'the second pull that day can lose again');
+  // a loan while another egg is on a try, or nothing left to lend: a booster instead (said on the odds page)
+  const h = mk(); h.spin = { n: 9, bank: 1, t: { day: 'd1', pulls: 1 } }; h.dir = { trial: { id: 'dino', left: 2 } };
+  const T1 = SP.table(1), lo = T1.slice(0, T1.findIndex((q) => q.id === 'ln')).reduce((a, q) => a + q.w, 0) / 100, q3 = SP.spin(h, 'free', 'd1', seq((lo + 0.01) * 0.55, 0));
+  ok(q3.slice.id === 'ln' && q3.prize.kind === 'booster' && q3.prize.instead === 'loan' && h.dir.trial.id === 'dino', 'a loan while another egg is on a try: a booster instead, the try goes on');
+  // never the same thing to keep twice
+  const k = mk({ unlocked: 54 }), keepRow = SP.table(4).find((q) => q.id === 'rs');
+  let got = new Set(), twice = false;
+  for (let i = 0; i < 40; i++) { const P = SP.prizeFor(keepRow, k.wallet, () => 0, 1, { kept: [...got] }); if (P.kind !== 'skin') break; if (got.has('skin:' + P.item)) twice = true; got.add('skin:' + P.item); k.wallet = SP.grant(k.wallet, P); }
+  ok(!twice && got.size > 5, `an egg to keep never comes twice (${got.size} different ones, then coins)`);
+  const P0 = SP.prizeFor(keepRow, defaultWallet(), () => 0, 1, { kept: ['skin:speckled'] });
+  ok(P0.item !== 'speckled', 'one won here before (and later sold or lost) is never drawn again');
+  const kk = mk({ unlocked: 54 }); kk.spin = { n: 9, bank: 1, t: { day: 'd1', pulls: 1 } };
+  const T4 = SP.table(4), lo4 = T4.slice(0, T4.findIndex((q) => q.id === 'rs')).reduce((a, q) => a + q.w, 0) / 100, q4 = SP.spin(kk, 'free', 'd1', seq((lo4 + 0.01) * 0.55, 0));
+  ok(q4.prize.kind === 'skin' && kk.wallet.skins.includes(q4.prize.item) && SP.state(kk).kept.includes('skin:' + q4.prize.item), `a won egg to keep is his and remembered (${q4.prize.item})`);
+  // the long run at stage 1 from a fresh start: loans come about 1 pull in 12
+  const L = mk(); L.spin = { n: 9, bank: 0, t: { day: 'd1', pulls: 1 } }; const rr = lcg(21); let n = 0, loans = 0;
+  for (let i = 0; i < 30000; i++) { L.spin.bank = 1; L.dir = {}; const q = SP.spin(L, 'free', 'd1', rr); n++; if (q.prize && q.prize.kind === 'loan') loans++; L.wallet.coins = 2500; L.wallet.owned = {}; }
+  ok(Math.abs(n / loans - 12) < 1.6, `30,000 pulls: a skin loan every ${(n / loans).toFixed(1)} pulls (the villains, the sure pulls and all)`);
 }
 { // unsafe saves
   const s = { unlocked: 9, wallet: defaultWallet(), spin: { wins: 'x', bank: 99, t: null } };
@@ -179,7 +230,7 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   ok(vr && vr.kind === 'ward' && SP.TABLE.reduce((a, t) => a + t.w, 0) === 100, 'three of a villain is a prize in the table, and the weights still add up to 100');
   const O = SP.odds(), sum = O.reduce((a, o) => a + o.pct, 0);
   ok(Math.abs(sum - 100) < 1e-9 && O.some((o) => o.kind === 'ward' && o.pct > 0) && O.some((o) => o.kind === 'villain' && o.pct === SP.SPIN.miss), 'the odds page lists it with its own odds beside the lost pull; all of it adds up to 100%');
-  const sv = mk(), ST = SP.strip(sv), WH = SP.wheel(sv);
+  const sv = mk({ unlocked: 20 }), ST = SP.strip(sv), WH = SP.wheel(sv); // (the villains' own row joins at stage 2)
   ok(!ST.some((o) => o.kind === 'ward') && WH.some((o) => o.kind === 'ward') && ST.filter((o) => o.kind === 'villain').length === 1 && ST.length === WH.length - 1, 'it has no tile of its own on the reels: the row is three of the one villain tile');
   const P = SP.prizeFor(vr, w0, () => 0, 1, { wardWho: 'frog' }), w1 = SP.grant(w0, P);
   ok(P.kind === 'ward' && P.item === 'frog' && P.worth > 0 && P.worth < BOOSTERS.scare.price && SP.wardsHeld(w1, 'frog') === 1 && w1.coins === 100, `the prize: a head start against that villain (worth ${P.worth}, a share of a Scarecrow), held in the purse`);
@@ -187,8 +238,8 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const over = SP.prizeFor(vr, wf, () => 0, 1.5, { wardWho: 'frog' }), none = SP.prizeFor(vr, w0, () => 0, 1, {});
   ok(SP.wardsHeld(wf, 'frog') === SP.WARD.max && over.kind === 'coins' && over.instead === 'ward' && over.n > 0, `at most ${SP.WARD.max} held against one villain; then it pays coins instead (x the tier)`);
   ok(none.kind === 'coins' && none.instead === 'ward' && none.n > 0, 'no villain left ahead of him: coins instead (never an empty row)');
-  const s = mk(); s.spin = { ...SP.state(s), bank: 1, n: 5 };
-  const lo = SP.TABLE.slice(0, SP.TABLE.indexOf(vr)).reduce((a, t) => a + t.w, 0) / 100, x = (lo + 0.01) * (1 - SP.SPIN.miss / 100);
+  const s = mk({ unlocked: 20 }); s.spin = { ...SP.state(s), bank: 1, n: 5, t: { day: 'd1', pulls: 1 } };
+  const T2 = SP.table(SP.stage(s)), vr2 = T2.find((t) => t.id === 'vr'), lo = T2.slice(0, T2.indexOf(vr2)).reduce((a, t) => a + t.w, 0) / 100, x = (lo + 0.01) * (1 - SP.SPIN.miss / 100);
   const r = SP.spin(s, 'free', 'd1', seq(x), { wardWho: 'snake' });
   ok(r && !r.miss && r.slice.id === 'vr' && r.prize.item === 'snake' && SP.wardsHeld(s.wallet, 'snake') === 1, 'a pull that lands on it wins: it is in the wallet before a reel moves');
   const { Sim } = await import('../src/sim/sim.js'); const { LEVELS } = await import('../src/data/levels.js');

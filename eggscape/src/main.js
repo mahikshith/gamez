@@ -37,6 +37,7 @@ import { drawAllies, ALLY_ART, allyFrame, crowRingXf, crowEggXf, crowFlinch } fr
 import { ALLY_DEMOS } from './data/ally-demos.js';
 import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
+import * as SALE from './sales.js'; // 2026-12-04 the sale calendar (from the date alone, the same for everyone)
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
 import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
@@ -2462,6 +2463,15 @@ async function press(id) {
         else G.detail = k;
       } else if (id && (id.startsWith('iap:') || id.startsWith('feat:') || id.startsWith('gm:iap:'))) {
         await buyIap(id.slice(id.lastIndexOf(':') + 1));
+      } else if (id && id.startsWith('sale:')) { // 2026-12-04 a thing on sale today (src/sales.js): bought at its sale price, the ticket kept
+        const key = id.slice(5), P = E.salePriceOf(save.wallet, key, today()), w = P ? E.buySale(save.wallet, key, today()) : null, kid = key.slice(key.indexOf(':') + 1);
+        if (w) {
+          save.wallet = w; if (key.startsWith('skin:')) { DR.endTrial(save, 'skin'); W.setSkin(w.skin); } if (key.startsWith('hen:')) DR.endTrial(save, 'hen');
+          persist(); G.storeFlash = { id: key.startsWith('boost:') ? kid : key, t0: G.t }; if (G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt });
+          BR.why(save, 'sale', key, `bought on sale: ${P.price} (was ${P.was})`);
+          if (key.startsWith('boost:')) audio.play('unlock');
+          else startGot({ name: key.startsWith('skin:') ? E.SKINS[kid].name + ' egg' : key.startsWith('hen:') ? E.HEN_SKINS[kid].name : (STRIKE[kid] || {}).name || 'Power chick', key, items: [], line: key.startsWith('skin:') ? 'On your eggs now' : key.startsWith('hen:') ? 'Your hen wears it now' : 'Yours for every level' });
+        } else if (P) needCoins(P.price);
       } else if (id && id.startsWith('buy:')) {
         const k = id.slice(4), w = E.buy(save.wallet, k);
         if (w) { save.wallet = w; persist(); G.storeFlash = { id: k, t0: G.t }; audio.play('unlock'); }
@@ -2703,8 +2713,35 @@ function openStore(tab, want = null, point = false) { TR.featNote(save, 'shop');
   G.storeTab = tab || storeTabFor(want);
   pagerRest(); G.sscroll = { y: 0, v: 0, max: 0, t: G.t, want }; G.scar = null; // 0.8.21: the stage's row opens on the wanted item, else on what is worn (the packs: on The Whole Coop)
   if (point && want) focusAsk(G.sscroll, want);
+  else if (!want && tab === 'deals') shopReminder(); // (the shop button: a plain visit)
   G.getMore = null; G.detail = null; G.chickBuy = null; // (the level card's chick sheet used to stay open over the shop)
   G.toasts = []; G.toast = null; // the level's tips do not follow into the shop
+}
+// ---- 2026-12-04 the day's sale (src/sales.js) as the shop shows it: the keys on sale today, the order he sees them in
+// (dynamic, DR.saleOrder: what he tried, then what his coins almost reach), and each one's sale price. The web portals
+// sell no money, so no money sale there; the sale's prices are the calendar's, the same for everyone.
+function saleToday() {
+  const day = today(), L = SALE.salesOn(day, { web: !ads.moneyShop }).filter((S) => S.kind !== 'money');
+  const keys = [...new Set(L.flatMap((S) => S.keys))].filter((k) => E.salePriceOf(save.wallet, k, day));
+  const order = DR.saleOrder(save, keys, (k) => (E.salePriceOf(save.wallet, k, day) || {}).price);
+  return { day, sales: L, keys: order, ends: L.length ? L[L.length - 1].ends : '', set: L.find((S) => S.kind === 'set') || null };
+}
+// ---- 2026-12-04 a plain visit to the shop (its button, not a marked way in): the ghost finger on ONE thing, the
+// accepted rules' sections 1, 5 and 6. A try he let end without buying (its glowing outline; at most once a week per
+// item, DR.missedPoint picks which by sale / coins / a win with it), else once on a sale day the sale's first item.
+// Never in play, never before level 3 is won (the director's earlyDays). The reason goes to the Brain's trace.
+function shopReminder() {
+  if (G.storeFrom === 'play' || G.storeFrom === 'pause') return;
+  const now = Date.now(), T = saleToday(), on = Object.fromEntries(T.keys.map((k) => [k, 1]));
+  const M = DR.missedPoint(save, { now, sale: on, price: (k) => (on[k] ? (E.salePriceOf(save.wallet, k, T.day) || {}).price : keyPrice(k)) || Infinity });
+  if (M) {
+    DR.noteMissed(save, M.key, now); BR.why(save, 'missed', M.key, `the try he let end, pointed at (${M.why})`); persist();
+    const k = on[M.key] ? 'sale:' + M.key : M.key; G.storeTab = storeTabFor(on[M.key] ? null : M.key); G.sscroll.want = k; focusAsk(G.sscroll, k); return;
+  }
+  if (T.keys.length && DR.saleHandDue(save, T.day, true)) {
+    DR.noteSaleHand(save, T.day); BR.why(save, 'sale', T.keys[0], `sale day: the hand on ${T.keys[0]} once (${T.keys.join(', ')})`); persist();
+    G.storeTab = 'deals'; G.sscroll.want = 'sale:' + T.keys[0]; focusAsk(G.sscroll, 'sale:' + T.keys[0]);
+  }
 }
 // 0.8.16: every marked way into the shop lands ON the thing: its tab, scrolled to it, a ring round it, the hand on its price
 const openStoreOn = (key) => openStore(null, key, true);
@@ -2951,6 +2988,26 @@ function offerCtx() {
     nearMiss: !!(st && st.saved === st.target - 1), lastPrice: G.lastPrice || 0, adReady: adCd() === 0, lean: BR.lean(save, { levelId: lv }) };
 }
 // what the Director needs to know about this loss
+// 2026-12-04 THE LUCKY GIFT BOX (director.js giftBox; the accepted rules, section 2): on the 2nd loss in a row on a level,
+// once per level and two a day, the fail page opens a gift box with a burst and the hen's cheer. It is free help: only
+// inside the day's one free-help allowance (engine/mint.js HELP), counted in it, and for the NEXT try only (a booster is
+// lent, an egg is lent for two levels, a few coins pay through the day's ceiling). It replaces the 2nd loss's freebie
+// card (one free gift a loss). What is inside is the Director's pick for this player, logged with its reason.
+const keyPrice = (k) => (k.startsWith('skin:') ? (E.SKINS[k.slice(5)] || {}).price || 0 : k.startsWith('hen:') ? (E.HEN_SKINS[k.slice(4)] || {}).price || 0 : k.startsWith('chick:') ? E.CHICK_PRICES[k.slice(6)] || 0 : 0);
+function giftBoxFail(st) {
+  G.giftBox = null;
+  const cx0 = { ...failCtx(st), levelId: G.level.id, now: today(), loan: SP.loanPick(save), tried: DR.triedKeys(save).map((k) => ({ key: k, price: keyPrice(k) })) };
+  const box = !earlyDays() && helpOk() ? DR.giftBox(save, cx0) : null;
+  if (!box) return;
+  let B = box;
+  if (B.kind === 'coins') { const fp = MINT.freePay(save.mint, today(), B.n); if (fp.n > 0) { save.mint = fp.mint; B = { ...B, n: fp.n, c0: save.wallet.coins }; save.wallet = E.addCoins(save.wallet, fp.n); ledger('gift'); } else B = DR.giftBox(save, { ...cx0, tried: [] }) || B; } // (the day's coins are all given: the booster instead)
+  G.giftBox = { ...B, t0: null, lv: G.level.id };
+  if (G.giftBox.kind === 'boost') lend(G.giftBox.id);
+  else if (G.giftBox.kind === 'loan') DR.startLoan(save, G.giftBox.id, G.giftBox.n, Date.now(), 'gift');
+  helpUse('gift box'); DR.noteGiftBox(save, G.level.id, today());
+  BR.why(save, 'gift', B.kind + ':' + (B.id || B.n), B.why);
+  if (G.failHelp && (G.failHelp.kind === 'trialBoost' || G.failHelp.kind === 'trialChick')) G.failHelp = null; // the box is this loss's one free gift
+}
 function failCtx(st) {
   const L = G.level, kinds = villainKinds(L, G.sim).filter((k) => VILLAIN_INFO[k] && VILLAIN_INFO[k].group !== 'hazard');
   G.lastLoss = G.sim.timeLimit && G.sim.timeLeft <= 0 ? 'time' : G.sim.rings.some((r) => r.thorns && r.thorns.length) && st.saved < st.target - 1 ? 'thorns' : kinds.length ? 'villains' : 'nest'; // the Brain's shop pick: what would have helped
@@ -4226,6 +4283,12 @@ const land = createLanding({ clock: () => G.t, calm: () => !!save.calm, sound: (
 const prizePop = createPrizePop({ clock: () => G.t, calm: () => !!save.calm, sound: (n, o) => audio.play(n, o), buzz: (k) => buzz(k) });
 const LAND_KIT = { ui: null, coin: (c, x, y, r, t) => drawCoin(c, x, y, r, t), art: (c, a, x, y, s, t) => drawPart(c, a, x, y, s, t), bag: (c, x, y, s, b) => CB.bag(c, x, y, s, b), shop: (c, x, y, s) => shopIcon(c, x, y, s),
   next: (c, x, y, s, b) => { const r = s * 0.42 * (1 + 0.08 * (b || 0)); c.save(); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = '#3cb043'; c.fill(); c.lineWidth = Math.max(1.5, s * 0.07); c.strokeStyle = '#fff'; c.stroke(); c.restore(); ICON.play(c, x + r * 0.08, y, r * 1.15); }, // (2026-12-04: the next level, where a lent booster waits: PLAY's own arrow)
+  egg: (c, x, y, s, b) => { // (2026-12-04: an egg lent or won lands by the hen's nest: a small straw bowl, the egg settles beside it)
+    const k = 1 + 0.08 * (b || 0); c.save(); c.translate(x, y); c.scale(k, k);
+    c.beginPath(); c.ellipse(0, s * 0.14, s * 0.46, s * 0.2, 0, 0, Math.PI); c.lineTo(-s * 0.46, s * 0.14); c.fillStyle = '#b07a3a'; c.fill(); c.lineWidth = Math.max(1, s * 0.05); c.strokeStyle = '#6a4416'; c.stroke();
+    c.beginPath(); c.ellipse(0, s * 0.14, s * 0.46, s * 0.07, 0, 0, Math.PI * 2); c.fillStyle = '#d6a45a'; c.fill(); c.stroke();
+    c.lineWidth = Math.max(0.8, s * 0.03); c.strokeStyle = 'rgba(90,58,20,0.7)'; for (const d of [-0.28, -0.08, 0.12, 0.3]) { c.beginPath(); c.moveTo(s * d, s * 0.2); c.lineTo(s * (d + 0.09), s * 0.3); c.stroke(); }
+    c.restore(); },
   sadHen: (c, x, y, h, t) => drawHenAnim(c, 'sad', x, y, h, t, { key: 'pop', face: 1, n: 0, calm: save.calm, shadow: 0 }),
   hen: (c, x, y, h, t) => drawHenAnim(c, 'happy', x, y, h, t, { key: 'popHappy', face: 1, n: Math.floor(t / 1.7), calm: save.calm, shadow: 0 }), dim: (a) => dim(a) };
 const landDraw = () => { LAND_KIT.ui = ui; land.draw(ctx, ui.u, ui.A, LAND_KIT); };
@@ -6436,7 +6499,7 @@ function onWin() {
   if (G.li >= 0 && G.level) { // the Director: the result, a skin trial running down, and now and then a new one as a gift
     DR.noteResult(save, G.level.id, true, { saved: G.sim.savedLog.length }); BR.note(save, 'level');
     ENG.result(save, { id: G.level.id, won: true, secs: G.sim.t, near: false }, { hard: isHardLevel(G.level), videoShown: !ads.premium && !earlyDays(), coinShown: false, rewound: !!G.usedRewind, boosts: Object.keys(G.boost || {}).filter((k) => G.boost[k]).length });
-    DR.tickTrial(save);
+    DR.tickTrial(save, Date.now());
     G.result.hot = DR.hotCount(save);
     // 2026-11-20 shop 2.0 (no interstitials in the app): when an ad break would have been due, the win card offers a
     // Bonus chest video instead of Double coins. Never on a losing streak.
@@ -6461,8 +6524,12 @@ function onWin() {
   if (G.li >= 0) { // a taste (Director): a free try of a store item, after recordResult so a chick this win unlocks anyway is not "tasted"
     const nextOk = G.li + 1 < LEVELS.length && L.id + 1 >= STRIKE_FROM;
     const chicks = nextOk ? STRIKES.filter((S) => !strikesOpen().includes(S) && E.CHICK_PRICES[S.id]).map((S) => ({ id: S.id, name: S.name, price: E.CHICK_PRICES[S.id] })) : [];
-    const T = DR.winTaste(save, { levelId: L.id, boss: !!L.boss, chicks });
+    const taste = BR.model(save, { now: Date.now() }).taste; // (2026-12-04: the player's taste orders the rotation, the rules' section 6)
+    let T = DR.winTaste(save, { levelId: L.id, boss: !!L.boss, chicks, taste });
+    if (T && T.first && !helpOk()) { BR.why(save, 'taste', null, `first taste ${T.first} held back: the day's free help is used`); T = null; } // (the first tastes are new free help: inside the day's allowance)
     if (T) {
+      if (T.first) helpUse('first taste ' + T.first);
+      BR.why(save, 'taste', T.kind + ':' + T.id, T.first ? `the first tastes: ${T.first} at level ${L.id}` : `the rotation, ${taste} taste first`);
       DR.startTaste(save, T, Date.now());
       if (T.kind === 'boost') { lend(T.id); ledger('gift'); } // (2026-12-04: a taste is lent for the next try, not stocked)
       if (T.kind === 'chick') G.stkSel = { lid: L.id + 1, id: T.id }; // picked for the next level by itself
@@ -6505,7 +6572,7 @@ function onFail() {
     DR.noteResult(save, G.level.id, false, { saved: st.saved }); BR.note(save, 'level');
     PZ.noteRun(save, { won: false, stars: 0, first: DR.triesOn(save, G.level.id) === 1 }); // (a new level lost on its first try ends a perfect run; an old one never does)
     { const canRew = !G.usedRewind && G.sim.canRewind(); ENG.result(save, { id: G.level.id, won: false, secs: G.sim.t, near: st.target >= 2 && st.saved === st.target - 1 }, { hard: isHardLevel(G.level), near: st.target >= 2 && st.saved === st.target - 1, videoShown: !ads.premium, coinShown: canRew && !ads.premium, price: DR.rewindPrice((G.rewindBuys || {})[G.level.id]), rewound: !!G.usedRewind, boosts: Object.keys(G.boost || {}).filter((k) => G.boost[k]).length }); }
-    DR.tickTrial(save);
+    DR.tickTrial(save, Date.now());
     { // the spin meter: the third loss in a row on a level banks a cheer-up spin (once per level); time played is a slow step
       const run = ((save.dir && save.dir.att && save.dir.att[G.level.id]) || {}).streak || 0;
       const cheer = helpOk() && SP.noteLoss(save, G.level.id, run, today()), played = G.sim.t >= 15 && SP.notePlayed(save, today()); // (2026-12-04: the cheer-up spin is free help: inside the day's allowance)
@@ -6513,6 +6580,7 @@ function onFail() {
       G.failSpin = { cheer, got: (cheer ? 1 : 0) + (played ? 1 : 0), ...SP.meter(save) };
     }
     G.failHelp = earlyDays() ? null : DR.failHelp(save, { ...failCtx(st), struggling: !!(save.adapt !== false && (ENG.pacer.read(save, { levelId: G.level.id }) || {}).struggling) });
+    giftBoxFail(st); // 2026-12-04 the Lucky gift box (the 2nd loss in a row): this loss's one free gift
     pacerFail(); // the Pacer: the skip pop-up, a free hint, a free Scarecrow at a boss
     { const R = earlyDays() ? null : DR.retryWith(save, { ...failCtx(st), help: G.failHelp }); G.retryWith = R ? { ...R, run: G.run } : null; } // 0.8.21 spend821: "Retry with <booster>" beside RETRY
     if (st.target >= 2 && st.saved === st.target - 1) BR.why(save, 'fail', 'soclose', `one egg short on level ${G.level.id}: ${earlyDays() || G.usedRewind || !G.sim.canRewind() ? 'said so, RETRY leads' : 'Rewind leads, RETRY under it'}`);
@@ -13448,8 +13516,8 @@ const spinBoost = () => { const all = E.BOOSTER_ORDER.filter((b) => b !== 'scare
 // the reels' pictures with the cast put in
 const spinReels = (C) => spinSlices().map((sl) => (sl.kind === 'villain' ? { ...sl, who: C.who } : sl.kind === 'booster' ? { ...sl, item: sl.id === 'b2' ? C.item2 : C.item } : sl.kind === 'charge' ? { ...sl, chick: C.chick } : sl));
 const villainName = (k) => `The ${(VILLAIN_INFO[k] || {}).name || "villain"}`;
-const sliceName = (s) => (s.kind === 'ward' ? 'Three villains' : s.kind === 'villain' ? 'A villain' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : 'Rare bird');
-const sliceNote = (s) => (s.kind === 'ward' ? `It keeps away ${SP.WARD.secs} s in your next level with it` : s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coins' ? 'A booster once today\'s coins are all won' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'rare' ? 'An outfit or a chick you do not own' : '');
+const sliceName = (s) => (s.kind === 'ward' ? 'Three villains' : s.kind === 'villain' ? 'A villain' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : s.kind === 'loan' ? 'Egg to try' : s.kind === 'keepskin' ? 'Egg to keep' : 'Outfit or chick to keep');
+const sliceNote = (s) => (s.kind === 'ward' ? `It keeps away ${SP.WARD.secs} s in your next level with it` : s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coins' ? 'A booster once today\'s coins are all won' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'loan' ? `Worn ${SP.SPIN.loan} levels. A booster if one is on` : s.kind === 'keepskin' ? 'One you do not own, never twice' : s.kind === 'rare' ? 'One you do not own, never twice' : '');
 // the prize's picture: the reveal's hero and the odds sheet's rows share it
 // age (chest only): seconds since it opened (under 0: still shut, its lid jumping harder as the moment comes); left out = open, at rest
 function spinArt(c, art, x, y, s, t, age) { if (art === 'chest') { if (age == null) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open'); else if (age < 0) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'ready', undefined, clamp(1 + age / 0.32, 0, 1)); else drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open', age); } else if (art === 'ticket') drawTicket(c, x, y, s * 0.9); else if (art.startsWith('ward:')) { drawVillainCard(c, art.slice(5), x, y, s * 0.8, t); drawPart(c, 'boost:scare', x + s * 0.3, y + s * 0.26, s * 0.42, t); } else if (art === 'skip') drawItemArt(c, 'skip', x, y, s, t); else drawPart(c, art, x, y, s, t); }
@@ -13642,15 +13710,16 @@ function spinPrize(S, res, how, w0, c0) {
   ledWhy = 'spin'; BR.why(save, 'spin', res.slice.id, how); persist();
   purse.hold(c0 - res.paid); // the prize's coins land on the purse with the prize, not before
   const chick = P.kind === 'chick' ? STRIKES.find((k) => k.id === P.item) : null, coins = P.kind === 'coins' || conv, w = save.wallet;
-  S.big = P.rare || P.kind === 'coupon' || res.slice.id === 'c3' ? 1 : 0.4; // how loud the machine cheers
-  const art = coins ? 'coins' : P.kind === 'ward' ? 'ward:' + P.item : P.kind === 'booster' ? 'boost:' + P.item : P.kind === 'coupon' ? 'ticket' : P.kind === 'charge' ? 'charge' : P.kind === 'skip' ? 'skip' : P.kind === 'hen' ? 'hen:' + P.item : 'chick:' + P.item;
+  S.big = P.rare || P.kind === 'coupon' || P.kind === 'loan' || res.slice.id === 'c3' ? 1 : 0.4; // how loud the machine cheers
+  const art = coins ? 'coins' : P.kind === 'ward' ? 'ward:' + P.item : P.kind === 'booster' ? 'boost:' + P.item : P.kind === 'coupon' ? 'ticket' : P.kind === 'charge' ? 'charge' : P.kind === 'skip' ? 'skip' : P.kind === 'hen' ? 'hen:' + P.item : P.kind === 'loan' || P.kind === 'skin' ? 'egg:' + P.item : 'chick:' + P.item;
+  if (P.kind === 'loan' || P.kind === 'skin') W.setSkin(P.kind === 'skin' ? save.wallet.skin : P.item); // (2026-12-04: a lent or won egg is worn at once: the eggs in play show it)
   S.got = {
-    name: coins ? `${gained} coins` : P.kind === 'ward' ? 'Head start!' : P.kind === 'booster' ? (P.n > 1 ? `${P.n} x ${P.name}` : P.name) : P.kind === 'hen' ? `${P.name} outfit` : chick ? chick.name : P.name,
+    name: coins ? `${gained} coins` : P.kind === 'ward' ? 'Head start!' : P.kind === 'booster' ? (P.n > 1 ? `${P.n} x ${P.name}` : P.name) : P.kind === 'hen' ? `${P.name} outfit` : P.kind === 'loan' || P.kind === 'skin' ? `${P.name} egg` : chick ? chick.name : P.name,
     art, coins: gained > 0 ? gained : 0, from: c0 - res.paid,
     // 0.8.16 (mykee: "if the user gets any power up from the reward machine, they should know what exactly it does")
-    what: coins ? '' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
+    what: coins ? '' : P.kind === 'loan' ? `Yours to wear for ${P.n} levels` : P.kind === 'skin' ? 'Yours to keep' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
     // where it lives: coins on the purse; boosters, charges and tickets in the bag (with how many there are now); looks in the shop
-    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? (P.lent ? { dest: 'next' } : { dest: 'bag', n: E.ownedCount(w, P.item) }) : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : { dest: 'shop' },
+    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? (P.lent ? { dest: 'next' } : { dest: 'bag', n: E.ownedCount(w, P.item) }) : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : P.kind === 'loan' || P.kind === 'skin' ? { dest: 'egg' } : { dest: 'shop' },
   };
 }
 // the prize out of the tray: it rises and grows (SPIN_POP), shows its name and what it does (spinHold), then flies
@@ -13906,7 +13975,10 @@ function drawSpinOdds(SL) {
   spinBack();
   const P = ui.pageBox(cols === 2 ? Infinity : 440 * u), s = P.s, long = P.w - 2 * (P.h + 24 * s) >= ui.measure('Prizes and odds', 25 * s) + 48 * s;
   ui.pageHeader(P, { back: 'spin:odds:x', title: long ? 'Prizes and odds' : 'Prizes', color: '#e8a020', tag: 'odds:title' });
-  const foot = wide ? ['Villains never come three times in a row. Same odds for everyone, and they never change.'] : ['Villains never come three times in a row.', 'Same odds for everyone. They never change.'];
+  // 2026-12-04 (the coin review C11/C12, the accepted rules section 4): the page says why a player wins more often than the
+  // odds above (never three villains in a row; the first pull of each day always wins) and which stage these odds are
+  const st = SP.stage(save);
+  const foot = wide ? ['Never three villains in a row, and the first pull of each day always wins: you win more often than these odds.', `Stage ${st} of ${SP.STAGES}: the same odds for everyone at this stage. More prizes join as you go.`] : ['Never three villains in a row, and the first', 'pull of each day always wins: you win', 'more often than these odds show.', `Stage ${st} of ${SP.STAGES}: the same odds for everyone here.`];
   const top = P.bottom + 10 * u, bot = A.y1 - 10 * u, btnH = (wide ? 48 : 56) * u, fs = 14 * u, footH = foot.length * 20 * u + 8 * u, g = 10 * u;
   const rowH = Math.min(58 * u, (bot - top - btnH - footH - 2 * g - 16 * u) / rowsN), panelH = rowsN * rowH + 16 * u, used = panelH + g + footH + g + btnH;
   const x = P.x, w = P.w, y = top + Math.max(0, (bot - top - used) * 0.4);
