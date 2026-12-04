@@ -25,7 +25,7 @@
 // 0.8.18 ring field: creep {len (m of rim), v (m/s), rest (s, the pause at each end on Medium), side 'in' | 'out', delay,
 //   at, baby}: a moving thorn: one of the ring's own thorns that slides along a groove in this ring's rim
 //   (sim/creeper.js; laid out by tools/gen.mjs layCreep). The same thorn and the same rule in every world. baby: the
-//   first meeting (L11): a young thorn that only shoves.
+//   first meeting (L10 since 0.8.23, and L11): a young thorn that only shoves.
 // v3 level fields: snake {delay, speed, a, len, size, kind, skin} or an array of them (kind: 'classic' | 'fast' (emerald,
 //   speed x1.3, body x0.8) | 'constrictor' (amber, armoured: half the back-off from a protected egg, speed x0.8) |
 //   'spitter' (crimson, venom melts a barrier in half the time); a trait is on only when the spec sets `kind`.
@@ -66,7 +66,14 @@ export const SPECS = [
   { id: 1, world: 1, theme: 'coop', name: 'Hen House', eggs: 3, target: 1, spacing: 1.15, material: 'wood', minMoves: 2, noFuse: true,
     nest: { w: 3.6, reach: 1.2 },
     rings: [{ gaps: 1, gapLen: 1.0 }, { gaps: 2, gapLen: 1.1, pads: 2 }] },
-  { id: 2, world: 1, theme: 'hayfield', name: 'Haystacks', eggs: 3, target: 2, spacing: 1.1, material: 'wood', minMoves: 3, fuseX: 0.9,
+  // 0.8.23 (mykee 2026-12-03 19:33: "if user was able to see all the hurdles at the very top 10 levels, then they won't
+  // feel surprised"; the polygon rings came only in the last world): the hurdles come early, each once, on layouts kept
+  // exactly as they were: level 2's vault is SIX-SIDED, level 9 has a SQUARE HEART (its three inner rings; the two outer
+  // ones stay round), level 10's outer ring has a YOUNG MOVING THORN (it only shoves). The planner wins all three in
+  // easy, medium and hard with every egg home. Two things tried and dropped: all five of level 9's rings square (each
+  // ring must clear the corners of the one inside it, so the vault grew from 5.1 m to 8.3 m and the eggs were drawn a
+  // third smaller); the thorn on level 7 (it took the snake's top heat away: proven only at tier 1 in Medium, was 3).
+  { id: 2, world: 1, theme: 'hayfield', name: 'Haystacks', eggs: 3, target: 2, spacing: 1.1, material: 'wood', minMoves: 3, fuseX: 0.9, shape: 'hex',
     nest: { w: 3.3, reach: 1.0 },
     orbs: [{ type: 'fire_red', ch: 1 }],
     intro: { title: 'Red flame', line: 'Red thorns break eggs. An egg that rolls through the red flame burns every thorn it touches.' },
@@ -125,19 +132,19 @@ export const SPECS = [
     intro: { title: 'Sun flame chick', line: 'One wave reaches every villain in the vault. It works once.', sun: true },
     tip: 'The chick is bait: while the snake chases it, move the others.',
     rings: [{ mat: 'wood', gaps: 1, thorns: 1 }, { gaps: 1, gapX: [2], thorns: 2, size: [2, 3], blunt: 1 }, { mat: 'wood', gaps: 2, thorns: 2, size: [2, 3], blunt: 2 }, { gaps: 2, gapX: [3], thorns: 2, size: [2, 3], gear: true }, { mat: 'wood', gaps: 2, thorns: 2, size: [1, 2] }] },
-  { id: 9, gid: 8, world: 2, theme: 'mushroom', name: 'Woodcutter Glade', eggs: 3, target: 2, spacing: 1.0, material: 'wood', minMoves: 5,
+  { id: 9, gid: 8, world: 2, theme: 'mushroom', name: 'Woodcutter Glade', eggs: 3, target: 2, spacing: 1.0, material: 'wood', minMoves: 5, // (0.8.23: its three inner rings are square, see level 2)
     nest: { w: 2.8 }, bonus: { kind: 'time' }, frog: { ch: 2, a: -120, delay: 6, every: 7, sn: 1 }, // 0.8.18: one snatch on its first level (room to learn it); 2026-11-20: the frog instead of a fourth snake level in a row
     orbs: [{ type: 'fire_red', ch: 1 }, { type: 'rockskin', ch: 3 }],
     intro: { title: 'The frog', line: 'Its tongue snatches eggs! Turn a wall into it: bonk. Wooden walls block eggs: fire burns them.' },
     tip: 'Turn a wall into its tongue: bonk! A flaming egg scares the frog off.',
-    rings: [{ gaps: 1, thorns: 1 }, { gaps: 2, gapX: [2], thorns: 1, size: [2, 3], barriers: 1 }, { gaps: 2, thorns: 1, size: [2, 3], barriers: 1 }, { gaps: 2, gapX: [3], thorns: 2, size: [2, 3], blunt: 1, gear: true }, { gaps: 2, thorns: 2, size: [1, 2] }] },
+    rings: [{ shape: 'square', gaps: 1, thorns: 1 }, { shape: 'square', gaps: 2, gapX: [2], thorns: 1, size: [2, 3], barriers: 1 }, { shape: 'square', gaps: 2, thorns: 1, size: [2, 3], barriers: 1 }, { gaps: 2, gapX: [3], thorns: 2, size: [2, 3], blunt: 1, gear: true }, { gaps: 2, thorns: 2, size: [1, 2] }] },
   // 0.8.17 coco: Coco the monkey (src/sim/coco.js) rides ring 1 over channel 2, snatches eggs with his tail and tosses banana peels; a hard flick throws him off
   { id: 10, world: 2, theme: 'jungle', name: 'Monkey Business', eggs: 3, target: 2, spacing: 1.0, material: 'wood', kits: {delay: 8}, minMoves: 5,
     monkey: { ch: 2, a: -100, delay: 5 }, nest: { w: 2.8 }, bonus: { kind: 'turns' },
     orbs: [{ type: 'fire_red', ch: 1 }, { type: 'rockskin', ch: 3 }],
     intro: { title: 'Coco the Monkey', line: 'Coco grabs eggs with his tail and throws banana peels. Flick his ring hard: whoa, off he flies!' },
     tip: 'Flick the ring Coco hangs from: he lets the egg go.',
-    rings: [{ gaps: 1, thorns: 1 }, { gaps: 2, gapX: [2], thorns: 1, size: [1, 2] }, { gaps: 2, thorns: 1, size: [1, 2], blunt: 1 }, { gaps: 2, gapX: [3], thorns: 2, size: [1, 2] }, { gaps: 2, thorns: 1, size: [1, 2] }] },
+    rings: [{ gaps: 1, thorns: 1 }, { gaps: 2, gapX: [2], thorns: 1, size: [1, 2] }, { gaps: 2, thorns: 1, size: [1, 2], blunt: 1 }, { gaps: 2, gapX: [3], thorns: 2, size: [1, 2] }, { gaps: 2, thorns: 1, size: [1, 2], creep: { a0: -99, a1: -81, v: 0.3, rest: 1.8, delay: 4, baby: 1 } }] }, // (0.8.23: the young moving thorn, see level 2)
   { id: 11, gid: 9, world: 2, theme: 'bramble', name: 'Twin Fangs', eggs: 3, target: 2, spacing: 1.0, material: 'vine', minMoves: 5,
     nest: { w: 2.8 }, bonus: { kind: 'turns' }, snake: [{ delay: 9, speed: 0.35, a: 0 }, { delay: 18, speed: 0.35, a: 125 }],
     orbs: [{ type: 'rockskin', ch: 1 }, { type: 'fire_gold', ch: 2 }, { type: 'fire_green', ch: 4 }, { type: 'hatch_glow', ch: 1 }],

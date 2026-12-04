@@ -14,7 +14,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 2, theme: "hayfield", name: "Haystacks", eggs: 3, target: 2, time: 30, spacing: 1.1, material: "wood", nest: {w: 3.1, reach: 0.7}, tip: "Roll an egg into the red flame, then into the thorns.", orbs: [{type: "fire_red", ch: 1, a: 134}], seed: 15843, world: 1, intro: {title: "Red flame", line: "Red thorns break eggs. An egg that rolls through the red flame burns every thorn it touches."},
+    id: 2, theme: "hayfield", name: "Haystacks", eggs: 3, target: 2, time: 30, spacing: 1.1, material: "wood", shape: "hex", nest: {w: 3.1, reach: 0.7}, tip: "Roll an egg into the red flame, then into the thorns.", orbs: [{type: "fire_red", ch: 1, a: 134}], seed: 15843, world: 1, intro: {title: "Red flame", line: "Red thorns break eggs. An egg that rolls through the red flame burns every thorn it touches."},
     rings: [
       {gaps: [{a: -5, len: 0.95}], pads: [{a: -106, len: 1.65}]},
       {gaps: [{a: -149, len: 0.9}], thorns: [{a: 159, n: 3},{a: -180, n: 2}], pads: [{a: -92, len: 1.41},{a: 30, len: 1.19}]},
@@ -79,9 +79,9 @@ export const LEVELS = [
   {
     id: 9, theme: "mushroom", name: "Woodcutter Glade", eggs: 3, target: 2, time: 45, spacing: 1, material: "wood", nest: {w: 2.8}, frog: {ch: 2, a: -120, delay: 6, every: 7, sn: 1}, bonus: {kind: "time", s: 35}, tip: "Turn a wall into its tongue: bonk! A flaming egg scares the frog off.", barriers: [{ring: 1, a: 133},{ring: 2, a: -124}], orbs: [{type: "fire_red", ch: 1, a: 164},{type: "rockskin", ch: 3, a: -79}], seed: 63353, world: 2, intro: {title: "The frog", line: "Its tongue snatches eggs! Turn a wall into it: bonk. Wooden walls block eggs: fire burns them."},
     rings: [
-      {gaps: [{a: 169}], thorns: [{a: 76, n: 2}]},
-      {gaps: [{a: 26, x: 2},{a: -144}], thorns: [{a: -26, n: 3}], pads: [{a: 161, len: 1.3},{a: 88, len: 1.59}]},
-      {gaps: [{a: 178},{a: -35}], thorns: [{a: 110, n: 2}], pads: [{a: 142, len: 1.42},{a: -60, len: 1.17}]},
+      {shape: "square", gaps: [{a: 169}], thorns: [{a: 76, n: 2}]},
+      {shape: "square", gaps: [{a: 26, x: 2},{a: -144}], thorns: [{a: -26, n: 3}], pads: [{a: 161, len: 1.3},{a: 88, len: 1.59}]},
+      {shape: "square", gaps: [{a: 178},{a: -35}], thorns: [{a: 110, n: 2}], pads: [{a: 142, len: 1.42},{a: -60, len: 1.17}]},
       {gear: 4, gaps: [{a: -140, x: 3, len: 0.7},{a: 48}], thorns: [{a: 12, n: 3},{a: 111, n: 2, kind: "blunt"}], pads: [{a: 87, len: 1.22},{a: -35, len: 1.37}]},
       {gaps: [{a: -33},{a: 134}], thorns: [{a: 55, n: 2},{a: -158, n: 2}], pads: [{a: -128, len: 1.1},{a: 99, len: 1.08}]},
     ],
@@ -93,7 +93,7 @@ export const LEVELS = [
       {gaps: [{a: -153, x: 2},{a: -18}], thorns: [{a: -48, n: 1}], pads: [{a: 45, len: 1.32},{a: 107, len: 1.04}]},
       {gaps: [{a: 156},{a: 48}], thorns: [{a: 80, n: 1, kind: "blunt"}], pads: [{a: -87, len: 1.38},{a: 134, len: 1.05}]},
       {gaps: [{a: -21, x: 3, len: 0.7},{a: -148}], thorns: [{a: -48, n: 1},{a: 75, n: 1}], pads: [{a: -115, len: 1.42},{a: 16, len: 1.48}]},
-      {gaps: [{a: 146},{a: 37}], thorns: [{a: 89, n: 1}], pads: [{a: 12, len: 1.42},{a: -52, len: 1.18}]},
+      {gaps: [{a: 146},{a: 37}], thorns: [{a: 89, n: 1}], pads: [{a: 12, len: 1.42},{a: -52, len: 1.18}], creep: {a0: -99, a1: -81, v: 0.3, rest: 1.8, delay: 4, baby: 1}},
     ],
   },
   {
