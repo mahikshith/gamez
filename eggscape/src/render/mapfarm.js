@@ -1258,6 +1258,7 @@ function sunflower(c, x, y, s, R) {
 }
 export function paintFarmTrail(c, Q) {
   const { W, H, u, PL } = Q, R = rng(4711), x0 = PL.x0, w = PL.w, yT = 0, yB = H;
+  const life = (Q.life = {}); // where the land's birds can be (render/landlife.js): the fence, the scarecrow, open grass
   c.save();
   c.fillStyle = lg(c, 0, yT, 0, yB, [P.g0, P.g1, P.g2, P.g3]); c.fillRect(0, yT, W, yB - yT);
   // rolling fields
@@ -1285,17 +1286,19 @@ export function paintFarmTrail(c, Q) {
     things.push({ y: py, f: () => sunflower(c, px, py, (25 + R() * 5) * u, R) });
   }
   // trees and bushes along the far edges, a scarecrow and a barrow in the open
-  const place = (k, fx, fy, s, o) => { const x = X(fx), y = Y(fy); if (busy(x, y - 10 * u, 14 * u)) return; if (k === 'tree' && [45, 85, 125].some((h) => busy(x, y - h * s * u, 34 * u))) return; /* (a tree's crown never hides the road or a stop: 0.8.23, the winding road) */ things.push({ y, f: () => prop(c, { k, x, y, s, o: o || {} }, u) }); };
+  const place = (k, fx, fy, s, o) => { const x = X(fx), y = Y(fy); if (busy(x, y - 10 * u, 14 * u)) return; if (k === 'tree' && [45, 85, 125].some((h) => busy(x, y - h * s * u, 34 * u))) return; /* (a tree's crown never hides the road or a stop: 0.8.23, the winding road) */ things.push({ y, f: () => prop(c, { k, x, y, s, o: o || {} }, u) }); (life.props || (life.props = [])).push({ x, y, r: (k === 'tree' ? 50 : 34) * s * u }); };
   for (const [fx, fy, s] of [[0.06, 0.07, 1.0], [0.93, 0.1, 0.95], [0.5, 0.04, 0.85], [0.04, 0.4, 0.9], [0.97, 0.52, 0.95], [0.08, 0.86, 1.0], [0.52, 0.98, 0.9], [0.05, 0.62, 0.9], [0.72, 0.98, 0.85]]) place('tree', fx, fy, s);
   for (const [fx, fy] of [[0.22, 0.3], [0.86, 0.9], [0.44, 0.62], [0.7, 0.06]]) place('bush', fx, fy, 1);
-  place('scarecrow', PL.wide ? 0.53 : 0.12, PL.wide ? 0.93 : 0.47, 1); // (in open grass clear of the lane and of the stops' guardians)
-  place('barrow', PL.wide ? 0.9 : 0.86, PL.wide ? 0.3 : 0.6, 1);
+  place('scarecrow', PL.wide ? 0.53 : 0.12, PL.wide ? 0.93 : 0.47, 1); { const sx = X(PL.wide ? 0.53 : 0.12), sy = Y(PL.wide ? 0.93 : 0.47); if (!busy(sx, sy - 10 * u, 14 * u)) life.scare = { x: sx, y: sy }; } // (the sparrow's perch: landlife.js) // (in open grass clear of the lane and of the stops' guardians)
+  place('barrow', PL.wide ? 0.9 : 0.86, PL.wide ? 0.3 : 0.6, 1); { const bx = X(PL.wide ? 0.9 : 0.86), by = Y(PL.wide ? 0.3 : 0.6); if (!busy(bx, by - 10 * u, 14 * u)) life.barrow = { x: bx, y: by }; } // (the crow's haunt: landlife.js)
   things.sort((a, b) => a.y - b.y);
   // tufts and small flowers in the open grass
   for (let k = 0; k < 90; k++) { const x = x0 + R() * w, y = PL.y0 + R() * (H - PL.y0); if (busy(x, y) || wave(x, y) >= 0.1) continue; if (k % 3) tuft(c, x, y, (5 + R() * 4) * u, P.g3, P.g1, R); else flower(c, x, y, (2.4 + R() * 1.2) * u, k % 2 ? '#ffffff' : '#f7a6bd', '#ffd84a'); }
   for (const th of things) { try { th.f(); } catch (_) { /* a prop never breaks the map */ } }
   // a fence along the land's far side (under the header)
-  fenceRun(c, [[x0 - 4 * u, PL.y0 + 16 * u], [x0 + w * 0.36, PL.y0 + 11 * u], [x0 + w * 0.7, PL.y0 + 15 * u], [x0 + w + 4 * u, PL.y0 + 10 * u]], u);
+  const fence = [[x0 - 4 * u, PL.y0 + 16 * u], [x0 + w * 0.36, PL.y0 + 11 * u], [x0 + w * 0.7, PL.y0 + 15 * u], [x0 + w + 4 * u, PL.y0 + 10 * u]];
+  fenceRun(c, fence, u); life.fence = fence; // (the crow walks its top rail: landlife.js)
+  life.free = (x, y) => !busy(x, y) && wave(x, y) < 0.05; // open grass: no sunflower, prop or stop there
   c.fillStyle = lg(c, 0, H * 0.7, 0, H, ['rgba(30,60,20,0)', 'rgba(30,60,20,0.14)']); c.fillRect(0, H * 0.7, W, H * 0.3);
   c.restore();
 }

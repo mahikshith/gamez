@@ -226,11 +226,11 @@ export function drawTrailStub(ctx, L, q, sy, st, o = {}) {
 // through all of them. A shorter trail walks the first part of the same lane, stretched to fill the land.
 const LANE = {
   tall: { entry: [1.06, 0.955], chest: [0.27, 0.09], pts: [
-    [0.68, 0.905, 1], [0.42, 0.875], [0.23, 0.79, 1], [0.32, 0.715], [0.57, 0.7, 1], [0.77, 0.625, 1], [0.74, 0.535],
-    [0.5, 0.525, 1], [0.27, 0.505], [0.22, 0.41, 1], [0.42, 0.345, 1], [0.66, 0.345], [0.78, 0.26, 1], [0.7, 0.185], [0.5, 0.175, 1]] },
+    [0.68, 0.905, 1], [0.4, 0.905], [0.23, 0.79, 1], [0.3, 0.73], [0.57, 0.7, 1], [0.77, 0.625, 1], [0.84, 0.56],
+    [0.5, 0.525, 1], [0.2, 0.475], [0.22, 0.41, 1], [0.42, 0.345, 1], [0.7, 0.33], [0.78, 0.26, 1], [0.74, 0.19], [0.5, 0.175, 1]] },
   wide: { entry: [1.05, 0.6], chest: [0.07, 0.4], pts: [
-    [0.925, 0.72, 1], [0.885, 0.48], [0.83, 0.3, 1], [0.735, 0.27, 1], [0.68, 0.48], [0.64, 0.7, 1], [0.575, 0.77],
-    [0.53, 0.58, 1], [0.47, 0.3, 1], [0.42, 0.22], [0.37, 0.36, 1], [0.335, 0.55], [0.29, 0.68, 1], [0.2, 0.6, 1]] },
+    [0.925, 0.72, 1], [0.935, 0.46], [0.83, 0.3, 1], [0.735, 0.27, 1], [0.68, 0.48], [0.64, 0.7, 1], [0.585, 0.83],
+    [0.53, 0.58, 1], [0.47, 0.3, 1], [0.43, 0.2], [0.37, 0.36, 1], [0.33, 0.61], [0.29, 0.68, 1], [0.2, 0.6, 1]] },
 };
 const SHORT = { // a trail of three stops or fewer: a short path (fractions of the land's box: entry, the stops, the chest)
   tall: { entry: [1.06, 0.83], stops: [[0.67, 0.74], [0.3, 0.5], [0.68, 0.33]], chest: [0.34, 0.15] },
@@ -257,7 +257,7 @@ export function landPlan(o) {
     let seg;
     if (N.soft) { const dx = b.x - a.x; seg = cubic(a, { x: a.x + dx * 0.55, y: a.y }, { x: b.x - dx * 0.55, y: b.y }, b, LANE_N); } // the short path keeps its soft S
     else { // a spline through the lane's points: the tangent at each is the line between its neighbours (it never kinks)
-      const p0 = W[k - 1] || { x: a.x * 2 - b.x, y: a.y * 2 - b.y }, p3 = W[k + 2] || { x: b.x * 2 - a.x, y: b.y * 2 - a.y }, T = 0.36;
+      const p0 = W[k - 1] || { x: a.x * 2 - b.x, y: a.y * 2 - b.y }, p3 = W[k + 2] || { x: b.x * 2 - a.x, y: b.y * 2 - a.y }, T = 0.44;
       seg = cubic(a, { x: a.x + (b.x - p0.x) * T, y: a.y + (b.y - p0.y) * T }, { x: b.x - (p3.x - a.x) * T, y: b.y - (p3.y - a.y) * T }, b, LANE_N);
     }
     for (let q = k ? 1 : 0; q < seg.length; q++) P.push(seg[q]);

@@ -126,6 +126,7 @@ import { createWonder } from './wonder.js'; // WONDER: the bonus world (own scre
 import * as SQ from './side.js'; // 0.8.17: the side quests (a Wonder Vault a world, off the road on the map)
 import * as MSIDE from './render/mapside.js';
 import * as TRL from './trail.js'; // 0.8.23 star trails: a branch off a world's road onto its own piece of map (three stars on every level of the world open it)
+import * as LL from './render/landlife.js'; // 0.8.23 the trail land's birds
 import * as MT from './render/maptrail.js'; // their branch, gate and land // 0.8.17: their doors and trails on the map
 import { VILLAIN_INFO, ATTACK_EXTRA, villainKinds, bossAttacks } from './data/villain-info.js'; // the "i" panel: who is in this vault
 import { drawVillainPortrait, PORTRAIT_BG, hasPortrait } from './render/villain-art.js';
@@ -12421,8 +12422,10 @@ function trailLand(w, side, bar) { // the land's plan and its painted picture (k
   const PL = MT.landPlan({ A, vt: levelPageTop(), vb: A.y1, u, wide, side, n: T.levels.length, bar });
   const k = Math.min(DPR, 2), cv = document.createElement('canvas'); cv.width = Math.round(W_ * k); cv.height = Math.round(H_ * k);
   const c = cv.getContext('2d'); c.scale(k, k);
-  (TRAIL_PAINT[w] || paintFarmTrail)(c, { W: W_, H: H_, u, PL, path: (cc) => MT.drawLandPath(cc, PL, w) });
-  return (G.trailLand = { key, PL, cv });
+  const Q = { W: W_, H: H_, u, PL, path: (cc) => MT.drawLandPath(cc, PL, w) };
+  (TRAIL_PAINT[w] || paintFarmTrail)(c, Q);
+  const life = Q.life ? LL.lifePlan(PL, { u, ...Q.life }) : null; // its birds and a butterfly (mykee 2026-12-04 18:42)
+  return (G.trailLand = { key, PL, cv, life });
 }
 // back on the trail's land from one of its levels (its card, a pause, a win). walk: she goes on to the next stop
 function trailBack(walk) {
@@ -12457,7 +12460,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   const u = ui.u, A = ui.A, pad = 14 * u, vt = levelPageTop(), vb = A.y1, wide = mapWide(), t = G.t, calm = save.calm, L = mapLayoutNow();
   const T = TRL.trailOf(w), q = MT.trailSpot(L, w), side = q ? q.side : -1, n = T.levels.length;
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u;
-  const { PL, cv } = trailLand(w, side, ctaY), hh = L.stopR * 2, fa = MS.stopFeet(L, false), rec0 = ui.rects.length;
+  const { PL, cv, life } = trailLand(w, side, ctaY), hh = L.stopR * 2, fa = MS.stopFeet(L, false), rec0 = ui.rects.length;
   // the pick of powers' places over the thumb's button (its three, their name and line, TAKE): the pick draws there, and the chest's count keeps off it
   const pickGeo = (nO) => { const q = wide ? Math.min(u, (vb - vt) / 300) : u, cw = ctaW / nO, is = Math.min(cw * 0.7, 84 * q), nameH = 26 * q, lineH = 22 * q, capH = 30 * q, cy = ctaY - 12 * q - lineH - nameH - 8 * q - is * 0.62; return { q, cw, is, nameH, lineH, capH, cy, top: cy - is * 0.62 - capH - 6 * q }; };
   const open = TRL.trailOpen(save, w), seen = TRL.trailSeen(save, w);
@@ -12489,6 +12492,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     // the walked part in gold; the way on glows (the map's own lead)
     const wonTo = allWon ? (chestOpen ? PL.len : PL.stopS[n - 1]) : next > 0 ? PL.stopS[next - 1] : 0;
     if (wonTo > 0) MT.drawLandPath(ctx, PL, w, wonTo / PL.len, { gold: true });
+    try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'ground' }); } catch (_) { /* the land's birds never break the page */ }
     if (!chestOpen && !walk) { const a = allWon ? PL.stopS[n - 1] : next > 0 ? PL.stopS[next - 1] : 0, b = PL.stopS[henK], seg = []; for (let k = 0; k < PL.P.length; k++) if (PL.cum[k] >= a - 1 && PL.cum[k] <= b + 1) seg.push(PL.P[k]); if (seg.length > 2) MS.drawLead(ctx, seg, 0, t, { u, w: 16 * u, calm }); }
   }
   // the stops: a nest with its gold egg and stars once won, her nest at the one to play, a stone disc for one not reached
@@ -12596,6 +12600,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     drawHenAnim(ctx, chestOpen ? 'idle' : 'happy', c0.x + sd * L.stopR * 1.9, c0.y + fa - hh * 0.5, hh, t, { key: 'map', face: -sd, calm, shadow: 1 });
   }
   // the opening: the cloud over the land parts (a shut trail has no page: its gate on the map shows which nests owe it stars)
+  if (live) try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'air' }); } catch (_) { /* (as above) */ }
   if (cloudK > 0) MT.drawLandCloud(ctx, PL, cloudK, t, calm, []);
   ctx.restore();
   // the header (the map's own band): back, the trail's name, its stars
