@@ -263,6 +263,10 @@ export function landPlan(o) {
     for (let q = k ? 1 : 0; q < seg.length; q++) P.push(seg[q]);
     if (b.stop || k === W.length - 2) idx.push(P.length - 1);
   }
+  // smoothed like the map's road (mykee 2026-12-04 19:19: "remove the rough edges ... make them smoother like world map"):
+  // a few passes that take out the small wobbles where the spline's pieces meet; the ends stay put, the stops move onto it
+  if (!N.soft) for (let it = 0; it < 14; it++) { const Q = P.map((p) => ({ x: p.x, y: p.y })); for (let i = 1; i < P.length - 1; i++) { P[i].x = Q[i].x * 0.5 + (Q[i - 1].x + Q[i + 1].x) * 0.25; P[i].y = Q[i].y * 0.5 + (Q[i - 1].y + Q[i + 1].y) * 0.25; } }
+  stops.forEach((q, j) => { q.x = P[idx[j]].x; q.y = P[idx[j]].y; });
   const cum = [0]; for (let k = 1; k < P.length; k++) cum.push(cum[k - 1] + Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y));
   const stopS = idx.map((i) => cum[i]);
   const at = (s) => along(P, clamp(s, 0, cum[cum.length - 1]));

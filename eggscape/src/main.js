@@ -12490,11 +12490,12 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   if (TOOK && (calm || t - TOOK.t0 > TRAIL_TAKE_T)) { G.trailTook = TOOK = null; }
   const DUE = live && !sliding && !MO && !walk && !TOOK ? TRL.trailOfferDue(save, w) : null;
   const tapOk = !sliding && !MO && !DUE && !TOOK;
+  const guardsNow = []; // where the guardians stand this frame (the land's birds read last frame's: G.trailGuards)
   if (live) {
     // the walked part in gold; the way on glows (the map's own lead)
     const wonTo = allWon ? (chestOpen ? PL.len : PL.stopS[n - 1]) : next > 0 ? PL.stopS[next - 1] : 0;
     if (wonTo > 0) MT.drawLandPath(ctx, PL, w, wonTo / PL.len, { gold: true });
-    try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'ground' }); } catch (_) { /* the land's birds never break the page */ }
+    try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'ground', avoid: G.trailGuards }); } catch (_) { /* the land's birds never break the page */ }
     if (!chestOpen && !walk) { const a = allWon ? PL.stopS[n - 1] : next > 0 ? PL.stopS[next - 1] : 0, b = PL.stopS[henK], seg = []; for (let k = 0; k < PL.P.length; k++) if (PL.cum[k] >= a - 1 && PL.cum[k] <= b + 1) seg.push(PL.P[k]); if (seg.length > 2) MS.drawLead(ctx, seg, 0, t, { u, w: 16 * u, calm }); }
   }
   // the stops: a nest with its gold egg and stars once won, her nest at the one to play, a stone disc for one not reached
@@ -12538,7 +12539,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
         took.push({ ...best, k: g.k });
       }
       took.sort((q1, q2) => q1.y - q2.y);
-      for (const q of took) drawRogueMap(ctx, q.k, q.x, q.y, gs, calm ? 0 : t, stars > 0, q.sd > 0, q.ours);
+      for (const q of took) { drawRogueMap(ctx, q.k, q.x, q.y, gs, calm ? 0 : t, stars > 0, q.sd > 0, q.ours); guardsNow.push({ x: q.x, y: q.y }); } // (the land's birds keep off them)
       gAt = took;
     }
     if (henIn) MS.drawStopCall(ctx, L, p.x, p.y, t, calm, false);
@@ -12566,6 +12567,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
       MS.drawStop(ctx, L, p.x, p.y, 'cur', { ...o, part: 'front' });
     }
   }
+  G.trailGuards = guardsNow;
   // the mystery chest at the trail's end; over it, until it is opened, the shape of what waits inside
   {
     const c0 = PL.chest, cs = L.stopR * 2.3, bob = calm || !chestReady ? 0 : Math.abs(Math.sin(t * 3)) * 4 * u;

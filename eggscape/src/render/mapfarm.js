@@ -465,25 +465,14 @@ function lanePts(Q, off) { // an offset curve along a polyline [{x, y}]: off > 0
   }
   return out;
 }
-function farmLane(c, PL, u) {
+function farmLane(c, PL, u) { // (19:19 "smoother like world map": clean edges, no grass over them, no ruts or stones)
   const Q = PL.P, rw = LANE_W * u, mid = lanePts(Q, 0);
   c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-  strokeLine(c, mid); c.strokeStyle = 'rgba(60,70,20,0.2)'; c.lineWidth = rw + 14 * u; c.stroke();
-  strokeLine(c, mid); c.strokeStyle = 'rgba(80,60,20,0.3)'; c.lineWidth = rw + 7 * u; c.stroke();
+  strokeLine(c, mid); c.strokeStyle = 'rgba(40,60,15,0.2)'; c.lineWidth = rw + 9 * u; c.stroke();
   strokeLine(c, mid); c.strokeStyle = P.dirtLo; c.lineWidth = rw + 3 * u; c.stroke();
   strokeLine(c, mid); c.strokeStyle = P.dirt; c.lineWidth = rw - 2 * u; c.stroke();
-  strokeLine(c, lanePts(Q, -2 * u)); c.strokeStyle = 'rgba(245,222,170,0.55)'; c.lineWidth = rw * 0.42; c.stroke();
-  for (const o of [-rw * 0.24, rw * 0.24]) {
-    strokeLine(c, lanePts(Q, o)); c.strokeStyle = 'rgba(140,96,48,0.45)'; c.lineWidth = 2.6 * u; c.stroke();
-    strokeLine(c, lanePts(Q, o - 1.6 * u)); c.strokeStyle = 'rgba(255,236,190,0.35)'; c.lineWidth = 1 * u; c.stroke();
-  }
-  const R = rng(59), step = Math.max(1, Math.round((7 * u) / Math.max(1e-3, PL.len / Q.length)));
-  for (let k = 0; k < Q.length; k += step) {
-    const a = Q[Math.max(0, k - 1)], b = Q[Math.min(Q.length - 1, k + 1)], dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1, nx = -dy / n, ny = dx / n;
-    const side = R() < 0.5 ? -1 : 1, off = side * (rw * 0.5 + (R() - 0.3) * 3 * u), ex = Q[k].x + nx * off, ey = Q[k].y + ny * off;
-    if (R() < 0.55) tuft(c, ex, ey, (5 + R() * 4) * u, P.g3, P.g1, R);
-    if (R() < 0.16) { const o2 = (R() - 0.5) * rw * 0.8, sx = Q[k].x + nx * o2, sy = Q[k].y + ny * o2, sr = (1.6 + R() * 2.2) * u; ell(c, sx + 0.6 * u, sy + 0.8 * u, sr, sr * 0.6, 'rgba(90,60,30,0.35)'); ell(c, sx, sy, sr, sr * 0.62, P.stone); ell(c, sx - sr * 0.3, sy - sr * 0.25, sr * 0.45, sr * 0.25, '#e6dccb'); }
-  }
+  strokeLine(c, lanePts(Q, -2 * u)); c.strokeStyle = 'rgba(245,224,176,0.5)'; c.lineWidth = rw * 0.4; c.stroke();
+  c.lineCap = 'butt'; c.setLineDash([6 * u, 9 * u]); strokeLine(c, mid); c.strokeStyle = 'rgba(255,246,222,0.75)'; c.lineWidth = 2.6 * u; c.stroke(); c.setLineDash([]);
   c.restore();
 }
 

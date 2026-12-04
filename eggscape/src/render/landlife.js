@@ -108,13 +108,15 @@ export function lifePlan(PL, o) {
   const u = o.u, x0 = PL.x0, w = PL.w, near = (x, y) => { let m = 1e9; for (let k = 0; k < PL.P.length; k += 2) m = Math.min(m, Math.hypot(PL.P[k].x - x, PL.P[k].y - y)); return m; };
   const clear = (x, y, r) => near(x, y) > 28 * u + r && PL.stops.every((p) => Math.hypot(p.x - x, p.y - y) > 72 * u + r) && Math.hypot(PL.chest.x - x, PL.chest.y - y) > 90 * u + r && (!o.free || o.free(x, y)) && (o.props || []).every((q) => Math.hypot(q.x - x, q.y - y) > q.r + 26 * u + r);
   // the robin's patch: the open grass farthest from everything, in the lower two thirds (away from the header)
-  let best = null;
+  let best = null; const cands = [];
   for (let gy = PL.y0 + PL.h * 0.3; gy < PL.y0 + PL.h * 0.95; gy += 10 * u) for (let gx = x0 + 30 * u; gx < x0 + w - 30 * u; gx += 10 * u) {
     if (!clear(gx, gy, 18 * u)) continue;
     const m = Math.min(near(gx, gy), ...PL.stops.map((p) => Math.hypot(p.x - gx, p.y - gy))), edge = Math.min(gx - x0, x0 + w - gx), sc = Math.min(m, 80 * u) + Math.min(edge, 90 * u) * 0.6; // room enough, and out in the field rather than against its edge
-    if (!best || sc > best.sc) best = { x: gx, y: gy, m, sc };
+    if (!best || sc > best.sc) best = { x: gx, y: gy, m, sc }; cands.push({ x: gx, y: gy, m, sc });
   }
-  return { robin: best && { x: best.x, y: best.y, r: clamp(best.m - 46 * u, 14 * u, 34 * u) }, barrow: o.barrow || null, fence: o.fence || null, scare: o.scare || null, field: { x0: x0 + 20 * u, x1: x0 + w - 20 * u, y0: PL.y0 + PL.h * 0.15, y1: PL.y0 + PL.h * 0.9 }, clear };
+  cands.sort((a, b) => b.sc - a.sc);
+  const homes = []; for (const q of cands) if (homes.length < 10 && homes.every((h) => Math.hypot(h.x - q.x, h.y - q.y) > 60 * u)) homes.push({ x: q.x, y: q.y, r: clamp(q.m - 46 * u, 14 * u, 34 * u) });
+  return { homes, robin: best && { x: best.x, y: best.y, r: clamp(best.m - 46 * u, 14 * u, 34 * u) }, barrow: o.barrow || null, fence: o.fence || null, scare: o.scare || null, field: { x0: x0 + 20 * u, x1: x0 + w - 20 * u, y0: PL.y0 + PL.h * 0.15, y1: PL.y0 + PL.h * 0.9 }, clear };
 }
 
 const ST = new Map(); // per land: the creatures' running state
@@ -127,7 +129,7 @@ export function drawLandLife(ctx, key, LP, t, o = {}) {
   if (o.layer === 'ground') {
     if (LP.barrow) drawBarrowCrow(ctx, S, LP, T, u, calm); else if (LP.fence) drawCrow(ctx, S, LP, T, u, calm);
     if (LP.scare) drawSparrow(ctx, S, LP, T, u, calm);
-    if (LP.robin) drawRobin(ctx, S, LP, T, u, calm);
+    if (LP.homes && LP.homes.length) drawRobin(ctx, S, LP, T, u, calm, o.avoid);
   } else {
     if (!calm) drawSwallow(ctx, S, LP, t, u);
     drawButterfly(ctx, S, LP, T, u, calm);
@@ -135,8 +137,12 @@ export function drawLandLife(ctx, key, LP, t, o = {}) {
 }
 
 // the robin: runs of 1 to 4 hops, then a stop (look about, peck once or twice, maybe turn), all from its step's hash
-function drawRobin(ctx, S, LP, t, u, calm) {
-  const R = LP.robin, s = 17 * u, rb = S.rb || (S.rb = { x: R.x, y: R.y, f: 1, from: null });
+function drawRobin(ctx, S, LP, t, u, calm, avoid) {
+  if (!avoid) return; // (the guardians' places come with the second frame: no robin landing on one)
+  const ok = (h) => avoid.every((g) => Math.hypot(g.x - h.x, g.y - h.y) > 64 * u + h.r);
+  if (!S.home || !ok(S.home)) { S.home = LP.homes.find(ok) || null; S.rb = null; }
+  if (!S.home) return;
+  const R = S.home, s = 17 * u, rb = S.rb || (S.rb = { x: R.x, y: R.y, f: 1, from: null });
   const dur = (k) => (k % 2 ? 1.6 + hash(k * 3.1) * 2.8 : 0.24 * (1 + Math.floor(hash(k * 5.7) * 4)));
   const ch = chain(S.robin, t, dur), k = ch.k;
   let lift = 0, peck = 0, look = 0;
