@@ -6825,12 +6825,20 @@ function render() {
   { const cr = G.backdrop && G.backdrop.crater ? G.backdrop.crater() : null; sim.volcXY = cr ? { x: camX + (cr[0] - cx - ox) / k, y: camY - (cr[1] - cy - oy) / k } : null; } // 0.8.19 (aggroB): the volcano's bombs fly from the backdrop's crater
   // ground band (drawn under the same camera as the world, so it never slips against it)
   const gy = cy + oy - (sim.groundY - camY) * k;
+  const worldXf = () => { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.translate(cx + ox, cy + oy); if (roll) ctx.rotate(roll); ctx.scale(k, -k); ctx.translate(-camX, -camY); };
+  const SL0 = (types, fn) => strikeLayer(ctx, sim, k, t, types, (c) => crowFlinch(c, sim, types, fn));
+  const SL = (types, fn) => blastXf(() => SL0(types, fn), types.length * 1.7 + types[0].length); // the crow wave makes a creature flinch as it passes // Chick Strike: a struck villain's layer is drawn through its reaction
+  // 2026-12-04 (the Villain Brawl: a snake outside the vault crawled to a gap at the bottom OVER the nest basket and the
+  // hen; mykee's standing rule: two creatures overlapping is a bug): the part of a snake that is outside the outer ring's
+  // circle and low enough to meet them (under the top of the hen and of the basket: SNY), and any part of it over the hen
+  // or the basket themselves (one hugging the ring passes her comb), is drawn here, before the ground band: behind the
+  // meadow's front grass, the basket and the hen (it comes up out of the grass). The rest of it is drawn at its own layer,
+  // over the rings and their thorns, as before (snakeBack / snakeFront: the two regions share their edges). Drawing only.
+  const SNK = !sim.water && sim.snakes && sim.snakes.some((S) => !S.gone) ? sim.outerR + RING_TH / 2 : 0;
+  const SNB = SNK ? snakeBoxes(sim) : null, SNY = SNK ? Math.max(SNB[0].y1, SNB[1].y1) + 0.15 : 0;
+  if (SNK && gy < H_) { ctx.save(); worldXf(); SL(['snake'], (c) => { c.save(); snakeBack(c, SNK, SNY, SNB); try { W.drawSnakes(c, sim, t, k); } finally { c.restore(); } }); ctx.restore(); }
   if (gy < H_ && !sim.water) G.backdrop.drawGround(ctx, 0, gy, W_, H_ - gy, t, { x: cx + ox + (sim.nest.getPosition().x - camX) * k, k, nw: sim.nestW }); // underwater: no ground (the surface is drawn in the world)
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.translate(cx + ox, cy + oy);
-  if (roll) ctx.rotate(roll);
-  ctx.scale(k, -k);
-  ctx.translate(-camX, -camY);
+  worldXf();
   const worldM = roarOn() || pfxWants(sim) ? ctx.getTransform() : null; // 0.8.21: the sun roar is drawn in this space again, over the weather
   if (DEV && G.probe) G.probe('ground');
   { const bq = blastQ(); if (bq < 0.3) { if (bq > 0) { ctx.save(); ctx.globalAlpha *= 1 - bq / 0.3; } W.drawVaultBack(ctx, sim, G.theme); if (bq > 0) ctx.restore(); } } // premium pass: plate behind the vault (it goes with the vault: it used to stay as a ghost disc)
@@ -6875,8 +6883,6 @@ function render() {
   if (sim.rogues && sim.rogues.length) drawRogueMarks(ctx, sim, k, t, !!save.calm); // 0.8.23 rogue chicks: where the throw will land, the ring it will take
   blastXf(() => drawSalHeat(ctx, sim, k, t, !!save.calm), 13.2); // v3.2: red-hot ring sections and the salamander's target mark
   blastXf(() => drawP2Back(ctx, sim, k, t), 14.1); // v3.4: live ring, scorched sponge, iron bars, brittle thorns, blackout, laser beak
-  const SL0 = (types, fn) => strikeLayer(ctx, sim, k, t, types, (c) => crowFlinch(c, sim, types, fn));
-  const SL = (types, fn) => blastXf(() => SL0(types, fn), types.length * 1.7 + types[0].length); // the crow wave makes a creature flinch as it passes // Chick Strike: a struck villain's layer is drawn through its reaction
   SL(['bx'], (c) => drawBossActor(c, sim, k, t));
   blastXf(() => drawThiefDens(ctx, sim, t, k), 2.2); // v3.6: the weasel's den and the rats' hole in the floor ring
   blastXf(() => drawThiefDens(ctx, sim, t, k, 'in', (e) => drawEggFelt(e, t, k)), 2.2); // 0.8.16: inside the weasel's stump (a thief in its doorway, the stolen eggs), then its front: a thief outside is in front of it
@@ -6933,7 +6939,10 @@ function render() {
   if (sim.band) blastXf(() => drawBandit(ctx, sim, t, k, save.calm, 'front'), 2.6); // 0.8.18 bandit: on a ring, in front of it and the eggs (the crank arrow, his body and paws)
   if (sim.kit) blastXf(() => drawKits(ctx, sim, t, k, save.calm, 'front'), 2.6); // 0.8.18 kits: mama on the yard, the kits on the floors (over the egg they carry)
   SL(['mosq'], (c) => drawBayouOver(c, sim, t, k)); // v3.7: a turtle's beak round its egg, mosquito swarms
-  SL(['snake'], (c) => { W.drawFuryMarks(c, sim, t, !!save.calm); W.drawSnakes(c, sim, t, k); }); // predators (v3); FURY: the wall spot a furious snake will melt (sim/fury.js)
+  if (SNK && gy < H_) { // (the rest: clipped on the page, so a struck snake's reaction and its snapshot keep its whole body)
+    SL(['snake'], (c) => W.drawFuryMarks(c, sim, t, !!save.calm)); // FURY: the wall spot a furious snake will melt (sim/fury.js)
+    ctx.save(); snakeFront(ctx, SNK, SNY, SNB); SL(['snake'], (c) => W.drawSnakes(c, sim, t, k)); ctx.restore();
+  } else SL(['snake'], (c) => { W.drawFuryMarks(c, sim, t, !!save.calm); W.drawSnakes(c, sim, t, k); }); // predators (v3); FURY: the wall spot a furious snake will melt (sim/fury.js)
   for (const m of sim.embers) W.drawEmber(ctx, m, t);
   blastXf(() => drawBossOver(ctx, sim, k, t), 7.3); // bosses (v3.1): icicles, thrown orbs, fog, gale streaks
   { const wx = warpXfBegin(ctx, sim, 'e'); SL(['eagle'], (c) => W.drawEagleAt(c, sim, t, k)); warpXfEnd(ctx, wx); }
@@ -7112,6 +7121,25 @@ function henWatch(sim) {
   return best ? { e: best, v: bv } : null;
 }
 // The hen sits beside the nest (F16) and reacts: happy on a save, gasp on a crack, cry on a break.
+// the snake's two layers (see the world's draw): the hen's box (from her last frame: feet, size; roomy, she leans and turns her head) and the basket's, in world metres
+function snakeBoxes(sim) {
+  const H = G.henAt, n = sim.nest.getPosition(), hw = sim.nestW / 2 + 0.2;
+  const hen = H && H.s ? { x0: H.x - 0.62 * H.s, x1: H.x + 0.62 * H.s, y0: H.y - 0.1, y1: H.y + 1.25 * H.s } : { x0: 0, x1: 0, y0: sim.groundY, y1: sim.groundY + 1.2 };
+  return [hen, { x0: n.x - hw, x1: n.x + hw, y0: n.y - 0.25, y1: n.y + 0.8 }];
+}
+// behind: below y = Y and outside the circle of radius R (one simple outline, the circle's foot bitten out of it), or over a box
+function snakeBack(c, R, Y, B) {
+  c.beginPath(); c.moveTo(-1e3, -1e3); c.lineTo(1e3, -1e3); c.lineTo(1e3, Y);
+  if (Y > -R && Y < R) { const a = Math.asin(Y / R); c.lineTo(R * Math.cos(a), Y); c.arc(0, 0, R, a, Math.PI - a, true); c.lineTo(-1e3, Y); c.closePath(); } // (from its right edge round the foot to its left)
+  else { c.lineTo(-1e3, Y); c.closePath(); if (Y >= R) { c.moveTo(R, 0); c.arc(0, 0, R, TAU, 0, true); } } // (a circle all below the line: a hole)
+  for (const b of B) c.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  c.clip();
+}
+// in front: the rest (inside the circle or above the line, and off both boxes)
+function snakeFront(c, R, Y, B) {
+  c.beginPath(); c.arc(0, 0, R, 0, TAU); c.rect(-1e3, Y, 2e3, 2e3); c.clip();
+  for (const b of B) { c.beginPath(); c.rect(-1e3, -1e3, 2e3, 2e3); c.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); c.clip('evenodd'); }
+}
 function drawHenAt(sim, k, t) {
   if (k < 20) return; // too small to read
   // on a phone the vault leaves k ~ 35 px/m: draw her at least ~50 px tall so she is visible, and step her out from the nest
@@ -7160,11 +7188,20 @@ function drawHenAt(sim, k, t) {
     // win, a kind face on a loss (after the tears of a last break); she fidgets when the clock is nearly out
     const watch = G.screen === 'play' && G.danger > 0.12 ? henWatch(sim) : null, ge = watch ? watch.e : lookE;
     const gy0 = seat ? seat.y : sim.groundY, gp = ge && ge.body ? ge.body.getPosition() : null;
-    const gaze = gp ? [(gp.x - hx) * k, -(gp.y - gy0) * k] : null, gazeW = watch ? clamp(watch.v * 1.8, 0.5, 1) : clamp(-look * 1.4, 0, 0.85);
+    let gaze = gp ? [(gp.x - hx) * k, -(gp.y - gy0) * k] : null, gazeW = watch ? clamp(watch.v * 1.8, 0.5, 1) : clamp(-look * 1.4, 0, 0.85);
+    // 2026-12-04: a snake's head within about 1.2 m of her (outside the vault one may crawl right up to her nest): she
+    // notices, looks at it and leans away from it (her own worried look; drawing only). SN.k eases in and out
+    let sn = null, sd = 1.2;
+    if (!seat) for (const S of sim.snakes || []) { if (S.gone || !S.pts || !S.pts.length) continue; const h = S.pts[0], d = Math.hypot(Math.max(0, Math.abs(h.x - hx) - 0.3 * s), Math.max(0, Math.abs(h.y - (gy0 + 0.5 * s)) - 0.5 * s)); if (d < sd) { sd = d; sn = h; } }
+    const SN = G.henSnake && G.henSnake.run === G.run ? G.henSnake : (G.henSnake = { run: G.run, k: 0, t, sd: 1 });
+    SN.k += ((sn ? 1 : 0) - SN.k) * clamp((t - SN.t) * 5, 0, 1); SN.t = t; if (sn) SN.sd = sn.x < hx ? 1 : -1;
+    if (sn && !watch) { gaze = [(sn.x - hx) * k, -(sn.y - gy0) * k]; gazeW = 1; }
+    if (SN.k > 0.01) ctx.rotate(SN.sd * 0.14 * SN.k * SN.k * (3 - 2 * SN.k)); // (about her feet: away from it)
     const hurry = G.screen === 'play' && sim.state === 'play' && sim.timeLimit > 14 && sim.timeLeft <= 10 ? clamp(0.6 + (10 - sim.timeLeft) / 25, 0, 1) : 0;
     let mood = G.hen.mood;
     if ((sim.state === 'winning' || sim.state === 'won') && !((mood === 'happy' || mood === 'catch') && G.hen.t > G.hen.t0 - 0.6)) mood = 'proud'; // the last hop, then proud
     else if ((sim.state === 'failing' || sim.state === 'failed') && !((mood === 'cry' || mood === 'wince') && G.hen.t > G.hen.t0 - 0.7)) mood = 'comfort'; // the gasp, then a kind face (never despair)
+    if (sn && (!mood || mood === 'idle')) mood = 'worried'; // (a snake by her: see above)
     // her patch moves with a sliding basket: hand her its speed so she walks with it (local units are hs/100 px)
     const hp = G.henPrev, dtr = hp ? t - hp.t : 0, drift = hp && dtr > 0 && dtr < 0.2 && hp.run === G.run ? ((hx - hp.x) / dtr) * k * 100 / hs : 0;
     // nest.reach: she holds the basket and runs it under an egg: hand her its speed, its acceleration and where its rim is
