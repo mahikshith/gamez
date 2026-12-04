@@ -12612,6 +12612,10 @@ function drawLevels() {
     if (!envOpen(T.w)) continue;
     let nw = TRL.pieceNews(save, T.w); if (!nw) continue;
     if (save.calm || !MT.trailSpot(L, T.w)) { for (let n = 0; nw && n < 9; n++) { TRL.pieceFile(save, T.w, nw); nw = TRL.pieceNews(save, T.w); } persist(); continue; } // (calm: it stands as it is, no show)
+    // a show that takes the camera plays where the player IS: on the map of that world (a win there, its side quest, its
+    // trail), or once its gate has come into view by the player's own scroll. Never a pull across the map from another
+    // world (tools/test-side.mjs: an old save at level 12 was carried from world 2's side door back to the Farm's gate)
+    if (nw.kind !== 'feed' && G.world !== T.w) { const q = MT.trailSpot(L, T.w); if (!(q.gate.y > S.y + vh * 0.15 && q.gate.y < S.y + vh * 0.85)) continue; }
     TRL.pieceFile(save, T.w, nw); persist();
     G.pieceMo = { ...nw, w: T.w, t0: G.t, sv: save, src: TR && nw.kind !== 'open' && envOf(TR.from) === T.w && Math.floor((TR.from % ROAD.PER_ENV) / TRL.PIECE_LV) === nw.p ? TR.from : -1 };
     break;
