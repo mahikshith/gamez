@@ -28,6 +28,7 @@ import { monkeyPose, drawMonkey } from './monkey.js'; // 0.8.17 coco
 import { drawRaccoon, raccoonPose } from './raccoon.js'; // 0.8.17 bandit
 import { kitsPortrait } from './kitsplay.js'; // 0.8.18 kits
 import { drawMoverPortrait } from './movethorn.js'; // 0.8.18 the moving thorn
+import { drawRoguePortrait } from './rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
 
 const TAU = Math.PI * 2;
 const INK = '#2a1606';
@@ -75,6 +76,7 @@ const ART = {
     const L = d * 0.3;
     [[-0.2, -0.16, 0], [0.16, -0.02, 1.3], [-0.12, 0.2, 2.1]].forEach(([fx, fy, ph]) => drawFish(ctx, x + fx * d + Math.sin(t * 1.3 + ph) * d * 0.03, y + fy * d, L, 0, t + ph, { flip: 1 }));
   },
+  roguefreeze(ctx, x, y, d, t) { drawRoguePortrait(ctx, 'freeze', x, y, d, t); }, roguebomb(ctx, x, y, d, t) { drawRoguePortrait(ctx, 'bomb', x, y, d, t); }, roguetornado(ctx, x, y, d, t) { drawRoguePortrait(ctx, 'tornado', x, y, d, t); }, // 0.8.23 rogue chicks
   frog(ctx, x, y, d, t) { drawFrog(ctx, x - d * 0.04, y + d * 0.3, d * 0.8, t, frogPortrait(t)); }, // 0.8.18: the lock-on, a lip-lick, the egg in its cheeks, ptoo
   penguin(ctx, x, y, d, t) { drawPenguin(ctx, x, y + d * 0.4, d * 0.66, t, penguinPose('idle', t), { face: 1 }); }, // 0.8.17 pip
   monkey(ctx, x, y, d, t) { // 0.8.17 coco; 0.8.21: hanging from a bamboo ring, his hands closed on it (as in play)

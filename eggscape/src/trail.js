@@ -51,12 +51,16 @@ export function dealTrail(spec, id) {
 }
 
 // ---- the plan: world (0-based) -> its trail. at: the road stop (0-based in the world) the branch leaves at.
-// THE FARM'S: a six-sided vault with a young moving thorn, then a square one with a grown thorn and Bandit about, on
-// vaults he knows.
+// THE FARM'S (0.8.23, mykee 2026-12-04: "super hard with villains ... super chicks as the guardian villains"): vaults he
+// knows, each with a new hurdle, and three stops held by ROGUE CHICKS (sim/rogue.js); a guardian's stop lends him the
+// same chick (lend), so it is chick against its rogue cousin. Clocks: about 1.5 times the planner's own time.
 const PLAN = [
   { w: 0, at: 1, name: 'Sunflower Trail', skin: 'sunflower', coins: 150, levels: [
     { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 45 }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
+    { base: 5, name: 'Frost Guard', target: 3, time: 42, set: { rogue: [{ k: 'freeze' }], lend: 'freeze' } },
     { base: 6, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60 },
+    { base: 4, name: 'Boom Guard', creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 36, set: { rogue: [{ k: 'bomb' }], lend: 'bomb' } },
+    { base: 6, name: 'Twin Guards', cast: ['raccoon'], eggs: 5, target: 4, time: 55, set: { rogue: [{ k: 'tornado' }, { k: 'freeze' }], lend: 'tornado' } },
   ] },
 ];
 export const TRAIL_ID0 = 700; // a trail level's id: 700 + world * 10 + its place (1-based); never a road id (1..60), a twist (900+) or the Daily

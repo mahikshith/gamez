@@ -168,6 +168,21 @@ export const VILLAIN_INFO = {
     does: 'Belly-slides the ice, shoves eggs ahead and tucks a still one away.',
     beat: 'Turn a wall or sponge into his slide: bonk, he drops it unharmed.',
   },
+  roguefreeze: { // 0.8.23 rogue chicks: a star trail's guardians (sim/rogue.js)
+    group: 'creature', name: 'Rogue Frost Chick',
+    does: 'Throws ice at your lead egg: the ring it stands on freezes stiff.',
+    beat: 'Move that egg on before it lands, or send your own chick at it.',
+  },
+  roguebomb: {
+    group: 'creature', name: 'Rogue Boom Chick',
+    does: 'Throws a bomb at your lead egg: eggs are shoved, thorns blown off.',
+    beat: 'Lead the blast onto a thorn. Your own chick knocks it dizzy.',
+  },
+  roguetornado: {
+    group: 'creature', name: 'Rogue Twister Chick',
+    does: 'Whirls the ring under your lead egg an eighth of a turn.',
+    beat: 'The arrow shows which way. Your own chick knocks it dizzy.',
+  },
   monkey: { // 0.8.17 coco
     group: 'creature', name: 'Coco the Monkey',
     does: 'Hunts eggs, throws them back to the start, drops coconuts.', // 0.8.21 the throw and the coconut
@@ -417,6 +432,7 @@ export function villainKinds(L, sim = null) {
     if (live(sim.mosqs)) set.add('mosquito');
     if (sim.cw) { if (live(sim.cw.sp)) set.add('spider'); if (live(sim.cw.bt)) set.add('beetle'); if (live(sim.cw.jk)) set.add('jack'); }
   }
+  for (const o of listOf(L.rogue)) if (o && ['freeze', 'bomb', 'tornado'].includes(o.k)) set.add('rogue' + o.k); // 0.8.23 rogue chicks
   if (L.bossFight && L.bossFight.spike) set.add('spike'); // L20: the Duke's cousin
   // hazards
   if (L.icicles) set.add('icicles');

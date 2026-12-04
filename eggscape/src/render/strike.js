@@ -26,7 +26,8 @@ export const strikeColor = (id) => (STRIKE[id] ? STRIKE[id].col[0] : '#fff');
 // shared mark of every strike chick). Pear body, downy chest and cheek tufts, stubby acting wings, legs and big feet, a fan
 // tail, a short beak. Its shell is iced over: icicles off the rim, a shard crest. s = the BODY height (helmet and crest add ~0.6 s).
 // o: { mood ('idle' | 'crouch' | 'yell' | 'hit' | 'smug' | 'ready', or [from, to, k]), squash (about the feet), stretch (along
-//      the facing axis), trail (-1 crest whipped forward .. 1 streaming back), wing 0..1, look {x, y}, feet, fog (false = none) }
+//      the facing axis), trail (-1 crest whipped forward .. 1 streaming back), wing 0..1, look {x, y}, feet, fog (false = none),
+//      mask (a rogue chick's bandit mask: render/rogue.js) }
 const FROSTP = {
   base: '#38aef0', lo: '#1873c4', hi: '#8fdcff', line: '#114a86', down: '#bfeaff', downLo: '#7fc4f0',
   ice: '#f4fcff', iceLo: '#74bff0', iceLine: '#2a78ba', frost: '#d6f1ff',
@@ -42,6 +43,7 @@ const MOODS = { // lid / low: upper / lower lid 0..1; brow: inward tilt (rad); c
   hit: { lid: 0.3, low: 0.2, brow: 0.55, cock: 0, pup: 0.8, open: 0.2, grit: 1, smirk: 0, shut: 1 },
   smug: { lid: 0.5, low: 0.4, brow: -0.12, cock: 0.9, pup: 1, open: 0, grit: 0, smirk: 1, shut: 0 },
   ready: { lid: 0.16, low: 0.12, brow: 0.4, cock: 0, pup: 0.82, open: 0.5, grit: 0, smirk: 0.3, shut: 0 },
+  rogue: { lid: 0.24, low: 0.1, brow: 0.44, cock: 0.25, pup: 0.9, open: 0, grit: 0, smirk: 1, shut: 0 }, // a rogue chick at rest: eyes wide open in its mask, a mean brow, a smirk
 };
 let FR = FROSTP; // the palette of the chick being drawn
 function moodOf(o) {
@@ -85,13 +87,14 @@ function frWing(ctx, s, x, y, a, far, lw, fwd) {
   form(ctx, p, { d: s * 0.035, lo: FR.wingLo, base: far ? FR.wingLo : FR.wing, hi: far ? FR.wing : FR.wingHi, line: FR.line, lw, noWeight: true, key: 'stkW' + s.toFixed(2), box: [-0.06 * s, -0.16 * s, 0.31 * s, 0.15 * s] });
   ctx.restore();
 }
+let MASKC = null; // a rogue's mask: the lids are the mask's cloth (o.mask)
 function frEye(ctx, s, E, M, lk, bl, lw) {
-  const { cx, cy, rx, ry, sd } = E, lid = lerp(M.lid - (sd > 0 ? M.cock * 0.16 : 0), 1.04, bl), ang = M.brow * 0.8 * (sd > 0 ? 1 - M.cock * 0.7 : 1);
+  const { cx, cy, rx, ry, sd } = E, lidC = MASKC || FR.lid, cheekC = MASKC || FR.base, lid = lerp(M.lid - (sd > 0 ? M.cock * 0.16 : 0), 1.04, bl), ang = M.brow * 0.8 * (sd > 0 ? 1 - M.cock * 0.7 : 1);
   const yb = cy - ry * 1.08 + 2 * ry * lid, sl = sd * Math.tan(ang), Y = (x) => yb + (x - cx) * sl;
   const el = () => { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); };
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (M.shut) { // scrunched shut: > <
-    el(); ctx.fillStyle = FR.lid; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.line; ctx.stroke();
+    el(); ctx.fillStyle = lidC; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.line; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx - sd * rx * 0.55, cy - ry * 0.3); ctx.lineTo(cx + sd * rx * 0.5, cy + ry * 0.12); ctx.lineTo(cx - sd * rx * 0.55, cy + ry * 0.5);
     ctx.lineWidth = s * 0.034; ctx.strokeStyle = FR.brow; ctx.stroke();
   } else {
@@ -102,16 +105,33 @@ function frEye(ctx, s, E, M, lk, bl, lw) {
     ctx.beginPath(); ctx.arc(pxx, pyy + ir * 0.25, ir * 0.72, 0, TAU); ctx.fillStyle = FR.irisHi; ctx.fill();
     ctx.beginPath(); ctx.arc(pxx, pyy, ir * 0.52 * (1.25 - 0.25 * M.pup), 0, TAU); ctx.fillStyle = FR.pupil; ctx.fill();
     ctx.beginPath(); ctx.arc(pxx - ir * 0.38, pyy - ir * 0.4, ir * 0.27, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.beginPath(); ctx.moveTo(cx - rx * 2, Y(cx - rx * 2)); ctx.lineTo(cx + rx * 2, Y(cx + rx * 2)); ctx.lineTo(cx + rx * 2, cy - ry * 2); ctx.lineTo(cx - rx * 2, cy - ry * 2); ctx.closePath(); ctx.fillStyle = FR.lid; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - rx * 2, Y(cx - rx * 2)); ctx.lineTo(cx + rx * 2, Y(cx + rx * 2)); ctx.lineTo(cx + rx * 2, cy - ry * 2); ctx.lineTo(cx - rx * 2, cy - ry * 2); ctx.closePath(); ctx.fillStyle = lidC; ctx.fill();
     ctx.lineWidth = Math.max(0.9, s * 0.026); ctx.strokeStyle = FR.brow; ctx.stroke(); // the lid's edge carries the attitude
     if (M.low > 0.01) { // the lower lid: the cheek pushes up in an arc
       const yl = cy + ry - 2 * ry * M.low;
       ctx.beginPath(); ctx.moveTo(cx - rx * 1.4, cy + ry * 1.3); ctx.lineTo(cx - rx * 1.4, yl + ry * 0.3); ctx.quadraticCurveTo(cx, yl - ry * 0.4, cx + rx * 1.4, yl + ry * 0.3); ctx.lineTo(cx + rx * 1.4, cy + ry * 1.3); ctx.closePath();
-      ctx.fillStyle = FR.base; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.line; ctx.stroke();
+      ctx.fillStyle = cheekC; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.line; ctx.stroke();
     }
     ctx.restore();
     el(); ctx.lineWidth = lw; ctx.strokeStyle = FR.line; ctx.stroke();
   }
+  ctx.restore();
+}
+// a bandit's mask (0.8.23 rogue chicks): a dark band round both eyes, knotted at the back of the head, its two tails loose
+const MASK = { c: '#2b2136', lid: '#463757', hi: '#54446a', line: '#120c1a' };
+function frMask(ctx, s, sw, tr, lw) {
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (const [dy, len, ph] of [[-0.05, 0.3, 0], [0.05, 0.25, 1.3]]) { // the tails
+    const fl = Math.sin(sw * 1.2 + ph) * 0.035 - tr * 0.06, x0 = -0.41 * s, y0 = -0.07 * s, x1 = x0 - len * s, y1 = y0 + (dy * 2.4 + fl) * s;
+    ctx.beginPath(); ctx.moveTo(x0, y0 - 0.035 * s); ctx.quadraticCurveTo(lerp(x0, x1, 0.5), y0 + (dy - 0.06) * s, x1, y1 - 0.045 * s); ctx.lineTo(x1 + 0.05 * s, y1 + 0.01 * s); ctx.lineTo(x1 - 0.01 * s, y1 + 0.055 * s);
+    ctx.quadraticCurveTo(lerp(x0, x1, 0.5), y0 + (dy + 0.07) * s, x0, y0 + 0.035 * s); ctx.closePath(); ctx.fillStyle = MASK.c; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = MASK.line; ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(-0.41 * s, -0.15 * s); ctx.bezierCurveTo(-0.2 * s, -0.27 * s, 0.2 * s, -0.3 * s, 0.4 * s, -0.17 * s);
+  ctx.quadraticCurveTo(0.43 * s, -0.06 * s, 0.39 * s, 0.05 * s); ctx.quadraticCurveTo(0.3 * s, 0.13 * s, 0.2 * s, 0.085 * s); ctx.quadraticCurveTo(0.1 * s, 0.17 * s, -0.06 * s, 0.14 * s);
+  ctx.bezierCurveTo(-0.2 * s, 0.11 * s, -0.3 * s, 0.03 * s, -0.41 * s, 0.01 * s); ctx.closePath();
+  ctx.fillStyle = MASK.c; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = MASK.line; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-0.3 * s, 0.045 * s); ctx.quadraticCurveTo(-0.16 * s, 0.1 * s, -0.05 * s, 0.115 * s); ctx.lineWidth = Math.max(0.8, s * 0.018); ctx.strokeStyle = MASK.hi; ctx.stroke(); // a fold catching the light
+  ctx.beginPath(); ctx.arc(-0.42 * s, -0.07 * s, 0.05 * s, 0, TAU); ctx.fillStyle = MASK.c; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = MASK.line; ctx.stroke(); // the knot
   ctx.restore();
 }
 function frBeak(ctx, s, M, lw) { // a short chick beak; it gapes wide for the yell
@@ -208,8 +228,10 @@ function frostChick(ctx, s, t, o) {
   if (M.grit && wing < 0.5) frWing(ctx, s, -0.02, 0.2, -0.75, false, lw, true);
   else frWing(ctx, s, -0.2, 0.14, lerp(0.8, -0.5, wing) + (wing > 0.9 ? Math.sin(t * 30) * 0.06 : 0), false, lw);
   const e0 = { cx: 0.27 * s, cy: -0.07 * s, rx: 0.108 * s, ry: 0.15 * s, sd: -1 }, e1 = { cx: 0.03 * s, cy: -0.065 * s, rx: 0.15 * s, ry: 0.168 * s, sd: 1 };
+  if (o.mask) { frMask(ctx, s, t * 2.6, tr, lw); MASKC = MASK.lid; }
   if (CID === 'freeze') { frEye(ctx, s, e0, M, lk, bl, lw); frEye(ctx, s, e1, M, lk, bl, lw); frBeak(ctx, s, M, lw); frHelmet(ctx, s, t, M, tr, sw, lw); }
   else castFace(ctx, s, t, M, lk, bl, lw, tr, sw, e0, e1, o);
+  MASKC = null;
   if (CID === 'bubble' && o.fog !== false && M.open < 0.3) { // blowing a bubble off the beak now and then; it pops at full size
     const u = (t * 0.38) % 1, g = ss(0.05, 0.85, u);
     if (u < 0.9 && g > 0.02) bubbleBall(ctx, (0.56 + g * 0.16) * s, (0.12 - g * 0.06) * s, (0.03 + g * 0.17) * s, t, 1);

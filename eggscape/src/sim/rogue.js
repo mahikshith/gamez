@@ -4,7 +4,7 @@
 // power at the vault. A cast entry like any other (level.rogue: [{ k, a, first, every }]): vault x twist x cast x loan.
 //
 // THE ATTACK CARD (one for the family; the kind only changes the effect):
-//   who     : a rogue chick sits OUTSIDE the vault on the rim at its own angle. It never comes in, never chases, never
+//   who     : a rogue chick sits OUTSIDE the vault, on a branch beside its upper left or upper right. It never comes in, never chases, never
 //             eats: it guards. (No villain leaves its prey for a fight: this one has no prey, the vault is its job.)
 //   sees    : the LEADER: the free egg furthest out (nearest to escaping). No free egg: it waits.
 //   warns   : `warn` s. It rears up and winds its throw; a mark is painted where the throw will land (the leader's
@@ -24,31 +24,35 @@
 import { Vec2 } from 'planck';
 
 export const ROGUE = {
-  perch: 0.7, // m outside the outer ring's reach
-  first: 5, every: 9, warn: 1.5, fly: 0.5,
+  perch: 1.05, // m outside the outer ring's reach (PERCH has each layout's own)
+  first: 4, every: 6.5, warn: 1.5, fly: 0.5,
   mode: { easy: { every: 1.35, warn: 1.3, hold: 0.75 }, medium: { every: 1, warn: 1, hold: 1 }, hard: { every: 0.82, warn: 0.85, hold: 1.1 } },
-  freeze: { lock: 3.5 },
-  bomb: { thornR: 1.2, shoveR: 2.0, push: 2.8 },
+  freeze: { lock: 4.5 },
+  bomb: { thornR: 1.2, shoveR: 2.0, push: 3.4 },
   tornado: { spin: Math.PI / 4 },
   daze: 5, dazeMax: 8, // struck by a chick whose power has no hold time of its own; the longest a strike dazes it
   pts: 200,
 };
 export const ROGUE_KINDS = ['freeze', 'bomb', 'tornado'];
+// where they perch: by the vault's shoulders on a tall screen (the room is over the vault), out at its sides on a wide one
+// (opts.rogueSide: main.js says which when the level starts). a: degrees, out: metres beyond the outer ring's reach.
+export const PERCH = { top: { a: [125, 55], out: 1.05 }, side: { a: [152, 28], out: 1.5 } };
 const copy = (G) => ({ ...G });
 
 export const rogueMethods = {
   rogueInit(L) {
     this.rogues = [];
     const list = !L.rogue ? [] : Array.isArray(L.rogue) ? L.rogue : [L.rogue];
+    const PL = PERCH[this.opts && this.opts.rogueSide ? 'side' : 'top'];
     list.forEach((o, i) => {
       if (!ROGUE_KINDS.includes(o.k)) return;
       const every = o.every || ROGUE.every;
-      this.rogues.push({ id: i, k: o.k, a: (((o.a ?? -150 + i * 120) * Math.PI) / 180), every, ph: 'idle', t: 0, cd: (o.first ?? ROGUE.first) + (i * every) / Math.max(1, list.length), tx: 0, ty: 0, ring: -1, n: 0, dz: 0, hit: 0 });
+      this.rogues.push({ id: i, k: o.k, a: (((o.a ?? PL.a[i % PL.a.length]) * Math.PI) / 180), out: o.out ?? PL.out, every, ph: 'idle', t: 0, cd: (o.first ?? ROGUE.first) + (i * every) / Math.max(1, list.length), tx: 0, ty: 0, ring: -1, n: 0, dz: 0, hit: 0 });
     });
   },
   rogueM() { return ROGUE.mode[this.mode] || ROGUE.mode.medium; },
   // where it sits (world space): on the rim, at its angle
-  roguePerch(G) { const r = this.outerR + ROGUE.perch; return { x: Math.cos(G.a) * r, y: Math.sin(G.a) * r }; },
+  roguePerch(G) { const r = this.outerR + (G.out ?? ROGUE.perch); return { x: Math.cos(G.a) * r, y: Math.sin(G.a) * r }; },
   rogueLive(G) { return G.ph !== 'daze'; },
   // the leader: the free egg furthest out. -> { e, x, y, ring } or null
   rogueLeader() {

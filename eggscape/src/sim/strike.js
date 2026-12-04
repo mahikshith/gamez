@@ -328,6 +328,7 @@ export const stkMethods = {
       B.atk = null; B.t = Math.max(B.t, 2); B.flinch = 0.9;
       hurt = this.stkHurt(T);
     }
+    if (T && T.type === 'rogue' && (T.ref.ph === 'warn' || T.ref.ph === 'throw')) cancel = true; // 0.8.23: a rogue chick struck in its wind-up loses that throw
     this.emit('stkHit', { id, x, y, boss, cancel, hurt, key: T ? T.key : '' });
     const fx = (k, t, o = {}) => K.fx.push({ k, t, max: t, x, y, key: T ? T.key : '', ...o });
     if (id === 'freeze') {

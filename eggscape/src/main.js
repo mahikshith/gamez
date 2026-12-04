@@ -106,6 +106,7 @@ import { drawRockHud } from './render/shapes.js';
 import { strikeLayer } from './render/strikehit.js'; // Chick Strike: the villains' hit reactions
 import { streakFlame } from './ui/flame.js';
 import { pictoCheck, pictoCross, pictoWarn, pictoClock, pictoFlame, pictoGem, pictoTarget, pictoCracked, pictoBroken, pictoGoal, pictoPower, pictoPerk, pictoStarMinus, pictoNoVideo } from './ui/picto.js'; // icon-first cards
+import { drawRogues, drawRogueMarks, rogueEvent, drawRogueMap } from './render/rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
 import { drawStrikeWorld, strikeEvent, drawStrikeButton, drawStrikeToken, drawStrikeStage, drawStrikeChick, strikeSeat } from './render/strike.js';
 import { drawPremiumBadge } from './render/premium.js'; // the premium chicks' crown // Chick Strike powers
 import { STRIKES, STRIKE, STRIKE_FROM, EGG_STRIKES } from './data/strikes.js';
@@ -357,14 +358,16 @@ const powerInfo = (id) => POWER_INFO[id] || { name: id, line: '', color: '#fff' 
 const strikeReach = () => Math.max(save.unlocked || 1, G.level && G.li >= 0 ? G.level.id : 0);
 // 2026-11-16: a chick bought in the shop (wallet.chicks) is open from then on, whatever the level
 // (a premium chick has no level: it is open only once bought)
-const strikesOpen = () => STRIKES.filter((S) => (!S.premium && strikeReach() >= S.unlock) || E.ownsChick(save.wallet, S.id) || DR.trialChick(save) === S.id || (G.trialChick && G.level && G.trialChick.lid === G.level.id && G.trialChick.id === S.id));
+const strikesOpen = () => STRIKES.filter((S) => (!S.premium && strikeReach() >= S.unlock) || E.ownsChick(save.wallet, S.id) || DR.trialChick(save) === S.id || (G.trialChick && G.level && G.trialChick.lid === G.level.id && G.trialChick.id === S.id)
+  || (G.level && G.level.lend === S.id)); // 0.8.23: a guardian's stop LENDS a chick for that level (trail.js)
 // 2026-11-15: the power chick is chosen per level on the intro card. It no longer carries over silently from the last
 // level; a retry of the same level keeps the choice (G.stkSel is per level id).
 function strikeFor(L, i) {
   const open = strikesOpen();
   if (!open.length || (i >= 0 && L.id < STRIKE_FROM)) return null;
   const sel = G.stkSel && G.stkSel.lid === (L && L.id) ? G.stkSel.id : null;
-  return sel && open.some((S) => S.id === sel) ? sel : null;
+  if (sel && open.some((S) => S.id === sel)) return sel;
+  return L && L.lend && STRIKE[L.lend] ? L.lend : null; // (a lent chick is on unless he picks another)
 }
 let lastCoins = null;
 // the Ledger files every change of the purse under a reason: the press that caused it, or the one named by the code (win, treasure, taste)
@@ -728,7 +731,7 @@ function startLevel(i, opts = {}) {
     const who = villainKinds(G.level).find((k) => SP.wardsHeld(save.wallet, k) > 0);
     if (who) { const w = E.sanitizeWallet(save.wallet); w.wards = { ...w.wards, [who]: w.wards[who] - 1 }; save.wallet = E.sanitizeWallet(w); G.ward = { who, secs: SP.WARD.secs }; persist(); }
   }
-  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ward: G.ward ? G.ward.secs : 0, ...G.boost, strike: strikeFor(G.level, i), perk: i === -2 ? null : eggPerkId() });
+  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ward: G.ward ? G.ward.secs : 0, ...G.boost, rogueSide: camWide(), strike: strikeFor(G.level, i), perk: i === -2 ? null : eggPerkId() });
   releaseRings(G.sim.rings); stampSweep(); // 0.8.10: the last level's ring and prop pictures go back to the phone now (render/cvfree.js)
   MS.mapRelease(i >= 0 ? envOf(i) : -1); // and the map's pictures: only the played world's band waits for the way back
   G.sim.ringSpeed = ringSpeed();
@@ -952,6 +955,7 @@ function frameOf(all, maxCh) {
   // view stays on the eggs
   if (BQ && (all || BQ.h < 2)) hds.push({ x: BQ.x, y: BQ.y + BQ.h * 0.5 });
   if (BQ && BQ.pad) R = Math.max(R, sim.outerR + BQ.pad); // L15: room for the frost gecko on the outside of the outer ring
+  if (all) for (const Gq of sim.rogues || []) { const p = sim.roguePerch(Gq); R = Math.max(R, Math.abs(p.x) + 0.75); yMax = Math.max(yMax, p.y + 1.25); } // 0.8.23 rogue chicks: the guardians on their branches stay in the shot
   for (const hd of hds) {
     if (all) { R = Math.max(R, Math.abs(hd.x) + 0.6); yMin = Math.min(yMin, hd.y - 0.6); yMax = Math.max(yMax, hd.y + 0.6); }
     else { R = Math.max(R, Math.hypot(hd.x, hd.y) + 0.6); yMin = -R; yMax = R; }
@@ -981,7 +985,7 @@ function camBase() {
   let maxCh = 0;
   for (const e of eggs) maxCh = Math.max(maxCh, sim.channelOf(e));
   const live = G.screen === 'play' && sim.state === 'play';
-  const sky = sim.eagle && sim.eagle.phase !== 'away'; // the eagle hunts round the outside: show all of it
+  const sky = (sim.eagle && sim.eagle.phase !== 'away') || !!(sim.rogues && sim.rogues.length); // the eagle hunts round the outside: show all of it (0.8.23: so do the rogue chicks' branches; a guardian's wind-up is its warning, it is always in the shot)
   const F = frameOf(true, maxCh);
   // 0.8.11 tablets (mykee: "people could download the APK on a tablet"): on a big screen the whole vault already shows
   // the eggs larger than a phone's close-up does, so the camera rests on the whole vault there, basket and hen in the
@@ -5447,6 +5451,7 @@ function handleEvents() {
         if (ev.type === 'bandCrank') lessonAsk('bandit', null, ev); else if (ev.type === 'pipWarn') lessonAsk('pip', null, ev); else if (ev.type === 'cocoRide') lessonAsk('coco', null, ev); else if (ev.type === 'urPuff' && ev.aim) lessonAsk('urchin', null, ev); // 0.8.18: their first telegraph is the meeting
         pipEvent(ev, fx, { popup, audio }); // 0.8.17 pip
         cocoEvent(ev, fx, { popup, audio }); // 0.8.17 coco
+        rogueEvent(ev, fx, { popup, audio, buzz, sim: G.sim }); // 0.8.23 rogue chicks
         seaEvent(ev, fx, { popup, audio, once: (key, text, d = 3.2) => { if (!G.predToast[key]) { G.predToast[key] = 1; lessonAsk(key, text, ev); } } }); // v3.3
         p2Event(ev, fx, P2_API); // v3.4 powers and combos
         bayouEvent(ev, fx, { popup, audio, once: (key, text, d = 3.2) => { if (!G.predToast[key]) { G.predToast[key] = 1; lessonAsk(key, text, ev); } } }); // v3.7 Gator Bayou
@@ -6856,6 +6861,7 @@ function render() {
   blastXf(() => drawRockHud(ctx, sim, k, t), 15.3); // v3.3 M10: the rocking vault's level and warning arrows
   setBossView({ top: G.cam.y + (G.play.h / 2) / G.cam.k, k: G.cam.k, u: ui.u }); // bosses (v3.1): the cloud comes into view
   blastXf(() => drawBossRings(ctx, sim, k, t), 12.1); // bosses (v3.1): frost, ice patches, walls, telegraphs on the rings
+  if (sim.rogues && sim.rogues.length) drawRogueMarks(ctx, sim, k, t, !!save.calm); // 0.8.23 rogue chicks: where the throw will land, the ring it will take
   blastXf(() => drawSalHeat(ctx, sim, k, t, !!save.calm), 13.2); // v3.2: red-hot ring sections and the salamander's target mark
   blastXf(() => drawP2Back(ctx, sim, k, t), 14.1); // v3.4: live ring, scorched sponge, iron bars, brittle thorns, blackout, laser beak
   const SL0 = (types, fn) => strikeLayer(ctx, sim, k, t, types, (c) => crowFlinch(c, sim, types, fn));
@@ -6921,6 +6927,7 @@ function render() {
   blastXf(() => drawBossOver(ctx, sim, k, t), 7.3); // bosses (v3.1): icicles, thrown orbs, fog, gale streaks
   { const wx = warpXfBegin(ctx, sim, 'e'); SL(['eagle'], (c) => W.drawEagleAt(c, sim, t, k)); warpXfEnd(ctx, wx); }
   blastXf(() => drawP2Front(ctx, sim, k, t), 11.3); // v3.4: decoy, frozen/zapped creatures, beams, spin, pepper cloud
+  if (sim.rogues && sim.rogues.length) drawRogues(ctx, sim, k, t, !!save.calm); // 0.8.23 rogue chicks on their branches, the throw in the air
   drawStrikeWorld(ctx, sim, k, t, G.henAt, (e) => drawEggFelt(e, t, k)); // Chick Strike: the chick on the hen's back, its flight, glue, twisters, chains
   drawAllies(ctx, sim, t, k); // v3.4: rooster and goose, in front of the vault AND of every creature layer (never half behind a villain)
   if (G.hintShow && G.screen === 'play') drawHintArrow(sim.rings[G.hintShow.ring], G.hintShow, t);
@@ -12347,6 +12354,17 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     let pr = 0;
     if (can && tapOk) { const bx = MS.stopBox(L, st, false), x0 = Math.min(p.x + bx.x0, p.x - 24), x1 = Math.max(p.x + bx.x1, p.x + 24), y0 = p.y + bx.y0, y1 = Math.max(p.y + bx.y1, y0 + 48); ui.button('tlv:' + k, '', x0, y0, x1 - x0, y1 - y0, { ghost: true }); pr = calm ? 0 : ui.pressAmt('tlv:' + k, ui.pressedId === 'tlv:' + k); }
     const o = { w, num: k + 1, stars, boss: false, DPR, p: pr, part: henIn ? 'back' : 'all' };
+    { // 0.8.23 a guardian's stop: its rogue chick stands watch beside it (dizzy, once the stop is won): on the spot by the stop that the road, the other stops and the chest keep clearest of
+      const RG = (Array.isArray(T.levels[k].rogue) ? T.levels[k].rogue : []).slice(0, 2), gs = L.stopR * 0.78, R = L.stopR, took = [];
+      const clear = (x, y) => { let m = 1e9; for (let i = 0; i < PL.P.length; i += 2) m = Math.min(m, Math.hypot(PL.P[i].x - x, PL.P[i].y - (y + gs * 0.4))); for (const q of [...PL.stops, PL.chest]) if (q !== p) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.6); for (const q of took) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 0.6); if (x < PL.x0 + R || x > PL.x0 + PL.w - R) m = -1; return m; };
+      for (const g of RG) {
+        let best = null;
+        for (const [fx, fy] of [[1.6, 0], [-1.6, 0], [1.05, -1.2], [-1.05, -1.2], [2.5, -0.2], [-2.5, -0.2], [1.5, 1.0], [-1.5, 1.0]]) { const x = p.x + fx * R, y = p.y - gs * 0.36 + fy * R, c = clear(x, y) - Math.abs(fx) * R * 0.08; if (!best || c > best.c) best = { x, y, c, sd: fx > 0 ? 1 : -1 }; }
+        took.push({ ...best, k: g.k });
+      }
+      took.sort((q1, q2) => q1.y - q2.y);
+      for (const q of took) drawRogueMap(ctx, q.k, q.x, q.y, gs, calm ? 0 : t, stars > 0, q.sd > 0);
+    }
     if (henIn) MS.drawStopCall(ctx, L, p.x, p.y, t, calm, false);
     MS.drawStop(ctx, L, p.x, p.y, st, o);
     if (henIn) {
@@ -12418,7 +12436,9 @@ function mapFocusWorld(w) {
 // ghost finger; a shut gate tapped shows its puzzle BIG, each piece's three levels round it with their stars, and says
 // the rule in one line
 function twinkle(x, y, r, a) { if (a <= 0.01 || r <= 0.2) return; ctx.save(); ctx.globalAlpha *= a; ctx.translate(x, y); ctx.fillStyle = '#fffbe0'; for (let k = 0; k < 2; k++) { ctx.beginPath(); ctx.ellipse(0, 0, k ? r * 0.2 : r, k ? r : r * 0.2, 0, 0, TAU); ctx.fill(); } ctx.fillStyle = 'rgba(255,214,90,0.5)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, TAU); ctx.fill(); ctx.restore(); }
+let TELL_UP = false; // the big puzzle is up over the map (this frame)
 function drawPuzzleFx(L, sy, pzAt, PM, NU, vt, vb, b0, r0) {
+  TELL_UP = false;
   const u = ui.u, A = ui.A, t = G.t, calm = save.calm;
   const tapHand = (z, el, len) => { const a = clamp(el / 0.25, 0, 1) * (1 - clamp((el - len + 0.4) / 0.4, 0, 1)), q = (Math.max(0, el) % 0.9) / 0.9, down = q > 0.4 && q < 0.65; if (el > 0 && a > 0.01) teachHand(ctx, z.x + z.r * 0.75, z.y + z.r * (down ? 0.5 : 0.85), Math.min(52 * u, z.r * 2.6), down, a * 0.95); };
   const pz = PM && pzAt[PM.w];
@@ -12450,7 +12470,7 @@ function drawPuzzleFx(L, sy, pzAt, PM, NU, vt, vb, b0, r0) {
       const R = Math.min(72 * u, A.w * 0.19, (vb - vt) * 0.2), br = R * 0.2, rowY = R + br * 2.2, tellY = rowY + br * 3.7, tot = R + tellY + 14 * u;
       const cx = A.cx, cy = clamp(zb.y - R * 1.6, vt + R + 16 * u, Math.max(vt + R + 16 * u, vb - tellY - 20 * u)), x = zb.x + (cx - zb.x) * k, y = zb.y + (cy - zb.y) * k, r = zb.r + (R - zb.r) * k * (calm ? 1 : 1 + 0.08 * Math.sin(Math.PI * clamp(el / 0.5, 0, 1)));
       ctx.save(); ctx.globalAlpha = 0.62 * k; ctx.fillStyle = '#0f1430'; ctx.fillRect(0, vt, W_, H_ - vt); ctx.restore(); // the map steps back (the whole of it: no box)
-      if (k > 0.2) { ui.buttons.length = b0; ui.rects.length = r0; ui.button('trail:tellok', '', A.x, vt, A.w, vb - vt, { ghost: true }); } // (while it is up nothing under it is tapped: a tap anywhere puts it away)
+      if (k > 0.2) { TELL_UP = true; ui.buttons.length = b0; ui.rects.length = r0; ui.button('trail:tellok', '', A.x, vt, A.w, vb - vt, { ghost: true }); } // (while it is up nothing under it is tapped: a tap anywhere puts it away)
       ctx.save(); ctx.globalAlpha = k; const g = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 2.1); g.addColorStop(0, 'rgba(255,232,150,0.6)'); g.addColorStop(1, 'rgba(255,232,150,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.1, 0, TAU); ctx.fill(); ctx.restore();
       ctx.save(); ctx.globalAlpha = clamp(k * 1.6, 0, 1);
       MT.drawPuzzle(ctx, x, y, r, zb.pieces, { w: NU.w, t, calm, pulse: calm ? 0 : 0.5 + 0.5 * Math.sin(t * 6) });
@@ -12466,7 +12486,7 @@ function drawPuzzleFx(L, sy, pzAt, PM, NU, vt, vb, b0, r0) {
         ctx.restore();
         if (pop > 0.9 && kb > 0.9) ui.text(String(row.id), bx, by + br * 0.04, { size: br * 1.15, align: 'center', color: '#fff', stroke: done ? '#7a3c00' : '#2a3344', strokeW: br * 0.24, tag: 'trail:tell:lv' + row.id, group: 'trail:tell', noRecord: true });
       }));
-      if (kb > 0.6) ui.text('3 stars on every level!', cx, cy + tellY, { size: (mapWide() ? 20 : 23) * u, align: 'center', color: '#fff', stroke: 'rgba(40,20,4,0.9)', strokeW: 4 * u, maxW: A.w - 28 * u, wave: true, tag: 'trail:tell', group: 'trail:tell' });
+      if (kb > 0.6) ui.text('3 stars on every level!', cx, cy + tellY, { size: (mapWide() ? 20 : 23) * u, align: 'center', color: '#fff', stroke: 'rgba(40,20,4,0.9)', strokeW: 4 * u, maxW: A.w - 28 * u, wave: true, tag: 'trail:tell', group: 'btn:trail:tellok' }); // (its group: the tap catcher's, which lies over the whole view)
     }
   }
 }
@@ -12588,7 +12608,7 @@ function drawLevels() {
   // the hen's trip; a piece PRESENTED (its three levels won, some short of three stars), a piece made WHOLE and the lock
   // OPENING hold the trip while they play. It is filed as it starts: nothing plays twice
   if (G.pieceMo && (G.pieceMo.sv !== save || G.t - G.pieceMo.t0 > PIECE_T[G.pieceMo.kind])) { const M = G.pieceMo; G.pieceMo = null; if (M.sv === save && M.kind === 'open' && G.mapTravel && !G.mapTravel.unl) G.mapTravel.stay = 1; } // (the lock open: she walks on, but no level card opens by itself: the way in glows)
-  if (!G.pieceMo && !G.trailView && !G.mapGate && !G.treasure && !G.trailNudge && !G.sideReveal && !modalOpen() && !G.settingsOpen && G.screenT > 0.3) for (const T of TRL.TRAILS) {
+  if (!G.pieceMo && !G.trailView && !G.mapGate && !G.gateMoment && !G.midOpen && !G.treasure && !G.trailNudge && !G.sideReveal && !modalOpen() && !G.settingsOpen && G.screenT > 0.3) for (const T of TRL.TRAILS) {
     if (!envOpen(T.w)) continue;
     let nw = TRL.pieceNews(save, T.w); if (!nw) continue;
     if (save.calm || !MT.trailSpot(L, T.w)) { for (let n = 0; nw && n < 9; n++) { TRL.pieceFile(save, T.w, nw); nw = TRL.pieceNews(save, T.w); } persist(); continue; } // (calm: it stands as it is, no show)
@@ -12729,7 +12749,8 @@ function drawLevels() {
     if (unl && !(openMo && ms < 1.3) && !TRL.trailChestOpened(save, q.w)) MS.drawLead(ctx, q.P, sy, t, { u, w: MSIDE.forkW(L), calm });
     // (its tap box starts clear of the nest it leaves: that nest's own tap comes first)
     const nx = L.stops[q.i].x, cl = L.stopR * 1.5, bx = Math.max(A.x, q.side > 0 ? Math.max(q.box.x0, nx + cl) : q.box.x0), bw = Math.min(A.x1, q.side > 0 ? q.box.x1 : Math.min(q.box.x1, nx - cl)) - bx; let by = q.box.y0 - sy, bh = q.box.y1 - q.box.y0; if (bh < 48) { by -= (48 - bh) / 2; bh = 48; }
-    if (!tvQ && bw >= 40 && by >= vt + 2 * u && by + bh <= tapBot) ui.button('trail:' + q.w, '', bx, by, bw, bh, { ghost: true });
+    if (!ctaOn && bx < A.x + pad + 60 * u && by + bh > A.y1 - pad - 60 * u) bh = A.y1 - pad - 60 * u - by; // (no PLAY bar: the gear stands at the foot on the left; the gate's tap box stops short of it)
+    if (!tvQ && bw >= 40 && bh >= 40 && by >= vt + 2 * u && by + bh <= tapBot) ui.button('trail:' + q.w, '', bx, by, bw, bh, { ghost: true });
   }
   const PL = MS.PLACES;
   const placeW = Object.keys(PL).map(Number).sort((a, b) => b - a);
@@ -13037,13 +13058,13 @@ function drawLevels() {
   ui.ribbon(wname, (titleL + titleR) / 2, hy - 18 * u, rbw, 36 * u, { color: MS.WORLD_LOOK[wv].accent, size: 20 * u, tag: 'levels:title' });
   // (0.8.23, mykee 2026-12-03 17:27: "at the top of the world map never show 56 levels to go or the progress bar": the bar of the whole journey and its count are gone; the map itself shows how far he is)
   // the big PLAY at the foot of the screen (the map runs on under it)
-  if (ctaOn) {
+  if (ctaOn && !(wide && TELL_UP)) { // (on its side the PLAY bar lies over the map: it steps back with the map while the big puzzle is up)
     if (!wide) { const fb = ctx.createLinearGradient(0, ctaY - 30 * u, 0, H_); fb.addColorStop(0, 'rgba(20,10,30,0)'); fb.addColorStop(1, 'rgba(20,10,30,0.5)'); ctx.fillStyle = fb; ctx.fillRect(0, ctaY - 30 * u, W_, H_ - ctaY + 30 * u); }
     // 2026-11-27 (mykee: "we will make the settings available from the world map page"): the gear at the thumb, left of PLAY
     const gw = ctaH + 10 * u;
     ui.button('settings', '', ctaX, ctaY, ctaH, ctaH, { face: ui.faceOf('#7a48e8'), icon: (c, x, y, sz) => settingsIcon(c, x, y, sz * 1.1, '#fff4dc'), iconS: 1.5, round: 18 * u });
     ui.button('lv:' + nx, `PLAY  Level ${LEVELS[nx].id}`, ctaX + gw, ctaY, ctaW - gw, ctaH, { kind: 'primary', shimmer: true, icon: ICON.play, size: (wide ? 20 : 23) * u, round: 18 * u });
-  } else ui.button('settings', '', A.x + pad, A.y1 - pad - 56 * u, 56 * u, 56 * u, { face: ui.faceOf('#7a48e8'), icon: (c, x, y, sz) => settingsIcon(c, x, y, sz * 1.1, '#fff4dc'), iconS: 1.5, round: 18 * u });
+  } else if (!TELL_UP) ui.button('settings', '', A.x + pad, A.y1 - pad - 56 * u, 56 * u, 56 * u, { face: ui.faceOf('#7a48e8'), icon: (c, x, y, sz) => settingsIcon(c, x, y, sz * 1.1, '#fff4dc'), iconS: 1.5, round: 18 * u });
   waitMark(X1, wmY, 46 * u); // 0.8.17: rewards that waited for a connection, over PLAY's right end
   drawShopTour(G.shopBtnAny && G.shopBtnAny.t === G.t ? G.shopBtnAny : null); // 0.8.17: once level 3 is won, where the shop is (tour.js)
   drawShopHand(); // 0.8.14: once, the first time the shop mark turns on
