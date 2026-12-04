@@ -38,7 +38,7 @@ import { ALLY_DEMOS } from './data/ally-demos.js';
 import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
-import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS } from './ui/store.js';
+import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
 import * as SK from './skip.js'; // 2026-11-23: the pause page's Skip level (one rewarded video)
@@ -9209,8 +9209,13 @@ function drawLevelIntro1(L, acc) {
   };
   const LENT = G.li === -3 && luckyS() ? luckyS().powers : [], LENT_H = 46 * s;
   const DOTS = hasCh ? 14 * s : 0; // the two pages' dots, over the button
+  // 0.8.23 (mykee 2026-12-04 00:32, 00:34: "carousel kind of a thing with a centre circle like shop"): who and what is
+  // in the level stands on the shop's DIAL along the bottom edge: the one in the gold ring plays on the stage, a swipe
+  // turns it. PLAY sits right over the dial, the boosters over PLAY, always in view (they are never in the dial).
+  let dialOn = false; const DIALH = (land ? 86 : 112) * s, footH = () => (dialOn ? DIALH + 12 * s : mb);
   const bottom = (x, w, g = gp) => { // from the bottom of the safe rect up; returns the top of what it drew
-    let y = A.y1 - mb - BTN;
+    if (dialOn) dialRow(x, A.y1 - DIALH, w, DIALH);
+    let y = A.y1 - footH() - BTN;
     bigButton(x, y, w);
     if (DOTS) { y -= DOTS; for (let i = 0; i < 2; i++) { const on = (i === 1) === pick; ctx.beginPath(); ctx.arc(x + w / 2 + (i - 0.5) * 16 * s, y + DOTS * 0.42, (on ? 4.2 : 3.2) * s, 0, TAU); ctx.fillStyle = on ? '#ffd23a' : 'rgba(255,246,220,0.5)'; ctx.fill(); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(40,20,5,0.6)'; ctx.stroke(); } }
     G.stripRect = null; G.stripS = null;
@@ -9229,7 +9234,7 @@ function drawLevelIntro1(L, acc) {
     if (rh > 0) { y -= g + rh; ringSpeedStrip(x, y, w, s); }
     return y;
   };
-  const bottomH = (w, g = gp) => mb + BTN + DOTS + (LENT.length ? g + LENT_H : 0) + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
+  const bottomH = (w, g = gp) => footH() + BTN + DOTS + (LENT.length ? g + LENT_H : 0) + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
   // card819: PLAY with no booster ticked (press 'go', ui/nudge.js): the owned ones' tick boxes pulse, a ghost finger taps the
   // best one (1.2 s), PLAY beats until a tick or the next tap. Calm: a steady gold rim, no finger.
   const NG = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done ? G.goNudge : null;
@@ -9299,51 +9304,41 @@ function drawLevelIntro1(L, acc) {
 
   // ---- the faces: one row of round pictures, the chick first; tap: its demo in the hero (the chick: the picker)
   const fcs = [...(hasCh ? [{ key: 'chick', type: 'chick' }] : []), ...faces];
-  const faceRow = (x0, y, w0, D) => {
-    const n = fcs.length, g = Math.max(8 * s, D * 0.16), tot = n * D + (n - 1) * g, r = D / 2;
-    // lint819: a row too long for the column scrolls in a window of whole faces (centred; the arrows in the margins
-    // beside it), so at rest and at either end no face is cut to a sliver (it was 11 px of 56 at 853x384)
-    const fit = Math.max(1, Math.floor((w0 + g) / (D + g))), w = n > fit ? fit * D + (fit - 1) * g : w0, x = x0 + (w0 - w) / 2, mg = (w0 - w) / 2;
-    const S = G.faceS && G.faceS.lid === pg.lid ? G.faceS : (G.faceS = { lid: pg.lid, y: 0, v: 0, max: 0, t: G.t });
-    S.max = Math.max(0, tot - w); S.step = D + g; glide(S);
-    { const pi = fcs.findIndex((F) => F.key === H.cur.key), X0 = pi * (D + g); // card819: the face playing now glides into view
-      if (S.max > 0 && pi >= 0 && H.auto !== H.tx && !(G.pdrag && G.pdrag.moved && G.pdrag.sc === S)) { H.auto = H.tx; if (X0 < S.y || X0 + D > S.y + w) { S.v = 0; S.to = clamp(Math.round((X0 - (w - D) / 2) / S.step) * S.step, 0, S.max); } } } // (to a whole face)
-    const V = { x: x - 6 * s, y, w: w + 12 * s, h: D + 16 * s }, off = S.max > 0 ? x - snapPx(S.y, DPR) : x + (w - tot) / 2;
-    if (S.max > 0) { G.carRect = V; G.carS = S; }
-    const r0 = ui.rects.length, b0 = ui.buttons.length;
-    ctx.save(); ctx.beginPath(); ctx.rect(V.x, V.y - 6 * s, V.w, V.h + 6 * s); ctx.clip();
-    fcs.forEach((F, i) => {
-      const X = off + i * (D + g) + r, Y = y + 8 * s + r;
-      if (X + r < V.x - 4 * s || X - r > V.x + V.w + 4 * s) return;
-      const playing = H.cur.key === F.key, demo = !F.plan ? false : demos.some((q) => q.key === F.key);
-      const isNew = F.type !== 'chick' && F.n < 2, tp = G.lcPop && G.lcPop.id === 'face:' + F.key ? G.t - G.lcPop.t0 : 9;
-      const k = popK(0.08 + Math.min(i, 8) * 0.035, 0.26) * (tp < 0.3 && !calm ? 1 + 0.12 * Math.sin((tp / 0.3) * Math.PI) : 1) * (playing ? 1.08 : 1);
-      if (k <= 0.01) return;
-      ctx.save(); ctx.translate(X, Y - (playing ? 3 * s : 0)); ctx.scale(k, k);
-      ctx.beginPath(); ctx.ellipse(0, r * 0.98, r * 0.78, r * 0.16, 0, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill();
-      if (playing && !low) { ctx.save(); ctx.shadowColor = '#7dff5a'; ctx.shadowBlur = 16 * s; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = '#5cbf3a'; ctx.fill(); ctx.restore(); }
-      const bg = F.bg ? F.bg : F.type === 'chick' ? ['#bfe6ff', '#5a9fd8'] : F.type === 'boss' ? PORTRAIT_BG.boss : F.type === 'villain' ? PORTRAIT_BG.creature : F.type === 'hazard' ? PORTRAIT_BG.hazard : F.type === 'ally' ? ['#ffe0b8', '#e0864a'] : F.type === 'floor' ? ['#6f8fbf', '#2f4370'] : ['#fff4d6', '#e8b866'];
-      const gr = ctx.createLinearGradient(0, -r, 0, r); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]);
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = gr; ctx.fill();
-      ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r - 2 * s, 0, TAU); ctx.clip();
-      if (F.type === 'chick') { const cid = T.id || (items[0] && items[0].S.id); if (cid) drawStrikeChick(ctx, cid, 0, r * 0.2, r * 1.45, calm ? 0.4 : G.t, { feet: false, fog: false }); }
-      else F.art(ctx, 0, 0, r);
-      ctx.restore();
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.lineWidth = (playing ? 4 : 2.5) * s; ctx.strokeStyle = playing ? '#5cdc3a' : F.type === 'boss' ? '#ffb0a0' : '#fff6dc'; ctx.stroke();
-      if (playing) { const mr = 9 * s, mx = -r * 0.72, my = -r * 0.72; ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.moveTo(mx - mr * 0.3, my - mr * 0.45); ctx.lineTo(mx + mr * 0.5, my); ctx.lineTo(mx - mr * 0.3, my + mr * 0.45); ctx.closePath(); ctx.fillStyle = '#2f7a1c'; ctx.fill(); }
-      else if (isNew && !demo) { ctx.beginPath(); ctx.arc(r * 0.72, -r * 0.72, 6 * s, 0, TAU); ctx.fillStyle = '#ff9f1c'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); } // new to this player
-      if (F.type === 'chick' && chickMark) tabMark(r * 0.74, -r * 0.7, 9 * s);
-      ctx.restore();
-      const rect = { x: X - r, y: Y - r, w: D, h: D };
-      ui.record(rect, 'intro:face' + i, 'intro:faces'); ui.buttons.push({ id: 'face:' + F.key, ...rect });
-    });
+  const paintFace = (F, X, Y, r, i, ad) => { // one face on the dial (the shop's dial draws the track, the fan and the gold ring)
+    const playing = H.cur.key === F.key, demo = !F.plan ? false : demos.some((q) => q.key === F.key), isNew = F.type !== 'chick' && F.n < 2;
+    const tp = G.lcPop && G.lcPop.id === 'face:' + F.key ? G.t - G.lcPop.t0 : 9, k = tp < 0.3 && !calm ? 1 + 0.12 * Math.sin((tp / 0.3) * Math.PI) : 1;
+    ctx.save(); ctx.translate(X, Y); ctx.scale(k, k);
+    const bg = F.bg ? F.bg : F.type === 'chick' ? ['#bfe6ff', '#5a9fd8'] : F.type === 'boss' ? PORTRAIT_BG.boss : F.type === 'villain' ? PORTRAIT_BG.creature : F.type === 'hazard' ? PORTRAIT_BG.hazard : F.type === 'ally' ? ['#ffe0b8', '#e0864a'] : F.type === 'floor' ? ['#6f8fbf', '#2f4370'] : ['#fff4d6', '#e8b866'];
+    const gr = ctx.createLinearGradient(0, -r, 0, r); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = gr; ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r - 2 * s, 0, TAU); ctx.clip();
+    if (F.type === 'chick') { const cid = T.id || (items[0] && items[0].S.id); if (cid) drawStrikeChick(ctx, cid, 0, r * 0.2, r * 1.45, calm ? 0.4 : G.t, { feet: false, fog: false }); }
+    else F.art(ctx, 0, 0, r);
     ctx.restore();
-    clipRecorded(r0, b0, V);
-    if (S.max > 0) { // more this way: the round arrows the page's other rows use
-      const out = mg >= 14 * s; // (in the margins beside the window when there are any; else over its ends, as before)
-      if (S.y > 2) chevron(out ? x - mg / 2 : x + 6 * s, y + 8 * s + r, 13 * s, 'l', 0.9);
-      if (S.y < S.max - 2) chevron(out ? x + w + mg / 2 : x + w - 6 * s, y + 8 * s + r, 13 * s, 'r', 0.9);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = F.type === 'boss' ? '#ffb0a0' : '#fff6dc'; ctx.stroke();
+    if (isNew && !demo && !playing) { ctx.beginPath(); ctx.arc(r * 0.72, -r * 0.72, 6 * s, 0, TAU); ctx.fillStyle = '#ff9f1c'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); } // new to this player
+    if (F.type === 'chick' && chickMark) tabMark(r * 0.74, -r * 0.7, 9 * s);
+    ctx.restore();
+    ui.record({ x: X - r, y: Y - r, w: 2 * r, h: 2 * r }, 'intro:face' + i, 'intro:dial');
+  };
+  const dialRow = (x, y, w, h) => {
+    const n = fcs.length, r = Math.max(22, Math.min(30 * s, h * 0.3)), step = 2 * r + 16 * s, pi = Math.max(0, fcs.findIndex((F) => F.key === H.cur.key));
+    let R = G.lcDial;
+    if (!R || R.lid !== pg.lid) { R = G.lcDial = { lid: pg.lid, y: pi * step, v: 0, max: 0, t: G.t, tgt: null, at: pi, user: false }; H.auto = H.tx; }
+    if (R.step && R.step !== step) { R.y = (R.y / R.step) * step; if (R.tgt != null) R.tgt = (R.tgt / R.step) * step; } // the screen turned
+    const held = !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === R);
+    if (held) R.user = true;
+    if (H.auto !== H.tx && !held) { H.auto = H.tx; R.user = false; R.goto = pi; } // the scene changed (its own turn, a tapped face): its face turns into the ring
+    dialStep(R, n, step, G.t, held, calm);
+    if (R.tick) { R.tick = 0; if (held || R.user) buzz('tick'); }
+    // a face the finger brought into the ring plays its scene (the chick has no scene here: a tap on it opens its page)
+    if (R.user && !held && R.tgt != null && Math.abs(R.y - R.tgt) < step * 0.08) {
+      const F = fcs[clamp(Math.round(R.tgt / step), 0, n - 1)]; R.user = false;
+      if (F && F.plan && F.key !== H.cur.key) { const k = (H.cyc || []).findIndex((q) => q.key === F.key); if (k >= 0) H.i = k; lcSwap(H, F); H.pin = F.key; H.reps++; H.auto = H.tx; }
     }
+    if (R.max > 0) { G.carRect = { x, y: y - 6 * s, w, h: h + 6 * s }; G.carS = R; }
+    const e = calm ? 1 : ease01(clamp((st - 0.08) / 0.4, 0, 1));
+    shopDial(ui, ctx, fcs, clamp(R.y / step, 0, n - 1), x, w, y, h, s, G.t, e, DPR, () => false, { paint: (c, F, X, Y, rr, i, ad) => paintFace(F, X, Y, rr, i, ad), id: (F) => 'face:' + F.key, tag: 'intro:dial', centre: true });
   };
   const faceH = (D) => D + 16 * s;
 
@@ -9537,14 +9532,15 @@ function drawLevelIntro1(L, acc) {
       pickHero({ x: x0, y: top + 2 * s, w: iw, h: y - gp * 0.5 - top - 2 * s }); carRow(x0, cy, iw); wayRow(x0, wy, iw);
       header(x0, hdrY, iw); bottom(x0, iw);
     } else {
-      const nbk = 1 + (nF ? 1 : 0) + (goals ? 1 : 0) + (showBoost ? 1 : 0) + (ringStripH(x0, iw, s) > 0 ? 1 : 0) + 1; // the blocks; a gap above each
+      dialOn = nF > 0;
+      const nbk = 1 + (goals ? 1 : 0) + (showBoost ? 1 : 0) + (ringStripH(x0, iw, s) > 0 ? 1 : 0) + 1; // the blocks; a gap above each
       const avail = A.y1 - mb - top, gmin = 12 * s;
-      let D = faceD(iw), SH = goals ? STARH : 0;
-      const fixed = () => (nF ? faceH(D) : 0) + SH + bottomH(iw, 0) - mb;
+      let SH = goals ? STARH : 0;
+      const fixed = () => SH + bottomH(iw, 0) - mb;
       const stMax = Math.min(Vw * 1.05, 520 * s), stMin = 150 * s;
       let stH = clamp(avail - fixed() - nbk * gmin, stMin, stMax);
       let slack = avail - fixed() - stH - nbk * gmin;
-      if (slack > 0) { const gr = 1 + clamp((slack * 0.35) / Math.max(1, (nF ? faceH(D) : 0) + SH), 0, 0.16), f0 = fixed(); SH *= gr; D = faceD(iw, gr); slack -= fixed() - f0; }
+      if (slack > 0 && SH > 0) { const gr = 1 + clamp((slack * 0.35) / SH, 0, 0.16), f0 = fixed(); SH *= gr; slack -= fixed() - f0; }
       const g = Math.max(6 * s, gmin + Math.max(0, slack) / nbk);
       // 0.8.23 (mykee: "fit the goals and the side chips into the goals: show the AIM at the top, with its information"):
       // the three goals lead the page, the chips in force (the streak's flame, a free try, the egg's power) in the same
@@ -9552,11 +9548,9 @@ function drawLevelIntro1(L, acc) {
       let y = top + g;
       const sy = goals ? y : null; if (goals) y += SH + g;
       const V = { x: A.x + 4 * s, y, w: Vw, h: stH }; y += stH + g;
-      const fy = nF ? y : null;
       stageBack(V, { y: y - g * 0.5 });
       drawStage(V);
       if (goals) aimRow(x0, sy, iw, SH); else perkCorner(x0 + iw, V.y + V.h - 6 * s);
-      if (nF) faceRow(x0, fy, iw, D);
       header(x0, hdrY, iw);
       bottom(x0, iw, g);
     }
@@ -9576,16 +9570,16 @@ function drawLevelIntro1(L, acc) {
       // 0.8.23 (qa-overlap rs-strip at 853x384): with the ring speed strip on the card (levels 2 to 5, until it is tried)
       // a low screen has no room for the row of faces as well: the strip lay over them. The faces sit out until the
       // strip has gone; nothing is shrunk to fit.
-      const nF2 = nF && !(strip && faceH(faceD(rw, 0.82)) + (goals ? STARH * 0.82 : 0) + rest + 4 * s * 5 > avail) ? nF : 0;
-      const nb = (nF2 ? 1 : 0) + (goals ? 1 : 0) + (showBoost ? 1 : 0) + (strip ? 1 : 0) + 1;
-      const want = (nF2 ? faceH(faceD(rw)) : 0) + (goals ? STARH : 0);
-      const fit = want > 0 ? clamp((avail - rest - 8 * s * nb) / want, 0.82, 1) : 1;
-      const D = faceD(rw, fit), SH = STARH * fit, used = (nF2 ? faceH(D) : 0) + (goals ? SH : 0) + rest;
+      const nF2 = nF && !(strip && DIALH + 12 * s - mb + (goals ? STARH * 0.82 : 0) + rest + 4 * s * 5 > avail) ? nF : 0;
+      const nb = (goals ? 1 : 0) + (showBoost ? 1 : 0) + (strip ? 1 : 0) + 1;
+      dialOn = nF2 > 0; const rest2 = bottomH(rw, 0) - mb;
+      const want = goals ? STARH : 0;
+      const fit = want > 0 ? clamp((avail - rest2 - 8 * s * nb) / want, 0.82, 1) : 1;
+      const SH = STARH * fit, used = (goals ? SH : 0) + rest2;
       const g = Math.max(4 * s, (avail - used) / nb);
       let by = top + g;
       drawStage(V);
       if (goals) { aimRow(rx, by, rw, SH); by += SH + g; } else perkCorner(V.x + V.w - 8 * s, V.y + V.h - 8 * s);
-      if (nF2) faceRow(rx, by, rw, D);
       header(x0, hdrY, W0);
       bottom(rx, rw, g);
     }

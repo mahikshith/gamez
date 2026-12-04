@@ -1353,7 +1353,7 @@ function stageBack(ctx, items, f, W, h, fr) {
 
 // ---- the row: glide (a fling), then spring into the nearest slot with a little overshoot. R.go: +1 / -1 (arrows,
 // keys), R.goto: an index (a thumbnail). R.tick is set when a new item settles in the ring (main.js: a soft tick).
-function carStep(R, n, step, t, held, calm) {
+export function carStep(R, n, step, t, held, calm) {
   R.step = step; R.max = Math.max(0, (n - 1) * step);
   const dt = Math.min(0.05, Math.max(0, t - (R.t || t))); R.t = t;
   const idx = () => Math.max(0, Math.min(n - 1, Math.round((R.tgt != null ? R.tgt : R.y) / step)));
@@ -1388,7 +1388,8 @@ const tickMark = (ctx, x, y, r, s) => {
 };
 // the dial: an arc that bulges upward along the bottom edge. f: the row's position; e: the entrance (0..1: it slides up
 // from the bottom edge and its thumbnails fan out from the centre)
-function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine) {
+// o (the level card's dial, main.js): { paint(ctx, item, X, Y, rr, i, ad): its own thumbnail; id: (item, i) => the tap's id; tag }
+export function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine, o = {}) {
   const r = Math.max(22, Math.min(30 * s, h * 0.3)), ring = r + 7 * s, cx = x0 + w / 2, step = 2 * r + 16 * s, cy = y + ring + 3 * s + (1 - e) * (h + 30 * s);
   const drop = (d) => Math.min(d * d, 12) * Math.min(4.6 * s, h * 0.045), edgeL = x0 + 2 * s, edgeR = x0 + w - 2 * s;
   // the track
@@ -1407,13 +1408,16 @@ function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine) {
     a *= clamp01((Math.min(X - edgeL, edgeR - X) - rr) / (16 * s)); // never touching the edge: it fades out before
     if (a < 0.02) continue;
     ctx.save(); ctx.globalAlpha *= a;
-    const g = ctx.createRadialGradient(X, Y - rr * 0.4, rr * 0.1, X, Y, rr); g.addColorStop(0, '#7656c8'); g.addColorStop(1, '#3a2378');
-    ctx.beginPath(); ctx.arc(X, Y, rr, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = 'rgba(255,240,214,0.45)'; ctx.stroke();
-    const tc = thumb(items[i], 2 * r * 0.98, dpr);
-    if (tc) ctx.drawImage(tc, X - rr * 0.98, Y - rr * 0.98, 2 * rr * 0.98, 2 * rr * 0.98);
-    if (mine(items[i])) tickMark(ctx, X + rr * 0.72, Y + rr * 0.68, 8.5 * s * k, s);
+    if (o.paint) o.paint(ctx, items[i], X, Y, rr, i, ad);
+    else {
+      const g = ctx.createRadialGradient(X, Y - rr * 0.4, rr * 0.1, X, Y, rr); g.addColorStop(0, '#7656c8'); g.addColorStop(1, '#3a2378');
+      ctx.beginPath(); ctx.arc(X, Y, rr, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = 'rgba(255,240,214,0.45)'; ctx.stroke();
+      const tc = thumb(items[i], 2 * r * 0.98, dpr);
+      if (tc) ctx.drawImage(tc, X - rr * 0.98, Y - rr * 0.98, 2 * rr * 0.98, 2 * rr * 0.98);
+      if (mine(items[i])) tickMark(ctx, X + rr * 0.72, Y + rr * 0.68, 8.5 * s * k, s);
+    }
     ctx.restore();
-    if (ad > 0.5 && a > 0.85) { const hz = Math.max(48, 56 * s); ui.buttons.push({ id: 'dial:' + i, x: X - hz / 2, y: Y - hz / 2, w: hz, h: hz }); } // (a thumb's 56 px)
+    if ((ad > 0.5 || o.centre) && a > 0.45) { const hz = Math.max(48, 56 * s); ui.buttons.push({ id: o.id ? o.id(items[i], i) : 'dial:' + i, x: X - hz / 2, y: Y - hz / 2, w: hz, h: hz }); } // (a thumb's 56 px)
   }
   // the ring at the top of the arc: gold, a breath of light; it gives a small pop when an item settles in it
   ctx.save(); ctx.globalAlpha *= e;
@@ -1422,7 +1426,7 @@ function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine) {
   ctx.beginPath(); ctx.arc(cx, cy, ring, 0, Math.PI * 2); ctx.lineWidth = 6 * s; ctx.strokeStyle = '#8a5200'; ctx.stroke();
   ctx.lineWidth = 3.6 * s; const rg = ctx.createLinearGradient(cx, cy - ring, cx, cy + ring); rg.addColorStop(0, '#fff1a8'); rg.addColorStop(1, '#e8a116'); ctx.strokeStyle = rg; ctx.stroke();
   ctx.restore();
-  if (e > 0.99) ui.record({ x: x0 + 4 * s, y: cy - ring - 2 * s, w: w - 8 * s, h: Math.min(y + h - (cy - ring - 2 * s), 2 * ring + 4 * s + drop(2)) }, 'store:dial'); // the dial, for the layout checker (its thumbnails are tap areas only)
+  if (e > 0.99) ui.record({ x: x0 + 4 * s, y: cy - ring - 2 * s, w: w - 8 * s, h: Math.min(y + h - (cy - ring - 2 * s), 2 * ring + 4 * s + drop(2)) }, o.tag || 'store:dial'); // the dial, for the layout checker (its thumbnails are tap areas only)
   return { cx, cy, r, ring, step };
 }
 
