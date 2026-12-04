@@ -111,6 +111,8 @@ export const guardMethods = {
   towerLand(G) {
     const x = G.tx, y = G.ty, H = GUARD.hit[G.k] || GUARD.hit.freeze;
     let foes = 0;
+    const near = (S) => this.guardFoe(S) && S.pts.some((q) => Math.hypot(q.x - x, q.y - y) <= ROGUE.vsR);
+    if (G.k === 'bomb') this.p2Blast(x, y, this.snakes.filter((S) => near(S) && S.hp > H.hp)); // (the ones it throws out, laid apart: powers2.js p2Blast)
     for (const S of this.snakes) {
       if (!this.guardFoe(S)) continue;
       let d = 1e9;
@@ -132,6 +134,7 @@ export const guardMethods = {
       }
       for (let i = n0; i < this.events.length; i++) if (this.events[i].type === 'p2Hit') this.events[i].quiet = 1; // (the tower's own hit speaks for it)
     }
+    this.p2B = null;
     this.emit('rogueHit', { i: G.id, k: G.k, x, y, ring: -1, took: foes > 0, thorns: 0, dir: 0, foes, gates: 0, ours: 1 });
   },
   // a raider out of hearts gives up: it flees for good (sim.js snakeEnd), and the wave is a raider shorter

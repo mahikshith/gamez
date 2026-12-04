@@ -5,6 +5,7 @@
 // mode, never harm an egg, a ring or a tower), giving up, the win (eggs kept are saved, 3 / 4 / 5 kept = 1 / 2 / 3 stars)
 // and the loss, the planner's own value, "left alone it is lost" in every mode, and determinism with the snapshot.
 import { Sim, DT } from '../src/sim/sim.js';
+import { GROUND_ARC } from '../src/sim/powers2.js';
 import { GUARD } from '../src/sim/guard.js';
 import { ROGUE } from '../src/sim/rogue.js';
 import { value, actions } from '../src/sim/search.js';
@@ -31,6 +32,8 @@ const mini = (o = {}) => ({ id: 997, theme: 'farm', material: 'wood', spacing: 1
   ok(W.length === 3 && W[0].length === 1 && W[0][0].brain === 'sneak', 'three waves; wave 1 is the lesson: one sneak');
   ok(W[0][0].speed < Math.min(...W[1].concat(W[2]).map((s) => s.speed)), 'the lesson\'s sneak is the slowest raider');
   ok(W[1].length === 2 && !W[1].some((s) => s.brain === 'sneak' || s.brain === 'bruiser') && Math.abs(((W[1][0].a - W[1][1].a + 540) % 360) - 180) >= 150 && W[1][1].delay > W[1][0].delay, 'wave 2: two plain snakes from opposite sides, a few seconds apart');
+  { const off = (s) => 180 - Math.abs(((s.a ?? 0) % 360 + 540) % 360 - 180), low = Math.min(...W.flat().map(off)); // (degrees from straight down: a = 0 is the top)
+    ok(low >= (GROUND_ARC * 180) / Math.PI + 5, `every raider comes in above the ground (the nearest ${low} deg from straight down; the ground arc is ${Math.round((GROUND_ARC * 180) / Math.PI)} either side, sim/powers2.js)`); }
   ok(W[2].some((s) => s.brain === 'bruiser') && W[2].filter((s) => s.brain === 'sneak').length >= 2 && new Set(W[2].map((s) => s.a)).size >= 3, `wave 3: a bruiser and sneaks from three sides or more (${brains(W[2])})`);
 }
 // ---- no basket: an egg out of the vault falls and is lost

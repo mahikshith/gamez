@@ -81,14 +81,16 @@ const PLAN = [
     // Wave 1 teaches (one slow sneak), wave 2 is two plain snakes from opposite sides, wave 3 a bruiser, two sneaks and a plain
     // snake from four sides, then the same again from the four sides between, 4 s later. (The lead's wave 3, a bruiser and
     // two sneaks from three sides, and every lighter one tried, left the planner all five eggs on Hard: strengthened until
-    // it keeps four there; see tools/prove-trail.mjs 709.)
+    // it keeps four there; see tools/prove-trail.mjs 709.) Every raider comes in above the ground (the lead, 2026-12-04:
+    // "raiders rise out of the ground"; sim/powers2.js GROUND_ARC, 40 deg either side of straight down, is 140 deg and more
+    // from the top here): the ones from 180 and +-150 come from 130 and -130 now.
     { base: 6, name: 'Guard the Nest', rule: 'guard', drop: ['orbs', 'time'], eggs: 5, target: 3, set: {
       rogue: [{ k: 'freeze', ours: true, ring: 1, a: 50 }, { k: 'bomb', ours: true, ring: 2, a: -110 }, { k: 'tornado', ours: true, ring: 3, a: -60 }],
       waves: [
         [{ delay: 2, speed: 0.3, a: 30, size: 0.8, kind: 'fast', brain: 'sneak' }],
         [{ delay: 1, speed: 0.4, a: -60, brain: 'hunter' }, { delay: 4, speed: 0.4, a: 120, brain: 'greedy' }],
-        [{ delay: 1, speed: 0.6, a: 0, size: 1.35, kind: 'constrictor', brain: 'bruiser' }, { delay: 1, speed: 0.65, a: 120, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 1, speed: 0.65, a: -120, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 1, speed: 0.6, a: 180, brain: 'greedy' },
-          { delay: 5, speed: 0.6, a: 60, size: 1.35, kind: 'constrictor', brain: 'bruiser' }, { delay: 5, speed: 0.65, a: -60, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 5, speed: 0.65, a: 150, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 5, speed: 0.6, a: -150, brain: 'greedy' }],
+        [{ delay: 1, speed: 0.6, a: 0, size: 1.35, kind: 'constrictor', brain: 'bruiser' }, { delay: 1, speed: 0.65, a: 120, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 1, speed: 0.65, a: -120, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 1, speed: 0.6, a: 130, brain: 'greedy' },
+          { delay: 5, speed: 0.6, a: 60, size: 1.35, kind: 'constrictor', brain: 'bruiser' }, { delay: 5, speed: 0.65, a: -60, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 5, speed: 0.65, a: 130, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 5, speed: 0.6, a: -130, brain: 'greedy' }],
       ] } },
   ] },
 ];

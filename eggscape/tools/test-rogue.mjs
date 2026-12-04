@@ -8,6 +8,8 @@
 // a strike target on its perch outside the vault, and determinism (two runs, and a snapshot taken mid-warning, match).
 import { Sim, DT } from '../src/sim/sim.js';
 import { ROGUE, ROGUE_KINDS } from '../src/sim/rogue.js';
+import { GROUND_ARC } from '../src/sim/powers2.js';
+import { wrap } from '../src/sim/geom.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
@@ -148,6 +150,46 @@ const start = (sim) => { for (let i = 0; i < 2000 && sim.state !== 'play'; i++) 
     const [A, B] = two.snakes; B.a = A.a; two.p2Fling(A, two.outerR + 0.9); two.p2Fling(B, two.outerR + 0.9);
     let gap = 9; for (const p of A.pts) for (const q of B.pts) gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y));
     ok(gap >= 0.3 * (A.size + B.size), `two snakes thrown out at one place lie in two lanes (${gap.toFixed(2)} m apart at the nearest)`);
+  }
+  // the ground (powers2.js GROUND_ARC): a snake thrown out of the vault is laid above it, slid along its lane to the side
+  // its head is on; one thrown out higher up stays where it was; one thrown within the vault is not moved
+  {
+    const g = fresh([{ k: 'bomb', a: -160, first: 99 }], 'medium', {}, { eggs: 3, snake: [{ delay: 0.5, speed: 0.4, a: 0, size: 1.35, kind: 'constrictor' }], rings: [90, 90, 90, 90].map((a) => ({ gaps: [{ a }] })) }); start(g); run(g, 1.5);
+    const S = g.snakes[0], off = (q) => Math.abs(wrap(Math.atan2(q.y, q.x) + Math.PI / 2)), res = [];
+    for (const a of [-90, -100, -80, -60, -125, -55, 90]) {
+      S.a = deg(a); g.p2Fling(S, g.outerR + 0.9);
+      const lo = Math.min(...S.pts.map(off)) * 180 / Math.PI, side = Math.sign(wrap(Math.atan2(S.pts[0].y, S.pts[0].x) + Math.PI / 2)) || 1;
+      res.push({ a, lo, side, head: Math.atan2(S.pts[0].y, S.pts[0].x) * 180 / Math.PI });
+    }
+    const inside = res.filter((q) => q.lo < GROUND_ARC * 180 / Math.PI);
+    ok(!inside.length, `a snake thrown out at the bottom is laid above the ground (${res.map((q) => `${q.a}: ${q.lo.toFixed(0)}`).join(', ')} deg off straight down at the nearest; the arc is ${(GROUND_ARC * 180 / Math.PI).toFixed(0)})`);
+    ok(res[1].side < 0 && res[2].side > 0 && res[3].side > 0 && res[4].side < 0, 'it slides to the side its head was on');
+    ok(Math.abs(res[6].head - 90) < 0.01 && Math.abs(res[5].head + 55) > 0.01 && Math.abs(res[4].head + 125) > 0.01, 'a snake thrown out clear of the ground stays where it was; one whose long body reaches in moves');
+    S.a = deg(-90); const r = (g.rings[1].r + g.rings[2].r) / 2; g.p2Fling(S, r);
+    ok(Math.abs(Math.atan2(S.pts[0].y, S.pts[0].x) + Math.PI / 2) < 0.01 && Math.abs(Math.hypot(S.pts[0].x, S.pts[0].y) - r) < 0.01, 'a snake laid down inside the vault (the spin) is not moved');
+  }
+  // ONE BLAST, TWO SNAKES on one spot (powers2.js p2Blast): thrown away from the blast to opposite sides, apart by more than
+  // a drawn body's width, above the ground, each crawling back its own way round, coming to at different times; one alone
+  // keeps the classic wait
+  for (const at of [40, -90, -140]) {
+    const two = fresh([{ k: 'bomb', a: -160, first: 99 }], 'medium', {}, { eggs: 3, snake: [{ delay: 0.5, speed: 0.4, a: 0 }, { delay: 0.5, speed: 0.4, a: 8 }], rings: [90, 90, 90, 90].map((a) => ({ gaps: [{ a }] })) }); start(two); run(two, 1.5);
+    const [A, B] = two.snakes, mid = (two.rings[2].r + two.rings[3].r) / 2, G = two.rogues[0];
+    for (const S of [A, B]) { S.a = deg(at); S.wait = 0; S.inside = true; two.p2Fling(S, mid); }
+    G.tx = A.pts[0].x; G.ty = A.pts[0].y; G.ring = 2; two.events.length = 0; two.rogueLand(G); two.events.length = 0;
+    const be = Math.atan2(G.ty, G.tx), sd = (S) => Math.sign(wrap(Math.atan2(S.pts[0].y, S.pts[0].x) - be));
+    let gap = 9; for (const p of A.pts) for (const q of B.pts) gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y));
+    const low = Math.min(...[...A.pts, ...B.pts].map((q) => Math.abs(wrap(Math.atan2(q.y, q.x) + Math.PI / 2)))) * 180 / Math.PI;
+    const out = [A, B].every((S) => Math.hypot(S.pts[0].x, S.pts[0].y) > two.outerR);
+    ok(out && sd(A) * sd(B) < 0 && A.side === sd(A) && B.side === sd(B), `a blast at ${at} deg: the two are thrown out to opposite sides of it, each to crawl back its own way round (sides ${A.side}, ${B.side})`);
+    ok(gap - 0.29 * (A.size + B.size) >= 0.58 * Math.max(A.size, B.size), `... with more than a drawn body's width between them (${gap.toFixed(2)} m between the middle lines)`);
+    ok(low >= GROUND_ARC * 180 / Math.PI, `... both above the ground (${low.toFixed(0)} deg off straight down at the nearest)`);
+    ok(Math.abs(A.wait - B.wait) >= 0.3, `... and they come to at different times (${A.brain} ${A.wait.toFixed(2)} s, ${B.brain} ${B.wait.toFixed(2)} s)`);
+  }
+  {
+    const one = fresh([{ k: 'bomb', a: -160, first: 99 }], 'medium', {}, { eggs: 3, snake: { delay: 0.5, speed: 0.4 }, rings: [90, 90, 90, 90].map((a) => ({ gaps: [{ a }] })) }); start(one); run(one, 1.5);
+    const S = one.snakes[0], G = one.rogues[0], side0 = S.side; S.a = deg(40); S.wait = 0; S.inside = true; one.p2Fling(S, (one.rings[2].r + one.rings[3].r) / 2);
+    G.tx = S.pts[0].x; G.ty = S.pts[0].y; G.ring = 2; one.rogueLand(G); one.events.length = 0;
+    ok(S.brain === 'hunter' && Math.abs(S.wait - ROGUE.vsT) < 1e-9 && S.side === side0 && Math.abs(Math.atan2(S.pts[0].y, S.pts[0].x) - deg(40)) < 0.01, `a lone snake blown out lies where it was and keeps the classic wait (${S.wait} s) and its way round`);
   }
   // a sealed vault: the bomb is the key
   const L = { rule: 'brawl', rings: [{ gaps: [{ a: -90 }] }, { gaps: [{ a: -90 }] }, { gaps: [{ a: -90 }] }, { gaps: [{ a: -90, curtain: 1 }, { a: 90, curtain: 1 }] }] };

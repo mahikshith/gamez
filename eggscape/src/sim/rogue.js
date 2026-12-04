@@ -131,6 +131,7 @@ export const rogueMethods = {
     }
     // the brawl: villains on the mark take it too (a snake or a crawler by any part of its body; never a boss, never a rogue)
     let foes = 0, gates = 0;
+    if (ROGUE.vs[G.k] === 'out') this.p2Blast(x, y, this.stkTargets().filter((T) => T.type === 'snake' && !T.boss && T.ref.pts && Math.min(Math.hypot(T.x - x, T.y - y), ...T.ref.pts.map((q) => Math.hypot(q.x - x, q.y - y))) <= ROGUE.vsR).map((T) => T.ref)); // (several snakes in one blast are laid apart: powers2.js p2Blast)
     for (const T of this.stkTargets()) {
       if (T.type === 'rogue' || T.boss) continue;
       let d = Math.hypot(T.x - x, T.y - y);
@@ -142,6 +143,7 @@ export const rogueMethods = {
       this.predPts += ROGUE.vsPts;
       this.emit('rogueFoe', { i: G.id, k: G.k, x: T.x, y: T.y, foe: T.type, pts: ROGUE.vsPts });
     }
+    this.p2B = null;
     if (foes) G.oops = 1.6; // (it sees what it has done: render/rogue.js poseOf)
     if (G.k === 'bomb') for (const rg of this.rings) for (const g of rg.gaps) {
       const C = g.curtain; if (!C || !C.alive || C.burning) continue;

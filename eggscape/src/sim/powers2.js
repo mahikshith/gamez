@@ -31,6 +31,22 @@ import { ringSpd, segQuad } from './shapes.js';
 
 const DT = 1 / 120; // sim.js DT: power timers run in real time, also under the hourglass
 const TRAIL = 0.05; // sim.js snake trail spacing
+// THE GROUND ARC (2026-12-04, the lead's review of Guard the Nest: "raiders rise out of the ground ... Boom's throw lays
+// snakes in the ground"): the arc of the vault's outside, either side of straight down (straight up underwater, where the
+// boat is), where the basket, the hen and the soil are drawn. Measured on a phone (450 x 1000, k ~ 45 px/m) on the Farm
+// vault (outerR 4.35 m): sim.groundY = -(outerR + drop 0.6 + 0.35); the basket's rim (render/world.js drawNest) stands
+// 0.6 m over it and 1.05 m to each side; the grass tufts reach ~0.6 m over it; the hen (main.js drawHenAt) stands right of
+// the basket from x 1.75 to 3.1 m, her comb ~1.4 m over the ground. A body laid at outerR + 0.9 (Boom's 'out') meets the
+// hen at 36 deg off straight down and the basket and grass inside 27 deg; at outerR + 0.35 (the spin) inside 34 deg. 40 deg
+// either side holds all of it with the body's own width to spare. A snake thrown out is laid clear of it (p2Fling); a
+// snake may still crawl in through a gap at the bottom (shutting that would make every snake level easier).
+export const GROUND_ARC = (40 * Math.PI) / 180;
+// THROWN OUT BY TEMPER (2026-12-04, mykee on the Villain Brawl clip: the two blasted snakes "are following the same
+// patterns exactly, moving and falling the same way"): a snake blown out of the vault comes to after the blast's wait x
+// its temper (sim.js SNAKE_BRAIN). The hunter (a lone classic snake's brain) keeps the wait exactly, so one-snake levels do
+// not change. Two of one temper in one blast still wake OUT_STAGGER s apart.
+export const OUT_WAIT = { sneak: 0.7, hunter: 1, greedy: 1.2, bruiser: 1.4 };
+const OUT_STAGGER = 0.4;
 export const P2_TYPES = ['frostnova', 'shock', 'thunderclap', 'laser', 'spin', 'pepper', 'shrink', 'iron', 'decoy', 'warp'];
 export const P2_KEYS = ['shrink', 'iron', 'zapCD']; // egg fields (seconds left; iron is a flag that lives as long as the stone shell)
 
@@ -243,21 +259,63 @@ export const p2Methods = {
     } else if (kind === 'spin' || kind === 'out') {
       this.p2Fling(S, kind === 'out' ? this.outerR + 0.9 : this.outerR + 0.35);
       S.stun = Math.max(S.stun, kind === 'out' ? 1.5 : T * f); S.hurt = kind === 'out' ? 'ice' : 'drop';
-      if (kind === 'out') S.wait = Math.max(S.wait, T * f);
+      if (kind === 'out') { const B = this.p2B && this.p2B.t === this.t && this.p2B.L[S.id]; S.wait = Math.max(S.wait, T * f * (OUT_WAIT[S.brain] || 1) + (B ? B.late : 0)); }
       this.p2Mark(key, kind === 'out' ? 'ice' : 'spin', kind === 'out' ? 1.5 : 1, S.pts[0].x, S.pts[0].y);
     }
+  },
+  // ONE BLAST, SEVERAL SNAKES (2026-12-04, mykee on the Villain Brawl clip: the two blasted snakes "are following the same
+  // patterns exactly, moving and falling the same way", and they overlapped). A blast that throws two or more snakes out
+  // (rogue.js rogueLand, guard.js towerLand call this first with the snakes it will throw) lays them out AWAY from its
+  // centre, each on its own side: by where their heads were round the vault from the blast (equal: by id), the more
+  // clockwise half goes clockwise, the rest anticlockwise, the nearest first, each next one beyond the last with a drawn
+  // body's width between them; all of them above the GROUND ARC (a body that would reach into it goes on past it, the
+  // same way). Head away from the blast. Each then crawls back its own way round (S.side) and comes to by its temper
+  // (OUT_WAIT). One snake alone is laid as before (p2Fling). Lives for this step only (p2B.t): nothing to snapshot.
+  p2Blast(x, y, list) {
+    this.p2B = null;
+    if (!list || list.length < 2) return;
+    const R = this.outerR + 0.9, down = (this.gy || 1) < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const hd = (S) => (S.pts.length ? Math.atan2(S.pts[0].y, S.pts[0].x) : S.a);
+    const be = Math.hypot(x, y) > 0.05 ? Math.atan2(y, x) : Math.atan2(list.reduce((a, S) => a + Math.sin(hd(S)), 0), list.reduce((a, S) => a + Math.cos(hd(S)), 0));
+    const M = list.map((S) => ({ S, rel: wrap(hd(S) - be) })).sort((p, q) => p.rel - q.rel || p.S.id - q.S.id), k = Math.ceil(M.length / 2), L = {};
+    for (const [dir, side] of [[-1, M.slice(0, k).reverse()], [1, M.slice(k)]]) {
+      let c = 0, wPrev = 0, seen = {};
+      for (const { S } of side) {
+        const w = (0.29 * (S.size || 1)) / R, ext = (Math.ceil(S.len / TRAIL) * TRAIL) / R, ud = dir * wrap(down - be);
+        c = Math.max(c + wPrev + w + 0.12 / R, (0.35 + 0.29 * (S.size || 1)) / R); // (beyond the last one; the first clear of the blast's centre)
+        for (const u of [ud - TAU, ud, ud + TAU]) if (c - w < u + GROUND_ARC && c + ext + w > u - GROUND_ARC) c = u + GROUND_ARC + w + 1e-3; // the ground: on past it
+        const late = (seen[S.brain] || 0) * OUT_STAGGER; seen[S.brain] = (seen[S.brain] || 0) + 1;
+        L[S.id] = { dir, a: be + dir * (c + ext), late };
+        c += ext; wPrev = w;
+      }
+    }
+    this.p2B = { t: this.t, L };
   },
   // lay the snake down whole in the channel at radius rad (outside the vault when rad > outerR), head where it was
   p2Fling(S, rad) {
     const from = S.pts[0];
     const m = Math.ceil(S.len / TRAIL) + 1;
-    const lay = (r) => { const P = []; for (let i = 0; i < m; i++) P.push(this.trailPt(S, {}, S.a - (i * TRAIL) / Math.max(r, 0.3), r)); return P; };
+    const B = rad > this.outerR && this.p2B && this.p2B.t === this.t ? this.p2B.L[S.id] : null; // one of a blast's several (p2Blast)
+    const dir = B ? B.dir : 1;
+    if (B) { S.a = B.a; S.side = B.dir; }
+    const lay0 = (r, a) => { const P = []; for (let i = 0; i < m; i++) P.push(this.trailPt(S, {}, a - (dir * i * TRAIL) / Math.max(r, 0.3), r)); return P; };
+    // out of the vault the body is laid ABOVE the ground (GROUND_ARC): a body that would reach into it slides along its
+    // lane, on the side its head is on, until all of it is clear (its half width counted: SNAKE_BODY 0.29 x size)
+    const down = (this.gy || 1) < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const lay = (r) => {
+      let P = lay0(r, S.a);
+      if (r > this.outerR && !B) {
+        const w = (0.29 * (S.size || 1)) / r, h0 = wrap(S.a - down), d = P.map((q) => h0 + (q.a - S.a)), lo = Math.min(...d), hi = Math.max(...d); // (angles from straight down, unwrapped along the body: a body over the top is not split)
+        if (hi > -GROUND_ARC - w && lo < GROUND_ARC + w) { const h = d[0]; S.a = wrap(S.a + (h >= 0 ? GROUND_ARC + w - lo : -GROUND_ARC - w - hi) + (h >= 0 ? 1e-3 : -1e-3)); P = lay0(r, S.a); }
+      }
+      return P;
+    };
     let pts = lay(rad);
-    // "two creatures overlapping is a bug" (mykee): one blast can throw two snakes out at the same place (the Brawl's
-    // guardian does). The later one takes the lane beyond the snake that already lies there, never its back.
+    // "two creatures overlapping is a bug" (mykee): the last fallback (a blast's several are laid apart by p2Blast): a snake
+    // thrown out onto one already lying there takes the lane beyond it, never its back.
     // (As DRAWN two snakes touch at 0.29 x (size + size) m between their middle lines, sim.js SNAKE_BODY: keep a little more.)
     if (rad > this.outerR) for (let k = 0; k < 4; k++) {
-      const near = (O) => O !== S && !O.gone && O.pts.length > 1 && O.pts.some((q, i) => i % 3 === 0 && pts.some((p, j) => j % 3 === 0 && Math.hypot(p.x - q.x, p.y - q.y) < 0.34 * ((S.size || 1) + (O.size || 1))));
+      const near = (O) => O !== S && !(B && this.p2B.L[O.id]) && !O.gone && O.pts.length > 1 && O.pts.some((q, i) => i % 3 === 0 && pts.some((p, j) => j % 3 === 0 && Math.hypot(p.x - q.x, p.y - q.y) < 0.34 * ((S.size || 1) + (O.size || 1))));
       if (!this.snakes.some(near)) break;
       rad += 0.25; pts = lay(rad);
     }
