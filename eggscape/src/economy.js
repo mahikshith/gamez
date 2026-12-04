@@ -395,12 +395,14 @@ export const chestSkinCoins = (sk) => (SKINS[sk] ? Math.round((SKINS[sk].price *
 // Open a chest: adds its coins and booster to the wallet and counts it as opened.
 // Returns a new wallet, or null if the chest is missing or not ready. A booster the player
 // already holds MAX_OWNED of is paid out as its price in coins instead.
-export function openChest(wallet, chest) {
+// o.lend (2026-12-04, the accepted draft 7.2b "free help is used NOW, never stocked"): the booster is not put in the bag;
+// the caller lends it for the next try (main.js lendNext). The same option on every free booster below.
+export function openChest(wallet, chest, o = {}) {
   if (!wallet || !chest || chest.ready === false) return null;
   const w = sanitizeWallet(wallet);
   w.coins += chest.reward.coins;
   const id = chest.reward.booster;
-  giveBooster(w, id);
+  if (!o.lend) giveBooster(w, id);
   const sk = chest.reward.skin;
   if (sk && SKINS[sk]) { if (!w.skins.includes(sk)) w.skins = [...w.skins, sk]; else w.coins += chestSkinCoins(sk); }
   w.chests = Math.max(w.chests, chest.index + 1);
@@ -433,14 +435,23 @@ function giveBooster(w, id, n = 1) {
 export const giftCoins = (id, n = 1) => (BOOSTERS[id] && n > 0 ? Math.round((BOOSTERS[id].price * GIFT_FULL * n) / 5) * 5 : 0);
 export function giftBooster(wallet, id, n = 1) { const w = sanitizeWallet(wallet); giveBooster(w, id, n); return w; }
 export function tasteBooster(wallet, id) { const w = sanitizeWallet(wallet); giveBooster(w, id); return w; }
+// 2026-12-04 (the accepted draft 7.2b): the boosters lent for the next try, a short list of ids (save.lent). A free
+// booster from a chest, a treasure, a taste, a video, a gift or the shop's sample goes here instead of the bag: the next
+// road try starts with all of them and the list empties, used or not. Only a booster bought in the shop or won on the
+// Lucky Spin goes in the bag to keep. Each kind at most once (a booster is on or off for a try).
+export const LEND_MAX = 4;
+export function lendNext(list, id) {
+  const L = (Array.isArray(list) ? list : []).filter((b, i, a) => BOOSTERS[b] && a.indexOf(b) === i);
+  return BOOSTERS[id] && !L.includes(id) ? [...L, id].slice(-LEND_MAX) : L.slice(-LEND_MAX);
+}
 export function treasureOpened(wallet, bossId) { return !!(wallet && Array.isArray(wallet.treasures) && wallet.treasures.includes(bossId)); }
 // Returns a new wallet with the treasure paid, or null when it was opened already (never pays twice)
-export function openBossTreasure(wallet, bossId) {
+export function openBossTreasure(wallet, bossId, o = {}) {
   const T = bossTreasure(bossId);
   if (!T || treasureOpened(wallet, bossId)) return null;
   const w = sanitizeWallet(wallet);
   w.coins += T.coins;
-  giveBooster(w, T.booster);
+  if (!o.lend) giveBooster(w, T.booster);
   w.charges = Math.min(MAX_CHARGES, (w.charges || 0) + T.charges);
   w.treasures = [...w.treasures, bossId];
   return w;
@@ -468,11 +479,13 @@ export function useCharge(wallet) {
 }
 
 // ---------------------------------------------------------------- daily treasure chest (home page)
-// Free once per local day. Reward is fixed by the date (no randomness to farm): coins, and a Chick Charge on most days.
+// Free once per local day. Reward is fixed by the date (no randomness to farm): coins, and a Chick Charge on one day in
+// FAUCETS.dailyChest.chargeEvery (2026-12-04: it was 1 or 2 every day, so a daily player never bought one). The day is
+// picked from the date alone, the same day for everyone.
 export function dailyChest(dayStr) {
   let h = 0;
   for (const c of String(dayStr)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const D = FAUCETS.dailyChest.coins, coins = D[h % D.length] * (PLATFORM.web ? WEB.winMult : 1), charges = h % 3 === 0 ? 2 : 1;
+  const D = FAUCETS.dailyChest.coins, coins = D[h % D.length] * (PLATFORM.web ? WEB.winMult : 1), charges = Math.floor(h / D.length) % FAUCETS.dailyChest.chargeEvery === 0 ? 1 : 0;
   return { coins, charges };
 }
 export function openDailyChest(wallet, dayStr) {
@@ -772,24 +785,24 @@ export function buySet(wallet, id) {
   return w;
 }
 
-// Free sample (the shop's FREE TODAY row): one booster the player never tried, free once a local day, no video. After
-// all seven were sampled the tile becomes "Free boost": today's booster (it rotates by date) for a short video, once a
-// day. -> { id, video (needs a video), done (claimed today) }
+// Free sample (the shop's FREE TODAY row): one booster the player never tried, free once a local day, no video. Once
+// all eight were tasted the sample is over for good (2026-12-04, the coin review C5: it turned into a free booster for a
+// video every day, for ever). -> { id, video (always false now), done (claimed today, or over), over (all tasted) }
 const dayHash = (day) => { let h = 0; for (const c of String(day)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 export function sampleFor(wallet, day) {
   const w = wallet || {}, sampled = Array.isArray(w.sampled) ? w.sampled : [];
   if (w.sampleDay === day && BOOSTERS[w.sampleId]) return { id: w.sampleId, video: false, done: true };
   const fresh = BOOSTER_ORDER.filter((id) => !sampled.includes(id));
   if (fresh.length) return { id: fresh.find((id) => !ownedCount(w, id)) || fresh[0], video: false, done: false };
-  return { id: BOOSTER_ORDER[dayHash(day) % BOOSTER_ORDER.length], video: true, done: false };
+  return { id: BOOSTER_ORDER[dayHash(day) % BOOSTER_ORDER.length], video: false, done: true, over: true };
 }
 // claim today's sample (the game shows the video first when sampleFor says so). New wallet, or null if done today.
 // A booster already at MAX_OWNED is paid at its coin price, as chests do.
-export function claimSample(wallet, day) {
+export function claimSample(wallet, day, o = {}) {
   const S = sampleFor(wallet, day);
   if (S.done) return null;
   const w = sanitizeWallet(wallet);
-  giveBooster(w, S.id);
+  if (!o.lend) giveBooster(w, S.id);
   if (!w.sampled.includes(S.id)) w.sampled = [...w.sampled, S.id];
   w.sampleDay = day; w.sampleId = S.id;
   return w;
@@ -845,9 +858,9 @@ export function buyDeal(wallet, day) {
 // booster picked by the level id, so the same level always shows the same chest
 export const BONUS_CHEST = { coins: FAUCETS.bonusChest.coins }; // 0.8.17: 30 (was 40), inside the Mint's win-video pot
 export const bonusChest = (levelId) => ({ coins: BONUS_CHEST.coins, booster: BOOSTER_ORDER[Math.abs(Math.floor(levelId || 0)) % BOOSTER_ORDER.length] });
-export function openBonusChest(wallet, levelId) {
+export function openBonusChest(wallet, levelId, o = {}) {
   const R = bonusChest(levelId), w = sanitizeWallet(wallet);
   w.coins += R.coins;
-  giveBooster(w, R.booster);
+  if (!o.lend) giveBooster(w, R.booster);
   return w;
 }

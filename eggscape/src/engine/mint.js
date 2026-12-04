@@ -64,6 +64,14 @@ export const FAUCETS = {
   // A Double tapped offline and claimed later (src/waiting.js) counts in the same pot when it is claimed (2026-12-04, the
   // coin review B5.2: it escaped the pot).
   winVideo: { perDay: 200, ceiling: '200 coins a day', why: 'Double coins on every win was a second wage with no limit' },
+  // 2026-12-04 THE VIDEO COIN BUDGET (the accepted draft 7.3, mykee 17:03: "if the video ads double the coins then the
+  // users could easily buy things ... reachable but not enough"): all the coins videos pay in one calendar day (the
+  // free-coins videos, the win page's Double and Bonus chest, a waiting reward claimed, a video spin's coins) stay under
+  // `share` of the coins that player won by PLAYING that day, or `floor` when that is more (a new player still gets
+  // something). Past it a video still gives its booster or its pull, never coins. The proof (tools/test-leaks.mjs): a
+  // player who takes every video reaches the first egg skin at most 1.35 times sooner than one who takes none (it was
+  // about 1.43 at six levels a day and 2.5 at three).
+  videoBudget: { share: 1 / 3, floor: 100, ceiling: 'a third of the day\'s play coins, at least 100', why: 'videos help, they never buy the shop' },
   bonusChest: { coins: 150, ceiling: 'inside the win-video pot', why: 'a boost and a few coins' },
   // the Lucky Spin's coin prizes (spin.js TABLE ids c1, c2, c3) and the wheel's size by the world reached
   // coupon: what a second half-price ticket pays while one is held (economy.js COUPON.coins, x the wheel size; was 40);
@@ -163,8 +171,9 @@ export const dareCoins = (coins) => Math.round(Math.max(0, Number(coins) || 0) *
 
 // ---- the day's counts: save.mint. Every count is for one calendar day (the game's day key) and starts at 0 on the
 // next; nothing here is a clock. wv: coins paid by the win page's videos (the pot); rp: replays paid today; fx: coins
-// paid today by the sources under DAY.ceiling. A save from before keeps its pot (only { day, wv } existed).
-const KEYS = ['wv', 'rp', 'fx'];
+// paid today by the sources under DAY.ceiling; play, vc: the video budget's two sides; help: the free help used (HELP);
+// vs: video skips (VIDEO_SKIP). A save from before keeps its pot (only { day, wv } existed).
+const KEYS = ['wv', 'rp', 'fx', 'play', 'vc', 'help', 'vs']; // play: coins won by playing; vc: coins paid by videos; help: free helps used; vs: video skips
 export function dayOf(mint, day) {
   const m = mint && typeof mint === 'object' && mint.day === day ? mint : null, out = { day };
   for (const k of KEYS) out[k] = m ? int(m[k]) : 0;
@@ -188,6 +197,33 @@ export function freePay(mint, day, n) {
   const m = dayOf(mint, day), paid = Math.min(int(n), dayLeft(m, day));
   return { mint: { ...m, fx: m.fx + paid }, n: paid };
 }
+// ---- the video coin budget (FAUCETS.videoBudget): play coins won today raise it; video coins use it up
+export const playTake = (mint, day, n) => { const m = dayOf(mint, day); return { ...m, play: m.play + int(n) }; };
+export const videoBudget = (mint, day) => { const V = FAUCETS.videoBudget; return Math.max(V.floor, Math.round(dayOf(mint, day).play * V.share)); };
+// the coins a video may still pay today: the budget's rest, and never past the day's ceiling
+export const videoLeft = (mint, day) => Math.max(0, Math.min(videoBudget(mint, day) - dayOf(mint, day).vc, dayLeft(mint, day)));
+// pay n coins from a video: -> { mint (counted in the budget and the ceiling), n (what may be paid) }
+export function videoPay(mint, day, n) {
+  const m = dayOf(mint, day), paid = Math.min(int(n), videoLeft(m, day));
+  return { mint: { ...m, vc: m.vc + paid, fx: m.fx + paid }, n: paid };
+}
+
+// ---------------------------------------------------------------- free help, one daily allowance (2026-12-04)
+// The accepted draft 7.2c and the coin review's A6/C2 (Unity on match-3 videos: "cap Add moves placements per session,
+// since unlimited access removes any reason to pay"): every free help draws on ONE allowance a calendar day: the level
+// card's video booster, the pause page's Help, the fail card's free or video booster ("Watch: retry with"), a video
+// ally, a video Rewind, the Pacer's free booster or Scarecrow, "Keep trying"'s free booster and the cheer-up spin.
+// `perDay` uses, `newPerDay` while the Brain's stage is new or learning (a new player tastes more). Past it the help card
+// offers the shop and coins instead; a plain retry of the level is always free (no dead end, with no coins and no
+// connection). It reads the stage (how far he has come and how often he played), never coins, purchases or videos.
+export const HELP = { perDay: 3, newPerDay: 5, newStages: ['new', 'learning'], why: 'free help is a taste, the shop keeps power ready' };
+export const helpLeft = (mint, day, stage) => Math.max(0, (HELP.newStages.includes(stage) ? HELP.newPerDay : HELP.perDay) - dayOf(mint, day).help);
+export const helpTake = (mint, day) => { const m = dayOf(mint, day); return { ...m, help: m.help + 1 }; };
+// a skip by video (the coin review B4: "the largest give-away per video in the game", 1,150 coins in the shop): only once
+// the level was lost `losses` times in a row, and `perDay` a calendar day. Coins and a Skip Ticket work as before.
+export const VIDEO_SKIP = { losses: 3, perDay: 1 };
+export const videoSkipOk = (mint, day, losses) => int(losses) >= VIDEO_SKIP.losses && dayOf(mint, day).vs < VIDEO_SKIP.perDay;
+export const videoSkipTake = (mint, day) => { const m = dayOf(mint, day); return { ...m, vs: m.vs + 1 }; };
 
 // worlds: k is 0-based. need = stars that open world k; ready = the world before is open and its boss passed.
 export const worldNeed = (k, perEnv) => Math.round(SINKS.gate.starsPerLevel * perEnv * int(k));

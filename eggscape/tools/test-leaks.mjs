@@ -1,4 +1,4 @@
-// The coin leaks (2026-12-04, the coin review's Part B and C, the accepted draft's section 7): every rule closed here is
+// The coin leaks (2026-12-04, the coin review's Part B and C, the accepted draft's section 7, 7.1 to 7.3): every rule closed here is
 // a check. node tools/test-leaks.mjs
 // mykee (17:03 to 17:10): players must never pile up coins from ads, daily rewards or anything; videos help but never buy
 // the shop; free gifts must not replace the shop; every level is still finishable from play alone.
@@ -26,8 +26,8 @@ const F = M.FAUCETS, day = '2026-12-04';
 {
   ok(WT.WAIT.dayCap === M.DAY.ceiling, `the waiting rewards' day cap is the Mint's ceiling (${WT.WAIT.dayCap}, was 3000)`);
   const W = fnBody('async function waitClaim(');
-  ok(/MINT\.freePay\(save\.mint, today\(\), r\.item\.n\)/.test(W) && /startsWith\('double:'\)\) save\.mint = MINT\.winVideoTake\(/.test(W), 'main.js waitClaim: every waiting coin reward is paid through the Mint, a Double into the win-video pot');
-  ok(/const waitFull = \(it\) =>[^\n]*MINT\.dayLeft\([^\n]*!MINT\.winVideoOk\(save\.mint, today\(\), it\.n\)/.test(MAIN), 'a waiting Double that does not fit today\'s pot (or the ceiling) keeps waiting');
+  ok(/MINT\.(freePay|videoPay)\(save\.mint, today\(\), r\.item\.n\)/.test(W) && /startsWith\('double:'\)\) save\.mint = MINT\.winVideoTake\(/.test(W), 'main.js waitClaim: every waiting coin reward is paid through the Mint, a Double into the win-video pot');
+  ok(/const waitFull = \(it\) =>[^\n]*MINT\.(dayLeft|videoLeft)\([^\n]*!MINT\.winVideoOk\(save\.mint, today\(\), it\.n\)/.test(MAIN), 'a waiting Double that does not fit today\'s pot (or the ceiling) keeps waiting');
 }
 // ---- A3. the day's ceiling is a limit in code: videos, spins and daily gifts pay nothing past it
 {
@@ -45,9 +45,9 @@ const F = M.FAUCETS, day = '2026-12-04';
   for (let i = 0; i < 400; i++) { const st = SP.state(S2); st.bank = 1; const c0 = S2.wallet.coins, r = SP.spin(S2, 'free', day, rand, { room: 30 }); if (!r) break; c2 = Math.max(c2, S2.wallet.coins - c0); if (!r.miss && r.coins !== S2.wallet.coins - c0) told = false; }
   ok(c2 <= 30 && told, `with 30 coins of room no pull pays more than 30 (most: ${c2}), and each pull says what it paid`);
   const src = ['case \'ad:coins\'', 'case \'bonus\'', 'case \'double\'', 'case \'home:chest\'', "n.kind === 'welcome'"].map((k) => [k, fnBody(k)]);
-  ok(src.every(([, b]) => /MINT\.freePay\(/.test(b)), 'main.js: the free-coins video, the Bonus chest, Double, the daily chest and the welcome gift are paid through the Mint\'s ceiling' + src.filter(([, b]) => !/MINT\.freePay\(/.test(b)).map(([k]) => ' | missing: ' + k).join(''));
-  ok(/SP\.spin\(save, how, day, Math\.random, \{ wardWho, room: MINT\.dayLeft\(save\.mint, day\) \}\)/.test(MAIN) && /if \(res\.coins > 0\) save\.mint = MINT\.freePay\(/.test(MAIN), 'main.js: a pull gets the day\'s room and its coins are counted');
-  ok(/const adCoins = \(\) => Math\.min\(E\.freeCoinsNext\(save\.adDay, today\(\)\), MINT\.dayLeft\(/.test(MAIN), 'the free-coins video never offers more than the day\'s room');
+  ok(src.every(([, b]) => /MINT\.(freePay|videoPay)\(/.test(b)), 'main.js: the free-coins video, the Bonus chest, Double, the daily chest and the welcome gift are paid through the Mint\'s ceiling' + src.filter(([, b]) => !/MINT\.(freePay|videoPay)\(/.test(b)).map(([k]) => ' | missing: ' + k).join(''));
+  ok(/SP\.spin\(save, how, day, Math\.random, \{ wardWho, room: how === 'ad' \? MINT\.videoLeft\(save\.mint, day\) : MINT\.dayLeft\(save\.mint, day\) \}\)/.test(MAIN) && /if \(res\.coins > 0\) save\.mint = \(how === 'ad' \? MINT\.videoPay : MINT\.freePay\)\(/.test(MAIN), 'main.js: a pull gets the day\'s room and its coins are counted');
+  ok(/const adCoins = \(\) => Math\.min\(E\.freeCoinsNext\(save\.adDay, today\(\)\), MINT\.(dayLeft|videoLeft)\(/.test(MAIN), 'the free-coins video never offers more than the day\'s room');
 }
 // ---- A4. a star chest's egg skin already owned pays the gift share, like any gift into a full stack
 {
@@ -65,6 +65,62 @@ const F = M.FAUCETS, day = '2026-12-04';
   for (const key of E.dealPool(w)) { const [k, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]; const was = k === 'kit' ? E.kitPrice(id) : k === 'set' ? E.setPrice(w, id) : k === 'skin' ? E.SKINS[id].price : E.HEN_SKINS[id].price, off = 1 - E.dealPrice(was) / list(w, key); if (off > worst) { worst = off; what = key; } }
   ok(worst <= M.SALE.maxOff, `the deepest Today's Deal is ${(worst * 100).toFixed(1)}% off the list price (${what}), never past ${M.SALE.maxOff * 100}%`);
   ok(/if \(!D \|\| item\.ticket\) return item;/.test(readFileSync(new URL('../src/ui/store.js', import.meta.url), 'utf8')), 'a half-price ticket and the deal never stack (the shop shows the ticket\'s price alone)');
+}
+// ---- B6. one daily allowance of free help across every free source; past it the shop and coins, RETRY stays free
+{
+  const H = M.HELP;
+  ok(H.perDay === 3 && H.newPerDay === 5 && H.newStages.join() === 'new,learning', 'free help: 3 a day, 5 while the Brain\'s stage is new or learning');
+  let m = null; for (let i = 0; i < 3; i++) m = M.helpTake(m, day);
+  ok(M.helpLeft(m, day, 'regular') === 0 && M.helpLeft(m, day, 'new') === 2 && M.helpLeft(m, '2026-12-05', 'regular') === 3, 'three helps used: none left today (two more for a new player); tomorrow three again');
+  const sites = [
+    ['the level card\'s video booster', /const adOn = showBoost && !G\.adBoost && !G\.golden && helpOk\(\)/, /helpUse\('card booster'\)/],
+    ['the pause page\'s Help', /if \(!helpOk\(\)\) \{ \/\/ 2026-12-04: past the day's free help, Help is the booster for its shop price/, /helpUse\('pause help'\)/],
+    ['the fail card\'s free or video booster', /function fitHelp\(H\) \{\n  if \(!H \|\| helpOk\(\)/, /helpUse\('video booster'\)/],
+    ['the free chick try', /'trialChick'\]\.includes\(H\.kind\)\) return H;/, /helpUse\('chick try'\)/],
+    ['the video ally', /const allyGone = \(\) => [^\n]*!helpOk\(\)/, /helpUse\('ally'\)/],
+    ['the video Rewind', /if \(!free && !helpOk\(\)\) break;/, /helpUse\('rewind'\)/],
+    ['"Keep trying"', /if \(!id \|\| !helpOk\(\) \|\| !ENG\.pacer\.retryGift/, /helpUse\('keep trying'\)/],
+    ['the cheer-up spin', /const cheer = helpOk\(\) && SP\.noteLoss\(/, /helpUse\('cheer-up spin'\)/],
+  ];
+  for (const [what, gate, use] of sites) ok(gate.test(MAIN) && use.test(MAIN), `main.js: ${what} is inside the day's free help (asked, then counted)`);
+  ok(/G\.failHelp = fitHelp\(G\.failHelp\)/.test(MAIN) && /kind: 'buyBoost', id: H\.id/.test(MAIN), 'past the allowance the fail card offers the booster for its shop price (no dead end)');
+  { const R = fnBody("case 'retry':"); ok(R.length > 200 && !/helpOk\(\)/.test(R) && /startLevel\(G\.li, \{ direct: true, \.\.\.po/.test(R), 'RETRY itself never asks the allowance (a player with no coins and no connection can always retry)'); }
+  ok(/const helpOk = \(\) => MINT\.helpLeft\(save\.mint, today\(\), BR\.model\(save, \{ now: Date\.now\(\) \}\)\.stage\) > 0;/.test(MAIN), 'the allowance reads the Brain\'s stage only (never coins, purchases or videos)');
+  // the video coin budget (draft 7.3): videos pay at most a third of the day's play coins (at least 100), under the ceiling
+  let v = null; const p0 = M.videoPay(v, day, 500);
+  ok(p0.n === M.FAUCETS.videoBudget.floor, `a day with no play: a video pays at most ${p0.n} coins`);
+  v = M.playTake(null, day, 600);
+  const p1 = M.videoPay(v, day, 150), p2 = M.videoPay(p1.mint, day, 150);
+  ok(p1.n === 150 && p2.n === 50 && M.videoLeft(p2.mint, day) === 0 && p2.mint.fx === 200, '600 play coins: videos pay 200 in all, counted under the ceiling too');
+  ok(/MINT\.playTake\(/.test(MAIN), 'main.js: a win\'s coins raise the video budget');
+}
+// ---- B7. the video skip: after three losses in a row on the level, once a day; coins and a ticket as before
+{
+  const SK = await import('../src/skip.js');
+  ok(!M.videoSkipOk(null, day, 2) && M.videoSkipOk(null, day, 3) && !M.videoSkipOk(M.videoSkipTake(null, day), day, 5) && M.videoSkipOk(M.videoSkipTake(null, day), '2026-12-05', 3), 'a video skip: from the third loss in a row, once a day');
+  const s = { unlocked: 7, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 }, skipped: {} }, lv = { id: 7, count: 60, journey: true, coaching: false, won: false };
+  ok(JSON.stringify(SK.skipWays(s, lv, { adOk: false })) === '["coins"]' && JSON.stringify(SK.skipWays(s, lv, { adOk: false, tickets: 1 })) === '["ticket","coins"]' && JSON.stringify(SK.skipWays(s, lv, { adOk: true }))=== '["ad","coins"]', 'no video skip yet: coins (or a ticket owned); the video once three losses are in');
+  ok(/adOk: MINT\.videoSkipOk\(save\.mint, today\(\), ENG\.pacer\.losses\(save, G\.level\.id\)\)/.test(MAIN) && /if \(way === 'ad'\) save\.mint = MINT\.videoSkipTake\(/.test(MAIN), 'main.js: the skip asks the Mint, and a video skip is counted');
+}
+// ---- B8. free help is for the next try: every free booster is lent (save.lent), never put in the bag
+{
+  ok(JSON.stringify(E.lendNext(['stone', 'stone', 'nope'], 'nest')) === '["stone","nest"]' && E.lendNext(['a', 'stone', 'golden', 'time', 'rewind'], 'nest').length === E.LEND_MAX, 'the lent list: real boosters, each once, at most four');
+  const w0 = { ...E.defaultWallet(), chests: 1 }, ch = E.chestFor(999, 1), none = (w) => !Object.values(w.owned || {}).some((n) => n > 0);
+  ok(none(E.openChest(w0, ch, { lend: true })) && none(E.openBossTreasure(E.defaultWallet(), 10, { lend: true }) || {}) && none(E.openBonusChest(E.defaultWallet(), 7, { lend: true })) && none(E.claimSample(E.defaultWallet(), day, { lend: true })), 'lent: a star chest, a boss treasure, the Bonus chest and the free sample put nothing in the bag');
+  const paths = ["E.openChest(save.wallet, ch, { lend: true })", "E.openBossTreasure(save.wallet, T.id, { lend: true })", "E.openBossTreasure(save.wallet, L.id, { lend: true })", "E.openBonusChest(save.wallet, G.level.id, { lend: true })", "E.claimSample(save.wallet, today(), { lend: true })", "PZ.claimPrize(save, { lend: true })", "if (T.kind === 'boost') { lend(T.id);", "lend(r.stamp.booster)", "if (pay.booster) lend(pay.booster)", "lend(b); // (2026-12-04: the booster is lent for the next try)"];
+  const miss = paths.filter((p) => !MAIN.includes(p));
+  ok(!miss.length, 'main.js: the star chest, both treasures, Bonus chest, sample, Perfect chest, taste, stamp card, Lucky Run and welcome back all lend' + miss.map((p) => ' | missing: ' + p).join(''));
+  ok(/const lent = G\.li >= 0 \? lentTake\(\) : \{\};/.test(MAIN) && /po\.boost = \{ \.\.\.lentTake\(\), \.\.\.\(po\.boost \|\| \{\}\) \}/.test(MAIN), 'main.js: the next road try (PLAY or RETRY) takes every lent booster, and they are gone after it');
+  ok(/E\.useBooster\(save\.wallet, res\./.test(MAIN), 'main.js: a cheer-up spin\'s booster is lent too (a paid or daily pull still fills the bag)');
+}
+// ---- B9. the daily chest's Chick Charge comes about one day in three, from the date alone; the free sample ends
+{
+  let n = 0, d = new Date(Date.UTC(2026, 0, 1)); const seen = [];
+  for (let i = 0; i < 365; i++, d = new Date(d.getTime() + 864e5)) { const k = d.toISOString().slice(0, 10), c = E.dailyChest(k).charges; n += c; seen.push(c === E.dailyChest(k).charges); }
+  ok(F.dailyChest.chargeEvery === 3 && n >= 90 && n <= 155 && seen.every(Boolean), `a year of daily chests: ${n} Chick Charges (about one day in three, the same for everyone on a date; it was 1 or 2 every day)`);
+  const all = { ...E.defaultWallet(), sampled: E.BOOSTER_ORDER.slice() };
+  ok(E.BOOSTER_ORDER.length === 8 && E.sampleFor(all, day).over && E.claimSample(all, day) === null, 'the free sample ends after the eight first tastes (no daily video booster after)');
+  ok(/!\(t\.key === 'free:sample' && S\.over\)/.test(readFileSync(new URL('../src/ui/store.js', import.meta.url), 'utf8')), 'the shop shows no sample tile once it is over');
 }
 console.log(bad ? `\n${bad} FAILED` : '\nall leak checks passed');
 process.exit(bad ? 1 : 0);

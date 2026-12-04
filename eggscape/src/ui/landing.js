@@ -12,7 +12,8 @@
 // Calm: nothing flies; the number still counts up (0.6 s) and the things appear on their chip.
 //
 //   const land = createLanding({ clock, calm, sound, buzz, hold, release });
-//   land.start({ from, to, src: { x, y }, items: [{ art, src, n?, dest: 'bag' | 'shop', size?, draw? }], delay?, wait? })
+//   land.start({ from, to, src: { x, y }, items: [{ art, src, n?, dest: 'bag' | 'shop' | 'next', size?, draw? }], delay?, wait? })
+//   ('next': a booster lent for the next level, 2026-12-04: it flies to a chip with the PLAY arrow, kit.next)
 //   land.go(src?)              // a landing started with wait: true sets off (a reveal's claim)
 //   land.draw(ctx, u, A, kit)  // once a frame, after the page (over its dim). kit: { ui, coin(ctx, x, y, r, t),
 //                              //   art(ctx, art, x, y, size, t), bag(ctx, x, y, s, bump), shop(ctx, x, y, s),
@@ -129,7 +130,7 @@ export function createLanding(env) {
         ui.button('land:' + d, '', cx0, y, cw, h, { kind: 'tertiary', round: h * 0.42 });
         ui.buttons.length = b1;
         const iy = pcy - 2.5 * u, hx = cx0 + 10 * u + 15 * u;
-        if (d === 'shop') kit.shop(ctx, hx, iy, 30 * u); else kit.bag(ctx, hx, iy - 2 * u, 30 * u, ib);
+        if (d === 'shop') kit.shop(ctx, hx, iy, 30 * u); else if (d === 'next' && kit.next) kit.next(ctx, hx, iy, 30 * u, ib); else kit.bag(ctx, hx, iy - 2 * u, 30 * u, ib);
         let px = cx0 + 10 * u + 30 * u + 4 * u;
         for (const q of landed) {
           const z = calm || L.done ? 1 : backOut((t - (q.at ?? t)) / 0.25);

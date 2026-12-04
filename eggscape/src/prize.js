@@ -58,14 +58,15 @@ export function prizeFor(wallet) {
   return { kind: 'kit', boosts: KIT.filter((b) => BOOSTERS[b]), worth: KIT.reduce((a, b) => a + (BOOSTERS[b] ? BOOSTERS[b].price : 0), 0) };
 }
 // Open a chest that is due: { wallet, prize } (the look is owned, not put on: the player chooses), or null.
-export function claimPrize(save) {
+// o.lend (2026-12-04, the accepted draft 7.2b): the boosters are not put in the bag; main.js lends them for the next try
+export function claimPrize(save, o = {}) {
   const p = runState(save);
   if (p.due < 1) return null;
   const prize = prizeFor(save.wallet);
   let w = sanitizeWallet(save.wallet);
   if (prize.kind === 'look') {
     if (prize.what === 'hen') w.henSkins = [...w.henSkins, prize.id]; else w.skins = [...w.skins, prize.id];
-  } else for (const b of prize.boosts) w = giftBooster(w, b); // (a full stack pays the gift share in coins: economy.js)
+  } else if (!o.lend) for (const b of prize.boosts) w = giftBooster(w, b); // (a full stack pays the gift share in coins: economy.js)
   p.due--; p.got++;
   return { wallet: w, prize };
 }

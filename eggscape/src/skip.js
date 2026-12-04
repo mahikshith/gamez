@@ -34,8 +34,11 @@ export const isSkipped = (save, id) => !!(save && save.skipped && save.skipped[i
 // 0.8.19 (mykee: "we can always provide a skip button in the pause menu for a set of coins or watching an ad"): coins
 // are always the second way (economy.js SKIP_PRICE), on the pause page and the fail card alike. Every way costs
 // something or shows a video, so there is none before level 3 is won (o.early: director.js earlyDays).
-// o: { early, tickets (Skip Tickets owned) }. [] when the level cannot be skipped.
+// 2026-12-04 (the coin review's A6, the accepted draft's 7.2c): the video skip is free help, so it waits for three
+// losses in a row on the level and comes once a day (engine/mint.js VIDEO_SKIP). o.adOk false: no video way, coins only.
+// o: { early, tickets (Skip Tickets owned), adOk }. [] when the level cannot be skipped.
 export function skipWays(save, lv, o = {}) {
   if (o.early || !canSkip(save, lv)) return [];
-  return [(o.tickets | 0) > 0 ? 'ticket' : 'ad', 'coins'];
+  if ((o.tickets | 0) > 0) return ['ticket', 'coins'];
+  return o.adOk === false ? ['coins'] : ['ad', 'coins'];
 }

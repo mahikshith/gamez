@@ -65,7 +65,7 @@ ok(RN.runReady(LEVELS, DECK, ALL), 'a player at the end of the road has one');
   ok(has("if (G.li === -3) luckyEnd(); else setScreen('fail')") && has("if (G.li === -3) { await press('levels'); break; } // a run's vault has one try"), 'a run vault lost goes to the run\'s end, never to the fail page, and Retry cannot replay it');
   ok(has("if (G.li === -3 && (G.screen === 'pause' || G.screen === 'play')) { luckyEnd(); break; }"), 'leaving a run vault in play ends the run (the chest is paid)');
   ok(has("save.run = { day: pay.coins > 0 ? today() : ''"), 'a run that ends with an empty chest does not use up the day');
-  ok(/if \(G\.li < 0\) coins = G\.li === -1 /.test(M) && has('const coinH = G.li === -3 ? 0 : D.coinH'), 'a run vault pays no coins of its own: its win goes into the run\'s chest (no coin row on its win page)');
+  ok(/if \(G\.li < 0\) coins = G\.li === -1 /.test(M) && /const coinH = G\.li === -3( \|\| [^?]+)? \? 0 : D\.coinH/.test(M), 'a run vault pays no coins of its own: its win goes into the run\'s chest (no coin row on its win page)');
   ok(!/luckyRun\.chest|\[15, 20, 30, 45, 65\]/.test(M), 'the game holds none of the chest\'s numbers itself (they live in engine/mint.js)');
   { const m = M.match(/const LUCKY_LINE = (\{[^}]*\});/), LL = m ? Function('return ' + m[1])() : {}; ok(RN.RUN_POWERS.every((p) => LL[p] && LL[p].split(/\s+/).length <= 6), 'every power a run lends says what it does in six words at most'); }
   ok(has("case 'lucky:pick:stone':") && RN.RUN_POWERS.every((p) => has(`case 'lucky:pick:${p}':`)), 'every power a run can offer has its tap in the game');

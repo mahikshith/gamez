@@ -323,9 +323,20 @@ const dailyStamp = () => { const n = Math.max(0, Math.min(TWIST_CARD.stamps - 1,
 // repeats the chest, the samples, the spins and the freebies (same 'YYYY-MM-DD' key as before)
 const today = () => CK.today();
 // the free-coins video: what it pays now (a little less each time, six a day), and seconds until the next one
-const adCoins = () => Math.min(E.freeCoinsNext(save.adDay, today()), MINT.dayLeft(save.mint, today())); // (2026-12-04: never past the Mint's day ceiling; at it, done for today)
+const adCoins = () => Math.min(E.freeCoinsNext(save.adDay, today()), MINT.videoLeft(save.mint, today())); // (2026-12-04: never past the Mint's video budget and day ceiling)
+// the free-coins video waits for the day's video budget to grow (a win raises it): not done for today, not offered now
+const adSoon = () => E.freeCoinsNext(save.adDay, today()) > 0 && MINT.dayLeft(save.mint, today()) > 0 && adCoins() === 0;
+// 2026-12-04 FREE HELP, ONE DAILY ALLOWANCE (engine/mint.js HELP; the accepted draft 7.2c): may one more free help be
+// given today? helpUse counts one. The stage is the Brain's (how far he has come, how often he played), never coins.
+const helpOk = () => MINT.helpLeft(save.mint, today(), BR.model(save, { now: Date.now() }).stage) > 0;
+const helpUse = (what) => { save.mint = MINT.helpTake(save.mint, today()); BR.why(save, 'help', what, `free help used: ${what}`); persist(); };
+// 2026-12-04 (the accepted draft 7.2b): a free booster is lent for the next road try, not put in the bag (save.lent)
+const lend = (id) => { save.lent = E.lendNext(save.lent, id); };
+// the next road try takes every lent booster (used or not, they are gone after it): -> { id: true, ... }
+const lentTake = () => { const L = E.lendNext(save.lent, null); save.lent = []; return Object.fromEntries(L.map((b) => [b, true])); };
 function adCd() {
   if (adCoins() > 0) return E.adCooldownLeft(save.adClaim, Date.now());
+  if (adSoon()) return 3600; // (the shop's tile and the Get more sheet say "Soon": a win raises the budget)
   const d = new Date(), m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
   return Math.max(3601, Math.ceil((m - d) / 1000)); // done for today ('Tomorrow')
 }
@@ -1676,7 +1687,7 @@ async function press(id) {
     case 'stk:gotit': { const id = G.stkCard; save.strikeSeen = { ...(save.strikeSeen || {}) }; for (const S of strikesOpen()) if (S.id !== DR.trialChick(save)) save.strikeSeen[S.id] = 1; /* a chick on free try still gets its own card when it really joins */ if (id) { G.stkSel = { lid: G.level.id, id }; G.sim.stkEquip(strikeFor(G.level, G.li)); } G.stkCard = null; persist(); break; }
     case 'ally': {
       // allies (v3.5): free on Easy and after a fail; otherwise a rewarded ad (never costs progress, the button stays on a miss)
-      if (G.screen !== 'play' || !allyShown()) break;
+      if (G.screen !== 'play' || !allyShown() || allyGone()) break;
       if (!allyKinds().some((k) => G.sim.allyCan(k))) { toast('Not yet', 1.6); break; } // 0.8.18: three words at most in play
       if (G.roosterFirst) { save.seen = { ...(save.seen || {}), rooster: 1 }; persist(); G.allyAd = true; G.roosterCoach = G.roosterFirst = false; } // the lesson: his first call is on the house
       if (!allyFree() && !G.allyAd && save.wallet.tickets.ally > 0) { // an Ally Ticket (shop) stands in for the ad
@@ -1685,7 +1696,7 @@ async function press(id) {
       }
       if (!allyFree() && !G.allyAd) {
         const ok = await rewarded('ally');
-        if (ok) { G.allyAd = true; popPrize('Farm friend', (c, x, y, S, t) => drawPart(c, 'ally', x, y, S, t), 'btn:ally', 0.3); } // (the friends' menu opens on the ally button it flies to)
+        if (ok) { helpUse('ally'); G.allyAd = true; popPrize('Farm friend', (c, x, y, S, t) => drawPart(c, 'ally', x, y, S, t), 'btn:ally', 0.3); } // (the friends' menu opens on the ally button it flies to)
         if (G.screen === 'play') portal.gameplayStart();
         if (!ok) break;
       }
@@ -1764,11 +1775,14 @@ async function press(id) {
       for (const b of hot) { boost[b] = true; picked++; }
       const pg = !(G.dare && G.dare.kind === 'noboost') ? pacerRetry() : {}; // the Pacer's free booster after "Keep trying", when he comes back by the level card
       for (const b of Object.keys(pg.boost || {})) if (!boost[b]) { boost[b] = true; picked++; }
+      const lent = G.li >= 0 ? lentTake() : {}; // 2026-12-04: the boosters lent for the next try (a chest, a treasure, a gift, a video) start this one, and are gone after it
+      for (const b of Object.keys(lent)) if (!boost[b]) { boost[b] = true; picked++; }
       if (picked) {
         persist();
         startLevel(G.li, { direct: true, golden: G.golden || boost.golden, boost, adBoost: G.adBoost });
         if (pg.boost) pacerGiftPop(pg.boost);
         if (hot.length && !pg.boost) pacerGiftPop({ [hot[0]]: true }); // 0.8.18 words818: the streak's free booster pops over the level (its icon and name)
+        else if (!hot.length && !pg.boost && Object.keys(lent).length) pacerGiftPop({ [Object.keys(lent)[0]]: true }); // (a lent booster pops the same way)
         break;
       }
       if (G.li >= 0 && G.level) ENG.levelStart(save, { levelId: G.level.id, hard: isHardLevel(G.level) }); // the Oracle notes its guess for this try
@@ -1930,9 +1944,9 @@ async function press(id) {
       } else if (n.kind === 'welcome') {
         const b = E.BOOSTER_ORDER[Math.floor(Math.random() * 5)], FP = MINT.freePay(save.mint, today(), n.coins); // (2026-12-04: under the Mint's day ceiling)
         save.mint = FP.mint; n.coins = FP.n;
-        save.wallet = { ...save.wallet, coins: save.wallet.coins + n.coins, owned: { ...(save.wallet.owned || {}), [b]: ((save.wallet.owned || {})[b] || 0) + 1 } };
+        save.wallet = { ...save.wallet, coins: save.wallet.coins + n.coins }; lend(b); // (2026-12-04: the booster is lent for the next try)
         G.nudge = null; persist(); audio.play('level_win'); G.remWelcome = G.t + 3.2; // then, at this happy moment, perhaps the reminder question
-        startGot({ name: 'Welcome back!', art: 'coins', quiet: true, coins: n.coins, items: [{ art: 'coins', label: '+' + n.coins }, { art: 'boost:' + b, label: E.BOOSTERS[b].name }] }); // 0.8.17: shown, not a toast
+        startGot({ name: 'Welcome back!', art: 'coins', quiet: true, coins: n.coins, items: [n.coins > 0 && { art: 'coins', label: '+' + n.coins }, { art: 'boost:' + b, label: E.BOOSTERS[b].name, lent: true }].filter(Boolean) }); // 0.8.17: shown, not a toast
       } else if (n.kind === 'afford') {
         G.nudge = null; persist();
         openStoreOn(n.item); // straight onto that chick or egg, with a ring on it
@@ -2009,11 +2023,11 @@ async function press(id) {
       await press('ad:coins');
       break;
     case 'ad:coins': {
-      if (adCd() > 0) break;
+      if (adCd() > 0 || adCoins() <= 0) break;
       const fd = save.adDay && save.adDay.day === today() ? save.adDay.n | 0 : 0;
       const pay = adCoins(), src = G.pressAt, ok = await rewarded('coins', { kind: 'coins', n: pay, key: `free:${today()}:${fd}`, kept: () => { save.adClaim = Date.now(); save.adDay = E.noteFreeCoins(save.adDay, today()); } });
       if (ok) {
-        save.mint = MINT.freePay(save.mint, today(), pay).mint; // (the Mint's day ceiling: adCoins() already fits under it)
+        save.mint = MINT.videoPay(save.mint, today(), pay).mint; // (the Mint's video budget and day ceiling: adCoins() already fits under them)
         save.wallet = E.addCoins(save.wallet, pay); void src;
         startGot({ name: 'Free coins', art: 'coins', quiet: true, coins: pay, items: [{ art: 'coins', label: '+' + pay }] }); // 0.8.17: a YOU GOT! with the purse on it: the video's coins land in front of the player
         save.adClaim = Date.now();
@@ -2032,16 +2046,22 @@ async function press(id) {
     case 'pause:help': { // the pause page's HELP (0.8.19, in the Hint's place): one video the player picks gives the booster this level asks for; it goes in on Resume
       if (G.screen !== 'pause' || !G.sim || G.sim.state !== 'play' || G.li < 0 || earlyDays() || (G.pauseHelp && G.pauseHelp.run === G.run)) break;
       const b = pauseHelpPick(), run = G.run;
-      if ((await rewarded('booster')) && G.run === run && G.screen === 'pause') { G.pauseHelp = { id: b, run }; audio.play('unlock'); buzz('tap'); }
+      if (!helpOk()) { // 2026-12-04: past the day's free help, Help is the booster for its shop price (too few coins: Get more)
+        const price = E.BOOSTERS[b].price;
+        if (save.wallet.coins < price) { needCoins(price); break; }
+        save.wallet = { ...save.wallet, coins: save.wallet.coins - price }; G.pauseHelp = { id: b, run }; persist(); audio.play('unlock'); buzz('tap'); spendTake('pausehelp', true);
+        break;
+      }
+      if ((await rewarded('booster')) && G.run === run && G.screen === 'pause') { helpUse('pause help'); G.pauseHelp = { id: b, run }; audio.play('unlock'); buzz('tap'); }
       break;
     }
     case 'tr:close': if (land.busy()) { land.finish(); break; } G.treasure = null; land.clear(); break; // (a tap while the coins fly lands them all; the next closes)
     case 'tr:open': { // the boss treasure: paid once, then the sheet shows what came out
-      const T = G.treasure, w = T && bossBeaten(T.id) ? E.openBossTreasure(save.wallet, T.id) : null;
+      const T = G.treasure, w = T && bossBeaten(T.id) ? E.openBossTreasure(save.wallet, T.id, { lend: true }) : null;
       if (w) { // its own cue (not the win sting); the coins follow the lid into the purse chip on the page, the booster and the charges into the bag chip (0.8.17)
         const c0 = save.wallet.coins, R = E.bossTreasure(T.id), at = (i) => { const q = ui.rects.find((r) => r.tag === 'tr:itemart' + i); return q ? { x: q.x + q.w / 2, y: q.y + q.h / 2 } : G.pressAt; };
-        save.wallet = w; persist(); audio.play('treasure_open'); buzz('treasure'); T.openedAt = G.t;
-        land.start({ from: c0, to: w.coins, src: at(0), delay: 0.35, items: [{ art: 'boost:' + R.booster, src: at(1), ...landWhere('boost:' + R.booster) }, { art: 'charge', src: at(2), ...landWhere('charge') }] });
+        save.wallet = w; lend(R.booster); persist(); audio.play('treasure_open'); buzz('treasure'); T.openedAt = G.t; // (2026-12-04: its booster is lent for the next try)
+        land.start({ from: c0, to: w.coins, src: at(0), delay: 0.35, items: [{ art: 'boost:' + R.booster, src: at(1), ...landWhere('boost:' + R.booster, true) }, { art: 'charge', src: at(2), ...landWhere('charge') }] });
       }
       break;
     }
@@ -2050,21 +2070,23 @@ async function press(id) {
     case 'chest': {
       const total = bestTotal();
       const ch = E.chestFor(total, save.wallet.chests), sk = ch && ch.reward.skin && !E.ownsSkin(save.wallet, ch.reward.skin) ? E.SKINS[ch.reward.skin] : null;
-      const w = E.openChest(save.wallet, ch);
+      const w = E.openChest(save.wallet, ch, { lend: true });
       if (w) { // 0.8.15: what came out is shown, not told (the same reveal a shop pack and a spin prize get): the egg skin or the
         // booster large, and each thing in the chest popping in under it while the coins fly to the purse
-        const c0 = save.wallet.coins, gained = w.coins - c0, B = E.BOOSTERS[ch.reward.booster], gotB = E.ownedCount(w, ch.reward.booster) > E.ownedCount(save.wallet, ch.reward.booster);
-        save.wallet = w; persist(); audio.play('treasure_open'); if (gained > 0) purse.hold(c0);
+        const c0 = save.wallet.coins, gained = w.coins - c0, B = E.BOOSTERS[ch.reward.booster];
+        save.wallet = w; if (B) lend(ch.reward.booster); persist(); audio.play('treasure_open'); if (gained > 0) purse.hold(c0); // (2026-12-04: its booster is lent for the next try)
         startGot({ name: sk ? `${sk.name} egg` : 'Star chest', art: sk ? 'egg:' + ch.reward.skin : 'chest', quiet: true, coins: gained,
-          items: [gained > 0 && { art: 'coins', label: '+' + gained }, gotB && B && { art: 'boost:' + ch.reward.booster, label: B.name }].filter(Boolean), line: sk ? 'Yours to keep' : 'Added to your bag' });
+          items: [gained > 0 && { art: 'coins', label: '+' + gained }, B && { art: 'boost:' + ch.reward.booster, label: B.name, lent: true }].filter(Boolean), line: sk ? 'Yours to keep' : NEXT_LINE });
       }
       break;
     }
     case 'adboost': {
       // pre-level card (G24): a completed rewarded ad gives one free booster for this run, a different one per level
       const b = AD_BOOST[Math.abs(G.level.id) % AD_BOOST.length];
+      if (!helpOk()) break; // (the day's free help is used: the strip offers the shop's boosters)
       const ok = await rewarded('booster');
       if (ok) {
+        helpUse('card booster');
         if (b === 'golden') startLevel(G.li, { golden: true, adBoost: b });
         else startLevel(G.li, { boost: { [b]: true }, adBoost: b });
         popPrize(E.BOOSTERS[b].name, (c, x, y, S, t) => drawBoosterIcon(c, b, x, y, S, t), ['btn:go', 'btn:inext'], 0.5); // 0.8.17: it pops, then flies onto PLAY (it comes along into the level)
@@ -2144,7 +2166,8 @@ async function press(id) {
       if (id === 'retry' && G.screen === 'fail') { save.streak = 0; persist(); }
       if (id === 'restart' && G.screen === 'pause') pacerRestart(); // a restart that hides a loss counts as one (the Pacer)
       const po = id === 'retry' && G.screen === 'fail' ? pacerRetry() : {}; // the try after "Keep trying": one free booster
-      startLevel(G.li, { direct: true, ...po });
+      if (G.li >= 0 && (save.lent || []).length) { po.boost = { ...lentTake(), ...(po.boost || {}) }; persist(); } // 2026-12-04: and what was lent for the next try
+      startLevel(G.li, { direct: true, ...po, golden: !!(po.boost && po.boost.golden) });
       if (po.boost) pacerGiftPop(po.boost);
       break;
     }
@@ -2180,8 +2203,9 @@ async function press(id) {
     case 'rewind': {
       // a Free rewind booster pays for it; otherwise it is a rewarded ad
       const free = G.freeRewind;
+      if (!free && !helpOk()) break; // (2026-12-04: the day's free help is used: Rewind for coins stands in its place)
       const ok = free || await rewarded('rewind');
-      if (free) G.freeRewind = false;
+      if (free) G.freeRewind = false; else if (ok) helpUse('rewind');
       const back = ok && G.sim.rewind(REWIND_S);
       if (back) rewound(back);
       break;
@@ -2204,23 +2228,23 @@ async function press(id) {
     case 'sample': { // 2026-11-20 shop 2.0, FREE TODAY: a boost never tried, free; once all are tried, today's boost for a video
       const S = E.sampleFor(save.wallet, today());
       if (S.done || (S.video && !(await rewarded('sample')))) break;
-      const w = E.claimSample(save.wallet, today());
+      const w = E.claimSample(save.wallet, today(), { lend: true });
       if (!w) break;
-      save.wallet = w; persist(); G.storeFlash = { id: 'free:sample', t0: G.t };
-      startGot({ name: E.BOOSTERS[S.id].name, art: 'boost:' + S.id, what: E.BOOSTERS[S.id].line, items: [{ art: 'boost:' + S.id, label: '+1' }] }); // 0.8.17: into the bag chip, with how many
+      save.wallet = w; lend(S.id); persist(); G.storeFlash = { id: 'free:sample', t0: G.t };
+      startGot({ name: E.BOOSTERS[S.id].name, art: 'boost:' + S.id, what: E.BOOSTERS[S.id].line, items: [{ art: 'boost:' + S.id, label: '+1', lent: true }], line: NEXT_LINE }); // 0.8.17 (2026-12-04: lent for the next level, it flies to the next-level chip)
       break;
     }
     case 'bonus': { // the win card's Bonus chest (when an ad break would have been due): 40 coins and a boost for a video
       if (G.doubled || !G.result || !G.result.chest || !(G.li >= 0 && G.level)) break;
       const src = G.pressAt;
       if (!(await rewarded('bonus'))) break; // Premium: granted at once, no video (ads.rewarded)
-      const R0 = E.bonusChest(G.level.id), first = !G.result.purseGo, FP = MINT.freePay(save.mint, today(), R0.coins), R = { ...R0, coins: FP.n }; // (2026-12-04: its coins stay under the Mint's day ceiling; the booster comes all the same)
-      const c0 = save.wallet.coins; save.wallet = E.openBonusChest(save.wallet, G.level.id); save.wallet = { ...save.wallet, coins: save.wallet.coins - (R0.coins - R.coins) }; void c0;
+      const R0 = E.bonusChest(G.level.id), first = !G.result.purseGo, FP = MINT.videoPay(save.mint, today(), R0.coins), R = { ...R0, coins: FP.n }; // (2026-12-04: its coins stay under the Mint's video budget; the booster comes all the same, lent for the next try)
+      save.wallet = E.openBonusChest(save.wallet, G.level.id, { lend: true }); save.wallet = { ...save.wallet, coins: save.wallet.coins - (R0.coins - R.coins) }; lend(R.booster);
       G.doubled = true; G.result.chestOpen = true; save.mint = MINT.winVideoTake(FP.mint, today(), R.coins);
       recordResult(); persist();
       G.result.purseGo = true; void src; // (the win's own coins land with these, if their roll had not run yet)
       audio.play('treasure_open'); portal.happy();
-      startGot({ name: 'Bonus chest', art: 'chest', quiet: true, coins: R.coins, coins0: first && G.result.purse0 != null ? G.result.purse0 : undefined, items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, { art: 'boost:' + R.booster, label: E.BOOSTERS[R.booster].name }].filter(Boolean) }); // 0.8.17
+      startGot({ name: 'Bonus chest', art: 'chest', quiet: true, coins: R.coins, coins0: first && G.result.purse0 != null ? G.result.purse0 : undefined, items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, { art: 'boost:' + R.booster, label: E.BOOSTERS[R.booster].name, lent: true }].filter(Boolean), line: NEXT_LINE }); // 0.8.17
       break;
     }
     case 'double': {
@@ -2230,7 +2254,7 @@ async function press(id) {
       if (ok && dk) save.waiting = { ...WT.clean(save.waiting), list: waitingList().filter((it) => it.key !== dk) }; // doubled after all: nothing waits for it
       if (ok && G.result) {
         const r = G.result, a = r.coins || 0, first = !r.purseGo;
-        G.doubled = true; save.mint = MINT.winVideoTake(MINT.freePay(save.mint, today(), a).mint, today(), a); // the Mint's win-video pot (and its day ceiling: dblOk said it fits)
+        G.doubled = true; save.mint = MINT.winVideoTake(MINT.videoPay(save.mint, today(), a).mint, today(), a); // the Mint's win-video pot (and its video budget: dblOk said it fits)
         r.total *= 2;
         r.shownTotal = r.total;
         save.wallet = E.addCoins(save.wallet, a);
@@ -2603,7 +2627,7 @@ function videoOff(keepIt) {
 const waitingList = () => WT.clean(save.waiting).list;
 // a waiting coin reward that cannot be paid today (it keeps waiting for tomorrow): over the waiting list's own ceiling, the
 // Mint's day ceiling, or (a Double) the day's win-video pot
-const waitFull = (it) => it.kind === 'coins' && (WT.room(save.waiting, today()) < it.n || MINT.dayLeft(save.mint, today()) < it.n || (it.key.startsWith('double:') && !MINT.winVideoOk(save.mint, today(), it.n)));
+const waitFull = (it) => it.kind === 'coins' && (WT.room(save.waiting, today()) < it.n || MINT.videoLeft(save.mint, today()) < it.n || (it.key.startsWith('double:') && !MINT.winVideoOk(save.mint, today(), it.n)));
 // the gift mark shows once a video can be shown again (and never before level 3 is won)
 const waitShown = () => waitingList().length > 0 && ads.videoOk && !earlyDays();
 // claim one waiting reward: one video, then the normal reward moment (the YOU GOT! with its purse, or the Lucky Spin)
@@ -2619,7 +2643,7 @@ async function waitClaim(id) {
   if (r.item.kind === 'coins') {
     // 2026-12-04 (the coin review B5.2): a Double kept for later counts in the day's win-video pot when it is claimed, and
     // every waiting coin reward in the Mint's day ceiling (waitFull kept it waiting until both had room)
-    save.mint = MINT.freePay(save.mint, today(), r.item.n).mint;
+    save.mint = MINT.videoPay(save.mint, today(), r.item.n).mint; // (a video's coins: the video budget and the ceiling)
     if (r.item.key.startsWith('double:')) save.mint = MINT.winVideoTake(save.mint, today(), r.item.n);
     save.wallet = E.addCoins(save.wallet, r.item.n);
     startGot({ name: 'Free coins', art: 'coins', quiet: true, coins: r.item.n, items: [{ art: 'coins', label: '+' + r.item.n }] });
@@ -2942,7 +2966,7 @@ async function takeHelp() {
   const boostRun = (b) => startLevel(G.li, b === 'golden' ? { direct: true, golden: true } : { direct: true, boost: { [b]: true } });
   if (H.pacer) { ENG.pacer.gave(save, lid, H.pacer); persist(); } // the Pacer's free booster or Scarecrow: once per level
   if (H.kind === 'trialChick') {
-    DR.noteTrial(save, lid, H, Date.now()); persist();
+    DR.noteTrial(save, lid, H, Date.now()); helpUse('chick try');
     G.trialChick = { lid, id: H.id };
     G.stkSel = { lid, id: H.id };
     G.failHelp = null; portal.gameplayStop();
@@ -2950,7 +2974,7 @@ async function takeHelp() {
     G.trialChick = { lid, id: H.id }; // (startLevel keeps it: the trial lasts this one try)
     G.stkHint = G.t; G.stkHintN = (G.stkHintN || 0) + 1; // 0.8.18 words818: the hand taps the chick's button (no sentence)
   } else if (H.kind === 'trialBoost') {
-    DR.noteTrial(save, lid, H, Date.now()); persist();
+    DR.noteTrial(save, lid, H, Date.now()); helpUse('free booster');
     G.failHelp = null; boostRun(H.id);
     pacerGiftPop({ [H.id]: true }); // 0.8.18 words818: its icon and name pop over the level
   } else if (H.kind === 'useBoost') { // 0.8.19 the stuck row: a booster from the bag
@@ -2971,7 +2995,7 @@ async function takeHelp() {
       popPrize(E.BOOSTERS[H.id].name, (c, x, y, S, t) => drawBoosterIcon(c, H.id, x, y, S, t), null, 0.5);
     });
   } else if (H.kind === 'adBoost') {
-    if (await rewarded('booster')) { G.failHelp = null; boostRun(H.id); popPrize(E.BOOSTERS[H.id].name, (c, x, y, S, t) => drawBoosterIcon(c, H.id, x, y, S, t), null, 0.5); } // 0.8.17: it pops over the level it starts
+    if (await rewarded('booster')) { helpUse('video booster'); G.failHelp = null; boostRun(H.id); popPrize(E.BOOSTERS[H.id].name, (c, x, y, S, t) => drawBoosterIcon(c, H.id, x, y, S, t), null, 0.5); } // 0.8.17: it pops over the level it starts
   }
 }
 // home: the Director's one nudge (keep a trial skin, welcome back, you can afford a chick or skin)
@@ -3682,7 +3706,7 @@ function drawGot() {
   const colW = wide ? A.w * 0.44 - 24 * u : A.w - 30 * u, colX = wide ? A.x + A.w * 0.72 : A.cx;
   const ws = Math.min(20 * u, 0.062 * S), WL = R.what ? wrapText(R.what, ws, Math.min(colW - 18 * u, 380 * u)).slice(0, 3) : [], whatH = WL.length ? WL.length * ws * 1.3 + 0.03 * S : 0;
   const n = R.items.length, per = Math.max(1, Math.min(4, n)), rowsN = n ? Math.ceil(n / per) : 0;
-  const willBag = R.items.some((it) => landWhere(it.art)), lineOn = R.line ? !(willBag && R.line === 'Added to your bag') : R.line !== '' && !willBag && R.coins0 == null; // (0.8.17: the purse and the bag chips show it)
+  const willBag = R.items.some((it) => landWhere(it.art, it.lent)), lineOn = R.line ? !(willBag && R.line === 'Added to your bag') : R.line !== '' && !willBag && R.coins0 == null; // (0.8.17: the purse and the bag chips show it)
   const nameS = Math.min(34 * u, (wide ? 0.125 : 0.1) * S), heroW0 = R.sku ? Math.min(A.w - 30 * u, S * 1.05) : 0.45 * S; // (the prize's drawn width at 1x)
   const mMax = Math.max(1, Math.min(wide ? 3 : 1.8, ((wide ? A.w * 0.46 : A.w - 24 * u) / heroW0)));
   const cellOf = (m) => Math.min(S * 0.27 * Math.min(wide ? 2 : 1.3, m), colW / per), rowHOf = (c) => c * 0.78 + Math.max(13 * u, Math.min(18 * u, c * 0.16)) * 2.6;
@@ -3737,7 +3761,7 @@ function drawGot() {
   if (!R.flown) {
     R.flown = true;
     const its = [];
-    R.items.forEach((it, j) => { const wh = landWhere(it.art); if (wh) its.push({ art: it.art, src: at[j], ...wh }); });
+    R.items.forEach((it, j) => { const wh = landWhere(it.art, it.lent); if (wh) its.push({ art: it.art, src: at[j], ...wh }); });
     if (R.coins0 != null || its.length) land.start({ from: R.coins0 ?? save.wallet.coins, to: save.wallet.coins, src: coinAt || { x: cx, y: heroY }, items: its, delay: calm ? 0 : Math.max(0, R.land - 0.6 - t) });
   }
   const yEnd = at0.line ? at0.line.y + 15 * u : Math.min(A.y1 - 34 * u, rowTop + rowsN * rowH + 16 * u);
@@ -3887,7 +3911,7 @@ function drawGetMore() {
   dim(0.55);
   const wide = ui.A.w > ui.A.h * 1.15;
   stackCard('Get more coins', (s, iw) => {
-    const C = ui.C, cd = adCd(), adL = cd > 3600 ? 'More free coins tomorrow' : cd > 0 ? `Free coins in ${fmtTime(cd)}` : `Watch: +${adCoins()} coins`;
+    const C = ui.C, cd = adCd(), adL = cd > 3600 ? 'More free coins tomorrow' : adSoon() ? 'More free coins after a win' : cd > 0 ? `Free coins in ${fmtTime(cd)}` : `Watch: +${adCoins()} coins`;
     return [
       wide && { h: 200 * s, gap: 4 * s, draw: (x, y, w) => gmMeter(x, y, w, 200 * s, M) }, // on its side: the purse left, the ways right
       // 0.8.21 spend821, the ways in this order: win a missing star again (the nearest one, what that win pays; one tap
@@ -3933,7 +3957,7 @@ const skipLv = () => ({ id: G.level ? G.level.id : 0, count: LEVELS.length, jour
 // can this level be skipped now: in play (the pause page) or once it is lost (the fail card)
 const skipNow = () => !!G.sim && (G.screen === 'fail' ? G.sim.state !== 'play' : G.sim.state === 'play') && SK.canSkip(save, skipLv());
 // how it can be paid now, in button order (src/skip.js skipWays): 'ticket' | 'ad', then 'coins'; none before level 3 is won
-const skipWays = () => (skipNow() ? SK.skipWays(save, skipLv(), { early: earlyDays(), tickets: save.wallet.tickets.skip }) : []);
+const skipWays = () => (skipNow() ? SK.skipWays(save, skipLv(), { early: earlyDays(), tickets: save.wallet.tickets.skip, adOk: MINT.videoSkipOk(save.mint, today(), ENG.pacer.losses(save, G.level.id)) }) : []); // (2026-12-04 adOk: the video skip after three losses in a row, once a day)
 // The one skip (0.8.14: the pause sheet and the fail card end the same way): pay (a ticket, a video or coins), then
 // SK.applySkip, and the map, where the hen hops to the next stop and its level page opens (a star gate: the map waits).
 async function skipGo(way) {
@@ -3946,6 +3970,7 @@ async function skipGo(way) {
   if (way === 'ticket') { const w = E.useTicket(save.wallet, 'skip'); if (!w) return false; save.wallet = w; }
   if (way === 'coins') save.wallet = { ...save.wallet, coins: save.wallet.coins - SKIP_COINS };
   if (!SK.applySkip(save, skipLv())) return false;
+  if (way === 'ad') save.mint = MINT.videoSkipTake(save.mint, today()); // (2026-12-04: the day's one video skip is used)
   ads.won(lid); diag.mark('skip:' + lid + ':' + way); persist();
   portal.gameplayStop(); releaseAll(); stopFuse();
   // as Next does after a win: the map, the hen hops to the next stop and its level page opens
@@ -3963,10 +3988,10 @@ function drawSkipAsk() { // 0.8.19: the one skip sheet (the pause page's Skip pi
   stackCard('Skip level?', (s) => [
     { h: 96 * s, gap: 0, flex: true, draw: (x, y, w, h = 96 * s) => { const S = Math.min(h * 0.875, w * 0.7); drawItemArt(ctx, 'skip', x + w / 2, y + h / 2, S, G.t); ui.record({ x: x + w / 2 - S / 2, y: y + h / 2 - S / 2, w: S, h: S }, 'sk:art'); } },
     { h: 64 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => {
-      const hw = (w - 10 * s) / 2;
-      if (ways[0] === 'ticket') ui.button('sk:go', '', x, y, hw, 64 * s, { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.5, size: 22 * s });
+      const one = ways[0] === 'coins', hw = one ? w : (w - 10 * s) / 2; // (2026-12-04 one: the day's video skip is used, or three losses are not yet: coins alone)
+      if (one) { /* coins only */ } else if (ways[0] === 'ticket') ui.button('sk:go', '', x, y, hw, 64 * s, { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.5, size: 22 * s });
       else ui.button('sk:go', '', x, y, hw, 64 * s, ads.premium ? { kind: 'secondary', icon: ICON.next, iconS: 1.4, size: 22 * s } : { kind: 'ad', ad: true, icon: ICON.next, iconS: 1.2, size: 22 * s });
-      ui.button('sk:coins', String(SKIP_COINS), x + hw + 10 * s, y, hw, 64 * s, { kind: save.wallet.coins >= SKIP_COINS ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s }); // too few coins: the tap opens Get more
+      ui.button('sk:coins', String(SKIP_COINS), one ? x : x + hw + 10 * s, y, hw, 64 * s, { kind: save.wallet.coins >= SKIP_COINS ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s }); // too few coins: the tap opens Get more
     } },
     { h: 54 * s, gap: 12 * s, thumb: true, draw: (x, y, w) => ui.button('sk:no', 'Cancel', x, y, w, 54 * s, { kind: 'tertiary', size: 19 * s }) },
   ], { ribbon: '#7a48e8', mid: false });
@@ -3998,13 +4023,22 @@ function pacerFail() {
     if (!G.failHelp) { const b = LOSS_BOOST[G.lastLoss] || 'stone', B = E.BOOSTERS[b]; G.failHelp = E.ownedCount(save.wallet, b) > 0 ? { kind: 'useBoost', id: b, label: B.name, line: B.line } : { kind: 'adBoost', id: b, label: B.name, line: B.line }; }
   }
   pacerWhy('fail', P.ask ? 'stuck:ask' : P.scare ? 'help:scare' : P.boost ? 'help:boost' : null, P.why);
+  G.failHelp = fitHelp(G.failHelp);
+}
+// 2026-12-04 (the day's free help, engine/mint.js HELP): past it, a free or video booster on the fail card is offered for
+// its shop price instead, and a free chick try is not offered; RETRY itself stays free
+function fitHelp(H) {
+  if (!H || helpOk() || !['trialBoost', 'adBoost', 'trialChick'].includes(H.kind)) return H;
+  const B = E.BOOSTERS[H.id];
+  return H.kind !== 'trialChick' && B ? { kind: 'buyBoost', id: H.id, label: B.name, line: B.line, price: B.price } : null;
 }
 const stuck3 = () => G.li >= 0 && !!G.level && G.level.id > 3 && !earlyDays() && ENG.pacer.losses(save, G.level.id) >= 2;
 // the retry after "Keep trying": one free start booster, the one that answers why it was lost (once per level)
 function pacerRetry() {
   const id = G.li >= 0 && G.level ? G.level.id : 0;
-  if (!id || !ENG.pacer.retryGift(save, id)) return {};
+  if (!id || !helpOk() || !ENG.pacer.retryGift(save, id)) return {}; // (2026-12-04: inside the day's free help)
   const b = LOSS_BOOST[G.lastLoss] || 'stone';
+  helpUse('keep trying');
   pacerWhy('fail', 'gift:' + b, `the try after "Keep trying" on level ${id} starts with a free ${E.BOOSTERS[b].name}`); persist();
   return { boost: { [b]: true } };
 }
@@ -4173,11 +4207,11 @@ function drawStuckAsk() {
     } },
     { ...lineBlock('Skip this one', 21 * s, { color: ui.C.ink, tag: 'stuck:line', gap: portrait ? 10 * s : 0 }), right: true },
     { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => {
-      const hw = coins ? (w - 10 * s) / 2 : w;
-      if (first === 'ticket') ui.button('stuck:ticket', 'Ticket', x, y, hw, 58 * s, { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.3, size: 20 * s });
+      const hw = coins && first !== 'coins' ? (w - 10 * s) / 2 : w;
+      if (first === 'coins') { /* (2026-12-04: the day's video skip is used: coins alone) */ } else if (first === 'ticket') ui.button('stuck:ticket', 'Ticket', x, y, hw, 58 * s, { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.3, size: 20 * s });
       else if (ads.premium) ui.button('stuck:ad', 'Skip', x, y, hw, 58 * s, { kind: 'secondary', icon: ICON.next, size: 20 * s });
       else ui.button('stuck:ad', 'Watch', x, y, hw, 58 * s, { kind: 'ad', ad: true, size: 20 * s }); // offline: dimmed with the no-signal badge, as every video button (setAdOff)
-      if (coins) ui.button('stuck:coins', String(SKIP_COINS), x + hw + 10 * s, y, hw, 58 * s, { kind: save.wallet.coins >= SKIP_COINS ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 22 * s });
+      if (coins) ui.button('stuck:coins', String(SKIP_COINS), first === 'coins' ? x : x + hw + 10 * s, y, hw, 58 * s, { kind: save.wallet.coins >= SKIP_COINS ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 22 * s });
     } },
     { h: 48 * s, gap: 12 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('stuck:no', 'Keep trying', x, y, w, 48 * s, { kind: 'tertiary', size: 18 * s }) },
   ]; }, { ribbon: '#5a82c8', pop: false, grow: 1.12, twoCol: true, evening: true, mid: false });
@@ -4191,14 +4225,17 @@ const purse = createPurse({ clock: () => G.t, calm: () => !!save.calm, wallet: (
 const land = createLanding({ clock: () => G.t, calm: () => !!save.calm, sound: (n, o) => audio.play(n, o), buzz: (k) => buzz(k), hold: (v) => purse.hold(v), release: () => { purse.release(); winHoldPurse(); } }); // (0.8.19: on the win page the purse stays at the total before the win's own coins fly)
 const prizePop = createPrizePop({ clock: () => G.t, calm: () => !!save.calm, sound: (n, o) => audio.play(n, o), buzz: (k) => buzz(k) });
 const LAND_KIT = { ui: null, coin: (c, x, y, r, t) => drawCoin(c, x, y, r, t), art: (c, a, x, y, s, t) => drawPart(c, a, x, y, s, t), bag: (c, x, y, s, b) => CB.bag(c, x, y, s, b), shop: (c, x, y, s) => shopIcon(c, x, y, s),
+  next: (c, x, y, s, b) => { const r = s * 0.42 * (1 + 0.08 * (b || 0)); c.save(); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = '#3cb043'; c.fill(); c.lineWidth = Math.max(1.5, s * 0.07); c.strokeStyle = '#fff'; c.stroke(); c.restore(); ICON.play(c, x + r * 0.08, y, r * 1.15); }, // (2026-12-04: the next level, where a lent booster waits: PLAY's own arrow)
   sadHen: (c, x, y, h, t) => drawHenAnim(c, 'sad', x, y, h, t, { key: 'pop', face: 1, n: 0, calm: save.calm, shadow: 0 }),
   hen: (c, x, y, h, t) => drawHenAnim(c, 'happy', x, y, h, t, { key: 'popHappy', face: 1, n: Math.floor(t / 1.7), calm: save.calm, shadow: 0 }), dim: (a) => dim(a) };
 const landDraw = () => { LAND_KIT.ui = ui; land.draw(ctx, ui.u, ui.A, LAND_KIT); };
 // where a prize lives: coins to the purse; boosters, charges and tickets to the bag (with how many there are now); eggs,
 // outfits and chicks to the shop; a bundle's summary pictures ("All levels", "No videos") stay on the page
-function landWhere(art) {
+// lent: a booster lent for the next level (2026-12-04): it goes to the next-level chip (the PLAY arrow), not the bag
+const NEXT_LINE = 'Free at the start of the next level';
+function landWhere(art, lent = false) {
   const w = save.wallet;
-  if (art.startsWith('boost:')) return { dest: 'bag', n: E.ownedCount(w, art.slice(6)) };
+  if (art.startsWith('boost:')) return lent ? { dest: 'next' } : { dest: 'bag', n: E.ownedCount(w, art.slice(6)) };
   if (art === 'charge') return { dest: 'bag', n: w.charges };
   if (art.startsWith('ward:')) return { dest: 'bag', n: SP.wardsHeld(w, art.slice(5)) };
   if (art === 'ally') return { dest: 'bag', n: (w.tickets || {}).ally || 0 };
@@ -6350,7 +6387,7 @@ function recordResult() {
     if (r.stars > 0) {
       if (r.stamp && save.daily.paid !== today()) { // the stamp, and on a full card its booster (the chest's coins came with the win's)
         save.daily.card = r.stamp.full ? 0 : r.stamp.n; save.daily.cards = (save.daily.cards || 0) + (r.stamp.full ? 1 : 0);
-        if (r.stamp.full) { r.stamp.booster = E.BOOSTER_ORDER[(save.daily.cards - 1) % E.BOOSTER_ORDER.length]; save.wallet = E.giftBooster(save.wallet, r.stamp.booster); }
+        if (r.stamp.full) { r.stamp.booster = E.BOOSTER_ORDER[(save.daily.cards - 1) % E.BOOSTER_ORDER.length]; lend(r.stamp.booster); } // (2026-12-04: lent for the next road try)
       }
       save.daily.best = Math.max(save.daily.best, r.total); save.daily.paid = today();
     }
@@ -6392,7 +6429,8 @@ function onWin() {
     if (G.result.replay && !G.result.rpOff) save.mint = MINT.replayTake(save.mint, today()); // one of the day's paid replays used
     // 0.8.17: the win page's videos share the Mint's pot a day (Double coins, the Bonus chest's coins): offered only while
     // it holds them (2026-12-04: and the day's ceiling too; a win that paid nothing has nothing to double)
-    G.result.dblOk = G.result.coins > 0 && MINT.winVideoOk(save.mint, today(), G.result.coins) && MINT.dayLeft(save.mint, today()) >= G.result.coins;
+    if (G.result.coins > 0) save.mint = MINT.playTake(save.mint, today(), G.result.coins); // (2026-12-04: a win's coins raise the day's video budget)
+    G.result.dblOk = G.result.coins > 0 && MINT.winVideoOk(save.mint, today(), G.result.coins) && MINT.videoLeft(save.mint, today()) >= G.result.coins;
   }
   if (G.result.bonus) save.bonus[sk(G.level.id, G.sim.mode)] = 1;
   if (G.li >= 0 && G.level) { // the Director: the result, a skin trial running down, and now and then a new one as a gift
@@ -6402,7 +6440,7 @@ function onWin() {
     G.result.hot = DR.hotCount(save);
     // 2026-11-20 shop 2.0 (no interstitials in the app): when an ad break would have been due, the win card offers a
     // Bonus chest video instead of Double coins. Never on a losing streak.
-    if (!earlyDays() && MINT.winVideoOk(save.mint, today(), E.BONUS_CHEST.coins) && ads.bonusDue({ levelId: G.level.id, frustrated: DR.frustration(save, G.level.id) >= 0.5 })) { ads.noteBonus(); G.result.chest = E.bonusChest(G.level.id); }
+    if (!earlyDays() && MINT.winVideoOk(save.mint, today(), E.BONUS_CHEST.coins) && MINT.videoLeft(save.mint, today()) > 0 && ads.bonusDue({ levelId: G.level.id, frustrated: DR.frustration(save, G.level.id) >= 0.5 })) { ads.noteBonus(); G.result.chest = E.bonusChest(G.level.id); }
   }
   G.trialChick = null;
   G.result.prevBest = G.li >= 0 ? save.best[sk(L.id, G.sim.mode)] || 0 : null; // the card's "NEW BEST!" compares with the best before this run
@@ -6417,8 +6455,8 @@ function onWin() {
     persist();
   }
   if (G.li >= 0 && L.boss && E.bossTreasure(L.id) && !E.treasureOpened(save.wallet, L.id) && bossBeaten(L.id)) { // the boss treasure opens in the celebration, not on the map
-    const w = E.openBossTreasure(save.wallet, L.id);
-    if (w) { save.wallet = w; G.result.treasure = E.bossTreasure(L.id); ledWhy = 'treasure'; persist(); ledWhy = 'win'; }
+    const w = E.openBossTreasure(save.wallet, L.id, { lend: true });
+    if (w) { save.wallet = w; G.result.treasure = E.bossTreasure(L.id); lend(G.result.treasure.booster); ledWhy = 'treasure'; persist(); ledWhy = 'win'; }
   }
   if (G.li >= 0) { // a taste (Director): a free try of a store item, after recordResult so a chick this win unlocks anyway is not "tasted"
     const nextOk = G.li + 1 < LEVELS.length && L.id + 1 >= STRIKE_FROM;
@@ -6426,7 +6464,7 @@ function onWin() {
     const T = DR.winTaste(save, { levelId: L.id, boss: !!L.boss, chicks });
     if (T) {
       DR.startTaste(save, T, Date.now());
-      if (T.kind === 'boost') { save.wallet = E.tasteBooster(save.wallet, T.id); ledger('gift'); }
+      if (T.kind === 'boost') { lend(T.id); ledger('gift'); } // (2026-12-04: a taste is lent for the next try, not stocked)
       if (T.kind === 'chick') G.stkSel = { lid: L.id + 1, id: T.id }; // picked for the next level by itself
       G.result.gift = T; persist();
     }
@@ -6434,7 +6472,7 @@ function onWin() {
   if (G.li >= 0) { // 0.8.21 the perfect run (prize.js): a first-try three-star win counts; the sixth in a row opens the Perfect chest
     const pr = PZ.noteRun(save, { won: true, stars: G.result.stars, first: DR.triesOn(save, L.id) === 1 });
     G.result.run = pr;
-    if (pr.hit) { const c = PZ.claimPrize(save); if (c) { save.wallet = c.wallet; G.result.prize = c.prize; ledger('gift'); } }
+    if (pr.hit) { const c = PZ.claimPrize(save, { lend: true }); if (c) { save.wallet = c.wallet; G.result.prize = c.prize; if (c.prize.kind !== 'look') for (const b of c.prize.boosts) lend(b); ledger('gift'); } } // (2026-12-04: its boosters are lent for the next try)
     if (pr.counted) persist();
   }
   G.result.hotB = G.li >= 0 && G.result.hot >= 2 ? DR.hotBoosts(save) : []; // what the next level's start will give (the same call it uses)
@@ -6470,7 +6508,8 @@ function onFail() {
     DR.tickTrial(save);
     { // the spin meter: the third loss in a row on a level banks a cheer-up spin (once per level); time played is a slow step
       const run = ((save.dir && save.dir.att && save.dir.att[G.level.id]) || {}).streak || 0;
-      const cheer = SP.noteLoss(save, G.level.id, run, today()), played = G.sim.t >= 15 && SP.notePlayed(save, today());
+      const cheer = helpOk() && SP.noteLoss(save, G.level.id, run, today()), played = G.sim.t >= 15 && SP.notePlayed(save, today()); // (2026-12-04: the cheer-up spin is free help: inside the day's allowance)
+      if (cheer) helpUse('cheer-up spin');
       G.failSpin = { cheer, got: (cheer ? 1 : 0) + (played ? 1 : 0), ...SP.meter(save) };
     }
     G.failHelp = earlyDays() ? null : DR.failHelp(save, { ...failCtx(st), struggling: !!(save.adapt !== false && (ENG.pacer.read(save, { levelId: G.level.id }) || {}).struggling) });
@@ -6786,7 +6825,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
 }
 function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
-  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
+  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
 function render() {
   const t = G.t;
@@ -7334,6 +7373,8 @@ function revealBack(cx, cy, a = 1) {
 
 // ---- allies (v3.5): one call per attempt, Rooster or Goose
 const allyKinds = () => (G.sim && G.sim.ally ? G.sim.ally.avail : []);
+// 2026-12-04: the day's free help used, no ticket, and the ally not free here: the ally button rests (the Ally Ticket is in the shop)
+const allyGone = () => !allyFree() && !G.allyAd && !(save.wallet.tickets.ally > 0) && !helpOk();
 function allyShown() {
   const A = G.sim && G.sim.ally;
   if (G.li >= 0 && G.li < 4 && G.level && G.level.id < 5) return false; // the first-five ladder: Papa Rooster arrives with the L5 boss
@@ -7377,7 +7418,7 @@ let allyIconLive = false; // faces3: the ally button is drawn live (not from the
 function drawBankBtn() {
   const sim = G.sim, B = sim.banked ? sim.banked() : [];
   if (!B.length) return;
-  const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u, n = (strikeShown() ? 1 : 0) + (allyShown() ? 1 : 0);
+  const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u, n = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0);
   const x = side ? ui.A.x1 - pad - bs : ui.A.x + pad + n * (bs + gap), y = side ? G.play.y + (strikeShown() ? bs + gap : 0) : G.zb.bot;
   const kind = B[0].chickKind, p = save.calm ? 0.5 : 0.5 + 0.5 * Math.sin(G.t * 5);
   ctx.save();
@@ -7403,7 +7444,7 @@ function allyTicket(x, y, bs, tk) {
 }
 // the ally button sits in the zoom strip (bottom left in portrait, bottom of the right column in landscape); the choice opens beside or above it
 function drawAllyBtn() {
-  if (!allyShown()) { G.allyOpen = false; return; }
+  if (!allyShown() || allyGone()) { G.allyOpen = false; return; }
   const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u;
   const x = side ? ui.A.x1 - pad - bs : ui.A.x + pad + (strikeShown() ? bs + gap : 0), y = G.zb.bot; // Chick Strike takes the corner
   const free = allyFree() || G.allyAd, kinds = allyKinds(), can = kinds.some((k) => G.sim.allyCan(k));
@@ -9252,7 +9293,7 @@ function drawLevelIntro1(L, acc) {
     else ui.button('go', pick && T.need ? 'PICK A CHICK' : 'PLAY', x, y, w, BTN, pick && T.need ? { kind: 'off', size: bs * 0.89 } : { kind: 'primary', shimmer: true, icon: ICON.play, size: bs }); // need: the button says what is missing (it still takes the tap and nudges)
     ctx.restore();
   };
-  const adOn = showBoost && !G.adBoost && !G.golden;
+  const adOn = showBoost && !G.adBoost && !G.golden && helpOk(); // (2026-12-04: inside the day's free help)
   if (G.stripLid !== pg.lid) { G.stripLid = pg.lid; G.stripVisits = (G.stripVisits || 0) + (showBoost ? 1 : 0); }
   // 0.8.17: the strip blinks its rim and a hand taps it on the first three level cards of a session (ui/store.js stripAttn)
   const stripAttn = (Lv) => (G.li < 0 || (save.seen || {})['strip:' + Lv.id] ? null : { calm: !!calm, pointer: G.stripVisits <= 3 ? (px, py, c, t) => { const q = calm ? 0.5 : (t % 1.1) / 1.1, down = q > 0.45 && q < 0.7; teachHand(ctx, px, py + (calm ? 0 : -Math.abs(Math.sin(q * Math.PI)) * c * 0.14), Math.min(c * 0.62, 40 * s), down, 1); } : null });
@@ -9272,7 +9313,7 @@ function drawLevelIntro1(L, acc) {
     if (P.on) { S.hold = true; S.y = P.y / P.step; S.k = clamp(Math.round(S.y), 0, S.max); } else { S.hold = false; P.y = (S.y ?? 0) * P.step; }
     return P;
   };
-  const LENT = G.li === -3 && luckyS() ? luckyS().powers : G.li === -4 && trailLentNow() ? [trailLentNow()] : [], LENT_H = 46 * s;
+  const LENT = G.li === -3 && luckyS() ? luckyS().powers : G.li === -4 && trailLentNow() ? [trailLentNow()] : G.li >= 0 && (save.lent || []).length ? E.lendNext(save.lent, null) : [], LENT_H = 46 * s; // (2026-12-04: a road level shows the boosters lent for its try the same way)
   const DOTS = hasCh ? 14 * s : 0; // the two pages' dots, over the button
   // 0.8.23 (mykee 2026-12-04 00:32, 00:34: "carousel kind of a thing with a centre circle like shop"): who and what is
   // in the level stands on the shop's DIAL along the bottom edge: the one in the gold ring plays on the stage, a swipe
@@ -9876,10 +9917,11 @@ function drawPause() {
     if (canHelp) {
       const id = HP ? HP.id : pauseHelpPick(), art = (c, X, Y, S) => drawBoosterIcon(c, id, X, Y, S, G.t);
       if (HP) { const B = ui.button('pause:help', '', px, py, pw, PH, { kind: 'primary', disabled: true, keepFace: true, icon: art, iconS: 2.2, size: 22 * q, round: PH / 2 }); pictoCheck(ctx, px + pw / 2 + 34 * q, B.cy, 30 * q, '#fff'); }
+      else if (!helpOk()) { const pr = E.BOOSTERS[id].price; ui.button('pause:help', String(pr), px, py, pw, PH, { kind: save.wallet.coins >= pr ? 'gold' : 'off', dim: 1, icon: art, iconS: 2.1, size: 23 * q, round: PH / 2 }); } // (2026-12-04: the day's free help is used: the booster for its price)
       else ui.button('pause:help', 'Help', px, py, pw, PH, { kind: 'ad', ad: !ads.premium, icon: art, iconS: 2.1, size: 23 * q, round: PH / 2 });
       px += pw + 12 * q;
     }
-    if (sk) ui.button('pause:skip', 'Skip', px, py, pw, PH, { ...(tk ? { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.6 } : { face: ui.faceOf('#5a6ee0'), ad: !ads.premium, icon: ICON.next, iconS: 1.5 }), size: 23 * q, round: PH / 2 });
+    if (sk) ui.button('pause:skip', 'Skip', px, py, pw, PH, { ...(tk ? { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.6 } : { face: ui.faceOf('#5a6ee0'), ad: !ads.premium && skipWays()[0] === 'ad', icon: ICON.next, iconS: 1.5 }), size: 23 * q, round: PH / 2 });
   };
   // the level's numbers at the top (a phone on its side: in the top row, between Home and the switches); the vault clear
   // in the middle; every control in one cluster at the bottom: the slider, the thumb's row, the pills, one gap between
@@ -11718,9 +11760,9 @@ function rvLand(r, it) {
   if (it.kind === 'treasure') {
     const R = r.treasure, sp = Math.min(g.S * 0.38, (A.w - 30 * u) / 3), isz = g.S * 0.3, at = (j) => ({ x: g.cx + (j - 1) * sp, y: g.rowY });
     land.start({ wait: true, from: p0, to: p0 + R.coins, src: at(0), items: [
-      { art: 'boost:' + R.booster, src: at(1), size: isz / 0.82, ...landWhere('boost:' + R.booster) },
+      { art: 'boost:' + R.booster, src: at(1), size: isz / 0.82, ...landWhere('boost:' + R.booster, true) },
       { art: 'charge', src: at(2), size: isz, draw: (c, x, y, S) => pictoPower(c, 'thunder', x, y, S * 0.95, G.t), dest: 'bag', n: save.wallet.charges }] });
-  } else land.start({ wait: true, from: p0, to: p0, items: [{ art: 'boost:' + r.gift.id, src: { x: g.cx, y: g.heroY }, size: g.S * 0.76, ...landWhere('boost:' + r.gift.id) }] });
+  } else land.start({ wait: true, from: p0, to: p0, items: [{ art: 'boost:' + r.gift.id, src: { x: g.cx, y: g.heroY }, size: g.S * 0.76, ...landWhere('boost:' + r.gift.id, true) }] });
 }
 // the claim: what is in the row sets off for the purse and the bag (once)
 function rvClaim(r, it) {
@@ -11778,7 +11820,7 @@ function tickLine(str, x, y, size, o = {}) {
 }
 // a taste's art (the reveal's hero, the card's row): the egg skin, the hen in the outfit (alive: she cheers), the chick, the booster
 const tasteName = (T) => (T.kind === 'skin' ? eggName(T.name) : T.name);
-const tasteLine = (T) => (T.kind === 'boost' ? '+1 in your bag' : `${T.kind === 'skin' ? 'On your eggs for' : T.kind === 'hen' ? 'On your hen for' : 'Free to use for'} the next ${DR.DIR.skinLevels} levels`);
+const tasteLine = (T) => (T.kind === 'boost' ? NEXT_LINE : `${T.kind === 'skin' ? 'On your eggs for' : T.kind === 'hen' ? 'On your hen for' : 'Free to use for'} the next ${DR.DIR.skinLevels} levels`);
 function tasteArt(T, x, y, h, live) {
   if (T.kind === 'skin') drawSkinPreview(ctx, T.id, x, y, h * 0.92, G.t);
   else if (T.kind === 'hen') {
@@ -11889,7 +11931,7 @@ function drawReveal(r, drawStars) {
         const nm = (E.BOOSTERS[b] || {}).name || b;
         if (item(j, bx, rowY, bagAt, () => drawBoosterIcon(ctx, b, 0, 0, isz, G.t)) === 1) ui.text(nm, bx, rowY + isz * 0.68, { size: Math.min(ls * 0.85, ((sp - 10 * u) * 20) / ui.measure(nm, 20)), align: 'center', color: '#fff', stroke: ink, maxW: sp - 6 * u, tag: 'rv:b' + j }); // (the words shrink to their place, never cut)
       });
-      if (calm || t > P.set - 0.25) tickLine('Added to your bag', cx, cy + 0.68 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' });
+      if (calm || t > P.set - 0.25) tickLine(NEXT_LINE, cx, cy + 0.68 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' }); // (2026-12-04: lent for the next level)
     }
   } else if (it.kind === 'gift') { // a taste: it comes in a gift box; out of it rises the item itself, alive, in a spotlight
     const T = r.gift, bs = S * 0.6, by = heroY + S * 0.08, ha = calm ? 1 : clamp(oa / 0.42, 0, 1);
@@ -12023,7 +12065,7 @@ function drawFailPage() {
   dim(sd ? 0.74 : 0.6);
   if (sd) { ctx.save(); ctx.globalAlpha = 0.6; sunburst(sd.x + sd.w / 2, A.y + A.h * 0.62, Math.min(sd.w * 0.62, A.h * 0.6), 'rgba(200,214,255,0.1)'); ctx.restore(); }
   const ways = skipWays(), rew = !G.usedRewind && G.sim.canRewind(), hl = rew && G.li >= 0 ? DR.hotLost(save) : 0;
-  const coinR = rew && !G.freeRewind && !ads.premium && G.li >= 0, price = DR.rewindPrice((G.rewindBuys || {})[G.level.id]);
+  const vidR = G.freeRewind || helpOk(), coinR = rew && !G.freeRewind && (!ads.premium || !vidR) && G.li >= 0, price = DR.rewindPrice((G.rewindBuys || {})[G.level.id]); // (2026-12-04 vidR: the video Rewind is free help, inside the day's allowance)
   const Hp0 = G.failHelp, BH = FAIL_BTN, three = stuck3();
   // 0.8.15 "So close": one egg short of the goal is the best moment to offer the way back in (research: the near miss is
   // where a continue is worth most to the player). The page says so, the missing slot glows, and Rewind leads; RETRY stays
@@ -12151,8 +12193,10 @@ function drawFailPage() {
         hotB.forEach((id, i) => drawBoosterIcon(ctx, id, x0 + 26 * s + tm + 18 * s + i * 24 * s, y + 13 * s, 24 * s, G.t));
         if (hotB.length) ui.record({ x: x0 + 26 * s + tm + 6 * s, y: y + s, w: iw - 6 * s, h: 24 * s }, 'fail:hotb', 'fail:hot'); // (one line: the words and the boosters they keep)
       } });
+      if (!vidR && !coinR) return;
       B.push({ h, gap: hl >= 2 ? 7 * s : (lead ? (sd ? 10 : 14) : 12) * s, draw: (x, y, w) => {
-        const hw = coinR ? (w - 10 * s) / 2 : w;
+        const hw = coinR && vidR ? (w - 10 * s) / 2 : w;
+        if (!vidR) { ui.button('rewind:coins', 'Rewind ' + price, x, y, w, h, { kind: save.wallet.coins >= price || G.rewBuy ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: fs, ...(G.rewBuy ? { disabled: true, keepFace: true } : {}) }); spendFx.at('rewind', { x, y, w, h }); return; }
         ui.button('rewind', G.freeRewind ? 'Free rewind' : `Rewind ${REWIND_S}s`, x, y, hw, h, G.freeRewind || ads.premium ? { kind: 'secondary', icon: ICON.rewind, size: fs, shimmer: lead && top === 'rewind' } : { kind: 'ad', ad: true, size: fs, shimmer: lead && top === 'rewind' });
         if (coinR) { ui.button('rewind:coins', 'Rewind ' + price, x + hw + 10 * s, y, hw, h, { kind: save.wallet.coins >= price || G.rewBuy ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: fs, ...(G.rewBuy ? { disabled: true, keepFace: true } : {}) }); spendFx.at('rewind', { x: x + hw + 10 * s, y, w: hw, h }); }
       } });
@@ -13498,9 +13542,10 @@ async function spinGo(how) {
   const snap = (w) => JSON.stringify({ ...E.sanitizeWallet(w), coins: 0 }), w0 = snap(save.wallet), c0 = E.sanitizeWallet(save.wallet).coins, M0 = SP.meter(save);
   // THE RESULT IS ROLLED HERE, before a reel moves (and saved): taps on the reels only choose when each one stops
   const wardWho = spinWardWho();
-  const res = SP.spin(save, how, day, Math.random, { wardWho, room: MINT.dayLeft(save.mint, day) }); // (2026-12-04: a pull pays no coins past the Mint's day ceiling)
+  const res = SP.spin(save, how, day, Math.random, { wardWho, room: how === 'ad' ? MINT.videoLeft(save.mint, day) : MINT.dayLeft(save.mint, day) }); // (2026-12-04: a pull pays no coins past the Mint's day ceiling, a video pull none past the video budget)
   if (!res) return;
-  if (res.coins > 0) save.mint = MINT.freePay(save.mint, day, res.coins).mint;
+  if (res.coins > 0) save.mint = (how === 'ad' ? MINT.videoPay : MINT.freePay)(save.mint, day, res.coins).mint;
+  if (res.cheer && res.prize && res.prize.kind === 'booster' && E.ownedCount(save.wallet, res.prize.item) > E.ownedCount(E.sanitizeWallet(JSON.parse(w0)), res.prize.item)) { const w = E.useBooster(save.wallet, res.prize.item); if (w) { save.wallet = w; lend(res.prize.item); res.prize.lent = true; } } // (a cheer-up pull is free help: its booster is lent for the next try, not stocked)
   S.shown = { W, M: M0 }; // the controls keep showing what they showed until the reels have stopped: they must not give the result away
   S.res = res; S.miss = !!res.miss; S.stops = 0; S.henN++; S.popT = 0; S.flyT = 0; S.tapped = false; S.nudge = !save.calm && nudgeOn();
   // the cast for this pull: the booster really won (else any), his chick, and a villain he knows (a new face each time)
@@ -13605,7 +13650,7 @@ function spinPrize(S, res, how, w0, c0) {
     // 0.8.16 (mykee: "if the user gets any power up from the reward machine, they should know what exactly it does")
     what: coins ? '' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
     // where it lives: coins on the purse; boosters, charges and tickets in the bag (with how many there are now); looks in the shop
-    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? { dest: 'bag', n: E.ownedCount(w, P.item) } : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : { dest: 'shop' },
+    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? (P.lent ? { dest: 'next' } : { dest: 'bag', n: E.ownedCount(w, P.item) }) : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : { dest: 'shop' },
   };
 }
 // the prize out of the tray: it rises and grows (SPIN_POP), shows its name and what it does (spinHold), then flies
@@ -14017,7 +14062,7 @@ function luckyTick() { const R = G.lucky; if (G.screen !== 'lucky' || !R) return
 function luckyEnd() {
   const S = RUN.runLose(luckyS()), pay = RUN.runPay(S), before = save.wallet.coins;
   if (pay.coins > 0) save.wallet = E.addCoins(save.wallet, pay.coins);
-  if (pay.booster) save.wallet = E.giftBooster(save.wallet, pay.booster);
+  if (pay.booster) lend(pay.booster); // (2026-12-04: lent for the next road try, not stocked)
   save.run = { day: pay.coins > 0 ? today() : '', live: null, n: (save.run && save.run.n) || 0 }; // (a run that ends with an empty chest does not use up the day)
   ledger('win'); persist(); portal.gameplayStop();
   if (pay.coins > 0) purse.hold(before);

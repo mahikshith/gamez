@@ -86,11 +86,11 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   ok(!s2.done && s2.id !== s1.id && !s2.video, 'next day: another boost never sampled');
   const all = W({ sampled: E.BOOSTER_ORDER.slice() });
   const v = E.sampleFor(all, d1);
-  ok(v.video && E.BOOSTERS[v.id] && E.sampleFor(all, d1).id === v.id, 'all seven sampled: today\'s boost for a video, stable for the day');
-  const days = new Set(['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'].map((d) => E.sampleFor(all, d).id));
-  ok(days.size > 1, 'the free boost rotates by date');
-  const maxed = E.claimSample(W({ coins: 0, sampled: E.BOOSTER_ORDER.slice(), owned: Object.fromEntries(E.BOOSTER_ORDER.map((b) => [b, E.MAX_OWNED])) }), d1);
-  ok(maxed && maxed.coins === E.giftCoins(v.id) && E.giftCoins(v.id) === Math.round((E.BOOSTERS[v.id].price * E.GIFT_FULL) / 5) * 5 && E.GIFT_FULL === 0.25, 'a free boost into a full stack pays a quarter of its coin price (0.8.17 the Mint; it was half)');
+  ok(v.done && v.over && E.claimSample(all, d1) === null && E.sampleFor(all, d2).over, 'all eight sampled: the free sample is over (2026-12-04, the coin review: no daily video booster after the first tastes)');
+  const full = W({ coins: 0, owned: Object.fromEntries(E.BOOSTER_ORDER.map((b) => [b, E.MAX_OWNED])) }), fs = E.sampleFor(full, d1), maxed = E.claimSample(full, d1);
+  ok(maxed && maxed.coins === E.giftCoins(fs.id) && E.giftCoins(fs.id) === Math.round((E.BOOSTERS[fs.id].price * E.GIFT_FULL) / 5) * 5 && E.GIFT_FULL === 0.25, 'a free boost into a full stack pays a quarter of its coin price (0.8.17 the Mint; it was half)');
+  const lent = E.claimSample(W({ coins: 0 }), d1, { lend: true });
+  ok(lent && !Object.values(lent.owned || {}).some((n) => n > 0) && lent.sampled.length === 1, 'lent (2026-12-04): the sample is remembered, the bag gets nothing (the game lends it for the next try)');
   ok(E.sanitizeWallet({ sampled: ['stone', 'nope', 'stone'], sampleDay: 3 }).sampled.join() === 'stone', 'sanitize: sampled kept clean');
 }
 

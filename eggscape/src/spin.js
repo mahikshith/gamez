@@ -197,7 +197,8 @@ export function spin(save, how, dayStr, rand = Math.random, ctx = {}) {
   if (how === 'free' ? !W.free : how === 'ad' ? !W.ad : how !== 'coin' || W.coin == null || sanitizeWallet(save.wallet).coins < W.coin) return null;
   const sure = W.sure, x = Math.min(0.999999, Math.max(0, rand()));
   let paid = 0;
-  if (how === 'free') { const cheer = S.sure > 0 && S.miss < SPIN.missRow && S.n > 0; S.bank--; S.sure = Math.max(0, Math.min(S.bank, S.sure - (cheer ? 1 : 0))); } // a cheer-up spin is used first, and only when nothing else makes this pull safe
+  let cheer = false;
+  if (how === 'free') { cheer = S.sure > 0 && S.miss < SPIN.missRow && S.n > 0; S.bank--; S.sure = Math.max(0, Math.min(S.bank, S.sure - (cheer ? 1 : 0))); } // a cheer-up spin is used first, and only when nothing else makes this pull safe
   else if (how === 'ad') S.t.ad++;
   else { paid = W.coin; save.wallet = sanitizeWallet(save.wallet); save.wallet.coins -= paid; S.t.coin++; } // the price is paid whatever comes up
   S.n++; S.again = 0;
@@ -213,7 +214,7 @@ export function spin(save, how, dayStr, rand = Math.random, ctx = {}) {
   save.wallet = grant(save.wallet, prize);
   const got = Math.max(0, save.wallet.coins - c0);
   if (got > room) save.wallet = { ...save.wallet, coins: c0 + room };
-  return { prize, slice, how, paid, miss: false, coins: Math.min(got, room) };
+  return { prize, slice, how, paid, miss: false, coins: Math.min(got, room), cheer }; // (cheer: a cheer-up spin's pull: its booster is free help, main.js lends it for the next try)
 }
 // the mean worth of one WINNING pull in coins (any pull is worth this x hitRate(); boosters at shop price, the rare bird at the mean of what is left): the test
 // holds a pull's worth under the first coin price, so a coin spin is a sink on average
