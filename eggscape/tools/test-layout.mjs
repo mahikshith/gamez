@@ -49,6 +49,7 @@ const ONLY_S = process.env.LAYOUT_ONLY ? new RegExp(process.env.LAYOUT_ONLY) : n
 const STATES = [
   ['title', `${SAVE(12)} E.G.screen = 'title'; E.G.screenT = 5; ${F(20)}`],
   ['levels', `${SAVE(12)} E.G.screen = 'title'; E.press('levels'); ${F(60)} E.G.mapTravel = null; ${F(2)}`],
+  ['trail-tell', `const E = __egg; E.setSave({ unlocked: 9, stars: { 1: 3, 2: 2, 3: 2, 4: 1 }, wallet: { coins: 300, treasures: [5, 6] }, trail: { fed: { '0:0': 7, '0:1': 1 }, dealt: { '0:0': 1 } } }); E.G.screen = 'title'; E.press('levels'); ${F(40)} E.press('trail:0'); ${F(80)}`], // 0.8.23 a shut trail gate tapped: its puzzle big, the rule's line
   ['L6-intro', `${SAVE(6)} E.start(5); ${F(10)} if (E.ui.buttons.some((b) => b.id === 'stk:gotit')) E.press('stk:gotit'); ${F(5)} if (E.ui.buttons.some((b) => b.id === 'gotit')) E.press('gotit'); ${F(60)}`],
   ['L8-chicks', `${SAVE(8)} E.start(7); ${F(10)} if (E.ui.buttons.some((b) => b.id === 'stk:gotit')) E.press('stk:gotit'); ${F(5)} if (E.ui.buttons.some((b) => b.id === 'gotit')) E.press('gotit'); ${F(20)} if (E.ui.buttons.some((b) => b.id === 'inext')) E.press('inext'); ${F(60)}`],
   ['L12-play', `${SAVE(12)} E.start(11); ${F(20)} ${TO_PLAY} ${F(60)}`],

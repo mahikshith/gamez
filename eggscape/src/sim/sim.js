@@ -24,6 +24,7 @@ import { stkMethods } from './strike.js'; // Chick Strike powers
 import { perkMethods, PERK } from './perks.js'; // 0.8.10 egg skin powers
 import { pipMethods } from './pip.js'; // 0.8.17 pip: Pip the penguin (level 16)
 import { cocoMethods } from './coco.js'; // 0.8.17 coco: Coco the monkey (level 10)
+import { rogueMethods } from './rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
 import { creepMethods } from './creeper.js'; // 0.8.18 the moving thorn: one of the ring's own thorns, sliding in a groove
 import { reachMethods } from './henreach.js'; // the hen runs the basket under an egg (nest.reach)
 import { profileOf, shapeRadius, shapeArcs, segCount, segQuad, ringPt, ringSpd, ringRhoW, ringReach, rockOf, rockStep, chAtPt } from './shapes.js'; // v3.3 M10 vault shapes
@@ -365,6 +366,7 @@ export class Sim {
     this.thiefInit(L); // v3.6: the egg thieves (sim/thieves.js)
     this.pipInit(L); // 0.8.17 pip
     this.cocoInit(L); // 0.8.17 coco
+    this.rogueInit(L); // 0.8.23 rogue chicks
     this.menaceInit(L); // 0.8.19 the menace engine (sim/menace.js)
     this.bandInit(L); // 0.8.17 bandit (sim/bandit.js)
     this.kitInit(L); // 0.8.18 kits (sim/kits.js)
@@ -738,6 +740,7 @@ export class Sim {
     this.frogStep(cdt); // v3.3 frog
     this.pipStep(cdt); // 0.8.17 pip
     this.cocoStep(cdt); // 0.8.17 coco
+    this.rogueStep(cdt); // 0.8.23 rogue chicks (creature time: Tick-Tock stops them too)
     this.creepStep(dt); // 0.8.18 creeper: a plant, not fooled by the decoy chick
     this.cwStep(cdt); // v4 the clockwork cast
     this.bayouStep(cdt); // v3.7 gators, turtles, mosquitoes
@@ -2610,6 +2613,7 @@ export class Sim {
     if (this.gators && (this.gators.length || this.mosqs.length)) for (const e of this.aliveEggs()) lv = Math.max(lv, 0.9 * this.bayouThreat(e)); // v3.7
     if (this.pips && this.pips.length) for (const e of this.aliveEggs()) lv = Math.max(lv, 0.5 * this.pipThreat(e)); // 0.8.17 pip: not wicked, a mild cue
     if (this.cocos && this.cocos.length) for (const e of this.aliveEggs()) lv = Math.max(lv, 0.5 * this.cocoThreat(e)); // 0.8.17 coco: cheeky, a mild cue
+    if (this.rogues && this.rogues.length) for (const e of this.aliveEggs()) lv = Math.max(lv, 0.8 * this.rogueThreat(e)); // 0.8.23 rogue chicks: under a mark
     if (this.creeps && this.creeps.length) for (const e of this.aliveEggs()) lv = Math.max(lv, 0.6 * this.creepThreat(e)); // 0.8.18 creeper
     lv = Math.round(lv * 10) / 10;
     if (lv !== this.danger) { this.danger = lv; this.emit('danger', { level: lv }); }
@@ -2815,6 +2819,7 @@ export class Sim {
       thieves: this.thiefState(), // v3.6 the weasel and the rats
       pip: this.pipState(), // 0.8.17 pip
       coco: this.cocoState(), // 0.8.17 coco
+      rogue: this.rogueState(), // 0.8.23 rogue chicks
       creep: this.creepState(), // 0.8.18 creeper
       band: this.bandState(), // 0.8.17 bandit
       mn: this.menaceState(), // 0.8.19 the menace engine
@@ -2884,6 +2889,7 @@ export class Sim {
     sim.thiefLoad(S.thieves); // v3.6 the weasel and the rats
     sim.pipLoad(S.pip); // 0.8.17 pip
     sim.cocoLoad(S.coco); // 0.8.17 coco
+    sim.rogueLoad(S.rogue); // 0.8.23 rogue chicks
     sim.creepLoad(S.creep); // 0.8.18 creeper
     sim.bandLoad(S.band); // 0.8.17 bandit
     sim.menaceLoad(S.mn); // 0.8.19 the menace engine
@@ -3310,6 +3316,7 @@ Object.assign(Sim.prototype, thiefMethods); // v3.6 the egg thieves (sim/thieves
 Object.assign(Sim.prototype, pipMethods); // 0.8.17 pip
 Object.assign(Sim.prototype, creepMethods); // 0.8.18 creeper
 Object.assign(Sim.prototype, cocoMethods); // 0.8.17 coco
+Object.assign(Sim.prototype, rogueMethods); // 0.8.23 rogue chicks
 Object.assign(Sim.prototype, banditMethods); // 0.8.17 bandit (sim/bandit.js)
 Object.assign(Sim.prototype, kitMethods); // 0.8.18 kits: mama raccoon and her kits (sim/kits.js)
 Object.assign(Sim.prototype, reefMethods, kcMethods); // world 8 Coral Reef (sim/reef.js, sim/kingcrab.js)

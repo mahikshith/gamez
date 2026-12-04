@@ -51,8 +51,8 @@ export function dealTrail(spec, id) {
 }
 
 // ---- the plan: world (0-based) -> its trail. at: the road stop (0-based in the world) the branch leaves at.
-// THE FARM'S: the first six-sided vault and the first moving thorn a player meets (a young one, then a grown one with
-// Bandit about), on vaults he knows.
+// THE FARM'S: a six-sided vault with a young moving thorn, then a square one with a grown thorn and Bandit about, on
+// vaults he knows.
 const PLAN = [
   { w: 0, at: 1, name: 'Sunflower Trail', skin: 'sunflower', coins: 150, levels: [
     { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 45 }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
@@ -73,8 +73,58 @@ export const trailRows = (save, w) => Array.from({ length: PER }, (_, k) => { co
 export const trailHave = (save, w) => trailRows(save, w).reduce((a, r) => a + r.stars, 0);
 export const trailOpen = (save, w, all = false) => { const T = trailOf(w); return !!T && (all || trailHave(save, w) >= T.need); };
 
-// ---- what is kept: save.trail = { stars: { 'w:k': n }, paid: { 'w:k': 1 }, chest: { w: 1 }, seen: { w: 1 } }
+// ---- the gate's lock is a PUZZLE (mykee 2026-12-04 03:25: "if the user do that continuously for 3 levels, maybe we could
+// present a part of a puzzle that would unlock the farm trails ... we should show the hidden piece in a off color ... half
+// filled ... once the user complete the rest, it should go to the full fill ... kind of a celebration, and the hidden lock
+// unlocks ... you set up the rules"). MY RULES: a world's lock is two pieces, one for its first three levels and one for
+// its last three. A piece is WHOLE when each of its three levels has three stars (a run of three 3-star levels); until
+// then it is off colour and filled as far as its stars go (stars had of nine). Both whole: the lock opens. This is the
+// gate's old rule told as a picture (trailOpen is every piece whole): stars only, as before.
+export const PIECES = 2, PIECE_LV = PER / PIECES, PIECE_NEED = PIECE_LV * 3;
+// world w's pieces: [{ p, rows: [{ id, stars }], stars, need, fill (0..1), whole, played (each of its levels won once) }]
+export const trailPieces = (save, w) => { const R = trailRows(save, w); return Array.from({ length: PIECES }, (_, p) => { const rows = R.slice(p * PIECE_LV, (p + 1) * PIECE_LV), stars = rows.reduce((a, r) => a + r.stars, 0); return { p, rows, stars, need: PIECE_NEED, fill: stars / PIECE_NEED, whole: stars >= PIECE_NEED, played: rows.every((r) => r.stars > 0) }; }); };
+// the piece a road level feeds: { w, p } (null: its world has no trail)
+export const pieceOf = (id) => { const i = id - 1, w = Math.floor(i / PER); return trailOf(w) && i >= 0 ? { w, p: Math.floor((i % PER) / PIECE_LV) } : null; };
+
+// ---- what is kept: save.trail = { stars: { 'w:k': n }, paid: { 'w:k': 1 }, chest: { w: 1 }, seen: { w: 1 },
+//      fed: { 'w:p': stars the map has shown going into the piece }, dealt: { 'w:p': 1 (its three levels are won: the piece
+//      was presented) }, unl: { w: 1 (the lock was seen opening) }, ask: { w: 1 (a ghost finger points at the puzzle) },
+//      told: { w: n (taps on the shut gate that explained it) } }
 const key = (w, k) => w + ':' + k;
+const put = (save, part, k, v) => { save.trail = { ...(save.trail || {}), [part]: { ...((save.trail && save.trail[part]) || {}), [k]: v } }; };
+const kept = (save, part, k) => (save && save.trail && save.trail[part] && save.trail[part][k]) || 0;
+export const pieceFed = (save, w, p) => Math.max(0, Math.min(PIECE_NEED, Math.floor(+kept(save, 'fed', key(w, p)) || 0)));
+export const pieceDealt = (save, w, p) => !!kept(save, 'dealt', key(w, p));
+export const lockSeenOpen = (save, w) => !!kept(save, 'unl', w);
+// what the map shows next of world w's puzzle, one thing at a time, or null:
+//   { kind: 'feed', p, from, to }   stars go into a piece (it stays off colour)
+//   { kind: 'deal', p, from, to }   the same, and its three levels are all won now, some under three stars: the piece is
+//                                   PRESENTED, off colour and part filled, and a finger asks for a tap
+//   { kind: 'whole', p, from, to }  the piece's last star: it turns to its full colour, a celebration
+//   { kind: 'open' }                every piece whole and shown so: the lock opens
+export function pieceNews(save, w) {
+  if (!trailOf(w)) return null;
+  const P = trailPieces(save, w);
+  for (const q of P) {
+    const from = pieceFed(save, w, q.p);
+    if (q.stars > from) return { kind: q.whole ? 'whole' : q.played && !pieceDealt(save, w, q.p) ? 'deal' : 'feed', p: q.p, from, to: q.stars };
+    if (q.played && !q.whole && !pieceDealt(save, w, q.p)) return { kind: 'deal', p: q.p, from, to: q.stars };
+  }
+  return P.every((q) => q.whole) && !lockSeenOpen(save, w) ? { kind: 'open' } : null;
+}
+// file what pieceNews told (the map has shown it, or shows it now). A piece presented short of whole asks for a tap
+export function pieceFile(save, w, news) {
+  if (!news) return;
+  if (news.kind === 'open') { put(save, 'unl', w, 1); put(save, 'ask', w, 0); return; }
+  put(save, 'fed', key(w, news.p), news.to);
+  if (news.kind !== 'feed') put(save, 'dealt', key(w, news.p), 1);
+  if (news.kind === 'deal' && kept(save, 'told', w) < TOLD_MAX) put(save, 'ask', w, 1);
+}
+// the ghost finger on the puzzle: after a piece was presented short of whole, until the gate is tapped; the gate explains
+// itself at every tap, the finger asks twice in all
+const TOLD_MAX = 2;
+export const pieceAsk = (save, w) => !!kept(save, 'ask', w) && !trailOpen(save, w);
+export function pieceTold(save, w) { put(save, 'told', w, kept(save, 'told', w) + 1); put(save, 'ask', w, 0); }
 export const trailStars = (save, w, k) => Math.max(0, Math.min(3, Math.floor(+((save && save.trail && save.trail.stars && save.trail.stars[key(w, k)]) || 0))));
 export const trailTotal = (save) => TRAILS.reduce((a, T) => a + T.levels.reduce((b, _, k) => b + trailStars(save, T.w, k), 0), 0); // they count in the map's star total
 // the stop to play next on world w's trail: the first not won yet; all won: -1
@@ -85,7 +135,6 @@ export const trailWon = (save, w) => { const T = trailOf(w); return !!T && T.lev
 export const trailChestOpened = (save, w) => !!(save && save.trail && save.trail.chest && save.trail.chest[w]);
 export const trailChestReady = (save, w) => trailWon(save, w) && !trailChestOpened(save, w);
 export const trailSeen = (save, w) => !!(save && save.trail && save.trail.seen && save.trail.seen[w]);
-const put = (save, part, k, v) => { save.trail = { ...(save.trail || {}), [part]: { ...((save.trail && save.trail[part]) || {}), [k]: v } }; };
 export function trailMarkSeen(save, w) { put(save, 'seen', w, 1); }
 // file a win: the best stars are kept; its first win pays the side quest's first-win coins, later wins its replay coins
 // (the Mint's sideQuest row: a tougher level off the road). -> { coins, fresh, stars, prev }

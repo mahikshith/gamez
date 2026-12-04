@@ -2,9 +2,9 @@
 // if the user fulfil all the levels with 3 stars, they would unlock the piece of a map"). The rules live in src/trail.js;
 // this file is where a trail goes and what it looks like:
 //   THE BRANCH  a narrower road (the side quests' family) leaves the road at a stop and runs off the side of the map: to
-//               the screen's edge where that is near, into a bank of cloud where it is not. A gate stands across it, a
-//               plank over the gate carries the star count (drawn by main.js: text is the ui's). Shut: a padlock.
-//               Open: the two leaves stand wide, the cloud is gone, the way glows.
+//               the screen's edge where that is near, into a bank of cloud where it is not. A gate stands across it, the
+//               lock's puzzle hung over it (two pieces: trail.js trailPieces). Shut: a padlock. Open: the two leaves
+//               stand wide, the cloud is gone, the way glows.
 //   THE LAND    its own piece of map, one screen wide, seen when the map slides aside: a path from the side he came in
 //               by, the trail's stops along it, a mystery chest at its end. A world paints its own land (the Farm's:
 //               mapfarm.js paintFarmTrail). Shut, it lies under cloud.
@@ -21,7 +21,7 @@ const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
 // ---------------------------------------------------------------- the branch on the map
 // the gate's own box round its foot (map units of u): the leaves, the posts and the plank over them
-export const GATE = { hw: 25, up: 40, down: 11, plankW: 60, plankH: 19, plankY: -31 };
+export const GATE = { hw: 25, up: 72, down: 11, plankW: 60, puzR: 23, puzY: -47 };
 const gateBox = (g, u) => ({ x0: g.x - Math.max(GATE.hw + 5, GATE.plankW / 2) * u, x1: g.x + Math.max(GATE.hw + 5, GATE.plankW / 2) * u, y0: g.y - GATE.up * u, y1: g.y + GATE.down * u });
 // where every trail leaves the road in this layout (cached on L). -> [{ w, T, i (the stop it leaves at), side (-1 left,
 // +1 right), P (its points, map space), len, gate { x, y }, end { x, y }, edge (it runs off the screen), box (tap), strict }]
@@ -97,9 +97,66 @@ export function cloud(c, x, y, s, a = 1, seed = 0) {
   c.fillStyle = g; c.beginPath(); for (const [px, py, r] of L) { c.moveTo(px + r, py); c.arc(px, py, r, 0, TAU); } c.fill();
   c.restore();
 }
-// the wooden gate with its plank, standing at (x, y) (its foot, on the path). o: { u, open (0 shut .. 1 wide), lockK
-// (null: no padlock; 0..1: it breaks away), star (the plank shows only a gold star: the count is over), glow }
-// -> where the plank's count goes { x, y, w, h } (main.js writes it)
+// ---- the lock's puzzle (trail.js trailPieces): a round seal with the trail's flower on it, cut in two jigsaw pieces. A
+// piece not whole yet is OFF COLOUR and filled from its foot as far as its stars go (the rest is bare slate); whole, it
+// has its full colours. All whole and joined: the cut is gone, the rim is gold.
+// pieces: [{ fill 0..1, whole }]. o: { w (the world: its flower), t, calm, joined (0 apart .. 1 one seal), pulse (0..1: the
+// bare part of an unfinished piece blinks: this is what is missing), flash: [0..1 a piece] (a white burst over it) }
+const PAL = {
+  bare: { bg: '#525f77', petal: '#67758e', ink: '#3b465a', seed: '#465068', dot: '#3b465a' },
+  off: { bg: '#8d9a86', petal: '#cdbf8c', ink: '#6a6148', seed: '#8c775c', dot: '#6a5a45' },
+  full: [{ bg: '#4fb6ee', petal: '#ffd22e', petal2: '#ff9d0c', ink: '#7a3c00', seed: '#7a4418', dot: '#4a260a' }], // by world (the Farm: a sunflower on a blue sky)
+};
+function flower(c, R, K) {
+  c.fillStyle = K.bg; c.fillRect(-R * 1.3, -R * 1.3, R * 2.6, R * 2.6);
+  c.lineJoin = 'round'; c.strokeStyle = K.ink; c.lineWidth = Math.max(0.6, R * 0.05);
+  for (let lay = 0; lay < 2; lay++) for (let i = 0; i < 12; i++) {
+    const a = (i + lay * 0.5) * (TAU / 12), rr = lay ? 0.6 : 0.68;
+    c.save(); c.rotate(a); c.beginPath(); c.ellipse(0, -R * rr, R * 0.15, R * 0.3, 0, 0, TAU);
+    if (K.petal2) { const g = c.createLinearGradient(0, -R * 0.95, 0, -R * 0.35); g.addColorStop(0, K.petal); g.addColorStop(1, lay ? K.petal : K.petal2); c.fillStyle = g; } else c.fillStyle = K.petal;
+    c.fill(); c.stroke(); c.restore();
+  }
+  c.fillStyle = K.seed; c.beginPath(); c.arc(0, 0, R * 0.42, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = K.dot; for (let i = 0; i < 9; i++) { const a = i * 2.4, d = R * 0.3 * Math.sqrt((i + 0.6) / 9); c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d, R * 0.045, 0, TAU); c.fill(); }
+}
+// one piece's outline: half the disc, the cut down the middle with a knob (the left piece has it, the right piece its hole)
+function piecePath(c, R, p) {
+  const A = (145 * Math.PI) / 180;
+  c.beginPath(); c.moveTo(0, -R); c.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, !p); c.lineTo(0, R * 0.14); c.arc(R * 0.2, 0, R * 0.244, A, -A, true); c.closePath();
+}
+export function drawPuzzle(c, x, y, r, pieces, o = {}) {
+  const R = r * 0.84, j = ss(o.joined || 0), gap = r * 0.075 * (1 - j), whole = pieces.every((q) => q.whole), FULL = PAL.full[o.w || 0] || PAL.full[0], t = o.calm ? 0 : o.t || 0;
+  c.save(); c.translate(x, y); c.lineJoin = 'round';
+  c.fillStyle = 'rgba(20,12,4,0.3)'; c.beginPath(); c.ellipse(0, r * 0.1, r * 1.04, r * 1.02, 0, 0, TAU); c.fill(); // its shadow on the beam
+  c.fillStyle = '#2c1a0a'; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); // the plate the pieces lie on
+  for (const q of pieces) {
+    const p = q.p, sd = p ? 1 : -1, f = clamp(q.fill, 0, 1);
+    c.save(); c.translate(sd * gap, 0);
+    piecePath(c, R, p); c.save(); c.clip();
+    flower(c, R, q.whole ? FULL : PAL.bare);
+    if (!q.whole && f > 0) { // filled from the foot, off colour; a lit line where the fill stands
+      const yf = R - 2 * R * f;
+      c.save(); c.beginPath(); c.rect(-R * 1.3, yf, R * 2.6, R * 2.6); c.clip(); flower(c, R, PAL.off); c.restore();
+      c.strokeStyle = 'rgba(255,246,214,0.75)'; c.lineWidth = Math.max(1, r * 0.05); c.beginPath(); c.moveTo(-R * 1.3, yf); c.lineTo(R * 1.3, yf); c.stroke();
+    }
+    if (!q.whole && o.pulse > 0) { c.fillStyle = `rgba(255,255,255,${0.34 * o.pulse})`; c.fillRect(-R * 1.3, -R * 1.3, R * 2.6, R * 1.3 + R - 2 * R * f); } // what is missing
+    if (q.whole) { // a gleam crossing it
+      const k = ((t * 0.45 + p * 0.5) % 1) * 3 - 1, g = c.createLinearGradient(-R + k * R * 2 - R * 0.4, -R, -R + k * R * 2 + R * 0.4, R); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.42)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(-R * 1.3, -R * 1.3, R * 2.6, R * 2.6);
+    }
+    const fl = (o.flash && o.flash[p]) || 0; if (fl > 0) { c.fillStyle = `rgba(255,255,240,${0.9 * fl})`; c.fillRect(-R * 1.3, -R * 1.3, R * 2.6, R * 2.6); }
+    c.restore();
+    piecePath(c, R, p); c.lineWidth = Math.max(1, r * 0.075); c.strokeStyle = q.whole ? `rgba(122,60,0,${1 - j * (whole ? 1 : 0)})` : '#2a3344'; c.stroke();
+    c.restore();
+  }
+  // the rim: bronze, gold once every piece is whole
+  const g = c.createLinearGradient(0, -r, 0, r); if (whole) { g.addColorStop(0, '#fff3a8'); g.addColorStop(0.5, '#ffc928'); g.addColorStop(1, '#d98a06'); } else { g.addColorStop(0, '#d9b98a'); g.addColorStop(0.5, '#b08650'); g.addColorStop(1, '#7c5a30'); }
+  c.lineWidth = r * 0.17; c.strokeStyle = '#3a2008'; c.beginPath(); c.arc(0, 0, r * 0.96, 0, TAU); c.stroke();
+  c.lineWidth = r * 0.11; c.strokeStyle = g; c.stroke();
+  c.restore();
+}
+// the wooden gate with the lock's puzzle over it, standing at (x, y) (its foot, on the path). o: { u, open (0 shut .. 1
+// wide), lockK (null: no padlock; 0..1: it breaks away), glow, pieces + w, joined, pulse, flash, t, calm (drawPuzzle's),
+// mk (the puzzle's size: a pop), turn (it turns on its nail) } -> the puzzle's spot { x, y, r }
 export function drawGate(c, x, y, o) {
   const u = o.u, hw = GATE.hw * u, ph = 30 * u, open = ss(o.open || 0), W0 = '#b98045', W1 = '#8a5a2c', INK = '#4a2c12';
   c.save(); c.translate(x, y); c.lineJoin = 'round'; c.lineCap = 'round';
@@ -121,28 +178,18 @@ export function drawGate(c, x, y, o) {
     c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 1.4 * u; c.beginPath(); c.rect(px - 3.6 * u, -ph, 7.2 * u, ph + 3 * u); c.fill(); c.stroke();
     c.fillStyle = '#e0b070'; c.beginPath(); c.rect(px - 5 * u, -ph - 3 * u, 10 * u, 4 * u); c.fill(); c.stroke();
   }
-  // the plank over the gate (hung between the posts' tops)
-  const pw = GATE.plankW * u, pH = GATE.plankH * u, py = GATE.plankY * u - pH / 2;
-  if (o.glow > 0) { const g = c.createRadialGradient(0, py + pH / 2, 0, 0, py + pH / 2, pw * 0.8); g.addColorStop(0, `rgba(255,236,150,${0.6 * o.glow})`); g.addColorStop(1, 'rgba(255,236,150,0)'); c.fillStyle = g; c.fillRect(-pw, py - pH, pw * 2, pH * 3); }
-  const gp = c.createLinearGradient(0, py, 0, py + pH); gp.addColorStop(0, '#f1d39a'); gp.addColorStop(1, '#d2a360');
-  c.fillStyle = gp; c.strokeStyle = INK; c.lineWidth = 1.5 * u; c.beginPath(); c.roundRect ? c.roundRect(-pw / 2, py, pw, pH, 4 * u) : c.rect(-pw / 2, py, pw, pH); c.fill(); c.stroke();
-  c.strokeStyle = 'rgba(120,80,40,0.28)'; c.lineWidth = 1 * u; c.beginPath(); c.moveTo(-pw / 2 + 5 * u, py + pH * 0.36); c.lineTo(pw / 2 - 6 * u, py + pH * 0.36); c.moveTo(-pw / 2 + 8 * u, py + pH * 0.7); c.lineTo(pw / 2 - 4 * u, py + pH * 0.7); c.stroke(); // its grain
-  for (const sd of [-1, 1]) { c.fillStyle = '#6a4420'; c.beginPath(); c.arc(sd * (pw / 2 - 3.4 * u), py + pH / 2, 1.3 * u, 0, TAU); c.fill(); } // nails
-  { // what the plank says: a star and how many of the world's stars he has ("12 / 18"); the trail open: the star alone
-    const cy = py + pH / 2 + 0.3 * u, sr = 6.6 * u;
-    if (o.need && !o.star) {
-      const txt = `${Math.min(o.have | 0, o.need)}/${o.need}`; c.font = `600 ${Math.round(12.5 * u)}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle';
-      const tw = c.measureText(txt).width, gx = -(sr * 2 + 3 * u + tw) / 2;
-      brightStar(c, gx + sr, cy, sr, true);
-      c.lineWidth = 2.6 * u; c.strokeStyle = 'rgba(255,244,214,0.9)'; c.strokeText(txt, gx + sr * 2 + 3 * u, cy + 0.5 * u); c.fillStyle = '#3a2008'; c.fillText(txt, gx + sr * 2 + 3 * u, cy + 0.5 * u);
-    } else for (const dx of [-1, 0, 1]) brightStar(c, dx * 15 * u, cy - (dx ? 0 : 1 * u), dx ? sr * 0.85 : sr * 1.1, true);
-  }
+  // the beam between the posts' tops, and the lock's PUZZLE hung on it (0.8.23, 2026-12-04: the plank with its "12/18"
+  // is gone: the count is a picture now)
+  const pw = GATE.plankW * u, by = -ph - 1 * u, mk = o.mk || 1, mr = GATE.puzR * u, my = GATE.puzY * u;
+  c.fillStyle = '#b98045'; c.strokeStyle = INK; c.lineWidth = 1.4 * u; c.beginPath(); c.rect(-hw - 2 * u, by - 2.4 * u, hw * 2 + 4 * u, 4.8 * u); c.fill(); c.stroke();
+  if (o.glow > 0) { const g = c.createRadialGradient(0, my, mr * 0.4, 0, my, mr * 2.1); g.addColorStop(0, `rgba(255,236,150,${0.7 * o.glow})`); g.addColorStop(1, 'rgba(255,236,150,0)'); c.fillStyle = g; c.fillRect(-mr * 2.2, my - mr * 2.2, mr * 4.4, mr * 4.4); }
+  if (o.pieces) { c.save(); c.translate(0, my); c.rotate(o.turn || 0); drawPuzzle(c, 0, 0, mr * mk, o.pieces, { w: o.w, t: o.t, calm: o.calm, joined: o.joined, pulse: o.pulse, flash: o.flash }); c.restore(); }
   if (o.lockK != null && o.lockK < 1) { // the padlock on the leaves' meeting; o.lockK > 0: it jumps, turns and is gone
     const k = clamp(o.lockK, 0, 1), sc = 1 + 0.35 * Math.sin(Math.PI * clamp(k * 1.6, 0, 1));
     c.save(); c.globalAlpha *= 1 - ss((k - 0.35) / 0.65); c.translate(0, -13 * u - k * k * 24 * u); c.rotate(k * 0.9); c.scale(sc, sc); padlock(c, 0, 0, 5.4 * u); c.restore();
   }
   c.restore();
-  return { x: x - pw / 2, y: y + py, w: pw, h: pH };
+  return { x, y: y + my, r: mr };
 }
 // the branch as it lies on the map. st: 'locked' | 'open' | 'won'. o: { open (the gate, 0..1), lockK, cloud (0 gone .. 1
 // thick), t, calm, glow } -> the plank's box (screen space)
@@ -165,24 +212,34 @@ export function drawTrailStub(ctx, L, q, sy, st, o = {}) {
     cloud(ctx, ex - q.side * 6 * u + drift * 0.6 + Math.sin(t * 0.4 + 2) * 2.4 * u, ey + 5 * u, 30 * u, ck, 2);
     cloud(ctx, ex + q.side * 16 * u + drift * 1.3 + Math.sin(t * 0.6 + 4) * 1.6 * u, ey + 13 * u, 22 * u, ck, 3);
   }
-  return drawGate(ctx, q.gate.x + (o.shake || 0), q.gate.y - sy, { u, open: o.open == null ? (locked ? 0 : 1) : o.open, lockK: o.lockK == null ? (locked ? 0 : null) : o.lockK, glow: o.glow || 0, have: o.have, need: o.need, star: o.star });
+  return drawGate(ctx, q.gate.x + (o.shake || 0), q.gate.y - sy, { u, w: q.w, t, calm: o.calm, open: o.open == null ? (locked ? 0 : 1) : o.open, lockK: o.lockK == null ? (locked ? 0 : null) : o.lockK, glow: o.glow || 0, pieces: o.pieces, joined: o.joined, pulse: o.pulse, flash: o.flash, mk: o.mk, turn: o.turn });
 }
 
 // ---------------------------------------------------------------- the land (its own piece of map)
 // where things stand on a land (screen space). o: { A, vt, vb, u, wide, side (the branch's), n (stops), bar (the PLAY
 // bar's top, or null) } -> { x0, y0, w, h, entry, stops: [{x, y}], chest {x, y}, P (the path's points), cum, at(s), stopS: [arc lengths] }
-const NODES = { // fractions of the land's box: entry, the stops, the chest (side -1: he comes in from the right)
+// THE ROAD WINDS (mykee 2026-12-04 03:05 + 03:19: "super twists and turns and more levels ... make the road with twists and
+// turns"): a switchback. Tall: it climbs the land from the foot, swinging from side to side, a stop at every turn, each swing
+// a little different (no two bends the same); the chest at the top. Wide: the same laid on its side. Up to nine stops.
+const SWING = [0.7, 0.26, 0.74, 0.32, 0.69, 0.24, 0.72, 0.3, 0.68], LIFT = [0, 0.012, -0.014, 0.01, -0.008, 0.014, -0.012, 0.008, 0];
+const SHORT = { // a trail of three stops or fewer: a short path (fractions of the land's box: entry, the stops, the chest)
   tall: { entry: [1.06, 0.83], stops: [[0.67, 0.74], [0.3, 0.5], [0.68, 0.33]], chest: [0.34, 0.15] },
   wide: { entry: [1.05, 0.7], stops: [[0.76, 0.66], [0.52, 0.36], [0.3, 0.7]], chest: [0.14, 0.4] },
 };
+function nodesFor(n, wide) {
+  if (n <= 3) { const N = wide ? SHORT.wide : SHORT.tall; return { entry: N.entry, stops: N.stops.slice(0, n), chest: n < N.stops.length ? N.stops[n] : N.chest }; }
+  const k = n - 1, stops = [];
+  if (!wide) { for (let i = 0; i < n; i++) stops.push([SWING[i % 9], 0.9 - (0.69 * i) / k + LIFT[i % 9]]); return { entry: [1.06, 0.95], stops, chest: [n % 2 ? 0.3 : 0.7, 0.085] }; }
+  for (let i = 0; i < n; i++) stops.push([0.86 - (0.66 * i) / k, (i % 2 ? 0.3 : 0.7) + LIFT[i % 9] * 3]);
+  return { entry: [1.05, 0.6], stops, chest: [0.075, n % 2 ? 0.36 : 0.6] };
+}
 export function landPlan(o) {
   const { A, vt, vb, u, wide, side, n } = o, x0 = A.x, w = A.w, y0 = vt + 6 * u, y1 = (o.bar != null && !wide ? o.bar : vb) - 10 * u, h = y1 - y0;
-  const N = wide ? NODES.wide : NODES.tall, X = (f) => x0 + (side < 0 ? f : 1 - f) * w, Y = (f) => y0 + f * h, pt = (q) => ({ x: X(q[0]), y: Y(q[1]) });
-  // n stops spread over the plan's stations (2 stops use the first two; the chest stands after the last)
-  const stops = N.stops.slice(0, n).map(pt), chest = n < N.stops.length ? pt(N.stops[n]) : pt(N.chest), entry = pt(N.entry);
+  const N = nodesFor(n, wide), X = (f) => x0 + (side < 0 ? f : 1 - f) * w, Y = (f) => y0 + f * h, pt = (q) => ({ x: X(q[0]), y: Y(q[1]) });
+  const stops = N.stops.map(pt), chest = pt(N.chest), entry = pt(N.entry);
   const nodes = [entry, ...stops, chest], P = [], stopS = [];
   for (let k = 0; k < nodes.length - 1; k++) { // a soft S between each pair (it leaves and arrives level: the path winds)
-    const a = nodes[k], b = nodes[k + 1], dx = b.x - a.x, seg = cubic(a, { x: a.x + dx * 0.55, y: a.y }, { x: b.x - dx * 0.55, y: b.y }, b, 26);
+    const a = nodes[k], b = nodes[k + 1], dx = b.x - a.x, dy = b.y - a.y, f = n > 3 ? 0.72 : 0.55, seg = wide && n > 3 ? cubic(a, { x: a.x, y: a.y + dy * 0.62 }, { x: b.x, y: b.y - dy * 0.62 }, b, 26) : cubic(a, { x: a.x + dx * f, y: a.y }, { x: b.x - dx * f, y: b.y }, b, 26);
     for (let q = k ? 1 : 0; q < seg.length; q++) P.push(seg[q]);
     stopS.push(0);
   }
