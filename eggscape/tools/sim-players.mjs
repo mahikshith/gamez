@@ -552,42 +552,72 @@ export function owning({ n = 40, days = 90, seed = 1, only = null } = {}) {
 }
 
 // ---------------------------------------------------------------- the purse along the way (0.8.17, the Mint's targets)
-// A player who wins every level at the first try with two stars, `perDay` levels a day, online, and spends nothing.
+// A player who wins every level at the first try with two stars, `perDay` levels a day, online, and spends nothing: the
+// "never shops" player of the coin review (2026-12-04).
 // all: he also takes every free thing: each day's free-coins videos, the win page's video on every win (the Bonus chest
 // when it is due, else Double coins, while the day's pot holds it), every video spin, and the Daily Vault (won) from
 // its level. Without `all`: no video at all (the daily chest, the free spins, chests and treasures only).
+// vault: he plays the Daily Vault from its level (with `all` always; set it for a plain player who plays it too, so that
+// a comparison of the two differs by the videos alone).
+// leaks: the rules of 2026-12-04 (engine/mint.js: the day ceiling, the video coin budget; free boosters lent for the next
+// try, not stocked). false = the rules before them (the coin review's numbers), for a before/after comparison.
 // -> { [level]: coins held after it } for the levels in `at` (the mean over `seeds` draws of the wheel)
-export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 20, 30, LEVELS.length] } = {}) {
-  const out = Object.fromEntries(at.map((l) => [l, 0]));
+export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 20, 30, LEVELS.length], leaks = true, vault = all } = {}) {
+  const out = Object.fromEntries(at.map((l) => [l, 0])), lend = { lend: leaks };
   for (let sd = 0; sd < seeds; sd++) {
     const R = rng(sd * 7919 + 17), save = { unlocked: 1, stars: {}, wallet: E.defaultWallet(), adDay: null, mint: null };
     let wins = 0, day = '';
+    const play = (n) => { if (leaks) save.mint = MINT.playTake(save.mint, day, n); }; // the video budget's base: coins won by playing today
+    const vid = (n) => { if (!leaks) return n; const v = MINT.videoPay(save.mint, day, n); save.mint = v.mint; return v.n; }; // a video's coins, under the budget
+    const freeVideos = () => { for (let c = E.freeCoinsNext(save.adDay, day); c > 0 && (!leaks || MINT.videoLeft(save.mint, day) > 0); c = E.freeCoinsNext(save.adDay, day)) { save.wallet = E.addCoins(save.wallet, vid(c)); save.adDay = E.noteFreeCoins(save.adDay, day); } };
     for (let i = 0; i < LEVELS.length; i++) {
       const L = LEVELS[i];
       if (i % perDay === 0) {
         day = dayKey(T0 + (i / perDay) * DAY);
-        const w = E.openDailyChest(save.wallet, day); if (w) save.wallet = w;
-        if (all) {
-          for (let c = E.freeCoinsNext(save.adDay, day); c > 0; c = E.freeCoinsNext(save.adDay, day)) { save.wallet = E.addCoins(save.wallet, c); save.adDay = E.noteFreeCoins(save.adDay, day); }
-          if (L.id > WORLD.dailyFrom) { const vc = E.levelCoins({ stars: 2, saved: 2, eggs: 3 }).total + MINT.FAUCETS.dailyVault.coins; save.wallet = E.payWin(save.wallet, vc + MINT.onlineBonus(vc), true).wallet; SP.noteWin(save, true); }
+        const w = E.openDailyChest(save.wallet, day); if (w) { if (leaks) { const fp = MINT.freePay(save.mint, day, w.coins - save.wallet.coins); save.mint = fp.mint; } save.wallet = w; } // (the chest comes first in a day: always under the ceiling)
+        if (all && !leaks) freeVideos(); // (before: the order of a day made no difference; after, he watches them as his wins raise the budget, below)
+        if (all || vault) {
+          if (L.id > WORLD.dailyFrom) { const vc = E.levelCoins({ stars: 2, saved: 2, eggs: 3 }).total + MINT.FAUCETS.dailyVault.coins, p = E.payWin(save.wallet, vc + MINT.onlineBonus(vc), true); save.wallet = p.wallet; play(p.coins); SP.noteWin(save, true); }
         }
       }
       const c = E.levelCoins({ stars: 2, saved: L.target || 1, eggs: 3, hard: HARD_IDS.includes(L.id) }).total, p = E.payWin(save.wallet, c + MINT.onlineBonus(c), true);
-      save.wallet = p.wallet; save.stars[L.id] = 2; save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, L.id + 1)); wins++;
+      save.wallet = p.wallet; play(p.coins); save.stars[L.id] = 2; save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, L.id + 1)); wins++;
       SP.noteWin(save, true); SP.notePlayed(save, day);
       if (all && !DR.earlyDays(save)) {
-        if (L.id >= 9 && wins % 3 === 0 && MINT.winVideoOk(save.mint, day, E.BONUS_CHEST.coins)) { save.wallet = E.openBonusChest(save.wallet, L.id); save.mint = MINT.winVideoTake(save.mint, day, E.BONUS_CHEST.coins); }
-        else if (MINT.winVideoOk(save.mint, day, p.coins)) { save.wallet = E.addCoins(save.wallet, p.coins); save.mint = MINT.winVideoTake(save.mint, day, p.coins); }
+        const fits = (n) => MINT.winVideoOk(save.mint, day, n) && (!leaks || MINT.videoLeft(save.mint, day) >= n);
+        if (L.id >= 9 && wins % 3 === 0 && MINT.winVideoOk(save.mint, day, E.BONUS_CHEST.coins)) { const w0 = save.wallet.coins, w = E.openBonusChest(save.wallet, L.id, lend), got = vid(w.coins - w0); save.wallet = { ...w, coins: w0 + got }; save.mint = MINT.winVideoTake(save.mint, day, got); }
+        else if (fits(p.coins)) { save.wallet = E.addCoins(save.wallet, vid(p.coins)); save.mint = MINT.winVideoTake(save.mint, day, p.coins); }
+        if (leaks) freeVideos();
       }
-      if (E.bossTreasure(L.id)) save.wallet = E.openBossTreasure(save.wallet, L.id) || save.wallet;
-      for (let ch = E.chestFor(totalStars(save), save.wallet.chests); ch && ch.ready; ch = E.chestFor(totalStars(save), save.wallet.chests)) save.wallet = E.openChest(save.wallet, ch);
-      while (SP.ways(save, day).free) SP.spin(save, 'free', day, R);
-      if (all) while (SP.ways(save, day).ad) SP.spin(save, 'ad', day, R);
+      if (E.bossTreasure(L.id)) save.wallet = E.openBossTreasure(save.wallet, L.id, lend) || save.wallet;
+      for (let ch = E.chestFor(totalStars(save), save.wallet.chests); ch && ch.ready; ch = E.chestFor(totalStars(save), save.wallet.chests)) save.wallet = E.openChest(save.wallet, ch, lend);
+      while (SP.ways(save, day).free) { const r = SP.spin(save, 'free', day, R, leaks ? { room: MINT.dayLeft(save.mint, day) } : {}); if (leaks && r && r.coins) save.mint = MINT.freePay(save.mint, day, r.coins).mint; }
+      if (all) while (SP.ways(save, day).ad) { const r = SP.spin(save, 'ad', day, R, leaks ? { room: MINT.videoLeft(save.mint, day) } : {}); if (leaks && r && r.coins) save.mint = MINT.videoPay(save.mint, day, r.coins).mint; }
       if (out[L.id] != null) out[L.id] += save.wallet.coins / seeds;
     }
   }
   for (const k of Object.keys(out)) out[k] = Math.round(out[k]);
   return out;
+}
+// when a never-shops player can first buy the first egg skin (the cheapest, 1,500): the level, read between the two
+// levels whose purses it falls between (levels won, a fraction: whole levels alone were too coarse to compare), and the
+// draft's proof line (7.3): the video maxer reaches it at most 1.35 times sooner than the plain player. Both play the
+// same levels and the Daily Vault, so they differ by the videos alone (strict: the plain player skips the Daily Vault too,
+// as in the coin review's table; reported, not held to the line).
+export function firstSkin({ perDay = 6, seeds = 120, leaks = true } = {}) {
+  const at = LEVELS.map((L) => L.id), price = Math.min(...Object.values(E.SKINS).filter((x) => x.price > 0).map((x) => x.price));
+  const lv = (P) => { for (const l of at) if (P[l] >= price) { const p0 = l > at[0] ? P[l - 1] : 0; return l - 1 + (price - p0) / Math.max(1, P[l] - p0); } return Infinity; };
+  const maxer = lv(purse({ all: true, perDay, seeds, at, leaks })), plain = lv(purse({ all: false, vault: true, perDay, seeds, at, leaks })), strict = lv(purse({ all: false, perDay, seeds, at, leaks }));
+  return { price, plain, maxer, ratio: plain / maxer, strict, strictRatio: strict / maxer };
+}
+
+// the "never shops" player (2026-12-04, the coin leaks task): he never buys a thing, he only plays and takes what is
+// free. plain: the road and the Daily Vault, no videos; maxer: the same levels, every video and free thing. His purse
+// after the levels in `at`, under the rules before 2026-12-04 and after them, and the first egg skin's proof line.
+export const PROOF = { firstSkin: 1.35, perDay: [3, 6, 12] }; // the accepted draft 7.3: the video maxer reaches the first egg skin at most 1.35x sooner
+export function neverShops({ perDay = 6, seeds = 60, at = [6, 12, 24, 36, 48, LEVELS.length] } = {}) {
+  const row = (leaks) => ({ plain: purse({ all: false, vault: true, perDay, seeds, at, leaks }), maxer: purse({ all: true, perDay, seeds, at, leaks }) });
+  return { at, before: row(false), after: row(true), skin: PROOF.perDay.map((d) => ({ perDay: d, before: firstSkin({ perDay: d, seeds, leaks: false }), after: firstSkin({ perDay: d, seeds, leaks: true }) })) };
 }
 
 // ---------------------------------------------------------------- a crowd: every mix of traits, drawn at random
@@ -705,6 +735,15 @@ if (isMain) {
   // --herald <file>: another Herald (a module with the same exports) for a before/after comparison; --before: its ask rule (once, on a good win)
   const alt = arg('herald', null);
   if (alt) { const H2 = await import(new URL(alt, 'file://' + process.cwd() + '/').href); ENG.HUB.add('herald', { plan: H2.plan, opened: H2.opened, shouldAsk: H2.shouldAsk, answer: H2.answer, setOff: H2.setOff, line: H2.line, state: (sv) => { const H = H2.herState(sv); return { ok: H.ok, off: H.off, ignored: H.ignored }; } }); }
+  if (has('nevershops')) { // node tools/sim-players.mjs --nevershops [--perday 6] [--seeds 60]: the purse of a player who never buys
+    const N = neverShops({ perDay: Number(arg('perday', 6)), seeds: Number(arg('seeds', 60)) }), f = (o) => N.at.map((l) => String(o[l]).padStart(6)).join(' ');
+    console.log(`NEVER SHOPS: coins held after level ${N.at.join(' / ')} (${arg('perday', 6)} levels a day; plain: no videos; maxer: every video)`);
+    for (const k of ['before', 'after']) for (const who of ['plain', 'maxer']) console.log(`${k.padEnd(7)} ${who.padEnd(6)} ${f(N[k][who])}`);
+    let over = 0;
+    for (const r of N.skin) { const A = r.after; if (A.ratio > PROOF.firstSkin) over++; console.log(`first egg skin (${A.price}) at ${r.perDay} a day: maxer level ${A.maxer.toFixed(2)}, plain ${A.plain.toFixed(2)}: ${A.ratio.toFixed(2)}x sooner (before ${r.before.ratio.toFixed(2)}x; plain without the Daily Vault ${A.strictRatio.toFixed(2)}x, before ${r.before.strictRatio.toFixed(2)}x)`); }
+    console.log(over ? `FAIL the video maxer is more than ${PROOF.firstSkin}x sooner` : `ok   the video maxer is at most ${PROOF.firstSkin}x sooner`);
+    process.exit(over ? 1 : 0);
+  }
   if (has('compare')) { // the Pacer, before and after (0.8.17): the same people, the same seeds, the rules without it and with it
     const t1 = Date.now(), B0 = town({ n, days, seed, only, pacer: false }), A1 = town({ n, days, seed, only, pacer: true }), ks = Object.keys(A1);
     const line = (label, f) => console.log(label.padEnd(30) + ks.map((k) => `${f(B0[k])} > ${f(A1[k])}`.padStart(15)).join(''));

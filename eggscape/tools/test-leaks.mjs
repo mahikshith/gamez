@@ -7,6 +7,10 @@ import * as M from '../src/engine/mint.js';
 import * as E from '../src/economy.js';
 import * as SP from '../src/spin.js';
 import * as WT from '../src/waiting.js';
+import { Sim, DT } from '../src/sim/sim.js';
+import { LEVELS } from '../src/data/levels.js';
+import * as PAC from '../src/engine/pacer.js';
+import { neverShops, PROOF } from './sim-players.mjs';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const MAIN = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -121,6 +125,57 @@ const F = M.FAUCETS, day = '2026-12-04';
   const all = { ...E.defaultWallet(), sampled: E.BOOSTER_ORDER.slice() };
   ok(E.BOOSTER_ORDER.length === 8 && E.sampleFor(all, day).over && E.claimSample(all, day) === null, 'the free sample ends after the eight first tastes (no daily video booster after)');
   ok(/!\(t\.key === 'free:sample' && S\.over\)/.test(readFileSync(new URL('../src/ui/store.js', import.meta.url), 'utf8')), 'the shop shows no sample tile once it is over');
+}
+// ---- C10. the never-shops player: his purse before and after, and the draft's proof line (7.3)
+{
+  const N = neverShops({ perDay: 6, seeds: 60 }), L = N.at[N.at.length - 1];
+  console.log(`     never shops, after level ${N.at.join('/')}: plain ${N.at.map((l) => N.after.plain[l]).join('/')} (before ${N.at.map((l) => N.before.plain[l]).join('/')}); every video ${N.at.map((l) => N.after.maxer[l]).join('/')} (before ${N.at.map((l) => N.before.maxer[l]).join('/')})`);
+  ok(N.after.maxer[L] < N.before.maxer[L] && N.after.maxer[L] > N.after.plain[L], `videos still help, less: the video maxer holds ${N.after.maxer[L]} at level ${L} (it was ${N.before.maxer[L]}; plain ${N.after.plain[L]})`);
+  for (const r of N.skin) ok(r.after.ratio <= PROOF.firstSkin, `first egg skin at ${r.perDay} levels a day: the video maxer is ${r.after.ratio.toFixed(2)}x sooner than the plain player (at most ${PROOF.firstSkin}; it was ${r.before.ratio.toFixed(2)}x)`);
+}
+// ---- C11. no video coin past the budget, no free coin past the ceiling, whatever the order of a day
+{
+  let seed = 11, worst = 0; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let d = 0; d < 300; d++) {
+    let m = null, vc = 0, fx = 0;
+    for (let i = 0; i < 40; i++) { const k = rnd(), n = Math.round(rnd() * 200); if (k < 0.4) m = M.playTake(m, day, n); else if (k < 0.75) { const r = M.videoPay(m, day, n); m = r.mint; vc += r.n; fx += r.n; } else { const r = M.freePay(m, day, n); m = r.mint; fx += r.n; } if (vc > M.videoBudget(m, day) || fx > M.DAY.ceiling) worst++; }
+  }
+  ok(worst === 0, '300 random days of play, videos and gifts: video coins never past the budget, free coins never past the ceiling');
+}
+// ---- C11. nothing reads purchases, Premium or videos watched to set a price or the difficulty
+{
+  const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  const PAY = /noAds|\.payer\b|\.premium\b|purchas|\.iap\b|ads\.|usd|rewarded/;
+  const files = ['engine/mint.js', 'engine/pacer.js', 'skip.js', 'waiting.js', 'sim/sim.js', 'sim/guard.js'];
+  const hit = files.filter((f) => PAY.test(src(f).replace(/HEN_SKINS\[[^\]]+\]\.premium/g, '')));
+  ok(!hit.length, 'the Mint, the Pacer, the skip rules, the waiting list and the play itself read no purchase, Premium or video' + hit.map((f) => ' | ' + f).join(''));
+  const fns = ['const helpOk = ', 'const skipWays = ', 'function fitHelp(', 'const adCoins = ', 'const adSoon = ', 'const lend = ', 'const lentTake = '].map((k) => { const i = MAIN.indexOf(k); return [k, i < 0 ? '' : MAIN.slice(i, MAIN.indexOf('\n', i + k.length + 40))]; });
+  ok(fns.every(([, b]) => b && !PAY.test(b)), 'main.js: the help allowance, the skip ways, the fail card\'s help, the video coins and the lent boosters read no purchase, Premium or video watched' + fns.filter(([, b]) => !b || PAY.test(b)).map(([k]) => ' | ' + k).join(''));
+  ok(!/premium|noAds|payer/i.test(readFileSync(new URL('../src/engine/pacer.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '')), 'the heat (difficulty) reads skill only');
+}
+// ---- C11. difficulty untouched: a level plays identically before and after this task (the same events, the same eggs)
+{
+  const h32 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
+  // recorded from the code before 2026-12-04's coin leaks task, with the same fixed inputs
+  const BEFORE = {"1:medium": "7baf89cf", "1:hard": "988df8bd", "1:easy": "cd9908bb", "5:medium": "801dbc91", "5:hard": "8dd83aab", "5:easy": "8573802", "12:medium": "f6dabf2b", "12:hard": "f4404f13", "12:easy": "96e85b1c", "24:medium": "eb3bdc44", "24:hard": "fe293b78", "24:easy": "e6b9f8a5", "36:medium": "dd8f408a", "36:hard": "cc591cd9", "36:easy": "1864bd0f", "48:medium": "9dfd2d93", "48:hard": "3bc6eb22", "48:easy": "97638cc6", "60:medium": "b93fec82", "60:hard": "74cf6283", "60:easy": "89270e50"};
+  const diff = [];
+  for (const id of [1, 5, 12, 24, 36, 48, 60]) for (const [mode, heat] of [['medium', null], ['hard', { k: 1.3, more: 1, slack: 0 }], ['easy', { k: 1, more: 0, slack: 0.25 }]]) {
+    const L = PAC.dealLevel(LEVELS.find((l) => l.id === id), heat);
+    let r = id * 49297 + 7; const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const sim = new Sim(L, { mode, aggro: heat ? heat.k : 1, strike: 'freeze' }), log = [];
+    let ring = 0, until = 0, dir = 1;
+    for (let s = 0; s < 25 / DT && sim.state !== 'won' && sim.state !== 'failed'; s++) {
+      if (sim.t >= until) { ring = Math.floor(rnd() * sim.rings.length); dir = rnd() < 0.5 ? -1 : 1; until = sim.t + 0.3 + rnd() * 1.5; if (rnd() < 0.3) ring = -1; }
+      for (const rg of sim.rings) if (!rg.motor) rg.target = rg.body.getAngle();
+      if (ring >= 0 && sim.rings[ring] && !sim.rings[ring].motor) sim.rings[ring].target = sim.rings[ring].body.getAngle() + 0.5 * dir;
+      sim.step();
+      for (const e of sim.events) log.push(e.type + '@' + e.t.toFixed(3));
+      sim.events.length = 0;
+    }
+    const eggs = sim.aliveEggs().map((e) => { const p = e.body.getPosition(); return p.x.toFixed(4) + ',' + p.y.toFixed(4); });
+    if (h32(log.join('|') + '#' + eggs.join(';') + '#' + sim.state + sim.t.toFixed(3)) !== BEFORE[`${id}:${mode}`]) diff.push(`${id}:${mode}`);
+  }
+  ok(!diff.length, `21 plays (levels 1 to 60, three modes and heats) end exactly as before: the same events, the same eggs${diff.length ? ' | differ: ' + diff.join(' ') : ''}`);
 }
 console.log(bad ? `\n${bad} FAILED` : '\nall leak checks passed');
 process.exit(bad ? 1 : 0);
