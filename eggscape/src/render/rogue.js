@@ -116,6 +116,10 @@ function poseOf(sim, G, t) {
   } else if (G.ph === 'daze') {
     const kn = clamp(G.hit / 0.5, 0, 1);
     Q.o.mood = 'hit'; Q.o.squash = 0.26 + 0.04 * Math.sin(t * 5); Q.o.trail = -0.3; Q.rot = 0.13 * Math.sin(t * 3.1) - 0.3 * kn; Q.dx = -0.16 * kn; Q.stars = Math.min(1, G.dz / 0.5); Q.dip = 0.05 * kn;
+  } else if (G.oops > 0) { // its throw landed on a villain (the brawl): a start, beak wide open, wings up, then it sinks behind its wing
+    const u = 1.6 - G.oops, pop = Math.exp(-u * 5), sink = ss(0.5, 1.1, u) * (1 - ss(1.3, 1.6, u));
+    Q.o.mood = sink > 0.5 ? 'hit' : 'yell'; Q.o.look = { x: look.x, y: look.y };
+    Q.o.squash = -0.26 * pop + 0.2 * sink; Q.o.stretch = 0.16 * pop; Q.o.wing = Math.max(pop, 0.55 * sink); Q.rot = -0.16 * pop - 0.08 * sink; Q.dy = -0.2 * pop; Q.dx = -0.06 * sink; Q.dip = -0.04 * pop + 0.03 * sink;
   } else if (G.n > 0) { // just thrown: it settles, pleased with itself
     const since = G.every * M.every - G.cd;
     if (since < 1.2) { const w = Math.exp(-since * 3.2); Q.dip = 0.05 * w * Math.cos(since * 14); Q.o.squash += 0.12 * w * Math.cos(since * 14); }
@@ -215,6 +219,10 @@ export function rogueEvent(ev, fx, api) {
       } else if (!ev.took) { audio.play('bubble_pop', { pitch: 0.8, vol: 0.6 }); fx.dust(ev.x, ev.y, 5); } // (the ring was taken already: it fizzles)
       else if (ev.k === 'freeze') { powerFx('strike:freeze', ev.x, ev.y, { mute: true }, audio, fx); if (api.buzz) api.buzz('hit'); } // (the ring's own 'freeze' event makes the sound and the word)
       else { powerFx('strike:tornado', ev.x, ev.y, null, audio, fx); popup(ev.x, ev.y + 0.6, 'Whirled!', { color: '#dcfff4', size: 18, life: 1 }); if (api.buzz) api.buzz('hit'); }
+      return true;
+    case 'rogueFoe': // the brawl: its throw caught a villain
+      fx.sparkle(ev.x, ev.y + 0.3, 10, '#ffe066'); audio.play('combo', { pitch: 1.15, vol: 0.6 });
+      popup(ev.x, ev.y + 0.75, `Backfire! +${ev.pts}`, { color: '#ffe066', size: 18, life: 1.2 });
       return true;
     case 'rogueDaze':
       fx.sparkle(ev.x, ev.y + 0.4, 9, '#ffe066'); audio.play('cluck', { pitch: 0.5, vol: 0.6 });

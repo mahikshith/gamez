@@ -1109,7 +1109,7 @@ export function p2Event(ev, fx, api) {
       if (!H) break;
       const twist = api.sim && POL.sim === api.sim && POL.tw && api.sim.t - POL.tw.t0 < P2.twist.wind + 0.3; // the twister acts its own "ah... CHOO!"
       if (twist && (ev.kind === 'pep' || ev.kind === 'spin')) { if (!(api.sim.p2.tw > 0) && ev.kind === 'pep') fx.smoke(ev.x, ev.y, 3, 'rgba(190,120,80,0.6)'); break; }
-      if (!strikeQuiet()) popup(ev.x, ev.y + 0.6, H[0], { color: H[1], size: 17, life: 0.9 });
+      if (!strikeQuiet() && !ev.quiet) popup(ev.x, ev.y + 0.6, H[0], { color: H[1], size: 17, life: 0.9 }); // (ev.quiet: a guardian's throw on a villain says its own word: sim/rogue.js)
       if (ev.kind === 'ice') { audio.play('glass_crack', { vol: 0.5, pitch: 1.5 }); fx.chips(ev.x, ev.y, '#dff6ff', 6, 1.6); }
       else if (ev.kind === 'zap') { audio.play('glass_crack', { vol: 0.5, pitch: 2.2 }); fx.sparkle(ev.x, ev.y, 8, '#bfe9ff'); }
       else if (ev.kind === 'pep') { audio.play('bubble_pop', { vol: 0.6, pitch: 0.6 }); fx.smoke(ev.x, ev.y, 2, 'rgba(190,120,80,0.6)'); }

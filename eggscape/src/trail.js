@@ -9,6 +9,7 @@
 import { LEVELS } from './data/levels.js';
 import { mixLevel } from './data/twists.js';
 import { FAUCETS } from './engine/mint.js';
+import { RUN_POWERS } from './run.js';
 
 const PER = 6; // levels a world (road.js PER_ENV)
 // ---- the parts a trail level may add to a vault (data only: the engine has them all)
@@ -37,7 +38,7 @@ function addCreep(L, ri, o = {}) {
 // spec: { base (road level id), name, shape, creep: [ring, opts], cast, eggs, target, time, drop: [keys], set: {..} }
 export function dealTrail(spec, id) {
   const base = LEVELS.find((l) => l.id === spec.base);
-  const L = mixLevel(base, { cast: spec.cast || [], mods: spec.mods || [], name: spec.name, id });
+  const L = mixLevel(base, { rule: spec.rule || '', cast: spec.cast || [], mods: spec.mods || [], name: spec.name, id });
   for (const k of spec.drop || []) delete L[k];
   delete L.bonus; delete L.world;
   if (spec.shape) { L.shape = spec.shape; delete L.portals; } // (a shaped vault's rings stand at other radii: a portal's mouths would not)
@@ -55,12 +56,25 @@ export function dealTrail(spec, id) {
 // knows, each with a new hurdle, and three stops held by ROGUE CHICKS (sim/rogue.js); a guardian's stop lends him the
 // same chick (lend), so it is chick against its rogue cousin. Clocks: about 1.5 times the planner's own time.
 const PLAN = [
+  // the Farm's road, nine stops when Guard the Nest stands at its end: a twist, then a guardian, by turns, and never two
+  // neighbours on the same vault in the same shape
   { w: 0, at: 1, name: 'Sunflower Trail', skin: 'sunflower', coins: 150, levels: [
     { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 45 }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
     { base: 5, name: 'Frost Guard', target: 3, time: 42, set: { rogue: [{ k: 'freeze' }], lend: 'freeze' } },
-    { base: 6, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60 },
+    // LUCKY RUN (mykee 03:19: "integrate bean stack lucky run into the farm star trail but ditch the ladder, but integrate the
+    // levels and like I said make them harder"): its two twists as stops, each with a villain AND a moving thorn on top of the
+    // run's own deal. Freeze Frame: time moves only while a ring is turned (the planner plays it with time always running: a
+    // harder game than his, so its proof holds). Lights Out: the vault at night, the glow chick is the lantern.
+    { base: 6, name: 'Freeze Frame', rule: 'freeze', cast: ['snake'], creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], eggs: 5, target: 4, time: 50 },
     { base: 4, name: 'Boom Guard', creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 36, set: { rogue: [{ k: 'bomb' }], lend: 'bomb' } },
+    { base: 6, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60 },
     { base: 6, name: 'Twin Guards', cast: ['raccoon'], eggs: 5, target: 4, time: 55, set: { rogue: [{ k: 'tornado' }, { k: 'freeze' }], lend: 'tornado' } },
+    { base: 5, name: 'Lights Out', rule: 'dark', cast: ['raccoon'], creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 58 }, // (all three; the plain planner is an egg short on Medium, the deeper one wins in 38 s)
+    // VILLAIN BRAWL (mykee 03:25: "villain brawl could also be introduced into the farm trail itself"): the way out is sealed by
+    // thorns, two snakes slip in through them, and the only key is the Boom guardian's own bomb (sim/rogue.js, brawl): lead
+    // an egg to the thorns and the blast tears them down; let a snake run onto the mark and the blast knocks it out. No
+    // chick and no fire in the vault (a glow chick's flash would burn the thorns by itself); the loan is the Frost Chick.
+    { base: 6, name: 'Villain Brawl', rule: 'brawl', drop: ['orbs'], eggs: 5, target: 3, time: 50, set: { rogue: [{ k: 'bomb', side: 1 }], lend: 'freeze' } }, // (three of five: a brawl costs eggs. The planner saves four on Hard and all five on Medium, but a player in the browser who plans a move at a time, as a person does, saved three; with faster snakes the planner itself loses every egg on Hard; the guardian sits on the right shoulder, the left one is by the gap a snake comes in through)
   ] },
 ];
 export const TRAIL_ID0 = 700; // a trail level's id: 700 + world * 10 + its place (1-based); never a road id (1..60), a twist (900+) or the Daily
@@ -93,7 +107,7 @@ export const pieceOf = (id) => { const i = id - 1, w = Math.floor(i / PER); retu
 // ---- what is kept: save.trail = { stars: { 'w:k': n }, paid: { 'w:k': 1 }, chest: { w: 1 }, seen: { w: 1 },
 //      fed: { 'w:p': stars the map has shown going into the piece }, dealt: { 'w:p': 1 (its three levels are won: the piece
 //      was presented) }, unl: { w: 1 (the lock was seen opening) }, ask: { w: 1 (a ghost finger points at the puzzle) },
-//      told: { w: n (taps on the shut gate that explained it) } }
+//      told: { w: n (taps on the shut gate that explained it) }, pick: { 'w:k': the booster id taken for stop k } }
 const key = (w, k) => w + ':' + k;
 const put = (save, part, k, v) => { save.trail = { ...(save.trail || {}), [part]: { ...((save.trail && save.trail[part]) || {}), [k]: v } }; };
 const kept = (save, part, k) => (save && save.trail && save.trail[part] && save.trail[part][k]) || 0;
@@ -150,6 +164,39 @@ export function trailWin(save, w, k, stars) {
 }
 // what a win of stop k would pay now (trailWin's coins, nothing filed)
 export const trailPay = (save, w, k) => (save.trail && save.trail.paid && save.trail.paid[key(w, k)] ? FAUCETS.sideQuest.replay : FAUCETS.sideQuest.first);
+// ---- THE LUCKY RUN ON THE TRAIL (mykee 2026-12-04 03:19: "integrate bean stack lucky run into the farm star trail but
+// ditch the ladder, but integrate the levels and like I said make them harder"). What the run was (src/run.js: dealt
+// twist vaults in a row, ONE of three powers after each win, a chest that grows) lives on the trail's road now:
+//   deals   stops of the trail are twist deals (PLAN: rule 'dark', 'freeze', 'brawl'), each with a villain on top
+//   powers  the FIRST win of a stop offers three start boosters for the stop after it. He takes one: it is LENT (free,
+//           never from his own stack) on that next stop, try after try, until that stop is won. The three are the
+//           stop's own (seeded by its place): the same on every phone, never the same three twice in a row.
+//   chest   the chest at the trail's end grows with every stop won (trailChestNow): T.coins is the whole of it.
+// No ladder page, no one-loss rule (a trail's stop may be tried again), nothing here reads coins, purchases or ads.
+export const TRAIL_PICKS = 3;
+const rng = (seed) => { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+// the three powers offered for stop k of world w (k >= 1)
+export function trailOffer(w, k) {
+  const pool = (n) => { const R = rng(0x51ed27 + w * 977 + n * 131), bag = RUN_POWERS.slice(), out = []; while (out.length < TRAIL_PICKS && bag.length) out.push(bag.splice(Math.floor(R() * bag.length), 1)[0]); return out; };
+  const prev = k > 1 ? pool(k - 1) : [], out = pool(k);
+  if (prev.length && out.every((id) => prev.includes(id))) { const other = RUN_POWERS.find((id) => !out.includes(id)); if (other) out[0] = other; } // (never the same three as the stop before)
+  return out;
+}
+export const trailPower = (save, w, k) => { const id = kept(save, 'pick', key(w, k)); return RUN_POWERS.includes(id) ? id : null; }; // the power he took for stop k
+// the pick that waits: the stop to play next, when the one before it is won and nothing was taken for it yet -> { k, offer } or null
+export function trailOfferDue(save, w, all = false) {
+  const k = trailNext(save, w);
+  return k >= 1 && trailOpen(save, w, all) && trailStars(save, w, k - 1) > 0 && !trailPower(save, w, k) ? { k, offer: trailOffer(w, k) } : null;
+}
+export function trailPick(save, w, k, id) { const D = trailOfferDue(save, w, true); if (!D || D.k !== k || !D.offer.includes(id)) return false; put(save, 'pick', key(w, k), id); return true; }
+// what stop k is played with: the power taken for it, until the stop is won -> id or null
+export const trailLent = (save, w, k) => (trailStars(save, w, k) > 0 ? null : trailPower(save, w, k));
+// the chest's coins as it stands: it grows a step with every stop won, later steps the bigger ones; all won: T.coins
+export function trailChestNow(save, w) {
+  const T = trailOf(w); if (!T) return 0;
+  const n = T.levels.length, won = T.levels.reduce((a, _, k) => a + (trailStars(save, w, k) > 0 ? 1 : 0), 0);
+  return won >= n ? T.coins : won ? Math.max(10, Math.round((T.coins * Math.pow(won / n, 1.5)) / 5) * 5) : 0; // (later stops add the bigger steps)
+}
 // open the chest at the trail's end (once): -> { skin, coins } or null
 export function trailChest(save, w) {
   const T = trailOf(w);

@@ -719,7 +719,7 @@ function startLevel(i, opts = {}) {
   G.level = i === -2 && G.demo ? G.demo : i === -3 ? luckyLevel() : i === -4 ? TRL.trailLevel(G.trailAt.w, G.trailAt.k) : i < 0 ? dailyLevel() : LEVELS[i]; // -2: a dev chick demo (v3.2); -3: a vault of a Lucky Run (0.8.22)
   G.theme = themeFor(G.level);
   if (DEV && BG_FORCE) G.theme = THEMES.find((th) => th.id === BG_FORCE) || G.theme; // dev: ?bg=coop forces a level's backdrop theme
-  G.boost = i === -3 ? { ...RUN.runBoost(luckyS()), ...(opts.boost || {}) } : opts.boost || {}; // (a run's lent powers start every vault of it)
+  G.boost = i === -3 ? { ...RUN.runBoost(luckyS()), ...(opts.boost || {}) } : i === -4 && trailLentNow() ? { [trailLentNow()]: true, ...(opts.boost || {}) } : opts.boost || {}; // (a run's lent powers start every vault of it; a trail's stop starts with the power taken for it: trail.js trailLent)
   introAutoPick(G.level, i);
   G.heat = i >= 0 ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: save.mode }) : { tier: 1, k: 1, why: 'not a road level' };
   if (i >= 0) G.level = ENG.pacer.dealLevel(G.level, G.heat); // 0.8.23 the level as dealt at his heat: the same vault, the nest may ask for one more egg (a copy; LEVELS[i] is never changed) // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
@@ -2354,6 +2354,8 @@ async function press(id) {
       } else if (id && id.startsWith('tlv:')) { // a stop on the trail's land
         const k = +id.slice(4), TV = G.trailView;
         if (TV && !TV.back && TRL.trailPlayable(save, TV.w, k)) { G.trailAt = { w: TV.w, k }; startLevel(-4); }
+      } else if (id && id.startsWith('tpick:')) { trailPickTap(id.slice(6), false); // 0.8.23 the pick of a power on the trail's land
+      } else if (id === 'ttake') { if (G.trailSel) trailPickTap(G.trailSel.id, true);
       } else if (id === 'tchest') { // the mystery chest at the trail's end: its own egg (found here only) and coins
         const TV = G.trailView, R = TV && TRL.trailChest(save, TV.w);
         if (R) {
@@ -9140,7 +9142,7 @@ function drawLevelIntro1(L, acc) {
     if (P.on) { S.hold = true; S.y = P.y / P.step; S.k = clamp(Math.round(S.y), 0, S.max); } else { S.hold = false; P.y = (S.y ?? 0) * P.step; }
     return P;
   };
-  const LENT = G.li === -3 && luckyS() ? luckyS().powers : [], LENT_H = 46 * s;
+  const LENT = G.li === -3 && luckyS() ? luckyS().powers : G.li === -4 && trailLentNow() ? [trailLentNow()] : [], LENT_H = 46 * s;
   const DOTS = hasCh ? 14 * s : 0; // the two pages' dots, over the button
   // 0.8.23 (mykee 2026-12-04 00:32, 00:34: "carousel kind of a thing with a centre circle like shop"): who and what is
   // in the level stands on the shop's DIAL along the bottom edge: the one in the gold ring plays on the stage, a swipe
@@ -12304,6 +12306,18 @@ function trailBack(walk) {
   G.trailView = { w, t0: -9 }; G.trailWalk = walk ? { from: G.trailAt.k, t0: -1 } : null;
   setScreen('levels');
 }
+// 0.8.23 THE LUCKY RUN ON THE TRAIL (trail.js: the pick of a power after a stop's first win, lent for the next stop)
+const trailLentNow = () => (G.trailAt ? TRL.trailLent(save, G.trailAt.w, G.trailAt.k) : null);
+const TRAIL_TAKE_T = 0.8; // s: the power he took hops over to the hen's stop
+function trailPickTap(id, take) { // a tap on a power shows what it does; TAKE (or a second tap on it) takes it
+  const TV = G.trailView, D = TV && !TV.back ? TRL.trailOfferDue(save, TV.w) : null;
+  if (!D || !D.offer.includes(id) || G.trailTook) return;
+  const R = G.trailSel && G.trailSel.w === TV.w && G.trailSel.k === D.k ? G.trailSel : null;
+  if (!take && (!R || R.id !== id)) { G.trailSel = { w: TV.w, k: D.k, id, t0: G.t }; audio.play('hud_pop', { vol: 0.6 }); buzz('tick'); return; }
+  if (!TRL.trailPick(save, TV.w, D.k, id)) return;
+  persist(); G.trailTook = { w: TV.w, k: D.k, id, t0: G.t, offer: D.offer.slice() }; G.trailSel = null;
+  audio.play('power_pickup', { vol: 0.7 }); buzz('settle');
+}
 // the prize egg as a shape only (what waits in the chest is not told)
 function drawSparkle4(c, x, y, r, a = 1) { c.save(); c.globalAlpha *= a; c.fillStyle = '#fff6c8'; c.beginPath(); c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r); c.fill(); c.restore(); }
 function trailSil(skin, h) {
@@ -12340,7 +12354,11 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   } else if (WK && calm) G.trailWalk = null;
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W_, H_); ctx.clip(); ctx.translate(dx, 0);
   ctx.drawImage(cv, 0, 0, W_, H_);
-  const tapOk = !sliding && !MO;
+  // 0.8.23 the Lucky Run's pick: once she stands at the stop to play, three powers wait (TOOK: the one he took is on its way to her)
+  let TOOK = G.trailTook && G.trailTook.w === w ? G.trailTook : null;
+  if (TOOK && (calm || t - TOOK.t0 > TRAIL_TAKE_T)) { G.trailTook = TOOK = null; }
+  const DUE = live && !sliding && !MO && !walk && !TOOK ? TRL.trailOfferDue(save, w) : null;
+  const tapOk = !sliding && !MO && !DUE && !TOOK;
   if (live) {
     // the walked part in gold; the way on glows (the map's own lead)
     const wonTo = allWon ? (chestOpen ? PL.len : PL.stopS[n - 1]) : next > 0 ? PL.stopS[next - 1] : 0;
@@ -12351,7 +12369,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   for (let k = 0; k < n; k++) {
     const p = PL.stops[k], stars = TRL.trailStars(save, w, k), can = live && TRL.trailPlayable(save, w, k);
     const st = !live ? 'far' : k === next ? (walk ? 'open' : 'cur') : stars > 0 ? 'won' : 'far', henIn = st === 'cur';
-    let pr = 0;
+    let pr = 0, gAt = []; // gAt: where the stop's guardians stand
     if (can && tapOk) { const bx = MS.stopBox(L, st, false), x0 = Math.min(p.x + bx.x0, p.x - 24), x1 = Math.max(p.x + bx.x1, p.x + 24), y0 = p.y + bx.y0, y1 = Math.max(p.y + bx.y1, y0 + 48); ui.button('tlv:' + k, '', x0, y0, x1 - x0, y1 - y0, { ghost: true }); pr = calm ? 0 : ui.pressAmt('tlv:' + k, ui.pressedId === 'tlv:' + k); }
     const o = { w, num: k + 1, stars, boss: false, DPR, p: pr, part: henIn ? 'back' : 'all' };
     { // 0.8.23 a guardian's stop: its rogue chick stands watch beside it (dizzy, once the stop is won): on the spot by the stop that the road, the other stops and the chest keep clearest of
@@ -12359,14 +12377,32 @@ function drawTrailPage(w, dx = 0, sliding = false) {
       const clear = (x, y) => { let m = 1e9; for (let i = 0; i < PL.P.length; i += 2) m = Math.min(m, Math.hypot(PL.P[i].x - x, PL.P[i].y - (y + gs * 0.4))); for (const q of [...PL.stops, PL.chest]) if (q !== p) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.6); for (const q of took) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 0.6); if (x < PL.x0 + R || x > PL.x0 + PL.w - R) m = -1; return m; };
       for (const g of RG) {
         let best = null;
-        for (const [fx, fy] of [[1.6, 0], [-1.6, 0], [1.05, -1.2], [-1.05, -1.2], [2.5, -0.2], [-2.5, -0.2], [1.5, 1.0], [-1.5, 1.0]]) { const x = p.x + fx * R, y = p.y - gs * 0.36 + fy * R, c = clear(x, y) - Math.abs(fx) * R * 0.08; if (!best || c > best.c) best = { x, y, c, sd: fx > 0 ? 1 : -1 }; }
+        for (const [fx, fy] of [[1.6, 0], [-1.6, 0], [1.05, -1.2], [-1.05, -1.2], [2.5, -0.2], [-2.5, -0.2], [1.5, 1.0], [-1.5, 1.0]]) { if (fy < -1 && live && k === next) continue; /* (never over the stop the hen stands in: her head is there; and a step further out: she is wider than her nest) */ const x = p.x + fx * R * (live && k === next ? 1.38 : 1), y = p.y - gs * 0.36 + fy * R, c = clear(x, y) - Math.abs(fx) * R * 0.08; if (!best || c > best.c) best = { x, y, c, sd: fx > 0 ? 1 : -1 }; }
         took.push({ ...best, k: g.k });
       }
       took.sort((q1, q2) => q1.y - q2.y);
       for (const q of took) drawRogueMap(ctx, q.k, q.x, q.y, gs, calm ? 0 : t, stars > 0, q.sd > 0);
+      gAt = took;
     }
     if (henIn) MS.drawStopCall(ctx, L, p.x, p.y, t, calm, false);
     MS.drawStop(ctx, L, p.x, p.y, st, o);
+    if (live && k === next && !walk) { // the power taken for this stop waits by its nest (it starts the stop, free)
+      const lent = TRL.trailLent(save, w, k);
+      { // its place: the spot by her nest that the other stops, the chest and the stop's guardians keep clearest of (the pick's hop lands there too)
+        const is = L.stopR * 1.2, R = L.stopR; let best = null;
+        for (const [fx, fy] of [[1.3, -1.75], [-1.3, -1.75], [0, -2.7], [2.1, -1.0], [-2.1, -1.0], [2.2, 0.3], [-2.2, 0.3]]) {
+          const x = p.x + fx * R, y = p.y + fy * R; let m = 1e9;
+          for (const q of [...PL.stops, PL.chest]) if (q !== p) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.7);
+          for (const q of gAt) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.1);
+          if (x < PL.x0 + is * 0.6 || x > PL.x0 + PL.w - is * 0.6 || y - is * 0.6 < vt) m = -1;
+          m -= (Math.abs(fx) + Math.abs(fy + 1.75)) * R * 0.05; // (all else equal: up by her head)
+          if (!best || m > best.m) best = { x, y, m };
+        }
+        const bx = best.x, by = best.y + (calm ? 0 : Math.sin(t * 2.4) * 2.5 * u);
+        G.trailLentAt = { w, k, x: bx, y: best.y, is };
+        if (lent && !(TOOK && TOOK.k === k)) { drawBoosterIcon(ctx, lent, bx, by, is, t); ui.record({ x: bx - is / 2, y: by - is / 2, w: is, h: is }, 'trail:lent', 'btn:tlv:' + k); } // (part of its stop: a tap on it plays the stop)
+      }
+    }
     if (henIn) {
       const fy = p.y + MS.nestSeat(L, 'cur', false, hh);
       ctx.save(); MS.nestClip(ctx, L, p.x, p.y, 'cur', false); drawHenAnim(ctx, 'idle', p.x, fy - hh * 0.5, hh, t, { key: 'map', face: k + 1 < n ? (PL.stops[k + 1].x > p.x ? 1 : -1) : PL.chest.x > p.x ? 1 : -1, calm, shadow: 0 }); ctx.restore();
@@ -12379,6 +12415,10 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     drawChest(ctx, c0.x, c0.y - cs * 0.18 - bob, cs, t, chestOpen ? 'open' : chestReady ? 'ready' : 'locked');
     if (!chestOpen && live) { const eh = 34 * u, fl = calm ? 0 : Math.sin(t * 1.7) * 3 * u; ctx.save(); ctx.globalAlpha *= 0.92; ctx.drawImage(trailSil(T.skin, eh), c0.x - eh * 0.65, c0.y - cs * 0.95 - eh * 0.65 + fl, eh * 1.3, eh * 1.3); ctx.restore(); if (!calm) for (let i = 0; i < 3; i++) { const a = t * 1.3 + i * 2.1, k2 = 0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.9); drawSparkle4(ctx, c0.x + Math.cos(a) * eh * 0.75, c0.y - cs * 0.95 + fl + Math.sin(a) * eh * 0.8, 3.4 * u * k2, k2); } }
     if (chestReady && tapOk && !walk) ui.button('tchest', '', c0.x - Math.max(cs * 0.6, 28), c0.y - cs * 0.75, Math.max(cs * 1.2, 56), Math.max(cs * 1.1, 52), { ghost: true });
+    if (live && !chestOpen) { const coins = TRL.trailChestNow(save, w); if (coins > 0) { // under the chest, or beside it where a stop stands under it
+      const fs = 17 * u, tw = ui.measure(String(coins), fs), bw2 = fs * 1.1 + tw; let at = null;
+      for (const [fx, fy] of [[0, 0.4], [0.5, 0.05], [-0.5, 0.05]]) { const cx2 = c0.x + fx * cs + (fx > 0 ? bw2 / 2 + 4 * u : fx < 0 ? -bw2 / 2 - 4 * u : 0), cy2 = c0.y + fy * cs; if (cx2 - bw2 / 2 < PL.x0 + 4 * u || cx2 + bw2 / 2 > PL.x0 + PL.w - 4 * u) continue; if (PL.stops.every((q) => Math.abs(q.x - cx2) > bw2 / 2 + L.stopR * 1.5 || Math.abs(q.y - cy2) > L.stopR * 1.9)) { at = { x: cx2, y: cy2 }; break; } }
+      if (at) { const x0 = at.x - bw2 / 2; drawCoin(ctx, x0 + fs * 0.45, at.y, fs * 0.5, t); ui.text(String(coins), x0 + fs * 1.1, at.y + 0.5 * u, { size: fs, align: 'left', color: '#fff6c8', stroke: 'rgba(30,14,4,0.92)', strokeW: 4 * u, tag: 'trail:chestcoins', group: 'btn:tchest' }); } } } // (the Lucky Run's chest: it grows with every stop won, and carries its count)
   }
   // she walks the path (a hop a step), or stands by the chest when every stop is won
   if (live && walk) {
@@ -12405,6 +12445,47 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   ui.text(starTxt, X1 - 12 * u, hy + 0.5 * u, { size: 17 * u, align: 'right', color: '#fff', stroke: 'rgba(30,14,4,0.7)', strokeW: 3 * u, tag: 'trail:stars', group: 'trail:stars' });
   const titleL = X0 + HB + 18 * u, titleR = chipX - 18 * u, rbw = clamp(ui.measure(T.name, 20 * u) + 36 * u, Math.min(120 * u, titleR - titleL), titleR - titleL);
   ui.ribbon(T.name, (titleL + titleR) / 2, hy - 18 * u, rbw, 36 * u, { color: MS.WORLD_LOOK[w].accent, size: 20 * u, tag: 'trail:title' });
+  // 0.8.23 the pick (mykee 2026-12-04 03:19: the Lucky Run "integrated into the farm star trail", no ladder): three powers
+  // stand over the thumb's button. A tap on one shows what it does (its name, one short line); TAKE takes it: it hops over
+  // to her nest and starts the next stop, free, until that stop is won. The other two sink away
+  if (DUE || TOOK) {
+    const offer = DUE ? DUE.offer : TOOK.offer, kk = DUE ? DUE.k : TOOK.k, nO = offer.length, ink = 'rgba(30,14,4,0.92)', q = wide ? Math.min(u, (vb - vt) / 300) : u;
+    let SEL = G.trailSel && G.trailSel.w === w && G.trailSel.k === kk ? G.trailSel : null;
+    if (DUE && !SEL) SEL = G.trailSel = { w, k: kk, id: offer[Math.min(1, nO - 1)], t0: t, auto: true };
+    if (!G.trailOfferT || G.trailOfferT.k !== kk || G.trailOfferT.w !== w) { G.trailOfferT = { w, k: kk, t0: t }; if (!calm) audio.play('hud_pop', { vol: 0.5, pitch: 1.2 }); }
+    const el = t - G.trailOfferT.t0, bw = ctaW, bx0 = ctaX, cw = bw / nO, is = Math.min(cw * 0.7, 84 * q), nameH = 26 * q, lineH = 22 * q, capH = 30 * q;
+    const cy = ctaY - 12 * q - lineH - nameH - 8 * q - is * 0.62, top = cy - is * 0.62 - capH - 6 * q;
+    const a0 = calm ? 1 : clamp(el / 0.3, 0, 1), pa = TOOK ? clamp((t - TOOK.t0) / TRAIL_TAKE_T, 0, 1) : 0, veil = a0 * (TOOK ? 1 - ss01(clamp((pa - 0.5) / 0.5, 0, 1)) : 1);
+    // the land dims a little and falls into deep shade under the three (the hand's part of the page): nothing of the road shows through them
+    ctx.fillStyle = `rgba(20,10,30,${0.3 * veil})`; ctx.fillRect(0, vt, W_, H_ - vt);
+    if (wide) { const g2 = ctx.createLinearGradient(bx0 - 150 * u, 0, bx0 - 34 * u, 0); g2.addColorStop(0, 'rgba(20,10,30,0)'); g2.addColorStop(1, `rgba(20,10,30,${0.93 * veil})`); ctx.fillStyle = g2; ctx.fillRect(bx0 - 150 * u, vt, W_ - bx0 + 150 * u, H_ - vt); }
+    else { const g2 = ctx.createLinearGradient(0, top - 100 * u, 0, top - 4 * u); g2.addColorStop(0, 'rgba(20,10,30,0)'); g2.addColorStop(1, `rgba(20,10,30,${0.93 * veil})`); ctx.fillStyle = g2; ctx.fillRect(0, top - 100 * u, W_, H_ - top + 100 * u); }
+    const say = (str, y, size, tag, k2 = 1) => { const pop = calm ? 1 : backK(clamp(k2, 0, 1)); if (pop > 0.02) ui.text(str, bx0 + bw / 2, y, { size: size * (0.7 + 0.3 * pop), align: 'center', color: '#fff6e0', stroke: ink, strokeW: Math.max(4 * q, size * 0.19), maxW: wide ? bw + 60 * u : A.w - 2 * pad, alpha: Math.min(1, pop) * veil, tag, group: 'trail:pick' }); };
+    if (DUE) say('Pick a power', top + capH / 2, 24 * q, 'trail:pickcap', el / 0.3);
+    const HEN = PL.stops[kk], LA = G.trailLentAt, lentAt = LA && LA.w === w && LA.k === kk ? LA : { x: HEN.x, y: HEN.y - L.stopR * 1.75, is: L.stopR * 1.2 };
+    offer.forEach((id, j) => {
+      const x = bx0 + cw * (j + 0.5), mine = TOOK ? TOOK.id === id : SEL.id === id, selT = SEL && SEL.id === id && !SEL.auto ? t - SEL.t0 : 9;
+      const pop = calm ? 1 : backK(clamp((el - 0.1 - 0.09 * j) / 0.32, 0, 1)), bob = calm || TOOK || !mine ? 0 : Math.sin(t * 2.6) * 3 * q;
+      const b = TOOK ? { dy: 0 } : ui.button('tpick:' + id, '', x - cw / 2 + 2 * q, cy - is * 0.62, cw - 4 * q, is * 1.24, { ghost: true });
+      let ix = x, iy = cy + bob + (b.dy || 0), sc = pop * (mine ? 1.14 + (calm ? 0 : 0.1 * Math.sin(clamp(selT / 0.25, 0, 1) * Math.PI)) : 0.86), al = 1;
+      if (TOOK && mine) { const k2 = ss01(clamp((pa - 0.2) / 0.75, 0, 1)); ix = x + (lentAt.x - x) * k2; iy = iy + (lentAt.y - iy) * k2 - Math.sin(k2 * Math.PI) * 80 * u; sc = (1.14 + 0.25 * Math.sin(clamp(pa / 0.2, 0, 1) * Math.PI)) * (1 + (lentAt.is / (is * 1.14) - 1) * k2); } // the one he took: a hop, then over the land to its place by her nest, at the size it will keep there
+      else if (TOOK) { al = 1 - clamp(pa / 0.3, 0, 1); iy += 30 * q * clamp(pa / 0.3, 0, 1); } // the others sink away
+      if (al <= 0.01 || sc <= 0.01) return;
+      ctx.save(); ctx.globalAlpha *= al * a0;
+      if (!(TOOK && mine)) { ctx.beginPath(); ctx.ellipse(x, cy + is * 0.56, is * 0.4 * (mine ? 1.1 : 0.8), is * 0.08, 0, 0, TAU); ctx.fillStyle = 'rgba(8,4,2,0.45)'; ctx.fill(); }
+      if (mine && !TOOK) { ctx.save(); ctx.translate(ix, iy); ctx.rotate(calm ? 0 : t * 0.35); ctx.strokeStyle = 'rgba(255,236,150,0.8)'; ctx.lineCap = 'round'; ctx.lineWidth = 4 * q; ctx.beginPath(); for (let r2 = 0; r2 < 8; r2++) { const an = (r2 / 8) * TAU; ctx.moveTo(Math.cos(an) * is * 0.66, Math.sin(an) * is * 0.66); ctx.lineTo(Math.cos(an) * is * 0.8, Math.sin(an) * is * 0.8); } ctx.stroke(); ctx.restore(); } // the one in hand: rays turn round it
+      drawBoosterIcon(ctx, id, ix, iy, is * sc, t);
+      ctx.restore();
+      if (!TOOK) ui.record({ x: x - is * 0.5, y: cy - is * 0.5, w: is, h: is }, 'trail:pick:' + id, 'btn:tpick:' + id);
+    });
+    if (DUE) { // what the one in hand does, and TAKE at the thumb
+      const B = E.BOOSTERS[SEL.id], ty = cy + is * 0.62 + 8 * q, sk = SEL.auto ? el / 0.3 - 1 : (t - SEL.t0) / 0.22;
+      say(B.name, ty + nameH / 2, 22 * q, 'trail:pickname', sk);
+      say(LUCKY_LINE[SEL.id] || '', ty + nameH + lineH / 2, 16 * q, 'trail:pickline', sk - 0.25);
+      const sz = (wide ? 20 : 23) * u, sel = SEL.id;
+      ui.button('ttake', 'TAKE', ctaX, ctaY, ctaW, ctaH, { kind: 'primary', shimmer: true, icon: (c, x, y, s2) => drawBoosterIcon(c, sel, x, y, s2 * 1.5, G.t), size: sz, round: 18 * u });
+    }
+  }
   // the big button at the thumb: the next stop of the trail, the chest, or (shut) the first level of the world short of three stars
   if (tapOk && !walk) {
     const sz = (wide ? 20 : 23) * u, o = { kind: 'primary', shimmer: true, icon: ICON.play, size: sz, round: 18 * u };

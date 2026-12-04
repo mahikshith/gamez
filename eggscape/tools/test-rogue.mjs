@@ -123,5 +123,52 @@ const start = (sim) => { for (let i = 0; i < 2000 && sim.state !== 'play'; i++) 
   const D = Sim.fromState(C.level, snap); run(D, 6);
   ok(sig(D) === end, 'a snapshot taken while one warns plays on to the same end');
 }
+// ---- VILLAIN BRAWL (the card's `brawl` line): a throw takes a villain on its mark too, Boom's blast tears a thorn curtain down
+{
+  for (const k of ROGUE_KINDS) {
+    const sim = fresh([{ k, a: -160, first: 99 }], 'medium', {}, { eggs: 3, snake: { delay: 0.5, speed: 0.4 }, rings: [90, 90, 90, 90].map((a) => ({ gaps: [{ a }] })) }); start(sim); // (every gap at the top: the eggs stay in)
+    run(sim, 3.5);
+    const S = sim.p2Snakes()[0], G = sim.rogues[0], h = S && S.pts[0], pts0 = sim.predPts;
+    if (!S || sim.state !== 'play') { ok(false, `${k}: the test's snake is in the vault and the level in play (${sim.state})`); continue; }
+    G.tx = h.x + 3.5; G.ty = h.y + 3.5; G.ring = 1; sim.rogueLand(G);
+    const far = sim.events.filter((e) => e.type === 'rogueFoe').length; sim.events.length = 0;
+    G.tx = h.x; G.ty = h.y; sim.rogueLand(G);
+    const hit = sim.events.filter((e) => e.type === 'rogueFoe'), land = sim.events.find((e) => e.type === 'rogueHit'), loud = sim.events.filter((e) => e.type === 'p2Hit' && !e.quiet).length; sim.events.length = 0;
+    ok(loud === 0, `${k}: the hold on the villain is quiet (one word on the screen: the Backfire)`);
+    ok(far === 0 && hit.length === 1 && hit[0].foe === 'snake' && land.foes === 1 && sim.predPts >= pts0 + ROGUE.vsPts && G.oops > 0, `${k}: a snake on the mark takes the throw (${ROGUE.vs[k]}), one far from it does not; the guardian sees what it did`);
+    const free = fresh([{ k, a: -160, first: 99 }], 'medium', {}, { eggs: 3, snake: { delay: 0.5, speed: 0.4 }, rings: [90, 90, 90, 90].map((a) => ({ gaps: [{ a }] })) }); start(free); run(free, 3.5); // the same snake, left alone
+    const F = free.p2Snakes()[0], f0 = { x: F.pts[0].x, y: F.pts[0].y }, h0 = { x: S.pts[0].x, y: S.pts[0].y }; run(sim, 1.2); run(free, 1.2);
+    const moved = Math.hypot(S.pts[0].x - h0.x, S.pts[0].y - h0.y), went = Math.hypot(F.pts[0].x - f0.x, F.pts[0].y - f0.y);
+    ok(went > 0.3 && (k === 'tornado' || moved < went * 0.4), `${k}: the snake is held where it was caught (moved ${moved.toFixed(2)} m in 1.2 s; left alone it goes ${went.toFixed(2)} m)`);
+    ok(!sim.stkTargets().some((T) => T.type === 'rogue' && T.ref !== G) && sim.rogueLive(G), `${k}: the guardian itself is never caught by its own throw`);
+  }
+  // one blast, two snakes: thrown out at the same place they must not lie on top of each other
+  {
+    const two = fresh([{ k: 'bomb', a: -160, first: 99 }], 'medium', {}, { eggs: 3, snake: [{ delay: 0.5, speed: 0.4, a: 0 }, { delay: 0.5, speed: 0.4, a: 8 }], rings: [90, 90, 90, 90].map((a) => ({ gaps: [{ a }] })) }); start(two); run(two, 1.5);
+    const [A, B] = two.snakes; B.a = A.a; two.p2Fling(A, two.outerR + 0.9); two.p2Fling(B, two.outerR + 0.9);
+    let gap = 9; for (const p of A.pts) for (const q of B.pts) gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y));
+    ok(gap >= 0.45, `two snakes thrown out at one place lie in two lanes (${gap.toFixed(2)} m apart at the nearest)`);
+  }
+  // a sealed vault: the bomb is the key
+  const L = { rule: 'brawl', rings: [{ gaps: [{ a: -90 }] }, { gaps: [{ a: -90 }] }, { gaps: [{ a: -90 }] }, { gaps: [{ a: -90, curtain: 1 }, { a: 90, curtain: 1 }] }] };
+  const sim = fresh([{ k: 'bomb', a: -160, first: 99 }], 'medium', {}, L); start(sim);
+  const ring = sim.rings[3], cur = ring.gaps.map((g) => g.curtain), at = (g) => ring.body.getWorldPoint({ x: ring.r * Math.cos(g.a), y: ring.r * Math.sin(g.a) }), G = sim.rogues[0];
+  ok(cur.every((C) => C && C.alive && !C.burning), 'a brawl vault: both ways out are sealed by thorns');
+  const q0 = at(ring.gaps[0]); G.tx = q0.x; G.ty = q0.y + ROGUE.bomb.curtainR + 0.5; G.ring = 3; sim.rogueLand(G);
+  ok(!cur[0].burning && !cur[1].burning, 'a blast out of reach leaves the thorns shut');
+  G.tx = q0.x; G.ty = q0.y + 0.4; sim.rogueLand(G); const ev = sim.events.find((e) => e.type === 'rogueHit' && e.gates); sim.events.length = 0;
+  ok(cur[0].burning && !cur[1].burning && ev && ev.gates === 1, 'a blast by the thorns tears that curtain down, and only that one');
+  run(sim, 1.6);
+  ok(!cur[0].alive && cur[1].alive, 'the way out is open; the other one stays sealed');
+  for (const k of ['freeze', 'tornado']) { const s2 = fresh([{ k, a: -160, first: 99 }], 'medium', {}, L); start(s2); const r2 = s2.rings[3], g2 = r2.gaps[0], q = r2.body.getWorldPoint({ x: r2.r * Math.cos(g2.a), y: r2.r * Math.sin(g2.a) }), G2 = s2.rogues[0]; G2.tx = q.x; G2.ty = q.y + 0.3; G2.ring = 3; s2.rogueLand(G2); ok(!g2.curtain.burning, `${k}: only the bomb opens the thorns`); }
+}
+// ---- the Scarecrow holds a guardian like every villain
+{
+  const sim = fresh([{ k: 'bomb', a: -160, first: 1, every: 4 }], 'medium', { scare: true }, { rings: [90, 90, 90, 90].map((a) => ({ gaps: [{ a }] })) }); start(sim); // (every gap at the top: the egg stays in)
+  const T = sim.scareT, log = run(sim, T - 1);
+  ok(T > 5 && sim.state === 'play' && of(log, 'rogueWarn').length === 0, `while the Scarecrow stands (${T} s) it starts no throw`);
+  const log2 = run(sim, 7);
+  ok(of(log2, 'rogueWarn').length >= 1, 'when it falls, the guardian goes back to work');
+}
 console.log(bad ? `Rogue chicks: ${bad} FAILED` : 'Rogue chicks: all checks pass');
 process.exit(bad ? 1 : 0);

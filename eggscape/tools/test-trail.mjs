@@ -1,4 +1,5 @@
 // The star trails' rules (src/trail.js, the trail's egg in src/economy.js): node tools/test-trail.mjs   (exits 1 on a failure). No browser.
+import { RUN_POWERS } from '../src/run.js';
 import * as TR from '../src/trail.js';
 import * as E from '../src/economy.js';
 import { LEVELS } from '../src/data/levels.js';
@@ -70,6 +71,31 @@ ok(TR.TRAILS.every((T) => E.SKINS[T.skin] && E.SKINS[T.skin].trail === T.w && E.
   const c = TR.trailChest(s, 0);
   ok(c && c.skin === T0.skin && c.coins === T0.coins && TR.trailChestOpened(s, 0) && TR.trailChest(s, 0) === null, 'the chest gives the trail\'s egg and its coins, once');
   ok(TR.trailTotal(s) === 3 + (T0.levels.length - 1) && TR.TRAIL_MAX >= T0.levels.length * 3, 'the trail\'s stars are counted');
+}
+{ // 0.8.23 the Lucky Run on the trail: one of three powers after a stop's first win, lent for the next stop until it is won; the chest grows
+  const T0 = TR.trailOf(0), n = T0.levels.length, s = { stars: {}, trail: {} };
+  for (let i = 1; i <= 6; i++) s.stars[i] = 3;
+  ok(TR.trailOfferDue(s, 0) === null && TR.trailLent(s, 0, 0) === null, 'no pick before the first stop is won: the first stop is played bare');
+  let same = 0;
+  for (let k = 1; k < n; k++) { const o = TR.trailOffer(0, k), p = k > 1 ? TR.trailOffer(0, k - 1) : []; ok(o.length === 3 && new Set(o).size === 3 && o.every((id) => RUN_POWERS.includes(id)), `stop ${k + 1}: three different powers (${o.join(', ')})`); if (p.length && o.every((id) => p.includes(id))) same++; }
+  ok(!same && JSON.stringify(TR.trailOffer(0, 1)) === JSON.stringify(TR.trailOffer(0, 1)), 'never the same three as the stop before; the same on every phone');
+  ok(TR.trailChestNow(s, 0) === 0, 'an empty chest before the first win');
+  TR.trailWin(s, 0, 0, 1);
+  const D = TR.trailOfferDue(s, 0);
+  ok(D && D.k === 1 && D.offer.length === 3, 'the first stop won: three powers wait for the second');
+  ok(!TR.trailPick(s, 0, 1, 'rewind') && !TR.trailPick(s, 0, 2, D.offer[0]) && TR.trailPower(s, 0, 1) === null, 'only one of the three, only for the stop to play');
+  ok(TR.trailPick(s, 0, 1, D.offer[1]) && TR.trailPower(s, 0, 1) === D.offer[1] && TR.trailOfferDue(s, 0) === null && !TR.trailPick(s, 0, 1, D.offer[0]), 'taken once: no second pick for the same stop');
+  ok(TR.trailLent(s, 0, 1) === D.offer[1] && TR.trailLent(s, 0, 0) === null && TR.trailLent(s, 0, 2) === null, 'it is lent on that stop only');
+  const c1 = TR.trailChestNow(s, 0);
+  TR.trailWin(s, 0, 1, 2);
+  ok(TR.trailLent(s, 0, 1) === null, 'the stop won: the loan is over (a replay for stars is played bare)');
+  const D2 = TR.trailOfferDue(s, 0), c2 = TR.trailChestNow(s, 0);
+  ok(D2 && D2.k === 2, 'and three more wait for the stop after it');
+  ok(c1 >= 10 && c2 > c1 && c2 < T0.coins, `the chest grows with every stop won (${c1}, ${c2} of ${T0.coins})`);
+  let prev = c2, grew = true; for (let k = 2; k < n; k++) { TR.trailWin(s, 0, k, 1); const c = TR.trailChestNow(s, 0); if (c <= prev) grew = false; prev = c; }
+  ok(grew && prev === T0.coins && TR.trailOfferDue(s, 0) === null, 'every stop won: the chest is whole, no pick is left');
+  const S2 = JSON.parse(JSON.stringify(s)); S2.wallet = { coins: 0 }; const before = JSON.stringify(TR.trailOffer(0, 3)); S2.wallet.coins = 99999; S2.premium = true;
+  ok(JSON.stringify(TR.trailOffer(0, 3)) === before, 'the offer reads no coins and no purchase');
 }
 { // the egg: found, never bought
   const w = { coins: 999999, skins: ['classic'], skin: 'classic' };
