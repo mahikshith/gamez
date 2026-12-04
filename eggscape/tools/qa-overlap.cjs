@@ -89,6 +89,10 @@ const srv = http.createServer((q, r) => {
         const pick = E.ui.buttons.filter((b) => /^tpick:/.test(b.id));
         if (pick.length) { E.press(pick[pick.length - 1].id); F(20); o = o.concat(E.overlaps()); E.press('ttake'); for (let k = 0; k < 8; k++) { F(8); o = o.concat(E.overlaps()); } F(40); o = o.concat(E.overlaps()); }
       }
+      // back to the map as a player leaves the land (its back button): the trail's land stays open across a new save and a
+      // trip home and back (only its back closes it), and the states after this one start from the map (2026-12-04: left
+      // open, the side vaults' doors were not on the page, 'sq:' opened nothing and side-w1-won read a vault never started)
+      E.press('back'); F(40); if (E.G.trailView) o.push(['trail land', 'did not close']);
       return o; }, 0, true);
     await check('map-gate', () => { const E = __egg, st = {}; for (let i = 1; i <= 18; i++) st[i] = 1; E.setSave({ unlocked: 19, stars: st, wallet: { coins: 900 } }); E.G.screen = 'title'; E.press('levels'); E.mapJump(3); for (let i = 0; i < 40; i++) E.frame(1 / 60); return E.overlaps(); }, 0, true);
     await check('map-trip', () => { const E = __egg, st = {}; for (let i = 1; i < 14; i++) st[i] = 2; E.setSave({ unlocked: 14, stars: st }); E.G.screen = 'title'; E.press('levels'); for (let i = 0; i < 5; i++) E.frame(1 / 60); E.save.stars[14] = 2; E.save.unlocked = 15; E.G.mapTravel = { from: 13, to: 14, t0: -1 }; /* 0.8.17: 14 -> 15 (12 -> 13 on the 50-level road; 12 is a boss now and its won chest would open over every later state) */ E.G.mscroll.focus = ''; for (let i = 0; i < 40; i++) E.frame(1 / 60); const o = E.overlaps(); for (let i = 0; i < 60; i++) E.frame(1 / 60); const o2 = o.concat(E.overlaps()); E.G.mapTravel = null; E.G.treasure = null; return o2; } /* (0.8.17: a trip or a gate that lands a boss chest leaves it open over the states after it) */, 0, true);

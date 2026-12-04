@@ -12373,7 +12373,9 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   const u = ui.u, A = ui.A, pad = 14 * u, vt = levelPageTop(), vb = A.y1, wide = mapWide(), t = G.t, calm = save.calm, L = mapLayoutNow();
   const T = TRL.trailOf(w), q = MT.trailSpot(L, w), side = q ? q.side : -1, n = T.levels.length;
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u;
-  const { PL, cv } = trailLand(w, side, ctaY), hh = L.stopR * 2, fa = MS.stopFeet(L, false);
+  const { PL, cv } = trailLand(w, side, ctaY), hh = L.stopR * 2, fa = MS.stopFeet(L, false), rec0 = ui.rects.length;
+  // the pick of powers' places over the thumb's button (its three, their name and line, TAKE): the pick draws there, and the chest's count keeps off it
+  const pickGeo = (nO) => { const q = wide ? Math.min(u, (vb - vt) / 300) : u, cw = ctaW / nO, is = Math.min(cw * 0.7, 84 * q), nameH = 26 * q, lineH = 22 * q, capH = 30 * q, cy = ctaY - 12 * q - lineH - nameH - 8 * q - is * 0.62; return { q, cw, is, nameH, lineH, capH, cy, top: cy - is * 0.62 - capH - 6 * q }; };
   const open = TRL.trailOpen(save, w), seen = TRL.trailSeen(save, w);
   // the opening: his first look at the land once the stars are all there. The cloud parts, she walks in to the first stop
   let MO = G.trailMo && G.trailMo.w === w ? G.trailMo : null;
@@ -12455,10 +12457,25 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     drawChest(ctx, c0.x, c0.y - cs * 0.18 - bob, cs, t, chestOpen ? 'open' : chestReady ? 'ready' : 'locked');
     if (!chestOpen && live) { const eh = 34 * u, fl = calm ? 0 : Math.sin(t * 1.7) * 3 * u; ctx.save(); ctx.globalAlpha *= 0.92; ctx.drawImage(trailSil(T.skin, eh), c0.x - eh * 0.65, c0.y - cs * 0.95 - eh * 0.65 + fl, eh * 1.3, eh * 1.3); ctx.restore(); if (!calm) for (let i = 0; i < 3; i++) { const a = t * 1.3 + i * 2.1, k2 = 0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.9); drawSparkle4(ctx, c0.x + Math.cos(a) * eh * 0.75, c0.y - cs * 0.95 + fl + Math.sin(a) * eh * 0.8, 3.4 * u * k2, k2); } }
     if (chestReady && tapOk && !walk) ui.button('tchest', '', c0.x - Math.max(cs * 0.6, 28), c0.y - cs * 0.75, Math.max(cs * 1.2, 56), Math.max(cs * 1.1, 52), { ghost: true });
-    if (live && !chestOpen && !(DUE && PL.wide)) { const coins = TRL.trailChestNow(save, w); if (coins > 0) { // under the chest, or beside it where a stop stands under it (not while the pick of powers lies over that side of a wide screen)
-      const fs = 17 * u, tw = ui.measure(String(coins), fs), bw2 = fs * 1.1 + tw; let at = null;
-      for (const [fx, fy] of [[0, 0.4], [0.5, 0.05], [-0.5, 0.05]]) { const cx2 = c0.x + fx * cs + (fx > 0 ? bw2 / 2 + 4 * u : fx < 0 ? -bw2 / 2 - 4 * u : 0), cy2 = c0.y + fy * cs; if (cx2 - bw2 / 2 < PL.x0 + 4 * u || cx2 + bw2 / 2 > PL.x0 + PL.w - 4 * u) continue; if (PL.stops.every((q) => Math.abs(q.x - cx2) > bw2 / 2 + L.stopR * 1.5 || Math.abs(q.y - cy2) > L.stopR * 1.9)) { at = { x: cx2, y: cy2 }; break; } }
-      if (at) { const x0 = at.x - bw2 / 2; drawCoin(ctx, x0 + fs * 0.45, at.y, fs * 0.5, t); ui.text(String(coins), x0 + fs * 1.1, at.y + 0.5 * u, { size: fs, align: 'left', color: '#fff6c8', stroke: 'rgba(30,14,4,0.92)', strokeW: 4 * u, tag: 'trail:chestcoins', group: 'btn:tchest' }); } } } // (the Lucky Run's chest: it grows with every stop won, and carries its count)
+    if (live && !chestOpen) { const coins = TRL.trailChestNow(save, w); if (coins > 0) { // (the Lucky Run's chest: it grows with every stop won, and carries its count)
+      // its spot: under the chest, beside it or below to one side, whichever keeps clearest of every tap box and word on
+      // the page (the stops and their boxes, the power lent by her nest, the pick of powers and TAKE, the big button, the
+      // header) and of her by the chest; none clear by 4 px: no count this time (a count over a button misleads a tap)
+      const fs = 17 * u, tw = ui.measure(String(coins), fs), bw2 = fs * 1.1 + tw, R = L.stopR, keep = [];
+      for (let r = rec0; r < ui.rects.length; r++) { const b = ui.rects[r]; if (b.group !== 'btn:tchest') keep.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h }); }
+      PL.stops.forEach((p, k) => { const bx = MS.stopBox(L, k === next ? (walk ? 'open' : 'cur') : TRL.trailStars(save, w, k) > 0 ? 'won' : 'far', false); keep.push({ x0: p.x + Math.min(bx.x0, -R), x1: p.x + Math.max(bx.x1, R), y0: p.y + bx.y0, y1: p.y + bx.y1 }); });
+      if (DUE || TOOK) { const g = pickGeo((DUE || TOOK).offer.length); keep.push(wide ? { x0: ctaX - 30 * u, x1: ctaX + ctaW + 30 * u, y0: g.top, y1: ctaY + ctaH } : { x0: A.x, x1: A.x1, y0: g.top, y1: ctaY + ctaH }); }
+      if (tapOk && !walk) keep.push({ x0: ctaX, x1: ctaX + ctaW, y0: ctaY, y1: ctaY + ctaH });
+      if (allWon) { const hx = c0.x + (c0.x > PL.stops[n - 1].x ? -1 : 1) * R * 1.9; keep.push({ x0: hx - R * 0.9, x1: hx + R * 0.9, y0: c0.y + fa - hh, y1: c0.y + fa }); }
+      let at = null;
+      [[0, 0.4], [0.5, 0.05], [-0.5, 0.05], [0.5, 0.38], [-0.5, 0.38], [0, 0.62]].forEach(([fx, fy], i) => {
+        const cx2 = c0.x + fx * cs + (fx > 0 ? bw2 / 2 + 4 * u : fx < 0 ? -bw2 / 2 - 4 * u : 0), cy2 = c0.y + fy * cs, me = { x0: cx2 - bw2 / 2 - fs * 0.1, x1: cx2 + bw2 / 2, y0: cy2 - fs * 0.7, y1: cy2 + fs * 0.7 };
+        if (me.x0 < PL.x0 + 4 * u || me.x1 > PL.x0 + PL.w - 4 * u || me.y0 < vt + 4 * u || me.y1 > vb - 4 * u) return;
+        let c = 1e9; for (const b of keep) c = Math.min(c, Math.max(b.x0 - me.x1, me.x0 - b.x1, b.y0 - me.y1, me.y0 - b.y1));
+        c = Math.min(c, 40 * u) - i * 2 * u; // (all else equal: the first, under the chest)
+        if (c >= 4 * u - i * 2 * u && (!at || c > at.c)) at = { x: cx2, y: cy2, c };
+      });
+      if (at) { const x0 = at.x - bw2 / 2; drawCoin(ctx, x0 + fs * 0.45, at.y, fs * 0.5, t); ui.text(String(coins), x0 + fs * 1.1, at.y + 0.5 * u, { size: fs, align: 'left', color: '#fff6c8', stroke: 'rgba(30,14,4,0.92)', strokeW: 4 * u, tag: 'trail:chestcoins', group: 'btn:tchest' }); } } }
   }
   // she walks the path (a hop a step), or stands by the chest when every stop is won
   if (live && walk) {
@@ -12489,12 +12506,11 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   // stand over the thumb's button. A tap on one shows what it does (its name, one short line); TAKE takes it: it hops over
   // to her nest and starts the next stop, free, until that stop is won. The other two sink away
   if (DUE || TOOK) {
-    const offer = DUE ? DUE.offer : TOOK.offer, kk = DUE ? DUE.k : TOOK.k, nO = offer.length, ink = 'rgba(30,14,4,0.92)', q = wide ? Math.min(u, (vb - vt) / 300) : u;
+    const offer = DUE ? DUE.offer : TOOK.offer, kk = DUE ? DUE.k : TOOK.k, nO = offer.length, ink = 'rgba(30,14,4,0.92)', { q, cw, is, nameH, lineH, capH, cy, top } = pickGeo(nO);
     let SEL = G.trailSel && G.trailSel.w === w && G.trailSel.k === kk ? G.trailSel : null;
     if (DUE && !SEL) SEL = G.trailSel = { w, k: kk, id: offer[Math.min(1, nO - 1)], t0: t, auto: true };
     if (!G.trailOfferT || G.trailOfferT.k !== kk || G.trailOfferT.w !== w) { G.trailOfferT = { w, k: kk, t0: t }; if (!calm) audio.play('hud_pop', { vol: 0.5, pitch: 1.2 }); }
-    const el = t - G.trailOfferT.t0, bw = ctaW, bx0 = ctaX, cw = bw / nO, is = Math.min(cw * 0.7, 84 * q), nameH = 26 * q, lineH = 22 * q, capH = 30 * q;
-    const cy = ctaY - 12 * q - lineH - nameH - 8 * q - is * 0.62, top = cy - is * 0.62 - capH - 6 * q;
+    const el = t - G.trailOfferT.t0, bw = ctaW, bx0 = ctaX;
     const a0 = calm ? 1 : clamp(el / 0.3, 0, 1), pa = TOOK ? clamp((t - TOOK.t0) / TRAIL_TAKE_T, 0, 1) : 0, veil = a0 * (TOOK ? 1 - ss01(clamp((pa - 0.5) / 0.5, 0, 1)) : 1);
     // the land dims a little and falls into deep shade under the three (the hand's part of the page): nothing of the road shows through them
     ctx.fillStyle = `rgba(20,10,30,${0.3 * veil})`; ctx.fillRect(0, vt, W_, H_ - vt);
