@@ -12407,6 +12407,8 @@ function drawCrown(cx, cy, s) {
 const mapWide = () => ui.A.w > ui.A.h * 1.25; // landscape: one header row, PLAY in the corner
 function mapHeaderH() { const u = ui.u, HB = Math.max(46 * u, 48), rh = Math.max(44 * u, 46); return mapWide() ? 14 * u + HB + 12 * u : 14 * u + HB + 12 * u + rh + 14 * u; } // (the header's buttons keep a thumb's size on a small screen: the page under it starts where they end) // back row, shop/chest row (0.8.23: no progress line under them any more)
 function levelPageTop() { return ui.A.y + mapHeaderH(); }
+// the shade under the map's floating header: light, and only as deep as the status bar and the first row of buttons
+function headShade(vt) { const g = ctx.createLinearGradient(0, 0, 0, vt * 0.75); g.addColorStop(0, 'rgba(20,14,40,0.42)'); g.addColorStop(Math.min(0.9, (ui.A.y + 8 * ui.u) / (vt * 0.75)), 'rgba(20,14,40,0.26)'); g.addColorStop(1, 'rgba(20,14,40,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W_, vt * 0.75); }
 // ---------------------------------------------------------------- 0.8.23 STAR TRAILS (src/trail.js, render/maptrail.js)
 // mykee 2026-12-03 19:33: "diverging map pathways with proper design elements ... only if the user fulfil all the levels
 // with 3 stars, they would unlock the piece of a map ... exclusive skins only for those maps". A trail's land is its own
@@ -12603,10 +12605,8 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   if (live) try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'air' }); } catch (_) { /* (as above) */ }
   if (cloudK > 0) MT.drawLandCloud(ctx, PL, cloudK, t, calm, []);
   ctx.restore();
-  // the header (the map's own band): back, the trail's name, its stars
-  const hb = ctx.createLinearGradient(0, 0, 0, vt + 10 * u);
-  hb.addColorStop(0, 'rgba(26,16,48,0.94)'); hb.addColorStop(Math.max(0, (vt - 4 * u) / (vt + 10 * u)), 'rgba(26,16,48,0.88)'); hb.addColorStop(1, 'rgba(26,16,48,0)');
-  ctx.fillStyle = hb; ctx.fillRect(0, 0, W_, vt + 10 * u);
+  // the header (floating over the land, as on the map): back, the trail's name, its stars
+  headShade(vt);
   const X0 = A.x + pad, X1 = A.x1 - pad, Y0 = A.y + pad, hy = Y0 + 23 * u, HB = Math.max(46 * u, 48);
   ui.button('back', '', X0, Y0, HB, HB, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: 15 * u });
   const got = T.levels.reduce((a, _, k) => a + TRL.trailStars(save, w, k), 0), starTxt = `${got} / ${n * 3}`, stw = ui.measure(starTxt, 17 * u);
@@ -12931,14 +12931,15 @@ function drawLevels() {
   const inA = TR ? 1 - ss01(TR.e / 0.12) : 0, inB = TR ? ss01((TR.e - 0.88) / 0.12) : 0;
   glideDt(S, dt);
   const sy = snapPx(S.y - vt, DPR); // map y -> screen y is (y - sy); whole device pixels, so the painted land stays crisp
+  const VT0 = 0; // the map is drawn from the screen's top (behind the header); taps still start under it (vt)
   const t = G.t, calm = save.calm;
   // the land and the road, under everything
-  ctx.save(); ctx.beginPath(); ctx.rect(0, vt, W_, vb - vt + (H_ - vb)); ctx.clip();
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W_, H_); ctx.clip(); // 0.8.23 (mykee 2026-12-04 18:57: "the whole map should be full screen"): the map runs up behind the header, no solid band; VT0 below is where it is drawn from
   if (tvQ) ctx.translate(-tvQ.side * tvK * W_, 0); // (the land lies on the branch's side: the map gives way to the other)
-  MS.drawLand(ctx, L, sy, vt, H_, DPR);
+  MS.drawLand(ctx, L, sy, VT0, H_, DPR);
   const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && isMidGate(gStand) && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut mid gate the hen waits in the nest before it)
   let doneTo = null; for (let i = 0; i < LEVELS.length; i++) if (bestStarsOf(LEVELS[i].id) > 0 || SK.isSkipped(save, LEVELS[i].id)) doneTo = L.stops[i].y;
-  MS.drawRoad(ctx, L, sy, vt, H_, doneTo);
+  MS.drawRoad(ctx, L, sy, VT0, H_, doneTo);
   // 0.8.18 the side quests' forks: a narrower road off the road, out to the door and back onto the road (under the
   // scenery's creatures, the stops and the hen). Open: a pulse runs along it once each time the map shows it
   const sqState = (q) => (!envOpen(q.w) || !SQ.sideOpen(save, q, allOpen()) || (G.sideReveal && G.sideReveal.q === q && G.sideReveal.t0 == null) ? 'locked' : SQ.sideStars(save, q.key) > 0 ? 'won' : 'open');
@@ -12946,7 +12947,7 @@ function drawLevels() {
   if (!G.sidePulse || G.screenT < G.sidePulse.st) G.sidePulse = {}; G.sidePulse.st = G.screenT; // (one pulse a fork per visit of the map: the screen's clock restarts on each)
   for (const q of SIDES) {
     const P0 = q.fork.S.y, P1 = q.fork.E.y;
-    if (P0 - sy < vt - 40 * u || P1 - sy > H_ + 40 * u) continue;
+    if (P0 - sy < VT0 - 40 * u || P1 - sy > H_ + 40 * u) continue;
     const rv = G.sideReveal && G.sideReveal.q === q, st = sqState(q);
     if (rv) { MSIDE.drawSideFork(ctx, L, q, sy, srS < 0 ? 'locked' : 'open', calm ? { lockK: srS < 0 ? 0 : 1 } : { lit: srS < 0 ? 0 : ss01((srS - 0.35) / 0.9), lockK: srS < 0 ? 0 : clamp(srS / 0.55, 0, 1), pulse: srS < 0.35 ? null : (srS - 0.35) / 0.9 }); continue; }
     let pulse = null;
@@ -12957,13 +12958,13 @@ function drawLevels() {
   // 0.8.23 the lead on the road: from the last stop he has walked to the nest he plays next (not while the hen walks)
   if (!TR && !SW && curI > 0 && playable(curI)) {
     const a = L.stops[curI - 1], b = L.stops[curI], P = [];
-    if (a && b && Math.min(a.y, b.y) - sy < H_ + 40 * u && Math.max(a.y, b.y) - sy > vt - 40 * u) {
+    if (a && b && Math.min(a.y, b.y) - sy < H_ + 40 * u && Math.max(a.y, b.y) - sy > VT0 - 40 * u) {
       const n = Math.max(2, Math.ceil(Math.abs(a.y - b.y) / 6));
       for (let k = 0; k <= n; k++) { const y = a.y + ((b.y - a.y) * k) / n; P.push({ x: L.pathX(y), y }); }
       MS.drawLead(ctx, P, sy, t, { u, w: L.roadW, calm });
     }
   }
-  if (ui.skin && ui.skin.pack && ui.skin.pack.bg) drawRoadDress(ctx, L, sy, vt, H_, t, ui.skin.pack.bg, calm);
+  if (ui.skin && ui.skin.pack && ui.skin.pack.bg) drawRoadDress(ctx, L, sy, VT0, H_, t, ui.skin.pack.bg, calm);
   { // 0.8.23 smoother scrolling: while the map moves its cast is a picture and its clock stands still (mapscene.js drawCast)
     const C = G.mapCast || (G.mapCast = { t, last: t, sy, mvT: -9 });
     if ((G.pdrag && G.pdrag.sc === S) || Math.abs(sy - C.sy) > 0.4) C.mvT = G.t; // a finger on the map (before it moves: the pictures are made while all is still), a fling, the camera's own glide
@@ -12971,7 +12972,7 @@ function drawLevels() {
     const mv = G.t - C.mvT < 0.12 && G.t >= C.mvT;
     if (mv && !C.mv) C.seq = (C.seq || 0) + 1; C.mv = mv; // (each move makes its pictures anew: the clock ran on in between)
     if (!mv) C.t += clamp(t - C.last, 0, 0.1); C.last = t;
-    MS.drawCast(ctx, L, sy, vt, H_, C.t, calm, DPR, { moving: mv, now: G.t });
+    MS.drawCast(ctx, L, sy, VT0, H_, C.t, calm, DPR, { moving: mv, now: G.t });
   }
   const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW && !(G.midOpen && nx >= G.midOpen.g); // (not while its world's gate, or a mid gate before it, opens)
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u; // 0.8.16: on the page column, clear of the bottom edge
@@ -13017,7 +13018,7 @@ function drawLevels() {
       const cur = playable(i) && envOpen(w) && i === nx && !(TR && !TR.arrived);
       Pz.drawLandmark(ctx, L, m, sy, t, calm, 0, cur ? (calm ? 0.75 : 0.6 + 0.3 * Math.sin(t * 2.6)) : 0, DPR);
     }
-    if (Pz.drawFront) Pz.drawFront(ctx, L, sy, t, calm, vt, H_); // the Farm's crow perches on the barn's vane: it flies over the landmarks
+    if (Pz.drawFront) Pz.drawFront(ctx, L, sy, t, calm, VT0, H_); // the Farm's crow perches on the barn's vane: it flies over the landmarks
   }
   // the stops (0.8.14, mykee: "do we need to show flags for all the levels?"): one marker per level ON the road, the same
   // in every world (render/mapscene.js drawStop). 0.8.17 (mykee: "they are too small ... the previous build was displaying
@@ -13273,10 +13274,9 @@ function drawLevels() {
   ctx.restore();
   drawPuzzleFx(L, sy, pzAt, PM, NU, vt, tapBot, tvB0, tvR0); // (the puzzle's show: over the hen, the doors and the gates)
   if (tvQ) { ui.buttons.length = tvB0; drawTrailPage(TV.w, tvQ.side * (1 - tvK) * W_, true); return; } // (sliding: nothing of the map is tapped, the land's own header stands)
-  // the fixed header: a soft band so the map slides under it
-  const hb = ctx.createLinearGradient(0, 0, 0, vt + 10 * u);
-  hb.addColorStop(0, 'rgba(26,16,48,0.94)'); hb.addColorStop(Math.max(0, (vt - 4 * u) / (vt + 10 * u)), 'rgba(26,16,48,0.88)'); hb.addColorStop(1, 'rgba(26,16,48,0)');
-  ctx.fillStyle = hb; ctx.fillRect(0, 0, W_, vt + 10 * u);
+  // the header floats over the map (0.8.23, mykee: full screen, no solid band): only a light shade at the very top for the
+  // phone's status bar and the buttons' edge, the map shows through all of it
+  headShade(vt);
   const X0 = A.x + pad, X1 = A.x1 - pad, Y0 = A.y + pad, hy = Y0 + 23 * u;
   const HB = Math.max(46 * u, 48); // (lint819: the header's buttons a thumb's size on a small screen: back 48, the row 46)
   ui.button('back', '', X0, Y0, HB, HB, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: 15 * u });
