@@ -3,7 +3,7 @@ import { World, Vec2, Polygon, Circle, Box, RopeJoint } from 'planck';
 import { EGG_H, EGG_W, RING_TH, TAU, eggHull, solidArcs, wrap, clamp, rng } from './geom.js';
 import { v31Init, v31Step, v31State, v31Load, v31Contact, frostOrb, animalsHit } from './boss.js'; // bosses (v3.1)
 import { chickMethods, CHICK_KEYS } from './chicks.js'; // v3.2 chick kinds
-import { guardMethods } from './guard.js'; // 0.8.21 Guard the Nest
+import { guardMethods } from './guard.js'; // 0.8.23 Guard the Nest
 import { salMethods, VOLC } from './salamander.js'; // v3.2 lava salamander; 0.8.19 (aggroB) the volcano's bombs
 import { frogMethods } from './frog.js'; // v3.3 frog
 import { allyMethods } from './allies.js'; // v3.4 farm allies (rooster, goose)
@@ -331,10 +331,12 @@ export class Sim {
     this.nest = this.world.createBody({ type: 'kinematic', position: Vec2(this.nestX0, this.nestY) });
     const w = this.nestW / 2, V = (x, y) => Vec2(x, y * this.gy); // underwater the basket hangs upside down under the boat
     const nestFix = { friction: 0.9, restitution: 0.0, ...filt('NEST'), userData: { kind: 'nest' } };
+    if (L.rule !== 'guard') { // (Guard the Nest has no basket: an egg that leaves the vault is lost, sim/guard.js. The body stays, without a fixture, for the snapshot)
     this.nest.createFixture({ shape: new Polygon([V(-w, 0.12), V(-w + 0.18, 0), V(w - 0.18, 0), V(w, 0.12), V(w - 0.2, 0.16), V(-w + 0.2, 0.16)]), ...nestFix });
     this.nest.createFixture({ shape: new Polygon([V(-w - 0.08, 0.5), V(-w, 0.08), V(-w + 0.14, 0.12), V(-w + 0.04, 0.5)]), ...nestFix });
     this.nest.createFixture({ shape: new Polygon([V(w + 0.08, 0.5), V(w - 0.04, 0.5), V(w - 0.14, 0.12), V(w, 0.08)]), ...nestFix });
     this.nest.createFixture({ shape: new Box(w - 0.12, 0.25, V(0, 0.38), 0), isSensor: true, ...filt('NEST'), userData: { kind: 'nestIn' } });
+    }
     this.reachInit(L); // nest.reach: the hen runs the basket (sim/henreach.js)
     this.ground = this.world.createBody({ type: 'static', position: Vec2(0, this.groundY - 0.5 * this.gy) });
     this.ground.createFixture({ shape: new Box(60, 0.5), friction: 0.8, ...filt('GROUND'), userData: { kind: 'ground' } });
@@ -367,6 +369,7 @@ export class Sim {
     this.pipInit(L); // 0.8.17 pip
     this.cocoInit(L); // 0.8.17 coco
     this.rogueInit(L); // 0.8.23 rogue chicks
+    this.guardInit(L); // 0.8.23 Guard the Nest: the waves, the raiders' hearts (sim/guard.js)
     this.menaceInit(L); // 0.8.19 the menace engine (sim/menace.js)
     this.bandInit(L); // 0.8.17 bandit (sim/bandit.js)
     this.kitInit(L); // 0.8.18 kits (sim/kits.js)
@@ -1437,7 +1440,7 @@ export class Sim {
     this.barriers = [];
     this.eagle = null;
     this.danger = 0;
-    const list = !L.snake ? [] : Array.isArray(L.snake) ? L.snake : [L.snake];
+    const list = this.guardList(L) || (!L.snake ? [] : Array.isArray(L.snake) ? L.snake : [L.snake]); // (Guard the Nest: every wave's raiders, sim/guard.js holds the later waves back)
     // skins: the spec's, the kind's, else by index (offset by level) so two snakes never share one
     const used = new Set(list.map((S) => S.skin || (SNAKE_KIND[S.kind] || {}).skin).filter(Boolean));
     let si = ((L.id || 6) - 6 + 400) % 4;
@@ -1496,7 +1499,7 @@ export class Sim {
     }
     if (!end) this.clashStep(dt);
     else this.salEndStep(dt); // v3.2: the salamander dives (win) or grins (loss); in play boss.js v31Step drives it
-    this.guardStep(dt); // 0.8.21 Guard the Nest (sim/guard.js)
+    this.guardStep(dt); // 0.8.23 Guard the Nest: the waves, lost eggs, the win and the loss (sim/guard.js)
     this.seaStep(dt, end); // v3.3: octopus and fish schools
     this.menaceStep(dt); // 0.8.19 the menace engine first: heat, tokens, the breather
     this.thiefStep(dt); // v3.6: the weasel and the rats (sim/thieves.js)
@@ -2817,6 +2820,7 @@ export class Sim {
       pip: this.pipState(), // 0.8.17 pip
       coco: this.cocoState(), // 0.8.17 coco
       rogue: this.rogueState(), // 0.8.23 rogue chicks
+      guard: this.guardState(), // 0.8.23 Guard the Nest: the waves
       creep: this.creepState(), // 0.8.18 creeper
       band: this.bandState(), // 0.8.17 bandit
       mn: this.menaceState(), // 0.8.19 the menace engine
@@ -2887,6 +2891,7 @@ export class Sim {
     sim.pipLoad(S.pip); // 0.8.17 pip
     sim.cocoLoad(S.coco); // 0.8.17 coco
     sim.rogueLoad(S.rogue); // 0.8.23 rogue chicks
+    sim.guardLoad(S.guard); // 0.8.23 Guard the Nest: the waves
     sim.creepLoad(S.creep); // 0.8.18 creeper
     sim.bandLoad(S.band); // 0.8.17 bandit
     sim.menaceLoad(S.mn); // 0.8.19 the menace engine

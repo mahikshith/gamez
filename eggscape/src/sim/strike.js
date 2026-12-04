@@ -73,7 +73,7 @@ export const stkMethods = {
     (this.mosqs || []).forEach((Q, i) => { if (Q.ph !== 'scatter') add('mq' + i, 'mosq', Q, Q); });
     (this.pips || []).forEach((P) => { if (this.pipLive(P)) add('pp' + P.id, 'pip', P, this.pipBody(P)); }); // 0.8.17 pip
     (this.cocos || []).forEach((C) => { if (this.cocoLive(C)) add('cc' + C.id, 'coco', C, this.cocoBody(C)); }); // 0.8.17 coco
-    (this.rogues || []).forEach((G) => { if (this.rogueLive(G)) add('rg' + G.id, 'rogue', G, this.roguePerch(G)); }); // 0.8.23 rogue chicks
+    (this.rogues || []).forEach((G) => { if (this.rogueLive(G) && !G.ours) add('rg' + G.id, 'rogue', G, this.roguePerch(G)); }); // 0.8.23 rogue chicks (never his own towers: Guard the Nest)
     const B = this.bx && this.bx.boss;
     if (B && !['snake', 'salamander', 'kingcrab', 'gator'].includes(B.kind) && !(B.kind === 'blizzard' && this.geckoOf && this.geckoOf()) && !(B.kind === 'golem' && this.duke && this.duke()) && !B.den && !(B.kind === 'owl' && this.owl && this.owl.down)) add('bx', 'bx', B, B, true);
     return out;

@@ -29,6 +29,8 @@
 //             `first` s; two rogues never warn at once (the second waits its turn); nothing while the level is not
 //             in play. A frozen ring is never frozen again before it thaws; a ring already turning is not turned. While the
 //             Scarecrow stands it starts no throw.
+// HIS OWN (Guard the Nest, sim/guard.js): an entry with ours: true, ring: i, a: degrees on the ring is one of HIS towers,
+// unmasked, riding ring i. Same phases, events and snapshot; its own attack card is in sim/guard.js (towerStep, towerLand).
 import { Vec2 } from 'planck';
 
 export const ROGUE = {
@@ -56,13 +58,17 @@ export const rogueMethods = {
     const PL = PERCH[this.opts && this.opts.rogueSide ? 'side' : 'top'];
     list.forEach((o, i) => {
       if (!ROGUE_KINDS.includes(o.k)) return;
+      if (o.ours) { // his tower (sim/guard.js): on its ring, at a: degrees on the ring; cd > 0 while idle is its rest
+        this.rogues.push({ id: i, k: o.k, ours: 1, ring: o.ring ?? 1, a: ((o.a ?? 0) * Math.PI) / 180, out: 0, every: 0, ph: 'idle', t: 0, cd: o.first ?? 0, rest: 0, tx: 0, ty: 0, tid: -1, n: 0, dz: 0, hit: 0, oops: 0 });
+        return;
+      }
       const every = o.every || ROGUE.every;
       this.rogues.push({ id: i, k: o.k, a: (((o.a ?? PL.a[(o.side ?? i) % PL.a.length]) * Math.PI) / 180), out: o.out ?? PL.out, every, ph: 'idle', t: 0, cd: (o.first ?? ROGUE.first) + (i * every) / Math.max(1, list.length), tx: 0, ty: 0, ring: -1, n: 0, dz: 0, hit: 0, oops: 0 });
     });
   },
   rogueM() { return ROGUE.mode[this.mode] || ROGUE.mode.medium; },
   // where it sits (world space): on the rim, at its angle
-  roguePerch(G) { const r = this.outerR + (G.out ?? ROGUE.perch); return { x: Math.cos(G.a) * r, y: Math.sin(G.a) * r }; },
+  roguePerch(G) { if (G.ours) return this.towerPerch(G); const r = this.outerR + (G.out ?? ROGUE.perch); return { x: Math.cos(G.a) * r, y: Math.sin(G.a) * r }; },
   rogueLive(G) { return G.ph !== 'daze'; },
   // the leader: the free egg furthest out. -> { e, x, y, ring } or null
   rogueLeader() {
@@ -79,8 +85,9 @@ export const rogueMethods = {
     const R = this.rogues;
     if (!R || !R.length || this.state !== 'play') return;
     const M = this.rogueM();
-    let busy = R.some((G) => G.ph === 'warn' || G.ph === 'throw');
+    let busy = R.some((G) => !G.ours && (G.ph === 'warn' || G.ph === 'throw'));
     for (const G of R) {
+      if (G.ours) { this.towerStep(G, dt); continue; } // his tower (sim/guard.js)
       if (G.hit > 0) G.hit -= dt;
       if (G.oops > 0) G.oops -= dt;
       if (G.ph === 'daze') { if ((G.dz -= dt) <= 0) { G.ph = 'idle'; G.dz = 0; G.cd = Math.max(G.cd, 2); this.emit('rogueUp', { i: G.id, k: G.k }); } continue; }
@@ -147,7 +154,7 @@ export const rogueMethods = {
   },
   // the player's chick strikes it: dazed (a throw it was winding is lost). kind: the strike's status; Tm its hold time
   rogueStruck(G, kind, Tm) {
-    if (!G || G.ph === 'daze') return false;
+    if (!G || G.ph === 'daze' || G.ours) return false;
     const lost = G.ph === 'warn' || G.ph === 'throw';
     G.ph = 'daze'; G.dz = Math.min(ROGUE.dazeMax, Math.max(2, Tm || ROGUE.daze)); G.t = 0; G.hit = 0.5; G.cd = Math.max(1.5, G.every * this.rogueM().every * 0.5);
     const p = this.roguePerch(G);
@@ -159,7 +166,7 @@ export const rogueMethods = {
   rogueThreat(e) {
     let v = 0;
     for (const G of this.rogues || []) {
-      if (G.ph !== 'warn' && G.ph !== 'throw') continue;
+      if (G.ours || (G.ph !== 'warn' && G.ph !== 'throw')) continue; // (his own towers never aim at an egg)
       const p = e.body.getPosition();
       if (G.k === 'bomb' ? Math.hypot(p.x - G.tx, p.y - G.ty) < ROGUE.bomb.shoveR : this.channelOf(e) === G.ring) v = Math.max(v, G.ph === 'throw' ? 0.7 : 0.45);
     }

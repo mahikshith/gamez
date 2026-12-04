@@ -75,6 +75,21 @@ const PLAN = [
     // an egg to the thorns and the blast tears them down; let a snake run onto the mark and the blast knocks it out. No
     // chick and no fire in the vault (a glow chick's flash would burn the thorns by itself); the loan is the Frost Chick.
     { base: 6, name: 'Villain Brawl', rule: 'brawl', drop: ['orbs'], eggs: 5, target: 3, time: 50, set: { rogue: [{ k: 'bomb', side: 1 }], lend: 'freeze' } }, // (three of five: a brawl costs eggs. The planner saves four on Hard and all five on Medium, but a player in the browser who plans a move at a time, as a person does, saved three; with faster snakes the planner itself loses every egg on Hard; the guardian sits on the right shoulder, the left one is by the gap a snake comes in through)
+    // GUARD THE NEST (mykee 2026-12-02 17:44: "a simple tower defense ... villains could snatch away eggs from us"; 03:25 today:
+    // "build a proper guard the nest. Don't make it too easy, and don't make it a slop"): the finale. The three guardians he
+    // beat ride rings 1 to 3 as HIS towers (sim/guard.js); snakes raid the nest in three waves; no basket, no clock.
+    // Wave 1 teaches (one slow sneak), wave 2 is two plain snakes from opposite sides, wave 3 a bruiser, two sneaks and a plain
+    // snake from four sides, then the same again from the four sides between, 4 s later. (The lead's wave 3, a bruiser and
+    // two sneaks from three sides, and every lighter one tried, left the planner all five eggs on Hard: strengthened until
+    // it keeps four there; see tools/prove-trail.mjs 709.)
+    { base: 6, name: 'Guard the Nest', rule: 'guard', drop: ['orbs', 'time'], eggs: 5, target: 3, set: {
+      rogue: [{ k: 'freeze', ours: true, ring: 1, a: 50 }, { k: 'bomb', ours: true, ring: 2, a: -110 }, { k: 'tornado', ours: true, ring: 3, a: -60 }],
+      waves: [
+        [{ delay: 2, speed: 0.3, a: 30, size: 0.8, kind: 'fast', brain: 'sneak' }],
+        [{ delay: 1, speed: 0.4, a: -60, brain: 'hunter' }, { delay: 4, speed: 0.4, a: 120, brain: 'greedy' }],
+        [{ delay: 1, speed: 0.6, a: 0, size: 1.35, kind: 'constrictor', brain: 'bruiser' }, { delay: 1, speed: 0.65, a: 120, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 1, speed: 0.65, a: -120, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 1, speed: 0.6, a: 180, brain: 'greedy' },
+          { delay: 5, speed: 0.6, a: 60, size: 1.35, kind: 'constrictor', brain: 'bruiser' }, { delay: 5, speed: 0.65, a: -60, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 5, speed: 0.65, a: 150, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 5, speed: 0.6, a: -150, brain: 'greedy' }],
+      ] } },
   ] },
 ];
 export const TRAIL_ID0 = 700; // a trail level's id: 700 + world * 10 + its place (1-based); never a road id (1..60), a twist (900+) or the Daily

@@ -15,7 +15,10 @@ export function solve(level, opts = {}) {
   const plan = [];
   let guard = 0;
   let lastMove = 0;
-  while (sim.state === 'play' && guard++ < 70 && sim.t - lastMove < 14) {
+  // 0.8.23 Guard the Nest (level.rule 'guard') has no clock: the waves are its clock and it always ends (all raiders gone,
+  // or too few eggs). Waiting while the towers work is play there, not being stuck; the search runs to the level's end.
+  const GN = level.rule === 'guard', cap = opts.moves ?? (GN ? 600 : 70), idle = GN ? Infinity : 14;
+  while (sim.state === 'play' && guard++ < cap && sim.t - lastMove < idle) {
     const S = sim.fullState();
     const v0 = value(sim);
     const scored = [];

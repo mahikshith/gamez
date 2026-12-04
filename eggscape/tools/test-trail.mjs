@@ -10,7 +10,8 @@ const stars = (n, from = 1, to = 6) => { const s = {}; for (let i = from; i <= t
 const T0 = TR.trailOf(0);
 
 ok(!!T0 && T0.levels.length >= 2 && T0.need === 18, 'the Farm has a trail: at least two levels, and its gate asks three stars on each of the six Farm levels');
-ok(TR.TRAILS.every((T) => T.levels.every((L, k) => L.id === TR.TRAIL_ID0 + T.w * 10 + k + 1 && !LEVELS.some((q) => q.id === L.id) && L.name && L.target >= 1 && L.time > 0)), 'a trail level has its own id (700 and up, never a road level\'s), a name, a target and a clock');
+ok(TR.TRAILS.every((T) => T.levels.every((L, k) => L.id === TR.TRAIL_ID0 + T.w * 10 + k + 1 && !LEVELS.some((q) => q.id === L.id) && L.name && L.target >= 1 && (L.time > 0 || (L.rule === 'guard' && L.waves && L.waves.length > 0)))), 'a trail level has its own id (700 and up, never a road level\'s), a name, a target and a clock (Guard the Nest has none: its waves are its clock)');
+ok(T0.levels.length === 9 && T0.levels.map((L) => L.id).join() === '701,702,703,704,705,706,707,708,709' && T0.levels[8].name === 'Guard the Nest' && T0.levels[8].rule === 'guard', 'the Farm trail has nine stops (701 to 709); Guard the Nest is the last');
 ok(TR.TRAILS.every((T) => E.SKINS[T.skin] && E.SKINS[T.skin].trail === T.w && E.TRAIL_SKINS.includes(T.skin) && !E.SKIN_ORDER.includes(T.skin)), 'each trail ends in its own egg, which is not on the shop\'s shelf');
 
 { // the gate reads stars and nothing else

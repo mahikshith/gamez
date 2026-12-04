@@ -40,6 +40,7 @@ export function* actSteps(sim, a, maxSettle = 2.5, every = Infinity) {
 }
 
 export function value(sim) {
+  if (sim.gd) return guardValue(sim); // 0.8.23 Guard the Nest: eggs kept, not eggs out
   const st = sim.stats();
   if (sim.state === 'failed') return -1e6 + st.saved * 1000;
   let v = st.saved * 1500 - st.broken * 2500 + st.score * 0.2;
@@ -96,6 +97,40 @@ export function value(sim) {
   return v;
 }
 
+// GUARD THE NEST (sim/guard.js): the eggs stay in the middle, so getting them OUT is worth nothing here. Eggs kept are
+// worth most, raiders' hearts taken next, a raider's nearness to the nest counts against; a tower winding up a throw at a
+// raider is a heart nearly taken, and a rested tower that is near a raider is a small step towards one.
+export const GV = { egg: 6000, won: 30000, heart: 700, quit: 400, ring: 260, near: 1100, nearR: 2.4, aim: 0.7, tower: 160, mid: 400 };
+export function guardValue(sim) {
+  const kept = sim.guardKept(), n = sim.rings.length;
+  if (sim.state === 'failed' || sim.state === 'failing') return -1e6 + kept * 1000;
+  let v = kept * GV.egg;
+  if (sim.state === 'won' || sim.state === 'winning') v += GV.won;
+  const live = [];
+  for (const S of sim.snakes) {
+    v += GV.heart * ((S.hp0 || 0) - Math.max(0, S.hp || 0)) + (S.hp0 && !(S.hp > 0) ? GV.quit : 0); // (one that left with an egg is no gain: the egg it took counts against)
+    if (!sim.guardFoe(S)) continue;
+    live.push(S);
+    const hc = sim.chAt(S.rad); // each ring it has crossed towards the nest
+    v -= GV.ring * (n - Math.min(n, hc));
+    const h = S.pts[0];
+    for (const e of sim.aliveEggs()) { const p = e.body.getPosition(), d = Math.hypot(p.x - h.x, p.y - h.y); if (d < GV.nearR) v -= GV.near * (1 - d / GV.nearR); }
+  }
+  for (const G of sim.rogues || []) {
+    if (!G.ours) continue;
+    if (G.ph === 'warn' || G.ph === 'throw') { // its mark on a raider's body: the hearts are nearly taken
+      const H = { freeze: 1, bomb: 2, tornado: 1 }[G.k] || 1;
+      for (const S of live) if (S.pts.some((q) => Math.hypot(q.x - G.tx, q.y - G.ty) < 0.95)) { v += GV.aim * GV.heart * Math.min(H, S.hp); break; }
+    } else if (!(G.cd > 0) && live.length) { // ready: how near its perch is to the nearest raider's head
+      const P = sim.towerPerch(G);
+      let d = 1e9; for (const S of live) d = Math.min(d, Math.hypot(S.pts[0].x - P.x, S.pts[0].y - P.y));
+      v += GV.tower * Math.max(0, 1 - d / 6);
+    }
+  }
+  for (const e of sim.aliveEggs()) v -= GV.mid * sim.channelOf(e); // they should stay in the middle
+  return v;
+}
+
 export function actions(sim) {
   // waits let the player time shutters, moving nests and the snake
   const out = [{ ring: -1, wait: 0.4 }, { ring: -1, wait: 1.2 }, { ring: -1, wait: 2.5 }];
@@ -107,6 +142,7 @@ export function actions(sim) {
   }
   if (sim.cocoRingsHeld) for (const i of sim.cocoRingsHeld()) floors.add(i); // 0.8.17 coco: a flick of the ring he holds is a move
   if (sim.kit) { const K = sim.kitLesson(); if (K) floors.add(K.ring); } // 0.8.18 kits: a turn of the floor they walk on is a move
+  if (sim.gd) for (const r of sim.rings) floors.add(r.i); // 0.8.23 Guard the Nest: every ring is a wall and a chick's ride
   // a geared partner turns with its ring: one of the two is enough
   for (const i of [...floors]) { const T = sim.rings[i].gear; if (T && T.some((r) => r.i < i && floors.has(r.i))) floors.delete(i); }
   for (const i of floors) if (sim.rings[i].grabbable) for (const d of DELTAS) if (!sim.canTurn || sim.canTurn(sim.rings[i], d)) out.push({ ring: i, delta: d });

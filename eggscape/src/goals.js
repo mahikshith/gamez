@@ -21,6 +21,7 @@ const PER_WORLD = PER_ENV; // 0.8.17: six a world
 // every egg (and no cracks where every egg is already the target), and the third for that AND the level's bonus goal.
 // The card and the win page show these goals as they are; no banner says why. Medium and Hard are unchanged.
 export function levelGoals(L, fuse = 1, campaign = true, mode = 'medium') {
+  if (L.rule === 'guard') return guardGoals(L); // 0.8.23 Guard the Nest: the eggs KEPT are the stars, in every mode
   if (mode === 'easy' && campaign) { const g = easyGoals(L, fuse); if (g) return g; }
   const n = L.eggs || 1, t = L.target || 1;
   const home = { kind: 'home', n: t, short: t === n ? `All ${n} home` : `${t} of ${n} home`, long: t === n ? `All ${n} eggs home` : `${t} of ${n} eggs home` };
@@ -71,6 +72,14 @@ function easyGoals(L, fuse) {
   const every = t === n || m2 !== 'all' ? { kind: 'perfect', short: 'Flawless', long: 'No egg lost or cracked' } : { kind: 'all', short: 'Lose none', long: 'Lose no eggs' };
   // (the card's row reads star by star: "Lose none", then "+ Under 96 s" on top of it; the win page says it whole, short)
   return [home, every, { kind: 'both', a: every, b, short: `+ ${b.short}`, long: `${every.short} + ${b.short}` }]; // the win page's row at its full size, as the card reads it: "Flawless + Under 96 s"
+}
+// GUARD THE NEST (sim/guard.js): no egg goes anywhere, every egg still in the middle when the last wave is beaten counts as
+// saved. The lead's brief (2026-12-04): "5 kept is three stars, 4 two, 3 one". So the three goals are counts kept: the target,
+// one more, and all of them ('home' goals, judged on the eggs saved at the win, as level 1 counts eggs home).
+function guardGoals(L) {
+  const n = L.eggs || 1, t = L.target || 1;
+  const k = (m) => ({ kind: 'home', kept: 1, n: m, short: m === n ? `All ${n} kept` : `${m} kept`, long: m === n ? `All ${n} eggs kept` : `${m} eggs kept` });
+  return [t, Math.min(n, t + 1), n].map(k);
 }
 function bonusGoal(L, fuse) {
   const B = L.bonus;
@@ -125,7 +134,7 @@ export function score(goals, F) {
 export function outcome(g, F, ok) {
   const eggs = (k) => k + (k === 1 ? ' egg' : ' eggs');
   switch (g.kind) {
-    case 'home': return `${F.saved} home`;
+    case 'home': return `${F.saved} ${g.kept ? 'kept' : 'home'}`;
     case 'all': return notHome(F) ? `${eggs(notHome(F))} lost` : 'None lost';
     case 'clean': return F.crackedHome ? `${eggs(F.crackedHome)} cracked` : 'No cracks';
     case 'perfect': return notHome(F) ? `${eggs(notHome(F))} lost` : F.crackedHome ? `${eggs(F.crackedHome)} cracked` : 'Perfect';
