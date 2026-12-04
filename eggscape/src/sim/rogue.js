@@ -19,8 +19,13 @@
 //             a throw does not know friend from foe. A villain with its head or body within `vsR` m of the mark takes the
 //             throw's own status for `vsT` s: FROST freezes it where it is, BOOM knocks it out, TWISTER leaves it dizzy.
 //             And BOOM's blast tears down a thorn curtain within `curtainR` m: in a sealed vault (level.rule 'brawl') the
-//             guardian's own bomb is the key to the way out. Both are BAITED: the mark is the leader's place as the
+//             guardian's own bomb is one key to the way out (the other: a FURIOUS snake melts the thorns it prowls at,
+//             sim/fury.js brawl). The snakes wait outside at the thorns (thorns stop snakes there as everywhere), so a blast
+//             led onto a curtain with a snake behind it opens the door AND throws that snake clear (its body is within
+//             `vsR` of a mark on an egg just inside the curtain: measured 2026-12-04 on the trail's Brawl, the prowling
+//             snake is in reach most of the time it paces). Both are BAITED: the mark is the leader's place as the
 //             warning starts, so the player leads an egg to the curtain, or lets the snake that hunts it run onto the mark.
+//             A snake thrown out is never laid across a guardian's perch or branch (powers2.js p2PerchArcs).
 //             The guardian never aims at a villain and no villain goes for the guardian (no villain leaves its prey).
 //   answer  : the player's own chick. A strike on a rogue DAZES it (stars round its head, no throws) for the strike's
 //             hold time; struck while it warns, that throw is lost. And the mark is fixed: an egg that has moved on is

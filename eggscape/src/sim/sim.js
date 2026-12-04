@@ -1460,7 +1460,7 @@ export class Sim {
         carried: false, carryX: 0, carryY: 0, held: 0, // the eagle's talons (carryStep)
         brain: SNAKE_BRAIN[S.brain] ? S.brain : list.length < 2 ? 'hunter' : size >= 1.3 ? 'bruiser' : size <= 0.85 ? 'sneak' : i ? 'greedy' : 'hunter', // 0.8.21 own brains (SNAKE_BRAIN)
         side: S.side ?? (list.length < 2 ? 0 : i % 2 ? -1 : 1), jam: 0, shun: 0, shunT: 0, // its way round (0: the nearest gap, as before), time stuck behind another snake, the prey it gave up for now
-        fz: 0, fzCd: 0, fzFall: 0, fzC: -1, fzR: 0, fzA: 0, fzL: 0, fzGr: 0, fzGa: 0, fzD: 0, fzM: -1, fzHR: 0, fzHA: 0, fzN: 0, vsF: 0, // FURY (sim/fury.js): its anger, cool-down, fall, channel, the gap it was about to enter, the gap it heads for, its nearest way through, its last hole, spits; vsF: a fury rear-up's length (0: the spitter's own clock)
+        fz: 0, fzCd: 0, fzFall: 0, fzC: -1, fzR: 0, fzA: 0, fzL: 0, fzGr: 0, fzGa: 0, fzD: 0, fzM: -1, fzHR: 0, fzHA: 0, fzN: 0, vsF: 0, vsC: 0, // FURY (sim/fury.js): its anger, cool-down, fall, channel, the gap it was about to enter, the gap it heads for, its nearest way through, its last hole, spits; vsF: a fury rear-up's length (0: the spitter's own clock); vsC: it spits at thorns (furyBrawl)
         vsT: SPIT.every, vsK: -1, vsR: 0, vsA: 0, // spitter: next spit, phase time (-1 idle), target ring and its local angle // clash daze (s), backing off (s), knock-back left (m), fleeing a won level (s)
       });
     });
@@ -1638,10 +1638,14 @@ export class Sim {
           // 0.8.23 SEALED (mykee 2026-12-03 17:23, level 7: "the snake was completely stuck ... not moving at all"): every
           // way through this ring is a thorn curtain, a shut door or a grate. It never stands idle: it paces along the
           // ring in front of the nearest sealed gap, and each time it passes it noses up to it and hisses at what keeps it out.
-          let sg = null, sd = 1e9;
-          for (const g of ring.gaps) { const d = Math.abs(wrap(ra + g.a - S.a)); if (d < sd) { sd = d; sg = g; } }
-          fz.sg = sg;
+          // Two snakes kept out never prowl at one gap while there is another (2026-12-04, the Villain Brawl: "two snakes
+          // moving exactly alike" is a defect): the gap an earlier snake (by id) prowls at is not its own; all taken, the nearest.
           const P = S.prowl || (S.prowl = { dir: S.side || 1, hiss: 0, cd: 0.5 });
+          const theirs = (k) => this.snakes.some((O) => O !== S && O.id < S.id && !O.gone && O.prowl && O.prowl.ri === ring.i && O.prowl.gi === k && O.prowl.at > this.t - 0.25);
+          let sg = null, sd = 1e9;
+          for (const free of [true, false]) { ring.gaps.forEach((g, k) => { if (free && theirs(k)) return; const d = Math.abs(wrap(ra + g.a - S.a)); if (d < sd) { sd = d; sg = g; } }); if (sg) break; }
+          fz.sg = sg;
+          P.ri = ring.i; P.gi = sg ? ring.gaps.indexOf(sg) : -1; P.at = this.t;
           P.cd -= dt; pace = PROWL.pace;
           if (!sg) ga = S.a + 0.6 * P.dir; // a ring with no opening at all: round and round
           else if (P.hiss > 0) {
@@ -1656,13 +1660,33 @@ export class Sim {
         }
       }
     }
+    // 0.8.21 another snake's body is a wall
+    const nb = this.snakeCrowd() ? this.snakeBody(S, hx, hy, 1.3) : null;
+    // OUTSIDE, CLEAR OF ANOTHER'S BODY (2026-12-04, the trail's Brawl: the hunter stood at the door its venom melted, bound
+    // for the far one, while the greedy one went in through it, the greedy one's body sliding under its head for four
+    // seconds; "two creatures overlapping is a bug"): outside the vault a snake not diving through a gap that finds another
+    // snake's body under its head steps its head away from it first.
+    if (hc >= n && !thru && nb && !nb.O.other && nb.d < SNAKE_BODY * (S.size + nb.O.size)) {
+      const ux = hx - nb.q.x, uy = hy - nb.q.y, k = 0.5 / (Math.hypot(ux, uy) || 1), tx = hx + ux * k, ty = hy + uy * k;
+      ga = Math.atan2(ty, tx); gr = clamp(Math.hypot(tx, ty), lo, hi);
+    }
+    // A GUARDIAN'S PERCH is no road (2026-12-04, the trail's Brawl: a snake following its door round the outside crawled into
+    // the Boom guardian's branch; "two creatures overlapping is a bug"): outside the vault a snake never crawls across a
+    // live guardian's perch or branch as drawn (powers2.js p2PerchArcs). A way that would cross one goes round the other
+    // way; one prowling up to it turns back there.
+    const perch = hc >= n && this.rogues && this.rogues.length ? this.p2PerchArcs(Math.max(S.rad, this.outerR), 0.29 * (S.size || 1)) : null;
+    const onPerch = (a) => perch.some((A) => { const d = wrap(a - A.c); return d > A.lo && d < A.hi; });
+    if (perch && perch.length) {
+      const w = wrap(ga - S.a);
+      let cross = false; for (let k = 1; k <= 24 && !cross; k++) cross = onPerch(S.a + (w * k) / 24);
+      if (cross && !onPerch(S.a)) { ga = S.a - Math.sign(w) * 0.5; if (fz.shut && S.prowl) S.prowl.dir = -Math.sign(w) || S.prowl.dir; }
+    }
     const sp = S.speed * pace * (S.drowsy > 0 ? DUEL.slow : 1) * dt, ar = Math.max(S.rad, 0.3);
     let da = clamp(wrap(ga - S.a), -sp / ar, sp / ar);
+    if (perch && perch.length && onPerch(S.a + da) && !onPerch(S.a)) da = 0;
     const bar = this.barrierAt(S, hc, da, br);
     if (bar) { da = 0; if (!bar.venom) this.startSpit(S, bar); }
     const r0 = S.rad, a0 = S.a;
-    // 0.8.21 another snake's body is a wall
-    const nb = this.snakeCrowd() ? this.snakeBody(S, hx, hy, 1.3) : null;
     if (hc >= n) { // outside the vault there is room: they stack, the first comer lowest, and queue for the gap
       if (thru && this.snakeCrowd()) { // it dives for the gap only when no other snake is at the gap's mouth
         const R = this.rings[n - 1].r + 0.3, m = this.snakeBody(S, R * Math.cos(S.a), R * Math.sin(S.a), 1.2);
@@ -1829,6 +1853,21 @@ export class Sim {
     this.emit('curtainBurn', { x: q.x, y: q.y, ring: ring.i, venom });
     this.emit('brawlSpark', { x, y, tx: q.x, ty: q.y, venom });
   }
+  // THE BRAWL'S DOORS (2026-12-04, mykee 08:56: "for the villain brawl, you could use the venomous power to let the snakes
+  // enter through vine spikes too"; the card: sim/fury.js, brawl). A FURIOUS snake prowling at a thorn curtain, within the
+  // prowl's reach of it, spits at the thorns themselves: they are marked for the whole rear-up, and its venom eats them
+  // away for good (the duel's green burn, 'Melted!'); then it comes in there like any gap, and so may the eggs.
+  // -> true when it has the thorns in hand (rearing, or waiting for its token), false: plain wall as anywhere
+  furyBrawl(S, fz) {
+    if (this.level.rule !== 'brawl' || !fz.sg) return false;
+    const ring = this.rings[fz.ri], g = fz.sg, C = g.curtain;
+    if (!C || !C.alive || C.burning) return false;
+    if (Math.abs(wrap(ring.body.getAngle() + g.a - S.a)) > Math.min(PROWL.arc, PROWL.len / Math.max(S.rad, 0.5)) + 0.05) return false; // (out of the prowl's reach)
+    if (!this.menaceMay('s' + S.id, 'fury')) return true; // no token, or the breather: it waits at the thorns, still furious
+    S.vsK = 0; S.vsR = fz.ri; S.vsA = g.a; S.vsF = this.furyRear(); S.vsC = 1; S.mood = null; S.strike = 0;
+    this.emit('snakeRear', { id: S.id, fury: 1, thorns: 1 });
+    return true;
+  }
 
   // THE VENOM DUEL (card at DUEL). Do A and B see each other's FACES? A straight line from head to head, no further than
   // DUEL.far, that crosses every ring between them through an open gap (a window the player can open or shut by
@@ -1906,7 +1945,7 @@ export class Sim {
     S.mouthOpen = Math.max(0, S.mouthOpen - dt * 1.5);
     if (this.state === 'failing' || this.state === 'failed') { S.mood = 'grin'; S.moodT = 9; return; }
     if (!S.inside) { S.gone = 1; return; }
-    if (S.flee < 0) { S.flee = 0; S.mood = 'shock'; S.moodT = 0.35; S.spit = null; S.stun = 0; if (S.vsF) { S.vsF = 0; S.vsK = -1; } } // (a fury rear-up ends with the level)
+    if (S.flee < 0) { S.flee = 0; S.mood = 'shock'; S.moodT = 0.35; S.spit = null; S.stun = 0; if (S.vsF) { S.vsF = 0; S.vsK = -1; S.vsC = 0; } } // (a fury rear-up ends with the level)
     S.flee += dt;
     if (S.moodT > 0) S.moodT -= dt;
     if (S.flee > 0.35) this.snakeBack(S, 8 * dt);
@@ -1936,9 +1975,15 @@ export class Sim {
     if (k0 < rear && S.vsK >= rear) { S.mouthOpen = 1; this.emit('venomSpit', S.vsF ? { x: h.x, y: h.y, tx: q.x, ty: q.y, id: S.id, fury: 1 } : { x: h.x, y: h.y, tx: q.x, ty: q.y, id: S.id }); }
     if (S.vsK >= rear + SPIT.fly) {
       const ring = this.rings[S.vsR], half = HOLE_LEN / (2 * ring.r);
-      for (const sg of ring.segs) if (sg.alive && Math.abs(wrap((sg.a0 + sg.a1) / 2 - S.vsA)) < half) { sg.melt = HOLE_T; sg.vh = 1; }
-      this.emit('venomHole', S.vsF ? { x: q.x, y: q.y, ring: S.vsR, id: S.id, fury: 1 } : { x: q.x, y: q.y, ring: S.vsR, id: S.id });
-      S.vsK = -1; S.mood = 'grin'; S.moodT = 0.6;
+      const cg = S.vsC ? ring.gaps.find((g) => g.curtain && Math.abs(wrap(g.a - S.vsA)) < 1e-6) : null;
+      if (cg) { // the Brawl: at the thorns (furyBrawl): its venom eats them, the wall is left whole
+        const C = cg.curtain;
+        if (C.alive && !C.burning) { C.burning = true; C.venom = 1; this.emit('curtainBurn', { x: q.x, y: q.y, ring: S.vsR, venom: 1, why: 'fury', id: S.id }); }
+      } else {
+        for (const sg of ring.segs) if (sg.alive && Math.abs(wrap((sg.a0 + sg.a1) / 2 - S.vsA)) < half) { sg.melt = HOLE_T; sg.vh = 1; }
+        this.emit('venomHole', S.vsF ? { x: q.x, y: q.y, ring: S.vsR, id: S.id, fury: 1 } : { x: q.x, y: q.y, ring: S.vsR, id: S.id });
+      }
+      S.vsK = -1; S.vsC = 0; S.mood = 'grin'; S.moodT = 0.6;
       if (S.vsF) this.furyLand(S); else S.vsT = SPIT.every;
     }
     return true;
@@ -2030,10 +2075,11 @@ export class Sim {
   }
   snakesNear(x, y, R) { return this.snakes.filter((S) => !S.gone && S.inside && S.pts.length && Math.hypot(S.pts[0].x - x, S.pts[0].y - y) < R); }
 
-  // a gap the snake can slither through: not a shut door, a live thorn curtain or a grate
-  // (Villain Brawl, level.rule 'brawl': the thorns seal the way out for the eggs only, a snake slips through them)
+  // a gap the snake can slither through: not a shut door, a live thorn curtain or a grate. No exception anywhere: in the
+  // Villain Brawl too the thorns stop a snake (2026-12-04, mykee on the Brawl clip: "the snakes doesn't follow the rules ...
+  // normally snakes enter from the gaps right??"); there a FURIOUS one melts them with its venom (furyBrawl)
   snakeGap(g) {
-    return !(g.shut && g.o < 0.5) && !(g.curtain && g.curtain.alive && this.level.rule !== 'brawl') && !g.grate;
+    return !(g.shut && g.o < 0.5) && !(g.curtain && g.curtain.alive) && !g.grate;
   }
 
   // A live barrier in the snake's channel that its head would run into (moving by da). A barrier that
@@ -3291,7 +3337,7 @@ export class Sim {
     return {
       slowT: this.slowT, curseT: this.curseT, jitT: this.jitT, guardT: this.guardT || 0, skinT: this.skinT || 0, scareT: this.scareT || 0, scareTick: this.scareTick || 0, v3T: { ...this.v3T },
       lavaRocks: this.lavaRocks.map((k) => ({ ...k })), icicles: this.icicles.map((c) => ({ ...c })),
-      rings: this.rings.map((r) => ({ melt: r.segs.map((g) => g.melt || 0), cur: r.gaps.map((g) => (g.curtain ? [g.curtain.alive, g.curtain.burn, g.curtain.burning, g.curtain.u, g.curtain.w] : null)) })),
+      rings: this.rings.map((r) => ({ melt: r.segs.map((g) => g.melt || 0), cur: r.gaps.map((g) => (g.curtain ? [g.curtain.alive, g.curtain.burn, g.curtain.burning, g.curtain.u, g.curtain.w, g.curtain.venom || 0] : null)) })),
     };
   }
   v3Restore(V) {
@@ -3305,7 +3351,7 @@ export class Sim {
       rs.cur.forEach((cs, k) => {
         const C = ring.gaps[k].curtain;
         if (!C || !cs) return;
-        C.burn = cs[1]; C.burning = cs[2];
+        C.burn = cs[1]; C.burning = cs[2]; C.venom = cs[5] || 0; // (venom: eaten green, 'Melted!')
         if (C.vine) { C.alive = cs[0]; C.u = cs[3]; C.w = cs[4]; return; } // vines keep their fixtures (alive switches them)
         if (!cs[0] && C.alive) { C.alive = false; for (const f of C.fixes) ring.body.destroyFixture(f); }
       });

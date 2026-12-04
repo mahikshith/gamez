@@ -10,6 +10,7 @@ import { Sim, DT } from '../src/sim/sim.js';
 import { ROGUE, ROGUE_KINDS } from '../src/sim/rogue.js';
 import { GROUND_ARC } from '../src/sim/powers2.js';
 import { wrap } from '../src/sim/geom.js';
+import { trailById } from '../src/trail.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
@@ -203,6 +204,28 @@ const start = (sim) => { for (let i = 0; i < 2000 && sim.state !== 'play'; i++) 
   run(sim, 1.6);
   ok(!cur[0].alive && cur[1].alive, 'the way out is open; the other one stays sealed');
   for (const k of ['freeze', 'tornado']) { const s2 = fresh([{ k, a: -160, first: 99 }], 'medium', {}, L); start(s2); const r2 = s2.rings[3], g2 = r2.gaps[0], q = r2.body.getWorldPoint({ x: r2.r * Math.cos(g2.a), y: r2.r * Math.sin(g2.a) }), G2 = s2.rogues[0]; G2.tx = q.x; G2.ty = q.y + 0.3; G2.ring = 3; s2.rogueLand(G2); ok(!g2.curtain.burning, `${k}: only the bomb opens the thorns`); }
+}
+// ---- THE TRAIL'S BRAWL (2026-12-04): thorns stop the snakes, they wait outside at them; a blast by a curtain with a snake
+// waiting behind it opens that door AND throws the snake clear (BACKFIRE at a door); a snake thrown out is never laid across
+// the guardian's perch or branch (powers2.js p2PerchArcs)
+{
+  const T = trailById(708), BL = T.T.levels[T.k];
+  for (const mode of ['easy', 'medium', 'hard']) {
+    const sim = new Sim(BL, { mode }), G = sim.rogues[0]; G.cd = 99; // (its own throws held: this one is ours)
+    const ring = sim.rings[sim.rings.length - 1], S = sim.snakes[0];
+    for (let i = 0; i < 8.5 / DT && sim.state === 'play'; i++) { sim.step(); sim.events.length = 0; }
+    const out = S.inside && sim.chAt(S.rad) === sim.rings.length, g = S.prowl && ring.gaps[S.prowl.gi];
+    if (!out || !g) { ok(false, `${mode}: the hunter waits outside at a curtain at 8.5 s (${S.inside} ch ${sim.chAt(S.rad)})`); continue; }
+    const a = ring.body.getAngle() + g.a, R = ring.r - 0.33; // the mark: an egg's place just inside that curtain
+    G.tx = R * Math.cos(a); G.ty = R * Math.sin(a); G.ring = sim.rings.length - 2; G.k = 'bomb'; sim.rogueLand(G);
+    const ev = sim.events.find((e) => e.type === 'rogueHit'), foe = sim.events.some((e) => e.type === 'rogueFoe' && e.foe === 'snake'); sim.events.length = 0;
+    ok(foe && ev && ev.gates === 1 && g.curtain.burning && S.wait > 0 && Math.hypot(S.pts[0].x, S.pts[0].y) > sim.outerR + 0.5, `${mode}: a blast by the curtain the hunter waits at opens that door and throws the hunter clear (a Backfire at the door)`);
+    // the perch, as drawn (render/rogue.js): the chick round the perch point, its branch level under its feet out to the side
+    const P = sim.roguePerch(G), sx = Math.sign(P.x) || 1, bad = (q, m) => Math.hypot(q.x - P.x, q.y - (P.y - 0.05)) < 0.55 + m || ((q.x - P.x) * sx > -0.85 - m && q.y > P.y - 0.81 - m && q.y < P.y - 0.41 + m);
+    let worst = 0;
+    for (const da of [-20, -10, -5, 0, 5, 10, 20]) { S.a = G.a + (da * Math.PI) / 180; sim.p2Fling(S, sim.outerR + 0.9); worst = Math.max(worst, S.pts.filter((q) => bad(q, 0.29 * (S.size || 1) - 0.01)).length); }
+    ok(worst === 0, `${mode}: a snake thrown out at the guardian's perch is laid clear of it and its branch (${worst} body points on it at the worst)`);
+  }
 }
 // ---- the Scarecrow holds a guardian like every villain
 {

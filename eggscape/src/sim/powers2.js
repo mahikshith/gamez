@@ -278,18 +278,41 @@ export const p2Methods = {
     const hd = (S) => (S.pts.length ? Math.atan2(S.pts[0].y, S.pts[0].x) : S.a);
     const be = Math.hypot(x, y) > 0.05 ? Math.atan2(y, x) : Math.atan2(list.reduce((a, S) => a + Math.sin(hd(S)), 0), list.reduce((a, S) => a + Math.cos(hd(S)), 0));
     const M = list.map((S) => ({ S, rel: wrap(hd(S) - be) })).sort((p, q) => p.rel - q.rel || p.S.id - q.S.id), k = Math.ceil(M.length / 2), L = {};
+    const perch = this.p2PerchArcs(R, 0);
     for (const [dir, side] of [[-1, M.slice(0, k).reverse()], [1, M.slice(k)]]) {
       let c = 0, wPrev = 0, seen = {};
       for (const { S } of side) {
         const w = (0.29 * (S.size || 1)) / R, ext = (Math.ceil(S.len / TRAIL) * TRAIL) / R, ud = dir * wrap(down - be);
         c = Math.max(c + wPrev + w + 0.12 / R, (0.35 + 0.29 * (S.size || 1)) / R); // (beyond the last one; the first clear of the blast's centre)
-        for (const u of [ud - TAU, ud, ud + TAU]) if (c - w < u + GROUND_ARC && c + ext + w > u - GROUND_ARC) c = u + GROUND_ARC + w + 1e-3; // the ground: on past it
+        for (let k = 0; k < 3; k++) { // the ground and every live guardian's perch (p2PerchArcs): on past them
+          const c0 = c;
+          for (const u of [ud - TAU, ud, ud + TAU]) if (c - w < u + GROUND_ARC && c + ext + w > u - GROUND_ARC) c = u + GROUND_ARC + w + 1e-3;
+          for (const A of perch) { const u0 = dir * wrap(A.c - be), lo = u0 + (dir > 0 ? A.lo : -A.hi), hi = u0 + (dir > 0 ? A.hi : -A.lo); for (const u of [-TAU, 0, TAU]) if (c - w < hi + u && c + ext + w > lo + u) c = hi + u + w + 1e-3; }
+          if (c === c0) break;
+        }
         const late = (seen[S.brain] || 0) * OUT_STAGGER; seen[S.brain] = (seen[S.brain] || 0) + 1;
         L[S.id] = { dir, a: be + dir * (c + ext), late };
         c += ext; wPrev = w;
       }
     }
     this.p2B = { t: this.t, L };
+  },
+  // THE GUARDIAN'S PERCH (2026-12-04, the lead on the Villain Brawl: a snake thrown out by the blast was laid across the
+  // Boom guardian's branch): the arcs of a lane of radius r outside the vault that a live guardian covers as drawn
+  // (render/rogue.js: the chick ROGUE_ART.size 0.92 m tall with its feet 0.49 m under the perch point; its branch level under
+  // its feet, out to the screen's side on a tall screen, up past the top on a wide one), widened by m metres (a body's half
+  // width). His own towers ride the rings inside: not these. -> [{ c, lo, hi }]: rad from c (the perch's angle), lo < 0 < hi.
+  p2PerchArcs(r, m) {
+    const out = [], top = !!(this.opts && this.opts.rogueSide);
+    for (const G of this.rogues || []) {
+      if (G.ours) continue;
+      const P = this.roguePerch(G), sx = Math.sign(P.x) || 1, c = Math.atan2(P.y, P.x);
+      const inZ = (x, y) => Math.hypot(x - P.x, y - (P.y - 0.05)) < 0.55 + m || ((x - P.x) * sx > -0.85 - m && y > P.y - 0.81 - m && (top || y < P.y - 0.41 + m));
+      let lo = 0, hi = 0, any = false;
+      for (let d = 0; d <= 1.2; d += 0.02) { if (inZ(r * Math.cos(c + d), r * Math.sin(c + d))) { hi = d; any = true; } if (inZ(r * Math.cos(c - d), r * Math.sin(c - d))) { lo = -d; any = true; } }
+      if (any) out.push({ c, lo: lo - 0.02, hi: hi + 0.02 });
+    }
+    return out;
   },
   // lay the snake down whole in the channel at radius rad (outside the vault when rad > outerR), head where it was
   p2Fling(S, rad) {
@@ -304,9 +327,17 @@ export const p2Methods = {
     const down = (this.gy || 1) < 0 ? Math.PI / 2 : -Math.PI / 2;
     const lay = (r) => {
       let P = lay0(r, S.a);
-      if (r > this.outerR && !B) {
-        const w = (0.29 * (S.size || 1)) / r, h0 = wrap(S.a - down), d = P.map((q) => h0 + (q.a - S.a)), lo = Math.min(...d), hi = Math.max(...d); // (angles from straight down, unwrapped along the body: a body over the top is not split)
-        if (hi > -GROUND_ARC - w && lo < GROUND_ARC + w) { const h = d[0]; S.a = wrap(S.a + (h >= 0 ? GROUND_ARC + w - lo : -GROUND_ARC - w - hi) + (h >= 0 ? 1e-3 : -1e-3)); P = lay0(r, S.a); }
+      if (r > this.outerR && !B) { // (and never across a guardian's perch, p2PerchArcs: past the first one met, on the same way past any next one)
+        const w = (0.29 * (S.size || 1)) / r, obs = [{ c: down, lo: -GROUND_ARC - w, hi: GROUND_ARC + w }, ...this.p2PerchArcs(r, 0.29 * (S.size || 1))];
+        let way = 0;
+        for (let k = 0; k < 6; k++) {
+          let hit = false;
+          for (const A of obs) {
+            const h0 = wrap(S.a - A.c), d = P.map((q) => h0 + (q.a - S.a)), lo = Math.min(...d), hi = Math.max(...d); // (angles from its middle, unwrapped along the body: a body over the top is not split)
+            if (hi > A.lo && lo < A.hi) { if (!way) way = d[0] >= 0 ? 1 : -1; S.a = wrap(S.a + (way > 0 ? A.hi - lo + 1e-3 : A.lo - hi - 1e-3)); P = lay0(r, S.a); hit = true; }
+          }
+          if (!hit) break;
+        }
       }
       return P;
     };

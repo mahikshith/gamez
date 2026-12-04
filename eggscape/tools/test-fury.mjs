@@ -128,6 +128,14 @@ function sealedRun(mode, s = 40, o) {
   ok(turned && Math.abs(wrap(turned.la2 - turned.la)) < 1e-9 && Math.abs(wrap(E.rings[3].body.getAngle() - a0)) > 0.1, 'the hole turns with its ring (same place on the ring, moved round with it)');
   ok(eggOut, 'an egg turned over the hole drops out through it');
 }
+// ---- the Villain Brawl (card: brawl): a furious snake prowling at thorns melts THEM, for good, and comes in there
+{
+  const R = sealedRun('medium', 40, { rule: 'brawl' }), C = R.sim.rings[3].gaps[0].curtain, S = R.sim.snakes[0];
+  const burn = of(R.log, 'curtainBurn').filter((e) => e.why === 'fury'), gone = of(R.log, 'curtainGone'), holes = of(R.log, 'venomHole').filter((e) => e.fury);
+  ok(burn.length === 1 && gone.length && gone[0].venom === 1 && !C.alive && !holes.length, `brawl: the furious snake spits at the thorns it prowls at: they melt away for good, green ('Melted!'), no hole in the wall (${burn.length} burn, ${holes.length} holes)`);
+  ok(R.mark && Math.abs(wrap(R.mark.la - R.sim.rings[3].gaps[0].a)) < 1e-9, 'brawl: the mark is on the thorns for the whole rear-up');
+  ok(R.sim.chAt(S.rad) < 4 || of(R.log, 'snakeEat').length > 0, 'brawl: it comes in where the thorns were');
+}
 // ---- patience by temper, the table, the level's own, the spitter
 {
   const P = (b, md = 'medium') => furyPatience(b, md);

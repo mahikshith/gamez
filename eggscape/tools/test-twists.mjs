@@ -89,17 +89,25 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(PAIR_OK.size >= 4 && !fails.length, `${n} runs of the cleared pairs: no villain ever stands on another` + (fails.length ? ': ' + fails.slice(0, 6).join(' | ') : ''));
   ok([...PAIR_OK].every((p) => p === p.split('+').sort().join('+') && p.split('+').every((c) => CASTS[c])), 'cleared pairs are named sorted, from the cast list');
 }
-{ // Villain Brawl: thorns seal the way out, two snakes slip through them, their crash burns the nearest thorns away
+{ // Villain Brawl: thorns seal the way out and stop snakes as everywhere (2026-12-04, mykee: "the snakes doesn't follow the
+  // rules"); the two snakes prowl outside, each at its own curtain, and a FURIOUS one melts the thorns it prowls at (sim.js
+  // furyBrawl, 08:56: "use the venomous power to let the snakes enter through vine spikes too"); a crash's sparks burn them too
   const base = LEVELS[56], before = JSON.stringify(base), L = mixLevel(base, { rule: 'brawl' }), out = L.rings[L.rings.length - 1];
   ok(L.name === 'Villain Brawl' && Array.isArray(L.snake) && L.snake.length === 2 && out.gaps.every((g) => g.curtain) && !(L.orbs || []).some((o) => /^fire/.test(o.type)), 'brawl: two snakes, every way out sealed with thorns, no fire lying in the vault');
   ok(JSON.stringify(base) === before, 'brawl: the vault it came from is not touched');
-  const sim = new Sim(L, { mode: 'medium' }), ring = () => sim.rings[sim.rings.length - 1]; let inside = 0;
-  for (let i = 0; i < 40 / DT && sim.state === 'play' && !inside; i++) { sim.step(DT); sim.events.length = 0; if (sim.snakes.some((S) => S.inside && S.pts[0] && Math.hypot(S.pts[0].x, S.pts[0].y) < ring().r - 0.2)) inside = 1; }
-  ok(inside === 1, 'brawl: a snake slips through the thorns into the vault');
-  // (the fight that opens the thorns, a head-on crash or a venom duel, is staged and held by tools/test-snakefight.mjs:
-  // since 2026-12-03 no snake goes looking for a fight, so a run with nobody playing rarely has one)
+  const sim = new Sim(L, { mode: 'medium' }), ring = () => sim.rings[sim.rings.length - 1], n0 = sim.rings.length;
+  let inside = -1, melt = -1, early = 0; const at = {};
+  for (let i = 0; i < 40 / DT && sim.state === 'play' && inside < 0; i++) {
+    sim.step(DT);
+    for (const e of sim.events) if (e.type === 'curtainBurn' && e.why === 'fury' && melt < 0) melt = sim.t;
+    sim.events.length = 0;
+    const live = ring().gaps.every((g) => g.curtain && g.curtain.alive);
+    for (const S of sim.snakes) { if (!S.inside || !S.pts[0]) continue; if (Math.hypot(S.pts[0].x, S.pts[0].y) < ring().r - 0.2) { if (live) early++; else inside = sim.t; } if (S.prowl && S.prowl.at === sim.t) at[S.id] = S.prowl.gi; }
+  }
+  ok(!early && melt > 0 && inside > melt, `brawl: no snake passes a live curtain; a furious one melts the thorns it prowls at (${melt.toFixed(1)} s) and comes in there (${inside.toFixed(1)} s)`);
+  ok(Object.keys(at).length === 2 && at[0] !== at[1], `brawl: the two snakes prowl at different curtains (${JSON.stringify(at)})`);
   const plain = new Sim(mixLevel(base, { cast: ['snake'] }), { mode: 'medium' }), g = { curtain: { alive: true } };
-  ok(plain.snakeGap(g) === false && sim.snakeGap(g) === true, 'only in a brawl does a snake pass a live thorn curtain');
+  ok(plain.snakeGap(g) === false && sim.snakeGap(g) === false, 'no snake passes a live thorn curtain, in a brawl or not');
   let lost = 0, n = 0; // nobody plays: the level is not won by waiting
   for (const v of [7, 9, 11, 22, 26, 32]) { const s2 = new Sim(mixLevel(LEVELS[v - 1], { rule: 'brawl' }), { mode: 'medium' }); for (let i = 0; i < 60 / DT && s2.state === 'play'; i++) s2.step(DT); n++; if (!s2.savedLog.length) lost++; }
   ok(lost === n, `brawl: nobody plays on ${n} vaults, no egg gets home by itself`);

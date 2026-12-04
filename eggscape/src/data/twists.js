@@ -3,7 +3,7 @@
 // different combinations are okay, but never ever repeatable kind of a thing".
 // A twist level is DEALT from four dials, never hand-built:
 //   VAULT  the rings, thorns, pads, orbs and barriers of a campaign level (any of the 60)
-//   TWIST  level.rule ('' | 'freeze' | 'dark', src/puzzle.js; 'brawl': sim.js snakeGap and clashStep; Mama Catch was
+//   TWIST  level.rule ('' | 'freeze' | 'dark', src/puzzle.js; 'brawl': sim.js furyBrawl and clashStep; Mama Catch was
 //          dropped on 2026-12-04, mykee: "it's not good enough")
 //   CAST   which villains walk in (CASTS below: each is the level data that villain needs, nothing else)
 //   WORLD  the theme (backdrop, ring look), and with it the feel
@@ -78,7 +78,7 @@ export function mixLevel(base, pick = {}) {
   if (pick.theme) L.theme = pick.theme;
   if (pick.rule) L.rule = pick.rule;
   if (pick.rule === 'dark') L.chickEggs = [{ kind: 'glow', hatched: true }]; // the lantern
-  if (pick.rule === 'brawl') { // Villain Brawl: thorns seal the way out, two rival snakes slip in through them from two sides; when the two crash, the sparks burn the nearest thorns away (sim.js clashStep). No other fire in the vault
+  if (pick.rule === 'brawl') { // Villain Brawl: thorns seal the way out and stop snakes like everywhere; two rival snakes wait outside from two sides, each prowling at its own curtain, and a FURIOUS one melts the thorns it prowls at (sim.js furyBrawl, sim/fury.js); when two crash, the sparks burn the nearest thorns away (sim.js clashStep). No other fire in the vault
     L.snake = [{ delay: 3, speed: 0.4, a: 20 }, { delay: 4.5, speed: 0.4, a: 160, brain: 'greedy' }];
     for (const g of L.rings[L.rings.length - 1].gaps) g.curtain = 1;
     L.orbs = (L.orbs || []).filter((q) => !/^fire/.test(q.type));

@@ -36,6 +36,10 @@
 //             thorn curtain, a door, a grate, a thorn or a moving thorn's groove, never sponge or honey (sim.js plainWall).
 //             Never before FURY.start s of the level, never while the level is not in play. A snake of kind 'spitter'
 //             keeps its own clock as well and its patience is x FURY.spitter.
+//   brawl   : (level.rule 'brawl' only, sim.js furyBrawl; mykee 08:56: "for the villain brawl, you could use the venomous
+//             power to let the snakes enter through vine spikes too") a furious snake prowling at a thorn curtain, within
+//             the prowl's reach of it, spits at the THORNS instead: marked the same, they melt away for good (the duel's
+//             venom burn, 'Melted!') and it comes in there like any gap; so may the eggs. Anywhere else: plain wall.
 //   where   : the mark and the hole are a little ahead of its head, and every snake's head is in the camera's frame
 //             (main.js frameOf: the mark is framed too).
 // FURY.off is for tests only (tools/test-fury.mjs): the rule switched off, every snake as before it.
@@ -110,6 +114,7 @@ export const furyMethods = {
 
   // fury is full and it is still shut out: pick the spot, ask for a token, rear up
   furyFire(S, egg, fz) {
+    if (fz.shut && this.furyBrawl(S, fz)) return; // the Villain Brawl: at the thorns themselves (sim.js furyBrawl)
     const ring = this.rings[fz.ri], ra = ring.body.getAngle(), p = egg.body.getPosition();
     const dir = Math.sign(wrap(Math.atan2(p.y, p.x) - S.a)) || 1, step = FURY.ahead / ring.r;
     const la = [1, 0, -1, 2, -2].map((k) => wrap(S.a + dir * k * step - ra)).find((a) => this.plainWall(ring, a));
@@ -127,6 +132,6 @@ export const furyMethods = {
   // its rear-up was cut short (a hit, a power, a clash set S.vsK = -1): the token goes back, it is still furious
   furyOff(S) {
     if (this.menaceHolds('s' + S.id)) this.menaceDone('s' + S.id, 'fury', false);
-    S.vsF = 0;
+    S.vsF = 0; S.vsC = 0;
   },
 };
