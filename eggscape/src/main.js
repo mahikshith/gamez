@@ -9311,6 +9311,7 @@ function drawLevelIntro1(L, acc) {
 
   // ---- the faces: one row of round pictures, the chick first; tap: its demo in the hero (the chick: the picker)
   const fcs = [...(hasCh ? [{ key: 'chick', type: 'chick' }] : []), ...faces];
+  let dialE = 1;
   const paintFace = (F, X, Y, r, i, ad) => { // one face on the dial (the shop's dial draws the track, the fan and the gold ring)
     const playing = H.cur.key === F.key, demo = !F.plan ? false : demos.some((q) => q.key === F.key), isNew = F.type !== 'chick' && F.n < 2;
     const tp = G.lcPop && G.lcPop.id === 'face:' + F.key ? G.t - G.lcPop.t0 : 9, k = tp < 0.3 && !calm ? 1 + 0.12 * Math.sin((tp / 0.3) * Math.PI) : 1;
@@ -9326,7 +9327,7 @@ function drawLevelIntro1(L, acc) {
     if (isNew && !demo && !playing) { ctx.beginPath(); ctx.arc(r * 0.72, -r * 0.72, 6 * s, 0, TAU); ctx.fillStyle = '#ff9f1c'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); } // new to this player
     if (F.type === 'chick' && chickMark) tabMark(r * 0.74, -r * 0.7, 9 * s);
     ctx.restore();
-    ui.record({ x: X - r, y: Y - r, w: 2 * r, h: 2 * r }, 'intro:face' + i, 'intro:dial');
+    if (dialE > 0.99) ui.record({ x: X - r, y: Y - r, w: 2 * r, h: 2 * r }, 'intro:face' + i, 'intro:dial'); // (as the dial itself: recorded once it has risen into place, not on its way up from under the edge)
   };
   const dialRow = (x, y, w, h) => {
     const n = fcs.length, r = Math.max(22, Math.min(30 * s, h * 0.3)), step = 2 * r + 16 * s, pi = Math.max(0, fcs.findIndex((F) => F.key === H.cur.key));
@@ -9344,7 +9345,7 @@ function drawLevelIntro1(L, acc) {
       if (F && F.plan && F.key !== H.cur.key) { const k = (H.cyc || []).findIndex((q) => q.key === F.key); if (k >= 0) H.i = k; lcSwap(H, F); H.pin = F.key; H.reps++; H.auto = H.tx; }
     }
     if (R.max > 0) { G.carRect = { x, y: y - 6 * s, w, h: h + 6 * s }; G.carS = R; }
-    const e = calm ? 1 : ease01(clamp((st - 0.08) / 0.4, 0, 1));
+    const e = (dialE = calm ? 1 : ease01(clamp((st - 0.08) / 0.4, 0, 1)));
     shopDial(ui, ctx, fcs, clamp(R.y / step, 0, n - 1), x, w, y, h, s, G.t, e, DPR, () => false, { paint: (c, F, X, Y, rr, i, ad) => paintFace(F, X, Y, rr, i, ad), id: (F) => 'face:' + F.key, tag: 'intro:dial', centre: true });
   };
   const faceH = (D) => D + 16 * s;
