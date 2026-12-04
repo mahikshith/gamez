@@ -165,7 +165,7 @@ export function drawTrailStub(ctx, L, q, sy, st, o = {}) {
     cloud(ctx, ex - q.side * 6 * u + drift * 0.6 + Math.sin(t * 0.4 + 2) * 2.4 * u, ey + 5 * u, 30 * u, ck, 2);
     cloud(ctx, ex + q.side * 16 * u + drift * 1.3 + Math.sin(t * 0.6 + 4) * 1.6 * u, ey + 13 * u, 22 * u, ck, 3);
   }
-  return drawGate(ctx, q.gate.x, q.gate.y - sy, { u, open: o.open == null ? (locked ? 0 : 1) : o.open, lockK: o.lockK == null ? (locked ? 0 : null) : o.lockK, glow: o.glow || 0, have: o.have, need: o.need, star: o.star });
+  return drawGate(ctx, q.gate.x + (o.shake || 0), q.gate.y - sy, { u, open: o.open == null ? (locked ? 0 : 1) : o.open, lockK: o.lockK == null ? (locked ? 0 : null) : o.lockK, glow: o.glow || 0, have: o.have, need: o.need, star: o.star });
 }
 
 // ---------------------------------------------------------------- the land (its own piece of map)

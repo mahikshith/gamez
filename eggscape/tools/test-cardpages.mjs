@@ -29,7 +29,9 @@ for (const [W, H] of [[450, 1000], [853, 384]]) {
     window.IDS = () => E.ui.buttons.map((q) => q.id);
     window.BOX = (id) => { const q = E.ui.buttons.find((x) => x.id === id); return q ? { y: q.y, y1: q.y + q.h, x: q.x, x1: q.x + q.w } : null; };
   });
-  const drag = async (x0, x1) => { const y = H * 0.45; await p.mouse.move(x0, y); await p.mouse.down(); for (let i = 1; i <= 8; i++) { await p.mouse.move(x0 + ((x1 - x0) * i) / 8, y); await p.evaluate(() => F(1)); } await p.mouse.up(); await p.evaluate(() => F(70)); return p.evaluate(() => __egg.G.itab || 'level'); };
+  // (a phone on its side: the drag is made over the stage, the left half. Since the card's dial (2026-12-04) the right
+  // column at this height holds the booster strip, and a drag on that strip pages the strip, as it always has)
+  const drag = async (x0, x1) => { const y = H * 0.45; if (W > H) { x0 *= 0.55; x1 *= 0.55; } await p.mouse.move(x0, y); await p.mouse.down(); for (let i = 1; i <= 8; i++) { await p.mouse.move(x0 + ((x1 - x0) * i) / 8, y); await p.evaluate(() => F(1)); } await p.mouse.up(); await p.evaluate(() => F(70)); return p.evaluate(() => __egg.G.itab || 'level'); };
 
   await p.evaluate(() => CARD(7));
   let r = await p.evaluate(() => ({ ids: IDS(), tab: __egg.G.itab || 'level', star: BOX('star:0'), hero: BOX('hero:tap'), face: IDS().filter((i) => /^face:/.test(i)).map(BOX)[0], next: BOX('inext') }));

@@ -1417,7 +1417,7 @@ export function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine, o =
       if (mine(items[i])) tickMark(ctx, X + rr * 0.72, Y + rr * 0.68, 8.5 * s * k, s);
     }
     ctx.restore();
-    if ((ad > 0.5 || o.centre) && a > 0.45) { const hz = Math.max(48, 56 * s); ui.buttons.push({ id: o.id ? o.id(items[i], i) : 'dial:' + i, x: X - hz / 2, y: Y - hz / 2, w: hz, h: hz }); } // (a thumb's 56 px)
+    if ((ad > 0.5 || o.centre) && a > 0.45) { const hz = Math.max(48, 56 * s), ex = Math.max(0, Math.min(24 * s, y + h - (cy + hz / 2))); ui.buttons.push({ id: o.id ? o.id(items[i], i) : 'dial:' + i, x: X - hz / 2, y: cy - hz / 2, w: hz, h: hz + ex }); } // (a thumb's 56 px; the tap boxes stand in one straight row, each reaching down over its thumbnail's place on the arc)
   }
   // the ring at the top of the arc: gold, a breath of light; it gives a small pop when an item settles in it
   ctx.save(); ctx.globalAlpha *= e;

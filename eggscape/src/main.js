@@ -2337,7 +2337,14 @@ async function press(id) {
         if (playable(i)) { G.trailView = null; startLevel(i); } // (from a star trail's shut land too: its badges are the world's levels)
       } else if (id && id.startsWith('trail:')) { // 0.8.23 a star trail's branch on the map: the map slides aside onto its land
         const w = +id.slice(6);
-        if (MT.trailSpot(mapLayoutNow(), w) && !G.trailView) { G.trailView = { w, t0: G.t }; audio.play('ui_tap'); buzz('settle'); }
+        if (MT.trailSpot(mapLayoutNow(), w) && !G.trailView) {
+          if (TRL.trailOpen(save, w)) { G.trailView = { w, t0: G.t }; audio.play('ui_tap'); buzz('settle'); }
+          else { // shut: no page of its own. The gate rattles, and on the map itself every nest of this world short of three stars calls; a ghost finger taps the first
+            const Lm = mapLayoutNow(), rows = TRL.trailRows(save, w), lack = rows.find((r) => r.stars < 3 && playable(r.id - 1));
+            G.trailNudge = { w, t0: G.t, i: lack ? lack.id - 1 : -1 }; audio.play('ui_tap'); buzz('warn');
+            if (lack) { const y = Lm.stops[lack.id - 1].y - G.mscroll.y, vt = levelPageTop(); if (y < vt + 70 * ui.u || y > ui.A.y1 - 150 * ui.u) mapFocusY(Lm.stops[lack.id - 1].y, 0.5); }
+          }
+        }
       } else if (id && id.startsWith('tlv:')) { // a stop on the trail's land
         const k = +id.slice(4), TV = G.trailView;
         if (TV && !TV.back && TRL.trailPlayable(save, TV.w, k)) { G.trailAt = { w: TV.w, k }; startLevel(-4); }
@@ -12378,7 +12385,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   const T = TRL.trailOf(w), q = MT.trailSpot(L, w), side = q ? q.side : -1, n = T.levels.length;
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u;
   const { PL, cv } = trailLand(w, side, ctaY), hh = L.stopR * 2, fa = MS.stopFeet(L, false);
-  const open = TRL.trailOpen(save, w), seen = TRL.trailSeen(save, w), have = TRL.trailHave(save, w), rows = TRL.trailRows(save, w);
+  const open = TRL.trailOpen(save, w), seen = TRL.trailSeen(save, w);
   // the opening: his first look at the land once the stars are all there. The cloud parts, she walks in to the first stop
   let MO = G.trailMo && G.trailMo.w === w ? G.trailMo : null;
   const CL = 1.5, WALK0 = 1.2, WALK = 1.5;
@@ -12436,27 +12443,8 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     const c0 = PL.chest, sd = c0.x > PL.stops[n - 1].x ? -1 : 1;
     drawHenAnim(ctx, chestOpen ? 'idle' : 'happy', c0.x + sd * L.stopR * 1.9, c0.y + fa - hh * 0.5, hh, t, { key: 'map', face: -sd, calm, shadow: 1 });
   }
-  // shut (or opening): the cloud over it all, and through it what opens the trail
-  const tall = !wide, bx0 = tall ? A.cx : A.x + A.w * 0.27, by0 = PL.y0 + PL.h * (tall ? 0.13 : 0.24), Bd = { w: 150 * u, h: 52 * u }; Bd.x = bx0 - Bd.w / 2; Bd.y = by0 - Bd.h / 2;
-  const colX = tall ? A.cx : A.x + A.w * 0.66, gapX = Math.min(112 * u, A.w * (tall ? 0.3 : 0.16)), rowY = tall ? [PL.y0 + PL.h * 0.37, PL.y0 + PL.h * 0.58] : [PL.y0 + PL.h * 0.3, PL.y0 + PL.h * 0.72];
-  const cells = rows.map((r, j) => ({ ...r, i: r.id - 1, x: colX + ((j % 3) - 1) * gapX, y: rowY[Math.floor(j / 3)] }));
-  const eggAt = { x: tall ? A.cx : bx0, y: PL.y0 + PL.h * (tall ? 0.82 : 0.7) };
-  if (cloudK > 0) {
-    MT.drawLandCloud(ctx, PL, cloudK, t, calm, [{ x: bx0, y: by0, r: 96 * u }, ...cells.map((c2) => ({ x: c2.x, y: c2.y, r: 58 * u })), { x: eggAt.x, y: eggAt.y, r: 60 * u }]);
-    ctx.save(); ctx.globalAlpha *= ss01(cloudK * 1.6);
-    if (MO && !calm) { const k2 = clamp(ms / 0.5, 0, 1); ctx.translate(bx0, by0); ctx.scale(1 + 0.25 * Math.sin(Math.PI * k2), 1 + 0.25 * Math.sin(Math.PI * k2)); ctx.translate(-bx0, -by0); }
-    MG.drawBoard(ctx, Bd, { have: Math.min(have, T.need), need: T.need, a: 1 }, u);
-    let first = true;
-    for (const c2 of cells) { // the world's levels, each with the stars it has: the first one short of three calls (tap: play it again)
-      const Lv = LEVELS[c2.i], can = playable(c2.i), st = c2.stars > 0 ? 'won' : can ? 'open' : 'far', short = c2.stars < 3 && can && first && !open;
-      if (short) { first = false; MS.drawStopCall(ctx, L, c2.x, c2.y, t, calm, !!Lv.boss); }
-      let pr = 0;
-      if (can && tapOk && !open) { ui.button('lv:' + c2.i, '', c2.x - 34 * u, c2.y - 40 * u, 68 * u, 84 * u, { ghost: true }); pr = calm ? 0 : ui.pressAmt('lv:' + c2.i, ui.pressedId === 'lv:' + c2.i); }
-      MS.drawStop(ctx, L, c2.x, c2.y, st, { w, num: Lv.id, stars: c2.stars, boss: !!Lv.boss, DPR, p: pr, part: 'all' });
-    }
-    { const eh = 46 * u, fl = calm ? 0 : Math.sin(t * 1.7) * 3 * u; ctx.drawImage(trailSil(T.skin, eh), eggAt.x - eh * 0.65, eggAt.y - eh * 0.65 + fl, eh * 1.3, eh * 1.3); if (!calm) for (let i = 0; i < 4; i++) { const a = t * 1.1 + i * 1.6, k2 = 0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.9); drawSparkle4(ctx, eggAt.x + Math.cos(a) * eh * 0.8, eggAt.y + fl + Math.sin(a) * eh * 0.85, 4 * u * k2, k2); } }
-    ctx.restore();
-  }
+  // the opening: the cloud over the land parts (a shut trail has no page: its gate on the map shows which nests owe it stars)
+  if (cloudK > 0) MT.drawLandCloud(ctx, PL, cloudK, t, calm, []);
   ctx.restore();
   // the header (the map's own band): back, the trail's name, its stars
   const hb = ctx.createLinearGradient(0, 0, 0, vt + 10 * u);
@@ -12464,7 +12452,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   ctx.fillStyle = hb; ctx.fillRect(0, 0, W_, vt + 10 * u);
   const X0 = A.x + pad, X1 = A.x1 - pad, Y0 = A.y + pad, hy = Y0 + 23 * u, HB = Math.max(46 * u, 48);
   ui.button('back', '', X0, Y0, HB, HB, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: 15 * u });
-  const got = T.levels.reduce((a, _, k) => a + TRL.trailStars(save, w, k), 0), starTxt = open ? `${got} / ${n * 3}` : `${Math.min(have, T.need)} / ${T.need}`, stw = ui.measure(starTxt, 17 * u);
+  const got = T.levels.reduce((a, _, k) => a + TRL.trailStars(save, w, k), 0), starTxt = `${got} / ${n * 3}`, stw = ui.measure(starTxt, 17 * u);
   const chipW = 9 * u + 22 * u + 4 * u + stw + 12 * u, chipX = X1 - chipW;
   ui.glass(chipX, hy - 18 * u, chipW, 36 * u); ui.record({ x: chipX, y: hy - 18 * u, w: chipW, h: 36 * u }, 'trail:chip', 'trail:stars');
   drawStar(ctx, chipX + 9 * u + 11 * u, hy, 9.5 * u, true);
@@ -12474,9 +12462,8 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   // the big button at the thumb: the next stop of the trail, the chest, or (shut) the first level of the world short of three stars
   if (tapOk && !walk) {
     const sz = (wide ? 20 : 23) * u, o = { kind: 'primary', shimmer: true, icon: ICON.play, size: sz, round: 18 * u };
-    const lack = cells.find((c2) => c2.stars < 3 && playable(c2.i));
-    if (!wide && (open ? chestReady || next >= 0 : !!lack)) { const fb = ctx.createLinearGradient(0, ctaY - 30 * u, 0, H_); fb.addColorStop(0, 'rgba(20,10,30,0)'); fb.addColorStop(1, 'rgba(20,10,30,0.5)'); ctx.fillStyle = fb; ctx.fillRect(0, ctaY - 30 * u, W_, H_ - ctaY + 30 * u); }
-    if (!open) { if (lack) ui.button('lv:' + lack.i, `PLAY  Level ${lack.id}`, ctaX, ctaY, ctaW, ctaH, o); }
+    if (!wide && (chestReady || next >= 0)) { const fb = ctx.createLinearGradient(0, ctaY - 30 * u, 0, H_); fb.addColorStop(0, 'rgba(20,10,30,0)'); fb.addColorStop(1, 'rgba(20,10,30,0.5)'); ctx.fillStyle = fb; ctx.fillRect(0, ctaY - 30 * u, W_, H_ - ctaY + 30 * u); }
+    if (!open) { /* (never shown shut) */ }
     else if (chestReady) ui.button('tchest', 'OPEN', ctaX, ctaY, ctaW, ctaH, { ...o, icon: (c, x, y, s2) => drawChest(c, x, y, s2 * 1.2, G.t, 'ready') });
     else if (next >= 0) ui.button('tlv:' + next, 'PLAY', ctaX, ctaY, ctaW, ctaH, o);
   }
@@ -12719,13 +12706,15 @@ function drawLevels() {
   // stood on the road by one landmark while its level's sign stood at another); the stop is the nest on the road
   // 0.8.23 the star trails' branches (under the landmarks, the stops and the hen): a gate across each, the world's stars
   // on its plank. Stars only open it. Open and not looked at yet: the padlock is gone, the plank glows, the way leads
+  const NU = G.trailNudge && t - G.trailNudge.t0 < 3.2 ? G.trailNudge : (G.trailNudge = null); let nuAt = null; // a shut gate was tapped: which nests still owe it stars
   for (const q of MT.trailPlan(L)) {
     if (q.box.y1 - sy < vt - 60 * u || q.box.y0 - sy > H_ + 40 * u) continue;
     const opn = envOpen(q.w) && TRL.trailOpen(save, q.w), seen = TRL.trailSeen(save, q.w), st = !opn || !seen ? 'locked' : TRL.trailWon(save, q.w) ? 'won' : 'open';
-    MT.drawTrailStub(ctx, L, q, sy, st, { t, calm, lockK: opn && !seen ? 1 : undefined, glow: opn && !seen ? (calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 3)) : 0, have: TRL.trailHave(save, q.w), need: q.T.need, star: opn && seen });
+    MT.drawTrailStub(ctx, L, q, sy, st, { t, calm, lockK: opn && !seen ? 1 : undefined, glow: opn && !seen ? (calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 3)) : 0, have: TRL.trailHave(save, q.w), need: q.T.need, star: opn && seen, shake: NU && NU.w === q.w && !calm && t - NU.t0 < 0.5 ? Math.sin((t - NU.t0) * 44) * (1 - (t - NU.t0) / 0.5) * 3.5 * u : 0 });
     if (opn && !TRL.trailChestOpened(save, q.w)) MS.drawLead(ctx, q.P, sy, t, { u, w: MSIDE.forkW(L), calm });
-    const bx = Math.max(A.x, q.box.x0), bw = Math.min(A.x1, q.box.x1) - bx; let by = q.box.y0 - sy, bh = q.box.y1 - q.box.y0; if (bh < 48) { by -= (48 - bh) / 2; bh = 48; }
-    if (!tvQ && by >= vt + 2 * u && by + bh <= tapBot) ui.button('trail:' + q.w, '', bx, by, bw, bh, { ghost: true });
+    // (its tap box starts clear of the nest it leaves: that nest's own tap comes first)
+    const nx = L.stops[q.i].x, cl = L.stopR * 1.5, bx = Math.max(A.x, q.side > 0 ? Math.max(q.box.x0, nx + cl) : q.box.x0), bw = Math.min(A.x1, q.side > 0 ? q.box.x1 : Math.min(q.box.x1, nx - cl)) - bx; let by = q.box.y0 - sy, bh = q.box.y1 - q.box.y0; if (bh < 48) { by -= (48 - bh) / 2; bh = 48; }
+    if (!tvQ && bw >= 40 && by >= vt + 2 * u && by + bh <= tapBot) ui.button('trail:' + q.w, '', bx, by, bw, bh, { ghost: true });
   }
   const PL = MS.PLACES;
   const placeW = Object.keys(PL).map(Number).sort((a, b) => b - a);
@@ -12773,8 +12762,13 @@ function drawLevels() {
       continue;
     }
     if (state === 'cur') { if (!(TR && !TR.arrived)) MS.drawStopCall(ctx, L, x, y, t, calm, boss); curAt = { x, y, o, boss, i }; }
+    else if (NU && w === NU.w && state === 'won' && o.stars < 3) { MS.drawStopCall(ctx, L, x, y, t, calm, boss); if (i === NU.i) nuAt = { x, y }; }
     MS.drawStop(ctx, L, x, y, state, o);
     if (state === 'won' || state === 'cur') pacerStopMark(Lv.id, x, y, L.stopR, t, calm); // the Pacer: a dare met here, or "+1 star here" at a star gate
+  }
+  if (nuAt && !calm) { // the ghost finger on the first nest that owes the gate a star: in, a tap, a tap, away
+    const el = t - NU.t0 - 0.45, a = clamp(el / 0.25, 0, 1) * (1 - clamp((el - 2.2) / 0.4, 0, 1)), q = (Math.max(0, el) % 0.9) / 0.9, down = q > 0.4 && q < 0.65;
+    if (el > 0 && a > 0.01) teachHand(ctx, nuAt.x + L.stopR * 0.7, nuAt.y + L.stopR * (down ? 0.45 : 0.75), Math.min(52 * u, L.stopR * 2.2), down, a * 0.95);
   }
   // 0.8.17 the side quests' doors (render/mapside.js): locked (dim; 0.8.18: the padlock sits on the fork), open (it glows
   // and bobs), won (its stars). A tap on an open one, or on its fork (0.8.18), walks the hen there and opens its card; a
