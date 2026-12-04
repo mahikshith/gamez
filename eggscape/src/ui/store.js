@@ -2516,6 +2516,37 @@ export function drawBoosterPicker(ui, ctx, x, y, w, h, state) {
 // on the whole row: a bright gold rim that blinks twice and rests (a 2.4 s loop), a shine that sweeps across the tiles
 // after the blinks, and (attn.pointer, the caller's first visits of a session) a small tapping hand on the first tile.
 // Calm: the rim stays bright and still, no sweep. The caller stops it for good on a level once the strip was touched.
+// 0.8.23 (mykee 2026-12-04 02:59: the boosters' name "is too small and very close to the horizontal bar of booster. Make
+// it a bit animated and kind of big so that users don't feel missed"): the strip's name is a display word now, gold with
+// a dark edge (it was 14.5 px of brown on the brown soil, 5 px over the row's rim), with clear air between it and the
+// rim. Its letters hop one after the other, a wave from left to right every 2.6 s, and a small star twinkles at each end
+// of it. A tapped booster's name takes its place the same way (it pops in letter by letter). Calm: it stands still.
+// The measures are shared with the card (main.js STRIP): lab the letters, labH their row, tg the air down to the tiles.
+export const stripHead = (s, land) => (land ? { lab: 21 * s, labH: 21 * s, tg: 10 * s } : { lab: 22 * s, labH: 26 * s, tg: 14 * s }); // (the sizes of the card's own words: the coins' 21 on a phone held sideways, the level's 22 upright; lint819 FONTS)
+export const stripHeadH = (s, land) => { const H = stripHead(s, land); return H.labH + H.tg; };
+function stripName(ui, ctx, str, x, y, w, lab, labH, s, t, stars) {
+  let size = lab, tw = ui.measure(str, size);
+  if (tw > w - 8 * s) { size *= (w - 8 * s) / tw; tw = ui.measure(str, size); } // (a long name is set smaller, never cut)
+  const cy = y + labH / 2, x0 = x + w / 2 - tw / 2, P = 2.6, n = str.length;
+  const face = { grad: ['#fff8cf', '#ffc22e'], stroke: '#4a2408', strokeW: Math.max(2.5, size * 0.15), shadow: '#4a2408', shadowD: size * 0.075 };
+  let px = x0;
+  for (let i = 0; i < n; i++) {
+    const ch = str[i], cw = ui.measure(str.slice(0, i + 1), size) - ui.measure(str.slice(0, i), size);
+    if (ch !== ' ') {
+      const q = ((((t - i * 0.07) % P) + P) % P) / 0.42, dy = ui.calm || q >= 1 ? 0 : -Math.sin(q * Math.PI) * size * 0.22;
+      ui.text(ch, px, cy + dy, { ...face, size, noRecord: true, tag: 'strip:label:' + i });
+    }
+    px += cw;
+  }
+  ui.record({ x: x0, y: cy - size / 2, w: tw, h: size }, 'strip:label', undefined, (typeof __DEV__ !== 'undefined' && __DEV__) ? { kind: 'text', size } : null);
+  if (stars && tw < w - 90 * s) for (const d of [-1, 1]) { // a small star at each end, twinkling in turn
+    const sx = x + w / 2 + d * (tw / 2 + 16 * s), k = ui.calm ? 0.8 : 0.55 + 0.45 * Math.sin(t * 3.1 + (d > 0 ? Math.PI : 0)), r = 6.5 * s * (0.75 + 0.25 * k);
+    ctx.save(); ctx.translate(sx, cy); ctx.rotate(ui.calm ? 0 : 0.25 * Math.sin(t * 1.3 + d)); ctx.globalAlpha *= 0.55 + 0.45 * k;
+    ctx.beginPath(); for (let j = 0; j < 8; j++) { const a = (j * Math.PI) / 4 - Math.PI / 2, rr = j % 2 ? r * 0.36 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath();
+    ctx.fillStyle = '#ffe27a'; ctx.fill(); ctx.lineWidth = 1.6 * s; ctx.strokeStyle = '#4a2408'; ctx.stroke();
+    ctx.restore();
+  }
+}
 export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
   const { wallet, selected = new Set(), lastTapped = null, t = 0, hide = [], ad = null, mark = null, first = [], last = [], teach = null, spot = null } = state, s = state.s || ui.u;
   // 0.8.17 spot: a spend moment on one booster not owned ({ id, xf (its hop: dy, sx, sy, a), at(rect), buy }): its picture
@@ -2524,7 +2555,7 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
   const rank = (id) => (first.includes(id) ? 0 : last.includes(id) ? 2 : 1);
   const owned = BOOSTER_ORDER.filter((id) => ownedCount(wallet, id) > 0 && !hide.includes(id)).sort((a, b) => rank(a) - rank(b));
   const toGet = BOOSTER_ORDER.filter((id) => !owned.includes(id) && !hide.includes(id) && BOOSTERS[id] && BOOSTERS[id].price > 0).sort((a, b) => BOOSTERS[a].price - BOOSTERS[b].price);
-  const lab = 14.5 * s, labH = 17 * s, tg = Math.max(2 * s, 6.5 - (labH - lab) / 2), c = Math.min(h - labH - tg, 64 * s), gap = 8 * s; // tg (lint819): the tiles stand at least 6 px under the BOOSTERS label
+  const { lab, labH, tg } = stripHead(s, !!state.land), c = Math.min(h - labH - tg, 64 * s), gap = 8 * s; // (lint819: the tiles stand at least 6 px under the BOOSTERS label; 0.8.23: far more, see stripHead)
   const all = [...(ad && BOOSTERS[ad] ? [{ id: ad, ad: true }] : []), ...owned.map((id) => ({ id, own: true })), ...toGet.map((id) => ({ id }))];
   // 0.8.15: there are eight boosters now and the row holds six tiles. Every booster owned must be within reach (a
   // Scarecrow won on the Lucky Spin that cannot be picked is a broken promise), and no tile shrinks: when they do not
@@ -2541,9 +2572,7 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
   const say = lastTapped && BOOSTERS[lastTapped] && ownedCount(wallet, lastTapped) > 0 ? lastTapped : teach && BOOSTERS[teach] && ownedCount(wallet, teach) > 0 && !selected.has(teach) ? teach : null, tapped = say ? BOOSTERS[say] : null;
   let str = 'BOOSTERS';
   if (tapped) str = tapped.name; // 0.8.19 (mykee, three times: no text explaining the power-ups): its name only; the tap plays what it does on the stage above
-  const lw = Math.min(w, ui.measure(str, lab));
-  if (!tapped && lw < w - 40 * s) { const ly = y + labH / 2, sw = (w - lw) / 2 - 12 * s; ctx.fillStyle = 'rgba(122,80,40,0.25)'; ctx.fillRect(x, ly, sw, 1.5 * s); ctx.fillRect(x + w - sw, ly, sw, 1.5 * s); }
-  ui.text(str, x + w / 2, y + labH / 2, { size: lab, align: 'center', maxW: w, color: tapped ? C.ink : '#9a5a1c', tag: 'strip:label' });
+  stripName(ui, ctx, str, x, y, w, lab, labH, s, t, !tapped);
   // 0.8.16: a full row runs edge to edge (the same left and right edges as the button under it): the room is shared between the tiles
   const jg = n === fit && n > 1 ? (w - n * c) / (n - 1) : gap, ty = y + labH + tg, tw = n * c + (n - 1) * jg, x0 = x + w / 2 - tw / 2;
   let V = null, win = null;

@@ -38,7 +38,7 @@ import { ALLY_DEMOS } from './data/ally-demos.js';
 import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
-import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
+import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
 import * as SK from './skip.js'; // 2026-11-23: the pause page's Skip level (one rewarded video)
@@ -1725,7 +1725,7 @@ async function press(id) {
         if (A.n < 3) {
           ipagerTab('chicks'); // the Chicks tab (0.8.14: on a phone on its side too)
           audio.play('cluck', { pitch: 0.8, vol: 0.5 });
-          break; // 0.8.18 words818: no words: the hand taps the chicks faster and the tiles jump (pickJump)
+          break; // 0.8.18 words818: no words: the hand taps the chicks faster and the chicks on the dial jump (paintChick)
         }
         const open = strikesOpen(), S = open[open.length - 1];
         G.toasts = []; G.toast = null; // (the nudge's own toast goes with it)
@@ -2392,7 +2392,7 @@ async function press(id) {
         if (G.boostSel.has(b)) G.boostSel.delete(b); else { G.boostSel.add(b); if (!(save.seen || {})['bu:' + b]) { save.seen = { ...(save.seen || {}), ['bu:' + b]: 1 }; persist(); } if (G.screen === 'intro' && G.lcHero) G.lcBoostDemo = { lid: G.lcHero.lid, id: b }; } // card819: ticked, it plays its own scene on the stage
         G.boostLast = b;
       } else if (id === 'car:prev' || id === 'car:next') { // the chick picker's arrows: one chick back / on (the row glides, the stage plays it)
-        const R = G.car; if (R && R.step) { const k = clamp(Math.round((R.to != null ? R.to : R.y) / R.step) + (id === 'car:next' ? 1 : -1), 0, Math.round(R.max / R.step)); R.v = 0; R.to = k * R.step; audio.play('ui_tap'); }
+        const R = G.car; if (R && R.step) { R.go = (R.go || 0) + (id === 'car:next' ? 1 : -1); audio.play('ui_tap'); } // (0.8.23: the chicks' dial: store.js carStep takes the step)
       } else if (id === 'inext') { if (introNudge()) return; await press('itab:chicks'); // (owned boosters, none ticked: the first tap shows them, as PLAY did)
       } else if (id && id.startsWith('itab:')) { // the level page's tabs
         if (G.itab !== id.slice(5)) buzz('settle'); // (0.8.17: a light tick as the tab changes)
@@ -8551,7 +8551,6 @@ function shortTip(t) {
 // 2026-11-24 (mykee: "show it to the user visually, some way to select a power chick ... if they click on play, some
 // indication that they need to select a chick"): while a pick is asked for, a hand taps the chicks in turn; after a
 // refused PLAY it taps faster and the tiles jump (pickAsked: seconds since that tap).
-const pickJump = (bt, locked, T) => { const a = T.need && !locked ? pickAsked() : 9, b = Math.min(bt, a); return { bounce: b < 0.45 && !save.calm ? 1.6 * (1 - b / 0.45) : 0, bt: b }; };
 const pickAsked = () => (G.pickAsk && G.level && G.pickAsk.lid === G.level.id && G.pickAsk.n ? G.t - G.pickAsk.t : 99);
 function pickHand(tiles, T, V, s) { // tiles: [{ id, locked, x, y, w, h }] as drawn; V: the row's visible rect
   if (!T || !T.need) return;
@@ -8561,88 +8560,6 @@ function pickHand(tiles, T, V, s) { // tiles: [{ id, locked, x, y, w, h }] as dr
   const press = ph > 0.42 && ph < 0.72, lift = press ? 0 : Math.min(1, Math.abs(ph - 0.57) * 3.2);
   const hx = q.x + q.w * 0.5, hy = q.y + q.h * 0.9, hs = Math.min(q.w * 0.62, 92 * s); // 0.8.14: it taps the card's bottom edge, so the chick, its name and its power stay readable
   teachHand(ctx, hx + lift * hs * 0.1, hy + lift * hs * 0.16, hs, press, 1);
-}
-// one chick card. sel: 0..1 eased selection (lift, grow, bright border, glow, check); dim: another card is chosen
-function chickCard(S, x, y, w, h, s, o) {
-  const sel = o.sel, pulse = o.need && !save.calm ? 1 + 0.018 * Math.sin(G.t * 4 + o.i * 0.9) : 1;
-  const bn = o.bounce ? 1 + 0.07 * o.bounce * Math.sin(o.bt * 24) : 1;
-  const foc = o.foc == null ? sel : o.foc; // foc: 0..1, the one playing on the stage (bigger, raised); sel: the one coming along (border, tick)
-  const k = (1 + 0.06 * foc) * pulse * bn, cx = x + w / 2, cy = y + h / 2 - 4 * s * foc;
-  const ac = o.acc, r = 16 * s;
-  ctx.save();
-  ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-w / 2, -h / 2);
-  if (o.dim) ctx.globalAlpha = 0.8;
-  // (2026-11-19, mykee: the see-through look read as broken) a locked card stays solid; its art gets a dark veil instead
-  if (o.tipGlow && !PERF.low) { ctx.save(); ctx.shadowColor = '#ffc83a'; ctx.shadowBlur = (16 + (save.calm ? 0 : 8 * Math.sin(G.t * 3))) * s; ui.roundRect(0, 0, w, h, r); ctx.fillStyle = '#ffc83a'; ctx.fill(); ctx.restore(); }
-  if (sel > 0.02 && !PERF.low) { // soft glow in the accent colour (a blur pass: not on Low graphics)
-    ctx.save(); ctx.shadowColor = ac; ctx.shadowBlur = 26 * s * sel; ctx.globalAlpha *= sel;
-    ui.roundRect(0, 0, w, h, r); ctx.fillStyle = ac; ctx.fill(); ctx.restore();
-  }
-  ui.frame(0, 0, w, h, { s: s * 0.62, r, shadow: sel < 0.5 });
-  const pad = 7 * s;
-  const PW = POWER_WORDS[S.id] || ['', ''];
-  if (o.wide) { // a lone chick: art on the left; name, power pictogram + words, downside on the right
-    const aw = Math.min(h - 2 * pad, w * 0.4);
-    artStage(pad, pad, aw, h - 2 * pad, s, () => drawStrikeStage(ctx, S.id, pad, pad + 2 * s, aw, h - 2 * pad - 4 * s, G.t));
-    const tx = pad * 2 + aw, tw = w - tx - pad * 1.5, iz = 30 * s;
-    let ty = h / 2 - 38 * s;
-    ui.text(S.name, tx, ty, { size: 19 * s, color: S.col ? ui.tint(S.col[1], -0.3) : ui.C.ink, maxW: tw, noRecord: true }); ty += 34 * s;
-    pictoPower(ctx, S.id, tx + iz / 2, ty, iz, G.t); ui.text(PW[0], tx + iz + 6 * s, ty, { size: 16 * s, color: ui.C.ink, maxW: tw - iz - 6 * s, noRecord: true }); ty += 32 * s;
-    pictoWarn(ctx, tx + iz / 2, ty, iz * 0.7); ui.text(PW[1], tx + iz + 6 * s, ty, { size: 13 * s, color: ui.C.warn, maxW: tw - iz - 6 * s, noRecord: true });
-  } else {
-    const ah = h - 2 * pad - o.textH;
-    const big = o.bare ? 0.3 : 0; // (a picture tile: the chick a third bigger, feet on the same line)
-    artStage(pad, pad, w - 2 * pad, ah, s, () => drawStrikeStage(ctx, S.id, pad, pad + 2 * s - (ah - 4 * s) * big * 0.9, w - 2 * pad, (ah - 4 * s) * (1 + big), G.t));
-    // (the power badge moved off the art, 2026-11-19, mykee: it covered the chick; it now leads the power line below)
-    const bz = Math.min(ah * 0.5, w * 0.36);
-    if (o.locked) { ui.roundRect(pad + 1.5 * s, pad + 3.5 * s, w - 2 * pad - 3 * s, ah - 7 * s, 12 * s); ctx.fillStyle = 'rgba(10,14,30,0.38)'; ctx.fill(); }
-    if (o.locked) { // a padlock on the art, and the coin price on a chip: green when affordable, grey when not
-      const lz = bz * 0.7, lx = o.lockR ? w - pad - lz * 0.65 : pad + lz * 0.65, ly = pad + lz * 0.65; // (lockR: the picker row keeps its left corner for the row's arrow)
-      ctx.beginPath(); ctx.arc(lx, ly, lz * 0.62, 0, 7); ctx.fillStyle = '#25355c'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
-      ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = lz * 0.12; ctx.beginPath(); ctx.arc(lx, ly - lz * 0.12, lz * 0.2, Math.PI, 0); ctx.stroke();
-      ctx.fillStyle = '#ffd24a'; ui.roundRect(lx - lz * 0.3, ly - lz * 0.12, lz * 0.6, lz * 0.42, lz * 0.08); ctx.fill();
-      const price = o.locked.price, ph = o.bare ? Math.min(25 * s, o.textH - 4 * s) : Math.min(22 * s, ah * 0.4), pw = Math.min(w - 2 * pad - 6 * s, ph * 2 + ui.measure(String(price), ph * 0.7)), px = w / 2 - pw / 2, py = o.bare ? pad + ah + (o.textH - ph) / 2 + 1 * s : pad + ah - ph - 3 * s; // (a picture tile: the price under the art, where an open chick has its power's badge)
-      ui.roundRect(px, py, pw, ph, ph / 2); ctx.fillStyle = o.locked.canAfford ? '#3eb42d' : '#8a7a68'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.stroke();
-      drawCoin(ctx, px + ph * 0.55, py + ph / 2, ph * 0.36, G.t);
-      ui.text(String(price), px + ph * 1.0 + (pw - ph) / 2 - ph * 0.1, py + ph / 2 + 0.5 * s, { size: ph * 0.7, align: 'center', color: '#fff', maxW: pw - ph, noRecord: true });
-    }
-    if (o.bare && !o.locked) { // a picture tile: under the art only the power's badge
-      const by = pad + ah + o.textH / 2 + 1 * s;
-      ctx.beginPath(); ctx.arc(w / 2, by, o.bd / 2, 0, 7); ctx.fillStyle = '#25355c'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
-      pictoPower(ctx, S.id, w / 2, by, o.bd * 0.86, G.t);
-    }
-    let ty = pad + ah + o.ns * 0.75;
-    const nmCol = S.col ? ui.tint(S.col[1], -0.3) : ui.C.ink;
-    if (!o.bare) (o.two ? S.name.split(' ') : [S.name]).forEach((wd) => { ui.text(wd, w / 2, ty, { size: o.ns, align: 'center', color: nmCol, maxW: w - 2 * pad, noRecord: true }); ty += o.ns * 1.1; });
-    ty += o.ls * 0.3;
-    if (!o.bare) o.lines.forEach((l, j) => {
-      if (j === 0) { // a solid round badge with the power's pictogram, then the power in words
-        const bd = o.ls * 1.75, tw = Math.min(ui.measure(l, o.ls), w - 2 * pad - bd - 5 * s), x0 = w / 2 - (bd + 5 * s + tw) / 2;
-        ctx.save(); ctx.globalAlpha = 1;
-        ctx.beginPath(); ctx.arc(x0 + bd / 2, ty, bd / 2, 0, 7); ctx.fillStyle = '#25355c'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
-        pictoPower(ctx, S.id, x0 + bd / 2, ty, bd * 0.86, G.t);
-        ctx.restore();
-        ui.text(l, x0 + bd + 5 * s, ty, { size: o.ls, color: ui.C.ink, maxW: tw + 1, noRecord: true });
-      } else ui.text(l, w / 2, ty, { size: o.ls, align: 'center', color: ui.C.ink, maxW: w - 2 * pad, noRecord: true });
-      ty += o.ls * 1.2;
-    });
-  }
-  if (S.premium) { // a premium chick: a gold inner rim and the crown on the card's top-left corner
-    ctx.save(); ui.roundRect(3 * s, 3 * s, w - 6 * s, h - 6 * s, r - 3 * s); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#ffc928'; ctx.stroke(); ctx.restore();
-    drawPremiumBadge(ctx, o.lockR != null ? w / 2 : 16 * s, 4 * s, 11 * s, G.t); // (the picker row: over the middle, clear of the row's arrows and the tick)
-  }
-  if (foc > 0.02 && sel < 0.98) { ctx.save(); ctx.globalAlpha *= foc * (1 - sel); ui.roundRect(0, 0, w, h, r); ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#fff3cf'; ctx.stroke(); ui.roundRect(-1.75 * s, -1.75 * s, w + 3.5 * s, h + 3.5 * s, r + 1.75 * s); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(90,50,16,0.75)'; ctx.stroke(); ctx.restore(); } // in focus, not (yet) the chosen one: a pale rim
-  if (sel > 0.02) { // thick bright border + the check badge
-    ctx.save(); ctx.globalAlpha *= sel; ctx.lineJoin = 'round';
-    ui.roundRect(0, 0, w, h, r); ctx.lineWidth = 5 * s; ctx.strokeStyle = ac; ctx.stroke();
-    ui.roundRect(2.5 * s, 2.5 * s, w - 5 * s, h - 5 * s, r - 2.5 * s); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.stroke();
-    const br = 13 * s, bx = w - 4 * s, by = 4 * s;
-    ctx.beginPath(); ctx.arc(bx, by, br, 0, 7); ctx.fillStyle = '#3eb42d'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(bx - br * 0.45, by + br * 0.02); ctx.lineTo(bx - br * 0.1, by + br * 0.38); ctx.lineTo(bx + br * 0.5, by - br * 0.34);
-    ctx.lineWidth = 3 * s; ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ctx.restore();
-  }
-  ctx.restore();
 }
 
 // ---- the level page (rebuilt 2026-11-19 after mykee: "villains too small", "chick cards too small", "letters too small",
@@ -9186,7 +9103,7 @@ function drawLevelIntro1(L, acc) {
 
   // ---- the bottom: the big button (it breathes), the boosters strip right above it, the ring speed strip above that
   const BTN = Math.max((land ? 56 : 64) * s, 56), BC0 = Math.max(49 * s, 56), bcFull = Math.min((Math.min(W0, 520 * s) - 5 * 8 * s) / 6, 72 * s); // (lint819: PLAY and the booster ticks never under a kid's 56 px; the strip pages when fewer fit)
-  const STRIP = 17 * s + Math.max(2 * s, 6.5 - 1.25 * s) + (land ? BC0 : Math.max(BC0, BC0 + (bcFull - BC0) * clamp((A.h / s - 640) / 160, 0, 1)));
+  const STRIP = stripHeadH(s, land) + (land ? BC0 : Math.max(BC0, BC0 + (bcFull - BC0) * clamp((A.h / s - 640) / 160, 0, 1)));
   const bigButton = (x, y, w) => {
     const nb0 = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done, bs = (land ? 27 : 30) * s, k = calm ? 1 : nb0 ? 1 + 0.06 * Math.abs(Math.sin((G.t - G.goNudge.t0) * Math.PI * 1.6)) : 1 + 0.022 * (0.5 - 0.5 * Math.cos((G.t * Math.PI * 2) / 1.7)); // breathing: the eye lands here (card819: it beats while the nudge waits)
     ctx.save(); if (k !== 1) { ctx.translate(x + w / 2, y + BTN / 2); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + BTN / 2)); }
@@ -9198,7 +9115,7 @@ function drawLevelIntro1(L, acc) {
   if (G.stripLid !== pg.lid) { G.stripLid = pg.lid; G.stripVisits = (G.stripVisits || 0) + (showBoost ? 1 : 0); }
   // 0.8.17: the strip blinks its rim and a hand taps it on the first three level cards of a session (ui/store.js stripAttn)
   const stripAttn = (Lv) => (G.li < 0 || (save.seen || {})['strip:' + Lv.id] ? null : { calm: !!calm, pointer: G.stripVisits <= 3 ? (px, py, c, t) => { const q = calm ? 0.5 : (t % 1.1) / 1.1, down = q > 0.45 && q < 0.7; teachHand(ctx, px, py + (calm ? 0 : -Math.abs(Math.sin(q * Math.PI)) * c * 0.14), Math.min(c * 0.62, 40 * s), down, 1); } : null });
-  const boostState = () => ({ wallet: G.golden ? { ...save.wallet, owned: { ...save.wallet.owned, golden: 0 } } : save.wallet, hide: G.golden ? ['golden'] : [], selected: G.boostSel, lastTapped: G.boostLast, t: G.t,
+  const boostState = () => ({ wallet: G.golden ? { ...save.wallet, owned: { ...save.wallet.owned, golden: 0 } } : save.wallet, hide: G.golden ? ['golden'] : [], selected: G.boostSel, lastTapped: G.boostLast, t: G.t, land,
     ad: adOn ? AD_BOOST[Math.abs(L.id) % AD_BOOST.length] : null, mark: null, attn: spendFx.on('strip') ? null : stripAttn(L), s, scroll: G.boostPg && G.boostPg.lid === L.id ? G.boostPg : (G.boostPg = { lid: L.id, k: 0 }), ...boostUse(L), teach: boostTeach(L), spot: stripSpot(L), buy: G.li >= 0 && !earlyDays() && !G.golden }); // (0.8.21 buy: a booster the purse covers is bought and armed in one tap on its tile)
   const gp = (land ? 10 : 12) * s, mb = land ? 10 * s : clamp(A.h * 0.02, 10 * s, 22 * s);
   // card819: the strip follows a finger (a drag never ticks), glides on with the fling and settles on a whole tile; its
@@ -9221,7 +9138,7 @@ function drawLevelIntro1(L, acc) {
   // turns it. PLAY sits right over the dial, the boosters over PLAY, always in view (they are never in the dial).
   let dialOn = false; const DIALH = (land ? 86 : 112) * s, footH = () => (dialOn ? DIALH + 12 * s : mb);
   const bottom = (x, w, g = gp) => { // from the bottom of the safe rect up; returns the top of what it drew
-    if (dialOn) dialRow(x, A.y1 - DIALH, w, DIALH);
+    if (dialOn) (pick ? chickDial : dialRow)(x, A.y1 - DIALH, w, DIALH);
     let y = A.y1 - footH() - BTN;
     bigButton(x, y, w);
     if (DOTS) { y -= DOTS; for (let i = 0; i < 2; i++) { const on = (i === 1) === pick; ctx.beginPath(); ctx.arc(x + w / 2 + (i - 0.5) * 16 * s, y + DOTS * 0.42, (on ? 4.2 : 3.2) * s, 0, TAU); ctx.fillStyle = on ? '#ffd23a' : 'rgba(255,246,220,0.5)'; ctx.fill(); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(40,20,5,0.6)'; ctx.stroke(); } }
@@ -9425,58 +9342,59 @@ function drawLevelIntro1(L, acc) {
   // ---- the chick picker (the chick's face): its power on the hero, the row of chicks, its way in; Back closes it
   const nI = items.length;
   const R = G.car || (G.car = { y: 0, v: 0, max: 0, t: G.t, lid: null });
-  const NV = land ? 4 : 3;
-  const carDims = (w) => { const gap = 10 * s, cw = (w - (NV - 1) * gap) / NV; return { cw, ch: Math.round(cw * (land ? 1.0 : 1.06)), gap, step: cw + gap }; };
-  const CTOP = (land ? 10 : 16) * s, CBOT = (land ? 12 : 16) * s;
-  const carH = (w) => carDims(w).ch + CTOP + CBOT;
   let handLater = null;
-  const carCenter = () => (nI ? clamp(Math.round(R.y / Math.max(1, R.step || 1)), 0, nI - 1) : 0);
-  const carRow = (x, y, w) => {
-    const D = carDims(w), { cw, ch, step, gap } = D, rowH = ch + CTOP + CBOT;
-    R.step = step; R.max = Math.max(0, (nI - 1) * step);
-    if (R.lid !== L.id + ':' + G.li) { R.lid = L.id + ':' + G.li; R.v = 0; R.to = null; R.pt = G.introPick ? G.introPick.t : 0; R.cb = G.chickBuy || null; R.y = Math.max(0, items.findIndex((it) => it.S.id === T.id)) * step; } // a new level: the picked chick is the one in focus
-    if (G.introPick && G.introPick.t !== R.pt) { R.pt = G.introPick.t; const k = items.findIndex((it) => it.S.id === G.introPick.id); if (k >= 0) { R.v = 0; R.to = k * step; } } // a tapped chick takes the focus
-    if ((G.chickBuy || null) !== R.cb) { R.cb = G.chickBuy || null; const k = items.findIndex((it) => it.S.id === R.cb); if (k >= 0) { R.v = 0; R.to = k * step; } } // so does a locked one
-    glide(R);
-    if (!(G.pdrag && (G.pdrag.sc === R || (G.pdrag.cand && G.pdrag.cand.x === R))) && R.to == null && Math.abs(R.v) < 260) { // snap: always a whole chick
-      const k = clamp(Math.round(R.y / step), 0, nI - 1);
-      if (Math.abs(R.y - k * step) > 0.5) { R.v = 0; R.to = k * step; } else R.y = k * step;
-    }
-    const nv = Math.min(nI, NV), rowW = nv * step - gap, wy = clamp(R.y - Math.floor((NV - 1) / 2) * step, 0, Math.max(0, (nI - NV) * step));
-    const off = (w - rowW) / 2 - wy, V = { x, y, w, h: rowH }, ci = carCenter();
-    G.carRect = V; G.carS = R.max > 0 ? R : null;
-    const r0 = ui.rects.length, b0 = ui.buttons.length, cy = y + CTOP, tl = [];
-    const ns = land ? Math.min(15 * s, ...items.map(({ S }) => (15 * s * (cw - 14 * s)) / Math.max(1, ui.measure(S.name, 15 * s)))) : Math.min(17 * s, cw / 7.2), ls = Math.min(13.5 * s, cw / 9);
-    const lines = items.map(({ S }) => (land ? [] : wrapText((POWER_WORDS[S.id] || [''])[0], ls, cw - 14 * s - ls * 2.2).slice(0, 1)));
-    // (0.8.23, the card's second page: the tiles are pictures: the chick and its power's badge. The one in focus has its
-    // name and what it does over the stage, so a tile repeats no words: 22 to 26 words on the page before, 12 at most now)
-    const two = false, bd = Math.min(30 * s, cw * 0.26), textH = bd + 8 * s;
-    const az = Math.max(44, 44 * s), cutG = Math.max(6.5, 7 * s), ay = cy + 7 * s + (ch - 14 * s - textH) / 2 - az / 2, aLx = Math.max(x - az * 0.37, A.x + 2), aRx = Math.min(x + w - az * 0.63, A.x + A.w - az - 2), aL = nI > 1 && ci > 0 ? aLx : null, aR = nI > 1 && ci < nI - 1 ? aRx : null;
-    ctx.save(); ctx.beginPath(); ctx.rect(x - 8 * s, y, w + 16 * s, rowH); ctx.clip();
-    const Asel = (G.cardSel || (G.cardSel = {})), Afoc = (G.cardFoc || (G.cardFoc = {}));
-    const ease = (M, id, want) => { const q = M[id] || (M[id] = { v: want, t: G.t }); const dt = Math.min(0.05, Math.max(0, G.t - q.t)); q.t = G.t; q.v += (want - q.v) * Math.min(1, dt * 14); return q.v; };
-    const paint = (i) => {
-      const { S, locked: LK } = items[i], rx = x + off + i * step;
-      if (rx + cw < x - 12 * s || rx > x + w + 12 * s) return;
-      const sel = ease(Asel, S.id, S.id === T.id ? 1 : 0), foc = ease(Afoc, S.id, i === ci ? 1 : 0);
-      const pk = G.introPick && G.introPick.id === S.id ? G.introPick : null, bt = pk ? G.t - pk.t : 9;
-      ctx.save(); ctx.globalAlpha *= 1 - (T.need ? 0.1 : 0.22) * (1 - foc);
-      chickCard(S, rx, cy, cw, ch, s, { sel, foc, lockR: rx + cw / 2 < x + w / 2 - 1, dim: false, locked: LK, tipGlow: !!(LK && G.introTip && G.introTip.id === S.id), need: T.need, i, acc: G.introAcc, wide: false, bare: true, bd, lines: lines[i], ls, ns, two, textH, ...pickJump(bt, !!LK, T) });
-      ctx.restore();
-      const x0r = Math.max(rx, aLx + az + cutG), x1r = Math.min(rx + cw, aRx - cutG); // (both sides alike, an arrow there or not: the row of tap boxes stays centred)
-      if (x1r - x0r < 12 * s) return;
-      const rect = { x: x0r, y: cy, w: x1r - x0r, h: ch }, bid = LK ? 'stk:buy:' + S.id : 'stk:pick:' + S.id;
-      ui.record(rect, 'btn:' + bid, 'btn:' + bid); ui.buttons.push({ id: bid, ...rect });
-      tl.push({ id: S.id, locked: !!LK, x: rx, y: cy, w: cw, h: ch });
-    };
-    for (let i = 0; i < nI; i++) if (i !== ci) paint(i);
-    if (nI) paint(ci); // the one in focus last: raised over its neighbours
+  const carCenter = () => (nI ? clamp(Math.round((R.tgt != null ? R.tgt : R.y) / Math.max(1, R.step || 1)), 0, nI - 1) : 0);
+  // 0.8.23 (mykee 2026-12-04 02:59: "apply the same carousel for power chicks in the following card too"): the chicks
+  // stand on the same DIAL as the level's cast on the page before: the one in the gold ring plays its power on the
+  // stage, and it is the one that comes along (the chick a swipe brings into the ring is taken: no second tap). A
+  // locked chick in the ring takes nobody's place: the chick that comes keeps its green tick on the dial, and the row
+  // over PLAY says how the locked one is unlocked. The arrows still step one chick (wayBand: at that row's two ends).
+  const paintChick = (it, X, Y, r, i) => {
+    const S = it.S, LK = it.locked, mine = S.id === T.id, pk = G.introPick && G.introPick.id === S.id ? G.t - G.introPick.t : 9;
+    const ask = T.need && !LK && !calm ? pickAsked() : 9; // PLAY pressed with no chick taken: the chicks that can come jump
+    const k = (pk < 0.3 && !calm ? 1 + 0.14 * Math.sin((pk / 0.3) * Math.PI) : 1) * (ask < 0.45 ? 1 + 0.11 * (1 - ask / 0.45) * Math.sin(ask * 24) : 1);
+    ctx.save(); ctx.translate(X, Y); ctx.scale(k, k);
+    const gr = ctx.createLinearGradient(0, -r, 0, r); gr.addColorStop(0, LK ? '#aeb6c8' : '#bfe6ff'); gr.addColorStop(1, LK ? '#5b6680' : '#5a9fd8');
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = gr; ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r - 2 * s, 0, TAU); ctx.clip();
+    drawStrikeChick(ctx, S.id, 0, r * 0.2, r * 1.45, calm ? 0.4 : G.t + i * 0.37, { feet: false, fog: false });
+    if (LK) { ctx.fillStyle = 'rgba(10,14,30,0.42)'; ctx.fillRect(-r, -r, 2 * r, 2 * r); }
     ctx.restore();
-    clipRecorded(r0, b0, V);
-    if (aL != null) ui.button('car:prev', '', aL, ay, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
-    if (aR != null) ui.button('car:next', '', aR, ay, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
-    handLater = () => pickHand(tl, T, V, s);
-    if (nI > 1) for (let p = 0; p < nI; p++) { ctx.beginPath(); ctx.arc(x + w / 2 + (p - (nI - 1) / 2) * 13 * s, y + rowH - 6 * s, (p === ci ? 4 : 3) * s, 0, TAU); ctx.fillStyle = p === ci ? '#ffd24a' : 'rgba(255,240,210,0.45)'; ctx.fill(); }
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = mine ? '#b9f29a' : '#fff6dc'; ctx.stroke();
+    if (LK) { // a padlock badge
+      const lz = Math.max(9 * s, r * 0.46), lx = r * 0.68, ly = r * 0.62;
+      ctx.beginPath(); ctx.arc(lx, ly, lz * 0.78, 0, TAU); ctx.fillStyle = '#2a1a0a'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#ffe27a'; ctx.stroke();
+      ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = lz * 0.16; ctx.beginPath(); ctx.arc(lx, ly - lz * 0.12, lz * 0.26, Math.PI, 0); ctx.stroke(); ctx.fillStyle = '#ffd24a'; ui.roundRect(lx - lz * 0.38, ly - lz * 0.14, lz * 0.76, lz * 0.58, lz * 0.1); ctx.fill();
+    } else if (mine) { // the one that comes along: a green tick (it pops as the chick is taken)
+      const tz = Math.max(8 * s, r * 0.36) * (pk < 0.35 && !calm ? 0.6 + 0.4 * backK(pk / 0.35) : 1), tx = r * 0.7, ty = -r * 0.66;
+      ctx.beginPath(); ctx.arc(tx, ty, tz, 0, TAU); ctx.fillStyle = '#3cb043'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tx - tz * 0.45, ty); ctx.lineTo(tx - tz * 0.1, ty + tz * 0.35); ctx.lineTo(tx + tz * 0.5, ty - tz * 0.35); ctx.lineWidth = 2 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+    }
+    ctx.restore();
+    if (dialE > 0.99) ui.record({ x: X - r, y: Y - r, w: 2 * r, h: 2 * r }, 'intro:chk' + i, 'intro:dial');
+  };
+  const takeChick = (pid) => { G.stkSel = { lid: G.level.id, id: pid }; G.introPick = { id: pid, t: G.t, lid: G.level.id }; G.sim.stkEquip(strikeFor(G.level, G.li)); audio.play('cluck', { pitch: 2.2, vol: 0.5 }); };
+  const chickDial = (x, y, w, h) => {
+    const r = Math.max(22, Math.min(30 * s, h * 0.3)), step = 2 * r + 16 * s, at = (id) => items.findIndex((it) => it.S.id === id);
+    if (R.lid !== L.id + ':' + G.li) { Object.assign(R, { lid: L.id + ':' + G.li, v: 0, tgt: null, goto: null, go: 0, at: null, user: false, pt: G.introPick ? G.introPick.t : 0, cb: G.chickBuy || null, y: Math.max(0, at(T.id)) * step }); } // a new level: the chick that comes along stands in the ring
+    if (R.step && R.step !== step) { R.y = (R.y / R.step) * step; if (R.tgt != null) R.tgt = (R.tgt / R.step) * step; } // the screen turned
+    if (G.introPick && G.introPick.t !== R.pt) { R.pt = G.introPick.t; const k = at(G.introPick.id); if (k >= 0) R.goto = k; } // a tapped chick turns into the ring
+    if ((G.chickBuy || null) !== R.cb) { R.cb = G.chickBuy || null; const k = at(R.cb); if (k >= 0) R.goto = k; } // so does a locked one
+    const held = !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === R);
+    if (held) R.user = true;
+    if (R.go) R.user = true; // (an arrow is the player's turn of the dial too)
+    dialStep(R, nI, step, G.t, held, calm);
+    if (R.tick) { R.tick = 0; if (held || R.user) buzz('tick'); }
+    // the chick the player's turn brought into the ring comes along (a locked one takes nobody's place)
+    if (R.user && !held && R.tgt != null && Math.abs(R.y - R.tgt) < step * 0.08) {
+      const it = items[clamp(Math.round(R.tgt / step), 0, nI - 1)]; R.user = false;
+      if (it && !it.locked && it.S.id !== T.id) { takeChick(it.S.id); R.pt = G.introPick.t; }
+    }
+    if (R.max > 0) { G.carRect = { x, y: y - 6 * s, w, h: h + 6 * s }; G.carS = R; }
+    const e = (dialE = calm ? 1 : ease01(clamp((st - 0.08) / 0.4, 0, 1)));
+    const D = shopDial(ui, ctx, items, clamp(R.y / step, 0, nI - 1), x, w, y, h, s, G.t, e, DPR, () => false, { paint: (c, it, X, Y, rr, i) => paintChick(it, X, Y, rr, i), id: (it) => (it.locked ? 'stk:buy:' : 'stk:pick:') + it.S.id, tag: 'intro:dial', centre: true });
+    const ci = carCenter(), cI = items[ci];
+    if (cI && e > 0.99) handLater = () => pickHand([{ id: cI.S.id, locked: !!cI.locked, x: D.cx - D.ring, y: D.cy - D.ring, w: 2 * D.ring, h: 2 * D.ring * 1.25 }], T, { x, y, w, h }, s);
   };
   const cS = nI ? items[carCenter()] : null;
   // the chick in focus on the hero: its power playing, its name, what it does and its downside in a few words
@@ -9521,6 +9439,14 @@ function drawLevelIntro1(L, acc) {
       ui.text(str, px + 38 * s, cy, { size: 17 * s, color: '#fff', tag: 'intro:yours' });
     } else ui.text(T.need ? 'Tap a chick' : 'Tap to take it', x + w / 2, cy, { size: 17 * s, align: 'center', maxW: w, color: T.need ? '#ffd27a' : '#fff3cf', stroke: INK, strokeW: 4 * s, tag: 'intro:taketip' });
   };
+  // the way in with the dial's arrows at its two ends, at thumb level and off the stage's picture: one chick back, one on
+  const wayBand = (x, y, w) => {
+    if (nI < 2) return wayRow(x, y, w);
+    const az = WAYH, ci = carCenter(), g2 = 8 * s;
+    if (ci > 0) ui.button('car:prev', '', x, y, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
+    if (ci < nI - 1) ui.button('car:next', '', x + w - az, y, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
+    wayRow(x + az + g2, y, w - 2 * (az + g2));
+  };
 
   // ---- the page
   const hdrY = A.y + 6 * s;
@@ -9534,10 +9460,11 @@ function drawLevelIntro1(L, acc) {
   if (!land) {
     const iw = W0, top = hdrY + hdrH, Vw = A.w - 8 * s;
     if (pick) {
+      dialOn = nI > 0;
       const y0 = A.y1 - bottomH(iw);
       stageBack(null, { y: y0 - gp });
-      let y = y0 - gp - WAYH; const wy = y; y -= gp + carH(iw); const cy = y;
-      pickHero({ x: x0, y: top + 2 * s, w: iw, h: y - gp * 0.5 - top - 2 * s }); carRow(x0, cy, iw); wayRow(x0, wy, iw);
+      const wy = y0 - gp - WAYH, V = { x: x0, y: top + 2 * s, w: iw, h: wy - gp - top - 2 * s };
+      pickHero(V); wayBand(x0, wy, iw);
       header(x0, hdrY, iw); bottom(x0, iw);
     } else {
       dialOn = nF > 0;
@@ -9567,11 +9494,9 @@ function drawLevelIntro1(L, acc) {
     const top = hdrY + hdrH + 4 * s, V = { x: lx, y: top, w: lw, h: A.y1 - 8 * s - top };
     stageBack(V, { x: rx - gap2 / 2 });
     if (pick) {
-      let y = A.y1 - bottomH(rw);
-      pickHero(V);
-      y -= gp + WAYH; const wy = y; y -= gp + carH(rw);
-      const cy = Math.max(top, y - Math.max(0, (y - top) * 0.5));
-      carRow(rx, cy, rw); wayRow(rx, wy, rw);
+      dialOn = nI > 0;
+      const yb = A.y1 - bottomH(rw), wy = top + Math.max(0, (yb - gp - WAYH - top) * 0.5); // the way in stands in the middle of the room over PLAY
+      pickHero(V); wayBand(rx, wy, rw);
       header(x0, hdrY, W0); bottom(rx, rw);
     } else {
       const avail = A.y1 - mb - top, rest = bottomH(rw, 0) - mb, strip = ringStripH(x0, rw, s) > 0;
@@ -9582,7 +9507,7 @@ function drawLevelIntro1(L, acc) {
       const nb = (goals ? 1 : 0) + (showBoost ? 1 : 0) + (strip ? 1 : 0) + 1;
       dialOn = nF2 > 0; const rest2 = bottomH(rw, 0) - mb;
       const want = goals ? STARH : 0;
-      const fit = want > 0 ? clamp((avail - rest2 - 8 * s * nb) / want, 0.82, 1) : 1;
+      const fit = want > 0 ? clamp((avail - rest2 - 7 * s * nb) / want, 0.82, 1) : 1; // (0.8.23: 7, was 8: the boosters' bigger name takes its room from the gaps, a pixel each, not from the goals)
       const SH = STARH * fit, used = (goals ? SH : 0) + rest2;
       const g = Math.max(4 * s, (avail - used) / nb);
       let by = top + g;
