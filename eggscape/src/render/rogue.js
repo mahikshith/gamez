@@ -281,12 +281,54 @@ function leafPerch(ctx, k, t, seed) {
   leaf(-L * 0.95, -th * 0.15, Math.PI - 0.35, 0.24 * k, false); leaf(L * 0.95, -th * 0.15, 0.35, 0.24 * k, false); leaf(0.17 * k, th * 0.7, 1.2, 0.17 * k, false); // (its own leaves, and one off the vine)
   ctx.restore();
 }
+// It never shares space with a raider (house rule: creatures never overlap). The perch rides its ring, so a chick on an
+// inner ring can be turned right under a snake crawling the channel above it, or squeezed between two: then it flutters
+// up off its twig, wings beating, to the nearest clear air (it keeps the spot it found while that stays clear), and
+// drops back onto its twig once the bodies have passed. Drawing only: the rules (sim/guard.js) still throw from the perch.
+const DODGE = { chick: 0.4, gap: 0.08, head: 0.3, max: 1.1, step: 0.1, dirs: 16, ease: 6 }; // its own radius (m, the shell cap included); the air left between them; a head is bigger than the body; the farthest it flies; the search's steps; how gently it settles back (1/s)
+function towerDodge(sim, G, P, up, M, t, calm) {
+  const cx = P.x, cy = P.y + up + 0.02, near = [];
+  for (const S of sim.snakes || []) { // (only the parts of a body it could meet)
+    if (S.gone || !S.pts || S.pts.length < 2) continue;
+    const sz = S.size || 1;
+    const h = S.pts[0], h1 = S.pts[1], hl = Math.hypot(h.x - h1.x, h.y - h1.y) || 1, fx = h.x + ((h.x - h1.x) / hl) * 0.25 * sz, fy = h.y + ((h.y - h1.y) / hl) * 0.25 * sz; // (its snout and jaw reach ahead of its head's point)
+    const add = (x, y, need) => { if (Math.hypot(cx - x, cy - y) < need + DODGE.max) near.push(x, y, need); };
+    add(fx, fy, 0.29 * sz + DODGE.chick + DODGE.gap + DODGE.head * sz);
+    add(h.x + ((h.x - h1.x) / hl) * 0.6 * sz, h.y + ((h.y - h1.y) / hl) * 0.6 * sz, DODGE.chick + DODGE.gap + 0.08 * sz); // (and its flicking tongue)
+    for (let i = 0; i < S.pts.length; i++) add(S.pts[i].x, S.pts[i].y, 0.29 * sz + DODGE.chick + DODGE.gap + DODGE.head * sz * Math.max(0, 1 - i / 4)); // (the head, then the neck narrowing to the body)
+  }
+  const clear = (ox, oy) => { for (let j = 0; j < near.length; j += 3) if (Math.hypot(cx + ox - near[j], cy + oy - near[j + 1]) < near[j + 2]) return false; return true; };
+  let ox = 0, oy = 0;
+  if (!clear(0, 0)) {
+    if (M.ox !== undefined && (M.ox || M.oy) && clear(M.ox, M.oy)) { ox = M.ox; oy = M.oy; } // (where it hangs is still clear: it stays)
+    else {
+      const a0 = M.ox || M.oy ? Math.atan2(M.oy, M.ox) : Math.atan2(cy, cx); // (search from where it went last, else out from the vault's middle)
+      let found = false;
+      for (let r = DODGE.step; r <= DODGE.max + 1e-6 && !found; r += DODGE.step) {
+        for (let q = 0; q < DODGE.dirs && !found; q++) { // (alternating either side of the first way: 0, +1, -1, +2, -2 ...)
+          const a = a0 + (q % 2 ? 1 : -1) * Math.ceil(q / 2) * (TAU / DODGE.dirs), x = Math.cos(a) * r, y = Math.sin(a) * r;
+          if (clear(x, y)) { ox = x; oy = y; found = true; }
+        }
+      }
+      if (!found) { ox = Math.cos(a0) * DODGE.max; oy = Math.sin(a0) * DODGE.max; }
+    }
+  }
+  if (calm || M.dt === undefined || ox || oy) { M.ox = ox; M.oy = oy; } // (it gets out of the way at once ...)
+  else { const e = 1 - Math.exp(-DODGE.ease * clamp(t - M.dt, 0, 0.1)); M.ox *= 1 - e; M.oy *= 1 - e; if (Math.hypot(M.ox, M.oy) < 0.005) M.ox = M.oy = 0; } // (... and settles back gently)
+  M.dt = t;
+  return { x: M.ox, y: M.oy, f: clamp(Math.hypot(M.ox, M.oy) / 0.12, 0, 1) };
+}
 // one tower: the perch, the chick on it, the thing in the air
 export function drawTower(ctx, sim, G, k, t, calm) {
   const tt = calm ? 0 : t, P = sim.towerPerch(G), M = towerMem(sim, G, t), Q = towerPose(sim, G, tt, M, P), s = TOWER.size * k, C = COL[G.k] || COL.freeze;
   const up = TOWER.th * 0.45 + 0.53 * TOWER.size; // from the ring's line up to the rig's origin (its feet are 0.53 s under it)
+  const D = towerDodge(sim, G, P, up, M, t, calm);
+  if (D.f > 0.01 && G.ph !== 'throw') { // off its twig: wings beating fast, eyes wide, no resting while a body slides by
+    Q.o.mood = 'ready'; Q.o.blink = 0; Q.o.fog = 0; Q.o.wing = Math.max(Q.o.wing || 0, D.f * (0.55 + 0.45 * Math.abs(Math.sin(tt * 26 + G.id)))); Q.o.trail = 0.3 * Math.sin(tt * 13 + G.id) * D.f; Q.rot *= 1 - D.f;
+  }
   px(ctx, P.x, P.y, k, () => leafPerch(ctx, k, tt, G.id * 2.3));
-  px(ctx, P.x, P.y + up, k, () => {
+  if (D.f > 0.01) { ctx.save(); ctx.globalAlpha = 0.25 * D.f; ctx.fillStyle = '#20140c'; ctx.beginPath(); ctx.ellipse(P.x, P.y + TOWER.th * 0.6, 0.16, 0.035, 0, 0, TAU); ctx.fill(); ctx.restore(); } // (its shadow stays on the twig)
+  px(ctx, P.x + D.x, P.y + up + D.y, k, () => {
     ctx.scale(M.face, 1); // (the rig faces +x)
     ctx.translate(Q.dx * s, Q.dy * s);
     ctx.translate(0, 0.53 * s); ctx.rotate(Q.rot); ctx.translate(0, -0.53 * s); // it leans about its feet
@@ -294,7 +336,7 @@ export function drawTower(ctx, sim, G, k, t, calm) {
     drawStrikeChick(ctx, G.k, 0, 0, s, tt + G.id * 3.1, Q.o);
   });
   if (G.ph === 'throw') { // the thing in the air: an arc from its wing to the mark, a fading wake behind it
-    const v = clamp(G.t / GUARD.fly, 0, 1), x0 = P.x + M.face * 0.12, y0 = P.y + up + 0.45 * TOWER.size, at = (q) => ({ x: lerp(x0, G.tx, q), y: lerp(y0, G.ty, q) + 0.55 * Math.sin(Math.PI * q) * (1 - q * 0.35) });
+    const v = clamp(G.t / GUARD.fly, 0, 1), x0 = P.x + D.x + M.face * 0.12, y0 = P.y + D.y + up + 0.45 * TOWER.size, at = (q) => ({ x: lerp(x0, G.tx, q), y: lerp(y0, G.ty, q) + 0.55 * Math.sin(Math.PI * q) * (1 - q * 0.35) });
     for (let i = 4; i >= 1; i--) { const q = v - i * 0.07; if (q <= 0) continue; const p = at(q); ctx.save(); ctx.globalAlpha = 0.5 * (1 - i / 5); ctx.fillStyle = C[i % 2 ? 0 : 2]; ctx.beginPath(); ctx.arc(p.x, p.y, 0.08 * (1 - i / 6), 0, TAU); ctx.fill(); ctx.restore(); }
     const p = at(v), p1 = at(Math.min(1, v + 0.02)), dirA = Math.atan2(-(p1.y - p.y), p1.x - p.x);
     px(ctx, p.x, p.y, k, () => { ctx.rotate(G.k === 'freeze' ? dirA + Math.PI / 2 : G.k === 'bomb' ? tt * 9 * M.face : 0); THING[G.k](ctx, s * 0.34, tt + G.id); });
