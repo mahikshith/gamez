@@ -453,6 +453,40 @@ function farmRoad(c, L, plan) {
   c.restore();
 }
 
+// the Sunflower Trail's lane, painted like the map's farm road (farmRoad above): the same width (LANE_W = the map's
+// roadW), a soft dark verge, packed dirt in three tones lit along the crown, two wheel ruts, grass creeping over the
+// edges and a few stones. PL.P: the lane's points (screen coords).
+export const LANE_W = 30; // x u, as mapscene.js roadW
+function lanePts(Q, off) { // an offset curve along a polyline [{x, y}]: off > 0 to its right
+  const out = [];
+  for (let k = 0; k < Q.length; k++) {
+    const a = Q[Math.max(0, k - 1)], b = Q[Math.min(Q.length - 1, k + 1)], dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1;
+    out.push(Q[k].x - (dy / n) * off, Q[k].y + (dx / n) * off);
+  }
+  return out;
+}
+function farmLane(c, PL, u) {
+  const Q = PL.P, rw = LANE_W * u, mid = lanePts(Q, 0);
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  strokeLine(c, mid); c.strokeStyle = 'rgba(60,70,20,0.2)'; c.lineWidth = rw + 14 * u; c.stroke();
+  strokeLine(c, mid); c.strokeStyle = 'rgba(80,60,20,0.3)'; c.lineWidth = rw + 7 * u; c.stroke();
+  strokeLine(c, mid); c.strokeStyle = P.dirtLo; c.lineWidth = rw + 3 * u; c.stroke();
+  strokeLine(c, mid); c.strokeStyle = P.dirt; c.lineWidth = rw - 2 * u; c.stroke();
+  strokeLine(c, lanePts(Q, -2 * u)); c.strokeStyle = 'rgba(245,222,170,0.55)'; c.lineWidth = rw * 0.42; c.stroke();
+  for (const o of [-rw * 0.24, rw * 0.24]) {
+    strokeLine(c, lanePts(Q, o)); c.strokeStyle = 'rgba(140,96,48,0.45)'; c.lineWidth = 2.6 * u; c.stroke();
+    strokeLine(c, lanePts(Q, o - 1.6 * u)); c.strokeStyle = 'rgba(255,236,190,0.35)'; c.lineWidth = 1 * u; c.stroke();
+  }
+  const R = rng(59), step = Math.max(1, Math.round((7 * u) / Math.max(1e-3, PL.len / Q.length)));
+  for (let k = 0; k < Q.length; k += step) {
+    const a = Q[Math.max(0, k - 1)], b = Q[Math.min(Q.length - 1, k + 1)], dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1, nx = -dy / n, ny = dx / n;
+    const side = R() < 0.5 ? -1 : 1, off = side * (rw * 0.5 + (R() - 0.3) * 3 * u), ex = Q[k].x + nx * off, ey = Q[k].y + ny * off;
+    if (R() < 0.55) tuft(c, ex, ey, (5 + R() * 4) * u, P.g3, P.g1, R);
+    if (R() < 0.16) { const o2 = (R() - 0.5) * rw * 0.8, sx = Q[k].x + nx * o2, sy = Q[k].y + ny * o2, sr = (1.6 + R() * 2.2) * u; ell(c, sx + 0.6 * u, sy + 0.8 * u, sr, sr * 0.6, 'rgba(90,60,30,0.35)'); ell(c, sx, sy, sr, sr * 0.62, P.stone); ell(c, sx - sr * 0.3, sy - sr * 0.25, sr * 0.45, sr * 0.25, '#e6dccb'); }
+  }
+  c.restore();
+}
+
 // drifts of tufts and flowers: gathered in clumps around a few spots, not sprinkled
 function drifts(c, L, plan) {
   const u = L.u, A = L.A, top = plan.top, BH = L.BH, R = rng(71);
@@ -1236,10 +1270,10 @@ export function paintFarmTrail(c, Q) {
   c.fillStyle = rg(c, x0 + w * 0.1, PL.y0, 0, Math.max(w, PL.h) * 0.9, ['rgba(255,236,170,0.18)', 'rgba(255,236,170,0)']); c.fillRect(0, yT, W, yB - yT);
   // worn earth where the path's stops and the chest stand
   for (const p of [...PL.stops, PL.chest]) { const pts = wobble(p.x, p.y + 6 * u, 46 * u, 17 * u, 10, 0.1, Math.round(p.x)); blobPath(c, pts); c.fillStyle = mixA(P.dirt, P.g1, 0.35, 0.55); c.fill(); }
-  if (Q.path) Q.path(c);
+  farmLane(c, PL, u); // mykee 2026-12-04 18:13: the trail's path looked thin and see-through next to the map's road: it is now painted as the farm road itself (its width, verge, dirt tones, ruts, stones, creeping grass)
   // how far a point is from the path and from what stands on it
   const near = (x, y) => { let m = 1e9; for (let k = 0; k < PL.P.length; k += 2) m = Math.min(m, Math.hypot(PL.P[k].x - x, PL.P[k].y - y)); return m; };
-  const busy = (x, y, pad = 0) => near(x, y) < 26 * u + pad || PL.stops.some((p) => Math.abs(x - p.x) < 50 * u + pad && y > p.y - 66 * u - pad && y < p.y + 34 * u + pad) || (Math.abs(x - PL.chest.x) < 54 * u + pad && y > PL.chest.y - 70 * u - pad && y < PL.chest.y + 36 * u + pad);
+  const busy = (x, y, pad = 0) => near(x, y) < 30 * u + pad || PL.stops.some((p) => Math.abs(x - p.x) < 50 * u + pad && y > p.y - 66 * u - pad && y < p.y + 34 * u + pad) || (Math.abs(x - PL.chest.x) < 54 * u + pad && y > PL.chest.y - 70 * u - pad && y < PL.chest.y + 36 * u + pad);
   // things to stand on the land, far to near
   const things = [];
   // sunflower plots: soft-edged patches (a low wave picks where), rows a little staggered

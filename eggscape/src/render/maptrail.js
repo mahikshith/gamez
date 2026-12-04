@@ -30,7 +30,7 @@ export function trailPlan(L) {
   const out = []; L._trail = out;
   sidePlan(L); // (the side quests' doors stand first: a trail keeps off them)
   L.trailKeep = (w) => trailKeep(L, w);
-  const u = L.u, A = L.A, fw = forkW(L), m = fw * 0.5 + 6 * u;
+  const u = L.u, A = L.A, fw = L.roadW * 0.8, m = fw * 0.5 + 6 * u;
   for (const T of TRAILS) {
     const w = T.w, { out: hard, soft } = blockers(L, w), keep = [...sideKeep(L, w), ...beanKeep(L, w)], top = L.bandTop(w);
     let best = null;
@@ -81,7 +81,7 @@ export const trailSpot = (L, w) => trailPlan(L).find((q) => q.w === w) || null;
 // what others keep clear of (the mid gates' boards, a world's small props)
 export function trailKeep(L, w) {
   const q = (L._trail || []).find((p) => p.w === w); if (!q) return [];
-  const u = L.u, mm = forkW(L) * 0.5 + 10 * u, out = [gateBox(q.gate, u)];
+  const u = L.u, mm = L.roadW * 0.4 + 10 * u, out = [gateBox(q.gate, u)];
   for (let k = 0; k < q.P.length; k += 3) out.push({ x0: q.P[k].x - mm, x1: q.P[k].x + mm, y0: q.P[k].y - mm, y1: q.P[k].y + mm });
   if (!q.edge) out.push({ x0: q.end.x - 36 * u, x1: q.end.x + 36 * u, y0: q.end.y - 28 * u, y1: q.end.y + 22 * u });
   return out;
@@ -194,10 +194,9 @@ export function drawGate(c, x, y, o) {
 // the branch as it lies on the map. st: 'locked' | 'open' | 'won'. o: { open (the gate, 0..1), lockK, cloud (0 gone .. 1
 // thick), t, calm, glow } -> the plank's box (screen space)
 export function drawTrailStub(ctx, L, q, sy, st, o = {}) {
-  const u = L.u, P = q.P, fw = forkW(L), K = roadCols(q.w), locked = st === 'locked';
+  const u = L.u, P = q.P, fw = L.roadW * 0.8, K = roadCols(q.w), locked = st === 'locked'; // 0.8 of the road (was the side quests' 0.56: mykee 18:13, too thin)
   const line = () => { ctx.beginPath(); for (let k = 0; k < P.length; k++) { const p = P[k]; if (!k) ctx.moveTo(p.x, p.y - sy); else ctx.lineTo(p.x, p.y - sy); } };
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  if (locked) ctx.globalAlpha *= 0.92;
   line(); ctx.strokeStyle = 'rgba(20,10,0,0.22)'; ctx.lineWidth = fw + 7 * u; ctx.stroke();
   ctx.strokeStyle = K.edge; ctx.lineWidth = fw + 3 * u; ctx.stroke();
   ctx.strokeStyle = K.fill; ctx.lineWidth = fw - 2 * u; ctx.stroke();
@@ -271,7 +270,7 @@ export function landPlan(o) {
 }
 // the land's path: the branch's own strokes, wider (it is this map's road). lit: 0..1 of it walked in gold
 export function drawLandPath(ctx, PL, w, lit = 0, o = {}) {
-  const u = PL.u, K = roadCols(w), P = PL.P, fw = (o.fw || 22) * u;
+  const u = PL.u, K = roadCols(w), P = PL.P, fw = (o.fw || 30) * u; // 30: the map road's width (the land paints its lane as the farm road, mapfarm.js farmLane)
   const line = (n) => { ctx.beginPath(); for (let k = 0; k <= n; k++) { const p = P[k]; if (!k) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); } };
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (!o.gold) { line(P.length - 1); ctx.strokeStyle = 'rgba(20,10,0,0.22)'; ctx.lineWidth = fw + 8 * u; ctx.stroke();
