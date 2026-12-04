@@ -47,8 +47,13 @@ const mini = (o = {}) => ({ id: 997, theme: 'farm', material: 'wood', spacing: 1
 // ---- hearts and waves
 {
   const sim = new Sim(L, { mode: 'medium' });
-  const hp = (b) => sim.snakes.filter((S) => S.brain === b).map((S) => S.hp);
-  ok(hp('sneak').every((h) => h === 2) && hp('bruiser').every((h) => h === 5) && sim.snakes.filter((S) => S.brain !== 'sneak' && S.brain !== 'bruiser').every((S) => S.hp === 3), 'hearts: a sneak 2, a plain snake 3, a bruiser 5');
+  const specs = L.waves.flat(), own = sim.snakes.map((S, i) => specs[i] && specs[i].hp); // (a spec's own hp: the one boss raider the lead allows, 2026-12-04 stage A2)
+  const hp = (b) => sim.snakes.filter((S, i) => S.brain === b && !own[i]).map((S) => S.hp);
+  ok(hp('sneak').every((h) => h === 2) && hp('bruiser').every((h) => h === 5) && sim.snakes.filter((S, i) => S.brain !== 'sneak' && S.brain !== 'bruiser' && !own[i]).every((S) => S.hp === 3) && sim.snakes.every((S, i) => !own[i] || S.hp === own[i]), 'hearts: a sneak 2, a plain snake 3, a bruiser 5 (or the spec\'s own)');
+  const boss = specs.filter((s) => s.hp);
+  ok(boss.length <= 1 && boss.every((s) => s.hp <= 8 && L.waves[2].includes(s)), `at most one boss raider with its own hearts, in wave 3, never over 8 (${boss.map((s) => s.brain + ' ' + s.hp).join() || 'none'})`);
+  ok(L.waves.every((w) => w.length <= 4) && specs.length <= 9, `never more than 4 raiders in a wave, 9 in the level (${L.waves.map((w) => w.length).join(' + ')})`);
+  ok(GUARD.reach >= 1.1 && GUARD.reach <= 1.8, `a tower's reach is 1.1 to 1.8 m (${GUARD.reach})`);
   ok(sim.snakes.filter((S) => S.wave === 0).length === 1 && sim.snakes.filter((S) => S.wave > 0).every((S) => S.gw && S.wait > 1e6), 'only wave 1 comes at the start; the later waves are held back');
   const S0 = sim.snakes[0];
   run(sim, 6);
@@ -139,8 +144,11 @@ for (const k of ['freeze', 'bomb', 'tornado']) {
 }
 // ---- left alone (no ring turned) it is lost, in every mode
 for (const mode of ['easy', 'medium', 'hard']) {
-  const sim = new Sim(L, { mode }); run(sim, 240);
+  const sim = new Sim(L, { mode }), per = [0, 0, 0];
+  for (const e of of(run(sim, 240), 'snakeEat')) { const S = sim.snakes.find((q) => q.id === e.id); if (S) per[S.wave]++; }
   ok(sim.state === 'failed', `${mode}: left alone it is lost (at ${sim.t.toFixed(0)} s, ${sim.guardKept()} eggs left, wave ${sim.gd.w + 1})`);
+  // (the lead, stage A2: "left alone LOST in three modes with at least one egg taken in every wave on Medium and Hard")
+  if (mode !== 'easy') ok(per.every((n) => n >= 1), `${mode}: left alone every wave takes an egg (${per.join(' / ')})`);
 }
 // ---- determinism: two runs match; a snapshot plays on to the same end
 {

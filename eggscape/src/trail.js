@@ -82,19 +82,24 @@ const PLAN = [
     // GUARD THE NEST (mykee 2026-12-02 17:44: "a simple tower defense ... villains could snatch away eggs from us"; 03:25 today:
     // "build a proper guard the nest. Don't make it too easy, and don't make it a slop"): the finale. The three guardians he
     // beat ride rings 1 to 3 as HIS towers (sim/guard.js); snakes raid the nest in three waves; no basket, no clock.
-    // Wave 1 teaches (one slow sneak), wave 2 is two plain snakes from opposite sides, wave 3 a bruiser, two sneaks and a plain
-    // snake from four sides, then the same again from the four sides between, 4 s later. (The lead's wave 3, a bruiser and
-    // two sneaks from three sides, and every lighter one tried, left the planner all five eggs on Hard: strengthened until
-    // it keeps four there; see tools/prove-trail.mjs 709.) Every raider comes in above the ground (the lead, 2026-12-04:
-    // "raiders rise out of the ground"; sim/powers2.js GROUND_ARC, 40 deg either side of straight down, is 140 deg and more
-    // from the top here): the ones from 180 and +-150 come from 130 and -130 now.
+    // Wave 1 teaches (one slow sneak), wave 2 is two plain snakes from opposite sides 5 s apart, wave 3 the boss (a bruiser
+    // with 7 hearts), two sneaks and a plain snake from four sides within 2 s of each other, fast. Three things make him play
+    // rather than watch: the chicks sit OFF the raiders' one natural way in (with no ring turned they take few hearts; he must
+    // bring them, and opening a door for a chick is the trade); the boss and the sneaks come at once from all round, more
+    // than three resting chicks can meet; and these raiders lose patience sooner than the table's (0.8 x DYN.snake.fury:
+    // sim/fury.js), so a gap held away from one buys a few seconds, not the wave. (The lead's stage A2 retune, 2026-12-04: at
+    // most 4 raiders a wave, 9 in all; left alone it is lost in every mode with an egg taken in every wave on Medium and Hard;
+    // the planner keeps 5 / 5 / 3 on Easy / Medium / Hard in 108 / 98 / 83 s, most hearts EARNED (the chick's ring turned
+    // within 3 s of its throw); the browser bot, a move at a time as a person plays, keeps 4 on Medium and 5 on Easy, about
+    // 16 ring turns a minute in waves 2 and 3. See tools/prove-trail.mjs 709.) Every raider comes in above the ground (the
+    // lead, 2026-12-04: "raiders rise out of the ground"; sim/powers2.js GROUND_ARC, 40 deg either side of straight down).
     { base: 6, name: 'Guard the Nest', rule: 'guard', drop: ['orbs', 'time'], eggs: 5, target: 3, set: {
-      rogue: [{ k: 'freeze', ours: true, ring: 1, a: 50 }, { k: 'bomb', ours: true, ring: 2, a: -110 }, { k: 'tornado', ours: true, ring: 3, a: -60 }],
+      dyn: { snake: { fury: { sneak: 4.8, hunter: 7.2, greedy: 8.8, bruiser: 10.4 } } },
+      rogue: [{ k: 'freeze', ours: true, ring: 1, a: -30 }, { k: 'bomb', ours: true, ring: 2, a: -135 }, { k: 'tornado', ours: true, ring: 3, a: -30 }],
       waves: [
         [{ delay: 2, speed: 0.3, a: 30, size: 0.8, kind: 'fast', brain: 'sneak' }],
-        [{ delay: 1, speed: 0.4, a: -60, brain: 'hunter' }, { delay: 4, speed: 0.4, a: 120, brain: 'greedy' }],
-        [{ delay: 1, speed: 0.6, a: 0, size: 1.35, kind: 'constrictor', brain: 'bruiser' }, { delay: 1, speed: 0.65, a: 120, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 1, speed: 0.65, a: -120, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 1, speed: 0.6, a: 130, brain: 'greedy' },
-          { delay: 5, speed: 0.6, a: 60, size: 1.35, kind: 'constrictor', brain: 'bruiser' }, { delay: 5, speed: 0.65, a: -60, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 5, speed: 0.65, a: 130, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 5, speed: 0.6, a: -130, brain: 'greedy' }],
+        [{ delay: 2, speed: 0.55, a: -115, brain: 'hunter' }, { delay: 7, speed: 0.55, a: 65, brain: 'greedy' }],
+        [{ delay: 1, speed: 0.8, a: -35, size: 1.35, kind: 'constrictor', brain: 'bruiser', hp: 7 }, { delay: 1, speed: 0.85, a: -90, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 3, speed: 0.85, a: 25, brain: 'greedy' }, { delay: 2.5, speed: 0.85, a: 105, size: 0.8, kind: 'fast', brain: 'sneak' }],
       ] } },
   ] },
 ];

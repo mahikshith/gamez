@@ -49,9 +49,9 @@ export const GUARD = {
   next: 4, // s from a wave's last raider gone to the next wave
   outR: 0.35, // m beyond the outer ring's reach: an egg there has left the vault and is lost
   hearts: { sneak: 2, bruiser: 5, other: 3 }, // by the snake's brain unless its spec says hp
-  reach: 1.6, warn: 0.6, fly: 0.35, // (reach: the lead's brief, about 2.2 m, to be tuned; 1.6 m is what the waves were tuned and proven with)
+  reach: 1.2, warn: 0.6, fly: 0.35, // (reach: the lead's brief said about 2.2 m, to be tuned, and later 1.1 to 1.8 m: at 1.2 a chick must be brought to a raider, it does not reach one passing by)
   hit: { freeze: { hp: 1, t: 4 }, bomb: { hp: 2, t: 4 }, tornado: { hp: 1, t: 4, shun: 5 } },
-  rest: { freeze: 5, bomb: 7, tornado: 6 }, restMax: 9,
+  rest: { freeze: 7, bomb: 7.5, tornado: 7.5 }, restMax: 9, // (x GUARD.mode: Hard 8.4 / 9 / 9, Easy 5.6 / 6 / 6)
   mode: { easy: 0.8, medium: 1, hard: 1.2 }, // a tower's rest x (the lead's brief: longer on Hard, shorter on Easy)
   pts: 60, // score a heart taken
 };
