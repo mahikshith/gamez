@@ -200,6 +200,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   const U = h, Z = Math.min(h, w * 0.62), cx = x + w / 2; // U: the stage's height (vertical placing); Z: the size of things (a tall stage does not blow them up)
   const Wd = o.world || null;
   ctx.save();
+  stageBox(ctx, x, y, w, h);
   // the panel: the level's own backdrop (else a soft sky and a meadow strip), rounded; o.bare (0.8.18, the level card's
   // hero): no panel and no veil, the scene's things stand on the page's own world (its world.back paints nothing)
   rr(ctx, x, y, w, h, Math.min(18, h * 0.08)); ctx.clip();
@@ -1007,8 +1008,27 @@ function burst(ctx, x, y, r, a, col) {
   ctx.beginPath(); for (let i = 0; i < 16; i++) { const an = (i * Math.PI) / 8, rr2 = i % 2 ? r * 0.5 : r; ctx.lineTo(x + Math.cos(an) * rr2, y + Math.sin(an) * rr2); } ctx.closePath(); ctx.fill();
   ctx.restore();
 }
+// a stage word (BOOM!, NABBED!...) is never cut off (mykee's standing rule: text is never cut off): word() keeps the
+// whole word inside the stage that is being drawn, clear of its soft edge (main.js heroDemo melts the level card's stage
+// into the page over min(w, h) * 0.14 at each side, half that at the foot), whatever the scene asked for, the camera's
+// step back included; a word too long for the stage is set smaller. WB: that inner box in device pixels.
+let WB = null;
+function stageBox(ctx, x, y, w, h) {
+  const m = ctx.getTransform ? ctx.getTransform() : null, b = Math.min(w, h) * 0.14;
+  WB = m && !m.b && !m.c && m.a > 0 && m.d > 0 ? { x0: m.a * (x + b) + m.e, x1: m.a * (x + w - b) + m.e, y0: m.d * (y + b) + m.f, y1: m.d * (y + h - b * 0.5) + m.f } : null;
+}
+const FONT = (size) => `800 ${Math.round(size)}px "Fredoka", "Baloo 2", system-ui, sans-serif`;
 function word(ctx, str, x, y, size, fill, stroke) {
-  ctx.save(); ctx.font = `800 ${Math.round(size)}px "Fredoka", "Baloo 2", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.save(); ctx.font = FONT(size); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const m = WB && ctx.getTransform && ctx.measureText ? ctx.getTransform() : null;
+  if (m && !m.b && !m.c && m.a > 0 && m.d > 0) { // in device pixels: its box (the stroke too) moved inside WB
+    let hw = (ctx.measureText(str).width / 2 + size * 0.14) * m.a, hh = size * 0.62 * m.d;
+    const room = (WB.x1 - WB.x0) / 2;
+    if (hw > room) { size *= room / hw; ctx.font = FONT(size); hw = room; hh = size * 0.62 * m.d; }
+    const X = m.a * x + m.e, Y = m.d * y + m.f;
+    x += (clamp(X, WB.x0 + hw, WB.x1 - hw) - X) / m.a;
+    if (WB.y1 - WB.y0 > 2 * hh) y += (clamp(Y, WB.y0 + hh, WB.y1 - hh) - Y) / m.d;
+  }
   ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.28; ctx.strokeStyle = stroke; ctx.strokeText(str, x, y); ctx.fillStyle = fill; ctx.fillText(str, x, y); ctx.restore();
 }
 function cross(ctx, x, y, r) {
