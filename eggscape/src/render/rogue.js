@@ -286,8 +286,12 @@ function leafPerch(ctx, k, t, seed) {
 // up off its twig, wings beating, to the nearest clear air (it keeps the spot it found while that stays clear), and
 // drops back onto its twig once the bodies have passed. Drawing only: the rules (sim/guard.js) still throw from the perch.
 const DODGE = { chick: 0.4, gap: 0.08, head: 0.3, max: 1.1, step: 0.1, dirs: 16, ease: 6 }; // its own radius (m, the shell cap included); the air left between them; a head is bigger than the body; the farthest it flies; the search's steps; how gently it settles back (1/s)
+// where the hen stands (main.js sets it each frame she is drawn: { x, y (her feet), s (her height, m), gy }): a chick riding
+// the outer ring round the bottom must not land on her head either
+export const TOWER_AVOID = { hen: null };
 function towerDodge(sim, G, P, up, M, t, calm) {
-  const cx = P.x, cy = P.y + up + 0.02, near = [];
+  const cx = P.x, cy = P.y + up + 0.02, near = [], H = sim.rings ? TOWER_AVOID.hen : null; // (not on a card's stand-in vault)
+  if (H) for (const [ox, oy, r] of [[0, 0.42, 0.44], [-0.14, 0.82, 0.32], [0.14, 0.82, 0.32]]) near.push(H.x + ox * H.s, H.y + oy * H.s * (H.gy || 1), r * H.s + DODGE.chick + DODGE.gap); // (her body; her head and comb, whichever way she faces, and the chick riding on her: s is her height to the comb)
   for (const S of sim.snakes || []) { // (only the parts of a body it could meet)
     if (S.gone || !S.pts || S.pts.length < 2) continue;
     const sz = S.size || 1;

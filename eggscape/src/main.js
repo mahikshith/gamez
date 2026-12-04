@@ -106,7 +106,7 @@ import { drawRockHud } from './render/shapes.js';
 import { strikeLayer } from './render/strikehit.js'; // Chick Strike: the villains' hit reactions
 import { streakFlame } from './ui/flame.js';
 import { pictoCheck, pictoCross, pictoWarn, pictoClock, pictoFlame, pictoGem, pictoTarget, pictoCracked, pictoBroken, pictoGoal, pictoPower, pictoPerk, pictoStarMinus, pictoNoVideo } from './ui/picto.js'; // icon-first cards
-import { drawRogues, drawRogueMarks, rogueEvent, drawRogueMap, drawTowerReach } from './render/rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
+import { drawRogues, drawRogueMarks, rogueEvent, drawRogueMap, drawTowerReach, TOWER_AVOID } from './render/rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
 import { drawRaiderHearts, drawWaveMarks, waveMarksW } from './render/guard.js'; // 0.8.23 Guard the Nest: the raiders' hearts, the wave marks
 import { drawStrikeWorld, strikeEvent, drawStrikeButton, drawStrikeToken, drawStrikeStage, drawStrikeChick, strikeSeat } from './render/strike.js';
 import { drawPremiumBadge } from './render/premium.js'; // the premium chicks' crown // Chick Strike powers
@@ -741,7 +741,7 @@ function startLevel(i, opts = {}) {
   if (G.sim.portals.some((pt) => pt.pull || Math.hypot(pt.ax - pt.bx, pt.ay - pt.by) > 0.05) && !save.seen.portalTip) {
     save.seen.portalTip = 1; G.portalTip = 1;
   }
-  G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.henAt = null; G.stkHint = null; G.stkHintN = 0;
+  G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.henAt = null; TOWER_AVOID.hen = null; G.stkHint = null; G.stkHintN = 0;
   G.golden = !!opts.golden || (i === -3 && !!G.boost.golden);
   G.adBoost = opts.adBoost || null;
   G.freeRewind = !!G.boost.rewind;
@@ -7190,6 +7190,7 @@ function drawHenAt(sim, k, t) {
   }
   hx += run;
   G.henAt = { x: hx, y: seat ? seat.y : sim.groundY, s }; // Chick Strike: where the chick rides and launches from
+  TOWER_AVOID.hen = { x: hx, y: seat ? seat.y : sim.groundY, s, gy: sim.gy || 1 }; // (Guard the Nest: a tower chick riding past her keeps clear)
   ctx.save();
   ctx.translate(hx, seat ? seat.y : sim.groundY);
   ctx.scale(1 / k, -1 / k);
