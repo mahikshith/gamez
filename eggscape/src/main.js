@@ -8865,6 +8865,16 @@ function lcKnown(key, L) {
 }
 const LC_ORDER = { rule: -1, boss: 0, villain: 1, hazard: 2, ally: 3, teach: 4, power: 5, floor: 6, orb: 7 };
 // what the card shows: the faces (in row order) and the demos that play by themselves (the new things, at most one; two on a boss)
+// 0.8.23 a star trail stop's villains on its card's dial, as a road level's stand there (the brief, 2026-12-04: "a Farm
+// player may meet his first snake on this trail, and the rogue guardian chicks are new to everyone. Kids do not read: the
+// card has to ACT it"). Its villains only: a stop's moving thorn is the vault's, as on the stop with none (it keeps the
+// card it had). A stop's cast raccoon is Bandit himself (sim/bandit.js reads level.raccoon) with no boss fight: his own
+// scene, on the dial as a villain.
+function trailKinds(L) {
+  const ks = (G.infoKinds || []).filter((k) => (hasPortrait(k) || VILLAIN_INFO[k]) && !LC_HAZ.test(k) && (VILLAIN_INFO[k] || {}).group !== 'hazard');
+  if (L.raccoon && !ks.includes('boss:raccoon')) ks.push('boss:raccoon');
+  return ks.slice(0, 8);
+}
 function lcThings(L, li, kinds) {
   const lid = L.id + ':' + li + ':' + G.run;
   if (G.lcT && G.lcT.lid === lid) return G.lcT;
@@ -8882,7 +8892,7 @@ function lcThings(L, li, kinds) {
   }
   if (road) for (const k of lcExtras(L)) add(k === 'haz:thorns' ? { key: k, type: 'hazard', name: 'Thorns', words: '', plan: orbPlan('orb:thorns'), art: thornArt } : { key: k, type: 'orb', name: k.slice(4), words: '', plan: orbPlan(k), art: eggKindArt(k.slice(4)) });
   for (const k of kinds) {
-    const I = VILLAIN_INFO[k] || { name: k }, type = /^boss:/.test(k) || I.group === 'boss' ? 'boss' : I.group === 'hazard' || LC_HAZ.test(k) ? 'hazard' : 'villain';
+    const I = VILLAIN_INFO[k] || { name: k }, type = li !== -4 && (/^boss:/.test(k) || I.group === 'boss') ? 'boss' : I.group === 'hazard' || LC_HAZ.test(k) ? 'hazard' : 'villain'; // (a trail stop has no boss fight: trailKinds)
     add({ key: 'v:' + k, type, kind: k, name: I.name, words: threatWords(k), plan: howToPlan(k, { harm: true }), art: (c, X, Y, r) => drawVillainPortrait(c, k, X, Y + r * 0.06, r * 2.15, G.t) });
   }
   if (L.twist && TWIST_RULES.includes(L.twist.rule)) { // 0.8.22 the Daily Twist: the day's own rule acts first (render/howto.js move 'rule')
@@ -9052,7 +9062,7 @@ function drawLevelIntro1(L, acc) {
   const u = ui.u, A = ui.A, C = ui.C, calm = save.calm, low = PERF.low, st = G.screenT;
   const land = A.w > A.h * 1.15;
   G.introAcc = tintHex(/^#[0-9a-f]{6}$/i.test((ui.skin && ui.skin.ribbon) || '') ? ui.skin.ribbon : acc);
-  const kinds = (G.li >= 0 || ((G.li === -1 || G.li === -3) && L.twist)) && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : []; // (0.8.22 the Daily Twist shows today's villain: the vault is one he knows, the villain in it is new there)
+  const kinds = G.li === -4 ? trailKinds(L) : (G.li >= 0 || ((G.li === -1 || G.li === -3) && L.twist)) && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : []; // (0.8.22 the Daily Twist shows today's villain: the vault is one he knows, the villain in it is new there)
   const label = G.li === -2 ? 'Lab' : G.li === -4 ? L.name : G.li === -3 ? `Lucky Run · ${luckyS() ? luckyS().at + 1 : 1} of ${RUN.RUN_LEN}` : G.li < 0 ? (L.twist ? 'Daily Twist' : 'Daily Vault') : `${L.id} · ${L.name}`;
   const hardLv = isHardLevel(L) && G.li >= 0 && save.mode !== 'easy'; // 0.8.15: the level before each boss (sim.js HARD_LEVEL)
   const INK = 'rgba(40,20,5,0.9)';
@@ -9230,6 +9240,15 @@ function drawLevelIntro1(L, acc) {
       const sc = (calm ? 1 : old ? 1 - 0.05 * (1 - a) : 0.92 + 0.08 * backK(clamp((G.t - H.tx) / 0.45, 0, 1))) * (0.86 + 0.14 * op), cx = V.x + V.w / 2, cy = V.y + V.h * 0.6;
       ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
       heroDemo(Q.plan, calm ? 0 : G.t - t0, V.x, V.y, V.w, V.h, a * Math.min(1, st / 0.12 + (calm ? 1 : 0)), ho);
+      ctx.restore();
+    }
+    // 0.8.23 a rogue guardian's scene says its two lines (VILLAIN_INFO) over the stage's sky: what it does through the harm,
+    // what beats it through the answer (howto.js o._phase); two lines at most, never cut off, each animated in as it comes
+    const RQ = H.cur.plan, RI = RQ && RQ.move === 'rogue' && VILLAIN_INFO[RQ.kind];
+    if (RI) {
+      const harm = ho._phase === 'harm', fs = 18 * s, ls = wrapText(harm ? RI.does : RI.beat, fs, V.w * 0.9).slice(0, 2);
+      ctx.save(); ctx.globalAlpha *= fa * Math.min(1, st / 0.12 + (calm ? 1 : 0));
+      ls.forEach((l, i) => ui.text(l, V.x + V.w / 2, V.y + 16 * s + i * 23 * s, { size: fs, align: 'center', maxW: V.w * 0.94, color: harm ? '#ffd2c4' : '#e4ffc8', stroke: INK, strokeW: 4.5 * s, tag: 'intro:rgcap' + (i || ''), group: 'intro:rgcap' }));
       ctx.restore();
     }
   };

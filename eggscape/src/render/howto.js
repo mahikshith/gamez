@@ -30,6 +30,7 @@ import { GATOR } from '../sim/bayou.js';
 import { drawEagle, drawLavaRock, drawMeltHole, drawIcicle } from './v3art.js';
 import { drawSalHeat, drawEmberBall } from './salamander.js'; // the game's own red-hot wall (the salamander's harm beat)
 import { CREEP_HIT } from './movethorn.js'; // 0.8.18 the moving thorn
+import { RG, rogueScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock)
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -134,6 +135,8 @@ for (const c of ['ice', 'woods', 'sea', 'cave', 'goggles', 'bow', '']) { const k
 SHOW.emberspit = P('turn', 'Turn the egg out of his line', { fx: 'bonk' }); THREAT.emberspit = 'Tongue lash'; HARM.emberspit = ['chomp', 'EATEN!']; // 0.8.19 (aggroB): the Tongue Lash replaced the ember spit (key kept); his rig acts it (howact.js)
 SHOW.fireup = P('turn', 'Turn its ring: he rides away', { fx: 'bonk' }); THREAT.fireup = 'Goes white-hot'; // 0.8.18 lava (the info panel and the lesson teach the water)
 SHOW.creeper = P('turn', 'Turn it away'); THREAT.creeper = 'Slides, pops'; HARM.creeper = ['creep', 'POP!']; // 0.8.18 the moving thorn
+// 0.8.23 the rogue chicks (a star trail's guardians): their own scene, harm then answer (howact.js rogueScene); the still: the egg on its way home as the throw comes down
+for (const [k, w] of [['roguefreeze', 'Freezes rings'], ['roguebomb', 'Blasts eggs'], ['roguetornado', 'Whirls rings']]) { SHOW[k] = P('rogue', 'Turn the egg away before it lands', { loop: RG.loop, calmT: RG.harm + 1.3 }); THREAT[k] = w; }
 export const threatWords = (kind) => THREAT[kind] || THREAT[String(kind).replace(/^boss:/, '')] || 'Hunts eggs';
 // the first-five ladder (2026-11-20, owner: every level from 2 on hands over a new toy, shown on its level card with the
 // game's own art): the red flame, the twin orb, the thorn curtain, the portal, the glow chick. move 'toy', plan.toy names it.
@@ -219,7 +222,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   const at = (phi, lift) => ({ x: C.x + Math.sin(phi) * (floor - lift), y: C.y + Math.cos(phi) * (floor - lift) });
   const nest = { x: cx, y: y + U * 0.93 };
   const eggS = Wd ? 0.56 * 1.06 * kW : Z * 0.24, vD = Z * (Wd ? 0.8 : 0.5);
-  const m = hp ? 'harm' : !Wd && (plan.move === 'frog' || plan.move === 'fish' || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.move === 'floor') ? 'basic' : plan.move; // the rigs need the game's art
+  const m = hp ? 'harm' : !Wd && (plan.move === 'frog' || plan.move === 'fish' || plan.move === 'rogue' || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.move === 'floor') ? 'basic' : plan.move; // the rigs need the game's art
   const vLift = vD * (Wd ? 0.3 : 0.42);
   // where the villain stops: its nose just short of the egg, worked out in pixels so a big villain never overlaps it
   const vEnd = -Math.asin(clamp((eggS * 0.42 + vD * 0.46) / floor, 0.05, 0.95));
@@ -505,6 +508,11 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
       const d = ease(seg(T, 2.4, 3.1)); th = -gap0 * d;
       eD = seg(T, 3.15, 3.55); done = seg(T, 3.55, 3.9);
     }
+  } else if (m === 'rogue') { // 0.8.23 a guardian chick on its branch (howact.js rogueScene): the harm, then the answer
+    vAlpha = 0; toy = { deco: { thorns: 0 }, look: null };
+    const q = rogueScene(plan.kind, { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, floor, nest, toy, calm, Wd, ctx, dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1) });
+    th = q.th; eA = q.eA; eD = q.eD; done = q.done; eLift = q.eLift; hand = q.hand; miss = q.miss; toy.worry = q.worry;
+    o._phase = q.phase; ctx.globalAlpha *= q.fade; // (a soft cut between its two beats, as between a harm beat and its counter)
   } else if (m === 'rule') { // 0.8.22 a twist's rule
     vAlpha = 0; toy = { deco: { thorns: 0 }, look: null };
     const land = nest.y - (Wd ? eggS * 0.42 : Z * 0.08);
@@ -795,7 +803,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (o._carry != null && o._carry > 0) { const k = o._carry; ex = base.x + (nest.x - base.x) * k; ey = base.y + (land - base.y) * k - Math.sin(k * Math.PI) * U * 0.35; ctx.save(); ctx.globalAlpha *= 1 - seg(k, 0.85, 1); drawStrikeChick(ctx, 'phoenix', ex, ey - eggS * 0.7, eggS * 1.3, t, {}); ctx.restore(); }
     if (done > 0) { ex = nest.x; ey = land; }
     if (o._bubble && !eD && !done) { ctx.save(); ctx.strokeStyle = 'rgba(150,225,255,0.95)'; ctx.lineWidth = 3; ctx.fillStyle = 'rgba(190,240,255,0.25)'; ctx.beginPath(); ctx.arc(ex, ey, eggS * 0.75, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore(); }
-    const worry = AR ? !eD && !done && !!AR.threat : !eD && vAlpha > 0.5 && plan.kind && Math.abs(vA - eA) < 0.7;
+    const worry = AR ? !eD && !done && !!AR.threat : toy && toy.worry != null ? toy.worry : !eD && vAlpha > 0.5 && plan.kind && Math.abs(vA - eA) < 0.7;
     if (slideV > 0.15 && !eD) { // sliding on ice: speed lines trail the egg
       ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, eggS * 0.07);
       for (let i = 0; i < 3; i++) { const a0 = eA - 0.1 - i * 0.025, a1 = a0 - 0.18 * slideV, rr2 = floor - eggS * (0.25 + 0.25 * i); ctx.globalAlpha *= 0.9; ctx.beginPath(); for (let j = 0; j <= 8; j++) { const a = a0 + (a1 - a0) * (j / 8); const X = C.x + Math.sin(a) * rr2, Y = C.y + Math.cos(a) * rr2 - eLift; if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); } ctx.stroke(); }
@@ -814,7 +822,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
   if (toy && toy.over) toy.over();
   if (toy && toy.whoosh) whooshOver(ctx, toy.whoosh.e, eggS, toy.whoosh.w, t, toy.whoosh.cols, calm);
-  if (toy && toy.word && toy.word.k < 1) { const e0 = at(eA, eggS * 1.6), q = toy.word.k; ctx.save(); ctx.globalAlpha *= 1 - seg(q, 0.7, 1); word(ctx, toy.word.s, toy.word.red ? clamp(e0.x - eggS * 0.9, x + Z * 0.4, x + w * 0.5) : clamp(e0.x, x + Z * 0.4, x + w - Z * 0.4), toy.word.red ? Math.max(y + Z * 0.3, e0.y + eggS * 0.2) : e0.y - q * Z * 0.08, Z * 0.15 * (1 + 0.35 * (1 - seg(q, 0, 0.15))), toy.word.red ? '#fff' : '#ffe14a', toy.word.red ? '#c9342c' : '#8a4a00'); ctx.restore(); }
+  if (toy && toy.word && toy.word.k < 1) { const e0 = at(eA, eggS * 1.6), q = toy.word.k; ctx.save(); ctx.globalAlpha *= 1 - seg(q, 0.7, 1); word(ctx, toy.word.s, toy.word.x != null ? clamp(toy.word.x, x + Z * 0.4, x + w - Z * 0.4) : toy.word.red ? clamp(e0.x - eggS * 0.9, x + Z * 0.4, x + w * 0.5) : clamp(e0.x, x + Z * 0.4, x + w - Z * 0.4), toy.word.y != null ? toy.word.y : toy.word.red ? Math.max(y + Z * 0.3, e0.y + eggS * 0.2) : e0.y - q * Z * 0.08, Z * 0.15 * (1 + 0.35 * (1 - seg(q, 0, 0.15))), toy.word.red ? '#fff' : '#ffe14a', toy.word.red ? '#c9342c' : '#8a4a00'); ctx.restore(); }
   if (toy && toy.burst && toy.burst.k < 1) { const B = toy.burst; ctx.save(); ctx.globalAlpha *= 1 - B.k; ctx.strokeStyle = B.col; ctx.lineWidth = Math.max(2, eggS * 0.12 * (1 - B.k)); ctx.beginPath(); ctx.arc(B.x, B.y, eggS * (0.4 + 0.9 * B.k), 0, TAU); ctx.stroke(); ctx.restore(); }
   if (toy && toy.flash) { // the glow chick's flash: a bright ring that sweeps out over the thorns
     const F = toy.flash, R2 = Z * (0.1 + 0.55 * ease(F.k));

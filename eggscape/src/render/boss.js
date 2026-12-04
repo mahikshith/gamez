@@ -26,6 +26,38 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const band = (ctx, ri, ro, a0 = 0, a1 = TAU) => { ctx.beginPath(); ctx.arc(0, 0, ro, a0, a1); ctx.arc(0, 0, ri, a1, a0, true); ctx.closePath(); };
 
+// a ring frozen stiff (world space, metres, about the vault's centre): a glaze over the band and crystal spikes on both
+// faces, spread `cover` (0..1) of the way round from `mid` (the top). Play draws every frozen ring with it; the level
+// card's guardian scene (howact.js rogueScene) freezes its ring with it too.
+export function drawRingFrost(ctx, r, cover, alpha, i = 0, mid = Math.PI / 2) {
+  const top = mid, half = Math.PI * cover;
+  ctx.save();
+  ctx.globalAlpha = alpha; // (as play always drew it; a caller under a fade passes its own alpha in)
+  const g = ctx.createRadialGradient(0, 0, r - 0.3, 0, 0, r + 0.3);
+  g.addColorStop(0, 'rgba(170,225,255,0)');
+  g.addColorStop(0.5, 'rgba(225,248,255,0.85)');
+  g.addColorStop(1, 'rgba(170,225,255,0)');
+  ctx.fillStyle = g;
+  band(ctx, r - RING_TH / 2 - 0.12, r + RING_TH / 2 + 0.12, top - half, top + half);
+  ctx.fill();
+  // crystal spikes on both faces
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 0.022;
+  const n = Math.max(8, Math.round(r * 9));
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * TAU;
+    if (Math.abs(((a - top + 3 * Math.PI) % TAU) - Math.PI) > half) continue;
+    const out = j % 2 ? 1 : -1, h = 0.08 + 0.06 * hash(j + i * 31);
+    const r0 = r + out * RING_TH / 2;
+    ctx.beginPath();
+    ctx.moveTo(r0 * Math.cos(a - 0.02), r0 * Math.sin(a - 0.02));
+    ctx.lineTo((r0 + out * h) * Math.cos(a), (r0 + out * h) * Math.sin(a));
+    ctx.lineTo(r0 * Math.cos(a + 0.02), r0 * Math.sin(a + 0.02));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // ---------- on and around the rings (after the rings, before the eggs)
 export function drawBossRings(ctx, sim, k, t) {
   const X = sim.bx;
@@ -59,32 +91,7 @@ export function drawBossRings(ctx, sim, k, t) {
     let cover = fr > 0 ? 1 : 0, alpha = fr > 0 ? Math.min(1, fr / 0.6) : 0;
     if (A && A.name === 'freeze' && A.ring === i && A.ph === 'warn') { cover = clamp01(1 - A.t / A.dur); alpha = 0.55 + 0.45 * cover; }
     if (!cover) return;
-    const top = Math.PI / 2, half = Math.PI * cover;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    const g = ctx.createRadialGradient(0, 0, ring.r - 0.3, 0, 0, ring.r + 0.3);
-    g.addColorStop(0, 'rgba(170,225,255,0)');
-    g.addColorStop(0.5, 'rgba(225,248,255,0.85)');
-    g.addColorStop(1, 'rgba(170,225,255,0)');
-    ctx.fillStyle = g;
-    band(ctx, ring.r - RING_TH / 2 - 0.12, ring.r + RING_TH / 2 + 0.12, top - half, top + half);
-    ctx.fill();
-    // crystal spikes on both faces
-    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-    ctx.lineWidth = 0.022;
-    const n = Math.max(8, Math.round(ring.r * 9));
-    for (let j = 0; j < n; j++) {
-      const a = (j / n) * TAU;
-      if (Math.abs(((a - top + 3 * Math.PI) % TAU) - Math.PI) > half) continue;
-      const out = j % 2 ? 1 : -1, h = 0.08 + 0.06 * hash(j + i * 31);
-      const r0 = ring.r + out * RING_TH / 2;
-      ctx.beginPath();
-      ctx.moveTo(r0 * Math.cos(a - 0.02), r0 * Math.sin(a - 0.02));
-      ctx.lineTo((r0 + out * h) * Math.cos(a), (r0 + out * h) * Math.sin(a));
-      ctx.lineTo(r0 * Math.cos(a + 0.02), r0 * Math.sin(a + 0.02));
-      ctx.stroke();
-    }
-    ctx.restore();
+    drawRingFrost(ctx, ring.r, cover, alpha, i);
   });
   // temporary walls: crystal shards (golem) or ice blocks
   for (const W of X.walls) {

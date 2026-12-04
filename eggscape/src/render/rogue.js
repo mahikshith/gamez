@@ -58,7 +58,7 @@ function whirl(ctx, r, t) {
   }
   ctx.restore();
 }
-const THING = { freeze: iceShard, bomb: bombBall, tornado: whirl };
+export const THING = { freeze: iceShard, bomb: bombBall, tornado: whirl }; // (the level card's guardian scene throws the same things: howact.js rogueScene)
 
 // ---------------------------------------------------------------- the branch it perches on (px space; the origin is under its feet)
 // One tapered limb along a curve: level under the chick, its root off the screen: out past the screen's side on a tall
@@ -120,6 +120,11 @@ function poseOf(sim, G, t) {
     const u = 1.6 - G.oops, pop = Math.exp(-u * 5), sink = ss(0.5, 1.1, u) * (1 - ss(1.3, 1.6, u));
     Q.o.mood = sink > 0.5 ? 'hit' : 'yell'; Q.o.look = { x: look.x, y: look.y };
     Q.o.squash = -0.26 * pop + 0.2 * sink; Q.o.stretch = 0.16 * pop; Q.o.wing = Math.max(pop, 0.55 * sink); Q.rot = -0.16 * pop - 0.08 * sink; Q.dy = -0.2 * pop; Q.dx = -0.06 * sink; Q.dip = -0.04 * pop + 0.03 * sink;
+  } else if (G.cross > 0) { // the level card's answer beat (howact.js rogueScene): its throw fizzled on an empty mark. Cross: a glare,
+    // a stamp on its branch, wings flicked down, a shake of the head
+    const u = G.cross, st = Math.abs(Math.sin(u * 9)) * Math.exp(-u * 1.6);
+    Q.o.mood = ['rogue', 'crouch', ss(0, 0.25, u)]; Q.o.look = { x: 0.7, y: -0.15 };
+    Q.o.squash = 0.16 + 0.14 * st; Q.o.wing = 0.35 * st; Q.o.trail = -0.4; Q.rot = 0.07 * Math.sin(u * 13) * Math.exp(-u * 1.2) - 0.05; Q.dip = 0.04 * st;
   } else if (G.n > 0) { // just thrown: it settles, pleased with itself
     const since = G.every * M.every - G.cd;
     if (since < 1.2) { const w = Math.exp(-since * 3.2); Q.dip = 0.05 * w * Math.cos(since * 14); Q.o.squash += 0.12 * w * Math.cos(since * 14); }
@@ -128,9 +133,11 @@ function poseOf(sim, G, t) {
 }
 
 // ---------------------------------------------------------------- on the rings, under the eggs: the marks
-export function drawRogueMarks(ctx, sim, k, t, calm) {
-  for (const G of sim.rogues || []) {
-    if (G.ph !== 'warn' && G.ph !== 'throw') continue;
+export function drawRogueMarks(ctx, sim, k, t, calm) { for (const G of sim.rogues || []) drawRogueMark(ctx, sim, G, k, t, calm); }
+// one guardian's mark (the level card's stage draws one with a stand-in sim: howact.js rogueScene)
+export function drawRogueMark(ctx, sim, G, k, t, calm) {
+  {
+    if (G.ph !== 'warn' && G.ph !== 'throw') return;
     const u = G.ph === 'warn' ? clamp(G.t / warnT(sim), 0, 1) : 1, C = COL[G.k] || COL.freeze, ring = sim.rings[G.ring];
     const beat = calm ? 0.75 : 0.5 + 0.5 * Math.sin(t * (10 + 14 * u)), ang = Math.atan2(G.ty, G.tx);
     ctx.save(); ctx.lineCap = 'round';
@@ -169,8 +176,10 @@ export function drawRogueMarks(ctx, sim, k, t, calm) {
 }
 
 // ---------------------------------------------------------------- the chicks on their branches, the throw in the air
-export function drawRogues(ctx, sim, k, t, calm) {
-  for (const G of sim.rogues || []) {
+export function drawRogues(ctx, sim, k, t, calm) { for (const G of sim.rogues || []) drawRogue(ctx, sim, G, k, t, calm); }
+// one guardian: the chick on its branch, the thing in its wing or in the air (the level card's stage: howact.js rogueScene)
+export function drawRogue(ctx, sim, G, k, t, calm) {
+  {
     const P = sim.roguePerch(G), side = sideOf(P), Q = poseOf(sim, G, calm ? 0 : t), s = ROGUE_ART.size * k, C = COL[G.k] || COL.freeze;
     px(ctx, P.x, P.y - ROGUE_ART.feet, k, () => branch(ctx, k * (ROGUE_ART.size / 0.58), side, calm ? 0 : t, Q.dip * k, !!(sim.opts && sim.opts.rogueSide)));
     px(ctx, P.x, P.y, k, () => {
