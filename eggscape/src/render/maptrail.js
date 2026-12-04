@@ -219,32 +219,53 @@ export function drawTrailStub(ctx, L, q, sy, st, o = {}) {
 // where things stand on a land (screen space). o: { A, vt, vb, u, wide, side (the branch's), n (stops), bar (the PLAY
 // bar's top, or null) } -> { x0, y0, w, h, entry, stops: [{x, y}], chest {x, y}, P (the path's points), cum, at(s), stopS: [arc lengths] }
 // THE ROAD WINDS (mykee 2026-12-04 03:05 + 03:19: "super twists and turns and more levels ... make the road with twists and
-// turns"): a switchback. Tall: it climbs the land from the foot, swinging from side to side, a stop at every turn, each swing
-// a little different (no two bends the same); the chest at the top. Wide: the same laid on its side. Up to nine stops.
-const SWING = [0.7, 0.26, 0.74, 0.32, 0.69, 0.24, 0.72, 0.3, 0.68], LIFT = [0, 0.012, -0.014, 0.01, -0.008, 0.014, -0.012, 0.008, 0];
+// turns"; 11:08: "rather than having a zig zag similar or symmetric pattern in farm trail, we could have a different
+// asymmetric pattern but should be visually good"). So it is a hand-laid country lane, not a switchback: a long lazy
+// sweep, then two stops close together on one bend, a tight hook, a stop on a straight... No two stretches are the same
+// length, no two bends the same size, and the stops do not sit at the turns only. One lane per screen shape, laid for nine
+// stops: [x, y] fractions of the land's box, `1` marks a stop, the rest only shape the lane. The curve is a smooth spline
+// through all of them. A shorter trail walks the first part of the same lane, stretched to fill the land.
+const LANE = {
+  tall: { entry: [1.06, 0.955], chest: [0.27, 0.09], pts: [
+    [0.68, 0.905, 1], [0.42, 0.875], [0.23, 0.79, 1], [0.32, 0.715], [0.57, 0.7, 1], [0.77, 0.625, 1], [0.74, 0.535],
+    [0.5, 0.525, 1], [0.27, 0.505], [0.22, 0.41, 1], [0.42, 0.345, 1], [0.66, 0.345], [0.78, 0.26, 1], [0.7, 0.185], [0.5, 0.175, 1]] },
+  wide: { entry: [1.05, 0.6], chest: [0.07, 0.4], pts: [
+    [0.925, 0.72, 1], [0.885, 0.48], [0.83, 0.3, 1], [0.735, 0.27, 1], [0.68, 0.48], [0.64, 0.7, 1], [0.575, 0.77],
+    [0.53, 0.58, 1], [0.47, 0.3, 1], [0.42, 0.22], [0.37, 0.36, 1], [0.335, 0.55], [0.29, 0.68, 1], [0.2, 0.6, 1]] },
+};
 const SHORT = { // a trail of three stops or fewer: a short path (fractions of the land's box: entry, the stops, the chest)
   tall: { entry: [1.06, 0.83], stops: [[0.67, 0.74], [0.3, 0.5], [0.68, 0.33]], chest: [0.34, 0.15] },
   wide: { entry: [1.05, 0.7], stops: [[0.76, 0.66], [0.52, 0.36], [0.3, 0.7]], chest: [0.14, 0.4] },
 };
+// -> { entry, chest, way: [[x, y, stop?]] } the points the lane runs through between the entry and the chest
 function nodesFor(n, wide) {
-  if (n <= 3) { const N = wide ? SHORT.wide : SHORT.tall; return { entry: N.entry, stops: N.stops.slice(0, n), chest: n < N.stops.length ? N.stops[n] : N.chest }; }
-  const k = n - 1, stops = [];
-  if (!wide) { for (let i = 0; i < n; i++) stops.push([SWING[i % 9], 0.9 - (0.69 * i) / k + LIFT[i % 9]]); return { entry: [1.06, 0.95], stops, chest: [n % 2 ? 0.3 : 0.7, 0.085] }; }
-  for (let i = 0; i < n; i++) stops.push([0.86 - (0.66 * i) / k, (i % 2 ? 0.3 : 0.7) + LIFT[i % 9] * 3]);
-  return { entry: [1.05, 0.6], stops, chest: [0.075, n % 2 ? 0.36 : 0.6] };
+  if (n <= 3) { const N = wide ? SHORT.wide : SHORT.tall; return { entry: N.entry, way: N.stops.slice(0, n).map((q) => [q[0], q[1], 1]), chest: n < N.stops.length ? N.stops[n] : N.chest, soft: 1 }; }
+  const L = wide ? LANE.wide : LANE.tall, all = L.pts.filter((q) => q[2]).length;
+  if (n >= all) return { entry: L.entry, way: L.pts, chest: L.chest };
+  // fewer stops than the lane has: its first n, stretched along the land's long side so the last one still ends by the chest
+  let cut = 0, seen = 0; while (seen < n) if (L.pts[cut++][2]) seen++;
+  const way = L.pts.slice(0, cut), last = L.pts[cut - 1], end = L.pts[L.pts.length - 1], ax = wide ? 0 : 1, e0 = L.entry[ax], k = (end[ax] - e0) / (last[ax] - e0);
+  return { entry: L.entry, way: way.map((q) => { const r = [q[0], q[1], q[2]]; r[ax] = e0 + (q[ax] - e0) * k; return r; }), chest: L.chest };
 }
+const LANE_N = 14; // points of the curve per stretch
 export function landPlan(o) {
   const { A, vt, vb, u, wide, side, n } = o, x0 = A.x, w = A.w, y0 = vt + 6 * u, y1 = (o.bar != null && !wide ? o.bar : vb) - 10 * u, h = y1 - y0;
-  const N = nodesFor(n, wide), X = (f) => x0 + (side < 0 ? f : 1 - f) * w, Y = (f) => y0 + f * h, pt = (q) => ({ x: X(q[0]), y: Y(q[1]) });
-  const stops = N.stops.map(pt), chest = pt(N.chest), entry = pt(N.entry);
-  const nodes = [entry, ...stops, chest], P = [], stopS = [];
-  for (let k = 0; k < nodes.length - 1; k++) { // a soft S between each pair (it leaves and arrives level: the path winds)
-    const a = nodes[k], b = nodes[k + 1], dx = b.x - a.x, dy = b.y - a.y, f = n > 3 ? 0.72 : 0.55, seg = wide && n > 3 ? cubic(a, { x: a.x, y: a.y + dy * 0.62 }, { x: b.x, y: b.y - dy * 0.62 }, b, 26) : cubic(a, { x: a.x + dx * f, y: a.y }, { x: b.x - dx * f, y: b.y }, b, 26);
+  const N = nodesFor(n, wide), X = (f) => x0 + (side < 0 ? f : 1 - f) * w, Y = (f) => y0 + f * h, pt = (q) => ({ x: X(q[0]), y: Y(q[1]), stop: q[2] ? 1 : 0 });
+  const W = [pt(N.entry), ...N.way.map(pt), pt(N.chest)], stops = W.filter((q) => q.stop), chest = W[W.length - 1], entry = W[0];
+  const P = [], idx = [];
+  for (let k = 0; k < W.length - 1; k++) {
+    const a = W[k], b = W[k + 1];
+    let seg;
+    if (N.soft) { const dx = b.x - a.x; seg = cubic(a, { x: a.x + dx * 0.55, y: a.y }, { x: b.x - dx * 0.55, y: b.y }, b, LANE_N); } // the short path keeps its soft S
+    else { // a spline through the lane's points: the tangent at each is the line between its neighbours (it never kinks)
+      const p0 = W[k - 1] || { x: a.x * 2 - b.x, y: a.y * 2 - b.y }, p3 = W[k + 2] || { x: b.x * 2 - a.x, y: b.y * 2 - a.y }, T = 0.36;
+      seg = cubic(a, { x: a.x + (b.x - p0.x) * T, y: a.y + (b.y - p0.y) * T }, { x: b.x - (p3.x - a.x) * T, y: b.y - (p3.y - a.y) * T }, b, LANE_N);
+    }
     for (let q = k ? 1 : 0; q < seg.length; q++) P.push(seg[q]);
-    stopS.push(0);
+    if (b.stop || k === W.length - 2) idx.push(P.length - 1);
   }
   const cum = [0]; for (let k = 1; k < P.length; k++) cum.push(cum[k - 1] + Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y));
-  for (let k = 0; k < nodes.length - 1; k++) stopS[k] = cum[Math.min(P.length - 1, (k + 1) * 26)];
+  const stopS = idx.map((i) => cum[i]);
   const at = (s) => along(P, clamp(s, 0, cum[cum.length - 1]));
   return { x0, y0, w, h, y1, entry, stops, chest, P, cum, len: cum[cum.length - 1], at, stopS, side, wide, u };
 }

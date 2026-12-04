@@ -1254,7 +1254,7 @@ export function paintFarmTrail(c, Q) {
   const place = (k, fx, fy, s, o) => { const x = X(fx), y = Y(fy); if (busy(x, y - 10 * u, 14 * u)) return; if (k === 'tree' && [45, 85, 125].some((h) => busy(x, y - h * s * u, 34 * u))) return; /* (a tree's crown never hides the road or a stop: 0.8.23, the winding road) */ things.push({ y, f: () => prop(c, { k, x, y, s, o: o || {} }, u) }); };
   for (const [fx, fy, s] of [[0.06, 0.07, 1.0], [0.93, 0.1, 0.95], [0.5, 0.04, 0.85], [0.04, 0.4, 0.9], [0.97, 0.52, 0.95], [0.08, 0.86, 1.0], [0.52, 0.98, 0.9], [0.05, 0.62, 0.9], [0.72, 0.98, 0.85]]) place('tree', fx, fy, s);
   for (const [fx, fy] of [[0.22, 0.3], [0.86, 0.9], [0.44, 0.62], [0.7, 0.06]]) place('bush', fx, fy, 1);
-  place('scarecrow', PL.wide ? 0.62 : 0.2, PL.wide ? 0.9 : 0.72, 1);
+  place('scarecrow', PL.wide ? 0.53 : 0.12, PL.wide ? 0.93 : 0.47, 1); // (in open grass clear of the lane and of the stops' guardians)
   place('barrow', PL.wide ? 0.9 : 0.86, PL.wide ? 0.3 : 0.6, 1);
   things.sort((a, b) => a.y - b.y);
   // tufts and small flowers in the open grass
