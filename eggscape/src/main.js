@@ -121,7 +121,7 @@ import { stampStats, stampSweep } from './render/stamp.js';
 import { cvStats, freeCanvas } from './render/cvfree.js';
 import * as CB from './render/celebrate.js'; // 0.8.15 the celebration kit: rays, bursts, confetti, arcs, the gift box, the bag
 import { REC, recInit, recWindow, recProbe, recDue, recPre, recGo, recIll } from './recover.js';
-import { drawHowTo, howToPlan, chickPlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
+import { drawHowTo, howToPlan, towerPlan, chickPlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
 import { createWonder } from './wonder.js'; // WONDER: the bonus world (own screen, own loop) and the Extras menu screen
 import * as SQ from './side.js'; // 0.8.17: the side quests (a Wonder Vault a world, off the road on the map)
 import * as MSIDE from './render/mapside.js';
@@ -8993,9 +8993,11 @@ function lcThings(L, li, kinds) {
     else if (kind === 'chick' && chickId && strikesOpen().length) add({ key: 'chick', type: 'teach', hidden: true, name: (STRIKE[chickId] || {}).name || 'Your chick', words: 'Full? Tap your chick', plan: chickTeach(chickId, foe in VILLAIN_INFO ? foe : 'snake') }); // (the chick's own face stands for it in the row)
   }
   if (road) for (const k of lcExtras(L)) add(k === 'haz:thorns' ? { key: k, type: 'hazard', name: 'Thorns', words: '', plan: orbPlan('orb:thorns'), art: thornArt } : { key: k, type: 'orb', name: k.slice(4), words: '', plan: orbPlan(k), art: eggKindArt(k.slice(4)) });
+  const guard = L.rule === 'guard'; // 0.8.23 Guard the Nest: the guardians he beat are HIS now (sim/guard.js), so their faces are his chicks, unmasked, on his colour; tapped, each acts its own throw at the snake from its perch on the ring (howact.js towerScene), and the snake's own scene is the raid the Twister answers (wave 1's lesson in play)
   for (const k of kinds) {
+    if (guard && /^rogue/.test(k)) { const id = k.slice(5); add({ key: 'ours:' + id, type: 'ally', bg: ['#bfe6ff', '#5a9fd8'], name: (STRIKE[id] || {}).name || id, words: '', plan: towerPlan(id), art: (c, X, Y, r) => drawStrikeChick(c, id, X - r * 0.04, Y + r * 0.26, r * 1.4, G.t, { feet: false, fog: false, mood: 'smug', look: { x: 0.6, y: 0.1 } }) }); continue; }
     const I = VILLAIN_INFO[k] || { name: k }, type = li !== -4 && (/^boss:/.test(k) || I.group === 'boss') ? 'boss' : I.group === 'hazard' || LC_HAZ.test(k) ? 'hazard' : 'villain'; // (a trail stop has no boss fight: trailKinds)
-    add({ key: 'v:' + k, type, kind: k, name: I.name, words: threatWords(k), plan: howToPlan(k, { harm: true }), art: (c, X, Y, r) => drawVillainPortrait(c, k, X, Y + r * 0.06, r * 2.15, G.t) });
+    add({ key: 'v:' + k, type, kind: k, name: I.name, words: threatWords(k), plan: guard && k === 'snake' ? towerPlan('tornado') : howToPlan(k, { harm: true }), art: (c, X, Y, r) => drawVillainPortrait(c, k, X, Y + r * 0.06, r * 2.15, G.t) });
   }
   if (L.twist && TWIST_RULES.includes(L.twist.rule)) { // 0.8.22 the Daily Twist: the day's own rule acts first (render/howto.js move 'rule')
     const rule = L.twist.rule, p = rulePlan(rule);
@@ -9408,6 +9410,10 @@ function drawLevelIntro1(L, acc) {
     if (kd === 'home') { // eggs drop one by one into a little basket
       const n = Math.max(1, Math.min(3, g.n || L.target || 1)), bw = P * 0.92, by = cy + P * 0.26;
       for (let j = 0; j < n; j++) { const q = e(0.1 + j * 0.22, 0.32 + j * 0.22), ex = cx + (j - (n - 1) / 2) * P * 0.26, ey = by - P * 0.12 - (1 - q) * P * 0.62 - (q > 0.98 ? 0 : Math.sin(q * Math.PI) * P * 0.04); ctx.save(); ctx.globalAlpha *= Math.min(1, q * 4); drawEggIcon(ctx, ex, ey, P * 0.36, 'alive'); ctx.restore(); }
+      if (g.kept) { // 0.8.23 Guard the Nest: kept, not brought home: the eggs settle into the vault's middle ring (no basket in that level)
+        ctx.save(); ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(cx, by - P * 0.42, P * 0.62, Math.PI * 0.18, Math.PI * 0.82); ctx.lineWidth = Math.max(4, P * 0.13); ctx.strokeStyle = '#4a2a0a'; ctx.stroke(); ctx.lineWidth = Math.max(2, P * 0.08); ctx.strokeStyle = '#a8733a'; ctx.stroke(); ctx.restore();
+        return String(Math.round((g.n || L.target) * Math.min(1, p / 0.8)));
+      }
       ctx.save(); ctx.beginPath(); ctx.moveTo(cx - bw / 2, by - P * 0.08); ctx.quadraticCurveTo(cx - bw * 0.46, by + P * 0.2, cx, by + P * 0.22); ctx.quadraticCurveTo(cx + bw * 0.46, by + P * 0.2, cx + bw / 2, by - P * 0.08); ctx.closePath();
       ctx.fillStyle = '#c98f3a'; ctx.fill(); ctx.lineWidth = Math.max(1.5, P * 0.045); ctx.strokeStyle = '#4a2a0a'; ctx.stroke(); ctx.lineWidth = Math.max(2, P * 0.06); ctx.strokeStyle = '#e8b45a'; ctx.beginPath(); ctx.moveTo(cx - bw / 2, by - P * 0.08); ctx.lineTo(cx + bw / 2, by - P * 0.08); ctx.stroke(); ctx.restore();
       return String(Math.round((g.n || L.target) * Math.min(1, p / 0.8)));
@@ -12493,7 +12499,32 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     if (can && tapOk) { const bx = MS.stopBox(L, st, false), x0 = Math.min(p.x + bx.x0, p.x - 24), x1 = Math.max(p.x + bx.x1, p.x + 24), y0 = p.y + bx.y0, y1 = Math.max(p.y + bx.y1, y0 + 48); ui.button('tlv:' + k, '', x0, y0, x1 - x0, y1 - y0, { ghost: true }); pr = calm ? 0 : ui.pressAmt('tlv:' + k, ui.pressedId === 'tlv:' + k); }
     const o = { w, num: k + 1, stars, boss: false, DPR, p: pr, part: henIn ? 'back' : 'all' };
     { // 0.8.23 a guardian's stop: its rogue chick stands watch beside it (dizzy, once the stop is won): on the spot by the stop that the road, the other stops and the chest keep clearest of
-      const RG = (Array.isArray(T.levels[k].rogue) ? T.levels[k].rogue : []).slice(0, 2), gs = L.stopR * 0.78, R = L.stopR, took = [];
+      const RG0 = Array.isArray(T.levels[k].rogue) ? T.levels[k].rogue : [], ours = RG0.length > 0 && RG0.every((g) => g.ours), RG = ours ? [] : RG0.slice(0, 2), gs = L.stopR * 0.78, R = L.stopR, took = [];
+      if (ours) { // 0.8.23 Guard the Nest, the finale: the three chicks he beat stand by it, masks off, on his side now. Each apart from the
+        // others and clear of every stop (her head too, when she stands in this one), the lane and the chest: the clearest
+        // spot nearest the stop (its body's box, never a point: a chick is taller than it is wide)
+        const cs = L.stopR * 2.3, bx = (x, y) => ({ x0: x - 0.66 * gs, x1: x + 0.66 * gs, y0: y - 1.12 * gs, y1: y + 0.62 * gs });
+        const dB = (b, px, py) => Math.hypot(Math.max(0, b.x0 - px, px - b.x1), Math.max(0, b.y0 - py, py - b.y1));
+        const room = (x, y) => {
+          const b = bx(x, y); let m = 1e9;
+          if (b.x0 < PL.x0 + 4 * u || b.x1 > PL.x0 + PL.w - 4 * u || b.y0 < vt + 6 * u || b.y1 > vb - 6 * u) return -1e9;
+          for (const q of PL.P) m = Math.min(m, dB(b, q.x, q.y) - 16 * u);
+          for (const q of PL.stops) m = Math.min(m, dB(b, q.x, q.y) - R * 1.3);
+          if (henIn) m = Math.min(m, dB(b, p.x, p.y - hh * 0.75) - hh * 0.55);
+          if (live && allWon && !walk) { const c0 = PL.chest, hx = c0.x + (c0.x > PL.stops[n - 1].x ? -1 : 1) * L.stopR * 1.9, hy = c0.y + fa - hh * 0.5; m = Math.min(m, dB(b, hx, hy) - hh * 0.55); } // (she stands by the chest once every stop is won: drawn below)
+          m = Math.min(m, dB(b, PL.chest.x, PL.chest.y - cs * 0.3) - cs * 0.62);
+          for (const q of took) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - gs * 1.45);
+          return m;
+        };
+        for (const kd of RG0.map((g) => g.k)) {
+          let best = null;
+          for (let f = 1.3; f <= 4.01; f += 0.15) for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * TAU, x = p.x + Math.cos(a) * f * R, y = p.y + Math.sin(a) * f * R * 0.85, m = room(x, y), c = (m >= 3 * u ? 1e6 : m * 100) - f * R; // (clear first, then the nearest)
+            if (!best || c > best.c) best = { x, y, c, sd: x > p.x ? 1 : -1 };
+          }
+          took.push({ ...best, k: kd, ours: true });
+        }
+      }
       const clear = (x, y) => { let m = 1e9; for (let i = 0; i < PL.P.length; i += 2) m = Math.min(m, Math.hypot(PL.P[i].x - x, PL.P[i].y - (y + gs * 0.4))); for (const q of [...PL.stops, PL.chest]) if (q !== p) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.6); for (const q of took) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 0.6); if (x < PL.x0 + R || x > PL.x0 + PL.w - R) m = -1; return m; };
       for (const g of RG) {
         let best = null;
@@ -12501,7 +12532,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
         took.push({ ...best, k: g.k });
       }
       took.sort((q1, q2) => q1.y - q2.y);
-      for (const q of took) drawRogueMap(ctx, q.k, q.x, q.y, gs, calm ? 0 : t, stars > 0, q.sd > 0);
+      for (const q of took) drawRogueMap(ctx, q.k, q.x, q.y, gs, calm ? 0 : t, stars > 0, q.sd > 0, q.ours);
       gAt = took;
     }
     if (henIn) MS.drawStopCall(ctx, L, p.x, p.y, t, calm, false);

@@ -26,7 +26,8 @@ import { drawBanditPerch } from './banditplay.js'; // 0.8.17 bandit (0.8.18: on 
 import { drawKitsCard, kitsCardEgg, kitsHarmEgg } from './kitsplay.js'; // 0.8.18 kits
 import { RING_TH } from '../sim/geom.js'; // 0.8.18 bandit
 import { moverActor } from './movethorn.js'; // 0.8.18 the moving thorn
-import { drawRogue, drawRogueMark, THING, ROGUE_ART } from './rogue.js'; // 0.8.23 the rogue chicks: their own drawing acts their card
+import { drawRogue, drawRogueMark, THING, ROGUE_ART, drawTower, drawTowerReach, TOWER } from './rogue.js'; // 0.8.23 the rogue chicks: their own drawing acts their card (and Guard the Nest's towers)
+import { GUARD } from '../sim/guard.js';
 import { ROGUE } from '../sim/rogue.js';
 import { drawRingFrost } from './boss.js'; // (the frozen ring of play)
 
@@ -41,6 +42,7 @@ const GLUE = '#c9a3ff';
 // what a power does to a villain at time T (after HIT): the same few answers for every rig
 function hitOf(S) {
   const { T, m } = S;
+  if (m === 'tower') return S.hk ? { k: S.hk, u: seg(S.hage, 0, 1.2), age: S.hage } : { k: '', u: 0, age: 0 }; // 0.8.23 Guard the Nest's scene says when its throw lands (towerScene)
   if ((m !== 'tap' && m !== 'rooster') || T < HIT) return { k: '', u: 0, age: 0 };
   const fx = m === 'rooster' ? 'flee' : S.fx || 'zap', age = T - HIT;
   return { k: fx, u: seg(T, HIT, HIT + 1.2), age };
@@ -110,6 +112,7 @@ function snake(ctx, S, O = {}) {
     else if (H.k === 'zap') { const z = 1 - seg(H.age, 0, 0.3); flash = z > 0 ? (Math.sin(t * 60) > 0 ? 0.85 : 0.35) * z : 0; expr = z > 0 ? 'shock' : 'dizzy'; droop = seg(H.age, 0.25, 0.6); stars = seg(H.age, 0.3, 0.55); }
     else if (H.k === 'blast') { const out = ease(seg(H.age, 0, 0.55)); sH = TR.total * (1 - 0.85 * out); expr = 'ouch'; stars = out * (1 - seg(H.age, 0.9, 1.3)); droop = 0.6 * out; }
     else if (H.k === 'flee') { const out = ease(seg(H.age, 0.1, 1.0)); sH = TR.total * (1 - 0.9 * out); expr = 'shock'; }
+    else if (H.k === 'dizzy') { expr = 'dizzy'; droop = seg(H.age, 0, 0.4); stars = seg(H.age, 0.1, 0.4); } // (0.8.23 the Twister's whirl: dizzy where it is)
     else if (H.k === 'glue') { glue = seg(H.age, 0, 0.25); expr = 'snarl'; sH = TR.total - Wh * 0.5 * Math.abs(Math.sin(t * 9)) * glue; }
     else if (H.k === 'bubble') { // it goes for the egg in its bubble and bounces off
       const go = ease(seg(H.age, 0.2, 0.42)), back = ease(seg(H.age, 0.42, 0.75));
@@ -373,6 +376,7 @@ function bandit(ctx, S, layer) {
     ar = { threat: false, bonk: seg(T, BT.shake[0], BT.shake[0] + 0.6), x: ar.x, y: ar.y, own: true, word: 'WHOA!' };
   }
   const alpha = !harm && T >= BT.off[0] ? 1 - seg(T, BT.off[0] + 0.35, BT.off[1]) : 1;
+  if (!at) { const P0 = S.at(BAND_PHI, 0), e = S.eggS; ar.body = { x0: P0.x - 1.0 * e, x1: P0.x + 1.9 * e, y0: P0.y - 2.85 * e, y1: P0.y + 0.4 * e }; } // (his body on the stage, sat on his seat (as drawn): his words keep off it, howto.js word)
   ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(C.x, C.y); ctx.scale(k, -k);
   try {
     if (layer === 'front' && (st === 'crank' || (add && !harm) || (add && harm))) bandArrow(ctx, r - RING_TH / 2, a, T, calm); // his way, along the floor
@@ -426,7 +430,7 @@ export const ACTORS = {
 // the moves an actor plays; any other plan keeps the portrait
 ACTORS['boss:raccoon'] = banditActor; // 0.8.17 bandit
 ACTORS['boss:weasel'] = ACTORS.weasel; // the Weasel Raid's boss is the weasel himself: his whole body, not a head on the ring
-const PLAYS = { 'boss:raccoon': ['turn'], 'boss:ratking': ['turn', 'tap', 'rooster'], 'boss:gator': ['drop'], 'boss:snake': ['tap'], 'boss:weasel': ['turn', 'tap', 'rooster'], snake: ['turn', 'tap'], weasel: ['turn', 'tap', 'rooster'], rats: ['turn', 'tap'], salamander: ['turn', 'tap'], frostsal: ['turn', 'tap'], faceoff: ['faceoff'], chameleon: ['turn', 'tap'], spike: ['stone', 'tap'], 'boss:golem': ['stone', 'tap'] };
+const PLAYS = { 'boss:raccoon': ['turn'], 'boss:ratking': ['turn', 'tap', 'rooster'], 'boss:gator': ['drop'], 'boss:snake': ['tap'], 'boss:weasel': ['turn', 'tap', 'rooster'], snake: ['turn', 'tap', 'tower'], weasel: ['turn', 'tap', 'rooster'], rats: ['turn', 'tap'], salamander: ['turn', 'tap'], frostsal: ['turn', 'tap'], faceoff: ['faceoff'], chameleon: ['turn', 'tap'], spike: ['stone', 'tap'], 'boss:golem': ['stone', 'tap'] };
 ACTORS.penguin = pipActor; PLAYS.penguin = ['turn']; // 0.8.17 pip
 ACTORS.urchin = urchinActor; PLAYS.urchin = ['turn']; // 0.8.17 urchin: Spike acts his own scene
 ACTORS.monkey = cocoActor; PLAYS.monkey = ['turn']; // 0.8.17 coco
@@ -519,6 +523,61 @@ export function rogueScene(kind, K) {
     ctx.restore();
   };
   return q;
+}
+
+// ---- 0.8.23 GUARD THE NEST: one of his own chicks (sim/guard.js), on a leafy perch on the ring, as in play
+// (render/rogue.js drawTower). The snake slithers up to the gap, out of the chick's reach; the finger turns the ring: the
+// gap swings away from the snake and the chick rides round to it; it winds up, throws, and the snake's last heart pops:
+// it gives up and goes. Then the chick rests, eyes shut, and the scene begins again with it waking. No basket: the egg
+// stays home. Its kind's own hit: Frost freezes it, Boom blasts it out, Twister leaves it dizzy.
+export const TW = { loop: 5.6, turn: [1.0, 1.75], warn: 1.95, rest: 4.4, c0: -0.22, th: 0.26, egg: -0.62, hand: -0.12 }; // (c0: the chick's place on the ring, th: the finger's turn, egg: the egg's place, hand: where the finger takes the ring, from the chick's place: on the ring just behind its tail, under its perch, between it and the egg; radians from the ring's foot)
+const TWSIM = { rogues: [], snakes: [], P: { x: 0, y: 0 }, towerPerch: () => TWSIM.P };
+const TWG = { id: 0, k: 'freeze', ours: 1, ring: 0, a: 0, ph: 'idle', t: 0, cd: 0, tx: 0, ty: 0, n: 0 };
+const HITS = { freeze: 'freeze', bomb: 'blast', tornado: 'dizzy' };
+export function towerScene(kd, K) {
+  const { T, t, at, eggS, toy, calm, ctx, C, band } = K, k = K.kW, g0 = K.gap0, H = GUARD.hit[kd] || GUARD.hit.freeze, hearts = H.hp;
+  const W = (P) => ({ x: (P.x - C.x) / k, y: -(P.y - C.y) / k });
+  const th = TW.th * ease(seg(T, TW.turn[0], TW.turn[1])), cA = TW.c0 + th;
+  const Wh = 0.074 * k * 1.9 * 1.16, tip = at(g0, -(band / 2 + Wh * 2.3)), head = W(tip); // (the snake's head poised at its gap: howact.js snakeTrack)
+  const hitT = TW.warn + GUARD.warn + GUARD.fly, age = T - hitT, gone = kd === 'bomb' ? age > 0 : age > 0.9;
+  const q = { th, eA: TW.egg, eD: 0, done: 0, eLift: 0, hand: K.dragHand(TW.turn[0] - 0.1, TW.turn[1], TW.c0 + TW.hand, TW.c0 + TW.hand + TW.th), miss: 0, worry: T > 0.6 && !gone, hk: '', hage: 0 };
+  if (age >= 0) { q.hk = gone && kd !== 'bomb' ? 'flee' : HITS[kd]; q.hage = gone && kd !== 'bomb' ? age - 0.9 : age; }
+  TWSIM.P = W(at(cA, -band * 0.3)); TWSIM.rogues[0] = TWG; TWSIM.snakes[0] = { id: 0, gone: false, quit: gone || age > 0, pts: [head, head] };
+  const G = Object.assign(TWG, { k: kd, ph: 'idle', t: 0, cd: 0, tx: head.x, ty: head.y });
+  if (T >= TW.warn && T < TW.warn + GUARD.warn) { G.ph = 'warn'; G.t = T - TW.warn; }
+  else if (T >= TW.warn + GUARD.warn && T < hitT) { G.ph = 'throw'; G.t = T - TW.warn - GUARD.warn; }
+  else if (T >= TW.rest) G.cd = 5; // (it rests; the loop starts again with it waking: render/rogue.js towerMem)
+  toy.noNest = true; toy.zoom = 0.8;
+  toy.under = () => { // on the ring: its reach while the snake is near, the mark on the snake's head
+    ctx.save(); ctx.translate(C.x, C.y); ctx.scale(k, -k);
+    try { if (!gone) drawTowerReach(ctx, TWSIM, k, t, calm); drawRogueMark(ctx, TWSIM, G, k, t, calm); } catch (e) { /* art must never break the card */ }
+    ctx.restore();
+  };
+  toy.over = () => {
+    ctx.save(); ctx.translate(C.x, C.y); ctx.scale(k, -k);
+    try { drawTower(ctx, TWSIM, G, k, calm ? 0 : t, calm); } catch (e) { /* art must never break the card */ }
+    ctx.restore();
+    if (age >= 0 && kd === 'tornado' && age < 0.9) { const u = age / 0.9; ctx.save(); ctx.globalAlpha *= 1 - u * u; ctx.translate(tip.x, tip.y - eggS * 0.2); THING.tornado(ctx, eggS * (0.35 + 0.5 * ease(u)), t * 1.6); ctx.restore(); } // the whirl spins on its head
+    if (age >= 0 && kd === 'freeze' && age < 0.5) for (let i = 0; i < 6; i++) { const a = -Math.PI * (0.1 + 0.8 * (i / 5)), d = eggS * (0.3 + 1.3 * ease(age / 0.5)); ctx.save(); ctx.globalAlpha *= 1 - age / 0.5; ctx.translate(tip.x + Math.cos(a) * d, tip.y + Math.sin(a) * d); ctx.rotate(a + Math.PI / 2); THING.freeze(ctx, eggS * 0.16, t); ctx.restore(); } // ice shards burst from it
+    // its hearts over its head: the last one(s) pop as the throw lands
+    const hr = eggS * 0.16, hy = tip.y - Wh * 3.4, pop = age >= 0 ? seg(age, 0, 0.55) : 0, show = seg(T, 0.5, 0.8);
+    if (pop < 1 && show > 0) for (let i = 0; i < hearts; i++) {
+      const X = tip.x + (i - (hearts - 1) / 2) * hr * 2.4;
+      ctx.save(); ctx.globalAlpha *= show; ctx.translate(X, hy);
+      if (pop > 0) { if (pop < 0.3) { const sc = 1 + 0.6 * (pop / 0.3); ctx.scale(sc, sc); towerHeart(ctx, hr, true); } else { const u = (pop - 0.3) / 0.7; ctx.globalAlpha *= 1 - u; for (let j = 0; j < 6; j++) { const a = (j / 6) * TAU, d = hr * (0.8 + 2.2 * ease(u)); ctx.beginPath(); ctx.arc(Math.cos(a) * d, Math.sin(a) * d + u * u * hr * 2, hr * 0.32 * (1 - u * 0.6), 0, TAU); ctx.fillStyle = j % 2 ? '#ff4a5c' : '#ffd2cc'; ctx.fill(); } } }
+      else towerHeart(ctx, hr, false);
+      ctx.restore();
+    }
+  };
+  return q;
+}
+// a heart (px space, its middle at the origin, r its half width): the raider's, as in play (render/guard.js)
+function towerHeart(ctx, r, white) {
+  const path = () => { ctx.beginPath(); ctx.moveTo(0, r * 0.95); ctx.bezierCurveTo(-r * 0.35, r * 0.62, -r * 1.05, r * 0.2, -r, -r * 0.28); ctx.bezierCurveTo(-r * 0.95, -r * 0.82, -r * 0.28, -r * 0.95, 0, -r * 0.45); ctx.bezierCurveTo(r * 0.28, -r * 0.95, r * 0.95, -r * 0.82, r, -r * 0.28); ctx.bezierCurveTo(r * 1.05, r * 0.2, r * 0.35, r * 0.62, 0, r * 0.95); ctx.closePath(); };
+  path(); ctx.fillStyle = white ? '#fff4f0' : '#ff4a5c'; ctx.fill();
+  ctx.save(); path(); ctx.clip(); ctx.fillStyle = white ? '#ffd2cc' : '#c41f3a'; ctx.beginPath(); ctx.ellipse(r * 0.35, r * 0.55, r * 1.1, r * 0.75, -0.4, 0, TAU); ctx.fill(); ctx.restore();
+  path(); ctx.lineWidth = Math.max(1.2, r * 0.22); ctx.lineJoin = 'round'; ctx.strokeStyle = '#5a0d18'; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.ellipse(-r * 0.48, -r * 0.35, r * 0.22, r * 0.14, -0.6, 0, TAU); ctx.fill();
 }
 
 export function actorFor(plan) {

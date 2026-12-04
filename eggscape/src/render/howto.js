@@ -30,7 +30,7 @@ import { GATOR } from '../sim/bayou.js';
 import { drawEagle, drawLavaRock, drawMeltHole, drawIcicle } from './v3art.js';
 import { drawSalHeat, drawEmberBall } from './salamander.js'; // the game's own red-hot wall (the salamander's harm beat)
 import { CREEP_HIT } from './movethorn.js'; // 0.8.18 the moving thorn
-import { RG, rogueScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock)
+import { RG, rogueScene, TW as TOWER_SC, towerScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock); Guard the Nest's towers
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -137,6 +137,8 @@ SHOW.fireup = P('turn', 'Turn its ring: he rides away', { fx: 'bonk' }); THREAT.
 SHOW.creeper = P('turn', 'Turn it away'); THREAT.creeper = 'Slides, pops'; HARM.creeper = ['creep', 'POP!']; // 0.8.18 the moving thorn
 // 0.8.23 the rogue chicks (a star trail's guardians): their own scene, harm then answer (howact.js rogueScene); the still: the egg on its way home as the throw comes down
 for (const [k, w] of [['roguefreeze', 'Freezes rings'], ['roguebomb', 'Blasts eggs'], ['roguetornado', 'Whirls rings']]) { SHOW[k] = P('rogue', 'Turn the egg away before it lands', { loop: RG.loop, calmT: RG.harm + 1.3 }); THREAT[k] = w; }
+// 0.8.23 Guard the Nest: his own chick on its ring answers the snake (howact.js towerScene). chick: freeze, bomb or tornado
+export const towerPlan = (chick) => ({ kind: 'snake', move: 'tower', chick, cap: '', loop: TOWER_SC.loop, calmT: TOWER_SC.warn + 1.2 });
 export const threatWords = (kind) => THREAT[kind] || THREAT[String(kind).replace(/^boss:/, '')] || 'Hunts eggs';
 // the first-five ladder (2026-11-20, owner: every level from 2 on hands over a new toy, shown on its level card with the
 // game's own art): the red flame, the twin orb, the thorn curtain, the portal, the glow chick. move 'toy', plan.toy names it.
@@ -223,7 +225,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   const at = (phi, lift) => ({ x: C.x + Math.sin(phi) * (floor - lift), y: C.y + Math.cos(phi) * (floor - lift) });
   const nest = { x: cx, y: y + U * 0.93 };
   const eggS = Wd ? 0.56 * 1.06 * kW : Z * 0.24, vD = Z * (Wd ? 0.8 : 0.5);
-  const m = hp ? 'harm' : !Wd && (plan.move === 'frog' || plan.move === 'fish' || plan.move === 'rogue' || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.move === 'floor') ? 'basic' : plan.move; // the rigs need the game's art
+  const m = hp ? 'harm' : !Wd && (plan.move === 'frog' || plan.move === 'fish' || plan.move === 'rogue' || plan.move === 'tower' || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.move === 'floor') ? 'basic' : plan.move; // the rigs need the game's art
   const vLift = vD * (Wd ? 0.3 : 0.42);
   // where the villain stops: its nose just short of the egg, worked out in pixels so a big villain never overlaps it
   const vEnd = -Math.asin(clamp((eggS * 0.42 + vD * 0.46) / floor, 0.05, 0.95));
@@ -514,6 +516,11 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     const q = rogueScene(plan.kind, { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, floor, nest, toy, calm, Wd, ctx, dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1) });
     th = q.th; eA = q.eA; eD = q.eD; done = q.done; eLift = q.eLift; hand = q.hand; miss = q.miss; toy.worry = q.worry;
     o._phase = q.phase; ctx.globalAlpha *= q.fade; // (a soft cut between its two beats, as between a harm beat and its counter)
+  } else if (m === 'tower') { // 0.8.23 Guard the Nest: his chick on its perch on the ring (howact.js towerScene)
+    vAlpha = 0; toy = { deco: { thorns: 0 }, look: null };
+    const q = towerScene(plan.chick, { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, floor, nest, toy, calm, Wd, ctx, dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1) });
+    th = q.th; eA = q.eA; eD = q.eD; done = q.done; eLift = q.eLift; hand = q.hand; miss = q.miss; toy.worry = q.worry;
+    if (SA) { SA.hk = q.hk; SA.hage = q.hage; } // (the snake's own rig takes the hit: howact.js hitOf)
   } else if (m === 'rule') { // 0.8.22 a twist's rule
     vAlpha = 0; toy = { deco: { thorns: 0 }, look: null };
     const land = nest.y - (Wd ? eggS * 0.42 : Z * 0.08);
@@ -684,7 +691,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     for (const [lw, col] of [[band + 4, '#4a140c'], [band, '#b8432f']]) { ctx.strokeStyle = col; ctx.lineWidth = lw; arc(ctx, C, R, gapA - gw / 2, gapA - gw / 2 + sh); arc(ctx, C, R, gapA + gw / 2 - sh, gapA + gw / 2); }
   }
   // the basket
-  if (Wd) Wd.nest(ctx, nest.x, nest.y, Math.max(Z * 0.7, eggS * 2.2) * ((toy && toy.nestK) || 1), done, t); else drawBasket(ctx, nest.x, nest.y, Z * 0.42, done);
+  if (toy && toy.noNest) { /* 0.8.23 Guard the Nest: no basket under the vault */ } else if (Wd) Wd.nest(ctx, nest.x, nest.y, Math.max(Z * 0.7, eggS * 2.2) * ((toy && toy.nestK) || 1), done, t); else drawBasket(ctx, nest.x, nest.y, Z * 0.42, done);
   // a hazard's warning mark on the floor, and its fall
   if (haz && haz.k === 'thorns') {
     if (plan.kind === 'vines' && haz.up > 0.02) { ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#2f6a2a'; ctx.lineWidth = Math.max(3, eggS * 0.1); ctx.beginPath(); for (let i = 0; i <= 16; i++) { const p = at(0.12 + th + 0.2 * haz.up * (i / 16), Math.sin(i * 1.3) * eggS * 0.06); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); } ctx.stroke(); ctx.restore(); }
@@ -738,7 +745,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     ctx.save();
     try { SA.T = T; SA.t = t; SA.m = m; SA.th = th; SA.fx = plan.fx; SA.eA = eA; AR = act.draw(ctx, SA); } catch (e) { AR = null; if (!ERR1) { ERR1 = true; try { console.warn('howto actor', plan.kind, e); } catch (e2) { /* no console */ } } }
     ctx.restore();
-    if (AR && AR.bonk > 0 && AR.bonk < 1) { ctx.save(); ctx.globalAlpha *= 1 - seg(AR.bonk, 0.6, 1); word(ctx, AR.word || 'BONK!', clamp(AR.x, x + Z * 0.3, x + w - Z * 0.3), Math.max(y + Z * 0.16, AR.y), Z * 0.15 * (1 + 0.3 * Math.sin(Math.min(1, AR.bonk * 2.5) * Math.PI)), '#fff', '#c8321e'); ctx.restore(); }
+    if (AR && AR.bonk > 0 && AR.bonk < 1) { ctx.save(); ctx.globalAlpha *= 1 - seg(AR.bonk, 0.6, 1); word(ctx, AR.word || 'BONK!', clamp(AR.x, x + Z * 0.3, x + w - Z * 0.3), Math.max(y + Z * 0.16, AR.y), Z * 0.15 * (1 + 0.3 * Math.sin(Math.min(1, AR.bonk * 2.5) * Math.PI)), '#fff', '#c8321e', AR.body); ctx.restore(); }
   }
   if (!AR && vAlpha > 0.01 && plan.kind) {
     const v = at(vA, vLift);
@@ -823,7 +830,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
   if (toy && toy.over) toy.over();
   if (toy && toy.whoosh) whooshOver(ctx, toy.whoosh.e, eggS, toy.whoosh.w, t, toy.whoosh.cols, calm);
-  if (toy && toy.word && toy.word.k < 1) { const e0 = at(eA, eggS * 1.6), q = toy.word.k; ctx.save(); ctx.globalAlpha *= 1 - seg(q, 0.7, 1); word(ctx, toy.word.s, toy.word.x != null ? clamp(toy.word.x, x + Z * 0.4, x + w - Z * 0.4) : toy.word.red ? clamp(e0.x - eggS * 0.9, x + Z * 0.4, x + w * 0.5) : clamp(e0.x, x + Z * 0.4, x + w - Z * 0.4), toy.word.y != null ? toy.word.y : toy.word.red ? Math.max(y + Z * 0.3, e0.y + eggS * 0.2) : e0.y - q * Z * 0.08, Z * 0.15 * (1 + 0.35 * (1 - seg(q, 0, 0.15))), toy.word.red ? '#fff' : '#ffe14a', toy.word.red ? '#c9342c' : '#8a4a00'); ctx.restore(); }
+  if (toy && toy.word && toy.word.k < 1) { const e0 = at(eA, eggS * 1.6), q = toy.word.k; ctx.save(); ctx.globalAlpha *= 1 - seg(q, 0.7, 1); word(ctx, toy.word.s, toy.word.x != null ? clamp(toy.word.x, x + Z * 0.4, x + w - Z * 0.4) : toy.word.red ? clamp(e0.x - eggS * 0.9, x + Z * 0.4, x + w * 0.5) : clamp(e0.x, x + Z * 0.4, x + w - Z * 0.4), toy.word.y != null ? toy.word.y : toy.word.red ? Math.max(y + Z * 0.3, e0.y + eggS * 0.2) : e0.y - q * Z * 0.08, Z * 0.15 * (1 + 0.35 * (1 - seg(q, 0, 0.15))), toy.word.red ? '#fff' : '#ffe14a', toy.word.red ? '#c9342c' : '#8a4a00', AR && AR.body); ctx.restore(); }
   if (toy && toy.burst && toy.burst.k < 1) { const B = toy.burst; ctx.save(); ctx.globalAlpha *= 1 - B.k; ctx.strokeStyle = B.col; ctx.lineWidth = Math.max(2, eggS * 0.12 * (1 - B.k)); ctx.beginPath(); ctx.arc(B.x, B.y, eggS * (0.4 + 0.9 * B.k), 0, TAU); ctx.stroke(); ctx.restore(); }
   if (toy && toy.flash) { // the glow chick's flash: a bright ring that sweeps out over the thorns
     const F = toy.flash, R2 = Z * (0.1 + 0.55 * ease(F.k));
@@ -1012,22 +1019,33 @@ function burst(ctx, x, y, r, a, col) {
 // whole word inside the stage that is being drawn, clear of its soft edge (main.js heroDemo melts the level card's stage
 // into the page over min(w, h) * 0.14 at each side, half that at the foot), whatever the scene asked for, the camera's
 // step back included; a word too long for the stage is set smaller. WB: that inner box in device pixels.
+// avoid: its own actor's body (stage pixels, from the actor's draw: howact.js) when the word belongs to it. A word kept
+// inside the stage could land on him (the Bandit's NABBED! on his chest), so it steps clear of his body to whichever
+// side has the room, nearest first, else it sits over his head (the lead's note, 2026-12-04).
 let WB = null;
 function stageBox(ctx, x, y, w, h) {
   const m = ctx.getTransform ? ctx.getTransform() : null, b = Math.min(w, h) * 0.14;
   WB = m && !m.b && !m.c && m.a > 0 && m.d > 0 ? { x0: m.a * (x + b) + m.e, x1: m.a * (x + w - b) + m.e, y0: m.d * (y + b) + m.f, y1: m.d * (y + h - b * 0.5) + m.f } : null;
 }
 const FONT = (size) => `800 ${Math.round(size)}px "Fredoka", "Baloo 2", system-ui, sans-serif`;
-function word(ctx, str, x, y, size, fill, stroke) {
+function word(ctx, str, x, y, size, fill, stroke, avoid) {
   ctx.save(); ctx.font = FONT(size); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const m = WB && ctx.getTransform && ctx.measureText ? ctx.getTransform() : null;
   if (m && !m.b && !m.c && m.a > 0 && m.d > 0) { // in device pixels: its box (the stroke too) moved inside WB
     let hw = (ctx.measureText(str).width / 2 + size * 0.14) * m.a, hh = size * 0.62 * m.d;
     const room = (WB.x1 - WB.x0) / 2;
     if (hw > room) { size *= room / hw; ctx.font = FONT(size); hw = room; hh = size * 0.62 * m.d; }
-    const X = m.a * x + m.e, Y = m.d * y + m.f;
-    x += (clamp(X, WB.x0 + hw, WB.x1 - hw) - X) / m.a;
-    if (WB.y1 - WB.y0 > 2 * hh) y += (clamp(Y, WB.y0 + hh, WB.y1 - hh) - Y) / m.d;
+    const X = m.a * x + m.e, Y = m.d * y + m.f, tall = WB.y1 - WB.y0 > 2 * hh;
+    let X1 = clamp(X, WB.x0 + hw, WB.x1 - hw), Y1 = tall ? clamp(Y, WB.y0 + hh, WB.y1 - hh) : Y;
+    if (avoid) { // off its actor's body
+      const B = { x0: m.a * avoid.x0 + m.e, x1: m.a * avoid.x1 + m.e, y0: m.d * avoid.y0 + m.f, y1: m.d * avoid.y1 + m.f }, pad = hh * 0.25;
+      if (X1 + hw > B.x0 && X1 - hw < B.x1 && Y1 + hh > B.y0 && Y1 - hh < B.y1) {
+        const side = [B.x1 + pad + hw, B.x0 - pad - hw].filter((q) => q - hw >= WB.x0 && q + hw <= WB.x1).sort((a, b) => Math.abs(a - X1) - Math.abs(b - X1));
+        if (side.length) X1 = side[0];
+        else { Y1 = B.y0 - pad - hh; if (tall) Y1 = Math.max(Y1, WB.y0 + hh); }
+      }
+    }
+    x += (X1 - X) / m.a; y += (Y1 - Y) / m.d;
   }
   ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.28; ctx.strokeStyle = stroke; ctx.strokeText(str, x, y); ctx.fillStyle = fill; ctx.fillText(str, x, y); ctx.restore();
 }
