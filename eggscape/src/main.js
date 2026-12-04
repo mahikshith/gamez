@@ -106,7 +106,8 @@ import { drawRockHud } from './render/shapes.js';
 import { strikeLayer } from './render/strikehit.js'; // Chick Strike: the villains' hit reactions
 import { streakFlame } from './ui/flame.js';
 import { pictoCheck, pictoCross, pictoWarn, pictoClock, pictoFlame, pictoGem, pictoTarget, pictoCracked, pictoBroken, pictoGoal, pictoPower, pictoPerk, pictoStarMinus, pictoNoVideo } from './ui/picto.js'; // icon-first cards
-import { drawRogues, drawRogueMarks, rogueEvent, drawRogueMap } from './render/rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
+import { drawRogues, drawRogueMarks, rogueEvent, drawRogueMap, drawTowerReach } from './render/rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
+import { drawRaiderHearts, drawWaveMarks, waveMarksW } from './render/guard.js'; // 0.8.23 Guard the Nest: the raiders' hearts, the wave marks
 import { drawStrikeWorld, strikeEvent, drawStrikeButton, drawStrikeToken, drawStrikeStage, drawStrikeChick, strikeSeat } from './render/strike.js';
 import { drawPremiumBadge } from './render/premium.js'; // the premium chicks' crown // Chick Strike powers
 import { STRIKES, STRIKE, STRIKE_FROM, EGG_STRIKES } from './data/strikes.js';
@@ -5350,8 +5351,14 @@ function handleEvents() {
         fx.smoke(ev.x, ev.y, 2, 'rgba(90,80,80,0.4)');
         break;
       case 'snakeIn':
-        if (!G.snakeToast) { G.snakeToast = true; lessonAsk('snake', 'A snake! Turn the rings so no gap lines up for it.', ev); }
+        if (G.sim.gd) { // 0.8.23 Guard the Nest: wave 1's slow sneak is the lesson: the finger turns the Twister's ring to bring it to the raider (not "turn the gaps away")
+          const S = G.sim.snakes.find((q) => q.id === ev.id), tw = G.sim.rogues.findIndex((q) => q.ours && q.k === 'tornado');
+          if (S && S.wave === 0 && tw >= 0) lessonAsk('guard', null, { id: ev.id, ring: G.sim.rogues[tw].ring, tw });
+        } else if (!G.snakeToast) { G.snakeToast = true; lessonAsk('snake', 'A snake! Turn the rings so no gap lines up for it.', ev); }
         break;
+      case 'guardOut': hen('happy', 1.4); audio.play('combo', { pitch: 1.3, vol: 0.5 }); fx.sparkle(ev.x, ev.y + 0.3, 14, '#ffe066'); break; // 0.8.23 Guard the Nest: a raider out of hearts gives up and flees: she cheers
+      case 'guardFull': hen('cry', 1.6); break; // (it leaves with the egg it took)
+      case 'guardWave': G.waveLit = { run: G.run, w: ev.w, t: G.t }; if (ev.w > 0) audio.play('hud_pop', { vol: 0.5, pitch: 0.8 }); break; // (its mark lights in the HUD)
       case 'snakeRecoil':
         popup(ev.x, ev.y + 0.5, 'Too hard!', { size: 18 });
         audio.play('steel_clang', { vol: 0.6 });
@@ -6837,7 +6844,7 @@ function render() {
   const SNK = !sim.water && sim.snakes && sim.snakes.some((S) => !S.gone) ? sim.outerR + RING_TH / 2 : 0;
   const SNB = SNK ? snakeBoxes(sim) : null, SNY = SNK ? Math.max(SNB[0].y1, SNB[1].y1) + 0.15 : 0;
   if (SNK && gy < H_) { ctx.save(); worldXf(); SL(['snake'], (c) => { c.save(); snakeBack(c, SNK, SNY, SNB); try { W.drawSnakes(c, sim, t, k); } finally { c.restore(); } }); ctx.restore(); }
-  if (gy < H_ && !sim.water) G.backdrop.drawGround(ctx, 0, gy, W_, H_ - gy, t, { x: cx + ox + (sim.nest.getPosition().x - camX) * k, k, nw: sim.nestW }); // underwater: no ground (the surface is drawn in the world)
+  if (gy < H_ && !sim.water) G.backdrop.drawGround(ctx, 0, gy, W_, H_ - gy, t, sim.gd ? undefined : { x: cx + ox + (sim.nest.getPosition().x - camX) * k, k, nw: sim.nestW }); // underwater: no ground (the surface is drawn in the world); Guard the Nest: no basket, so no shadow of one
   worldXf();
   const worldM = roarOn() || pfxWants(sim) ? ctx.getTransform() : null; // 0.8.21: the sun roar is drawn in this space again, over the weather
   if (DEV && G.probe) G.probe('ground');
@@ -6851,7 +6858,7 @@ function render() {
   }, 0.4);
   if (sim.timeLimit && sim.state === 'play') W.drawFuse(ctx, sim.outerR + 0.32, fuseShown(sim) / sim.timeLimit, t, G.screen === 'play' ? fx : null, sim.rings[sim.rings.length - 1]); // v4: hugs a shaped vault
   if (DEV && G.probe) G.probe('portalsFuse');
-  if (sim.water) drawSurface(ctx, sim, G.theme, t, k, sim.savedLog.length); else W.drawNest(ctx, sim, G.theme, t, sim.savedLog.length, G.nestDrops && G.nestDrops.run === G.run ? G.nestDrops : null, G.t, nestPass(k, t)); // world 8: the basket under the boat
+  if (sim.water) drawSurface(ctx, sim, G.theme, t, k, sim.savedLog.length); else if (!sim.gd) W.drawNest(ctx, sim, G.theme, t, sim.savedLog.length, G.nestDrops && G.nestDrops.run === G.run ? G.nestDrops : null, G.t, nestPass(k, t)); // world 8: the basket under the boat (0.8.23 Guard the Nest: none at all, an egg that leaves the vault is lost: sim/guard.js)
   if (DEV && G.probe) G.probe('nest');
   if (sim.band) blastXf(() => drawBandit(ctx, sim, t, k, save.calm, 'back'), 2.6); // 0.8.17 bandit: on the yard whole; 0.8.18: on a ring, his tail behind it
   { const tl = toWorld(0, G.hudBottom + 8 * ui.u), tr = toWorld(W_, 0); allyFrame(sim, { x0: tl.x, x1: tr.x, top: tl.y }, save.calm, G.screen === 'play' ? fx : null); } // the rooster's perch and the crow wave (render only)
@@ -6880,7 +6887,7 @@ function render() {
   blastXf(() => drawRockHud(ctx, sim, k, t), 15.3); // v3.3 M10: the rocking vault's level and warning arrows
   setBossView({ top: G.cam.y + (G.play.h / 2) / G.cam.k, k: G.cam.k, u: ui.u }); // bosses (v3.1): the cloud comes into view
   blastXf(() => drawBossRings(ctx, sim, k, t), 12.1); // bosses (v3.1): frost, ice patches, walls, telegraphs on the rings
-  if (sim.rogues && sim.rogues.length) drawRogueMarks(ctx, sim, k, t, !!save.calm); // 0.8.23 rogue chicks: where the throw will land, the ring it will take
+  if (sim.rogues && sim.rogues.length) { if (sim.gd) drawTowerReach(ctx, sim, k, t, !!save.calm); drawRogueMarks(ctx, sim, k, t, !!save.calm); } // 0.8.23 rogue chicks: where the throw will land, the ring it will take (Guard the Nest: under them, his towers' reach while a raider is near)
   blastXf(() => drawSalHeat(ctx, sim, k, t, !!save.calm), 13.2); // v3.2: red-hot ring sections and the salamander's target mark
   blastXf(() => drawP2Back(ctx, sim, k, t), 14.1); // v3.4: live ring, scorched sponge, iron bars, brittle thorns, blackout, laser beak
   SL(['bx'], (c) => drawBossActor(c, sim, k, t));
@@ -6908,7 +6915,7 @@ function render() {
   if (DEV && G.probe) G.probe('mid');
   drawHenAt(sim, k, t);
   drawScarecrowAt(sim, k, t);
-  if (G.screen === 'play' || G.screen === 'intro') { if (sim.water) drawRiseGuide(ctx, sim, t); else W.drawDropGuide(ctx, sim.rings[sim.rings.length - 1], sim.reach ? sim.nestX0 : sim.nest.getPosition().x, sim.nestW, t); } // nest.reach: judged from her home spot (no flicker while she runs)
+  if ((G.screen === 'play' || G.screen === 'intro') && !sim.gd) { if (sim.water) drawRiseGuide(ctx, sim, t); else W.drawDropGuide(ctx, sim.rings[sim.rings.length - 1], sim.reach ? sim.nestX0 : sim.nest.getPosition().x, sim.nestW, t); } // nest.reach: judged from her home spot (no flicker while she runs)
   for (const r of sim.rocks) if (r.alive) W.drawRock(ctx, r, G.theme);
   for (const b of sim.bombs) if (b.alive) b.spark = W.drawBomb(ctx, b, t);
   for (const d of sim.debris) W.drawDebris(ctx, d, G.theme);
@@ -6947,7 +6954,8 @@ function render() {
   blastXf(() => drawBossOver(ctx, sim, k, t), 7.3); // bosses (v3.1): icicles, thrown orbs, fog, gale streaks
   { const wx = warpXfBegin(ctx, sim, 'e'); SL(['eagle'], (c) => W.drawEagleAt(c, sim, t, k)); warpXfEnd(ctx, wx); }
   blastXf(() => drawP2Front(ctx, sim, k, t), 11.3); // v3.4: decoy, frozen/zapped creatures, beams, spin, pepper cloud
-  if (sim.rogues && sim.rogues.length) drawRogues(ctx, sim, k, t, !!save.calm); // 0.8.23 rogue chicks on their branches, the throw in the air
+  if (sim.rogues && sim.rogues.length) drawRogues(ctx, sim, k, t, !!save.calm); // 0.8.23 rogue chicks on their branches, the throw in the air (Guard the Nest: his towers on their perches)
+  if (sim.gd) drawRaiderHearts(ctx, sim, k, t, !!save.calm); // 0.8.23 Guard the Nest: each raider's hearts over its head, over every body
   drawStrikeWorld(ctx, sim, k, t, G.henAt, (e) => drawEggFelt(e, t, k)); // Chick Strike: the chick on the hen's back, its flight, glue, twisters, chains
   drawAllies(ctx, sim, t, k); // v3.4: rooster and goose, in front of the vault AND of every creature layer (never half behind a villain)
   if (G.hintShow && G.screen === 'play') drawHintArrow(sim.rings[G.hintShow.ring], G.hintShow, t);
@@ -7125,7 +7133,7 @@ function henWatch(sim) {
 function snakeBoxes(sim) {
   const H = G.henAt, n = sim.nest.getPosition(), hw = sim.nestW / 2 + 0.2;
   const hen = H && H.s ? { x0: H.x - 0.62 * H.s, x1: H.x + 0.62 * H.s, y0: H.y - 0.1, y1: H.y + 1.25 * H.s } : { x0: 0, x1: 0, y0: sim.groundY, y1: sim.groundY + 1.2 };
-  return [hen, { x0: n.x - hw, x1: n.x + hw, y0: n.y - 0.25, y1: n.y + 0.8 }];
+  return [hen, sim.gd ? { x0: 0, x1: 0, y0: -1e3, y1: -1e3 } : { x0: n.x - hw, x1: n.x + hw, y0: n.y - 0.25, y1: n.y + 0.8 }]; // (Guard the Nest has no basket: only the hen)
 }
 // behind: below y = Y and outside the circle of radius R (one simple outline, the circle's foot bitten out of it), or over a box
 function snakeBack(c, R, Y, B) {
@@ -7202,6 +7210,7 @@ function drawHenAt(sim, k, t) {
     if ((sim.state === 'winning' || sim.state === 'won') && !((mood === 'happy' || mood === 'catch') && G.hen.t > G.hen.t0 - 0.6)) mood = 'proud'; // the last hop, then proud
     else if ((sim.state === 'failing' || sim.state === 'failed') && !((mood === 'cry' || mood === 'wince') && G.hen.t > G.hen.t0 - 0.7)) mood = 'comfort'; // the gasp, then a kind face (never despair)
     if (sn && (!mood || mood === 'idle')) mood = 'worried'; // (a snake by her: see above)
+    if (sim.gd && sim.state === 'play' && (!mood || mood === 'idle') && sim.snakes.some((S) => !S.gone && !S.quit && S.pts && S.pts.length > 1)) mood = 'worried'; // 0.8.23 Guard the Nest: she stands by, worried, while a raider is about (she cheers when one flees: guardOut)
     // her patch moves with a sliding basket: hand her its speed so she walks with it (local units are hs/100 px)
     const hp = G.henPrev, dtr = hp ? t - hp.t : 0, drift = hp && dtr > 0 && dtr < 0.2 && hp.run === G.run ? ((hx - hp.x) / dtr) * k * 100 / hs : 0;
     // nest.reach: she holds the basket and runs it under an egg: hand her its speed, its acceleration and where its rim is
@@ -7549,7 +7558,7 @@ function drawHUD() {
     }
   }
   if (V.perk) perkChipHud(Y.X0 + Y.bs + 8 * u, row1 - 15 * u, u); // the equipped egg's power, while it pulses
-  if (Y.clk) { // the clock in the title pill: the clock face, the time (red and pulsing in the last 10 s)
+  if (Y.clk && !Y.GW) { // the clock in the title pill: the clock face, the time (red and pulsing in the last 10 s); Guard the Nest has none (its wave marks stand there)
     const low = sim.timeLeft <= 10, cx0 = Y.cx0, clk = Y.clk;
     ctx.save();
     fuseSlot(cx0 + clk / 2, row1);
@@ -7570,6 +7579,11 @@ function drawHUD() {
     ui.record({ x: tx + 8 * u, y: trayY - 11 * u, w: 22 * u, h: 22 * u }, 'hud:clock', 'hud:time');
     ui.text(timeTxt, tx + 8 * u + 22 * u + 5 * u, trayY + 0.5 * u, { size: Y.timeS, color: low ? '#fff2c0' : '#fff', stroke: 'rgba(30,14,4,0.75)', strokeW: 3.2 * u, tag: 'hud:time', group: 'hud:time' });
     ctx.restore();
+  }
+  if (Y.GW && sim.gd) { // 0.8.23 Guard the Nest: the wave marks (live: the one in play pulses, a new one lights with a pop), and the eggs as they are lost
+    const W0 = Y.twoRows ? { x: Y.cx0 + 12 * u + Y.GW.r, y: row1 } : { x: Y.trayX + Y.trayPillW + 8 * u + 14 * u + Y.GW.r, y: Y.trayY };
+    guardMarks(W0.x, W0.y, Y.GW, u);
+    guardTrayLost(Y.ex0, Y.traySpace, Y.trayY, Y.icon);
   }
   G.infoLow = 0;
   if (G.bossBar && sim.bx && sim.bx.boss) drawBossBar(ctx, ui, sim, Y.bossX, Y.bossY, Y.bossW, Y.bossH, G.t); // (its iron housing is in the layer)
@@ -7621,19 +7635,20 @@ function hudStill(V, timeTxt) {
   const icon = 26 * u * Math.min(1, 4.5 / slots);
   const traySpace = icon * 0.9;
   const states = [];
-  for (const e of sim.eggs) if (!e.fled) states.push(e.saved ? 'saved' : e.alive ? 'alive' : 'broken'); // a fled chick leaves the tray
+  for (const e of sim.eggs) if (!e.fled) states.push(e.saved ? 'saved' : e.alive ? 'alive' : sim.gd ? 'empty' : 'broken'); // a fled chick leaves the tray (0.8.23 Guard the Nest: the eggs he guards; a lost one goes dark)
   while (states.length < slots) states.push('empty');
   const trayW = slots * traySpace;
-  const needN = hudNeed(st), met = st.saved >= needN;
-  const needTxt = `${st.saved}/${needN}`, needS = 18 * u;
-  const needW = ui.measure(needTxt.replace(/\d/g, '0'), needS);
+  const needN = hudNeed(st), met = !sim.gd && st.saved >= needN;
+  const needTxt = sim.gd ? '' : `${st.saved}/${needN}`, needS = 18 * u; // (Guard the Nest: nothing is brought home, the eggs in the tray are the count)
+  const needW = needTxt ? ui.measure(needTxt.replace(/\d/g, '0'), needS) : 0;
+  const GW = sim.gd ? { n: sim.gd.n, r: 6.5 * u, step: 18 * u } : null, gwW = GW ? waveMarksW(GW.n, GW.r, GW.step) : 0; // 0.8.23 Guard the Nest: the wave marks stand where the clock would (the waves are its clock)
   const pillH = 34 * u;
   const starW = G.li === -1 || G.li === -3 ? 0 : TRAY_STARS(u);
-  const trayPillW = 10 * u + trayW + 9 * u + needW + 13 * u + starW;
+  const trayPillW = needTxt ? 10 * u + trayW + 9 * u + needW + 13 * u + starW : 10 * u + trayW + 3.5 * u + starW + 9 * u; // (no count: the stars' own rule stands after the eggs)
   const timeS = 21 * u;
   const timeW = timeTxt ? ui.measure(timeTxt.replace(/\d/g, '0'), timeS) : 0;
-  const timePillW = timeTxt ? 8 * u + 22 * u + 5 * u + timeW + 13 * u : 0;
-  const groupW = trayPillW + (timeTxt && !twoRows ? 8 * u + timePillW : 0); // two rows: the clock rides in the title pill
+  const timePillW = timeTxt ? 8 * u + 22 * u + 5 * u + timeW + 13 * u : GW ? 14 * u + gwW + 14 * u : 0;
+  const groupW = trayPillW + ((timeTxt || GW) && !twoRows ? 8 * u + timePillW : 0); // two rows: the clock rides in the title pill
   // level badge + name
   const isLv = G.li >= 0, nameS = 17 * u, bd = 26 * u;
   let trayX, trayY, lvlMax, lvlCx = null;
@@ -7646,7 +7661,7 @@ function hudStill(V, timeTxt) {
   }
   const boss2 = twoRows && G.bossBar && sim.bx && sim.bx.boss; // two rows: the boss bar shares the second row with the eggs
   trayX = boss2 ? X0 : A.cx - groupW / 2;
-  const clk = twoRows && timeTxt ? 10 * u + 22 * u + 5 * u + timeW : 0; // the clock, beside the title (2026-11-19, mykee)
+  const clk = twoRows && timeTxt ? 10 * u + 22 * u + 5 * u + timeW : twoRows && GW ? 12 * u + gwW + 2 * u : 0; // the clock, beside the title (2026-11-19, mykee); Guard the Nest: its wave marks
   let cx0 = 0;
   {
     const inner = lvlMax - (isLv ? 4 * u + bd + 6 * u : 13 * u) - 13 * u - clk;
@@ -7681,10 +7696,11 @@ function hudStill(V, timeTxt) {
   });
   ui.record({ x: ex0, y: trayY - icon / 2, w: trayW, h: icon }, 'hud:tray');
   ctx.fillStyle = 'rgba(255,232,196,0.3)';
-  ctx.fillRect(ex0 + trayW + 3.5 * u, trayY - pillH * 0.28, 1.5 * u, pillH * 0.56);
-  ui.text(needTxt, ex0 + trayW + 9 * u, trayY + 0.5 * u, { size: needS, color: met ? '#b9ff9a' : '#fff', stroke: 'rgba(30,14,4,0.7)', strokeW: 3 * u, tag: 'hud:need' });
-  if (starW) drawTrayStars(ex0 + trayW + 9 * u + needW + 6 * u, trayY, u);
-  const Y = { X0, Y0, bs, pad, row1, twoRows, noScore, sx, sy, sS, stk, clk, cx0, timeS, trayX, trayY, trayPillW, timePillW, pillH, bossX: 0, bossY: 0, bossW: 0, bossH: 0 };
+  if (needTxt) ctx.fillRect(ex0 + trayW + 3.5 * u, trayY - pillH * 0.28, 1.5 * u, pillH * 0.56);
+  if (needTxt) ui.text(needTxt, ex0 + trayW + 9 * u, trayY + 0.5 * u, { size: needS, color: met ? '#b9ff9a' : '#fff', stroke: 'rgba(30,14,4,0.7)', strokeW: 3 * u, tag: 'hud:need' });
+  if (starW) drawTrayStars(needTxt ? ex0 + trayW + 9 * u + needW + 6 * u : ex0 + trayW + 3.5 * u, trayY, u);
+  if (GW && !twoRows) ui.glass(trayX + trayPillW + 8 * u, trayY - pillH / 2, timePillW, pillH); // (the wave marks' pill: the marks are drawn live, drawHUD)
+  const Y = { X0, Y0, bs, pad, row1, twoRows, noScore, sx, sy, sS, stk, clk, cx0, timeS, trayX, trayY, trayPillW, timePillW, pillH, bossX: 0, bossY: 0, bossW: 0, bossH: 0, GW, ex0, traySpace, icon };
   if (G.bossBar && sim.bx && sim.bx.boss) {
     // iron housing with a warm trim: the boss bar reads as its own piece of kit (two rows: beside the eggs, slimmer)
     const bx = boss2 ? trayX + trayPillW + 10 * u : X0, bh = boss2 ? pillH - 10 * u : G.bossBar - 8 * u, by = boss2 ? trayY - bh / 2 : G.hudBottom - G.bossBar + 2 * u, bw = boss2 ? A.x1 - pad - 2 * u - bx : A.w - 2 * pad, m = 3 * u;
@@ -7700,6 +7716,26 @@ function hudStill(V, timeTxt) {
   return Y;
 }
 
+// 0.8.23 Guard the Nest's HUD (render/guard.js draws the marks): the three wave marks from the first mark's middle (x, y)
+function guardMarks(x, y, GW, u) {
+  const D = G.sim.gd, lit = G.waveLit && G.waveLit.run === G.run && G.waveLit.w === D.w ? G.waveLit.t : -9;
+  drawWaveMarks(ctx, x, y, GW.r, GW.step, D.n, D.w, D.next >= 0 || G.sim.state !== 'play', G.t, !!save.calm, lit);
+  ui.record({ x: x - GW.r, y: y - GW.r, w: waveMarksW(D.n, GW.r, GW.step), h: 2 * GW.r }, 'hud:waves');
+}
+// an egg he guarded is lost: its place in the tray goes dark with a little shake (the still layer already shows it dark;
+// this is the egg fading out over it). G.trayGone: when each egg was last seen kept.
+function guardTrayLost(ex0, sp, ty, icon) {
+  const sim = G.sim, R = G.trayGone && G.trayGone.run === G.run ? G.trayGone : (G.trayGone = { run: G.run, at: {} });
+  let i = 0;
+  for (const e of sim.eggs) {
+    if (e.fled) continue;
+    const kept = e.alive || e.saved;
+    if (kept) R.at[e.id] = null; else if (R.at[e.id] === undefined) R.at[e.id] = -9; else if (R.at[e.id] === null) R.at[e.id] = G.t;
+    const q = R.at[e.id] > 0 ? (G.t - R.at[e.id]) / 0.7 : 9;
+    if (q < 1 && !save.calm) { ctx.save(); ctx.globalAlpha *= 1 - q * q; const x = ex0 + sp * (i + 0.5) + Math.sin(q * 40) * (1 - q) * 3 * ui.u, s = 1 + 0.3 * Math.sin(Math.min(1, q * 2.5) * Math.PI); ctx.translate(x, ty); ctx.scale(s, s); drawEggIcon(ctx, 0, 0, icon, 'broken', 2); ctx.restore(); }
+    i++;
+  }
+}
 // the egg count the HUD pill counts toward: level 1 wins with one egg but its stars count all of them (1, 2, all 3 home)
 function hudNeed(st) { return G.li === 0 && G.level && G.level.id === 1 ? st.total : st.target; }
 // landscape phones: the HUD as a column on the left (pause + info, the level, the egg tray, the fuse, the score, the
@@ -7743,21 +7779,22 @@ function drawSideHUD() {
     y += pillH + gap;
   }
   // egg tray: every egg of the level, then saved / needed
-  const st = sim.stats(), needN = hudNeed(st), met = st.saved >= needN;
+  const st = sim.stats(), needN = hudNeed(st), met = !sim.gd && st.saved >= needN;
   const slots = Math.max(G.level.eggs, sim.eggs.length), states = [];
-  for (const e of sim.eggs) if (!e.fled) states.push(e.saved ? 'saved' : e.alive ? 'alive' : 'broken');
+  for (const e of sim.eggs) if (!e.fled) states.push(e.saved ? 'saved' : e.alive ? 'alive' : sim.gd ? 'empty' : 'broken'); // (0.8.23 Guard the Nest: a lost egg goes dark)
   while (states.length < slots) states.push('empty');
-  const needTxt = `${st.saved}/${needN}`, needS = 18 * u, needW = ui.measure(needTxt.replace(/\d/g, '0'), needS);
+  const needTxt = sim.gd ? '' : `${st.saved}/${needN}`, needS = 18 * u, needW = needTxt ? ui.measure(needTxt.replace(/\d/g, '0'), needS) : 0;
   const starW = G.li === -1 || G.li === -3 ? 0 : TRAY_STARS(u);
   const icon = Math.min(26 * u * Math.min(1, 4.5 / slots), (cw - 32 * u - needW - starW) / slots / 0.9), traySpace = icon * 0.9, trayW = slots * traySpace;
-  const trayPillW = 10 * u + trayW + 9 * u + needW + 13 * u + starW, ty = y + pillH / 2;
+  const trayPillW = needTxt ? 10 * u + trayW + 9 * u + needW + 13 * u + starW : 10 * u + trayW + 3.5 * u + starW + 9 * u, ty = y + pillH / 2;
   ui.glass(X0, y, trayPillW, pillH, met ? { a: 'rgba(52,96,36,0.92)', b: 'rgba(26,58,18,0.92)', border: 'rgba(190,255,150,0.6)' } : {});
   states.forEach((sx, i) => { const e = sim.eggs[i]; drawEggIcon(ctx, X0 + 10 * u + traySpace * (i + 0.5), ty, icon, sx, e ? e.cracks : 0); });
   ui.record({ x: X0 + 10 * u, y: ty - icon / 2, w: trayW, h: icon }, 'hud:tray');
   ctx.fillStyle = 'rgba(255,232,196,0.3)';
-  ctx.fillRect(X0 + 10 * u + trayW + 3.5 * u, ty - pillH * 0.28, 1.5 * u, pillH * 0.56);
-  ui.text(needTxt, X0 + 10 * u + trayW + 9 * u, ty + 0.5 * u, { size: needS, color: met ? '#b9ff9a' : '#fff', stroke: 'rgba(30,14,4,0.7)', strokeW: 3 * u, tag: 'hud:need' });
-  if (starW) drawTrayStars(X0 + 10 * u + trayW + 9 * u + needW + 6 * u, ty, u);
+  if (needTxt) ctx.fillRect(X0 + 10 * u + trayW + 3.5 * u, ty - pillH * 0.28, 1.5 * u, pillH * 0.56);
+  if (needTxt) ui.text(needTxt, X0 + 10 * u + trayW + 9 * u, ty + 0.5 * u, { size: needS, color: met ? '#b9ff9a' : '#fff', stroke: 'rgba(30,14,4,0.7)', strokeW: 3 * u, tag: 'hud:need' });
+  if (starW) drawTrayStars(needTxt ? X0 + 10 * u + trayW + 9 * u + needW + 6 * u : X0 + 10 * u + trayW + 3.5 * u, ty, u);
+  if (sim.gd) guardTrayLost(X0 + 10 * u, traySpace, ty, icon);
   y += pillH + gap;
   // the fuse and the score share a row
   const timeTxt = sim.timeLimit ? fmtTime(sim.timeLeft) : '', timeS = 20 * u;
@@ -7772,6 +7809,10 @@ function drawSideHUD() {
     ui.record({ x: X0 + 8 * u, y: cy - 11 * u, w: 22 * u, h: 22 * u }, 'hud:clock', 'hud:time');
     ui.text(timeTxt, X0 + 8 * u + 22 * u + 5 * u, cy + 0.5 * u, { size: timeS, color: low ? '#fff2c0' : '#fff', stroke: 'rgba(30,14,4,0.75)', strokeW: 3.2 * u, tag: 'hud:time', group: 'hud:time' });
     ctx.restore();
+    rx = X0 + tw + gap;
+  } else if (sim.gd) { // 0.8.23 Guard the Nest: the wave marks where the clock would be
+    const GW = { r: 6.5 * u, step: 18 * u }, tw = 14 * u + waveMarksW(sim.gd.n, GW.r, GW.step) + 14 * u;
+    ui.glass(X0, y, tw, pillH); guardMarks(X0 + 14 * u + GW.r, y + pillH / 2, GW, u);
     rx = X0 + tw + gap;
   }
   {
@@ -8980,7 +9021,7 @@ function heroBake(V, low) {
   const under = (c, ox, oy) => {
     world(c, ox, oy); W.drawVaultBack(c, sim, G.theme);
     for (const pt of sim.portals) { if (!pt.pull && Math.hypot(pt.ax - pt.bx, pt.ay - pt.by) < 0.05) W.drawOrbSpring(c, pt.ax, pt.ay, 0); else { W.drawPortalLink(c, pt, 0); W.drawPortal(c, pt.ax, pt.ay, 0, false); W.drawPortal(c, pt.bx, pt.by, 0, true); } }
-    if (!sim.water) W.drawNest(c, sim, G.theme, 0, 0, null, 0, {});
+    if (!sim.water && !sim.gd) W.drawNest(c, sim, G.theme, 0, 0, null, 0, {}); // (Guard the Nest: no basket)
   };
   const ring = (c, R, ox, oy) => { world(c, ox, oy); W.drawRing(c, R, G.theme, k, 0, { eggs: [], simT: 0, stuck: [], water: sim.water }); W.drawV3Ring(c, R, k, 0, G.theme, { hot: false }); drawHardIce(c, R, k, 0); };
   const over = (c, ox, oy) => {

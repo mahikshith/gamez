@@ -9,10 +9,12 @@
 //   attacks  it hops and throws; the thing flies an arc to the mark
 //   effect   the power's own picture and sound, the ones its helper cousin makes (render/powerfx.js)
 //   dazed    struck by the player's chick: slumped, eyes shut, stars round its head
+//   his own  Guard the Nest's towers: the same chicks, masks off, on leafy perches on his rings (drawTower, below)
 // World space is metres, y up; chick art is px space, y down (px()).
 import { drawStrikeChick } from './strike.js';
 import { powerFx } from './powerfx.js';
 import { ROGUE } from '../sim/rogue.js';
+import { GUARD } from '../sim/guard.js';
 import { RING_TH, TAU } from '../sim/geom.js';
 import { clamp, lerp, ss, hash } from './castkit.js';
 
@@ -138,6 +140,7 @@ export function drawRogueMarks(ctx, sim, k, t, calm) { for (const G of sim.rogue
 export function drawRogueMark(ctx, sim, G, k, t, calm) {
   {
     if (G.ph !== 'warn' && G.ph !== 'throw') return;
+    if (G.ours) return towerMark(ctx, G, t, calm); // (his own tower marks the raider's head, nothing else: it never takes a ring)
     const u = G.ph === 'warn' ? clamp(G.t / warnT(sim), 0, 1) : 1, C = COL[G.k] || COL.freeze, ring = sim.rings[G.ring];
     const beat = calm ? 0.75 : 0.5 + 0.5 * Math.sin(t * (10 + 14 * u)), ang = Math.atan2(G.ty, G.tx);
     ctx.save(); ctx.lineCap = 'round';
@@ -179,6 +182,7 @@ export function drawRogueMark(ctx, sim, G, k, t, calm) {
 export function drawRogues(ctx, sim, k, t, calm) { for (const G of sim.rogues || []) drawRogue(ctx, sim, G, k, t, calm); }
 // one guardian: the chick on its branch, the thing in its wing or in the air (the level card's stage: howact.js rogueScene)
 export function drawRogue(ctx, sim, G, k, t, calm) {
+  if (G.ours) return drawTower(ctx, sim, G, k, t, calm); // (Guard the Nest: his own, on its ring)
   {
     const P = sim.roguePerch(G), side = sideOf(P), Q = poseOf(sim, G, calm ? 0 : t), s = ROGUE_ART.size * k, C = COL[G.k] || COL.freeze;
     px(ctx, P.x, P.y - ROGUE_ART.feet, k, () => branch(ctx, k * (ROGUE_ART.size / 0.58), side, calm ? 0 : t, Q.dip * k, !!(sim.opts && sim.opts.rogueSide)));
@@ -208,6 +212,123 @@ export function drawRogue(ctx, sim, G, k, t, calm) {
   }
 }
 
+// ---------------------------------------------------------------- HIS OWN: Guard the Nest's towers (sim/guard.js)
+// The same chicks, masks off (the tables turn: they guard the nest WITH him), each on a small leafy perch lashed to its
+// ring. The perch rides the ring round; the chick on it always stands upright and faces the raider it watches (else the
+// nest). It rests with its eyes shut and a slow breath, wakes with a shake, and acts its throw as the rogue does: the
+// crouch with the thing in its far wing, the hop and the throw, the thing flying an arc to the mark on the raider.
+export const TOWER = { size: 0.6, twig: 0.36, th: 0.075 }; // its body height (m: smaller than a guardian on its branch, it stands in a channel); half its twig's length; the twig's thickness
+const TW = { sim: null, m: {} }; // what the picture remembers per tower (drawing only): { rest, wake (when it woke), face (1 right, -1 left) }
+function towerMem(sim, G, t) {
+  if (TW.sim !== sim) { TW.sim = sim; TW.m = {}; }
+  const M = TW.m[G.id] || (TW.m[G.id] = { rest: false, wake: -9, face: 0, t });
+  const rest = G.ph === 'idle' && G.cd > 0;
+  if (t < M.t - 0.5) M.wake = -9; // (the level began again)
+  else if (M.rest && !rest) M.wake = t;
+  M.rest = rest; M.t = t;
+  return M;
+}
+// the nearest raider's head it can see coming (in the vault or on its way in), or null
+function towerFoe(sim, P) {
+  let best = null, bd = 4.5;
+  for (const S of sim.snakes || []) { if (S.gone || S.quit || !S.pts || S.pts.length < 2) continue; const h = S.pts[0], d = Math.hypot(h.x - P.x, h.y - P.y); if (d < bd) { bd = d; best = { x: h.x, y: h.y, d }; } }
+  return best;
+}
+// its pose from the rules' state: { o (the rig's options), rot, dx, dy (px, y down: in its heights), hold (the thing in its wing) }
+function towerPose(sim, G, t, M, P) {
+  const bob = Math.sin(t * 2.1 + G.id * 1.7), aim = G.ph === 'warn' || G.ph === 'throw' ? { x: G.tx, y: G.ty } : towerFoe(sim, P);
+  const to = aim || { x: 0, y: 0 }, ddx = to.x - P.x;
+  if ((aim && Math.abs(ddx) > 0.25) || !M.face) M.face = ddx >= 0 ? 1 : -1; // (a raider straight over it does not make it flicker; with none in sight it keeps watching where the last one went)
+  const l = Math.hypot(ddx, to.y - P.y) || 1, look = { x: clamp((ddx * M.face) / l, -1, 1), y: clamp(-(to.y - P.y) / l, -0.6, 1) };
+  const Q = { o: { mood: aim && aim.d < GUARD.reach + 0.6 ? 'ready' : 'idle', look, mask: false, squash: 0.03 * bob }, rot: 0, dx: 0, dy: 0, hold: 0 };
+  if (G.ph === 'warn') { // the rogue's own rear-up, on the tower's quicker clock
+    const u = clamp(G.t / GUARD.warn, 0, 1), c = ss(0, 0.55, u), sh = u > 0.7 ? Math.sin(t * 46) * 0.012 * ((u - 0.7) / 0.3) : 0;
+    Q.o.mood = u < 0.35 ? ['ready', 'crouch', u / 0.35] : ['crouch', 'ready', ss(0.6, 1, u)];
+    Q.o.squash = 0.34 * c; Q.o.wing = ss(0.05, 0.5, u); Q.o.trail = -0.5 * c; Q.rot = -0.2 * c + sh; Q.dx = -0.07 * c; Q.hold = ss(0.05, 0.6, u);
+  } else if (G.ph === 'throw') {
+    const v = clamp(G.t / GUARD.fly, 0, 1), w = 1 - ss(0, 0.8, v);
+    Q.o.mood = 'yell'; Q.o.squash = -0.3 * w; Q.o.stretch = 0.2 * w; Q.o.wing = w; Q.o.trail = 0.8 * w; Q.rot = 0.26 * w; Q.dx = 0.1 * w; Q.dy = -0.24 * Math.sin(Math.PI * Math.min(1, v * 1.4));
+  } else if (M.rest) { // it rests: eyes shut, head down a little, a slow deep breath
+    const br = Math.sin(t * 1.6 + G.id);
+    Q.o.mood = 'idle'; Q.o.blink = 1; Q.o.look = { x: 0.4, y: 0.5 }; Q.o.squash = 0.1 + 0.07 * br; Q.o.wing = 0; Q.o.trail = -0.2; Q.rot = 0.07 + 0.02 * br; Q.o.fog = (((t * 1.6 + G.id) / TAU + 0.75) % 1) * 1.6; // (Frost's cold breath puffs out with each breath)
+  } else if (t - M.wake < 0.75) { // it wakes: a shake from head to tail, wings flicked, eyes wide
+    const u = (t - M.wake) / 0.75, f = 1 - u;
+    Q.o.mood = u < 0.25 ? ['idle', 'ready', u / 0.25] : 'ready'; Q.rot = 0.2 * Math.sin(u * 30) * f * f; Q.o.squash = -0.18 * Math.exp(-u * 7) + 0.04 * Math.sin(u * 22) * f; Q.o.wing = 0.7 * Math.abs(Math.sin(u * 15)) * f; Q.o.trail = 0.4 * Math.sin(u * 26) * f; Q.dy = -0.08 * Math.sin(Math.PI * Math.min(1, u * 3));
+  }
+  return Q;
+}
+// the perch (px space, the origin on the ring's line): a short level twig lashed across the ring with a vine, a leaf at
+// each end. It does not turn: the chick on it stays upright, the twig goes round with the ring as the chick does.
+function leafPerch(ctx, k, t, seed) {
+  const L = TOWER.twig * k, th = TOWER.th * k, lw = Math.max(1, k * 0.018);
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const leaf = (x, y, a, len, lo) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.sin(t * 1.8 + seed + x * 0.03) * 0.08);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.45, -len * 0.42, len, 0); ctx.quadraticCurveTo(len * 0.45, len * 0.42, 0, 0); ctx.closePath();
+    ctx.fillStyle = lo ? BARK.leafLo : BARK.leaf; ctx.fill(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = BARK.leafLine; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(len * 0.12, 0); ctx.lineTo(len * 0.8, 0); ctx.stroke();
+    ctx.restore();
+  };
+  leaf(-L * 0.92, th * 0.1, Math.PI + 0.5, 0.2 * k, true); leaf(L * 0.92, th * 0.1, -0.5, 0.2 * k, true); // (the far leaves, under the twig)
+  const twig = () => { ctx.beginPath(); ctx.moveTo(-L, -th * 0.3); ctx.quadraticCurveTo(0, -th * 0.62, L, -th * 0.3); ctx.quadraticCurveTo(L + th * 0.45, th * 0.05, L, th * 0.35); ctx.quadraticCurveTo(0, th * 0.62, -L, th * 0.35); ctx.quadraticCurveTo(-L - th * 0.45, th * 0.05, -L, -th * 0.3); ctx.closePath(); };
+  twig(); ctx.fillStyle = BARK.base; ctx.fill();
+  ctx.save(); twig(); ctx.clip(); ctx.fillStyle = BARK.lo; ctx.fillRect(-L * 1.2, th * 0.08, L * 2.4, th); ctx.strokeStyle = BARK.hi; ctx.lineWidth = Math.max(1, th * 0.22); ctx.beginPath(); ctx.moveTo(-L * 0.85, -th * 0.22); ctx.quadraticCurveTo(0, -th * 0.48, L * 0.85, -th * 0.22); ctx.stroke(); ctx.restore();
+  twig(); ctx.lineWidth = lw; ctx.strokeStyle = BARK.line; ctx.stroke();
+  for (const x of [-0.1, 0.02, 0.14]) { // the vine that lashes it to the ring
+    ctx.beginPath(); ctx.moveTo((x - 0.05) * k, -th * 0.75); ctx.quadraticCurveTo(x * k + th * 0.2, 0, (x + 0.05) * k, th * 0.8);
+    ctx.lineWidth = Math.max(1.6, k * 0.034); ctx.strokeStyle = BARK.leafLine; ctx.stroke(); ctx.lineWidth = Math.max(1, k * 0.02); ctx.strokeStyle = BARK.leaf; ctx.stroke();
+  }
+  leaf(-L * 0.95, -th * 0.15, Math.PI - 0.35, 0.24 * k, false); leaf(L * 0.95, -th * 0.15, 0.35, 0.24 * k, false); leaf(0.17 * k, th * 0.7, 1.2, 0.17 * k, false); // (its own leaves, and one off the vine)
+  ctx.restore();
+}
+// one tower: the perch, the chick on it, the thing in the air
+export function drawTower(ctx, sim, G, k, t, calm) {
+  const tt = calm ? 0 : t, P = sim.towerPerch(G), M = towerMem(sim, G, t), Q = towerPose(sim, G, tt, M, P), s = TOWER.size * k, C = COL[G.k] || COL.freeze;
+  const up = TOWER.th * 0.45 + 0.53 * TOWER.size; // from the ring's line up to the rig's origin (its feet are 0.53 s under it)
+  px(ctx, P.x, P.y, k, () => leafPerch(ctx, k, tt, G.id * 2.3));
+  px(ctx, P.x, P.y + up, k, () => {
+    ctx.scale(M.face, 1); // (the rig faces +x)
+    ctx.translate(Q.dx * s, Q.dy * s);
+    ctx.translate(0, 0.53 * s); ctx.rotate(Q.rot); ctx.translate(0, -0.53 * s); // it leans about its feet
+    if (Q.hold > 0.02) { ctx.save(); ctx.translate(-0.66 * s, -0.7 * s); ctx.rotate(-0.6 + (G.k === 'bomb' ? 0.6 : 0)); THING[G.k](ctx, s * 0.32 * Q.hold * (1 + 0.06 * Math.sin(tt * 20)), tt + G.id); ctx.restore(); }
+    drawStrikeChick(ctx, G.k, 0, 0, s, tt + G.id * 3.1, Q.o);
+  });
+  if (G.ph === 'throw') { // the thing in the air: an arc from its wing to the mark, a fading wake behind it
+    const v = clamp(G.t / GUARD.fly, 0, 1), x0 = P.x + M.face * 0.12, y0 = P.y + up + 0.45 * TOWER.size, at = (q) => ({ x: lerp(x0, G.tx, q), y: lerp(y0, G.ty, q) + 0.55 * Math.sin(Math.PI * q) * (1 - q * 0.35) });
+    for (let i = 4; i >= 1; i--) { const q = v - i * 0.07; if (q <= 0) continue; const p = at(q); ctx.save(); ctx.globalAlpha = 0.5 * (1 - i / 5); ctx.fillStyle = C[i % 2 ? 0 : 2]; ctx.beginPath(); ctx.arc(p.x, p.y, 0.08 * (1 - i / 6), 0, TAU); ctx.fill(); ctx.restore(); }
+    const p = at(v), p1 = at(Math.min(1, v + 0.02)), dirA = Math.atan2(-(p1.y - p.y), p1.x - p.x);
+    px(ctx, p.x, p.y, k, () => { ctx.rotate(G.k === 'freeze' ? dirA + Math.PI / 2 : G.k === 'bomb' ? tt * 9 * M.face : 0); THING[G.k](ctx, s * 0.34, tt + G.id); });
+  }
+}
+// where a tower stands (world): its chick's middle, for the HUD-free cues (the reach, the wake's dust)
+export function towerAt(sim, G) { const P = sim.towerPerch(G); return { x: P.x, y: P.y + TOWER.th * 0.45 + 0.5 * TOWER.size }; }
+// its mark on the raider's head: the rogue's reticle, closing as the throw nears
+function towerMark(ctx, G, t, calm) {
+  const u = G.ph === 'warn' ? clamp(G.t / GUARD.warn, 0, 1) : 1, C = COL[G.k] || COL.freeze, beat = calm ? 0.75 : 0.5 + 0.5 * Math.sin(t * (10 + 14 * u));
+  const r = lerp(0.56, 0.32, ss(0, 1, u)), rot = calm ? 0 : t * 1.4;
+  ctx.save(); ctx.lineCap = 'round'; ctx.globalAlpha = 0.6 + 0.4 * beat;
+  for (const [lw, col] of [[0.085, C[1]], [0.045, C[2]]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(G.tx, G.ty, r, 0, TAU); ctx.stroke();
+    for (let i = 0; i < 4; i++) { const a = rot + (i / 4) * TAU; ctx.beginPath(); ctx.moveTo(G.tx + Math.cos(a) * (r - 0.13), G.ty + Math.sin(a) * (r - 0.13)); ctx.lineTo(G.tx + Math.cos(a) * (r + 0.11), G.ty + Math.sin(a) * (r + 0.11)); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+// its reach, a soft circle round its perch, only while a raider is near it (resting: faint)
+export function drawTowerReach(ctx, sim, k, t, calm) {
+  for (const G of sim.rogues || []) {
+    if (!G.ours) continue;
+    const P = sim.towerPerch(G), F = towerFoe(sim, P); if (!F) continue;
+    const R = GUARD.reach, a = clamp((R + 1.1 - F.d) / 0.8, 0, 1) * (G.ph === 'idle' && G.cd > 0 ? 0.4 : 1); if (a <= 0.01) continue;
+    const C = COL[G.k] || COL.freeze, beat = calm ? 0 : Math.sin(t * 3 + G.id);
+    ctx.save();
+    const g = ctx.createRadialGradient(P.x, P.y, R * 0.2, P.x, P.y, R);
+    g.addColorStop(0, C[0] + '00'); g.addColorStop(0.75, C[0] + '22'); g.addColorStop(1, C[0] + '55');
+    ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(P.x, P.y, R, 0, TAU); ctx.fill();
+    ctx.globalAlpha = a * (0.65 + 0.15 * beat); ctx.strokeStyle = C[2]; ctx.lineWidth = 0.05; ctx.setLineDash([0.22, 0.16]); ctx.lineDashOffset = calm ? 0 : -t * 0.4; ctx.beginPath(); ctx.arc(P.x, P.y, R, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
 // ---------------------------------------------------------------- events -> sound, effects, a word
 // api: { audio, popup, buzz }
 export function rogueEvent(ev, fx, api) {
@@ -226,18 +347,21 @@ export function rogueEvent(ev, fx, api) {
         powerFx('strike:bomb', ev.x, ev.y, null, audio, fx); fx.explosion(ev.x, ev.y, 0.9, false); fx.kick(0.45); if (api.buzz) api.buzz('hit');
         if (ev.thorns) popup(ev.x, ev.y + 0.7, `${ev.thorns} thorn${ev.thorns > 1 ? 's' : ''} gone`, { color: '#ffc18a', size: 16 });
       } else if (!ev.took) { audio.play('bubble_pop', { pitch: 0.8, vol: 0.6 }); fx.dust(ev.x, ev.y, 5); } // (the ring was taken already: it fizzles)
-      else if (ev.k === 'freeze') { powerFx('strike:freeze', ev.x, ev.y, { mute: true }, audio, fx); if (api.buzz) api.buzz('hit'); } // (the ring's own 'freeze' event makes the sound and the word)
-      else { powerFx('strike:tornado', ev.x, ev.y, null, audio, fx); popup(ev.x, ev.y + 0.6, 'Whirled!', { color: '#dcfff4', size: 18, life: 1 }); if (api.buzz) api.buzz('hit'); }
+      else if (ev.k === 'freeze') { powerFx('strike:freeze', ev.x, ev.y, { mute: !ev.ours }, audio, fx); if (api.buzz) api.buzz('hit'); } // (the ring's own 'freeze' event makes the sound and the word; his tower takes no ring: its own sound)
+      else { powerFx('strike:tornado', ev.x, ev.y, null, audio, fx); if (!ev.ours) popup(ev.x, ev.y + 0.6, 'Whirled!', { color: '#dcfff4', size: 18, life: 1 }); if (api.buzz) api.buzz('hit'); } // (his tower's hit is said by the raider: a heart pops over its head, render/guard.js)
       return true;
-    case 'rogueFoe': // the brawl: its throw caught a villain
+    case 'rogueFoe': // the brawl: its throw caught a villain (Guard the Nest: his tower's throw took a raider's hearts)
       fx.sparkle(ev.x, ev.y + 0.3, 10, '#ffe066'); audio.play('combo', { pitch: 1.15, vol: 0.6 });
+      if (ev.ours) { popup(ev.x, ev.y + 0.95, `+${ev.pts}`, { color: '#ffe066', size: 16, life: 0.9 }); return true; }
       popup(ev.x, ev.y + 0.75, `Backfire! +${ev.pts}`, { color: '#ffe066', size: 18, life: 1.2 });
       return true;
     case 'rogueDaze':
       fx.sparkle(ev.x, ev.y + 0.4, 9, '#ffe066'); audio.play('cluck', { pitch: 0.5, vol: 0.6 });
       popup(ev.x, ev.y + 0.5, `+${ev.pts}`, { color: '#ffe066', size: 16, life: 0.9 }); // (the striking chick's own word is said by its hit: render/strike.js)
       return true;
-    case 'rogueUp': audio.play('cluck', { pitch: 0.7, vol: 0.4 }); fx.dust(ev.i != null && api.sim ? api.sim.roguePerch(api.sim.rogues[ev.i]).x : 0, api.sim ? api.sim.roguePerch(api.sim.rogues[ev.i]).y - 0.3 : 0, 3); return true;
+    case 'rogueUp':
+      if (ev.ours && api.sim && api.sim.rogues[ev.i]) { const p = towerAt(api.sim, api.sim.rogues[ev.i]); audio.play('cluck', { pitch: 1.1, vol: 0.45 }); fx.sparkle(p.x, p.y + 0.3, 6, '#fff3b0'); return true; } // (his tower is up again: it shakes itself awake, render above)
+      audio.play('cluck', { pitch: 0.7, vol: 0.4 }); fx.dust(ev.i != null && api.sim ? api.sim.roguePerch(api.sim.rogues[ev.i]).x : 0, api.sim ? api.sim.roguePerch(api.sim.rogues[ev.i]).y - 0.3 : 0, 3); return true;
   }
   return false;
 }
@@ -246,8 +370,15 @@ export function rogueEvent(ev, fx, api) {
 export function drawRoguePortrait(ctx, kind, x, y, d, t) {
   drawStrikeChick(ctx, kind, x - d * 0.02, y + d * 0.16, d * 0.5, t, { mood: 'rogue', mask: true, fog: false, feet: false, look: { x: 0.7, y: 0.1 }, squash: 0.03 * Math.sin(t * 2.1) });
 }
-// a guardian standing by its stop on the trail's land (px space, s = its body height): on watch, or dizzy once the stop is won
-export function drawRogueMap(ctx, kind, x, y, s, t, beaten, flip) {
+// a guardian standing by its stop on the trail's land (px space, s = its body height): on watch, or dizzy once the stop is won.
+// ours: one of the three by Guard the Nest, the finale: masks off, on his side; they wait, bright eyed, and once it is
+// won they hop for joy, each on its own beat
+export function drawRogueMap(ctx, kind, x, y, s, t, beaten, flip, ours) {
+  if (ours) {
+    const ph = t * 4.2 + x * 0.05, hop = beaten ? Math.max(0, Math.sin(ph)) : 0, land = beaten ? Math.max(0, -Math.sin(ph)) : 0;
+    drawStrikeChick(ctx, kind, x, y - hop * s * 0.22, s, t + x * 0.01, { mood: beaten ? (hop > 0.2 ? 'yell' : 'smug') : 'idle', squash: beaten ? 0.22 * land - 0.12 * hop : 0.03 * Math.sin(t * 2.1 + x), wing: beaten ? hop : 0, trail: beaten ? 0.4 * hop : 0, look: { x: 0.8, y: 0.2 }, mask: false, shadow: true, flip });
+    return;
+  }
   const o = beaten ? { mood: 'hit', squash: 0.24 + 0.04 * Math.sin(t * 5), rot: 0.1 * Math.sin(t * 3.1), trail: -0.3 } : { mood: 'rogue', squash: 0.03 * Math.sin(t * 2.1 + x), look: { x: 0.8, y: 0.3 } };
   drawStrikeChick(ctx, kind, x, y, s, t + x * 0.01, { ...o, mask: true, fog: false, shadow: true, flip });
   if (!beaten) return;

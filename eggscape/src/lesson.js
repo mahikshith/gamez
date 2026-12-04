@@ -68,7 +68,7 @@ function where(q) {
   if (k === 'chick') { const e = ev.egg; if (e && e.body && e.alive) { const b = e.body.getPosition(); return { x: b.x, y: b.y }; } }
   if (k.startsWith('pw:')) { const e = ev.egg; if (e && e.body && e.alive) { const b = e.body.getPosition(); return { x: b.x, y: b.y }; } }
   if (k.startsWith('lv:')) { const L = K.leadEgg(sim); if (!L) return null; const e = special(sim) || L.egg, p = e.body.getPosition(); return { x: p.x, y: p.y }; }
-  if (k === 'snake') { const S = find(sim.snakes, ev.id); const h = S && S.pts && S.pts[0]; if (h) return { x: h.x, y: h.y }; }
+  if (k === 'snake' || k === 'guard') { const S = find(sim.snakes, ev.id); const h = S && S.pts && S.pts[0]; if (h) return { x: h.x, y: h.y }; }
   if (k === 'pip') { const P = find(sim.pips, ev.id); if (P && sim.pipBody) return sim.pipBody(P); }
   if (k === 'coco') { const C = find(sim.cocos, ev.id); if (C && sim.cocoBody) return sim.cocoBody(C); }
   if (k === 'urchin') { const U = find(sim.urchins, ev.id); if (U) return { x: U.x, y: U.y }; }
@@ -124,6 +124,9 @@ function path(spec, q, p, ri) {
     }
   } else if (spec.g === 'shake') { // 0.8.19 (aggroB): a short swing to and fro (the frozen egg: shake its ice off)
     a1 = a0 + Math.min(0.4, 1.2 / r.r);
+  } else if (q.key === 'guard' && sim.rogues && sim.rogues[q.ev.tw]) { // 0.8.23 Guard the Nest: from the tower's chick round to the raider (bring the chick to it)
+    const G = sim.rogues[q.ev.tw], d = Math.max(-2.9, Math.min(2.9, wrap(sa - (r.body.getAngle() + G.a)))); // (the whole way: the chick is brought all the way round to it, however far)
+    dir = Math.sign(d) || 1; a1 = sa; a0 = sa - d;
   } else { // spin
     const b = q.key.startsWith('bandit') ? banditLesson(sim) : null;
     dir = b && b.dir ? b.dir : q.key.startsWith('creep_') && q.ev.away ? q.ev.away : 0; // 0.8.18 creeper: the way that carries it off the egg

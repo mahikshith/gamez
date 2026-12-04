@@ -86,6 +86,9 @@ export const LESSONS = {
   // 0.8.18 the moving thorn (sim/creeper.js creeperNear): turn its ring so it is carried off the egg
   // (the way that does it is the event's away; lesson.js). The rule of each form is in its look, not in words.
   creep_thorn: L('spin', 'ev'),
+  // 0.8.23 Guard the Nest (sim/guard.js): wave 1's slow sneak is the lesson. The finger turns the tower's ring to bring the
+  // Twister chick round to the raider (lesson.js path: from the chick to the raider's head); doing it ends the moment.
+  guard: L('spin', 'ev'),
   // a level's opening caption: the finger brings a gap to the egg it is about (main.js lessonLevel)
   lv: L('open'),
 };
