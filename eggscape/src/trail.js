@@ -1,0 +1,106 @@
+// STAR TRAILS (0.8.23, mykee 2026-12-03 19:33: "diverging map pathways with proper design elements ... only if the user
+// fulfil all the levels with 3 stars, they would unlock the piece of a map ... exclusive skins only for those maps ...
+// polygon rings ... moving thorns in more levels ... dynamically build things with different set of combinations").
+// A world's trail is a branch off its road onto its own piece of the map: a star gate (three stars on every level of the
+// world: stars only, never coins, purchases or ads), a few tougher levels DEALT by the twist mixer (a vault of the world,
+// new ring shapes, a moving thorn, a villain already met there) and a mystery chest at its end with an egg found nowhere
+// else. The road never needs it. Pure: no DOM. main.js runs it, render/maptrail.js draws it, tools/test-trail.mjs holds
+// it to its rules, tools/prove-trail.mjs proves its levels with the planner in every mode.
+import { LEVELS } from './data/levels.js';
+import { mixLevel } from './data/twists.js';
+import { FAUCETS } from './engine/mint.js';
+
+const PER = 6; // levels a world (road.js PER_ENV)
+// ---- the parts a trail level may add to a vault (data only: the engine has them all)
+// a free stretch of a ring: `len` degrees wide, at least `pad` degrees from every gap, thorn and pad of the ring. The
+// stretch nearest `want` (deg) wins. -> its middle angle, or null
+function freeArc(ring, len, want = -90, pad = 16) {
+  const taken = [...(ring.gaps || []), ...(ring.thorns || []), ...(ring.pads || [])].map((q) => q.a);
+  const dist = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  let best = null;
+  for (let a = -180; a < 180; a += 2) {
+    if (taken.some((t) => dist(a, t) < len / 2 + pad)) continue;
+    const d = dist(a, want);
+    if (!best || d < best.d) best = { a, d };
+  }
+  return best ? best.a : null;
+}
+// a moving thorn (sim/creeper.js) on ring `ri`: its groove on a free stretch of the floor. o: { len (deg), v, rest, delay, baby, want }
+function addCreep(L, ri, o = {}) {
+  const ring = L.rings[ri]; if (!ring || ring.creep) return false;
+  const len = o.len || 22, mid = freeArc(ring, len, o.want ?? -90);
+  if (mid == null) return false;
+  ring.creep = { a0: Math.round(mid - len / 2), a1: Math.round(mid + len / 2), v: o.v || 0.35, rest: o.rest || 1.6, delay: o.delay ?? 4, ...(o.baby ? { baby: 1 } : {}) };
+  return true;
+}
+// a dealt trail level: a vault of the road, emptied of its villains (mixLevel), then the trail's own parts
+// spec: { base (road level id), name, shape, creep: [ring, opts], cast, eggs, target, time, drop: [keys], set: {..} }
+export function dealTrail(spec, id) {
+  const base = LEVELS.find((l) => l.id === spec.base);
+  const L = mixLevel(base, { cast: spec.cast || [], mods: spec.mods || [], name: spec.name, id });
+  for (const k of spec.drop || []) delete L[k];
+  delete L.bonus; delete L.world;
+  if (spec.shape) { L.shape = spec.shape; delete L.portals; } // (a shaped vault's rings stand at other radii: a portal's mouths would not)
+  for (const c of spec.creep || []) addCreep(L, c[0], c[1]);
+  if (spec.eggs) L.eggs = spec.eggs;
+  if (spec.target) L.target = spec.target;
+  if (spec.time) L.time = spec.time;
+  Object.assign(L, spec.set || {});
+  L.trail = { ...spec.at };
+  return L;
+}
+
+// ---- the plan: world (0-based) -> its trail. at: the road stop (0-based in the world) the branch leaves at.
+// THE FARM'S: the first six-sided vault and the first moving thorn a player meets (a young one, then a grown one with
+// Bandit about), on vaults he knows.
+const PLAN = [
+  { w: 0, at: 1, name: 'Sunflower Trail', skin: 'sunflower', coins: 150, levels: [
+    { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 45 }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
+    { base: 6, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60 },
+  ] },
+];
+export const TRAIL_ID0 = 700; // a trail level's id: 700 + world * 10 + its place (1-based); never a road id (1..60), a twist (900+) or the Daily
+export const TRAILS = PLAN.map((T) => ({ ...T, i: T.w * PER + T.at, need: PER * 3, levels: T.levels.map((s, k) => dealTrail({ ...s, at: { w: T.w, k } }, TRAIL_ID0 + T.w * 10 + k + 1)) }));
+export const trailOf = (w) => TRAILS.find((T) => T.w === w) || null;
+export const trailLevel = (w, k) => { const T = trailOf(w); return (T && T.levels[k]) || null; };
+export const trailById = (id) => { for (const T of TRAILS) for (let k = 0; k < T.levels.length; k++) if (T.levels[k].id === id) return { T, k, w: T.w }; return null; };
+export const TRAIL_MAX = TRAILS.reduce((a, T) => a + T.levels.length * 3, 0); // the most stars the trails hold
+
+// ---- the gate: three stars on every road level of the world. Stars only.
+const best = (save, id) => Math.max(0, ...['', 'e', 'h'].map((m) => (save && save.stars && save.stars[m + id]) || 0));
+// each road level of world w with its best stars: [{ id, stars }]
+export const trailRows = (save, w) => Array.from({ length: PER }, (_, k) => { const id = w * PER + k + 1; return { id, stars: Math.min(3, best(save, id)) }; });
+export const trailHave = (save, w) => trailRows(save, w).reduce((a, r) => a + r.stars, 0);
+export const trailOpen = (save, w, all = false) => { const T = trailOf(w); return !!T && (all || trailHave(save, w) >= T.need); };
+
+// ---- what is kept: save.trail = { stars: { 'w:k': n }, paid: { 'w:k': 1 }, chest: { w: 1 }, seen: { w: 1 } }
+const key = (w, k) => w + ':' + k;
+export const trailStars = (save, w, k) => Math.max(0, Math.min(3, Math.floor(+((save && save.trail && save.trail.stars && save.trail.stars[key(w, k)]) || 0))));
+export const trailTotal = (save) => TRAILS.reduce((a, T) => a + T.levels.reduce((b, _, k) => b + trailStars(save, T.w, k), 0), 0); // they count in the map's star total
+// the stop to play next on world w's trail: the first not won yet; all won: -1
+export const trailNext = (save, w) => { const T = trailOf(w); if (!T) return -1; for (let k = 0; k < T.levels.length; k++) if (!trailStars(save, w, k)) return k; return -1; };
+// a stop may be played once the gate is open and every stop before it is won
+export const trailPlayable = (save, w, k, all = false) => trailOpen(save, w, all) && (all || k === 0 || trailStars(save, w, k - 1) > 0);
+export const trailWon = (save, w) => { const T = trailOf(w); return !!T && T.levels.every((_, k) => trailStars(save, w, k) > 0); };
+export const trailChestOpened = (save, w) => !!(save && save.trail && save.trail.chest && save.trail.chest[w]);
+export const trailChestReady = (save, w) => trailWon(save, w) && !trailChestOpened(save, w);
+export const trailSeen = (save, w) => !!(save && save.trail && save.trail.seen && save.trail.seen[w]);
+const put = (save, part, k, v) => { save.trail = { ...(save.trail || {}), [part]: { ...((save.trail && save.trail[part]) || {}), [k]: v } }; };
+export function trailMarkSeen(save, w) { put(save, 'seen', w, 1); }
+// file a win: the best stars are kept; its first win pays the side quest's first-win coins, later wins its replay coins
+// (the Mint's sideQuest row: a tougher level off the road). -> { coins, fresh, stars, prev }
+export function trailWin(save, w, k, stars) {
+  const prev = trailStars(save, w, k), fresh = !(save.trail && save.trail.paid && save.trail.paid[key(w, k)]), F = FAUCETS.sideQuest;
+  if (stars > prev) put(save, 'stars', key(w, k), stars);
+  put(save, 'paid', key(w, k), 1);
+  return { coins: fresh ? F.first : F.replay, fresh, stars, prev };
+}
+// what a win of stop k would pay now (trailWin's coins, nothing filed)
+export const trailPay = (save, w, k) => (save.trail && save.trail.paid && save.trail.paid[key(w, k)] ? FAUCETS.sideQuest.replay : FAUCETS.sideQuest.first);
+// open the chest at the trail's end (once): -> { skin, coins } or null
+export function trailChest(save, w) {
+  const T = trailOf(w);
+  if (!T || !trailChestReady(save, w)) return null;
+  put(save, 'chest', w, 1);
+  return { skin: T.skin, coins: T.coins };
+}

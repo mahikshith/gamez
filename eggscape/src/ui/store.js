@@ -16,7 +16,7 @@ import { drawEggSkinArt } from '../render/eggskins.js';
 import { pictoPerk } from './picto.js'; // an egg skin's power as one glyph
 import { ICON, C, tint, drawAdBadge } from './ui.js';
 import { themeBack } from './theme.js';
-import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDER, AD_REWARDS, MAX_OWNED, canAfford, canAffordSkin, ownedCount, ownsSkin, equippedSkin,
+import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDER, TRAIL_SKINS, AD_REWARDS, MAX_OWNED, canAfford, canAffordSkin, ownedCount, ownsSkin, equippedSkin,
   CHARGE_PACKS, MAX_CHARGES, HEN_SKINS, HEN_SKIN_ORDER, ownsHenSkin, ITEMS, ITEM_ORDER, itemCount, CHICK_PRICES, ownsChick, skinPerk,
   IAP, COIN_PACKS, iapAvailable, usdHint, BANK_OPEN, BANK_CAP, BUNDLES, bundleParts, bundleTimes, CHICK_IDS,
   KITS, KIT_ORDER, kitPrice, kitSave, kitFull, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, dailyDeal, DEAL_OFF, unlockPrice, couponHeld } from '../economy.js';
@@ -1502,7 +1502,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   let items;
   if (tab === 'hens') items = [...HEN_SKIN_ORDER.filter((id) => st.money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)), ...SET_ORDER.filter((id) => setAvailable(wallet, id)).map((id) => setItem(id, st))];
   else if (tab === 'boosters') items = powerItems(st);
-  else items = SKIN_ORDER.map((id) => skinItem(id, st));
+  else items = [...SKIN_ORDER, ...TRAIL_SKINS.filter((id) => ownsSkin(wallet, id))].map((id) => skinItem(id, st));
   // 0.8.21 spend821: a look the purse does not reach yet can be pinned as the savings goal ("Save for it"); the one pinned
   // keeps its price on the button (a tap opens Get more coins, as before) and the purse's ring fills toward it
   if (state.goals !== false) items = items.map((it) => (it.owned || !it.btn || !it.btn.coin || it.btn.disabled || !/^(skin|hen):/.test(it.key) || !((+it.btn.label || 0) > (wallet.coins || 0)) || state.goal === it.key ? it
@@ -2080,7 +2080,7 @@ function drawStore1(ui, ctx, W, H, state) {
     const sets = SET_ORDER.filter((id) => setAvailable(wallet, id));
     if (sets.length) { head('Sets', 'sets'); tiles(sets.map((id) => setItem(id, st)), null, cols === 1 ? 2 : 4); head('Outfits'); } // two big tiles a row: the pair is the picture
     tiles(HEN_SKIN_ORDER.filter((id) => money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)));
-  } else tiles(SKIN_ORDER.map((id) => skinItem(id, st)));
+  } else tiles([...SKIN_ORDER, ...TRAIL_SKINS.filter((id) => ownsSkin(wallet, id))].map((id) => skinItem(id, st)));
 
   // a long list scrolls between the tabs and the bottom; cards cut by the edge keep a tap area only inside the list and
   // record nothing for the overlap check

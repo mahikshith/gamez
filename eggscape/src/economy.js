@@ -293,7 +293,16 @@ export const SKINS = {
   pearl: { id: 'pearl', name: 'Pearl', line: 'A pearly shell with a rainbow sheen.', price: shopPrice('look', 1300), sku: 'skin_pearl', perk: PK('pearl', 'Pearl Shine', 'shell', 'First break only cracks') },
   gator: { id: 'gator', name: 'Gator', line: 'Green scales and a pale belly.', price: shopPrice('look', 1100), sku: 'skin_gator', perk: PK('gator', 'Snap Back', 'drop', 'Drops a carried egg') },
   robot: { id: 'robot', name: 'Robo Egg', line: 'Steel plates, rivets and blinking lights.', price: shopPrice('look', 1400), sku: 'skin_robot', perk: PK('robot', 'Grip', 'grip', 'Grips ice and drift') },
+  // 0.8.23 a star trail's egg (src/trail.js): found in the chest at the trail's end and nowhere else. No price, no perk,
+  // never in SKIN_ORDER: it cannot be bought, tried, won on a spin or given by a pack. The shop lists it once it is his.
+  sunflower: { id: 'sunflower', name: 'Sunflower', line: 'Found at the end of the Farm\'s star trail.', price: 0, sku: 'skin_sunflower', trail: 0 },
 };
+export const TRAIL_SKINS = ['sunflower'];
+// a trail's egg is put in the wallet (and worn at once): new wallet (the same one when it is his already or unknown)
+export function giftTrailSkin(wallet, id) {
+  if (!SKINS[id] || SKINS[id].trail == null || ownsSkin(wallet, id)) return wallet;
+  return { ...wallet, skins: [...(Array.isArray(wallet.skins) ? wallet.skins : ['classic']), id], skin: id };
+}
 // the power of a skin (null for Classic), and the coins a win pays with it on
 export function skinPerk(id) { return (SKINS[id] && SKINS[id].perk) || null; }
 // Coin perks on a win: Shiny +10%, Midas +15%, Treasure Sense +3 per egg home. Prices and offers never change.
@@ -324,7 +333,7 @@ export function canAffordSkin(wallet, id) {
 
 // Buy a skin (and equip it right away). New wallet, or null if unknown / owned / too poor.
 export function buySkin(wallet, id) {
-  if (!canAffordSkin(wallet, id)) return null;
+  if (!canAffordSkin(wallet, id) || SKINS[id].trail != null) return null; // (a trail's egg is found, never bought)
   const skins = Array.isArray(wallet.skins) ? wallet.skins : ['classic'];
   const U = unlockPrice(wallet, SKINS[id].price);
   return { ...wallet, coins: wallet.coins - U.price, coupon: U.coupon ? 0 : wallet.coupon || 0, skins: [...skins, id], skin: id };

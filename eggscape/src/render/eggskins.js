@@ -103,6 +103,17 @@ export const EGG_ART = {
       ctx.strokeStyle = 'rgba(120,110,50,0.5)'; ctx.beginPath(); for (let i = -2; i <= 2; i++) { ctx.moveTo(i * w * 0.12, h * 0.26); ctx.lineTo(i * w * 0.14, h * 0.5); } ctx.stroke();
     },
   },
+  sunflower: { // 0.8.23 the Farm's star trail: a sunflower's face on a sunny shell, two leaves at its foot (found in the trail's chest only)
+    base: (ctx, w, h) => rad(ctx, -w * 0.15, -h * 0.22, h * 0.04, h * 0.75, ['#fff6b0', '#ffd43a', '#e89a10']), edge: '#7a4a0e',
+    art(ctx, w, h) {
+      const cy = -h * 0.02, r = h * 0.3, n = 12;
+      ctx.fillStyle = '#f08a12'; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + 0.26; ctx.beginPath(); ctx.ellipse(Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86, r * 0.42, r * 0.17, a, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = '#ffb81e'; for (let i = 0; i < n; i++) { const a = (i / n) * TAU; ctx.beginPath(); ctx.ellipse(Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.8, r * 0.42, r * 0.17, a, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = rad(ctx, -r * 0.12, cy - r * 0.12, r * 0.05, r * 0.55, ['#9a6226', '#6b3f16', '#4a2a0c']); dot(ctx, 0, cy, r * 0.5);
+      ctx.fillStyle = 'rgba(255,214,120,0.55)'; for (let i = 0; i < 9; i++) { const a = i * 2.4, q = r * 0.1 * Math.sqrt(i + 0.5); dot(ctx, Math.cos(a) * q, cy + Math.sin(a) * q, h * 0.012); }
+      for (const sd of [-1, 1]) { ctx.fillStyle = sd < 0 ? '#4f8a33' : '#5d9a38'; ctx.beginPath(); ctx.moveTo(sd * w * 0.02, h * 0.5); ctx.quadraticCurveTo(sd * w * 0.3, h * 0.26, sd * w * 0.5, h * 0.34); ctx.quadraticCurveTo(sd * w * 0.34, h * 0.52, sd * w * 0.02, h * 0.5); ctx.fill(); }
+    },
+  },
   robot: { // a lab egg: brushed steel plates, rivets, a glowing panel
     base: (ctx, w, h) => lin(ctx, -w / 2, 0, w / 2, 0, ['#8a96a4', '#e8eef4', '#a8b4c2', '#6a7684']), edge: '#2a323c',
     art(ctx, w, h, t) {

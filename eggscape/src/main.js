@@ -27,7 +27,7 @@ import { createOpening } from './ui/opening.js';
 import { drawSnake } from './render/characters.js';
 import * as MS from './render/mapscene.js'; // the world map: land, road, scenery and cast
 import * as MG from './render/mapgate.js'; // 0.8.21 gates821: the mid gates' star arch and the gate moment's pieces
-import { chestSpot as mfChestSpot } from './render/mapfarm.js'; // 0.8.17: where a boss's treasure chest stands
+import { chestSpot as mfChestSpot, paintFarmTrail } from './render/mapfarm.js'; // 0.8.17: where a boss's treasure chest stands
 import { drawRoadDress } from './render/mapamb.js'; // the outfit's pack strings its garland along the road
 import { POWER_INFO, drawOrb, drawPowerCard } from './render/powers.js';
 import { drawSprite, drawBossCard, drawHenActor, setSpriteCalm, drawHenLegacy, ANIMATED_HEN } from './render/sprites.js';
@@ -122,7 +122,9 @@ import { REC, recInit, recWindow, recProbe, recDue, recPre, recGo, recIll } from
 import { drawHowTo, howToPlan, chickPlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
 import { createWonder } from './wonder.js'; // WONDER: the bonus world (own screen, own loop) and the Extras menu screen
 import * as SQ from './side.js'; // 0.8.17: the side quests (a Wonder Vault a world, off the road on the map)
-import * as MSIDE from './render/mapside.js'; // 0.8.17: their doors and trails on the map
+import * as MSIDE from './render/mapside.js';
+import * as TRL from './trail.js'; // 0.8.23 star trails: a branch off a world's road onto its own piece of map (three stars on every level of the world open it)
+import * as MT from './render/maptrail.js'; // their branch, gate and land // 0.8.17: their doors and trails on the map
 import { VILLAIN_INFO, ATTACK_EXTRA, villainKinds, bossAttacks } from './data/villain-info.js'; // the "i" panel: who is in this vault
 import { drawVillainPortrait, PORTRAIT_BG, hasPortrait } from './render/villain-art.js';
 import { drawExtrasMark } from './render/extras.js';
@@ -711,7 +713,7 @@ function startLevel(i, opts = {}) {
   G.run = (G.run || 0) + 1;
   G.li = i;
   if (i !== -2) G.demo = null; // 0.8.17: a practice vault played before does not follow into the road (it turned off the skip and the Pacer there)
-  G.level = i === -2 && G.demo ? G.demo : i === -3 ? luckyLevel() : i < 0 ? dailyLevel() : LEVELS[i]; // -2: a dev chick demo (v3.2); -3: a vault of a Lucky Run (0.8.22)
+  G.level = i === -2 && G.demo ? G.demo : i === -3 ? luckyLevel() : i === -4 ? TRL.trailLevel(G.trailAt.w, G.trailAt.k) : i < 0 ? dailyLevel() : LEVELS[i]; // -2: a dev chick demo (v3.2); -3: a vault of a Lucky Run (0.8.22)
   G.theme = themeFor(G.level);
   if (DEV && BG_FORCE) G.theme = THEMES.find((th) => th.id === BG_FORCE) || G.theme; // dev: ?bg=coop forces a level's backdrop theme
   G.boost = i === -3 ? { ...RUN.runBoost(luckyS()), ...(opts.boost || {}) } : opts.boost || {}; // (a run's lent powers start every vault of it)
@@ -1706,6 +1708,7 @@ async function press(id) {
       portal.gameplayStop();
       if (G.li === -3 && (G.screen === 'pause' || G.screen === 'play')) { luckyEnd(); break; } // leaving a run's vault in play ends the run (the chest stays his)
       if (G.li === -3 && G.screen === 'intro') { luckyOpen(); break; } // from a run vault's card: back to the run's page, nothing lost
+      if (G.li === -4 && G.trailAt && ['intro', 'pause', 'play', 'win', 'fail'].includes(G.screen)) { trailBack(false); break; } // 0.8.23 from a star trail's level: its land again
       if (G.screen !== 'title' && G.demo && G.level === G.demo) { setScreen('practice'); break; } // a practice vault goes back to the Practice screen, where it was opened
       G.world = clamp(envOf(nextIdx()), 0, Math.ceil(LEVELS.length / ROAD.PER_ENV) - 1);
       setScreen('levels');
@@ -2135,6 +2138,7 @@ async function press(id) {
       if (G.screen === 'win') await breakThen(() => {});
       const n = Math.min(LEVELS.length - 1, G.li + 1);
       if (G.li === -3) { luckyNext(); break; }
+      if (G.li === -4) { trailBack(true); break; } // 0.8.23 a star trail's level won: back on its land, she walks on
       if (G.li < 0) { setScreen(G.demo && G.level === G.demo ? 'practice' : 'title'); break; }
       if (G.li === LEVELS.length - 1) { setScreen('levels'); break; }
       { // 0.8.21 gates821: at a shut gate (the level before it, or a replay for stars) the map opens ON the gate and shows
@@ -2311,6 +2315,7 @@ async function press(id) {
     case 'spin:odds': if (G.spin && G.spin.st === 'idle') G.spin.sheet = true; break;
     case 'spin:odds:x': case 'spin:odds:ok': if (G.spin) G.spin.sheet = false; break;
     case 'back':
+      if (G.screen === 'levels' && G.trailView) { if (!G.trailView.back) { G.trailView = { w: G.trailView.w, t0: G.t, back: true }; G.trailMo = null; audio.play('ui_tap'); } break; } // 0.8.23 a star trail's land: the map slides back
       G.getMore = null; G.detail = null;
       if (G.screen === 'store') shopSeen(); // (after a purchase fewer things are in reach: saving up again lights the mark)
       if (G.screen === 'practice' && G.pracFrom && G.pracFrom === G.sim && G.sim.state === 'play' && G.li >= 0) { G.pracFrom = null; setScreen('pause'); break; } // opened from the pause page: back to that level, paused
@@ -2329,7 +2334,19 @@ async function press(id) {
       else if (id && /^(face|star|perk|hero):/.test(id)) lcPress(id); // 0.8.18 the level card's pictures: a face's demo, the vault's spin, a star's or a perk's words
       else if (id && id.startsWith('lv:')) {
         const i = +id.slice(3);
-        if (playable(i)) startLevel(i);
+        if (playable(i)) { G.trailView = null; startLevel(i); } // (from a star trail's shut land too: its badges are the world's levels)
+      } else if (id && id.startsWith('trail:')) { // 0.8.23 a star trail's branch on the map: the map slides aside onto its land
+        const w = +id.slice(6);
+        if (MT.trailSpot(mapLayoutNow(), w) && !G.trailView) { G.trailView = { w, t0: G.t }; audio.play('ui_tap'); buzz('settle'); }
+      } else if (id && id.startsWith('tlv:')) { // a stop on the trail's land
+        const k = +id.slice(4), TV = G.trailView;
+        if (TV && !TV.back && TRL.trailPlayable(save, TV.w, k)) { G.trailAt = { w: TV.w, k }; startLevel(-4); }
+      } else if (id === 'tchest') { // the mystery chest at the trail's end: its own egg (found here only) and coins
+        const TV = G.trailView, R = TV && TRL.trailChest(save, TV.w);
+        if (R) {
+          save.wallet = E.giftTrailSkin({ ...save.wallet, coins: save.wallet.coins + R.coins }, R.skin); persist(); audio.play('treasure_open');
+          startGot({ name: E.SKINS[R.skin].name + ' egg', key: 'skin:' + R.skin, coins: R.coins, items: [{ art: 'coins', label: '+' + R.coins }], line: 'On your eggs now' });
+        }
       } else if (id && id.startsWith('mgate:')) { // 0.8.21 gates821: the mid gate he stands at, for the stars it misses (MINT.gatePriceFor; never in the early days)
         const g = +id.slice(6), price = MINT.gatePriceFor(gateNeed(g), bestTotal());
         if (g !== gateStand() || !isMidGate(g) || earlyDays() || !price) break;
@@ -6262,7 +6279,9 @@ function computeResult() {
   // 0.8.17 the Mint: a level won again without a new star pays its replay share (40%); Easy pays its share (FAUCETS.easy)
   let coins = E.levelCoins({ stars, saved: st.saved, eggs: st.total, perfect: st.perfect, levelId: L.id, hard: isHardLevel(L) && G.li >= 0, fresh: G.li >= 0 ? stars > bestStarsOf(L.id) : true, easy: G.li >= 0 && sim.mode === 'easy' }).total + bonusCoins;
   const stamp = G.li === -3 ? luckyStamp() : G.li === -1 && stars && save.daily.paid !== today() ? dailyStamp() : null; // 0.8.22 the Daily's stamp card (a Lucky Run's vault: its place on the run's row)
-  if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
+  if (G.li === -4) coins = stars ? TRL.trailPay(save, G.trailAt.w, G.trailAt.k) : 0;
+  else if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // (0.8.23 a star trail's level pays the side quest's first-win coins once, then its replay coins)
+  // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
   return { broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
     goals: goals.map((g, i) => ({ long: g.long, kind: g.kind, bk: g.b && g.b.kind, ok: sc.met[i], res: GL.outcome(g, F, sc.met[i]) })) }; // (kind: the win page's badge icon)
@@ -6274,6 +6293,8 @@ function recordResult() {
   G.gatePre = G.li >= 0 ? gateStand() : -1; // (0.8.21 gates821: the gate he stood at before this run's stars count)
   if (G.li === -2) {
     // a lab vault (test build) touches no save
+  } else if (G.li === -4) {
+    if (r.stars > 0) TRL.trailWin(save, G.trailAt.w, G.trailAt.k, r.stars); // 0.8.23 a star trail's level: its best stars, kept on the trail
   } else if (G.li === -3) {
     save.run = { ...save.run, live: RUN.runWin(luckyS()) }; // the chest grows; the run moves on (or is whole)
   } else if (G.li < 0) {
@@ -8723,7 +8744,7 @@ function howWorld() {
   if (HOWW.key !== key) {
     HOWW.key = key; HOWW.bk = '';
     try {
-      HOWW.sim = new Sim({ id: -77, theme: L.theme, material: L.material || 'wood', eggs: 1, target: 1, time: 99, spacing: 1.05, nest: { w: 2.6 }, rings: [{ gaps: [{ a: -90 }] }, { gaps: [{ a: -90 }], thorns: [{ a: -104 }, { a: -76 }] }] }, { mode: 'medium' });
+      HOWW.sim = new Sim({ id: -77, theme: L.theme, material: L.material || 'wood', eggs: 1, target: 1, time: 99, spacing: 1.05, nest: { w: 2.6 }, rings: [{ gaps: [{ a: -90 }] }, { gaps: [{ a: -90 }], thorns: [{ a: -104 }, { a: -76 }, { a: -112 }] }] }, { mode: 'medium' }); // (0.8.23: the third thorn stands beside the first only in the flame's scene: deco.set)
       for (const th of HOWW.sim.rings[HOWW.sim.rings.length - 1].thorns) th.alive = false; // shown only by the toy scenes (level card how-to)
       HOWW.ringR = HOWW.sim.rings[HOWW.sim.rings.length - 1].r;
     } catch (e) { HOWW.sim = null; }
@@ -8751,8 +8772,12 @@ function howWorld() {
     ring(c, C, k, ang, t, door = null, deco = null) {
       try { ring.body.setAngle(ang); } catch (e) { /* drawn at its last angle */ }
       { // the toy scenes (howto 'toy'): thorns by the gap that a flame burns, a thorn curtain across it
-        const on = !!(deco && deco.thorns && !deco.burnt), g = ring.gaps[0];
-        ring.thorns.forEach((th, i) => { const live = on && (deco.one == null || deco.one === i); if (th.alive && !live && deco && deco.burnt) W.thornCrumble(th, t); th.alive = live; }); // one: the far thorn only (the ice scene)
+        const g = ring.gaps[0];
+        ring.thorns.forEach((th, i) => { // one: the far thorn only (the ice scene); 0.8.23 set: these thorns (the flame's scene: two before the gap), burntSet: the ones the flame has reached, each in its turn
+          const shown = !!(deco && deco.thorns) && (deco.set ? deco.set.includes(i) : i < 2 && (deco.one == null || deco.one === i)), burnt = !!(deco && (deco.burnt || (deco.burntSet && deco.burntSet.includes(i)))), live = shown && !burnt;
+          if (th.alive && !live && shown && burnt) W.thornCrumble(th, t);
+          th.alive = live;
+        });
         if (g) g.curtain = deco && deco.curtain != null ? { alive: deco.curtain < 1, burn: deco.curtain, burning: deco.curtain > 0 && deco.curtain < 1, fixes: [] } : null;
       }
       { const g = ring.gaps[0]; if (g) { if (door != null) { g.shut = g.shut || { period: 4, open: 0.5, phase: 0 }; g.o = door; } else if (g.shut) { g.shut = null; g.o = 1; } } } // the gate-door scene (how-to 'doors')
@@ -8770,7 +8795,7 @@ function howWorld() {
     egg(c, X, Y, stone, worry, C, k, t, look = null) {
       try { egg.body.setTransform({ x: (X - C.x) / k, y: -(Y - C.y) / k }, (look && look.rot) || (worry ? Math.sin(t * 22) * 0.08 : 0)); } catch (e) { return; }
       egg.stone = stone || (look && (look.iron || look.stone)) ? 1 : 0; egg.iron = look && look.iron ? 1 : 0; // iron: the Electromagnet card
-      egg.fire = look && look.fire ? 6 : 0; egg.fireKind = look && look.fire ? (typeof look.fire === 'string' ? look.fire : 'fire_red') : null; egg.chick = !!(look && look.chick); egg.cracks = (look && look.cracks) || 0;
+      egg.fire = look && look.fire ? 6 : 0; egg.fireMax = 0; egg.fireGrow = look && look.grow != null ? look.grow : null; egg.fireKind = look && look.fire ? (typeof look.fire === 'string' ? look.fire : 'fire_red') : null; egg.chick = !!(look && look.chick); egg.cracks = (look && look.cracks) || 0;
       // card819: every orb's and booster's own look on the card's egg (world.js drawEgg's power fields)
       const L2 = look || {}; egg.chickKind = typeof L2.chick === 'string' ? L2.chick : undefined; if (L2.rockskin) { egg.stone = 1; egg.rockskin = 6; }
       egg.kind = L2.kind || undefined; egg.golden = !!L2.golden; egg.guard = L2.guard ? 6 : 0; egg.bubbleFix = !!L2.bubble; egg.water = L2.water ? 6 : 0; egg.zap = !!L2.zap; egg.shrink = L2.shrink ? 6 : 0;
@@ -9096,7 +9121,7 @@ function drawLevelIntro1(L, acc) {
   const land = A.w > A.h * 1.15;
   G.introAcc = tintHex(/^#[0-9a-f]{6}$/i.test((ui.skin && ui.skin.ribbon) || '') ? ui.skin.ribbon : acc);
   const kinds = (G.li >= 0 || ((G.li === -1 || G.li === -3) && L.twist)) && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : []; // (0.8.22 the Daily Twist shows today's villain: the vault is one he knows, the villain in it is new there)
-  const label = G.li === -2 ? 'Lab' : G.li === -3 ? `Lucky Run · ${luckyS() ? luckyS().at + 1 : 1} of ${RUN.RUN_LEN}` : G.li < 0 ? (L.twist ? 'Daily Twist' : 'Daily Vault') : `${L.id} · ${L.name}`;
+  const label = G.li === -2 ? 'Lab' : G.li === -4 ? L.name : G.li === -3 ? `Lucky Run · ${luckyS() ? luckyS().at + 1 : 1} of ${RUN.RUN_LEN}` : G.li < 0 ? (L.twist ? 'Daily Twist' : 'Daily Vault') : `${L.id} · ${L.name}`;
   const hardLv = isHardLevel(L) && G.li >= 0 && save.mode !== 'easy'; // 0.8.15: the level before each boss (sim.js HARD_LEVEL)
   const INK = 'rgba(40,20,5,0.9)';
   const pg = G.ipage || (G.ipage = { y: 0, v: 0, max: 0, t: G.t, lid: null });
@@ -9326,7 +9351,7 @@ function drawLevelIntro1(L, acc) {
   // a proper animation of what exactly needs to be done"): each plays a small picture by itself, in turn, and lights its
   // star: eggs dropping into the basket, an egg's crack struck out, a clock sweeping to its mark, a ring turning with the
   // count; then they rest in a row with their numbers, and play again slowly. Calm: the resting row. A tap plays one again.
-  const goals = G.li >= 0 ? G.goals || GL.levelGoals(L, 1, true, save.mode) : null, tl = G.sim && G.sim.timeLimit;
+  const goals = G.li >= 0 || G.li === -4 ? G.goals || GL.levelGoals(L, 1, G.li >= 0, save.mode) : null, tl = G.sim && G.sim.timeLimit;
   const GP = G.lcGoals && G.lcGoals.lid === LT.lid ? G.lcGoals : (G.lcGoals = { lid: LT.lid, t0: G.t, lit: 0, tap: null });
   const G_AT = 0.5, G_BEAT = 1.1, G_REST = 7.5;
   const goalPic = (kd, g, cx, cy, P, p) => { // the picture at progress p (0..1; 1: at rest)
@@ -10931,7 +10956,7 @@ function drawWinPage() {
   const WL = tilesOn && SP.open(save) ? pageLead('win') : null;
   if (r.mark === undefined) { const M = shopMarkNow(); r.mark = tilesOn && M.on && M.pick ? M.pick.key : null; }
   const dblOn = !first && !earlyDays() && (r.chest || r.dblOk !== false || G.doubled); // nothing advertised before L3 is won; none once the day's win-video pot is spent
-  const last = G.li < 0 || G.li === LEVELS.length - 1;
+  const last = (G.li < 0 && G.li !== -4) || G.li === LEVELS.length - 1;
   // 0.8.19: the stars stand on an arc (a shallow parabola, the middle one highest and a little bigger), larger than
   // before; the goals' chips have their own row low on the page, under her; Double coins is a big button over NEXT
   // (lint819, on its side: NEXT and Retry 56 px for a thumb, 6 px between rows; the video and the tiles a little lower to make the room)
@@ -12319,9 +12344,152 @@ function drawCrown(cx, cy, s) {
 const mapWide = () => ui.A.w > ui.A.h * 1.25; // landscape: one header row, PLAY in the corner
 function mapHeaderH() { const u = ui.u, HB = Math.max(46 * u, 48), rh = Math.max(44 * u, 46); return mapWide() ? 14 * u + HB + 12 * u : 14 * u + HB + 12 * u + rh + 14 * u; } // (the header's buttons keep a thumb's size on a small screen: the page under it starts where they end) // back row, shop/chest row (0.8.23: no progress line under them any more)
 function levelPageTop() { return ui.A.y + mapHeaderH(); }
+// ---------------------------------------------------------------- 0.8.23 STAR TRAILS (src/trail.js, render/maptrail.js)
+// mykee 2026-12-03 19:33: "diverging map pathways with proper design elements ... only if the user fulfil all the levels
+// with 3 stars, they would unlock the piece of a map ... exclusive skins only for those maps". A trail's land is its own
+// page of the map: shut, it lies under cloud and shows what opens it (the world's stars on a board, each level of the
+// world with the stars it has: a tap plays that level again); open, a path with the trail's tougher levels and a mystery
+// chest at its end. Stars only: nothing here reads coins, purchases or ads.
+const TRAIL_PAINT = { 0: paintFarmTrail }; // a world paints its own piece of map
+function trailLand(w, side, bar) { // the land's plan and its painted picture (kept while the screen keeps its size)
+  const A = ui.A, u = ui.u, wide = mapWide(), T = TRL.trailOf(w);
+  const key = [w, side, W_, H_, A.x, A.y, A.w, A.h, u, wide, Math.round(bar || 0)].join('|');
+  if (G.trailLand && G.trailLand.key === key) return G.trailLand;
+  if (G.trailLand) freeCanvas(G.trailLand.cv);
+  const PL = MT.landPlan({ A, vt: levelPageTop(), vb: A.y1, u, wide, side, n: T.levels.length, bar });
+  const k = Math.min(DPR, 2), cv = document.createElement('canvas'); cv.width = Math.round(W_ * k); cv.height = Math.round(H_ * k);
+  const c = cv.getContext('2d'); c.scale(k, k);
+  (TRAIL_PAINT[w] || paintFarmTrail)(c, { W: W_, H: H_, u, PL, path: (cc) => MT.drawLandPath(cc, PL, w) });
+  return (G.trailLand = { key, PL, cv });
+}
+// back on the trail's land from one of its levels (its card, a pause, a win). walk: she goes on to the next stop
+function trailBack(walk) {
+  const w = G.trailAt.w; portal.gameplayStop(); G.world = w; G.toasts = []; G.toast = null;
+  G.trailView = { w, t0: -9 }; G.trailWalk = walk ? { from: G.trailAt.k, t0: -1 } : null;
+  setScreen('levels');
+}
+// the prize egg as a shape only (what waits in the chest is not told)
+function drawSparkle4(c, x, y, r, a = 1) { c.save(); c.globalAlpha *= a; c.fillStyle = '#fff6c8'; c.beginPath(); c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r); c.fill(); c.restore(); }
+function trailSil(skin, h) {
+  const key = skin + '|' + Math.round(h);
+  if (G.trailSilC && G.trailSilC.key === key) return G.trailSilC.cv;
+  if (G.trailSilC) freeCanvas(G.trailSilC.cv);
+  const k = Math.min(DPR, 2), cv = document.createElement('canvas'); cv.width = cv.height = Math.ceil(h * 1.3 * k);
+  const c = cv.getContext('2d'); c.scale(k, k); drawSkinPreview(c, skin, h * 0.65, h * 0.65, h, 0);
+  c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(58,40,110,0.9)'; c.fillRect(0, 0, h * 1.3, h * 1.3);
+  G.trailSilC = { key, cv }; return cv;
+}
+function drawTrailPage(w, dx = 0, sliding = false) {
+  const u = ui.u, A = ui.A, pad = 14 * u, vt = levelPageTop(), vb = A.y1, wide = mapWide(), t = G.t, calm = save.calm, L = mapLayoutNow();
+  const T = TRL.trailOf(w), q = MT.trailSpot(L, w), side = q ? q.side : -1, n = T.levels.length;
+  const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u;
+  const { PL, cv } = trailLand(w, side, ctaY), hh = L.stopR * 2, fa = MS.stopFeet(L, false);
+  const open = TRL.trailOpen(save, w), seen = TRL.trailSeen(save, w), have = TRL.trailHave(save, w), rows = TRL.trailRows(save, w);
+  // the opening: his first look at the land once the stars are all there. The cloud parts, she walks in to the first stop
+  let MO = G.trailMo && G.trailMo.w === w ? G.trailMo : null;
+  const CL = 1.5, WALK0 = 1.2, WALK = 1.5;
+  if (open && !seen && !sliding && !MO) { MO = G.trailMo = { w, t0: t }; audio.play('tada'); buzz('treasure'); }
+  const ms = MO ? t - MO.t0 : -1;
+  if (MO && (calm || ms > WALK0 + WALK + 0.15)) { TRL.trailMarkSeen(save, w); persist(); G.trailMo = MO = null; }
+  const seenNow = TRL.trailSeen(save, w), cloudK = !open ? 1 : seenNow ? 0 : MO ? 1 - ss01((ms - 0.3) / CL) : 1, live = open && cloudK < 0.6;
+  const next = TRL.trailNext(save, w), allWon = next < 0, chestOpen = TRL.trailChestOpened(save, w), chestReady = TRL.trailChestReady(save, w), henK = allWon ? n : next;
+  // her walk: in from the land's edge at the opening, on to the next stop (or the chest) after a win
+  let WK = G.trailWalk, walk = null;
+  if (WK && WK.t0 < 0 && !sliding) WK.t0 = t + 0.35;
+  if (MO) WK = { from: -1, t0: MO.t0 + WALK0, dur: WALK };
+  if (WK && WK.from === henK) { G.trailWalk = WK = null; } // (a win that moved nothing on: a replay)
+  if (WK && !calm && live) {
+    const s0 = WK.from < 0 ? 0 : PL.stopS[WK.from], s1 = PL.stopS[henK], dur = WK.dur || clamp(Math.abs(s1 - s0) / (170 * u), 0.9, 2.2), k = WK.t0 < 0 ? 0 : clamp((t - WK.t0) / dur, 0, 1);
+    if (k >= 1 && !MO) { G.trailWalk = null; audio.play('hen_land'); } else walk = { s: s0 + (s1 - s0) * ss01(k), k, steps: Math.max(3, Math.round(Math.abs(s1 - s0) / (30 * u))) };
+  } else if (WK && calm) G.trailWalk = null;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W_, H_); ctx.clip(); ctx.translate(dx, 0);
+  ctx.drawImage(cv, 0, 0, W_, H_);
+  const tapOk = !sliding && !MO;
+  if (live) {
+    // the walked part in gold; the way on glows (the map's own lead)
+    const wonTo = allWon ? (chestOpen ? PL.len : PL.stopS[n - 1]) : next > 0 ? PL.stopS[next - 1] : 0;
+    if (wonTo > 0) MT.drawLandPath(ctx, PL, w, wonTo / PL.len, { gold: true });
+    if (!chestOpen && !walk) { const a = allWon ? PL.stopS[n - 1] : next > 0 ? PL.stopS[next - 1] : 0, b = PL.stopS[henK], seg = []; for (let k = 0; k < PL.P.length; k++) if (PL.cum[k] >= a - 1 && PL.cum[k] <= b + 1) seg.push(PL.P[k]); if (seg.length > 2) MS.drawLead(ctx, seg, 0, t, { u, w: 16 * u, calm }); }
+  }
+  // the stops: a nest with its gold egg and stars once won, her nest at the one to play, a stone disc for one not reached
+  for (let k = 0; k < n; k++) {
+    const p = PL.stops[k], stars = TRL.trailStars(save, w, k), can = live && TRL.trailPlayable(save, w, k);
+    const st = !live ? 'far' : k === next ? (walk ? 'open' : 'cur') : stars > 0 ? 'won' : 'far', henIn = st === 'cur';
+    let pr = 0;
+    if (can && tapOk) { const bx = MS.stopBox(L, st, false), x0 = Math.min(p.x + bx.x0, p.x - 24), x1 = Math.max(p.x + bx.x1, p.x + 24), y0 = p.y + bx.y0, y1 = Math.max(p.y + bx.y1, y0 + 48); ui.button('tlv:' + k, '', x0, y0, x1 - x0, y1 - y0, { ghost: true }); pr = calm ? 0 : ui.pressAmt('tlv:' + k, ui.pressedId === 'tlv:' + k); }
+    const o = { w, num: k + 1, stars, boss: false, DPR, p: pr, part: henIn ? 'back' : 'all' };
+    if (henIn) MS.drawStopCall(ctx, L, p.x, p.y, t, calm, false);
+    MS.drawStop(ctx, L, p.x, p.y, st, o);
+    if (henIn) {
+      const fy = p.y + MS.nestSeat(L, 'cur', false, hh);
+      ctx.save(); MS.nestClip(ctx, L, p.x, p.y, 'cur', false); drawHenAnim(ctx, 'idle', p.x, fy - hh * 0.5, hh, t, { key: 'map', face: k + 1 < n ? (PL.stops[k + 1].x > p.x ? 1 : -1) : PL.chest.x > p.x ? 1 : -1, calm, shadow: 0 }); ctx.restore();
+      MS.drawStop(ctx, L, p.x, p.y, 'cur', { ...o, part: 'front' });
+    }
+  }
+  // the mystery chest at the trail's end; over it, until it is opened, the shape of what waits inside
+  {
+    const c0 = PL.chest, cs = L.stopR * 2.3, bob = calm || !chestReady ? 0 : Math.abs(Math.sin(t * 3)) * 4 * u;
+    drawChest(ctx, c0.x, c0.y - cs * 0.18 - bob, cs, t, chestOpen ? 'open' : chestReady ? 'ready' : 'locked');
+    if (!chestOpen && live) { const eh = 34 * u, fl = calm ? 0 : Math.sin(t * 1.7) * 3 * u; ctx.save(); ctx.globalAlpha *= 0.92; ctx.drawImage(trailSil(T.skin, eh), c0.x - eh * 0.65, c0.y - cs * 0.95 - eh * 0.65 + fl, eh * 1.3, eh * 1.3); ctx.restore(); if (!calm) for (let i = 0; i < 3; i++) { const a = t * 1.3 + i * 2.1, k2 = 0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.9); drawSparkle4(ctx, c0.x + Math.cos(a) * eh * 0.75, c0.y - cs * 0.95 + fl + Math.sin(a) * eh * 0.8, 3.4 * u * k2, k2); } }
+    if (chestReady && tapOk && !walk) ui.button('tchest', '', c0.x - Math.max(cs * 0.6, 28), c0.y - cs * 0.75, Math.max(cs * 1.2, 56), Math.max(cs * 1.1, 52), { ghost: true });
+  }
+  // she walks the path (a hop a step), or stands by the chest when every stop is won
+  if (live && walk) {
+    const P = PL.at(walk.s), hop = walk.k <= 0 || walk.k >= 1 ? 0 : Math.abs(Math.sin(walk.k * Math.PI * walk.steps)) * hh * 0.16, face = Math.abs(P.dx) > 0.3 ? (P.dx > 0 ? 1 : -1) : -side;
+    if (hop > 0.5) { ctx.beginPath(); ctx.ellipse(P.x, P.y + fa + 1 * u, hh * 0.26 * (1 - hop / (hh * 0.6)), hh * 0.065, 0, 0, 7); ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill(); }
+    drawHenAnim(ctx, 'idle', P.x, P.y + fa - hop - hh * 0.5, hh, t, { key: 'map', face, calm, shadow: 0 });
+  } else if (live && allWon) {
+    const c0 = PL.chest, sd = c0.x > PL.stops[n - 1].x ? -1 : 1;
+    drawHenAnim(ctx, chestOpen ? 'idle' : 'happy', c0.x + sd * L.stopR * 1.9, c0.y + fa - hh * 0.5, hh, t, { key: 'map', face: -sd, calm, shadow: 1 });
+  }
+  // shut (or opening): the cloud over it all, and through it what opens the trail
+  const tall = !wide, bx0 = tall ? A.cx : A.x + A.w * 0.27, by0 = PL.y0 + PL.h * (tall ? 0.13 : 0.24), Bd = { w: 150 * u, h: 52 * u }; Bd.x = bx0 - Bd.w / 2; Bd.y = by0 - Bd.h / 2;
+  const colX = tall ? A.cx : A.x + A.w * 0.66, gapX = Math.min(112 * u, A.w * (tall ? 0.3 : 0.16)), rowY = tall ? [PL.y0 + PL.h * 0.37, PL.y0 + PL.h * 0.58] : [PL.y0 + PL.h * 0.3, PL.y0 + PL.h * 0.72];
+  const cells = rows.map((r, j) => ({ ...r, i: r.id - 1, x: colX + ((j % 3) - 1) * gapX, y: rowY[Math.floor(j / 3)] }));
+  const eggAt = { x: tall ? A.cx : bx0, y: PL.y0 + PL.h * (tall ? 0.82 : 0.7) };
+  if (cloudK > 0) {
+    MT.drawLandCloud(ctx, PL, cloudK, t, calm, [{ x: bx0, y: by0, r: 96 * u }, ...cells.map((c2) => ({ x: c2.x, y: c2.y, r: 58 * u })), { x: eggAt.x, y: eggAt.y, r: 60 * u }]);
+    ctx.save(); ctx.globalAlpha *= ss01(cloudK * 1.6);
+    if (MO && !calm) { const k2 = clamp(ms / 0.5, 0, 1); ctx.translate(bx0, by0); ctx.scale(1 + 0.25 * Math.sin(Math.PI * k2), 1 + 0.25 * Math.sin(Math.PI * k2)); ctx.translate(-bx0, -by0); }
+    MG.drawBoard(ctx, Bd, { have: Math.min(have, T.need), need: T.need, a: 1 }, u);
+    let first = true;
+    for (const c2 of cells) { // the world's levels, each with the stars it has: the first one short of three calls (tap: play it again)
+      const Lv = LEVELS[c2.i], can = playable(c2.i), st = c2.stars > 0 ? 'won' : can ? 'open' : 'far', short = c2.stars < 3 && can && first && !open;
+      if (short) { first = false; MS.drawStopCall(ctx, L, c2.x, c2.y, t, calm, !!Lv.boss); }
+      let pr = 0;
+      if (can && tapOk && !open) { ui.button('lv:' + c2.i, '', c2.x - 34 * u, c2.y - 40 * u, 68 * u, 84 * u, { ghost: true }); pr = calm ? 0 : ui.pressAmt('lv:' + c2.i, ui.pressedId === 'lv:' + c2.i); }
+      MS.drawStop(ctx, L, c2.x, c2.y, st, { w, num: Lv.id, stars: c2.stars, boss: !!Lv.boss, DPR, p: pr, part: 'all' });
+    }
+    { const eh = 46 * u, fl = calm ? 0 : Math.sin(t * 1.7) * 3 * u; ctx.drawImage(trailSil(T.skin, eh), eggAt.x - eh * 0.65, eggAt.y - eh * 0.65 + fl, eh * 1.3, eh * 1.3); if (!calm) for (let i = 0; i < 4; i++) { const a = t * 1.1 + i * 1.6, k2 = 0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.9); drawSparkle4(ctx, eggAt.x + Math.cos(a) * eh * 0.8, eggAt.y + fl + Math.sin(a) * eh * 0.85, 4 * u * k2, k2); } }
+    ctx.restore();
+  }
+  ctx.restore();
+  // the header (the map's own band): back, the trail's name, its stars
+  const hb = ctx.createLinearGradient(0, 0, 0, vt + 10 * u);
+  hb.addColorStop(0, 'rgba(26,16,48,0.94)'); hb.addColorStop(Math.max(0, (vt - 4 * u) / (vt + 10 * u)), 'rgba(26,16,48,0.88)'); hb.addColorStop(1, 'rgba(26,16,48,0)');
+  ctx.fillStyle = hb; ctx.fillRect(0, 0, W_, vt + 10 * u);
+  const X0 = A.x + pad, X1 = A.x1 - pad, Y0 = A.y + pad, hy = Y0 + 23 * u, HB = Math.max(46 * u, 48);
+  ui.button('back', '', X0, Y0, HB, HB, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: 15 * u });
+  const got = T.levels.reduce((a, _, k) => a + TRL.trailStars(save, w, k), 0), starTxt = open ? `${got} / ${n * 3}` : `${Math.min(have, T.need)} / ${T.need}`, stw = ui.measure(starTxt, 17 * u);
+  const chipW = 9 * u + 22 * u + 4 * u + stw + 12 * u, chipX = X1 - chipW;
+  ui.glass(chipX, hy - 18 * u, chipW, 36 * u); ui.record({ x: chipX, y: hy - 18 * u, w: chipW, h: 36 * u }, 'trail:chip', 'trail:stars');
+  drawStar(ctx, chipX + 9 * u + 11 * u, hy, 9.5 * u, true);
+  ui.text(starTxt, X1 - 12 * u, hy + 0.5 * u, { size: 17 * u, align: 'right', color: '#fff', stroke: 'rgba(30,14,4,0.7)', strokeW: 3 * u, tag: 'trail:stars', group: 'trail:stars' });
+  const titleL = X0 + HB + 18 * u, titleR = chipX - 18 * u, rbw = clamp(ui.measure(T.name, 20 * u) + 36 * u, Math.min(120 * u, titleR - titleL), titleR - titleL);
+  ui.ribbon(T.name, (titleL + titleR) / 2, hy - 18 * u, rbw, 36 * u, { color: MS.WORLD_LOOK[w].accent, size: 20 * u, tag: 'trail:title' });
+  // the big button at the thumb: the next stop of the trail, the chest, or (shut) the first level of the world short of three stars
+  if (tapOk && !walk) {
+    const sz = (wide ? 20 : 23) * u, o = { kind: 'primary', shimmer: true, icon: ICON.play, size: sz, round: 18 * u };
+    const lack = cells.find((c2) => c2.stars < 3 && playable(c2.i));
+    if (!wide && (open ? chestReady || next >= 0 : !!lack)) { const fb = ctx.createLinearGradient(0, ctaY - 30 * u, 0, H_); fb.addColorStop(0, 'rgba(20,10,30,0)'); fb.addColorStop(1, 'rgba(20,10,30,0.5)'); ctx.fillStyle = fb; ctx.fillRect(0, ctaY - 30 * u, W_, H_ - ctaY + 30 * u); }
+    if (!open) { if (lack) ui.button('lv:' + lack.i, `PLAY  Level ${lack.id}`, ctaX, ctaY, ctaW, ctaH, o); }
+    else if (chestReady) ui.button('tchest', 'OPEN', ctaX, ctaY, ctaW, ctaH, { ...o, icon: (c, x, y, s2) => drawChest(c, x, y, s2 * 1.2, G.t, 'ready') });
+    else if (next >= 0) ui.button('tlv:' + next, 'PLAY', ctaX, ctaY, ctaW, ctaH, o);
+  }
+}
 function mapLayoutNow() {
   const A = ui.A, k = `${W_}x${H_}x${A.x}x${A.y}x${A.w}x${A.h}x${ui.u}`;
-  if (!G.mapL || G.mapL.key !== k) { G.mapL = MS.mapLayout({ W: W_, A, u: ui.u, n: LEVELS.length }); G.mapL.key = k; G.mapL.chestStops = LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? i : -1)).filter((i) => i >= 0); MSIDE.sidePlan(G.mapL); } // (the side quests' doors first: the scenery keeps off them)
+  if (!G.mapL || G.mapL.key !== k) { G.mapL = MS.mapLayout({ W: W_, A, u: ui.u, n: LEVELS.length }); G.mapL.key = k; G.mapL.chestStops = LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? i : -1)).filter((i) => i >= 0); MSIDE.sidePlan(G.mapL); MT.trailPlan(G.mapL); } // (the side quests' doors first: the scenery keeps off them)
   return G.mapL;
 }
 // scroll so map y sits at view fraction f (0 top .. 1 bottom of the map view)
@@ -12341,13 +12509,18 @@ function drawLevels() {
   ui.calm = save.calm;
   const L = mapLayoutNow(), vt = levelPageTop(), vb = A.y1, vh = vb - vt;
   S.max = Math.max(0, L.H - vh);
+  // 0.8.23 a star trail's land: the map slides aside (0.45 s) and its own piece of map slides in; back the same way
+  const TV = G.trailView, tvB0 = ui.buttons.length; let tvK = 0;
+  if (TV) { const e = save.calm ? 1 : clamp((G.t - TV.t0) / 0.45, 0, 1); tvK = TV.back ? 1 - ss01(e) : ss01(e); if (TV.back && e >= 1) { G.trailView = null; tvK = 0; } }
+  const tvQ = TV && tvK > 0 ? MT.trailSpot(L, TV.w) : null;
+  if (tvQ && tvK >= 1) { drawTrailPage(TV.w, 0, false); return; }
   let fresh = false;
   if (G.screenT < S.seenT || S.focus !== G.world + ':' + S.enter) { mapFocusWorld(G.world); S.focus = G.world + ':' + S.enter; fresh = true; } // just opened: show where the player is
   const SIDES = MSIDE.sidePlan(L); // 0.8.17: the side quests' doors and trails
   gateSync(); // 0.8.21 gates821: a gate he has reached fixes its need (and eases it after losses)
   const MIDS = GATE_AT.filter((g) => isMidGate(g) && g > MINT.GATE.free && L.stops[g]); // the mid gates with a star arch (world 1's asks nothing)
   // what a mid gate's board keeps clear of: every stop, the side quests' doors and the boss chests (map space)
-  const midKeep = L._midKeep || (L._midKeep = [...L.stops.map((q) => ({ x0: q.x - L.stopR * 1.3, x1: q.x + L.stopR * 1.3, y0: q.y - L.stopR * 1.45, y1: q.y + L.stopR * 1.3 })), ...SIDES.map((q) => q.box),
+  const midKeep = L._midKeep || (L._midKeep = [...L.stops.map((q) => ({ x0: q.x - L.stopR * 1.3, x1: q.x + L.stopR * 1.3, y0: q.y - L.stopR * 1.45, y1: q.y + L.stopR * 1.3 })), ...SIDES.map((q) => q.box), ...MT.trailPlan(L).flatMap((q) => MT.trailKeep(L, q.w)),
     ...LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? mfChestSpot(L, i, A, u) : null)).filter(Boolean).map((c) => ({ x0: c.x - c.cr * 1.1, x1: c.x + c.cr * 1.1, y0: c.y - c.cr * 1.1, y1: c.y + c.cr * 1.2 }))]);
   const midAt = (g) => MG.midSpot(L, g, midKeep);
   if (G.sideFocus != null) { const q = SIDES.find((p) => p.w === G.sideFocus); if (q) mapFocusY(q.y, 0.55); G.sideFocus = null; G.sideWalk = null; } // back from a side quest (or Extras' Bonus vaults): at its door
@@ -12503,6 +12676,7 @@ function drawLevels() {
   const t = G.t, calm = save.calm;
   // the land and the road, under everything
   ctx.save(); ctx.beginPath(); ctx.rect(0, vt, W_, vb - vt + (H_ - vb)); ctx.clip();
+  if (tvQ) ctx.translate(-tvQ.side * tvK * W_, 0); // (the land lies on the branch's side: the map gives way to the other)
   MS.drawLand(ctx, L, sy, vt, H_, DPR);
   const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && isMidGate(gStand) && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut mid gate the hen waits in the nest before it)
   let doneTo = null; for (let i = 0; i < LEVELS.length; i++) if (bestStarsOf(LEVELS[i].id) > 0 || SK.isSkipped(save, LEVELS[i].id)) doneTo = L.stops[i].y;
@@ -12549,6 +12723,16 @@ function drawLevels() {
   // a place's landmarks (0.8.7 the Farm, 0.8.10 the Crystal Caves, 0.8.12 the Volcano and the Vault): scenery beside the
   // road, drawn far to near; the level to play's landmark glows. 0.8.14: they are no longer the buttons (mykee: the hen
   // stood on the road by one landmark while its level's sign stood at another); the stop is the nest on the road
+  // 0.8.23 the star trails' branches (under the landmarks, the stops and the hen): a gate across each, the world's stars
+  // on its plank. Stars only open it. Open and not looked at yet: the padlock is gone, the plank glows, the way leads
+  for (const q of MT.trailPlan(L)) {
+    if (q.box.y1 - sy < vt - 60 * u || q.box.y0 - sy > H_ + 40 * u) continue;
+    const opn = envOpen(q.w) && TRL.trailOpen(save, q.w), seen = TRL.trailSeen(save, q.w), st = !opn || !seen ? 'locked' : TRL.trailWon(save, q.w) ? 'won' : 'open';
+    MT.drawTrailStub(ctx, L, q, sy, st, { t, calm, lockK: opn && !seen ? 1 : undefined, glow: opn && !seen ? (calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 3)) : 0, have: TRL.trailHave(save, q.w), need: q.T.need, star: opn && seen });
+    if (opn && !TRL.trailChestOpened(save, q.w)) MS.drawLead(ctx, q.P, sy, t, { u, w: MSIDE.forkW(L), calm });
+    const bx = Math.max(A.x, q.box.x0), bw = Math.min(A.x1, q.box.x1) - bx; let by = q.box.y0 - sy, bh = q.box.y1 - q.box.y0; if (bh < 48) { by -= (48 - bh) / 2; bh = 48; }
+    if (!tvQ && by >= vt + 2 * u && by + bh <= tapBot) ui.button('trail:' + q.w, '', bx, by, bw, bh, { ghost: true });
+  }
   const PL = MS.PLACES;
   const placeW = Object.keys(PL).map(Number).sort((a, b) => b - a);
   for (const w of placeW) {
@@ -12808,6 +12992,7 @@ function drawLevels() {
     MS.drawStop(ctx, L, curAt.x, curAt.y, 'cur', { ...curAt.o, part: 'front' });
   }
   ctx.restore();
+  if (tvQ) { ui.buttons.length = tvB0; drawTrailPage(TV.w, tvQ.side * (1 - tvK) * W_, true); return; } // (sliding: nothing of the map is tapped, the land's own header stands)
   // the fixed header: a soft band so the map slides under it
   const hb = ctx.createLinearGradient(0, 0, 0, vt + 10 * u);
   hb.addColorStop(0, 'rgba(26,16,48,0.94)'); hb.addColorStop(Math.max(0, (vt - 4 * u) / (vt + 10 * u)), 'rgba(26,16,48,0.88)'); hb.addColorStop(1, 'rgba(26,16,48,0)');
@@ -13147,12 +13332,12 @@ function drawSpin() {
   // hen's patch of floor, the machine, the controls beside them. 0.8.17: no odds button under the controls (a small
   // round "i" on the cabinet's corner opens the odds page): that height went to the hen and the gaps.
   const top = P.bottom + 6 * u, bot = A.y1 - 10 * u, bh = (wide ? 66 : 72) * u;
-  // 0.8.23 (mykee 2026-12-03 17:32: "those buttons are not properly handled ... a parabolic kind of buttons, adjusted
-  // to accommodate all the spacing"): three ways in one straight row cut their words ("Spin 4..."). With three, they
-  // stand on a curve: the two spins up on its arms, each half the row wide and tipped along it, NEXT in its dip at the
-  // thumb. One or two buttons keep the straight row (they have the room).
-  const arc3 = !W.free && !!W.ad && W.coin != null, arcDrop = bh + 12 * u, ctlH0 = 36 * u + bh;
-  let ctlH = ctlH0 + (arc3 ? arcDrop : 0);
+  // 0.8.23 (mykee 2026-12-03 17:32: "those buttons are not properly handled", then 2026-12-04 00:39 on my curved row:
+  // "a bad idea to make those buttons aligned differently ... at the same position make them properly aligned"): the
+  // ways to spin stand in ONE straight row, always. Three of them are three equal buttons (the coin spin shows its
+  // price alone, so no word is cut).
+  const ctlH0 = 36 * u + bh;
+  let ctlH = ctlH0;
   let mx, my, mw, mh, hh, cX, cY, cW, floorY, henX, beside = false;
   if (wide) {
     cW = Math.min(340 * u, A.w * 0.42);
@@ -13169,7 +13354,7 @@ function drawSpin() {
       // sweep817 (mykee: "fix landscape orientation: too much empty UI space"): a phone on its side. The machine at the
       // full height on the right, its lever by the right thumb; on the left the hen's patch of floor (the same floor as
       // the machine's feet) and over her the meter and the ways to spin, the room left shared as even gaps
-      beside = true; mw = mwA; mh = mw * 0.78; ctlH = ctlH0; // (a phone on its side: the straight row, the price alone on the coin spin)
+      beside = true; mw = mwA; mh = mw * 0.78;
       mx = A.x1 - P.pad - mw * 1.091; my = top + (areaH - mh * 1.04) / 2; floorY = my + mh * 1.02;
       const lx = A.x + P.pad, lW = mx - P.pad - lx;
       cW = Math.min(360 * u, lW); cX = lx + (lW - cW) / 2;
@@ -13335,19 +13520,17 @@ function drawSpin() {
     const by = y + 36 * u, opts = [W.ad && 'ad', W.coin != null && 'coin'].filter(Boolean);
     // 0.8.19 (mykee: "users are quite confused, they have to depend on the back button"): once a pull is over, and whenever
     // no free spin is left, NEXT stands in the row at thumb level (it leaves as Back does; the back button stays)
-    const arc = arc3 && !beside, ARC_A = 0.07; // (the arms' tip, in radians: about four degrees)
-    const tip = (bx, bw, a, fn) => { if (!arc) return fn(); ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate(a); ctx.translate(-(bx + bw / 2), -(by + bh / 2)); fn(); ctx.restore(); };
-    const nextOn = !!(S.doneT || S.st !== 'idle' || !W.free), solo = nextOn && !W.free && !opts.length, nw = arc ? w * 0.62 : nextOn ? (solo ? w : Math.max(w * 0.34, 104 * u)) : 0, w2 = arc ? w : nextOn && !solo ? w - nw - 10 * u : w;
-    if (arc) ui.button('spin:next', 'NEXT', x + (w - nw) / 2, by + arcDrop, nw, bh, { kind: 'primary', shimmer: idle, icon: ICON.next, size: 27 * u, ...off });
-    else if (nextOn) ui.button('spin:next', 'NEXT', x + w - nw, by, nw, bh, { kind: W.free ? 'secondary' : 'primary', shimmer: idle && !W.free, icon: ICON.next, size: (solo ? 27 : 22) * u, ...off });
+    const three = !W.free && opts.length === 2; // watch, pay, or go on: three equal buttons on one line
+    const nextOn = !!(S.doneT || S.st !== 'idle' || !W.free), solo = nextOn && !W.free && !opts.length, nw = three ? (w - 20 * u) / 3 : nextOn ? (solo ? w : Math.max(w * 0.34, 104 * u)) : 0, w2 = nextOn && !solo ? w - nw - 10 * u : w;
+    if (nextOn) ui.button('spin:next', 'NEXT', x + w - nw, by, nw, bh, { kind: W.free ? 'secondary' : 'primary', shimmer: idle && !W.free, icon: ICON.next, size: (solo ? 27 : 22) * u, ...off });
     if (W.free) ui.button('spin:go', M.bank > 1 ? `SPIN  x${M.bank}` : 'SPIN', x, by, w2, bh, { kind: 'primary', shimmer: idle, size: 29 * u, iconS: 1.15, icon: (c, X, Y, S2) => drawSlotIcon(c, X, Y, S2 * 0.46, calm ? 0 : G.t), ...off });
     else if (!opts.length) { /* NEXT alone, the whole row */ }
     else opts.forEach((k, i) => {
       const bw = (w2 - 10 * u * (opts.length - 1)) / opts.length, bx = x + i * (bw + 10 * u), rich = W.coin != null && save.wallet.coins >= W.coin;
       const sh = k === 'coin' && !calm && G.t - (S.shortT || -9) < 0.4 ? Math.sin((G.t - S.shortT) * 40) * 4 * u : 0; // too few coins: the button shakes its head
       if (k === 'retry') ui.button('spin:retry', 'Try again', bx, by, bw, bh, W.retry === 'free' || ads.premium ? { kind: 'primary', shimmer: idle, size: 22 * u, icon: (c, X, Y, S2) => drawSlotIcon(c, X, Y, S2 * 0.46, 0), ...off } : { kind: 'ad', ad: true, shimmer: idle, size: 22 * u, ...off });
-      else if (k === 'ad') tip(bx, bw, ARC_A, () => ui.button('spin:ad', ads.premium ? 'Free spin' : 'Spin', bx, by, bw, bh, ads.premium ? { kind: 'secondary', size: (arc ? 25 : 22) * u, icon: (c, X, Y, S2) => drawSlotIcon(c, X, Y, S2 * 0.46, 0), ...off } : { kind: 'ad', ad: true, size: (arc ? 25 : 22) * u, ...off }));
-      else { tip(bx, bw, -ARC_A, () => ui.button('spin:coin', bw < 112 * u ? String(W.coin) : `Spin ${W.coin}`, bx + sh, by, bw, bh, { kind: rich ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S2) => drawCoin(c, X, Y, S2 * 0.5, G.t), size: (arc ? 25 : 22) * u, ...off })); spendFx.at('spin', { x: bx, y: by, w: bw, h: bh }); }
+      else if (k === 'ad') ui.button('spin:ad', ads.premium && !three ? 'Free spin' : 'Spin', bx, by, bw, bh, ads.premium ? { kind: 'secondary', size: 22 * u, icon: (c, X, Y, S2) => drawSlotIcon(c, X, Y, S2 * 0.46, 0), ...off } : { kind: 'ad', ad: true, size: 22 * u, ...off });
+      else { ui.button('spin:coin', three || bw < 150 * u ? String(W.coin) : `Spin ${W.coin}`, bx + sh, by, bw, bh, { kind: rich ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S2) => drawCoin(c, X, Y, S2 * 0.5, G.t), size: 22 * u, ...off }); spendFx.at('spin', { x: bx, y: by, w: bw, h: bh }); }
     });
     // 0.8.17 spend moment 'spin': the villains took the last pull and a coin spin is in reach: a shine over its button, a tag swings on it
     if (lost && idle && W.coin != null && save.wallet.coins >= W.coin && G.t - S.missT > 0.8) spendOnce('spin', 'spin', [{ id: 'spin', kind: 'tag', slot: 'spin', key: 'spin:' + today() + ':' + SP.state(save).t.coin, price: 0, tagArt: (c, x, y, h) => drawSlotIcon(c, x, y, h * 0.5, 0) }]);

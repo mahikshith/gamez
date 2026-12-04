@@ -1209,7 +1209,7 @@ export class Sim {
     const p = egg.body.getPosition();
     const t = orb.type;
     this.emit('pickup', { egg, power: t, x: p.x, y: p.y });
-    if (t === 'fire_red' || t === 'fire_black') { egg.fire = POWER[t].time; egg.fireKind = t; if (egg.bubbleFix) this.popBubble(egg); }
+    if (t === 'fire_red' || t === 'fire_black') { egg.fire = POWER[t].time; egg.fireMax = egg.fire; egg.fireKind = t; if (egg.bubbleFix) this.popBubble(egg); }
     else if (t === 'fire_green') { egg.glow = 1.5; if (egg.cracks > 0) { const n = egg.cracks; egg.cracks = 0; this.emit('mend', { egg, x: p.x, y: p.y, n }); } } // v3: heals every crack
     else if (t === 'fire_gold' || t.startsWith('hatch_')) this.hatchOrb(egg, t); // v3.2: hatch orbs tint the egg
     else if (t === 'stone') this.setStone(egg, true);

@@ -12,6 +12,7 @@
 // Timings match howto.js: 'turn' = walk in 0.2-1.3, ring turns 1.45-2.25, the hit at 1.85;
 // 'tap' / 'rooster' = walk in 0.2-1.3, the power lands at 2.15, ring turns 2.75-3.3.
 import { drawSnake } from './snake.js';
+import { fireGrow } from './powers.js';
 import { drawThief, thiefPose } from './thieves.js';
 import { RIG } from '../sim/thieves.js';
 import { drawCrawler } from './crawlers.js';
@@ -447,7 +448,79 @@ export function actorFor(plan) {
 // power does its one thing, then the ring turns the gap under the egg and it drops home. A booster starts the same way
 // with its own picture popping in. K: the stage's kit from howto.js (at, eggS, gap0, the hands, the toy record...).
 // Returns the scene's motion { th, eA, eD, done, eLift, hand, stone, miss }; the pictures go on K.toy (look, deco, over...).
-export const ORB_LOOP = { frost: 5.2, hourglass: 5.0, bubble: 4.8, rewind: 5.0, spin: 4.8 };
+// ---- 0.8.23 THE FLAME'S OWN TAKE (mykee 2026-12-04, on the level card: "I didn't like the flame power-ups' orb animation
+// we are showing, make it proper animations"). The orb used to drift down onto a still egg and leave one thin ring: the
+// wrong lesson (in play the egg is rolled INTO the flame) and no fire in it. Now, for every flame (red, green, gold,
+// black, each in its own colours):
+//   ALIVE   the orb hangs over the ring a turn away, bobbing, embers rising, its light on the floor under it
+//   ROLL    the finger turns the ring and the egg rides up to it (it really rolls)
+//   WHOOSH  the orb is swallowed: tongues of flame wind in round the egg, a flare leaps up behind it, sparks fly, it hops
+//   BACK    alight, it rolls back down to the foot of the ring
+// then the flame does its one thing (the scenes below). No circle anywhere.
+export const FLAME = {
+  aO: -0.36, // where the orb hangs (radians from the foot of the ring: to the left)
+  t: { roll0: 0.4, take: 1.05, back0: 1.4, back1: 1.9, end: 2.0 },
+  gap: 0.76, gapThorns: 0.95, // where the gap starts in a flame scene (the ring is turned twice); with thorns before it: farther
+  col: { fire_red: ['#ff4a12', '#ffae24', '#fff2b8'], fire_green: ['#1fae4e', '#7fe88a', '#efffd8'], fire_gold: ['#ff9a00', '#ffd84a', '#fffbe0'], fire_black: ['#3a1560', '#a86af5', '#eddcff'] },
+};
+function tear(c, x, y, w, h, rot, col) { c.save(); c.translate(x, y); if (rot) c.rotate(rot); c.beginPath(); c.moveTo(-w, 0); c.quadraticCurveTo(-w, -h * 0.5, 0, -h); c.quadraticCurveTo(w, -h * 0.5, w, 0); c.quadraticCurveTo(0, w * 0.9, -w, 0); c.fillStyle = col; c.fill(); c.restore(); }
+// a live flame, its foot at (x, y), s wide, in the three colours of its kind; k: its own beat; rot: which way it leans
+export function flameAt(c, x, y, s, t, k, cols, rot = 0, tall = 1) {
+  const f = 1 + 0.2 * Math.sin(t * 13 + k) + 0.11 * Math.sin(t * 23 + k * 2.3), lean = rot + Math.sin(t * 7 + k) * 0.12;
+  tear(c, x, y, s * 0.55, s * 2 * f * tall, lean, cols[0]); tear(c, x, y, s * 0.36, s * 1.4 * f * tall, lean * 0.8, cols[1]); tear(c, x, y, s * 0.17, s * 0.8 * f * tall, lean * 0.6, cols[2]);
+}
+// smoke: n soft puffs rising from (x, y), q 0..1
+export function smokeAt(c, x, y, s, q, n = 3) {
+  if (q <= 0 || q >= 1) return;
+  c.save();
+  for (let i = 0; i < n; i++) { const d = clamp(q * 1.25 - i * 0.12, 0, 1); if (d <= 0) continue; c.globalAlpha = 0.55 * (1 - d) * (1 - d); c.beginPath(); c.arc(x + Math.sin(i * 2.1 + d * 3) * s * 0.35, y - d * s * (1.6 + 0.4 * i), s * (0.22 + 0.34 * d), 0, Math.PI * 2); c.fillStyle = i % 2 ? '#8a7f7a' : '#b5aaa2'; c.fill(); }
+  c.restore();
+}
+// THE WHOOSH, w 0..1, round an egg whose middle is e: behind it a flare leaps up (whooshUnder); before it tongues of
+// flame wind in, sparks fly, a light that is bright then gone (whooshOver)
+export function whooshUnder() {} // (2026-12-04: the egg's own flame leaps up now: powers.js fireGrow; no extra tongues behind it)
+export function whooshOver(c, e, eggS, w, t, cols, calm) {
+  if (w >= 1 || w < 0) return;
+  c.save();
+  const A = c.globalAlpha;
+  if (calm) { c.restore(); return; }
+  { const g = c.createRadialGradient(e.x, e.y, 0, e.x, e.y, eggS * (0.9 + 1.3 * w)); g.addColorStop(0, cols[2] + 'ee'); g.addColorStop(0.5, cols[1] + '66'); g.addColorStop(1, cols[0] + '00'); c.globalAlpha = A * (1 - w) * (1 - w) * 0.85; c.fillStyle = g; c.beginPath(); c.arc(e.x, e.y, eggS * (0.9 + 1.3 * w), 0, Math.PI * 2); c.fill(); } // its light, bright then gone
+  for (let i = 0; i < 12; i++) { // sparks thrown up and out
+    const an = -Math.PI / 2 + (i - 5.5) * 0.3, sp = eggS * (2.1 + (i % 3) * 0.6), x = e.x + Math.cos(an) * sp * w, y = e.y - eggS * 0.2 + Math.sin(an) * sp * w + eggS * 2.4 * w * w;
+    c.globalAlpha = A * (1 - w) * 0.95; c.beginPath(); c.arc(x, y, eggS * 0.055 * (1 - w * 0.6), 0, Math.PI * 2); c.fillStyle = i % 2 ? cols[2] : cols[1]; c.fill();
+  }
+  c.restore();
+}
+// The take. K: the stage's kit. Sets the orb on K.toy and returns { th, eA, eLift, roll, hand (the first turn's),
+// lit (the egg is alight), under, over (its pictures, behind and before the egg), th0 (the ring's angle when it ends) }
+export function flameTake(type, K) {
+  const { T, t, at, eggS, toy, calm } = K, F = FLAME, Q = F.t, cols = F.col[type] || F.col.fire_red, c = K.ctx;
+  const k1 = ease(seg(T, Q.roll0, Q.take)), bk = ease(seg(T, Q.back0, Q.back1)), lit = T >= Q.take;
+  const th = F.aO * k1, eA = F.aO * k1 * (1 - bk), w = seg(T, Q.take, Q.take + 0.6); // w: the whoosh, 0..1
+  const hop = lit && !calm ? Math.sin(Math.PI * seg(T, Q.take, Q.take + 0.38)) * eggS * 0.2 : 0;
+  const floorR = Math.hypot(at(0, 0).x - at(Math.PI / 2, 0).x, at(0, 0).y - at(Math.PI / 2, 0).y) / Math.SQRT2; // the floor's radius in px
+  const roll = lit ? 0 : (eA * floorR) / (eggS * 0.42) * 0.5 * (1 - ease(seg(T, Q.take - 0.2, Q.take))); // it rolls as it goes (half a true roll: an egg wobbles more than it spins) and rights itself as it stops: a burning egg stands upright (its flames are drawn upright: a tilted shell under them showed two outlines)
+  const bob = calm ? 0 : Math.sin(t * 2.6) * eggS * 0.06, O = at(F.aO, eggS * 0.62), ox = O.x, oy = O.y + bob;
+  const near = seg(T, Q.take - 0.22, Q.take); // the egg is nearly there: the orb leans to it and swells
+  if (T < Q.take + 0.14) { const gone = seg(T, Q.take, Q.take + 0.14); toy.orb = { type, x: ox + near * eggS * 0.06, y: oy, a: 1 - gone * gone, s: (1 + 0.16 * near + (calm ? 0 : 0.05 * Math.sin(t * 5.2))) * (1 - 0.8 * gone) }; } // swallowed: it shrinks into the egg (a swelling orb left a ring round it: a circle)
+  const E = () => at(eA, eggS * 0.5 + hop); // the egg's middle now
+  const under = () => {
+    c.save();
+    if (T < Q.take + 0.1) { // ALIVE: its light on the floor, embers rising from it
+      const a = 1 - seg(T, Q.take, Q.take + 0.1), f = at(F.aO, eggS * 0.04), g = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, eggS * 0.95);
+      g.addColorStop(0, cols[1] + 'aa'); g.addColorStop(1, cols[1] + '00');
+      c.globalAlpha *= a * (calm ? 0.8 : 0.7 + 0.3 * Math.sin(t * 6.3)); c.fillStyle = g; c.beginPath(); c.ellipse(f.x, f.y, eggS * 0.95, eggS * 0.3, 0, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = a;
+      for (let i = 0; i < 6; i++) { const q = calm ? (i + 0.5) / 6 : (t * 0.85 + i / 6) % 1, x = ox + Math.sin(i * 2.4 + q * 5) * eggS * 0.2, y = oy - eggS * 0.2 - q * eggS * 0.95; c.globalAlpha = a * Math.sin(q * Math.PI) * 0.9; c.beginPath(); c.arc(x, y, eggS * 0.045 * (1 - q * 0.5), 0, Math.PI * 2); c.fillStyle = i % 2 ? cols[1] : cols[2]; c.fill(); }
+    }
+    c.restore();
+    if (lit) whooshUnder(c, E(), eggS, w, t, cols, calm);
+  };
+  const over = () => { if (lit) whooshOver(c, E(), eggS, w, t, cols, calm); };
+  const hand = T < Q.take + 0.5 ? K.dragHand(Q.roll0, Q.take, 0.5, 0.5 + F.aO) : null;
+  return { th, eA, eLift: hop, roll, hand, lit, under, over, th0: F.aO, cols, E, grow: calm ? (lit ? 1 : 0) : fireGrow(T - Q.take) };
+}
+export const ORB_LOOP = { frost: 5.2, hourglass: 5.0, bubble: 4.8, rewind: 5.0, spin: 4.8, fire_red: 5.2, fire_green: 5.6, fire_gold: 5.6, fire_black: 5.2 };
 export function orbScene(id, K) {
   const { T, t, at, gap0, eggS, Z, x, y, w, h, toy, calm } = K, H = K.helpers || {};
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), seg = (q, a, b) => clamp((q - a) / (b - a), 0, 1);
@@ -467,7 +540,12 @@ export function orbScene(id, K) {
   const thornsPass = (burn) => { toy.deco = { thorns: 1, burnt: burn }; };
   const [kind, sub] = id.split(':'); // 'orb:<type>' | 'boost:<id>'
   const B = kind === 'boost' ? sub : null, O = kind === 'orb' && sub !== 'thorns' ? sub : null, EK = kind === 'egg' ? sub : null;
-  if (O) K.orbIn(O, 0.3, 0.95);
+  const FT = O && FLAME.col[O] ? flameTake(O, K) : null, FE = FLAME.t.end; // 0.8.23 a flame: its own take (the egg rolls into it)
+  if (FT) { R.th = FT.th; R.eA = FT.eA; R.eLift = FT.eLift; R.hand = FT.hand; toy.roll = FT.roll; toy.zoom = 0.8; toy.gap = FLAME.gap; toy.under = FT.under; toy.over = FT.over; }
+  else if (O) K.orbIn(O, 0.3, 0.95);
+  // a flame scene's way home: the second turn, from where the take left the ring (th0) until the gap (at `g`) is under the egg
+  const homeF = (t0, span, g) => { const d = ease(seg(T, t0, t0 + span)); R.th = FT.th0 + (-g - FT.th0) * d; if (T > t0 - 0.3) R.hand = K.dragHand(t0, t0 + span, 0.5 + FT.th0, 0.5 - g); R.eD = seg(T, t0 + span + 0.12, t0 + span + 0.5); R.done = seg(T, t0 + span + 0.5, t0 + span + 0.85); return d; };
+  const out = () => { if (R.done > 0 && R.done < 1) { const q = R.done; toy.over = chain(toy.over, () => smokeAt(ctx0(), K.nest.x, K.nest.y - eggS * 0.75, eggS * 0.5, q, 4)); } }; // home: the flame goes out in a puff of smoke
   const boostPic = B && K.boost ? pop((c, X, Y, S) => K.boost(c, B, X, Y, S, t), 0.15, 1.25, x + w / 2, y + h * 0.2, eggS * 1.3) : null;
   const e0 = egg0();
   if (EK) toy.look = { kind: EK };
@@ -485,14 +563,52 @@ export function orbScene(id, K) {
       toy.under = () => { const c = ctx0(); c.save(); c.strokeStyle = 'rgba(120,200,255,0.85)'; c.lineWidth = Math.max(2, eggS * 0.07); c.lineCap = 'round'; for (let i = 0; i < 3; i++) { const a0 = -0.5 + i * 0.25 + ((calm ? 0 : t * 0.35) % 0.25), p0 = at(a0, eggS * (0.12 + 0.1 * i)), p1 = at(a0 + 0.14, eggS * (0.12 + 0.1 * i)); c.beginPath(); c.moveTo(p0.x, p0.y); c.quadraticCurveTo((p0.x + p1.x) / 2, (p0.y + p1.y) / 2 - eggS * 0.12, p1.x, p1.y); c.stroke(); } c.restore(); };
       R.eD = seg(T, 2.35, 2.75); R.done = seg(T, 2.75, 3.1); break;
     }
-    case 'fire_red': if (T > 0.95) toy.look = { fire: 'fire_red' }; thornsPass(T > 1.7); home(1.3); break;
-    case 'fire_green': toy.look = T < 0.95 ? { cracks: 2 } : { fire: 'fire_green', cracks: T < 1.45 ? 2 : T < 1.8 ? 1 : 0 }; toy.over = sparkles(1.1, 2.0, '#8af0a0', 6); home(2.0); break;
-    case 'fire_gold': toy.look = T < 0.95 ? null : T < 1.7 ? { fire: 'fire_gold' } : { chick: 'glow' }; if (T > 1.6 && T < 2.3) toy.flash = { x: e0.x, y: e0.y, k: seg(T, 1.6, 2.3) }; home(2.3); break;
+    case 'fire_red': { // alight, it meets the thorns that guard the gap: each catches fire, chars and falls to bits; then the gap, and home
+      const G0 = FLAME.gapThorns, span = 1.25, d = homeF(FE, span, G0), OFF = [[2, 0.384], [0, 0.244]], burnt = [], fires = [];
+      toy.gap = G0;
+      for (const [i, off] of OFF) { // thorn i sits `off` before the gap: the egg's flame reaches it when it comes within 0.17
+        const dC = clamp((G0 - off + FT.th0 - 0.17) / (G0 + FT.th0), 0, 1), u = dC < 0.5 ? Math.sqrt(dC / 2) : 1 - Math.sqrt((1 - dC) / 2), tC = FE + u * span;
+        if (T > tC + 0.16) burnt.push(i);
+        if (T > tC && T < tC + 1.25) fires.push({ a: G0 - off + R.th, q: T - tC, i });
+      }
+      toy.deco = { thorns: 1, set: [0, 2], burntSet: burnt };
+      if (T >= FLAME.t.take && !(R.done > 0)) toy.look = { fire: 'fire_red', grow: FT.grow, rot: R.eD > 0 ? 0 : FT.roll };
+      else if (FT.roll) toy.look = { rot: FT.roll };
+      if (fires.length) toy.over = chain(toy.over, () => { const c = ctx0(); for (const f of fires) { const p = at(f.a, eggS * 0.1); if (f.q < 0.62) { c.save(); c.globalAlpha *= 1 - seg(f.q, 0.4, 0.62); const up = 0.75 + 0.5 * Math.sin(Math.PI * seg(f.q, 0, 0.5)); flameAt(c, p.x - eggS * 0.13, p.y, eggS * 0.22, t, f.i + 7, FT.cols, -0.25, up * 0.8); flameAt(c, p.x + eggS * 0.13, p.y, eggS * 0.22, t, f.i + 9, FT.cols, 0.25, up * 0.8); flameAt(c, p.x, p.y, eggS * 0.36, t, f.i + 4, FT.cols, 0, up); c.restore(); } smokeAt(c, p.x, p.y - eggS * 0.3, eggS * 0.42, seg(f.q, 0.3, 1.25)); } });
+      out(); break;
+    }
+    case 'fire_green': { // a cracked egg: the green flame closes its cracks one after the other
+      const lit = T >= FLAME.t.take, c1 = FE + 0.25, c2 = FE + 0.7;
+      const gG = lit ? FT.grow * (1 - seg(T, c2 + 0.15, c2 + 0.7)) : 0; // the green flame burns round the shell while it mends, and dies down as the last crack closes (in the game it mends at once)
+      toy.look = { ...(gG > 0.02 ? { fire: 'fire_green', grow: gG } : {}), cracks: T < c1 ? 2 : T < c2 ? 1 : 0, rot: R.eD > 0 ? 0 : FT.roll };
+      toy.over = chain(toy.over, sparkles(c1 - 0.1, c1 + 0.5, '#8af0a0', 6), sparkles(c2 - 0.1, c2 + 0.6, '#eaffd8', 7));
+      homeF(FE + 1.3, 0.8, FLAME.gap); out(); break;
+    }
+    case 'fire_gold': { // the gold flame hatches it: a glow chick
+      const lit = T >= FLAME.t.take, h0 = FE + 0.3;
+      toy.look = !lit ? { rot: FT.roll } : T < h0 ? { fire: 'fire_gold', grow: FT.grow * (1 + 0.5 * seg(T, h0 - 0.25, h0)), rot: 0 } : { chick: 'glow' }; // the gold flame swells round the shell till it breaks
+      if (T > h0 && T < h0 + 0.7 && !calm) { // CRACK: the shell flies off in bits, a warm light, gold sparks (no ring)
+        const q = seg(T, h0, h0 + 0.7);
+        toy.over = chain(toy.over, () => {
+          const c = ctx0(); c.save();
+          const g = c.createRadialGradient(e0.x, e0.y, 0, e0.x, e0.y, eggS * (0.8 + 1.1 * q)); g.addColorStop(0, '#fffbe0ee'); g.addColorStop(0.5, '#ffd84a55'); g.addColorStop(1, '#ff9a0000');
+          c.globalAlpha = (1 - q) * (1 - q) * 0.9; c.fillStyle = g; c.beginPath(); c.arc(e0.x, e0.y, eggS * (0.8 + 1.1 * q), 0, Math.PI * 2); c.fill();
+          for (let i = 0; i < 7; i++) { // bits of shell: thrown up and out, turning, then they fall
+            const an = -Math.PI / 2 + (i - 3) * 0.42, sp = eggS * (1.5 + (i % 3) * 0.45), X = e0.x + Math.cos(an) * sp * q, Y = e0.y - eggS * 0.15 + Math.sin(an) * sp * q + eggS * 2.2 * q * q, r = eggS * (0.13 - 0.02 * (i % 2));
+            c.save(); c.globalAlpha = 1 - q * q; c.translate(X, Y); c.rotate(i * 1.3 + q * (4 + i)); c.beginPath(); c.moveTo(-r, r * 0.6); c.lineTo(0, -r); c.lineTo(r, r * 0.5); c.closePath(); c.fillStyle = '#fff6e2'; c.fill(); c.lineWidth = Math.max(1, eggS * 0.03); c.strokeStyle = '#8a5a2a'; c.stroke(); c.restore();
+          }
+          c.globalAlpha = Math.sin(Math.PI * q);
+          for (let i = 0; i < 6; i++) { const an = (i / 6) * Math.PI * 2 + q * 1.6, rad = eggS * (0.7 + 0.7 * q); H.star5 && H.star5(c, e0.x + Math.cos(an) * rad, e0.y + Math.sin(an) * rad * 0.9, eggS * 0.12 * (1 - 0.4 * q), i % 2 ? '#fffbe0' : '#ffd84a'); }
+          c.restore();
+        });
+      }
+      homeF(FE + 1.2, 0.8, FLAME.gap); break;
+    }
     case 'fire_black': { // it eats through the floor where it sits: a black hole, and down it goes
-      if (T > 0.95) toy.look = { fire: 'fire_black' };
-      const hk = ease(seg(T, 1.2, 1.9)), f = at(0, 0);
-      toy.under = hk > 0 ? () => { const c = ctx0(); c.save(); c.fillStyle = 'rgba(20,6,30,0.9)'; c.beginPath(); c.ellipse(f.x, f.y + K.band * 0.1, eggS * 0.62 * hk, K.band * 0.75 * hk, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = 'rgba(160,80,240,0.55)'; c.beginPath(); c.ellipse(f.x, f.y + K.band * 0.1, eggS * 0.62 * hk, K.band * 0.75 * hk, 0, Math.PI, Math.PI * 2); c.lineWidth = 3; c.strokeStyle = 'rgba(190,120,255,0.8)'; c.stroke(); c.restore(); } : null;
-      R.eD = seg(T, 2.0, 2.45); R.done = seg(T, 2.45, 2.8); break;
+      if (T >= FLAME.t.take) toy.look = { fire: 'fire_black', grow: FT.grow, rot: FT.roll }; else toy.look = { rot: FT.roll };
+      const hk = ease(seg(T, FE + 0.1, FE + 0.8)), f = at(0, 0), fUnder = toy.under;
+      toy.under = () => { if (fUnder) fUnder(); if (!(hk > 0)) return; const c = ctx0(); c.save(); c.fillStyle = 'rgba(20,6,30,0.9)'; c.beginPath(); c.ellipse(f.x, f.y + K.band * 0.1, eggS * 0.62 * hk, K.band * 0.75 * hk, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = 'rgba(160,80,240,0.55)'; c.beginPath(); c.ellipse(f.x, f.y + K.band * 0.1, eggS * 0.62 * hk, K.band * 0.75 * hk, 0, Math.PI, Math.PI * 2); c.lineWidth = 3; c.strokeStyle = 'rgba(190,120,255,0.8)'; c.stroke(); c.restore(); };
+      R.eD = seg(T, FE + 0.9, FE + 1.35); R.done = seg(T, FE + 1.35, FE + 1.7); break;
     }
     case 'stone': case 'rockskin': case 'iron':
       if (B || T > 0.95) { toy.look = O === 'rockskin' ? { rockskin: 1 } : O === 'iron' ? { iron: 1 } : { stone: 1 }; R.stone = O !== 'rockskin' && O !== 'iron'; }

@@ -26,7 +26,7 @@ export const doorR = (L) => clamp(L.stopR * 1.0, 26 * L.u, 36 * L.u);
 export function doorBox(L) { const u = L.u, R = doorR(L); return { x0: -R - 5 * u, x1: R + 5 * u, y0: -R - 12 * u, y1: R + 24 * u }; }
 
 // what a side marker and its trail must keep clear of, in world w (map space)
-function blockers(L, w) {
+export function blockers(L, w) {
   const u = L.u, out = [], soft = [];
   for (let j = 0; j < L.stops.length; j++) {
     const st = L.stops[j]; if (Math.abs(st.w - w) > 1) continue;
@@ -48,21 +48,21 @@ function blockers(L, w) {
   }
   return { out, soft };
 }
-function roadHit(L, b, pad) { for (let y = b.y0; y <= b.y1 + 0.1; y += 4) { const x = L.pathX(y); if (x + L.roadW * 0.5 + pad > b.x0 && x - L.roadW * 0.5 - pad < b.x1) return true; } return false; }
+export function roadHit(L, b, pad) { for (let y = b.y0; y <= b.y1 + 0.1; y += 4) { const x = L.pathX(y); if (x + L.roadW * 0.5 + pad > b.x0 && x - L.roadW * 0.5 - pad < b.x1) return true; } return false; }
 
 // 0.8.18 the FORK (mykee: "the world map should have a separate path for that, and it should also integrate back into the
 // map ... show a split path towards that level, and it could merge back"): a narrower road of the same family leaves the
 // main road under the branch stop's nest, swings out to the quest's door and swings back to join the road again under the
 // nest one or two levels on. Two cubic legs, S -> N (the door) -> E, smooth through the door (its tangent there runs from
 // S to E), each end leaving / meeting the road along the road's own direction.
-function roadDist(L, p) { let m = 1e9; for (let y = p.y - 70 * L.u; y <= p.y + 70 * L.u; y += 3) m = Math.min(m, Math.hypot(L.pathX(y) - p.x, y - p.y)); return m; } // how far a point is from the road's middle line
-function roadDir(L, y) { const dx = L.pathX(y - 2) - L.pathX(y + 2), d = Math.hypot(dx, 4) || 1; return { x: dx / d, y: -4 / d }; } // the road's way on (up the map)
-function cubic(p0, p1, p2, p3, n) {
+export function roadDist(L, p) { let m = 1e9; for (let y = p.y - 70 * L.u; y <= p.y + 70 * L.u; y += 3) m = Math.min(m, Math.hypot(L.pathX(y) - p.x, y - p.y)); return m; } // how far a point is from the road's middle line
+export function roadDir(L, y) { const dx = L.pathX(y - 2) - L.pathX(y + 2), d = Math.hypot(dx, 4) || 1; return { x: dx / d, y: -4 / d }; } // the road's way on (up the map)
+export function cubic(p0, p1, p2, p3, n) {
   const out = [];
   for (let k = 0; k <= n; k++) { const t = k / n, m = 1 - t; out.push({ x: m * m * m * p0.x + 3 * m * m * t * p1.x + 3 * m * t * t * p2.x + t * t * t * p3.x, y: m * m * m * p0.y + 3 * m * m * t * p1.y + 3 * m * t * t * p2.y + t * t * t * p3.y }); }
   return out;
 }
-const plen = (P) => { let a = 0; for (let k = 1; k < P.length; k++) a += Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y); return a; };
+export const plen = (P) => { let a = 0; for (let k = 1; k < P.length; k++) a += Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y); return a; };
 export const forkW = (L) => L.roadW * 0.56; // the fork's width: the road's family, narrower
 function forkOf(L, S, N, E) {
   const c = { x: E.x - S.x, y: E.y - S.y }, cl = Math.hypot(c.x, c.y) || 1, T = { x: c.x / cl, y: c.y / cl }; // through the door: from S towards E
@@ -83,7 +83,7 @@ export const forkPts = (f) => f.A.concat(f.B.slice(1));
 export function sidePlan(L) {
   if (L._side) return L._side;
   const u = L.u, A = L.A, R = doorR(L), DB = doorBox(L), out = [], fw = forkW(L);
-  L._side = out; L.sideKeep = (w) => [...sideKeep(L, w), ...beanKeep(L, w)]; // (mapscene bandLayout keeps the props off them; set first: a band painted while this runs reads what is placed so far)
+  L._side = out; L.sideKeep = (w) => [...sideKeep(L, w), ...beanKeep(L, w), ...(L.trailKeep ? L.trailKeep(w) : [])]; // (mapscene bandLayout keeps the props off them; set first: a band painted while this runs reads what is placed so far)
   for (const q of SIDE) {
     const i = q.i, st = L.stops[i];
     if (!st) continue;
@@ -261,7 +261,7 @@ function paintDoor(c, L, q, locked) {
     c.font = `700 ${Math.round(11 * u)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('II', 0, ty + 0.6 * u);
   }
 }
-function padlock(c, x, y, s) {
+export function padlock(c, x, y, s) {
   c.save(); c.translate(x, y); c.lineCap = 'round'; c.lineJoin = 'round';
   for (const [lw, col] of [[s * 0.62, '#3a2410'], [s * 0.34, '#e8eef4']]) { c.lineWidth = lw; c.strokeStyle = col; c.beginPath(); c.moveTo(-s * 0.55, -s * 0.1); c.lineTo(-s * 0.55, -s * 0.55); c.arc(0, -s * 0.55, s * 0.55, Math.PI, 0); c.lineTo(s * 0.55, -s * 0.1); c.stroke(); }
   c.beginPath(); c.roundRect ? c.roundRect(-s, -s * 0.2, s * 2, s * 1.5, s * 0.34) : c.rect(-s, -s * 0.2, s * 2, s * 1.5); const g = c.createLinearGradient(0, -s * 0.2, 0, s * 1.3); g.addColorStop(0, '#ffe486'); g.addColorStop(1, '#d8800a'); c.fillStyle = g; c.fill(); c.lineWidth = s * 0.17; c.strokeStyle = '#3a2410'; c.stroke();

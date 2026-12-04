@@ -17,7 +17,7 @@ import { drawHand } from './wonder.js';
 import { drawStrikeChick, drawStrikeButton } from './strike.js'; // 0.8.10: the chick scenes show the real HUD badge
 import { drawKindChick, drawRoar } from './chicks.js'; // the bulk chick's own art (L18's card)
 import { kitsHarmEgg } from './kitsplay.js'; // 0.8.18 kits
-import { actorFor, harmActor, BREATH_AT, CHAM_ORB, BUMP_A, BITE_AT, FACE_T, bandHarmEgg, orbScene, ORB_LOOP } from './howact.js'; // 2026-11-20: the villain's own game rig acts the scene (snake, weasel, rats, crawlers) // 0.8.17 bandit: bandHarmEgg
+import { actorFor, harmActor, BREATH_AT, CHAM_ORB, BUMP_A, BITE_AT, FACE_T, bandHarmEgg, orbScene, ORB_LOOP, flameTake, FLAME, whooshUnder, whooshOver, flameAt } from './howact.js'; // 2026-11-20: the villain's own game rig acts the scene (snake, weasel, rats, crawlers) // 0.8.17 bandit: bandHarmEgg
 import { statusDraw } from './status.js';
 import { beamSparks, scorchStub, drawPepperCloud, drawTwister, drawSneeze, drawDecoyAt, TWIST_T } from './powers2.js'; // 2026-11-20: Practice content in the campaign
 import { paintVortex } from './warp.js';
@@ -155,7 +155,8 @@ const TOY = {
 const TOY_NAME = { flame: 'Red flame', twin: 'Twin orb', curtain: 'Thorn curtain', portal: 'Portal', glow: 'Glow chick', sun: 'Sun flame chick', bulk: 'Bulk chick', warp: 'Warp gate', bait: 'Bait and switch', sweep: 'Sweep beam', twister: 'Pepper twister', magnet: 'Electromagnet' };
 const NEW_TOYS = ['warp', 'bait', 'sweep', 'twister', 'magnet', 'orb']; // these need the game's own art (o.world)
 // foe: the creature a toy scene shows (the warp gate takes the level's own: 'salamander', 'eagle', else a snake)
-export function toyPlan(id, foe) { return { kind: null, toy: id, move: 'toy', cap: TOY[id] || '', name: TOY_NAME[id] || id, foe }; }
+const TOY_LOOP = { flame: ORB_LOOP.fire_red, curtain: 5.2 }; // 0.8.23: the flame's take is a scene of its own before the flame's work
+export function toyPlan(id, foe) { return { kind: null, toy: id, move: 'toy', cap: TOY[id] || '', name: TOY_NAME[id] || id, foe, ...(TOY_LOOP[id] ? { loop: TOY_LOOP[id] } : {}) }; }
 // card819: an orb or a booster acting its own scene (howact.js orbScene); key 'orb:<type>' or 'boost:<id>'
 export function orbPlan(key) { const id = key.split(':')[1]; return { kind: null, toy: 'orb', orb: key, move: 'toy', cap: '', name: id, loop: ORB_LOOP[id] || LOOP }; }
 // 0.8.10 (mykee on L11: "we are not providing relevant information ... where the floor is slippery"): a ring floor that
@@ -307,10 +308,18 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     const id = plan.toy, eggAt = (lift) => at(0, lift);
     toy = { deco: { thorns: 0 }, look: null };
     // an orb drifts down onto the egg: it is taken (a burst in its colour) and the egg changes
-    const orbIn = (type, t0, t1) => { const k = ease(seg(T, t0, t1)), p0 = at(-0.42, eggS * 1.9), p1 = eggAt(eggS * 0.55); if (T < t1 + 0.05) toy.orb = { type, x: p0.x + (p1.x - p0.x) * k, y: p0.y + (p1.y - p0.y) * k, a: 1 - seg(T, t1 - 0.05, t1 + 0.05) }; if (T > t1 && T < t1 + 0.45) toy.burst = { x: p1.x, y: p1.y, k: seg(T, t1, t1 + 0.45), col: type === 'twin' ? '#ffe58a' : type === 'hatch_glow' ? '#fff27a' : type === 'hatch_bulk' ? '#b6f070' : '#ff8a3a' }; };
-    if (id === 'orb') { // card819: every orb and booster (howact.js orbScene)
-      const q = orbScene(plan.orb, { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, nest, toy, calm, Wd, ctx, boost: o.boost, orbIn: (ty, t0, t1) => orbIn(ty, t0, t1), dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1), tapHand: (b, t0, t1) => tapHand(b, T, t0, t1), helpers: { star5, zig, word, decoy: drawDecoyAt, lava: drawLavaRock, portrait: drawVillainPortrait } });
+    const orbIn = (type, t0, t1) => { const k = ease(seg(T, t0, t1)), p0 = at(-0.42, eggS * 1.9), p1 = eggAt(eggS * 0.55); if (T < t1 + 0.05) toy.orb = { type, x: p0.x + (p1.x - p0.x) * k, y: p0.y + (p1.y - p0.y) * k, a: 1 - seg(T, t1 - 0.05, t1 + 0.05) }; if (FLAME.col[type]) { if (T > t0 && T < t1 && !calm) toy.orb.tail = { ux: p1.x - p0.x, uy: p1.y - p0.y, cols: FLAME.col[type], k }; if (T > t1 && T < t1 + 0.6) toy.whoosh = { w: seg(T, t1, t1 + 0.6), cols: FLAME.col[type], e: p1 }; } /* 0.8.23 a flame is taken with fire (howact.js whoosh), not a ring */ else if (T > t1 && T < t1 + 0.45) toy.burst = { x: p1.x, y: p1.y, k: seg(T, t1, t1 + 0.45), col: type === 'twin' ? '#ffe58a' : type === 'hatch_glow' ? '#fff27a' : type === 'hatch_bulk' ? '#b6f070' : '#ff8a3a' }; };
+    const KIT = { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, nest, toy, calm, Wd, ctx, boost: o.boost, orbIn: (ty, t0, t1) => orbIn(ty, t0, t1), dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1), tapHand: (b, t0, t1) => tapHand(b, T, t0, t1), helpers: { star5, zig, word, decoy: drawDecoyAt, lava: drawLavaRock, portrait: drawVillainPortrait } };
+    if (id === 'orb' || (id === 'flame' && Wd)) { // card819: every orb and booster (howact.js orbScene); 0.8.23: the Red flame's own card plays the red flame's scene
+      const q = orbScene(id === 'flame' ? 'orb:fire_red' : plan.orb, KIT);
       th = q.th; eA = q.eA; eD = q.eD; done = q.done; eLift = q.eLift; hand = q.hand; miss = q.miss; if (q.stone) stone = true;
+    } else if (id === 'curtain' && Wd) { // 0.8.23: the egg takes the flame its own way (howact.js flameTake), then the curtain of thorns across the gap burns away before it
+      const FT = flameTake('fire_red', KIT), FE = FLAME.t.end, G0 = FLAME.gap, d = ease(seg(T, FE, FE + 0.9));
+      toy.zoom = 0.8; toy.gap = G0; toy.under = FT.under; toy.over = FT.over; eLift = FT.eLift;
+      th = T < FE ? FT.th : FT.th0 + (-G0 - FT.th0) * d; eA = FT.eA;
+      hand = T < FE - 0.3 ? FT.hand : dragHand(at, T, FE, FE + 0.9, 0.5 + FT.th0, 0.5 - G0);
+      toy.deco = { curtain: seg(T, FE + 0.75, FE + 1.55) }; eD = seg(T, FE + 1.6, FE + 2.0); done = seg(T, FE + 2.0, FE + 2.35);
+      toy.look = FT.lit && !(done > 0) ? { fire: 1, grow: FT.grow, rot: eD > 0 ? 0 : FT.roll } : { rot: FT.roll };
     } else if (id === 'flame' || id === 'curtain') {
       orbIn('fire_red', 0.35, 1.0);
       if (T > 1.0) toy.look = { fire: 1 };
@@ -744,8 +753,15 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (vFx === 'blast' && fxK < 0.4) burst(ctx, v.x, v.y, vD * (0.45 + fxK), 1 - fxK / 0.4, PCOL[plan.power] || '#ff8a3a');
   }
   // ---- the toys: the orb on its way, the portals (the game's own art through o.world)
-  if (toy && toy.orb && toy.orb.a > 0.01) { ctx.save(); ctx.globalAlpha *= toy.orb.a; if (Wd && Wd.orb) Wd.orb(ctx, toy.orb.type, toy.orb.x, toy.orb.y, eggS * 0.42, t); else { ctx.fillStyle = '#ff8a3a'; ctx.beginPath(); ctx.arc(toy.orb.x, toy.orb.y, eggS * 0.35, 0, TAU); ctx.fill(); } ctx.restore(); }
+  if (toy && toy.orb && toy.orb.tail && toy.orb.a > 0.01) { // 0.8.23 a flame orb that flies in is a little comet: tongues of its own fire stream behind it
+    const Q = toy.orb.tail, n = Math.hypot(Q.ux, Q.uy) || 1, ux = Q.ux / n, uy = Q.uy / n, rot = Math.atan2(-ux, uy), grow = Math.sin(Math.PI * Math.min(1, Q.k * 1.1));
+    ctx.save();
+    for (let i = 3; i >= 0; i--) { const d = eggS * (0.16 + 0.26 * i) * grow; ctx.globalAlpha = toy.orb.a * (0.9 - 0.2 * i) * grow; flameAt(ctx, toy.orb.x - ux * d, toy.orb.y - uy * d, eggS * (0.24 - 0.04 * i), t, i, Q.cols, rot, 0.9); }
+    ctx.restore();
+  }
+  if (toy && toy.orb && toy.orb.a > 0.01) { ctx.save(); ctx.globalAlpha *= toy.orb.a; if (Wd && Wd.orb) Wd.orb(ctx, toy.orb.type, toy.orb.x, toy.orb.y, eggS * 0.42 * (toy.orb.s || 1), t); else { ctx.fillStyle = '#ff8a3a'; ctx.beginPath(); ctx.arc(toy.orb.x, toy.orb.y, eggS * 0.35, 0, TAU); ctx.fill(); } ctx.restore(); }
   if (toy && toy.orb2 && Wd && Wd.orb) Wd.orb(ctx, toy.orb2.type, toy.orb2.x, toy.orb2.y, eggS * 0.42, t);
+  if (toy && toy.whoosh) whooshUnder(ctx, toy.whoosh.e, eggS, toy.whoosh.w, t, toy.whoosh.cols, calm);
   if (toy && toy.under) toy.under();
   if (toy && toy.portal && Wd && Wd.portal) {
     const P = toy.portal;
@@ -797,6 +813,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
   }
   if (toy && toy.over) toy.over();
+  if (toy && toy.whoosh) whooshOver(ctx, toy.whoosh.e, eggS, toy.whoosh.w, t, toy.whoosh.cols, calm);
   if (toy && toy.word && toy.word.k < 1) { const e0 = at(eA, eggS * 1.6), q = toy.word.k; ctx.save(); ctx.globalAlpha *= 1 - seg(q, 0.7, 1); word(ctx, toy.word.s, toy.word.red ? clamp(e0.x - eggS * 0.9, x + Z * 0.4, x + w * 0.5) : clamp(e0.x, x + Z * 0.4, x + w - Z * 0.4), toy.word.red ? Math.max(y + Z * 0.3, e0.y + eggS * 0.2) : e0.y - q * Z * 0.08, Z * 0.15 * (1 + 0.35 * (1 - seg(q, 0, 0.15))), toy.word.red ? '#fff' : '#ffe14a', toy.word.red ? '#c9342c' : '#8a4a00'); ctx.restore(); }
   if (toy && toy.burst && toy.burst.k < 1) { const B = toy.burst; ctx.save(); ctx.globalAlpha *= 1 - B.k; ctx.strokeStyle = B.col; ctx.lineWidth = Math.max(2, eggS * 0.12 * (1 - B.k)); ctx.beginPath(); ctx.arc(B.x, B.y, eggS * (0.4 + 0.9 * B.k), 0, TAU); ctx.stroke(); ctx.restore(); }
   if (toy && toy.flash) { // the glow chick's flash: a bright ring that sweeps out over the thorns

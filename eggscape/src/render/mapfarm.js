@@ -1206,3 +1206,62 @@ function wheatSway(ctx, wh, sy, u, t, calm) {
 
 // 0.8.10: the Farm as the first entry of the places registry (mapscene.js PLACES)
 export const PLACE = { landmarks: LMS, paintBand: paintFarmBand, drawLive: drawFarmLive, drawFront: drawFarmFront, stop: farmStop, drawLandmark: drawFarmLandmark, drawPlaque: drawFarmPlaque };
+
+// ------------------------------------------------------------------ 0.8.23 THE FARM'S STAR TRAIL: its own piece of map
+// (maptrail.js landPlan): the Sunflower Field. Painted once into a canvas the size of the screen: the farm's rolling
+// green, the trail's path (Q.path draws it, between the ground and what stands on it), plots of sunflowers that keep off
+// the path, its stops and the chest, trees along the far edges, a fence, a scarecrow, a barrow.
+// Q: { W, H, u, PL (the land's plan, screen space), path (c) => void }
+function sunflower(c, x, y, s, R) {
+  const h = s * (0.86 + R() * 0.3), lean = (R() - 0.5) * 0.2, hx = x + lean * h, hy = y - h, r = s * 0.3;
+  c.strokeStyle = '#3f7a2a'; c.lineWidth = Math.max(1, s * 0.09); c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x - lean * h * 0.4, y - h * 0.5, hx, hy + r * 0.5); c.stroke();
+  for (const sd of [-1, 1]) { const ly = y - h * (0.34 + 0.2 * (sd > 0 ? 1 : 0)), lx = x + lean * h * 0.3; c.beginPath(); c.moveTo(lx, ly); c.quadraticCurveTo(lx + sd * s * 0.3, ly - s * 0.22, lx + sd * s * 0.42, ly - s * 0.02); c.quadraticCurveTo(lx + sd * s * 0.22, ly + s * 0.1, lx, ly); c.fillStyle = sd > 0 ? '#5d9a38' : '#4f8a33'; c.fill(); }
+  const n = 11; c.fillStyle = '#e8a516';
+  for (let i = 0; i < n; i++) { const a = (i / n) * TAU + 0.2; c.beginPath(); c.ellipse(hx + Math.cos(a) * r * 0.82, hy + Math.sin(a) * r * 0.74, r * 0.46, r * 0.21, a, 0, TAU); c.fill(); }
+  c.fillStyle = '#ffd43a';
+  for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * TAU + 0.2; c.beginPath(); c.ellipse(hx + Math.cos(a) * r * 0.74, hy + Math.sin(a) * r * 0.66, r * 0.42, r * 0.19, a, 0, TAU); c.fill(); }
+  ell(c, hx, hy, r * 0.52, r * 0.47, '#6b3f16'); ell(c, hx - r * 0.1, hy - r * 0.1, r * 0.3, r * 0.26, '#8a5622');
+}
+export function paintFarmTrail(c, Q) {
+  const { W, H, u, PL } = Q, R = rng(4711), x0 = PL.x0, w = PL.w, yT = 0, yB = H;
+  c.save();
+  c.fillStyle = lg(c, 0, yT, 0, yB, [P.g0, P.g1, P.g2, P.g3]); c.fillRect(0, yT, W, yB - yT);
+  // rolling fields
+  const X = (f) => x0 + f * w, Y = (f) => PL.y0 + f * PL.h;
+  for (const [fx, fy, rx, ry, col, sd] of [[0.2, 0.12, 0.5, 0.13, P.g1, 3], [0.85, 0.3, 0.42, 0.12, P.g0, 7], [0.2, 0.52, 0.46, 0.13, P.g0, 13], [0.8, 0.72, 0.5, 0.13, P.g1, 11], [0.3, 0.95, 0.6, 0.12, P.g1, 17]]) {
+    const pts = wobble(X(fx), Y(fy), w * rx, PL.h * ry, 9, 0.12, sd);
+    c.save(); c.translate(0, 6 * u); blobPath(c, pts); c.fillStyle = 'rgba(52,96,30,0.2)'; c.fill(); c.restore();
+    blobPath(c, pts); c.fillStyle = lg(c, X(fx) - w * rx, Y(fy) - PL.h * ry, X(fx) + w * rx * 0.4, Y(fy) + PL.h * ry, [lt(col, 0.18), col, mix(col, P.g2, 0.5)]); c.fill();
+  }
+  c.fillStyle = rg(c, x0 + w * 0.1, PL.y0, 0, Math.max(w, PL.h) * 0.9, ['rgba(255,236,170,0.18)', 'rgba(255,236,170,0)']); c.fillRect(0, yT, W, yB - yT);
+  // worn earth where the path's stops and the chest stand
+  for (const p of [...PL.stops, PL.chest]) { const pts = wobble(p.x, p.y + 6 * u, 46 * u, 17 * u, 10, 0.1, Math.round(p.x)); blobPath(c, pts); c.fillStyle = mixA(P.dirt, P.g1, 0.35, 0.55); c.fill(); }
+  if (Q.path) Q.path(c);
+  // how far a point is from the path and from what stands on it
+  const near = (x, y) => { let m = 1e9; for (let k = 0; k < PL.P.length; k += 2) m = Math.min(m, Math.hypot(PL.P[k].x - x, PL.P[k].y - y)); return m; };
+  const busy = (x, y, pad = 0) => near(x, y) < 26 * u + pad || PL.stops.some((p) => Math.abs(x - p.x) < 50 * u + pad && y > p.y - 66 * u - pad && y < p.y + 34 * u + pad) || (Math.abs(x - PL.chest.x) < 54 * u + pad && y > PL.chest.y - 70 * u - pad && y < PL.chest.y + 36 * u + pad);
+  // things to stand on the land, far to near
+  const things = [];
+  // sunflower plots: soft-edged patches (a low wave picks where), rows a little staggered
+  const stepX = 21 * u, stepY = 17 * u, wave = (x, y) => Math.sin(x / (95 * u) + 1.3) * Math.cos(y / (120 * u) + 0.4) + 0.55 * Math.sin((x + y) / (160 * u));
+  for (let y = PL.y0 + 26 * u, row = 0; y < H + 10 * u; y += stepY, row++) for (let x = x0 - 6 * u + (row % 2) * stepX * 0.5; x < x0 + w + 8 * u; x += stepX) {
+    if (wave(x, y) < 0.18) continue;
+    const px = x + (R() - 0.5) * 5 * u, py = y + (R() - 0.5) * 4 * u;
+    if (busy(px, py - 8 * u)) continue;
+    things.push({ y: py, f: () => sunflower(c, px, py, (25 + R() * 5) * u, R) });
+  }
+  // trees and bushes along the far edges, a scarecrow and a barrow in the open
+  const place = (k, fx, fy, s, o) => { const x = X(fx), y = Y(fy); if (busy(x, y - 10 * u, 14 * u)) return; things.push({ y, f: () => prop(c, { k, x, y, s, o: o || {} }, u) }); };
+  for (const [fx, fy, s] of [[0.06, 0.07, 1.0], [0.93, 0.1, 0.95], [0.5, 0.04, 0.85], [0.04, 0.4, 0.9], [0.97, 0.52, 0.95], [0.08, 0.86, 1.0], [0.52, 0.98, 0.9]]) place('tree', fx, fy, s);
+  for (const [fx, fy] of [[0.22, 0.3], [0.86, 0.9], [0.44, 0.62], [0.7, 0.06]]) place('bush', fx, fy, 1);
+  place('scarecrow', PL.wide ? 0.62 : 0.2, PL.wide ? 0.9 : 0.72, 1);
+  place('barrow', PL.wide ? 0.9 : 0.86, PL.wide ? 0.3 : 0.6, 1);
+  things.sort((a, b) => a.y - b.y);
+  // tufts and small flowers in the open grass
+  for (let k = 0; k < 90; k++) { const x = x0 + R() * w, y = PL.y0 + R() * (H - PL.y0); if (busy(x, y) || wave(x, y) >= 0.1) continue; if (k % 3) tuft(c, x, y, (5 + R() * 4) * u, P.g3, P.g1, R); else flower(c, x, y, (2.4 + R() * 1.2) * u, k % 2 ? '#ffffff' : '#f7a6bd', '#ffd84a'); }
+  for (const th of things) { try { th.f(); } catch (_) { /* a prop never breaks the map */ } }
+  // a fence along the land's far side (under the header)
+  fenceRun(c, [[x0 - 4 * u, PL.y0 + 16 * u], [x0 + w * 0.36, PL.y0 + 11 * u], [x0 + w * 0.7, PL.y0 + 15 * u], [x0 + w + 4 * u, PL.y0 + 10 * u]], u);
+  c.fillStyle = lg(c, 0, H * 0.7, 0, H, ['rgba(30,60,20,0)', 'rgba(30,60,20,0.14)']); c.fillRect(0, H * 0.7, W, H * 0.3);
+  c.restore();
+}

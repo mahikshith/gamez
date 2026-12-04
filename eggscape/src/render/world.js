@@ -6,7 +6,7 @@ import { drawChick } from './characters.js';
 import { isSpriteCalm } from './sprites.js';
 import { drawEagle, drawEagleShadow, drawBarrier, drawVenom } from './v3art.js';
 import { statusClock, statusDraw, boltStroke } from './status.js';
-import { drawEggPower, drawOrb } from './powers.js';
+import { drawEggPower, drawOrb, eggFireBack, fireGrow } from './powers.js';
 import { EAGLE_LEN } from '../sim/sim.js';
 import { P2 } from '../sim/powers2.js'; // v3.4: shrink ray size
 import { drawLavaRock, drawMeltHole, drawIcicle, drawEggKind, drawThornCurtain, drawGrate, drawOneWayMark } from './v3art.js';
@@ -871,6 +871,15 @@ export function drawEgg(ctx, egg, t, k) {
     ctx.beginPath(); ctx.ellipse(0.012 * sc, 0, 0.05 * sc, 0.2 * sc, 0, 0, TAU); ctx.fill();
     ctx.restore();
   }
+  // a burning egg sits INSIDE its flame: the body of the fire goes behind the shell, the licks before it (powers.js)
+  const fireO = egg.fire > 0 ? { lean: Math.max(-0.32, Math.min(0.32, -v.x * 0.09)), grow: egg.fireGrow != null ? egg.fireGrow : Math.min(1, egg.fire / 0.45) * (egg.fireMax ? fireGrow(egg.fireMax - egg.fire) : 1) * (1 + Math.min(0.25, Math.max(0, -v.y) * 0.04)) } : null;
+  if (fireO) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(px, -px);
+    eggFireBack(ctx, egg.fireKind, t, EGG_H * k * ds, fireO);
+    ctx.restore();
+  }
   ctx.save();
   ctx.translate(p.x, p.y);
   const D = null; // squash and stretch come from the feel layer in main.js (one source, driven by real impacts)
@@ -903,7 +912,7 @@ export function drawEgg(ctx, egg, t, k) {
     ctx.translate(p.x, p.y);
     if (egg.fire <= 0) ctx.rotate(a);
     ctx.scale(px, -px);
-    drawEggPower(ctx, pw, t, EGG_H * k * ds);
+    drawEggPower(ctx, pw, t, EGG_H * k * ds, fireO);
     ctx.restore();
   }
   // v3 global-power overlays (art in powers.js)
