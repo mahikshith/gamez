@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 // No browser. Every plain vault of the 60 with every cast of the mixer builds a Sim and runs ten seconds without an
 // error and without an egg lost by the mix alone standing still; the mix never changes the campaign level it came from;
 // the deck is the same twice and never deals the same vault, twist or lead villain twice in a row; Freeze Frame holds
-// the world unless a ring is turning; Mama Catch's nest follows its goal.
+// the world unless a ring is turning.
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, PAIR_OK, EARLY_TOP, mixLevel, dealMix, dealPick, twistOfDay, dailyTwist } from '../src/data/twists.js';
@@ -114,14 +114,6 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   r.held = false; let coast = 0; for (let i = 0; i < 60; i++) if (puzzleLive(sim, G, DT)) coast++;
   ok(coast > 0 && coast < 0.3 / DT, 'let go: a short coast, then still again');
   ok(puzzleLive(new Sim(mixLevel(LEVELS[8], { cast: ['raccoon'] }), { mode: 'medium' }), {}, DT) === true, 'no rule: always live');
-}
-{ // Mama Catch: the nest follows its goal
-  const L = { ...mixLevel(LEVELS[0], { rule: 'catch' }) }, sim = new Sim(L, { mode: 'medium' });
-  const x0 = sim.nest.getPosition().x; sim.nestGoal = x0 + 2;
-  for (let i = 0; i < 1 / DT; i++) sim.step(DT);
-  ok(Math.abs(sim.nest.getPosition().x - (x0 + 2)) < 0.15, 'the nest reaches the finger within a second');
-  sim.nestGoal = 999; for (let i = 0; i < 2 / DT; i++) sim.step(DT);
-  ok(sim.nest.getPosition().x <= sim.outerR + 0.85, 'and never leaves the vault');
 }
 { // the Daily Twist: today's deal from the proven deck, only one the player is ready for
   const all = Array.from({ length: 60 }, (_, i) => i), first = {}; for (const k of CAST_KEYS) { const L = LEVELS.find((l) => l[CASTS[k].key]); first[k] = L ? L.id : 1e9; }

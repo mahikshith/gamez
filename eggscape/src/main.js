@@ -65,7 +65,7 @@ import { geckoStrikeEv, drawGeckoCard, geckoAnchor } from './render/gecko15.js';
 import { drawBossRings, drawBossUnder, drawBossOver, drawBossActor, drawBossBar, drawMagnetField, bossPose, setBossView } from './render/boss.js'; // bosses (v3.1)
 import { galeNow, BOSS_TITLE, ATTACK_NAME, BOSS_MODE, bossProgress } from './sim/boss.js';
 import { magnetEvent, magnetLean } from './render/magnet.js'; // 2026-11-20: the magnet's look
-import { puzzleLive, puzzleTick, drawPuzzle, puzzleReset, catchOn } from './puzzle.js'; // 0.8.21 twists: Freeze Frame, Lights Out, Mama Catch (level.rule)
+import { puzzleLive, puzzleTick, drawPuzzle, puzzleReset } from './puzzle.js'; // 0.8.21 twists: Freeze Frame, Lights Out (level.rule; Mama Catch dropped 2026-12-04)
 import { powerFx, drawPowerFx, pfxWants } from './render/powerfx.js'; // 0.8.21 fx821: every power its own effect and sound
 import { drawChickEgg, drawChickFX, drawHardIce, chickEvent, chickLabel, drawKindChick, drawReady, drawRoars, roarOn } from './render/chicks.js'; // v3.2 chick kinds
 import { drawP2Back, drawP2Front, p2Event, drawLiveRing } from './render/powers2.js'; // v3.4 powers and combos
@@ -723,7 +723,7 @@ function startLevel(i, opts = {}) {
   introAutoPick(G.level, i);
   G.heat = i >= 0 ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: save.mode }) : { tier: 1, k: 1, why: 'not a road level' };
   if (i >= 0) G.level = ENG.pacer.dealLevel(G.level, G.heat); // 0.8.23 the level as dealt at his heat: the same vault, the nest may ask for one more egg (a copy; LEVELS[i] is never changed) // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
-  puzzleReset(G); G.catchPid = null;
+  puzzleReset(G);
   // 0.8.23 the Lucky Spin's head start (spin.js WARD): a road level where a villain he holds one against lives uses one
   // up, and every villain keeps away its few seconds (not on top of a Scarecrow he ticked himself)
   G.ward = null;
@@ -1416,7 +1416,6 @@ function pointerDown(e) {
       return;
     }
   }
-  if (catchOn(G.sim)) { G.catchPid = e.pointerId; G.sim.nestGoal = toWorld(x, y).x; return; } // 0.8.21 Mama Catch: the finger moves the nest, the rings turn by themselves
   const w = toWorld(x, y);
   const r = Math.hypot(w.x, w.y);
   if (G.sim.stkOn()) { const pk = G.sim.stkPickAt(w.x, w.y); if (pk) G.stkPick = { key: pk, t: G.t }; } // Chick Strike: a tapped creature is the next target (1.5 s)
@@ -1446,7 +1445,6 @@ const TOUCH_TURN_GAIN = 1.3;
 function pointerMove(e) {
   const x = e.clientX, y = e.clientY;
   G.pointer = { x, y };
-  if (G.catchPid === e.pointerId && G.screen === 'play' && catchOn(G.sim)) { G.sim.nestGoal = toWorld(x, y).x; return; }
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) { leverMove(y); return; } // the spin lever under a finger
   const pd = G.pdrag;
   if (pd && pd.pid === e.pointerId && (G.settingsOpen || G.screen === 'practice' || G.screen === 'extras' || G.screen === 'info' || G.screen === 'levels' || G.screen === 'store' || G.screen === 'intro' || G.screen === 'pause' || G.screen === 'fail')) { // 0.8.7: the pause page was missing here, so it never scrolled under a finger (0.8.10: and Settings over the title, mykee: "users are not able to scroll it")
@@ -1517,7 +1515,6 @@ function flingSpeed(pd) {
   return clamp(((a[0] - b[0]) / dt) * 1000 * 1.15, -7000, 7000);
 }
 function pointerUp(e) {
-  if (G.catchPid === e.pointerId) G.catchPid = null;
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   const pd = G.pdrag;
   if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && pd.sc.pager) (pd.sc.intro ? ipagerRelease : pagerRelease)(flingSpeed(pd)); else if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }

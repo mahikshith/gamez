@@ -3,14 +3,15 @@
 // different combinations are okay, but never ever repeatable kind of a thing".
 // A twist level is DEALT from four dials, never hand-built:
 //   VAULT  the rings, thorns, pads, orbs and barriers of a campaign level (any of the 60)
-//   TWIST  level.rule ('' | 'freeze' | 'dark' | 'catch', src/puzzle.js; 'brawl': sim.js snakeGap and clashStep)
+//   TWIST  level.rule ('' | 'freeze' | 'dark', src/puzzle.js; 'brawl': sim.js snakeGap and clashStep; Mama Catch was
+//          dropped on 2026-12-04, mykee: "it's not good enough")
 //   CAST   which villains walk in (CASTS below: each is the level data that villain needs, nothing else)
 //   WORLD  the theme (backdrop, ring look), and with it the feel
 //   MODS   parts the engine already has, laid onto the vault by data (MODS below): linked rings, a portal, moon
 //          gravity, gusts, thunder. mykee 2026-12-02 17:56: "two opposite rings that one twists the other ... we could
 //          also make the portal kind of a level ... space kind of levels as well, with a different set of twists".
 // mixLevel(base, pick) returns plain level data for the Sim. Pure data: no DOM, no save, no coins.
-export const TWIST_NAME = { freeze: 'Freeze Frame', dark: 'Lights Out', catch: 'Mama Catch', brawl: 'Villain Brawl' };
+export const TWIST_NAME = { freeze: 'Freeze Frame', dark: 'Lights Out', brawl: 'Villain Brawl' };
 
 // every key of level data that brings a villain or a fight in: a mix starts from an empty vault
 export const VILLAIN_KEYS = ['weasel', 'raccoon', 'snake', 'snakes', 'frog', 'monkey', 'penguin', 'rats', 'kits', 'salamander', 'chameleon', 'eagle',

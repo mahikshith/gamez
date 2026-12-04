@@ -5,11 +5,9 @@
 //            villains, the thorns, the falling eggs and the clock all stand still. A crowded vault becomes a thinking game.
 //   'dark'   LIGHTS OUT: a night vault. The glow chick is the lantern; every other egg, and the nest, glimmers a little.
 //            The glow chick's tap (its FLASH) lights the whole vault for a moment.
-//   'catch'  MAMA CATCH: the rings turn by themselves; a finger drags the hen's nest (sim.js nest motion reads
-//            sim.nestGoal) to catch what falls.
+// (Mama Catch, a finger dragging the nest, was dropped on 2026-12-04 on mykee's word: "it's not good enough".)
 // (Chick Squad and Villain Brawl need no rule: they are level data.) No DOM here; main.js asks and draws.
 export const ruleOf = (sim) => (sim && sim.level && sim.level.rule) || '';
-export const catchOn = (sim) => ruleOf(sim) === 'catch';
 
 const st = (G) => G.pz || (G.pz = { coast: 0, k: 0, flash: 0, wasPow: false });
 export function puzzleReset(G) { G.pz = null; }
