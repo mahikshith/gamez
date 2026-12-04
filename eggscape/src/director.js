@@ -494,6 +494,11 @@ export function missedPoint(save, ctx = {}) {
   const e = L.slice().reverse().sort((a, b) => rank[why(a)] - rank[why(b)])[0];
   return { key: e.key, why: why(e) };
 }
+// the tries that ended without a purchase (newest last): each one's shop slot keeps a glowing outline (ui/store.js)
+export function endedKeys(save) {
+  const D = dirState(save), w = save.wallet || {}, own = (k) => { const id = k.slice(k.indexOf(':') + 1); return k.startsWith('skin:') ? (w.skins || []).includes(id) : k.startsWith('hen:') ? (w.henSkins || []).includes(id) : k.startsWith('chick:') ? (w.chicks || []).includes(id) : true; };
+  return [...new Set(D.ended.map((e) => e.key))].filter((k) => !own(k));
+}
 export function noteMissed(save, key, now) { const D = dirState(save); D.missAt = { ...D.missAt, [key]: now }; const ks = Object.keys(D.missAt); if (ks.length > 40) delete D.missAt[ks[0]]; }
 // ---- a sale day is a reason to show the shop once that day (the rules, section 5): true the first time it is asked
 // on a sale day (the caller shows the hand and notes it), never before level 3 is won

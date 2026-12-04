@@ -1190,6 +1190,10 @@ function drawTile(ui, ctx, item, x, y, w, h, s, t) {
   // item.tap: the tile acts at once (the FREE TODAY row) instead of opening the detail sheet; item.trying: worn on trial
   const lip = 5 * s, fh = h - lip, r = 18 * s, col = item.hue || '#7fc3ff', B = item.trying ? { label: 'Trying', kind: 'secondary' } : item.btn;
   const fl = item.flash < 0.9 ? 1 - item.flash / 0.9 : 0;
+  if (item.missed) { // 2026-12-04 a try he let end: its slot keeps a glowing outline (gold, breathing), the rules' section 1
+    const p = ui.calm ? 0.7 : 0.5 + 0.5 * Math.sin(t * 2.6);
+    ctx.save(); ctx.shadowColor = 'rgba(255,214,74,0.95)'; ctx.shadowBlur = (10 + 8 * p) * s; ui.roundRect(x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s, r + 2 * s); ctx.lineWidth = (2.5 + 1.5 * p) * s; ctx.strokeStyle = `rgba(255,226,110,${0.65 + 0.35 * p})`; ctx.stroke(); ctx.restore();
+  }
   if (fl > 0.01) { ui.roundRect(x - 4 * s, y - 4 * s, w + 8 * s, h + 8 * s, r + 4 * s); ctx.fillStyle = `rgba(255,226,122,${0.85 * fl})`; ctx.fill(); }
   ui.roundRect(x, y + lip, w, fh, r); ctx.fillStyle = tint(col, -0.42); ctx.fill(); // the lip
   ui.roundRect(x, y, w, fh, r);
@@ -1427,6 +1431,7 @@ export function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine, o =
       const tc = thumb(items[i], 2 * r * 0.98, dpr);
       if (tc) ctx.drawImage(tc, X - rr * 0.98, Y - rr * 0.98, 2 * rr * 0.98, 2 * rr * 0.98);
       if (mine(items[i])) tickMark(ctx, X + rr * 0.72, Y + rr * 0.68, 8.5 * s * k, s);
+      if (o.glow && o.glow(items[i])) { const p = ui.calm ? 0.7 : 0.5 + 0.5 * Math.sin(t * 2.6); ctx.save(); ctx.shadowColor = 'rgba(255,214,74,0.95)'; ctx.shadowBlur = (8 + 6 * p) * s; ctx.beginPath(); ctx.arc(X, Y, rr + 2 * s, 0, Math.PI * 2); ctx.lineWidth = (2.5 + 1.2 * p) * s; ctx.strokeStyle = `rgba(255,226,110,${0.7 + 0.3 * p})`; ctx.stroke(); ctx.restore(); } // 2026-12-04 a try he let end: its glowing outline
     }
     ctx.restore();
     if ((ad > 0.5 || o.centre) && a > 0.45) { const hz = Math.max(48, 56 * s), ex = Math.max(0, Math.min(24 * s, y + h - (cy + hz / 2))); ui.buttons.push({ id: o.id ? o.id(items[i], i) : 'dial:' + i, x: X - hz / 2, y: cy - hz / 2, w: hz, h: hz + ex }); } // (a thumb's 56 px; the tap boxes stand in one straight row, each reaching down over its thumbnail's place on the arc)
@@ -1571,7 +1576,9 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
     const d = i - f; if (Math.abs(d) >= 1) continue;
     ctx.save(); if (pe < 1) ctx.globalAlpha *= clamp01(pe * 3); // (no fade while it slides: a see-through hen shows her own strokes)
     const kz = 1 - 0.14 * Math.abs(d), X = scx + d * slide; ctx.translate(X, feetY); ctx.scale(kz, kz); ctx.translate(-X, -feetY);
+    if (st.missed.includes(items[i].key)) { const p = calm ? 0.7 : 0.5 + 0.5 * Math.sin(t * 2.6); ctx.save(); ctx.shadowColor = 'rgba(255,214,74,0.95)'; ctx.shadowBlur = (16 + 10 * p) * s; } // 2026-12-04 a try he let end: it stands in a glowing outline
     stageItem(ctx, items[i], X, feetY, stage.h * 0.9, stage.w * 0.8, t + i * 0.7, calm, i === ci ? sq : 1);
+    if (st.missed.includes(items[i].key)) ctx.restore();
     ctx.restore();
   }
   ctx.restore();
@@ -1602,7 +1609,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   // the dial, along the bottom edge
   const de = T < 0.7 ? outCubic((T - 0.14) / 0.3) : 1;
   const mine = (q) => !!q.owned;
-  const D = drawDial(ui, ctx, items, Math.max(0, Math.min(n - 1, f)), OX + P.pad * 0.5, AW - P.pad, dialY, dialH, s, t, de, state.dpr || 2, mine);
+  const D = drawDial(ui, ctx, items, Math.max(0, Math.min(n - 1, f)), OX + P.pad * 0.5, AW - P.pad, dialY, dialH, s, t, de, state.dpr || 2, mine, { glow: (it) => st.missed.includes(it.key) });
   R.gainDial = step / D.step; // a drag on the dial moves its thumbnails with the finger
   R.rect = { x: OX, y: stage.y, w: AW, h: bottom - stage.y }; R.rectX = [{ x: stage.x, y: stage.y, w: stage.w, h: stage.h }, { x: OX, y: dialY, w: AW, h: dialH + 8 * s }]; // where a sideways drag turns the row
   return { R, btn: { x: bx, y: col.btnY, w: bw, h: btnH }, item: it, dial: D };
@@ -1859,6 +1866,20 @@ const WEB_TABS = [['deals', 'Free'], ['boosters', 'Power-ups'], ['hens', 'Hens']
 // tabs stay put. state.pager: { x: the page's offset in px, tab2: the other page's tab (or none: the first or the last
 // page stretches a little), side: -1 | 1 (which side of this page the other one sits), scroll, car: the other page's
 // own scroller and row }. While a page is off its place nothing in it can be pressed.
+// a grid of tiles: one row's height (drawStore1's tiles, and the sale row's height before it is laid out)
+function tileRowH(items, cw, cols, tn, gap, s) {
+  const tw = (cw - (tn - 1) * gap) / tn, pk2 = items.some((it) => it.perk);
+  return Math.round(Math.min(tw * (cols === 1 ? 1.22 : 1.12), 200 * s) + (pk2 ? 21 * s : 5 * s));
+}
+// the day's sale as rows: [{ id, head, items }] (sale: main.js saleToday: { sales, keys in his order }); the row holding
+// his first key comes first; an item that is not on sale for him (owned, maxed) is left out
+function saleGroupsOf(sale, st) {
+  const order = sale.keys || [], rank = (k) => { const i = order.indexOf(k); return i < 0 ? 99 : i; };
+  return (sale.sales || []).map((S) => {
+    const items = S.keys.filter((k) => order.includes(k)).sort((a, b) => rank(a) - rank(b)).map((k) => { const it = storeItem(k, st); return it && it.sale ? { ...it, fkey: 'sale:' + k, badge: null, badgeCol: null } : null; }).filter(Boolean);
+    return { id: 'sale:' + S.id, head: `Half price until ${S.ends}`, items, first: Math.min(...items.map((it) => rank(it.key))) };
+  }).filter((G) => G.items.length).sort((a, b) => a.first - b.first);
+}
 export function drawStore(ui, ctx, W, H, state) {
   const pg = state.pager;
   if (!pg || (!pg.x && !pg.tab2)) return drawStore1(ui, ctx, W, H, state);
@@ -1877,7 +1898,7 @@ function drawStore1(ui, ctx, W, H, state) {
   const money = state.money !== false, TABS = money ? STORE_TABS : WEB_TABS;
   const tab = TABS.some(([id]) => id === state.tab) ? state.tab : 'deals';
   if (state.car) state.car.rectX = null; // (set again by whatever carousel this frame draws)
-  const st = { wallet, t, flash, price: state.price || usdHint, reach: state.reach || 1, money, trial: state.trial, day: state.day || '' };
+  const st = { wallet, t, flash, price: state.price || usdHint, reach: state.reach || 1, money, trial: state.trial, day: state.day || '', missed: state.missed || [] };
   st.deal = st.day ? dailyDeal(wallet, st.day) : null; // TODAY'S DEAL: its card, and the same price on the item's own tile
   // the room paints edge to edge (W x H); everything in it lays out in the safe rect (state.area, else the whole screen)
   const AR = state.area || { x: 0, y: 0, w: W, h: H }, OX = AR.x, OY = AR.y, AW = AR.w, AH = AR.h;
@@ -1917,18 +1938,26 @@ function drawStore1(ui, ctx, W, H, state) {
   // 0.8.21 (mykee 12:17: "those effects on the shop should be full screen, we are still showing blue at the top"): the
   // Featured packs' room paints the WHOLE screen from the top edge, under the header and the tabs (it was a block that
   // began under them), and rides with the page when the list scrolls
+  // 2026-12-04 THE SALE leads Featured (src/sales.js; the accepted rules' section 3): one row per sale of the day, its end
+  // said in words ("until Sunday", "until tonight"), never a clock; each tile its list price struck through beside the
+  // sale price. The order of the tiles is the player's (main.js saleToday, DR.saleOrder: what he tried, then what his
+  // coins almost reach); the items and the prices are the calendar's, the same for everyone. Its height is known before
+  // the packs' room is painted, so the room starts under it.
+  const saleGroups = tab === 'deals' && state.sale ? saleGroupsOf(state.sale, st) : [];
+  const tnS = cols === 1 ? 3 : Math.max(4, Math.min(6, Math.floor((cw + gap) / (138 * s + gap))));
+  const saleH = saleGroups.reduce((a, G, i) => { const nr = Math.ceil(G.items.length / tnS); return a + (i ? 16 * s : 0) + D.headH * s + 6 * s + nr * tileRowH(G.items, cw, cols, tnS, gap, s) + (nr - 1) * gap; }, 0), saleOff = saleH ? saleH + gap : 0;
   const packRow = tab === 'deals' && money ? PACK_ROW.filter((sku) => iapAvailable(wallet, sku)) : [], packCar = packRow.includes('eggscape_collector'), landP = AW > AH * 1.3;
   const packBH = Math.max(landP ? 250 * s : 380 * s, avail - (landP ? 0 : 30 * s));
   let roomDone = false;
   if (packCar && part !== 'head') {
     const SCp = state.scroll || { y: 0, v: 0, max: 0 }, lim0 = ui.calm ? 0 : 110 * s;
     { const dt0 = Math.min(0.1, Math.max(0, t - (SCp.t || t))); SCp.t = t; if (!state.dragging) glideStep(SCp, dt0, lim0); } // (the list's glide, done here so the room and the block move as one; the list's own step then finds no time left)
-    const yb = bodyTop - snapPx(Math.max(-lim0, Math.min((SCp.max || 0) + lim0, SCp.y || 0)), state.dpr || 1);
+    const yb = bodyTop + saleOff - snapPx(Math.max(-lim0, Math.min((SCp.max || 0) + lim0, SCp.y || 0)), state.dpr || 1);
     const Rp = state.car || CAR0, k0 = Math.max(0, packRow.indexOf('eggscape_collector')), fp = Rp.key === 'deals:' + packRow.join() && Rp.step ? Math.max(0, Math.min(packRow.length - 1, Rp.y / Rp.step)) : k0;
     const L = packLay(OX + AW / 2 - cw / 2, yb, cw, packBH, P.s, landP);
     if (yb + packBH > 0) {
-      packRooms(ctx, packRow, fp, 0, yb - bodyTop, W, bodyTop + packBH, L.scx, L.scy, t, P.s, ui.calm);
-      const hg = ctx.createLinearGradient(0, 0, 0, bodyTop + 14 * s); hg.addColorStop(0, 'rgba(20,10,50,0.45)'); hg.addColorStop(1, 'rgba(20,10,50,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, bodyTop + 14 * s); // a soft shade so the header reads on a bright room
+      packRooms(ctx, packRow, fp, 0, yb - bodyTop - saleOff, W, bodyTop + saleOff + packBH, L.scx, L.scy, t, P.s, ui.calm); // (a sale row over it: the room still begins at the screen's top)
+      const shH = Math.max(bodyTop + 14 * s, yb - 8 * s), hg = ctx.createLinearGradient(0, 0, 0, shH); hg.addColorStop(0, 'rgba(20,10,50,0.45)'); hg.addColorStop(saleOff ? 0.85 : 0.0001, saleOff ? 'rgba(20,10,50,0.3)' : 'rgba(20,10,50,0.45)'); hg.addColorStop(1, 'rgba(20,10,50,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, shH); // a soft shade so the header (and the sale's line) reads on a bright room // a soft shade so the header reads on a bright room
     }
     roomDone = true;
   }
@@ -2013,14 +2042,15 @@ function drawStore1(ui, ctx, W, H, state) {
     // 0.8.18: a grid with any power gives every tile the one two-line chip room (a tile without a power keeps it empty,
     // so the names and the prices of a row stand on the same lines); the tiles grow by the room and the even gaps
     const pk2 = items.some((it) => it.perk);
-    const th = Math.round(Math.min(tw * (cols === 1 ? 1.22 : 1.12), 200 * s) + (pk2 ? 21 * s : 5 * s));
+    const th = tileRowH(items, cw, cols, tn, gap, s);
     items.forEach(tileLook);
+    items.forEach((it) => { if (st.missed.includes(it.key)) it.missed = true; }); // a try he let end: its glowing outline
     const pkS = pk2 ? Math.min(...items.filter((it) => it.perk).map((it) => perkFit(ui, it.perk.line, perkRoom(tw, s), s).size / s)) : 0;
     items.forEach((it) => { it.pkH = pk2 ? PERK_H : null; it.pkS = pkS; });
     for (let i = 0; i < items.length; i += tn) {
       const R = items.slice(i, i + tn);
-      R.forEach((it) => hit(it.key));
-      add(th, (x, y, w) => { const x1 = x + (w - (R.length * tw + (R.length - 1) * gap)) / 2; R.forEach((it, j) => { const chip = drawTile(ui, ctx, it, x1 + j * (tw + gap), y, tw, th, s, t); mark(it.key, x1 + j * (tw + gap), y, tw, th, chip); }); }, i ? null : key, rows.length && rows[rows.length - 1].head ? 6 * s : gap);
+      R.forEach((it) => hit(it.fkey || it.key)); // (fkey: the sale row's own focus key, 'sale:skin:galaxy', so a hand lands on the sale tile)
+      add(th, (x, y, w) => { const x1 = x + (w - (R.length * tw + (R.length - 1) * gap)) / 2; R.forEach((it, j) => { const chip = drawTile(ui, ctx, it, x1 + j * (tw + gap), y, tw, th, s, t); mark(it.fkey || it.key, x1 + j * (tw + gap), y, tw, th, chip); }); }, i ? null : key, rows.length && rows[rows.length - 1].head ? 6 * s : gap);
     }
   };
 
@@ -2036,8 +2066,9 @@ function drawStore1(ui, ctx, W, H, state) {
     const dh = Math.max(196 * s, 150 * s + 54);
     add(dh, (x, y, w) => { const dw = Math.min(w, 520 * s); drawDeal(ui, ctx, st.deal, x + (w - dw) / 2, y, dw, dh, s, t, st); }, null, 6 * s);
   };
+  const saleRows = () => saleGroups.forEach((G) => { head(G.head, G.id); tiles(G.items); });
   if (tab === 'deals' && !money) { // web: nothing for money; the free row, then where coins go
-    freeRow(); forYouRow(); dealRow();
+    saleRows(); freeRow(); forYouRow(); dealRow();
     head('Spend your coins');
     const go = (tabId, name, chip, icon) => ({ key: 'go:' + tabId, name, line: '', flash: 99, icon, btn: { label: chip, kind: 'secondary' } });
     tiles([
@@ -2054,10 +2085,11 @@ function drawStore1(ui, ctx, W, H, state) {
     // 0.8.21 (mykee: "the best value is 4.99, but 2.99 shows first and I have to scroll"): the page opens on the packs'
     // carousel, The Whole Coop in its centre, with nothing to scroll; today's deal, the free things and the coins below
     const row = packRow, carousel = packCar, land = landP;
+    saleRows(); // 2026-12-04: the sale first (its height is saleH: the packs' room starts under it)
     if (carousel) {
       const bh = packBH;
       row.forEach((sku) => hit('iap:' + sku));
-      add(bh, (x, y) => { packHit = drawPackBlock(ui, ctx, row, x, y, cw, bh, P.s, t, st, state, land, enT, OX, AW, roomDone); if (packHit) mark('iap:' + row[Math.max(0, Math.min(row.length - 1, Math.round(((state.car || CAR0).y || 0) / ((state.car || CAR0).step || 1))))], packHit.btn.x, packHit.btn.y, packHit.btn.w, packHit.btn.h, packHit.btn); }, 'bundles', 0);
+      add(bh, (x, y) => { packHit = drawPackBlock(ui, ctx, row, x, y, cw, bh, P.s, t, st, state, land, enT, OX, AW, roomDone); if (packHit) mark('iap:' + row[Math.max(0, Math.min(row.length - 1, Math.round(((state.car || CAR0).y || 0) / ((state.car || CAR0).step || 1))))], packHit.btn.x, packHit.btn.y, packHit.btn.w, packHit.btn.h, packHit.btn); }, 'bundles', saleH ? gap : 0);
     }
     dealRow(); freeRow(); forYouRow();
     if (!carousel) head('Bundles', 'bundles');

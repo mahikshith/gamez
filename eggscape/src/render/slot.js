@@ -15,6 +15,7 @@ import { drawCoin, drawBoosterIcon, drawSkinPreview, drawItemArt, drawPart } fro
 import { drawStrikeToken } from './strike.js';
 import { drawVillainPortrait } from './villain-art.js';
 import { freeCanvas } from './cvfree.js';
+import { stripAt } from '../spin.js';
 
 const TAU = Math.PI * 2;
 export const SLICE_COL = { c1: ['#ffe27a', '#ffc21f'], b1: ['#8fd6ff', '#3fa4ea'], cp: ['#b99bff', '#7a48e8'], c2: ['#ffd070', '#ffa51f'], ch: ['#8ff0e0', '#22b8a8'], sh: ['#c8ec80', '#7cba2c'], b2: ['#7fb4ff', '#2f74dc'], c3: ['#ffb070', '#f47a1a'], sk: ['#ff9db0', '#e8486a'], ln: ['#9ee8a0', '#3aa84a'], rs: ['#ffb8e0', '#d0488e'], rare: ['#7a5ad0', '#33206e'], vil: ['#6a3a52', '#2a1226'], vr: ['#8a6ad8', '#4a2c8a'] };
@@ -113,9 +114,8 @@ export function drawSliceIcon(ctx, sl, cx, cy, s, t = 0) {
 
 
 // ---- the reels
-// Each reel carries the same ten prizes in an order of its own, so the three never run side by side in step.
-const STEP = [1, 3, 7];
-export const stripAt = (reel, k, n) => ((((k % n) + n) % n) * STEP[reel]) % n; // the prize index at place k of a reel
+// Each reel carries the same prizes in an order of its own (spin.js stripAt: a stride that shares no factor with the count).
+export { stripAt };
 export function stripPos(reel, idx, n) { for (let k = 0; k < n; k++) if (stripAt(reel, k, n) === idx) return k; return 0; } // where a prize sits on a reel
 const rr = (ctx, x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
 const SYM = new Map(); // key -> canvas

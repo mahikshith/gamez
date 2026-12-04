@@ -122,7 +122,8 @@ export function createLanding(env) {
       for (const d of dests) {
         const mine = L.items.filter((q) => (q.dest || 'bag') === d), landed = mine.filter((q) => L.done || r >= q.land);
         const is = 26 * u, cell = (q) => is + (q.n != null ? ui.measure('×' + q.n, 16 * u) + 4 * u : 0) + 6 * u;
-        const cw = 10 * u + 30 * u + 4 * u + landed.reduce((s, q) => s + cell(q), 0) + 6 * u, cx0 = right - cw;
+        const nest = d === 'egg'; // (an egg lands IN the nest: the hen's egg wears it now; no cell beside it)
+        const cw = 10 * u + 30 * u + 4 * u + (nest ? 0 : landed.reduce((s, q) => s + cell(q), 0)) + 6 * u, cx0 = right - cw;
         let ib = 0;
         if (!calm) for (const q of landed) { const z = (t - (q.at ?? -9)) / BUMP; if (z >= 0 && z < 1) ib = Math.max(ib, Math.sin(z * Math.PI)); }
         const ccx = cx0 + cw / 2, isc = (calm ? 1 : Math.max(0.6, pin)) * (1 + 0.1 * ib);
@@ -135,6 +136,7 @@ export function createLanding(env) {
         let px = cx0 + 10 * u + 30 * u + 4 * u;
         for (const q of landed) {
           const z = calm || L.done ? 1 : backOut((t - (q.at ?? t)) / 0.25);
+          if (nest) { ctx.save(); ctx.translate(hx, iy - 3 * u); ctx.scale(z, z); if (q.draw) q.draw(ctx, 0, 0, is, t); else kit.art(ctx, q.art, 0, 0, is, t); ctx.restore(); continue; }
           ctx.save(); ctx.translate(px + is / 2, iy); ctx.scale(z, z); if (q.draw) q.draw(ctx, 0, 0, is, t); else kit.art(ctx, q.art, 0, 0, is, t); ctx.restore();
           if (q.n != null) ui.text('×' + q.n, px + is + 2 * u, iy + 1 * u, { size: 16 * u, color: '#5a2c08', noRecord: true });
           px += cell(q);

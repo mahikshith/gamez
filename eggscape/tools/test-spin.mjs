@@ -248,5 +248,11 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const sw = (await import('../src/economy.js')).sanitizeWallet({ wards: { frog: 9, 'bad key!': 2, snake: 'x', weasel: 1 } });
   ok(sw.wards.frog === SP.WARD.max && sw.wards.weasel === 1 && Object.keys(sw.wards).length === 2, 'a broken record in the save is made safe');
 }
+// 2026-12-04 the reels at every stage: each of the three reels carries every tile (a stride sharing a factor with the
+// count showed one tile only: 7 tiles at stage 1 with a stride of 7, 12 at stage 3 with a stride of 3)
+for (let st = 1; st <= SP.STAGES; st++) {
+  const n = SP.table(st).filter((r) => r.id !== 'vr').length + 1; // (the strip: every row but the ward's, and the villain)
+  ok([0, 1, 2].every((r) => new Set(Array.from({ length: n }, (_, k) => SP.stripAt(r, k, n))).size === n) && new Set([0, 1, 2].map((r) => SP.stripAt(r, 1, n))).size === 3, `stage ${st}: each reel carries all ${n} tiles, each in an order of its own`);
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall spin checks passed');
 process.exit(bad ? 1 : 0);

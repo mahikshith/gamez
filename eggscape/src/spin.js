@@ -111,6 +111,16 @@ export const odds = (st = STAGES) => [...table(st).map((s) => ({ id: s.id, kind:
 export const strip = (save) => wheel(save).filter((o) => o.kind !== 'ward'); // the reels' tiles: every prize and the villain (three of him are the ward's row)
 export const wheel = (save) => odds(stage(save)).map((o) => (o.kind === 'coins' ? { ...o, n: Math.round((o.n * coinX(save)) / 5) * 5 } : o));
 // each slice's arc on the wheel as fractions of a turn, clockwise from the top: [{ id, a0, a1 }]
+// ---- the reels (render/slot.js draws them): // each reel carries the same prizes in an order of its own, so the three never run side by side in step. The order is
+// a stride through the prizes; 2026-12-04: the stride is one that shares no factor with how many there are (the Spin's
+// stages give 7, 11, 12 or 13 tiles: a stride of 7 on 7 tiles, or 3 on 12, showed one tile only on that reel).
+const gcd = (a, b) => (b ? gcd(b, a % b) : a), STRIDES = new Map();
+const strideOf = (reel, n) => {
+  let L = STRIDES.get(n);
+  if (!L) { L = []; for (const x of [1, 3, 7, 5, 11, 13, 9, 17, 19]) { const m = x % n; if (m && gcd(m, n) === 1 && !L.includes(m)) L.push(m); if (L.length === 3) break; } while (L.length < 3) L.push(1); STRIDES.set(n, L); }
+  return L[reel] || 1;
+};
+export const stripAt = (reel, k, n) => ((((k % n) + n) % n) * strideOf(reel, n)) % n; // the prize index at place k of a reel
 export function slices(st = STAGES) { let a = 0; return table(st).map((s) => { const a0 = a; a += s.w / TOTAL; return { id: s.id, a0, a1: a }; }); }
 
 const int = (v, hi) => Math.max(0, Math.min(hi, Math.floor(Number(v) || 0)));

@@ -1927,10 +1927,33 @@ async function press(id) {
       });
       break;
     }
-    case 'nudge:no': if (G.nudge && G.nudge.kind === 'keep') DR.clearKeepAsk(save, G.nudge.what); G.nudge = null; persist(); break;
+    case 'nudge:no': if (G.nudge && G.nudge.kind === 'keep') DR.clearKeepAsk(save, G.nudge.what); if (G.nudge && G.nudge.kind === 'bundle' && G.nudge.what) DR.clearKeepAsk(save, G.nudge.what); G.nudge = null; persist(); break;
+    case 'nudge:bundle': { // 2026-12-04 the keep card's "All N": the bundle of everything he tried
+      const n = G.nudge; if (!n || n.kind !== 'keep') break;
+      const keys = DR.triedKeys(save, (n.what === 'hen' ? 'hen:' : 'skin:') + n.id), B = E.triedBundle(save.wallet, keys, today());
+      if (!B) break;
+      BR.why(save, 'home', 'bundle:' + B.keys.join('+'), `the bundle of what he tried: ${B.price} (today ${B.now}, saves ${B.save})`);
+      G.nudge = { kind: 'bundle', keys: B.keys, what: n.what, t0: null }; audio.play('ui_open');
+      break;
+    }
     case 'nudge:yes': {
       const n = G.nudge;
       if (!n) break;
+      if (n.kind === 'bundle') {
+        if (n.bought) break;
+        const B = E.triedBundle(save.wallet, n.keys, today()), w = B ? E.buyTriedBundle(save.wallet, n.keys, today()) : null;
+        if (!w) { if (B) needCoins(B.price); break; }
+        save.wallet = w; n.bought = true; n.B = B; if (n.what) DR.clearKeepAsk(save, n.what);
+        if (B.keys.some((k) => k.startsWith('skin:'))) { DR.endTrial(save, 'skin'); W.setSkin(w.skin); }
+        if (B.keys.some((k) => k.startsWith('hen:'))) DR.endTrial(save, 'hen');
+        persist(); BR.why(save, 'home', 'bundle:buy', `bought the tried bundle for ${B.price}`);
+        const r = ui.rects.find((q) => q.tag === 'nudge:art');
+        spendThen(r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null, () => {
+          if (G.nudge === n) G.nudge = null;
+          startGot({ name: 'Everything you tried', key: B.keys[0], items: B.keys.map((k) => ({ art: k.startsWith('skin:') ? 'egg:' + k.slice(5) : k, label: k.startsWith('skin:') ? E.SKINS[k.slice(5)].name + ' egg' : k.startsWith('hen:') ? E.HEN_SKINS[k.slice(4)].name : (STRIKE[k.slice(6)] || {}).name || 'Power chick' })), line: 'All yours now' });
+        });
+        break;
+      }
       if (n.kind === 'keep') {
         if (n.bought) break;
         const hen = n.what === 'hen', w = hen ? E.buyHenSkin(save.wallet, n.id) : E.buySkin(save.wallet, n.id);
@@ -2806,7 +2829,8 @@ function shopBrain() {
   return G.shopPlan.out;
 }
 // forYou ([{ key, why }], the FOR YOU row), hero (a bundle sku) and order ([sku, ...], the BUNDLES row): the Brain's plan. balHold: the balance shown while a purchase reveal's coins fly.
-const storeState = () => ({ wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) },
+const storeState = () => ({ wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) }, sale: earlyDays() ? null : saleToday(), missed: earlyDays() ? [] : DR.endedKeys(save), // (2026-12-04: the day's sale leads Featured; a try he let end glows in its slot)
+ 
   ...shopBrain(), goal: (goalNow() || {}).key || null, goalFrac: goalNow() ? purse.shown() / goalNow().price : null, goals: !earlyDays(), balHold: purse.held() ?? (G.got && G.got.coins0 != null && !G.got.flown ? G.got.coins0 : null) });
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
@@ -3006,7 +3030,7 @@ function giftBoxFail(st) {
   else if (G.giftBox.kind === 'loan') DR.startLoan(save, G.giftBox.id, G.giftBox.n, Date.now(), 'gift');
   helpUse('gift box'); DR.noteGiftBox(save, G.level.id, today());
   BR.why(save, 'gift', B.kind + ':' + (B.id || B.n), B.why);
-  if (G.failHelp && (G.failHelp.kind === 'trialBoost' || G.failHelp.kind === 'trialChick')) G.failHelp = null; // the box is this loss's one free gift
+  if (G.failHelp && (G.failHelp.kind === 'trialBoost' || G.failHelp.kind === 'trialChick' || (G.giftBox.kind === 'boost' && G.failHelp.id === G.giftBox.id))) G.failHelp = null; // the box is this loss's one free gift (and the booster it holds is not offered again beside it)
 }
 function failCtx(st) {
   const L = G.level, kinds = villainKinds(L, G.sim).filter((k) => VILLAIN_INFO[k] && VILLAIN_INFO[k].group !== 'hazard');
@@ -3130,7 +3154,15 @@ function drawOffer() {
 // the Director's home nudge: keep a trial skin, a welcome-back gift, or "you can unlock X now". One card, big art.
 function drawNudge() {
   const n = G.nudge;
+  if (n.kind === 'bundle') return drawTriedBundle(n);
   dim(0.55);
+  // 2026-12-04 the try's end is a scene (mykee 16:42): the thing rocks to and fro, waving goodbye, then fades to a ghost
+  // with a glowing outline (its shop slot keeps the same outline, ui/store.js). Keep it, or the bundle of everything
+  // tried (the true saving, economy.js triedBundle), beside it. Calm motion: the ghost and its outline, still.
+  const keepK = n.kind === 'keep' ? (n.what === 'hen' ? 'hen:' : 'skin:') + n.id : null;
+  if (n.t0 == null) n.t0 = G.t;
+  const age = save.calm ? 9 : G.t - n.t0, TB = keepK && !n.bought ? E.triedBundle(save.wallet, DR.triedKeys(save, keepK), today()) : null;
+  const byeK = c01g(age / 1.3), bye = keepK ? { rot: n.bought ? 0 : 0.26 * Math.sin(age * 9) * (1 - byeK), lift: n.bought ? 0 : Math.abs(Math.sin(age * 9)) * (1 - byeK), ghost: n.bought ? 0 : CB.smooth((age - 1.1) / 0.5) } : null;
   const title = n.kind === 'keep' ? (n.what === 'hen' ? `Keep the ${n.name}?` : `Keep the ${n.name} Egg?`) : n.kind === 'welcome' ? 'Welcome back!' : 'You can unlock it now!';
   const line = n.kind === 'keep' ? 'Your free try is over. Keep it for good:' : n.kind === 'welcome' ? `A gift for coming back: ${n.coins} coins and a free booster.` : `You have the coins for ${n.name}.`;
   // 0.8.17 spend moment 'keep': the thing waves goodbye, then a keep tag with its coin price swings on it (the Brain may hold it back)
@@ -3141,19 +3173,65 @@ function drawNudge() {
       artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
       if (n.kind === 'keep') spendFx.at('keep', { x: x + (w - aw) / 2, y, w: aw, h });
       if (wx) { ctx.save(); ctx.translate(x + w / 2, cy + 54 * q + wx.dy * h); ctx.rotate(wx.rot); ctx.translate(-(x + w / 2), -(cy + 54 * q)); } // (rocks on its foot)
+      if (bye) { // waving goodbye (rocking on its foot, little hops), then a ghost with a glowing outline
+        ctx.save(); ctx.translate(x + w / 2, cy + 54 * q - bye.lift * 8 * q); ctx.rotate(bye.rot); ctx.translate(-(x + w / 2), -(cy + 54 * q));
+        if (bye.ghost > 0.01) { const p = save.calm ? 0.7 : 0.5 + 0.5 * Math.sin(G.t * 2.6); ctx.globalAlpha *= 1 - 0.45 * bye.ghost; ctx.shadowColor = `rgba(255,214,74,${0.95 * bye.ghost})`; ctx.shadowBlur = (12 + 8 * p) * q; }
+      }
       if (n.kind === 'keep' && n.what === 'hen') drawHenSkinPreview(ctx, n.id, x + w / 2, cy + 4 * q, 118 * q, G.t);
       else if (n.kind === 'keep' || (n.kind === 'afford' && n.item.startsWith('skin:'))) drawSkinPreview(ctx, n.kind === 'keep' ? n.id : n.item.slice(5), x + w / 2, cy, 104 * q, G.t);
       else if (n.kind === 'afford') drawStrikeChick(ctx, n.item.slice(6), x + w / 2, cy + 6 * q, 112 * q, G.t, {});
       else drawOfferArt(ctx, 'coins', x + w / 2, cy, 120 * q, G.t, save.wallet);
+      if (bye) ctx.restore();
       if (wx) ctx.restore();
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'nudge:art');
     } },
     ...wrapText(line, 16.5 * s, iw).slice(0, 2).map((l, i) => lineBlock(l, 16.5 * s, { color: ui.C.ink, tag: 'nudge:line' + i, gap: i ? 2 * s : 10 * s })),
-    { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => n.kind === 'keep'
+    { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => n.kind === 'keep' && TB ? (() => { // keep it | the bundle of everything tried
+      const hw = (w - 10 * s) / 2;
+      ui.button('nudge:yes', String(n.price), x, y, hw, 58 * s, { kind: save.wallet.coins >= n.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= n.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 22 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) });
+      ui.button('nudge:bundle', `All ${TB.items.length}`, x + hw + 10 * s, y, hw, 58 * s, { kind: 'primary', size: 20 * s, icon: (c, X, Y, S) => { TB.keys.slice(0, 3).forEach((k, i) => keyArt(k, X - S * 0.32 + i * S * 0.32, Y + Math.sin(G.t * 3 + i) * S * 0.04, S * 0.62)); }, iconS: 1.5 });
+    })() : n.kind === 'keep'
       ? ui.button('nudge:yes', String(n.price), x, y, w, 58 * s, { kind: save.wallet.coins >= n.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= n.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) })
       : ui.button('nudge:yes', n.kind === 'welcome' ? 'Collect' : 'See it', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s }) },
     ...(n.kind === 'welcome' ? [] : [{ h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:no', n.kind === 'keep' ? 'No thanks' : 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) }]),
   ], { ribbon: n.kind === 'welcome' ? '#3cb043' : '#d89a1c', mid: false });
+}
+// a shop key's picture at (cx, cy), h tall: an egg skin, a hen outfit, a power chick
+function keyArt(k, cx, cy, h) {
+  const id = k.slice(k.indexOf(':') + 1);
+  if (k.startsWith('hen:')) drawHenSkinPreview(ctx, id, cx, cy + h * 0.04, h, G.t);
+  else if (k.startsWith('skin:')) drawSkinPreview(ctx, id, cx, cy, h * 0.86, G.t);
+  else if (k.startsWith('chick:')) drawStrikeChick(ctx, id, cx, cy + h * 0.06, h * 0.95, G.t, {});
+}
+// 2026-12-04 the bundle of everything he tried (the accepted rules' section 1: "get it in a bundle pack with the other
+// things the player tried. The bundle shows each tried item moving, its real price, and the saving that is true"): each
+// item hops in one after another and keeps moving (a bob and a sway of its own), its list price struck under it; the
+// bundle's price and the true saving (economy.js triedBundle: 25% under today's prices, never under half) below. One
+// coin price for everyone; "No thanks" ends the ask as the keep card's does.
+function drawTriedBundle(n) {
+  dim(0.55);
+  const B = E.triedBundle(save.wallet, n.keys, today());
+  if (!B && !n.bought) { G.nudge = null; return; }
+  const BB = B || n.B, age = save.calm ? 9 : G.t - (n.t0 ?? (n.t0 = G.t));
+  stackCard('Everything you tried', (s, iw) => [
+    { h: 150 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 150 * s) => {
+      artGlow(x, y, w, h, '#fff6dc');
+      const k = BB.items.length, cw = w / k, ah = Math.min(h - 40 * s, cw * 1.1, 190 * s), top = y + (h - ah - 34 * s) / 2; // (the row in the middle of the room, each price right under its item)
+      BB.items.forEach((it, i) => {
+        const cx = x + cw * (i + 0.5), cy = top + ah / 2, e = CB.backOut((age - 0.12 - i * 0.16) / 0.42);
+        if (e <= 0.01) return;
+        const bob = save.calm ? 0 : Math.sin(G.t * 2.4 + i * 1.7) * 4 * s, rot = save.calm ? 0 : Math.sin(G.t * 1.9 + i * 2.1) * 0.08;
+        ctx.save(); ctx.translate(cx, cy + ah * 0.4); ctx.rotate(rot); ctx.scale(e, e); ctx.translate(-cx, -(cy + ah * 0.4)); keyArt(it.key, cx, cy + bob, ah * 0.86); ctx.restore();
+        const tx = String(it.was), ts = 15 * s, tw = ui.measure(tx, ts), ty = top + ah + 18 * s;
+        ui.text(tx, cx, ty, { size: ts, align: 'center', maxW: cw - 6 * s, color: 'rgba(110,70,30,0.85)', tag: 'bundle:was' + i });
+        ctx.save(); ctx.strokeStyle = '#e8402e'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - tw / 2 - 3 * s, ty + ts * 0.2); ctx.lineTo(cx + tw / 2 + 3 * s, ty - ts * 0.2); ctx.stroke(); ctx.restore();
+      });
+      ui.record({ x, y: top, w, h: ah + 4 * s }, 'nudge:art');
+    } },
+    lineBlock(`All ${BB.items.length} for ${BB.price}: you save ${BB.save}`, 16.5 * s, { color: ui.C.ink, tag: 'bundle:line', gap: 10 * s }),
+    { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:yes', String(BB.price), x, y, w, 58 * s, { kind: save.wallet.coins >= BB.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= BB.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) }) },
+    { h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:no', 'No thanks', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
+  ], { ribbon: '#d89a1c', mid: false });
 }
 // 0.8.21 spend821 the spend prompt ("you can get it"): when the purse first reaches a thing the player looked at in the
 // shop, tried, pinned as his savings goal, or whose kind his taste favours (director.js promptFor), one card at a calm
@@ -4068,7 +4146,7 @@ function pacerFail() {
   ENG.pacer.result(save, { id, won: false }); gateSync(); // (0.8.21 gates821: three losses in a row ease the gate he stands at)
   const P = ENG.pacer.failPlan(save, { levelId: id, boss: !!L.boss, early: earlyDays(), canSkip: SK.canSkip(save, skipLv()), now: Date.now() });
   G.stuckAsk = null;
-  if (P.scare) G.failHelp = { kind: 'trialBoost', id: 'scare', label: `Free ${E.BOOSTERS.scare.name}`, line: E.BOOSTERS.scare.line, pacer: 'scare' };
+  if (failGiftOn()) { /* 2026-12-04 the Lucky gift box opened on this loss: it is the loss's one free gift (one allowance) */ } else if (P.scare) G.failHelp = { kind: 'trialBoost', id: 'scare', label: `Free ${E.BOOSTERS.scare.name}`, line: E.BOOSTERS.scare.line, pacer: 'scare' };
   else if (P.boost) { const b = LOSS_BOOST[G.lastLoss] || 'stone'; G.failHelp = { kind: 'trialBoost', id: b, label: `Free ${E.BOOSTERS[b].name}`, line: E.BOOSTERS[b].line, pacer: 'boost' }; } // 0.8.19: in the free hint's place, the booster that answers why it was lost
   if (P.ask) { G.stuckAsk = { lid: id, t0: null }; ENG.pacer.asked(save, id); }
   else if (P.gift) ENG.pacer.declined(save, id); // no skip on this level (won before): the next try's free booster all the same
@@ -10612,8 +10690,8 @@ function sunburst(cx, cy, R, col, n = 12) {
 }
 // the hen's stage on a result card: a sky window with rays (win: warm noon; fail: a soft evening)
 // frame818: no sky window (the page is the sky now): her own grassy knoll floating on the scene, a soft shadow under it
-function henStage(box, s, win) {
-  const cx = box.x + box.w / 2, ky = box.y + box.h - box.h * 0.05, kw = Math.min(box.w * 0.42, box.h * 0.85), kh = Math.max(10 * s, box.h * 0.06), dh = kh * 2.2;
+function henStage(box, s, win, wide = false) { // wide: room on her knoll for a gift box beside her (failGift)
+  const cx = box.x + box.w / 2, ky = box.y + box.h - box.h * 0.05, kw = wide ? box.w * 0.45 : Math.min(box.w * 0.42, box.h * 0.85), kh = Math.max(10 * s, box.h * 0.06), dh = kh * 2.2;
   ctx.save();
   // a little floating island: earth tapering under the grass, a soft shadow far below
   ctx.beginPath(); ctx.ellipse(cx, ky + dh + kh * 1.6, kw * 0.55, kh * 0.4, 0, 0, TAU); ctx.fillStyle = 'rgba(20,40,70,0.12)'; ctx.fill();
@@ -12134,7 +12212,7 @@ function drawFailPage() {
   if (sd) { ctx.save(); ctx.globalAlpha = 0.6; sunburst(sd.x + sd.w / 2, A.y + A.h * 0.62, Math.min(sd.w * 0.62, A.h * 0.6), 'rgba(200,214,255,0.1)'); ctx.restore(); }
   const ways = skipWays(), rew = !G.usedRewind && G.sim.canRewind(), hl = rew && G.li >= 0 ? DR.hotLost(save) : 0;
   const vidR = G.freeRewind || helpOk(), coinR = rew && !G.freeRewind && (!ads.premium || !vidR) && G.li >= 0, price = DR.rewindPrice((G.rewindBuys || {})[G.level.id]); // (2026-12-04 vidR: the video Rewind is free help, inside the day's allowance)
-  const Hp0 = G.failHelp, BH = FAIL_BTN, three = stuck3();
+  const GBf = failGiftOn(), Hp0 = G.failHelp && !(GBf && GBf.kind === 'boost' && G.failHelp.id === GBf.id) ? G.failHelp : null, BH = FAIL_BTN, three = stuck3(); // (2026-12-04: the gift box's booster is not offered again beside it)
   // 0.8.15 "So close": one egg short of the goal is the best moment to offer the way back in (research: the near miss is
   // where a continue is worth most to the player). The page says so, the missing slot glows, and Rewind leads; RETRY stays
   // one row under it, green, free. Never in the first levels (nothing is sold there), never a timer.
@@ -12156,9 +12234,11 @@ function drawFailPage() {
     if (!sd) B.push({ h: 30 * s, gap: 4 * s, draw: (x, y, w) => failWhy(x + w / 2, y, w, s) }); // (on its side: in the sky over the hen, under the stars)
     if (!sd && stH > 0) B.push({ h: stH * s, gap: 8 * s, draw: (x, y, w) => {
       const box = { x, y, w, h: stH * s };
-      henStage(box, s, false);
-      drawCelebration(ctx, 'encourage', G.screenT, box, { henH: Math.min(0.685 * stH, 150) * s, calm: save.calm, pw: 0.5 }); // a tall stage gives her air, not a close-up
-      ui.record(box, 'fail:hen');
+      const GB = failGiftOn(), henH = Math.min(0.685 * stH, 150) * s * (GB ? 0.84 : 1), hb = GB ? { ...box, x: box.x + box.w * 0.3 - box.w * 0.29, w: box.w * 0.58 } : box; // (a gift box: she steps left, a little smaller, so her flapping wing stays off it)
+      henStage(box, s, false, !!GB);
+      drawCelebration(ctx, 'encourage', G.screenT, hb, { henH, calm: save.calm, pw: 0.5, clip: box }); // a tall stage gives her air, not a close-up
+      if (GB) { const ga = failGift(GB, box.x + box.w * 0.77, box.y, box.y + box.h - box.h * 0.05, Math.min(box.w * 0.27, 110 * s), s); ui.record({ x: hb.x + hb.w / 2 - henH * 0.62, y: box.y, w: henH * 1.24, h: box.h }, 'fail:hen'); if (ga) ui.record(ga, 'fail:gift'); }
+      else ui.record(box, 'fail:hen');
     } });
     // how close: one slot per egg needed, the ones that got home filled in (landscape: the count beside them, one row)
     const EH = sd ? 44 : 62;
@@ -12300,13 +12380,59 @@ function drawFailPage() {
   const card = stackCard(title, build(stH), { ...(sd ? sd.cardO : { full: true }), ribbon: near ? '#e0882a' : '#5a82c8', minS: u, scroll: G.fscroll, grow: 1.2, evening: true });
   if (sd) {
     const { box, henH } = sideStage(sd, { y: card.y, h: ui.A.y1 - card.y }); // (lint819: her stage runs to the screen's foot whatever the card holds, so her size and the sky over her never change)
-    drawCelebration(ctx, 'encourage', G.screenT, box, { henH, calm: save.calm, pw: 0.5 });
-    ui.record({ x: box.x + box.w / 2 - henH * 0.6, y: box.y + box.h - henH * 1.5, w: henH * 1.2, h: henH * 1.5 }, 'fail:hen');
+    const GB = failGiftOn(), hcx = GB ? box.x + Math.max(henH * 0.66, box.w * 0.3) : box.x + box.w / 2; // (a gift box: she steps aside for it)
+    drawCelebration(ctx, 'encourage', G.screenT, { ...box, x: hcx - box.w / 2 }, { henH, calm: save.calm, pw: 0.5, clip: box });
+    ui.record({ x: hcx - henH * 0.6, y: box.y + box.h - henH * 1.5, w: henH * 1.2, h: henH * 1.5 }, 'fail:hen');
+    if (GB) { const bs = Math.min(box.x + box.w - (hcx + henH * 0.62) - 8 * card.s, henH * 0.8), ga = failGift(GB, box.x + box.w - bs * 0.55, box.y + box.h - henH * 1.5, box.y + box.h - henH * 0.05 * 1.16, bs, card.s); if (ga) ui.record(ga, 'fail:gift'); }
     // lint819: the dull stars and why it failed in the sky over her, so the card's rows fit without a scroll
     const cs = card.s, sky = box.h - henH * 1.5, R = clamp((sky - 46 * cs) / 2.85, 17 * cs, 30 * cs), sh = 2.85 * R + 10 * cs, y0 = box.y + Math.max(0, (sky - sh - 32 * cs) * 0.45);
     failStars(box.x + box.w / 2, y0, R, cs);
     failWhy(box.x + box.w / 2, y0 + sh, box.w - 8 * cs, cs);
   }
+}
+// ---- 2026-12-04 the Lucky gift box on the fail page (giftBoxFail, DR.giftBox; the accepted rules' section 2). mykee
+// 16:42: "make sure we are properly animating all those things". A scene, not a line: the box drops in beside the hen,
+// lands with a squash, wobbles, and bursts open (rays, a burst of light, sparks, her cluck); what is inside rises out of
+// it: the booster for the next try (lent, gone if not used), the egg lent for the next 2 levels, or a few coins. A
+// short line under the stage's top says what it is, faded in. Calm motion: the open box and its gift, still.
+const c01g = (x) => clamp(x, 0, 1);
+const failGiftOn = () => (G.giftBox && G.giftBox.lv === (G.level && G.level.id) && G.li >= 0 ? G.giftBox : null);
+// B: the gift; gx: its centre; top / floor: the stage's top and the floor it stands on; bs: the box's width
+// -> the area it used (the line and the box), for the overlap record
+function failGift(B, gx, top, floor, bs, s) {
+  const t = save.calm ? 9 : G.screenT, cap = 22 * s;
+  bs = Math.max(30 * s, Math.min(bs, (floor - top - cap - 6 * s) / 1.45));
+  const cy = floor - 0.4 * bs, T0 = 0.3, LAND = 0.62, OPEN = 1.12;
+  if (t < T0) return null;
+  const cue = (k, at, name, o) => { if (!save.calm && t >= at && !B[k]) { B[k] = 1; audio.play(name, o); } };
+  cue('s0', LAND, 'egg_bump', { vol: 0.7 }); cue('s1', OPEN, 'treasure_open'); cue('s2', OPEN + 0.12, 'cluck', { pitch: 1.15 });
+  const fall = c01g((t - T0) / (LAND - T0)), y = cy - (1 - fall * fall) * (cy - top + bs); // (falling: faster as it comes)
+  const sq = t > LAND && t < LAND + 0.22 ? Math.sin(Math.PI * (t - LAND) / 0.22) : 0, wob = t > LAND + 0.2 && t < OPEN ? 0.1 * Math.sin((t - LAND - 0.2) * 26) * (1 - (t - LAND - 0.2) / (OPEN - LAND - 0.2)) : 0;
+  const op = c01g((t - OPEN) / 0.6), rise = CB.backOut((t - OPEN - 0.08) / 0.45), py = cy - 0.12 * bs - rise * 0.52 * bs + (save.calm ? 0 : Math.sin(t * 2.4) * 2 * s * c01g(t - OPEN - 0.6)), P = bs * 0.78;
+  if (t >= OPEN) { // the light behind what came out: slow rays, and a burst as it opens
+    ctx.save(); ctx.globalAlpha *= 0.55 * CB.smooth(op * 2); CB.rays(ctx, gx, py, bs * 0.85, save.calm ? 0.2 : t * 0.5, 'rgba(255,236,150,0.55)', 10); ctx.restore();
+    CB.glow(ctx, gx, py, bs * 0.6, 0.7 * CB.smooth(op * 2));
+  }
+  ctx.save(); // the box: lands (a squash), wobbles, its lid flies off
+  ctx.translate(gx, y + 0.4 * bs); ctx.rotate(wob); ctx.scale(1 + 0.12 * sq, 1 - 0.1 * sq); ctx.translate(-gx, -(y + 0.4 * bs));
+  CB.giftBox(ctx, gx, y, bs, t < OPEN ? {} : { lidX: bs * 0.55 * CB.easeOut(op), lidY: -bs * 1.1 * CB.easeOut(op), lidRot: 1.3 * op, lidA: 1 - CB.smooth((op - 0.4) / 0.6) });
+  ctx.restore();
+  if (t >= OPEN) { // what was inside: it rises, grows and bobs
+    const k = c01g(rise);
+    if (k > 0.02) {
+      ctx.save(); ctx.translate(gx, py); ctx.scale(k, k); ctx.translate(-gx, -py);
+      if (B.kind === 'boost') drawBoosterIcon(ctx, B.id, gx, py, P, G.t);
+      else if (B.kind === 'loan') drawSkinPreview(ctx, B.id, gx, py, P * 1.1, G.t);
+      else for (const [dx, dy] of [[-0.24, 0.14], [0.24, 0.14], [0, -0.12]]) drawCoin(ctx, gx + dx * P, py + dy * P, P * 0.26, G.t);
+      ctx.restore();
+    }
+    CB.burst(ctx, gx, cy - 0.1 * bs, bs * 0.95, (t - OPEN) / 0.6);
+    CB.sparks(ctx, gx, cy - 0.15 * bs, bs * 0.32, (t - OPEN) / 0.85, 10, 0.4);
+  }
+  const la = CB.smooth((t - OPEN - 0.45) / 0.35), line = B.kind === 'boost' ? 'Free next try' : B.kind === 'loan' ? `Yours ${B.n} levels` : '+' + B.n;
+  if (la > 0.01) { ctx.save(); ctx.globalAlpha *= la; ui.text(line, gx, Math.max(top + cap / 2, cy - 0.64 * bs - P * 0.55 - cap / 2) + (1 - la) * 6 * s, { size: 16 * s, align: 'center', maxW: bs * 1.7, color: '#fff', stroke: 'rgba(30,40,80,0.75)', strokeW: 3.5 * s, tag: 'fail:giftline', group: 'fail:gift' }); ctx.restore(); }
+  const y0 = Math.min(py - P * 0.55, cy - 0.6 * bs), x0 = gx - Math.max(bs * 0.48, P * 0.5); // (the line is recorded on its own)
+  return { x: x0, y: y0, w: 2 * (gx - x0), h: cy + 0.42 * bs - y0 };
 }
 // why it failed: an icon and two or three words, centred on cx (the ribbon says the same); 30 * s tall from y
 function failWhy(cx, y, w, s) {
