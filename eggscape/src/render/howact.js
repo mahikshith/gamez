@@ -26,7 +26,7 @@ import { drawBanditPerch } from './banditplay.js'; // 0.8.17 bandit (0.8.18: on 
 import { drawKitsCard, kitsCardEgg, kitsHarmEgg } from './kitsplay.js'; // 0.8.18 kits
 import { RING_TH } from '../sim/geom.js'; // 0.8.18 bandit
 import { moverActor } from './movethorn.js'; // 0.8.18 the moving thorn
-import { drawRogue, drawRogueMark, THING } from './rogue.js'; // 0.8.23 the rogue chicks: their own drawing acts their card
+import { drawRogue, drawRogueMark, THING, ROGUE_ART } from './rogue.js'; // 0.8.23 the rogue chicks: their own drawing acts their card
 import { ROGUE } from '../sim/rogue.js';
 import { drawRingFrost } from './boss.js'; // (the frozen ring of play)
 
@@ -452,6 +452,7 @@ ACTORS.creeper = moverActor; PLAYS.creeper = ['turn']; // 0.8.18 the moving thor
 // howto.js plays it as move 'rogue' (rogueScene returns the stage's motion and sets toy.under / toy.over); the level
 // card writes the two lines of VILLAIN_INFO over the stage's sky, `does` in the harm and `beat` in the answer (o._phase).
 export const RG = { harm: 2.7, loop: 5.6, warn: [0.2, 0.95], hit: 1.45, perch: [1.8, 0.85], size: 0.6 }; // (warn to hit: the wind-up, then ROGUE.fly. perch: its feet left of and above the egg's place, in egg sizes; size: it sits up and away, over the vault's shoulder, as in play: smaller than the egg's close-up)
+const RG_BACK = 0.62; // how far the guardian chick reaches behind its feet (its tail and back, rearing up), in its heights
 const RSIM = { opts: {}, P: { x: 0, y: 0 }, M: { every: 1, warn: 1, hold: 1 }, rings: [{ r: 1, thorns: [] }], rogueM: () => RSIM.M, rogueLeader: () => null, roguePerch: () => RSIM.P, thornAt: () => ({ x: 1e3, y: 1e3 }) };
 const RGG = { id: 0, k: 'freeze', ph: 'idle', t: 0, tx: 0, ty: 0, ring: 0, n: 0, dz: 0, hit: 0, oops: 0, every: 10, cd: 10, cross: 0 }, RGF = { ...RGG };
 // K: the stage's kit (howto.js): T (s into the loop), t, at, gap0, eggS, kW, C, x, y, w, h, toy, calm, Wd, ctx, dragHand
@@ -460,8 +461,15 @@ export function rogueScene(kind, K) {
   const harm = T < RG.harm, L = harm ? T : T - RG.harm, t0 = harm ? 0 : RG.harm, hit = RG.hit, age = L - hit;
   const W = (P) => ({ x: (P.x - C.x) / k, y: -(P.y - C.y) / k }), M = at(0, eggS * 0.5), mW = W(M); // the mark: the egg's place
   const q = { th: 0, eA: 0, eD: 0, done: 0, eLift: 0, hand: null, miss: 0, phase: harm ? 'harm' : 'beat', fade: calm ? 1 : harm ? 1 - seg(L, RG.harm - 0.3, RG.harm) : seg(L, 0, 0.25), worry: L > RG.warn[0] + 0.1 && L < hit + (harm ? 9 : 0) };
-  // the guardian's own state, as the rules would have it at this moment
-  RSIM.P = W({ x: Math.max(x + w * 0.05, M.x - RG.perch[0] * eggS), y: M.y - RG.perch[1] * eggS }); RSIM.rings[0].r = Wd ? Wd.ringR : 3; RSIM.M.warn = (RG.warn[1] - RG.warn[0]) / ROGUE.warn;
+  // the camera steps back far enough that the guardian, up and to the left of the egg, stands clear of the egg and of
+  // the two lines the card writes over the stage's top fifth: further on a short stage (a phone on its side, a tablet)
+  const zm = (toy.zoom = clamp((0.8 * h) / (h - (M.y - y) + (RG.perch[1] + 0.93) * eggS), 0.6, 0.8));
+  // the guardian's own state, as the rules would have it at this moment. Its perch: left of and above the egg, but the
+  // whole chick inside the stage's left edge where the card melts it into the page (main.js heroDemo: a soft mask
+  // min(w, h) * 0.14 wide): on a tall phone the chick's tail and back were cut and faded there; only its branch may run
+  // off. (In the zoomed picture a point X lands at cx + zm * (X - cx); the chick reaches RG_BACK of its height behind its feet.)
+  const cx = x + w / 2, sPx = ROGUE_ART.size * k * RG.size * zm, edge = x + Math.min(w, h) * 0.14 + 0.08 * sPx + 4;
+  RSIM.P = W({ x: Math.max(cx + (edge + RG_BACK * sPx - cx) / zm, M.x - RG.perch[0] * eggS), y: M.y - RG.perch[1] * eggS }); RSIM.rings[0].r = Wd ? Wd.ringR : 3; RSIM.M.warn = (RG.warn[1] - RG.warn[0]) / ROGUE.warn;
   const G = Object.assign(RGG, { k: kd, ph: 'idle', t: 0, tx: mW.x, ty: mW.y, n: 0, every: 10, cd: 10, cross: 0 });
   if (L >= RG.warn[0] && L < RG.warn[1]) { G.ph = 'warn'; G.t = L - RG.warn[0]; }
   else if (L >= RG.warn[1] && L < hit) { G.ph = 'throw'; G.t = L - RG.warn[1]; }
@@ -487,9 +495,6 @@ export function rogueScene(kind, K) {
     q.eD = seg(L, 1.1, 1.45); q.done = seg(L, 1.45, 1.8);
   }
   if (q.eD > 0 || q.done > 0) q.worry = false;
-  // the camera steps back far enough that the guardian, up and to the left of the egg, stands clear of the egg and of
-  // the two lines the card writes over the stage's top fifth: further on a short stage (a phone on its side, a tablet)
-  toy.zoom = clamp((0.8 * h) / (h - (M.y - y) + (RG.perch[1] + 0.93) * eggS), 0.6, 0.8);
   toy.under = () => { // on the ring, under the egg: the frozen ring, the mark
     ctx.save(); ctx.translate(C.x, C.y); ctx.scale(k, -k);
     try { if (frost > 0) drawRingFrost(ctx, RSIM.rings[0].r, frost, ctx.globalAlpha, 0, -Math.PI / 2); drawRogueMark(ctx, RSIM, G, k, t, calm); } catch (e) { /* art must never break the card */ }
