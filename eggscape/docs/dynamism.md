@@ -37,6 +37,20 @@ Numbers are multipliers on the villain's own 0.8.18 Medium numbers unless a unit
 - **crab** (6, L48 boss): reach, snap, pull, bubbles, whirlpool, bar.
 - **owl** (6, L60 boss): wind rings, grab, gear bombs (its attacks are the boss director's; only its tell is scaled).
 
+- **snake** (3; its speed, strike and venom keep the sim's own Medium numbers): slither, cross at lined-up gaps, strike, prowl at a sealed gap, hiss, duel, clash, and **fury** (sim/fury.js, 2026-12-04, mykee: "if the user is spinning the rings and not allowing them to enter then they could use the venomous power to melt the rings and force enter"). One line each:
+  - *what it is*: a snake kept out too long melts its own way in: it rears up and spits a molten hole (the spitter's own hole, 0.95 m for 5 s: snakes AND eggs pass it) in the plain wall just ahead of its head, on the ring between it and its prey.
+  - *what raises it*: being SHUT OUT: its prey is in another channel and every way through that ring is sealed (thorns, a shut door, a grate) or the player's own hand is turning that ring so its gap runs away from it, or spinning it faster at its rim than the snake crawls with no way through coming to its head (a gear's or a motor's turn is no one's doing and never counts); and a jump of 0.25 each time the player turns away a gap it was just going into. Through a ring, it cools to 0 in 2 s; frozen, dazed, thrown out, backing off, drowsy or fleeing, it holds.
+  - *what the player sees*: from 0.6 its skin reddens slowly and it snarls; at 1 it stops and rears up (0.8 s on Medium, `tell` scaled: Easy 1.08, Hard 0.68, never under `TELL_MIN`) while the wall spot it will hit glows venom green; the glob flies 0.5 s; the hole. His answer: never hold a door shut for ever: let it in where it suits him, or use its hole for his own eggs (a hole turned away restarts its fury at 0.4).
+  - *patience* (`DYN.snake.fury`, s shut out before it spits, Medium; Easy x1.35, Hard x0.8; a level's `dyn: { snake: { fury: { hunter: 12 } } }` replaces a temper's):
+
+    | temper | sneak | hunter (and a lone snake) | greedy | bruiser |
+    |---|---|---|---|---|
+    | Medium | 6 | 9 | 11 | 13 |
+    | Easy | 8.1 | 12.15 | 14.85 | 17.55 |
+    | Hard | 4.8 | 7.2 | 8.8 | 10.4 |
+
+    A spitter's patience is halved (it keeps its own 5 s clock too). After a spit: 0 fury and 4 s before it can rise. The spit needs an attack token and waits out the breather; never in the first 6 s; plain wall only (never thorns, a curtain, a door, a grate, a moving thorn's groove, sponge or honey).
+
 The crawlers (salamander, chameleon, thornback, frog) have their own rows, added in the same file by the crawler work.
 
 ## The menace engine

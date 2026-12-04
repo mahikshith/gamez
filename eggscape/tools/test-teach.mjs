@@ -121,7 +121,7 @@ const ctx = (o = {}) => ({ now: 100, timeLeft: 60, held: null, ring: 2, adapt: t
     const sim = new Sim(lv, { mode: 'medium' }), save = {}, run = T.newRun();
     let wall = 0, outside = 0, held = 0, acc = 0;
     const heldBy = {};
-    for (let f = 0; f < 60 * 50 && sim.state === 'play'; f++) {
+    for (let f = 0; f < 60 * 35 && sim.state === 'play'; f++) { // (35 s: the level is still in play. Since FURY, 2026-12-04, its snake melts its way in and ends it at 39 s left alone, and the step that ends a level is outside this clock's rule)
       const dt = 1 / 60;
       wall += dt;
       for (const ev of sim.events) if (moments && ev.type === 'snakeIn') T.meet(save, run, 'snake');

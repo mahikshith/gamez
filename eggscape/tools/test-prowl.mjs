@@ -4,6 +4,7 @@
 // goes in as soon as the curtain is gone.
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
+import { FURY } from '../src/sim/fury.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const busy = (S) => S.stun > 0 || S.wait > 0 || S.spit || S.duel || S.back > 0 || S.rival > 0 || S.strike > 0 || S.knock > 0;
@@ -22,7 +23,10 @@ const watch = (sim, secs, each) => {
   return Math.max(0, ...st.map((T) => T.worst));
 };
 
-{ // 1. level 7: the ring with the thorn curtain keeps it out, and it paces and hisses there
+{ // 1. level 7: the ring with the thorn curtain keeps it out, and it paces and hisses there. (Since FURY, 2026-12-04, a
+  // snake kept out that long melts its own way in through plain wall after its patience, sim/fury.js: the prowl itself is
+  // held here with that rule off; the line after it holds what FURY does on the same level.)
+  FURY.off = true;
   for (const mode of ['easy', 'medium', 'hard']) {
     const sim = new Sim(LEVELS[6], { mode }), S = sim.snakes[0];
     let hiss = 0, deep = 9, span = [9, -9];
@@ -32,6 +36,11 @@ const watch = (sim, secs, each) => {
     ok(deep === 3, `level 7 ${mode}: it does not cross the live curtain (deepest channel ${deep})`);
     ok((span[1] - span[0]) * S.rad > 1.5, `level 7 ${mode}: after its first hiss it paces along the ring (${((span[1] - span[0]) * S.rad).toFixed(1)} m)`);
   }
+  FURY.off = false;
+  const sim = new Sim(LEVELS[6], { mode: 'medium' }), S = sim.snakes[0], C = sim.rings[2].gaps[0].curtain;
+  let hiss = 0, hole = -1, inAt = -1;
+  for (let i = 0; i < 45 / DT && sim.state === 'play' && inAt < 0; i++) { sim.step(DT); for (const e of sim.events) { if (e.type === 'snakeProwl') hiss++; if (e.type === 'venomHole' && e.fury && hole < 0) hole = sim.t; } sim.events.length = 0; if (S.inside && sim.chAt(S.rad) < 3) inAt = sim.t; }
+  ok(hiss >= 1 && hole > 0 && inAt > hole && C.alive, `level 7 medium with FURY: it prowls at the thorns, then melts plain wall (${hole.toFixed(1)} s) and comes in by its hole (${inAt.toFixed(1)} s); the thorns still stand`);
 }
 { // 2. the curtain turns with its ring: the snake follows it
   const sim = new Sim(LEVELS[6], { mode: 'medium' }), S = sim.snakes[0], ring = sim.rings[2];

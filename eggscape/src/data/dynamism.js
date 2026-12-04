@@ -33,7 +33,16 @@ export const DYN = {
   penguin: { tempo: 1.08, rest: 0.85, tell: 1, snatch: 0.85, chase: 0.6, threat: 3, moves: ['waddle', 'windup', 'slide', 'tuck', 'shove'] },
   urchin: { tempo: 1, rest: 1, tell: 1, snatch: 1, chase: 0.5, threat: 3, moves: ['puff', 'roll', 'dash', 'nap'] },
   crab: { tempo: 1.05, rest: 0.9, tell: 0.9, snatch: 0.9, chase: 0.7, threat: 6, moves: ['reach', 'snap', 'pull', 'bubble', 'whirl', 'bar'] },
-  owl: { tempo: 1, rest: 1, tell: 0.9, snatch: 1, chase: 0, threat: 6, moves: ['wind', 'grab', 'gearbomb'] },  // --- crawlers, the frog and the volcano (aggroB). These rows are ABSOLUTE (abs: true): tempo is x the sim's hunting
+  owl: { tempo: 1, rest: 1, tell: 0.9, snatch: 1, chase: 0, threat: 6, moves: ['wind', 'grab', 'gearbomb'] },
+  // the snake (sim.js snakeStep: its speed, its strike and its venom keep their own Medium numbers, so tempo, rest and
+  // snatch stay 1; threat 3 is what menaceBudget counted for it before it had a row). tell scales the FURY rear-up (sim.js
+  // FURY). fury: its patience on Medium, s shut out by the player's ring turns before it melts its way in, by temper
+  // (sim.js SNAKE_BRAIN; a lone snake is a hunter), x furyK by mode (mykee 2026-12-04 08:54: "if they are furious or if
+  // the user is spinning the rings and not allowing them to enter then they could use the venomous power to melt the
+  // rings and force enter"). A level may carry dyn: { snake: { fury: { hunter: 12 } } }: those tempers replace the row's.
+  snake: { tempo: 1, rest: 1, tell: 1, snatch: 1, chase: 1, threat: 3, moves: ['slither', 'cross', 'strike', 'prowl', 'hiss', 'fury', 'spit', 'duel', 'clash'],
+    fury: { sneak: 6, hunter: 9, greedy: 11, bruiser: 13 }, furyK: { easy: 1.35, medium: 1, hard: 0.8 } },
+  // --- crawlers, the frog and the volcano (aggroB). These rows are ABSOLUTE (abs: true): tempo is x the sim's hunting
   // speed, rest / tell / snatch are SECONDS; DYN_MODE_ABS scales them per mode; a level's `dyn` MULTIPLIES their fields;
   // tell never ends under TELL_MIN. (The rows above are multipliers on their sims' own Medium numbers.)
   // the lava salamander: hunts the leading egg, tongue lash in line, lava dive to a far channel, bite at the snout, breath at a wall
@@ -91,6 +100,11 @@ export function dynOf(sim, kind) {
 export function dynRowOf(sim, kind) {
   const c = sim._dynRow || (sim._dynRow = {});
   return c[kind] || (c[kind] = dyn(kind, 'medium', sim.level && sim.level.dyn && sim.level.dyn[kind]));
+}
+// a snake's FURY patience (s shut out before it spits) for its temper on mode, with the level's own tempers (level.dyn.snake.fury)
+export function furyPatience(brain, mode = 'medium', level) {
+  const R = DYN.snake, over = level && level.dyn && level.dyn.snake && level.dyn.snake.fury, F = { ...R.fury, ...(over || {}) };
+  return (F[brain] ?? F.hunter) * (R.furyK[mode] ?? 1);
 }
 // a telegraph of base seconds under factor f: never under TELL_MIN (one that was already shorter keeps its length)
 export const tellS = (base, f) => Math.max(Math.min(base, TELL_MIN), base * f);

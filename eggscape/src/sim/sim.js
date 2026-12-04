@@ -25,6 +25,7 @@ import { perkMethods, PERK } from './perks.js'; // 0.8.10 egg skin powers
 import { pipMethods } from './pip.js'; // 0.8.17 pip: Pip the penguin (level 16)
 import { cocoMethods } from './coco.js'; // 0.8.17 coco: Coco the monkey (level 10)
 import { rogueMethods } from './rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
+import { furyMethods } from './fury.js'; // 2026-12-04 FURY: a snake shut out melts its way in
 import { creepMethods } from './creeper.js'; // 0.8.18 the moving thorn: one of the ring's own thorns, sliding in a groove
 import { reachMethods } from './henreach.js'; // the hen runs the basket under an egg (nest.reach)
 import { profileOf, shapeRadius, shapeArcs, segCount, segQuad, ringPt, ringSpd, ringRhoW, ringReach, rockOf, rockStep, chAtPt } from './shapes.js'; // v3.3 M10 vault shapes
@@ -172,7 +173,9 @@ export const SNAKE_SKINS = ['violet', 'emerald', 'amber', 'crimson'];
 // And for all of them: another snake's body is a wall. In one channel the head keeps to the free side of it (two slim
 // snakes pass side by side); a move that would run into a body is not made; stuck for `pat` seconds it hisses, backs
 // off and tries the other way round or other prey. chick: the bait bonus; spread: how much a prey another snake hunts
-// puts it off.
+// puts it off. Each temper has its own PATIENCE too (sim/fury.js FURY, data/dynamism.js DYN.snake.fury): shut out by the
+// player's ring turns, the sneak melts its way in first (6 s on Medium), then the hunter (9), the greedy one (11), the
+// bruiser last (13).
 const SNAKE_BRAIN = {
   hunter: { chick: -100, spread: 15, pat: 1.4 },
   greedy: { chick: 25, spread: 30, pat: 1.1 },
@@ -1457,6 +1460,7 @@ export class Sim {
         carried: false, carryX: 0, carryY: 0, held: 0, // the eagle's talons (carryStep)
         brain: SNAKE_BRAIN[S.brain] ? S.brain : list.length < 2 ? 'hunter' : size >= 1.3 ? 'bruiser' : size <= 0.85 ? 'sneak' : i ? 'greedy' : 'hunter', // 0.8.21 own brains (SNAKE_BRAIN)
         side: S.side ?? (list.length < 2 ? 0 : i % 2 ? -1 : 1), jam: 0, shun: 0, shunT: 0, // its way round (0: the nearest gap, as before), time stuck behind another snake, the prey it gave up for now
+        fz: 0, fzCd: 0, fzFall: 0, fzC: -1, fzR: 0, fzA: 0, fzL: 0, fzGr: 0, fzGa: 0, fzD: 0, fzM: -1, fzHR: 0, fzHA: 0, fzN: 0, vsF: 0, // FURY (sim/fury.js): its anger, cool-down, fall, channel, the gap it was about to enter, the gap it heads for, its nearest way through, its last hole, spits; vsF: a fury rear-up's length (0: the spitter's own clock)
         vsT: SPIT.every, vsK: -1, vsR: 0, vsA: 0, // spitter: next spit, phase time (-1 idle), target ring and its local angle // clash daze (s), backing off (s), knock-back left (m), fleeing a won level (s)
       });
     });
@@ -1546,6 +1550,7 @@ export class Sim {
     if (S.rival > 0) { S.rival -= dt; S.strike = 0; S.blocked = 0; S.mouthOpen = Math.max(S.mouthOpen, 0.55 + 0.45 * Math.sin(this.t * 9)); return; } // face-off with the salamander
     if (S.back > 0) { S.back -= dt; this.snakeBack(S, 0.5 * S.speed * dt); S.blocked = 0; return; } // backing off, head still forward
     if (S.spit) { this.spitStep(S, dt, br); return; }
+    if (S.vsF) { if (S.vsK >= 0) { this.venomOn(S, dt); return; } this.furyOff(S); } // FURY: rearing up and spitting (sim/fury.js); cut short: the token goes back
     if (S.wait > 0) { S.wait -= dt; return; }
     if (!S.inside) {
       if (this.snakeCrowd()) for (let k = 0; k < 8; k++) { // 0.8.21 it comes down beside the others, never through one
@@ -1578,9 +1583,11 @@ export class Sim {
     const edge = RING_TH / 2 + br * 0.7;
     const lo = hc > 0 ? this.rings[hc - 1].r + edge : 0, hi = hc < n ? this.rings[hc].r - edge : 1e9;
     let ga = S.a + 0.6 * (S.side || 1), gr = mid(hc), thru = false, pace = 1; // nothing to hunt: slither along the channel (its own way round)
+    const fz = {}; // what FURY sees this step (sim/fury.js furyStep)
     if (egg) {
       const p = egg.body.getPosition(), ec = this.channelOf(egg);
       if (ec === hc) {
+        fz.same = 1;
         ga = Math.atan2(p.y, p.x);
         gr = clamp(Math.hypot(p.x, p.y), lo, hi);
         const d = Math.hypot(p.x - hx, p.y - hy), reach = 0.28 + br + (egg.chick ? CHICK_R - 0.24 : 0);
@@ -1619,17 +1626,21 @@ export class Sim {
         }
         if (gap) gd = Math.abs(wrap(ra + gap.a - S.a));
         gr = clamp(mid(hc), lo, hi);
+        fz.ri = ec < hc ? hc - 1 : hc;
         if (gap) {
           ga = ra + gap.a;
           // through only while the gap lines up with the head; otherwise back into the channel
           if (gd < (gap.len - br * 1.2) / (2 * ring.r)) { gr = ec < hc ? ring.r - 0.3 : ring.r + 0.3; thru = true; }
-        } else if (ring.gaps.some((x) => this.snakeGap(x))) ga = S.a; // another snake lies in the only way through: wait for it
+          fz.gap = gap; fz.thru = thru;
+        } else if (ring.gaps.some((x) => this.snakeGap(x))) { ga = S.a; fz.wait = 1; } // another snake lies in the only way through: wait for it
         else {
+          fz.shut = 1;
           // 0.8.23 SEALED (mykee 2026-12-03 17:23, level 7: "the snake was completely stuck ... not moving at all"): every
           // way through this ring is a thorn curtain, a shut door or a grate. It never stands idle: it paces along the
           // ring in front of the nearest sealed gap, and each time it passes it noses up to it and hisses at what keeps it out.
           let sg = null, sd = 1e9;
           for (const g of ring.gaps) { const d = Math.abs(wrap(ra + g.a - S.a)); if (d < sd) { sd = d; sg = g; } }
+          fz.sg = sg;
           const P = S.prowl || (S.prowl = { dir: S.side || 1, hiss: 0, cd: 0.5 });
           P.cd -= dt; pace = PROWL.pace;
           if (!sg) ga = S.a + 0.6 * P.dir; // a ring with no opening at all: round and round
@@ -1694,6 +1705,7 @@ export class Sim {
     if (T.length < 2 || Math.hypot(T[1].x - x, T[1].y - y) > TRAIL) T.unshift(this.trailPt(S, {}, S.a, S.rad));
     else this.trailPt(S, T[0], S.a, S.rad);
     if (T.length > Math.ceil(S.len / TRAIL) + 1) T.length = Math.ceil(S.len / TRAIL) + 1;
+    this.furyStep(S, dt, egg, this.chAt(S.rad), fz); // FURY (sim/fury.js): shut out, it gets angry, then melts its way in
   }
 
   // 0.8.21 own brains: the villains of other kinds a snake may not crawl over, one circle each (size: as a snake's
@@ -1894,7 +1906,7 @@ export class Sim {
     S.mouthOpen = Math.max(0, S.mouthOpen - dt * 1.5);
     if (this.state === 'failing' || this.state === 'failed') { S.mood = 'grin'; S.moodT = 9; return; }
     if (!S.inside) { S.gone = 1; return; }
-    if (S.flee < 0) { S.flee = 0; S.mood = 'shock'; S.moodT = 0.35; S.spit = null; S.stun = 0; }
+    if (S.flee < 0) { S.flee = 0; S.mood = 'shock'; S.moodT = 0.35; S.spit = null; S.stun = 0; if (S.vsF) { S.vsF = 0; S.vsK = -1; } } // (a fury rear-up ends with the level)
     S.flee += dt;
     if (S.moodT > 0) S.moodT -= dt;
     if (S.flee > 0.35) this.snakeBack(S, 8 * dt);
@@ -1915,15 +1927,38 @@ export class Sim {
       S.vsK = 0; S.vsR = ri; S.vsA = wrap(a - ring.body.getAngle()); S.mood = null;
       this.emit('snakeRear', { id: S.id });
     }
-    const k0 = S.vsK, q = this.venomPt(S), h = S.pts[0];
+    return this.venomOn(S, dt);
+  }
+  // the rear-up, the spit and the hole: the spitter's own clock (S.vsF 0: SPIT.rear) and FURY's (S.vsF: its rear-up's length)
+  venomOn(S, dt) {
+    const rear = S.vsF || SPIT.rear, k0 = S.vsK, q = this.venomPt(S), h = S.pts[0];
     S.vsK += dt;
-    if (k0 < SPIT.rear && S.vsK >= SPIT.rear) { S.mouthOpen = 1; this.emit('venomSpit', { x: h.x, y: h.y, tx: q.x, ty: q.y, id: S.id }); }
-    if (S.vsK >= SPIT.rear + SPIT.fly) {
+    if (k0 < rear && S.vsK >= rear) { S.mouthOpen = 1; this.emit('venomSpit', S.vsF ? { x: h.x, y: h.y, tx: q.x, ty: q.y, id: S.id, fury: 1 } : { x: h.x, y: h.y, tx: q.x, ty: q.y, id: S.id }); }
+    if (S.vsK >= rear + SPIT.fly) {
       const ring = this.rings[S.vsR], half = HOLE_LEN / (2 * ring.r);
       for (const sg of ring.segs) if (sg.alive && Math.abs(wrap((sg.a0 + sg.a1) / 2 - S.vsA)) < half) { sg.melt = HOLE_T; sg.vh = 1; }
-      this.emit('venomHole', { x: q.x, y: q.y, ring: S.vsR, id: S.id });
-      S.vsK = -1; S.vsT = SPIT.every; S.mood = 'grin'; S.moodT = 0.6;
+      this.emit('venomHole', S.vsF ? { x: q.x, y: q.y, ring: S.vsR, id: S.id, fury: 1 } : { x: q.x, y: q.y, ring: S.vsR, id: S.id });
+      S.vsK = -1; S.mood = 'grin'; S.moodT = 0.6;
+      if (S.vsF) this.furyLand(S); else S.vsT = SPIT.every;
     }
+    return true;
+  }
+  // FURY's wall: may a hole be melted at ring-local angle la of ring? Only plain wall: every segment under the hole alive,
+  // whole, not sponge or honey; no opening of any kind (an open gap, a thorn curtain, a door, a grate) within it; no thorn
+  // and no moving thorn's groove by it (sim/fury.js card: limits)
+  plainWall(ring, la) {
+    const half = HOLE_LEN / (2 * ring.r), pad = 0.12 / ring.r;
+    let n = 0;
+    for (const sg of ring.segs) {
+      const lo = wrap(sg.a0 - la), hi = lo + (sg.a1 - sg.a0);
+      if (hi < -half || lo > half) continue;
+      if (!sg.alive || sg.melt > 0 || sg.pad || sg.honey) return false;
+      n++;
+    }
+    if (!n) return false;
+    for (const g of ring.gaps) if (Math.abs(wrap(g.a - la)) < half + g.len / (2 * ring.r) + pad) return false;
+    for (const th of ring.thorns) if (th.alive && Math.abs(wrap(th.a - la)) < half + pad) return false;
+    for (const C of this.creeps || []) if (C.ri === ring.i && wrap(la + half + pad - C.a0) > 0 && wrap(la - half - pad - C.a1) < 0) return false;
     return true;
   }
   venomPt(S) {
@@ -1932,7 +1967,8 @@ export class Sim {
   }
   spitPhase(S) {
     if (S.duel) { const D = S.duel; return { rear: Math.min(1, D.t / DUEL.spot), fly: D.spat ? (D.t - D.spat) / DUEL.fly : -1, duel: 1, spot: D.t < DUEL.spot }; }
-    return S.vsK < 0 ? null : { rear: Math.min(1, S.vsK / SPIT.rear), fly: S.vsK < SPIT.rear ? -1 : (S.vsK - SPIT.rear) / SPIT.fly };
+    const rear = S.vsF || SPIT.rear; // (FURY's rear-up is its own length: sim/fury.js)
+    return S.vsK < 0 ? null : { rear: Math.min(1, S.vsK / rear), fly: S.vsK < rear ? -1 : (S.vsK - rear) / SPIT.fly, fury: S.vsF ? 1 : 0 };
   }
   // holes a spitter's venom burnt in a ring: gaps for snakes as well as eggs ({a, len} in ring space, like gaps)
   venomHoles(ring) {
@@ -2621,7 +2657,7 @@ export class Sim {
 
   predState() {
     return {
-      snakes: this.snakes.map((S) => ({ ...S, pts: S.pts.map((q) => ({ ...q })), spit: S.spit ? { ...S.spit } : null, duel: S.duel ? { ...S.duel } : null })),
+      snakes: this.snakes.map((S) => ({ ...S, pts: S.pts.map((q) => ({ ...q })), spit: S.spit ? { ...S.spit } : null, duel: S.duel ? { ...S.duel } : null, prowl: S.prowl ? { ...S.prowl } : undefined })), // (the prowl's pacing: its own copy, or the snapshot paces on with the live snake)
       barriers: this.barriers.map((b) => [b.alive, b.melt, b.burn, b.fire, b.venom]),
       eagle: this.eagle ? { ...this.eagle } : null,
       danger: this.danger,
@@ -2632,7 +2668,7 @@ export class Sim {
 
   predLoad(P) {
     if (!P) return;
-    this.snakes = P.snakes.map((S) => ({ ...S, pts: S.pts.map((q) => ({ ...q })), spit: S.spit ? { ...S.spit } : null, duel: S.duel ? { ...S.duel } : null }));
+    this.snakes = P.snakes.map((S) => ({ ...S, pts: S.pts.map((q) => ({ ...q })), spit: S.spit ? { ...S.spit } : null, duel: S.duel ? { ...S.duel } : null, prowl: S.prowl ? { ...S.prowl } : undefined }));
     P.barriers.forEach(([alive, melt, burn, fire, venom], i) => {
       const b = this.barriers[i];
       Object.assign(b, { melt, burn, fire, venom });
@@ -3319,6 +3355,7 @@ Object.assign(Sim.prototype, pipMethods); // 0.8.17 pip
 Object.assign(Sim.prototype, creepMethods); // 0.8.18 creeper
 Object.assign(Sim.prototype, cocoMethods); // 0.8.17 coco
 Object.assign(Sim.prototype, rogueMethods); // 0.8.23 rogue chicks
+Object.assign(Sim.prototype, furyMethods); // FURY (sim/fury.js)
 Object.assign(Sim.prototype, banditMethods); // 0.8.17 bandit (sim/bandit.js)
 Object.assign(Sim.prototype, kitMethods); // 0.8.18 kits: mama raccoon and her kits (sim/kits.js)
 Object.assign(Sim.prototype, reefMethods, kcMethods); // world 8 Coral Reef (sim/reef.js, sim/kingcrab.js)

@@ -25,6 +25,7 @@
 import { RING_TH, TAU } from '../sim/geom.js';
 import { drawVenom } from './v3art.js';
 import { strikeActOf, strikeMuteAt } from './strikehit.js'; // Chick Strike: the face it pulls when a chick hits it
+import { FURY } from '../sim/fury.js'; // the snake's fury: from FURY.show it shows
 const STRIKE_FACE = { shock: 'shock', frozen: 'frozen', dazed: 'dizzy', angry: 'snarl', eager: 'hunt', strain: 'snarl', ouch: 'ouch' };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -52,15 +53,17 @@ export const SNAKE_SKIN = {
 };
 export const SERPENT_PALETTES = SNAKE_SKIN; // one shared table for every long-bodied creature
 const ICE = [191, 230, 255], RIM = '#2f6f9e', SICK = [205, 222, 150]; // SICK: a pale, washed-out yellow green (it must read on the green snake too)
+const ANGRY = [236, 64, 40]; // FURY (sim/fury.js): a hot red flush, slow, from FURY.show up
+const FURY_SHOW = FURY.show;
 const EYE = { white: [251, 246, 230], iris: [166, 226, 46], irisLo: [72, 150, 24], hunt: [255, 178, 31], huntLo: [196, 92, 10], pupil: [22, 10, 30] };
 const palCache = new Map();
 // a skin (SNAKE_SKIN key or a palette object of the same shape) as css + rgb, tinted toward ice by k; cached in tenths
-function palette(skin, k, sick = 0) { // sick: tinted toward venom green instead (a snake with venom in it)
-  const P = typeof skin === 'object' && skin ? skin : SNAKE_SKIN[skin] || SNAKE_SKIN.violet, q = Math.round(clamp01(sick > 0 ? sick : k) * 10) + (sick > 0 ? 11 : 0);
+function palette(skin, k, sick = 0, angry = 0) { // sick: tinted toward venom green instead (a snake with venom in it); angry: toward hot red (FURY)
+  const P = typeof skin === 'object' && skin ? skin : SNAKE_SKIN[skin] || SNAKE_SKIN.violet, q = sick > 0 ? Math.round(clamp01(sick) * 10) + 11 : angry > 0 ? Math.round(clamp01(angry) * 10) + 22 : Math.round(clamp01(k) * 10);
   let byQ = palCache.get(P);
   if (!byQ) palCache.set(P, (byQ = []));
   if (byQ[q]) return byQ[q];
-  const T = sick > 0 ? SICK : ICE, f = (sick > 0 ? 0.62 : 0.55) * ((q % 11) / 10), o = { pat: P.pat };
+  const T = sick > 0 ? SICK : angry > 0 ? ANGRY : ICE, f = (sick > 0 ? 0.62 : angry > 0 ? 0.6 : 0.55) * ((q % 11) / 10), o = { pat: P.pat };
   const tint = (c) => [c[0] + (T[0] - c[0]) * f, c[1] + (T[1] - c[1]) * f, c[2] + (T[2] - c[2]) * f];
   for (const n in P) if (n !== 'pat') { o[n + 'C'] = tint(hexRgb(P[n])); o[n] = css(o[n + 'C']); }
   const eye = { ...EYE, ...(P.eye ? { iris: hexRgb(P.eye[0]), irisLo: hexRgb(P.eye[1]) } : {}) };
@@ -774,7 +777,7 @@ export function drawSnake(ctx, pts, r, t = 0, opts = {}) {
   try {
     opts = opts || {};
     const A = opts.anim || null, frozen = clamp01(opts.frozen || 0);
-    const P = palette(opts.skin || 'violet', Math.max(frozen, clamp01(opts.ice || 0)), frozen > 0 || opts.ice > 0 ? 0 : clamp01(opts.sick || 0));
+    const P = palette(opts.skin || 'violet', Math.max(frozen, clamp01(opts.ice || 0)), frozen > 0 || opts.ice > 0 ? 0 : clamp01(opts.sick || 0), frozen > 0 || opts.ice > 0 || opts.sick > 0 ? 0 : clamp01(opts.angry || 0));
     const Wh = r * 1.9 * clamp(opts.thick || 1, 0.4, 3);
     const step = Math.max(Wh * 0.22, 0.5);
     let n = sample(pts, step, opts.wave === 0 ? 6 : 14);
@@ -1090,6 +1093,7 @@ function snakeWant(S, A, sim) {
   if (S.strike > 0) return 'snarl';
   if (S.spit) { const sk = sim.spitK(S); return sk < 0.25 ? 'snarl' : sk < 0.4 ? 'strike' : 'hiss'; }
   if (S.back > 0) return 'hunt';
+  if (S.fz >= FURY_SHOW) return 'snarl'; // FURY (sim/fury.js): shut out too long, it glares and bares its fangs
   if (A.blk > 0.75) A.hissing = true; else if (A.blk < 0.3) A.hissing = false;
   if (A.hissing) return 'hiss';
   if (S.mouthOpen > 0.45) A.near = true; else if (S.mouthOpen < 0.2) A.near = false;
@@ -1180,6 +1184,7 @@ export function serpentPath(sim, S, A, t) {
   // 4. lateral wave along the normal; strike coil and lunge; a stunned body goes slack; a thawed one shakes
   const M = out.length, lam = 1.35 * Math.sqrt(sz), L = M ? out[M - 1].s : 0;
   const sp = sim.spitPhase && S.vsK !== undefined && sim.spitPhase(S), rear = sp ? (sp.fly < 0 ? sp.rear : Math.max(0, 1 - sp.fly * 3)) * (sp.duel ? 0.35 : 1) : 0; // (a duel: it rears only a little, so its head stays where the venom is aimed)
+  const rattle = sp && sp.fury ? 1 : S.fz >= FURY_SHOW && !(S.stun > 0) ? 0.5 + 0.5 * clamp01((S.fz - FURY_SHOW) / (1 - FURY_SHOW)) : 0;
   const coil = Math.max(S.strike > 0 ? Math.min(1, S.strike / 0.3) : 0, rear), lunge = S.lunge > 0 ? Math.sin(Math.PI * Math.min(1, (1 - S.lunge) / 0.4)) * (1 - S.lunge) ** 0.5 : 0;
   const res = [];
   for (let i = 0; i < M; i++) {
@@ -1191,6 +1196,7 @@ export function serpentPath(sim, S, A, t) {
     let off = Am * env * tail * Math.sin(((o.P + A.drift) / lam) * TAU) * (1 - 0.6 * A.slack) * (1 - 0.7 * o.ln);
     off += Am * 0.8 * A.slack * env * Math.sin(t * 1.5 + o.s * 1.6); // slack, slow wobble while stunned
     if (A.shake > 0) off += Am * 1.5 * A.shake * env * Math.sin(o.s * 3.2 - t * 32); // shaking the frost off
+    if (rattle > 0 && o.s > L * 0.62) off += Am * 1.4 * rattle * Math.min(1, (o.s - L * 0.62) / (L * 0.2)) * Math.sin(t * 38 + o.s * 6); // FURY: its tail rattles (it reads on every skin, the red flush does not on a red one)
     off += Am * 1.3 * coil * Math.sin(Math.min(1, o.s / (1.3 * sz)) * Math.PI * 2) * (1 - o.w) * (o.s < 1.3 * sz ? 1 : 0); // S-coil
     let x = o.x - ty * off, y = o.y + tx * off;
     const pull = (0.28 * coil - 0.38 * lunge) * sz * Math.max(0, 1 - o.s / (1.4 * sz));
@@ -1307,7 +1313,8 @@ export function drawSnakes(ctx, sim, t, k) {
     const r = 0.1 * Math.pow(S.size || 1, 0.6) * k;
     const o = { id: S.id, thick: 1.16, head: 5.4, wave: 0, skin: S.skin, kind: S.kind, anim: A,
       breath: 1 + 0.045 * idle * Math.sin(at * 2.3 + S.id), crown: sim.level.boss === 'snake' && S.size > 1.2,
-      venom: sk > 0 && sk < 0.25 ? sk / 0.25 : sp && sp.fly < 0 && !sp.duel ? sp.rear : 0, // (a duel: nothing wells at the mouth, the stream is the venom: mykee "it looked like a bubble at snake head")
+      venom: sk > 0 && sk < 0.25 ? sk / 0.25 : sp && sp.fly < 0 && !sp.duel && !sp.fury ? sp.rear : 0, // (a duel and FURY: nothing wells at the mouth, the stream is the venom: mykee "it looked like a bubble at snake head")
+      angry: sp && sp.fury ? 1 : S.fz >= FURY_SHOW ? (0.3 + 0.7 * clamp01((S.fz - FURY_SHOW) / (1 - FURY_SHOW))) * (0.85 + 0.15 * Math.sin(t * 4 + S.id)) : 0, // FURY: from FURY.show its skin flushes red, deeper as it nears the spit, a slow throb
       bubbles: S.drowsy > 0 && !dizzy ? clamp01(S.drowsy / 1.2) : 0, // (the slime cap: it shrinks over the last 1.2 s)
       sick: S.drowsy > 0 && !dizzy ? clamp01(S.drowsy / 0.6) * (0.72 + 0.28 * Math.sin(t * 5 + S.id)) : 0, // its skin goes venom green, pulsing
       flash: zap > 0 ? (Math.sin(t * 60) > 0 ? 0.85 : 0.35) * zap : 0,

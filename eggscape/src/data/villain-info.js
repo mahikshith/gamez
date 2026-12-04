@@ -137,6 +137,7 @@ export const VILLAIN_INFO = {
     group: 'creature', name: 'Snake',
     does: 'Slides in and eats eggs. It crosses rings only at lined-up gaps.',
     beat: 'Turn gaps away from its head. Stone, rock skin or fire repel it.',
+    more: 'Kept out too long it turns red, rears and melts a hole in a wall.', // FURY (sim/fury.js)
   },
   weasel: {
     group: 'creature', name: 'Weasel',

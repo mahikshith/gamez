@@ -1765,19 +1765,28 @@ function liveAtV3(ring, a) {
 // comes out of the backdrop, then sitting on the ring glowing.
 // 0.8.19 (aggroB) a volcano bomb's marked section: the stretch of ring that will go red-hot glows and pulses, ringed by a bright
 // line, from the rumble until it lands (u 0..1 through the tell). Also the salamander boss's volley marks (render/boss.js).
-export function drawLavaMark(ctx, sim, ri, la, len, u, t, calm) {
+export function drawLavaMark(ctx, sim, ri, la, len, u, t, calm, venom = false) {
   const ring = sim.rings[ri];
   if (!ring) return;
   const a = ring.body.getAngle() + la, half = len / (2 * ring.r), pulse = calm ? 0.6 : 0.5 + 0.5 * Math.sin(t * (8 + 10 * u));
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.strokeStyle = `rgba(255,${120 - 60 * u},30,${0.25 + 0.35 * u})`; ctx.lineWidth = RING_TH * 2.6;
+  ctx.strokeStyle = venom ? `rgba(${90 + 40 * u},${210 - 30 * u},40,${0.45 + 0.35 * u})` : `rgba(255,${120 - 60 * u},30,${0.25 + 0.35 * u})`; ctx.lineWidth = RING_TH * 2.6;
   ctx.beginPath(); ctx.arc(0, 0, ring.r, a - half, a + half); ctx.stroke();
-  ctx.strokeStyle = `rgba(255,${200 - 80 * u},80,${0.55 + 0.4 * pulse})`; ctx.lineWidth = RING_TH * 1.25;
+  ctx.strokeStyle = venom ? `rgba(170,255,${90 - 40 * u},${0.7 + 0.3 * pulse})` : `rgba(255,${200 - 80 * u},80,${0.55 + 0.4 * pulse})`; ctx.lineWidth = RING_TH * 1.25;
   ctx.beginPath(); ctx.arc(0, 0, ring.r, a - half, a + half); ctx.stroke();
-  ctx.strokeStyle = `rgba(255,240,190,${0.5 + 0.5 * pulse})`; ctx.lineWidth = Math.max(0.03, 2.5 / Math.max(1, ctx.getTransform().a || 1));
+  ctx.strokeStyle = venom ? `rgba(230,255,190,${0.5 + 0.5 * pulse})` : `rgba(255,240,190,${0.5 + 0.5 * pulse})`; ctx.lineWidth = Math.max(0.03, 2.5 / Math.max(1, ctx.getTransform().a || 1));
   for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(0, 0, ring.r + d * RING_TH * 1.3, a - half, a + half); ctx.stroke(); }
   ctx.restore();
+}
+// FURY (sim/fury.js): the wall spot a furious snake will spit at, marked in its venom's green for the whole rear-up and
+// the glob's flight (the volcano's mark, the same shape: one look for "this spot of wall is about to melt")
+export function drawFuryMarks(ctx, sim, t, calm) {
+  for (const S of sim.snakes || []) {
+    if (S.gone || !S.vsF || !(S.vsK >= 0)) continue;
+    const sp = sim.spitPhase(S), u = sp ? (sp.fly < 0 ? 0.33 * sp.rear : 0.33 + 0.67 * Math.min(1, sp.fly)) : 0;
+    drawLavaMark(ctx, sim, S.vsR, S.vsA, 0.95, u, t, calm, true);
+  }
 }
 // a lava bomb: a big glowing rock with a flame tail along its path (dir: the way it flies)
 function drawVolcBomb(ctx, x, y, dx, dy, k, t, calm) {

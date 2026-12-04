@@ -933,7 +933,7 @@ function frameOf(all, maxCh) {
   }
   // predators (v3): every snake in (or about to enter) the vault is framed, like the furthest egg; so is every thief. An eagle level keeps fixed headroom for it (no zoom pumping as it flies)
   const hds = [];
-  for (const S of sim.snakes || []) if (!S.gone && S.inside && S.rad <= sim.outerR + 1.5) hds.push({ x: S.rad * Math.cos(S.a), y: S.rad * Math.sin(S.a) });
+  for (const S of sim.snakes || []) if (!S.gone && S.inside && S.rad <= sim.outerR + 1.5) { hds.push({ x: S.rad * Math.cos(S.a), y: S.rad * Math.sin(S.a) }); if (S.vsF && S.vsK >= 0) hds.push(sim.venomPt(S)); } // (FURY: the marked wall spot is framed too)
   for (const C of sim.sals || []) if (C.ph !== 'wait' && C.ph !== 'gone' && C.pts.length) hds.push(C.pts[0]); // v3.2 salamander
   const A = sim.eagle;
   if (A && all) {
@@ -1331,6 +1331,17 @@ function updateCamera(dt) {
   if (G.weather) G.weather.view = G.view;
 }
 
+// on-screen points of every live venom hole and every marked venom spot (drawToast keeps a tip off them)
+function venomPts() {
+  const out = [], sim = G.sim;
+  if (!sim) return out;
+  for (const ring of sim.rings || []) {
+    const ra = ring.body.getAngle(), c = ring.body.getPosition();
+    for (const hl of sim.venomHoles(ring)) for (const k of [-0.5, 0, 0.5]) { const b = ra + hl.a + (k * hl.len) / ring.r; out.push(toScreen(c.x + ring.r * Math.cos(b), c.y + ring.r * Math.sin(b))); } // both lips and the middle
+  }
+  for (const S of sim.snakes || []) if (S.vsK >= 0) { const p = sim.venomPt(S); if (p) out.push(toScreen(p.x, p.y)); }
+  return out;
+}
 function toScreen(x, y) {
   const P = G.play;
   const cx = P.x + P.w / 2, cy = P.y + P.h / 2;
@@ -5870,7 +5881,8 @@ function predEvent(ev, fx) {
       audio.play('lava_sizzle', { vol: 0.8, pitch: 1.3 });
       fx.chips(ev.x, ev.y, '#8be04e', 10, 2.2);
       fx.smoke(ev.x, ev.y, 4, 'rgba(120,200,80,0.5)');
-      once('venomHole', 'The red snake spits holes through the rings. Eggs can use them too!');
+      if (ev.fury) once('furyHole', 'Keep a snake out too long and it melts its way in.'); // (tipToast keeps one sentence) // FURY (sim/fury.js)
+      else once('venomHole', 'The red snake spits holes through the rings. Eggs can use them too!');
       break;
     case 'snakeHit': {
       // hazards hurt snakes too
@@ -6214,7 +6226,7 @@ function watchPraise() {
 }
 function praiseTop() {
   const u = ui.u, side = G.sideHud && G.hudCol > 0 && G.sideHudBottom > 0, tr = G.toast && G.toastRect;
-  return side ? (tr ? tr.y + tr.h : G.sideHudBottom) + 6 * u : tr ? tr.y + tr.h + 6 * u : Math.max(G.hudBottom + (G.bossBar || 0) + 10 * u, (G.infoLow || 0) + 8 * u);
+  return side ? (tr ? tr.y + tr.h : G.sideHudBottom) + 6 * u : tr ? tr.y + tr.h + 6 * u : Math.max(G.hudBottom + (G.bossBar || 0) + 10 * u, (G.infoLow || 0) + 8 * u, (G.stallLow || 0) + 8 * u);
 }
 function praiseDraw() {
   if (!G.praise || !G.praise.cur) return;
@@ -6921,7 +6933,7 @@ function render() {
   if (sim.band) blastXf(() => drawBandit(ctx, sim, t, k, save.calm, 'front'), 2.6); // 0.8.18 bandit: on a ring, in front of it and the eggs (the crank arrow, his body and paws)
   if (sim.kit) blastXf(() => drawKits(ctx, sim, t, k, save.calm, 'front'), 2.6); // 0.8.18 kits: mama on the yard, the kits on the floors (over the egg they carry)
   SL(['mosq'], (c) => drawBayouOver(c, sim, t, k)); // v3.7: a turtle's beak round its egg, mosquito swarms
-  SL(['snake'], (c) => W.drawSnakes(c, sim, t, k)); // predators (v3)
+  SL(['snake'], (c) => { W.drawFuryMarks(c, sim, t, !!save.calm); W.drawSnakes(c, sim, t, k); }); // predators (v3); FURY: the wall spot a furious snake will melt (sim/fury.js)
   for (const m of sim.embers) W.drawEmber(ctx, m, t);
   blastXf(() => drawBossOver(ctx, sim, k, t), 7.3); // bosses (v3.1): icicles, thrown orbs, fog, gale streaks
   { const wx = warpXfBegin(ctx, sim, 'e'); SL(['eagle'], (c) => W.drawEagleAt(c, sim, t, k)); warpXfEnd(ctx, wx); }
@@ -7486,10 +7498,12 @@ function drawHUD() {
     ctx.restore();
   }
   // stall watch: Finish (enough eggs home) or Retry (stuck), centred under the HUD
+  G.stallLow = 0; // (a tip that comes up while it shows stands under it: drawToast, praiseTop)
   if (G.screen === 'play' && sim.state === 'play' && G.stall && G.stall.run === G.run) {
     const enough = sim.savedLog.length >= (G.level.target || 1);
     if ((enough && G.stall.t >= 5) || (!enough && G.stall.t >= 22)) {
       const fw = Math.min(220 * u, A.w - 2 * Y.pad), fh = 44 * u, fx = A.cx - fw / 2, fy = G.hudBottom + 10 * u;
+      G.stallLow = fy + fh;
       const k = save.calm ? 1 : 1 + 0.03 * Math.sin(G.t * 4);
       ctx.save(); ctx.translate(A.cx, fy + fh / 2); ctx.scale(k, k); ctx.translate(-A.cx, -(fy + fh / 2));
       if (enough) ui.button('finish', 'Finish level', fx, fy, fw, fh, { kind: 'primary', shimmer: true, icon: ICON.check, size: 18 * u });
@@ -7882,7 +7896,17 @@ function drawToast() {
   const lines = wrapText(T.text, size, maxW - 32 * u - xw - icw);
   const h = Math.max(lines.length * size * 1.3 + 18 * u, ico ? 34 * u : 0);
   const w = Math.min(maxW, Math.max(...lines.map((l) => ui.measure(l, size))) + 32 * u + xw + icw);
-  const x = side ? A.x + 12 * u + (G.hudCol - w) / 2 : A.cx - w / 2, y = side ? G.sideHudBottom + 4 * u : G.screen === 'title' && G.titleToastY ? G.titleToastY : G.screen === 'store' ? A.y1 - h - 22 * u : Math.max(G.hudBottom + 10 * u, (G.infoLow || 0) + 8 * u);
+  const x = side ? A.x + 12 * u + (G.hudCol - w) / 2 : A.cx - w / 2;
+  let y = side ? G.sideHudBottom + 4 * u : G.screen === 'title' && G.titleToastY ? G.titleToastY : G.screen === 'store' ? A.y1 - h - 22 * u : Math.max(G.hudBottom + 10 * u, (G.infoLow || 0) + 8 * u, G.screen === 'play' ? (G.stallLow || 0) + 8 * u : 0);
+  // FURY (2026-12-04, mykee: "use the venomous power to melt the rings and force enter"): a snake's head is often at the
+  // top of the vault, so a tip that comes up under the HUD can lie on its marked spot or its molten hole: then the tip
+  // stands at the foot of the play area instead (and stays where it was if that is covered too)
+  if (!side && G.screen === 'play' && G.sim && G.play) {
+    const m = 22 * u, on = (P, ty) => P.some((p) => p.x > x - m && p.x < x + w + m && p.y > ty - m && p.y < ty + h + m);
+    const pts = venomPts(), q = G.sim.nest && G.sim.nest.getPosition(), nest = q ? [-1.2, 0, 1.2].map((dx) => toScreen(q.x + dx, q.y + 0.3)) : [];
+    const yb = G.play.y + G.play.h - h - 8 * u, low = yb > y && !on(pts, yb) && !on(nest, yb); // (never over the basket the eggs fall into)
+    if (low && (T.low || (pts.length && on(pts, y)))) { y = yb; T.low = 1; } // (once down it stays down while that place is clear: no jumping about)
+  }
   G.toastRect = { x, y, w, h };
   ctx.save();
   ctx.globalAlpha = a; ui.aBase = a;
