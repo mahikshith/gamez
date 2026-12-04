@@ -50,9 +50,14 @@ export const MODS = {
 };
 export const MOD_KEYS = Object.keys(MODS);
 
+export const EARLY_TOP = 10; // the road levels whose early hurdles a deal leaves off (see mixLevel)
 // base: a campaign level (never changed). pick: { rule, cast: ['snake', ...], mods: ['gears', ...], theme, name, id }
 export function mixLevel(base, pick = {}) {
   const L = JSON.parse(JSON.stringify(base));
+  // 0.8.23: the hurdles brought forward into the first ten levels (a ring's own six-sided or square shape on levels 2
+  // and 9, the young moving thorn on level 10) belong to the road. A deal is made on the vault the deck was proven on:
+  // round rings, without that thorn. (A spiral ring, and the thorns of level 11 on, are part of their vaults.)
+  if ((base.id || 0) <= EARLY_TOP) for (const r of L.rings) { if (r.shape && r.shape !== 'spiral') delete r.shape; delete r.creep; }
   for (const k of VILLAIN_KEYS) delete L[k];
   delete L.intro; delete L.tip; // they speak of the villain that left
   const top = Math.max(1, L.rings.length - 2); // the outermost channel a villain may be put in

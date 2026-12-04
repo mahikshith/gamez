@@ -6,7 +6,7 @@ import { readFileSync } from 'fs';
 // the world unless a ring is turning; Mama Catch's nest follows its goal.
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
-import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, PAIR_OK, mixLevel, dealMix, dealPick, twistOfDay, dailyTwist } from '../src/data/twists.js';
+import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, PAIR_OK, EARLY_TOP, mixLevel, dealMix, dealPick, twistOfDay, dailyTwist } from '../src/data/twists.js';
 import { DECK } from '../src/data/twistdeck.js';
 import { puzzleLive, ruleOf } from '../src/puzzle.js';
 let bad = 0;
@@ -47,7 +47,16 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(JSON.stringify(base) === before, 'the campaign level is not touched');
   ok(!L.frog && L.raccoon && L.snake && L.rule === 'freeze' && L.name === 'Freeze Frame', 'level 9: the frog leaves, the raccoon and the snake come, the rule is set');
   ok(VILLAIN_KEYS.filter((k) => L[k]).sort().join() === 'raccoon,snake', 'no other villain rides along');
-  ok(JSON.stringify(L.rings) === JSON.stringify(base.rings), 'the vault is the same rings');
+  // (0.8.23: the same rings, less the early hurdle the road gave them: level 9's square heart)
+  const plain = (rs) => JSON.stringify(rs.map((r) => { const q = { ...r }; if (q.shape !== 'spiral') delete q.shape; delete q.creep; return q; }));
+  ok(base.rings.some((r) => r.shape === 'square') && JSON.stringify(L.rings) === plain(base.rings), 'the vault is the same rings, round (level 9\'s square heart is the road\'s)');
+  { // 0.8.23: the early hurdles stay on the road, and the list of plain vaults (so every deal of the deck) is what it was
+    const early = LEVELS.filter((l) => l.id <= EARLY_TOP && l.rings.some((r) => r.creep || (r.shape && r.shape !== 'spiral')));
+    ok(early.map((l) => l.id).join() === '2,9,10' && early.every((l) => !l.shape && vaults.includes(l)), 'the early hurdles (levels 2, 9, 10) are ring fields: their vaults stay in the mixer\'s list');
+    ok(early.every((l) => mixLevel(l, { cast: ['snake'] }).rings.every((r) => !r.shape && !r.creep)), 'a deal on one of them is round and has no moving thorn');
+    const L11 = LEVELS.find((l) => l.id === 11), sp = LEVELS.find((l) => !l.boss && !l.water && !l.shape && l.rings.some((r) => r.shape === 'spiral'));
+    ok(mixLevel(L11, {}).rings.some((r) => r.creep) && (!sp || mixLevel(sp, {}).rings.some((r) => r.shape === 'spiral')), 'a later vault keeps its own moving thorn and its spiral ring');
+  }
   const D = mixLevel(base, { rule: 'dark', cast: ['snake'] }), sim = run(D, 1);
   ok(sim.eggs.some((e) => e.chickKind === 'glow'), 'Lights Out starts with the glow chick as the lantern');
   const two = mixLevel(base, { cast: ['monkey', 'frog'] });

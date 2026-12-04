@@ -73,12 +73,15 @@ export const SPECS = [
   // easy, medium and hard with every egg home. Two things tried and dropped: all five of level 9's rings square (each
   // ring must clear the corners of the one inside it, so the vault grew from 5.1 m to 8.3 m and the eggs were drawn a
   // third smaller); the thorn on level 7 (it took the snake's top heat away: proven only at tier 1 in Medium, was 3).
+  // Each of these is written as a RING's own field (`shape` on the rings, never on the level), and the twist mixer
+  // leaves them off (data/twists.js mixLevel): its list of plain vaults, and with it every deal of the proven deck,
+  // stays what it was.
   { id: 2, world: 1, theme: 'hayfield', name: 'Haystacks', eggs: 3, target: 2, spacing: 1.1, material: 'wood', minMoves: 3, fuseX: 0.9, shape: 'hex',
     nest: { w: 3.3, reach: 1.0 },
     orbs: [{ type: 'fire_red', ch: 1 }],
     intro: { title: 'Red flame', line: 'Red thorns break eggs. An egg that rolls through the red flame burns every thorn it touches.' },
     tip: 'Roll an egg into the red flame, then into the thorns.',
-    rings: [{ gaps: 1, gapLen: 0.95 }, { gaps: 1, gapLen: 0.9, thorns: 1, size: [2, 3] }, { gaps: 2, gapLen: 0.9, thorns: 1, size: [2, 2] }] },
+    rings: [{ shape: 'hex', gaps: 1, gapLen: 0.95 }, { shape: 'hex', gaps: 1, gapLen: 0.9, thorns: 1, size: [2, 3] }, { shape: 'hex', gaps: 2, gapLen: 0.9, thorns: 1, size: [2, 2] }] },
   { id: 3, world: 1, theme: 'pond', name: 'Duck Pond', eggs: 3, target: 3, spacing: 1.1, material: 'wood', minMoves: 3, fuseX: 0.95,
     nest: { w: 3.0, reach: 1.0 }, softCurtain: true, // the first curtain only cracks an egg and pushes it back
     orbs: [{ type: 'twin', ch: 1, a: -90 }, { type: 'fire_red', ch: 1 }] /* twin under the first drop, not in the egg chamber: there the pile took it by itself at 2 s and a twin got squashed */, portals: [{ from: [1, 90], to: [1, 90], emit: ['fire_red'], every: 6, pull: 0 }],

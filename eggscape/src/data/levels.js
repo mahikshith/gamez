@@ -14,11 +14,11 @@ export const LEVELS = [
     ],
   },
   {
-    id: 2, theme: "hayfield", name: "Haystacks", eggs: 3, target: 2, time: 30, spacing: 1.1, material: "wood", shape: "hex", nest: {w: 3.1, reach: 0.7}, tip: "Roll an egg into the red flame, then into the thorns.", orbs: [{type: "fire_red", ch: 1, a: 134}], seed: 15843, world: 1, intro: {title: "Red flame", line: "Red thorns break eggs. An egg that rolls through the red flame burns every thorn it touches."},
+    id: 2, theme: "hayfield", name: "Haystacks", eggs: 3, target: 2, time: 30, spacing: 1.1, material: "wood", nest: {w: 3.1, reach: 0.7}, tip: "Roll an egg into the red flame, then into the thorns.", orbs: [{type: "fire_red", ch: 1, a: 134}], seed: 15843, world: 1, intro: {title: "Red flame", line: "Red thorns break eggs. An egg that rolls through the red flame burns every thorn it touches."},
     rings: [
-      {gaps: [{a: -5, len: 0.95}], pads: [{a: -106, len: 1.65}]},
-      {gaps: [{a: -149, len: 0.9}], thorns: [{a: 159, n: 3},{a: -180, n: 2}], pads: [{a: -92, len: 1.41},{a: 30, len: 1.19}]},
-      {gaps: [{a: 175, len: 0.9},{a: 11, len: 0.9}], thorns: [{a: 125, n: 2},{a: 42, n: 2}], pads: [{a: -85, len: 1.22},{a: -154, len: 1.61}]},
+      {shape: "hex", gaps: [{a: -5, len: 0.95}], pads: [{a: -106, len: 1.65}]},
+      {shape: "hex", gaps: [{a: -149, len: 0.9}], thorns: [{a: 159, n: 3},{a: -180, n: 2}], pads: [{a: -92, len: 1.41},{a: 30, len: 1.19}]},
+      {shape: "hex", gaps: [{a: 175, len: 0.9},{a: 11, len: 0.9}], thorns: [{a: 125, n: 2},{a: 42, n: 2}], pads: [{a: -85, len: 1.22},{a: -154, len: 1.61}]},
     ],
   },
   {

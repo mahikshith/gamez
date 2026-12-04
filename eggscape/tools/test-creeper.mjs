@@ -231,9 +231,17 @@ const hold = (sim) => { const e = sim.eggs[0]; if (e.body) { put(sim, e, 2, 90);
   if (first) {
     const c = first.rings.find((r) => r.creep).creep;
     ok(c.v <= 0.35 && c.a1 - c.a0 <= 40 && c.rest >= 1.4, `its first appearance is gentle (v ${c.v} m/s, groove ${c.a1 - c.a0} deg, rest ${c.rest} s)`);
-    ok(c.baby === 1 && !first.intro, `its first level marks it a baby (only shoves) and introduces nothing else (L${first.id})`);
+    // 0.8.23 (mykee 2026-12-03 19:33: the hurdles are to be seen within the first ten levels): the first meeting moved
+    // from level 11 to level 10, which also brings Coco. So the rule "its first level introduces nothing else" is now:
+    // the young thorn stands on the OUTERMOST ring and waits, the level's own new thing is met first, deeper in; and the
+    // second meeting (level 11, a young one too) is the level that introduces nothing else.
+    const ri = first.rings.findIndex((r) => r.creep);
+    ok(c.baby === 1 && first.id <= 10, `its first level marks it a baby (only shoves), within the first ten levels (L${first.id})`);
+    ok(ri === first.rings.length - 1 && c.delay >= 4, `on a level that brings something else new it stands on the outermost ring and waits ${c.delay} s (ring ${ri + 1} of ${first.rings.length})`);
   }
-  ok(with_.filter((L) => L.rings.some((r) => r.creep && r.creep.baby)).length === 1, 'only the first meeting is a baby');
+  const babies = with_.filter((L) => L.rings.some((r) => r.creep && r.creep.baby));
+  ok(babies.length === 2 && babies[0] === with_[0] && babies[1] === with_[1], `only the first two meetings are babies (${babies.map((L) => 'L' + L.id).join(', ')})`);
+  ok(with_[1] && !with_[1].intro, `the second meeting introduces nothing else (L${with_[1] && with_[1].id})`);
   for (const w of [2, 3, 4, 5, 6, 7, 8, 9, 10]) { const L = with_.filter((q) => q.world === w); ok(L.length >= 1, `world ${w}: ${L.map((q) => 'L' + q.id).join(', ') || 'none'}`); }
   for (const L of with_) {
     ok(villainKinds(L).includes('creeper'), `L${L.id}: the level card lists the moving thorn`);
