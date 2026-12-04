@@ -147,7 +147,7 @@ const start = (sim) => { for (let i = 0; i < 2000 && sim.state !== 'play'; i++) 
     const two = fresh([{ k: 'bomb', a: -160, first: 99 }], 'medium', {}, { eggs: 3, snake: [{ delay: 0.5, speed: 0.4, a: 0 }, { delay: 0.5, speed: 0.4, a: 8 }], rings: [90, 90, 90, 90].map((a) => ({ gaps: [{ a }] })) }); start(two); run(two, 1.5);
     const [A, B] = two.snakes; B.a = A.a; two.p2Fling(A, two.outerR + 0.9); two.p2Fling(B, two.outerR + 0.9);
     let gap = 9; for (const p of A.pts) for (const q of B.pts) gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y));
-    ok(gap >= 0.45, `two snakes thrown out at one place lie in two lanes (${gap.toFixed(2)} m apart at the nearest)`);
+    ok(gap >= 0.3 * (A.size + B.size), `two snakes thrown out at one place lie in two lanes (${gap.toFixed(2)} m apart at the nearest)`);
   }
   // a sealed vault: the bomb is the key
   const L = { rule: 'brawl', rings: [{ gaps: [{ a: -90 }] }, { gaps: [{ a: -90 }] }, { gaps: [{ a: -90 }] }, { gaps: [{ a: -90, curtain: 1 }, { a: 90, curtain: 1 }] }] };

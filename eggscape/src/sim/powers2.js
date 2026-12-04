@@ -255,10 +255,11 @@ export const p2Methods = {
     let pts = lay(rad);
     // "two creatures overlapping is a bug" (mykee): one blast can throw two snakes out at the same place (the Brawl's
     // guardian does). The later one takes the lane beyond the snake that already lies there, never its back.
-    if (rad > this.outerR) for (let k = 0; k < 2; k++) {
-      const near = (O) => O !== S && !O.gone && O.pts.length > 1 && O.pts.some((q, i) => i % 3 === 0 && pts.some((p, j) => j % 3 === 0 && Math.hypot(p.x - q.x, p.y - q.y) < 0.45));
+    // (As DRAWN two snakes touch at 0.29 x (size + size) m between their middle lines, sim.js SNAKE_BODY: keep a little more.)
+    if (rad > this.outerR) for (let k = 0; k < 4; k++) {
+      const near = (O) => O !== S && !O.gone && O.pts.length > 1 && O.pts.some((q, i) => i % 3 === 0 && pts.some((p, j) => j % 3 === 0 && Math.hypot(p.x - q.x, p.y - q.y) < 0.34 * ((S.size || 1) + (O.size || 1))));
       if (!this.snakes.some(near)) break;
-      rad += 0.5; pts = lay(rad);
+      rad += 0.25; pts = lay(rad);
     }
     S.rad = rad; S.pts = pts;
     S.back = 0; S.knock = 0; S.shove = 0; S.blocked = 0;
