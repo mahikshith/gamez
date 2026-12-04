@@ -5,9 +5,11 @@
 // expire and are never sold; nothing waits before level 3 is won (the caller says early). Unlock Everything owners never
 // get here (their rewards come at once, no video).
 // Pure: the state lives in save.waiting; main.js draws the mark and the page and calls the reward moment.
-// MINT: amounts and the daily ceiling belong to src/engine/mint.js (another helper is writing it). Until it lands, the
-// amount is the one the moment would have paid (economy.js) and WAIT.dayCap stands in for the mint's daily ceiling.
-export const WAIT = { max: 3, dayCap: 3000 }; // MINT: dayCap -> the mint's daily ceiling for free coins
+// The amount is the one the moment would have paid (economy.js). 2026-12-04 (the coin review B5.2, C7): the day's cap is
+// the Mint's own day ceiling (engine/mint.js DAY), no longer a stand-in of 3,000; main.js also pays each claim through
+// the Mint (freePay) and counts a Double in the day's win-video pot when it is claimed.
+import { DAY } from './engine/mint.js';
+export const WAIT = { max: 3, dayCap: DAY.ceiling };
 const KINDS = ['coins', 'spin'];
 const ok = (it) => it && typeof it === 'object' && KINDS.includes(it.kind) && typeof it.key === 'string' && it.key && Math.floor(+it.n) > 0;
 

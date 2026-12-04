@@ -1,0 +1,70 @@
+// The coin leaks (2026-12-04, the coin review's Part B and C, the accepted draft's section 7): every rule closed here is
+// a check. node tools/test-leaks.mjs
+// mykee (17:03 to 17:10): players must never pile up coins from ads, daily rewards or anything; videos help but never buy
+// the shop; free gifts must not replace the shop; every level is still finishable from play alone.
+import { readFileSync } from 'node:fs';
+import * as M from '../src/engine/mint.js';
+import * as E from '../src/economy.js';
+import * as SP from '../src/spin.js';
+import * as WT from '../src/waiting.js';
+let bad = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
+const MAIN = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const fnBody = (name) => { const i = MAIN.indexOf(name); if (i < 0) return ''; const j = MAIN.indexOf('\n    case ', i + 10), k = MAIN.indexOf('\n}\n', i); return MAIN.slice(i, Math.min(j > 0 ? j : Infinity, k > 0 ? k : Infinity)); };
+const F = M.FAUCETS, day = '2026-12-04';
+
+// ---- A1. replays: only the first FAUCETS.replay.perDay of a day pay their share; later ones pay nothing
+{
+  let m = null;
+  for (let i = 0; i < F.replay.perDay; i++) { ok(M.replayPays(m, day), `replay ${i + 1} of the day pays its share`); m = M.replayTake(m, day); }
+  ok(!M.replayPays(m, day) && M.replayPays(m, '2026-12-05'), `the ${F.replay.perDay + 1}th replay pays no coins; the next day they pay again`);
+  ok(F.replay.perDay === 5, 'five paid replays a day (the review\'s C4)');
+  ok(/rpOff = replay && !MINT\.replayPays\(save\.mint, today\(\)\)/.test(MAIN) && /\(rpOff \? 0 : E\.levelCoins\(/.test(MAIN) && /if \(G\.result\.replay && !G\.result\.rpOff\) save\.mint = MINT\.replayTake\(/.test(MAIN), 'main.js: a replay past the day\'s paid ones is computed at 0 coins, and a paid one is counted');
+  ok(/const coinH = G\.li === -3 \|\| \(!\(r\.coins > 0\) && !r\.dbl\) \? 0/.test(MAIN) && /dblOk = G\.result\.coins > 0 &&/.test(MAIN), 'the win page says nothing false: no coin row and no Double when the win paid nothing');
+}
+// ---- A2. a Double kept for later counts in the win-video pot when claimed; the waiting list's cap is the Mint's ceiling
+{
+  ok(WT.WAIT.dayCap === M.DAY.ceiling, `the waiting rewards' day cap is the Mint's ceiling (${WT.WAIT.dayCap}, was 3000)`);
+  const W = fnBody('async function waitClaim(');
+  ok(/MINT\.freePay\(save\.mint, today\(\), r\.item\.n\)/.test(W) && /startsWith\('double:'\)\) save\.mint = MINT\.winVideoTake\(/.test(W), 'main.js waitClaim: every waiting coin reward is paid through the Mint, a Double into the win-video pot');
+  ok(/const waitFull = \(it\) =>[^\n]*MINT\.dayLeft\([^\n]*!MINT\.winVideoOk\(save\.mint, today\(\), it\.n\)/.test(MAIN), 'a waiting Double that does not fit today\'s pot (or the ceiling) keeps waiting');
+}
+// ---- A3. the day's ceiling is a limit in code: videos, spins and daily gifts pay nothing past it
+{
+  let m = null, paid = 0;
+  for (let i = 0; i < 40; i++) { const r = M.freePay(m, day, 100); m = r.mint; paid += r.n; }
+  ok(paid === M.DAY.ceiling && M.dayLeft(m, day) === 0 && M.freePay(m, day, 50).n === 0 && M.dayLeft(m, '2026-12-05') === M.DAY.ceiling, `forty 100-coin gifts in a day pay ${paid}, the ceiling; the next pays 0; tomorrow is a new day`);
+  ok(M.dayOf({ day, wv: 120 }, day).wv === 120 && M.winVideoTake({ day, wv: 0, fx: 300, rp: 2 }, day, 50).fx === 300, 'an old save keeps its pot; taking from the pot keeps the other counts');
+  // a pull with no room left pays no coins, ever (a coin prize is a booster instead)
+  const S = { unlocked: 30, stars: {}, wallet: { ...E.defaultWallet(), coins: 0 }, spin: null };
+  for (let id = 1; id < 30; id++) S.stars[id] = 3;
+  let coins = 0, conv = 0, pulls = 0, seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 400; i++) { const st = SP.state(S); st.bank = 1; const c0 = S.wallet.coins, r = SP.spin(S, 'free', day, rand, { room: 0 }); if (!r) break; pulls++; coins += S.wallet.coins - c0; if (r.prize && r.prize.instead === 'ceiling') conv++; S.wallet.owned = {}; }
+  ok(pulls === 400 && coins === 0 && conv > 0, `${pulls} pulls with the day's coins all paid: 0 coins, ${conv} coin prizes turned into a booster`);
+  const S2 = { unlocked: 30, stars: S.stars, wallet: { ...E.defaultWallet(), coins: 0 }, spin: null }; let c2 = 0, told = true;
+  for (let i = 0; i < 400; i++) { const st = SP.state(S2); st.bank = 1; const c0 = S2.wallet.coins, r = SP.spin(S2, 'free', day, rand, { room: 30 }); if (!r) break; c2 = Math.max(c2, S2.wallet.coins - c0); if (!r.miss && r.coins !== S2.wallet.coins - c0) told = false; }
+  ok(c2 <= 30 && told, `with 30 coins of room no pull pays more than 30 (most: ${c2}), and each pull says what it paid`);
+  const src = ['case \'ad:coins\'', 'case \'bonus\'', 'case \'double\'', 'case \'home:chest\'', "n.kind === 'welcome'"].map((k) => [k, fnBody(k)]);
+  ok(src.every(([, b]) => /MINT\.freePay\(/.test(b)), 'main.js: the free-coins video, the Bonus chest, Double, the daily chest and the welcome gift are paid through the Mint\'s ceiling' + src.filter(([, b]) => !/MINT\.freePay\(/.test(b)).map(([k]) => ' | missing: ' + k).join(''));
+  ok(/SP\.spin\(save, how, day, Math\.random, \{ wardWho, room: MINT\.dayLeft\(save\.mint, day\) \}\)/.test(MAIN) && /if \(res\.coins > 0\) save\.mint = MINT\.freePay\(/.test(MAIN), 'main.js: a pull gets the day\'s room and its coins are counted');
+  ok(/const adCoins = \(\) => Math\.min\(E\.freeCoinsNext\(save\.adDay, today\(\)\), MINT\.dayLeft\(/.test(MAIN), 'the free-coins video never offers more than the day\'s room');
+}
+// ---- A4. a star chest's egg skin already owned pays the gift share, like any gift into a full stack
+{
+  const at = 1, ch = E.chestFor(999, at), sk = ch.reward.skin, w0 = { ...E.defaultWallet(), skins: ['classic', sk], chests: at };
+  const w = E.openChest(w0, ch), want = ch.reward.coins + Math.round((E.SKINS[sk].price * F.giftFull.share) / 5) * 5;
+  ok(F.starChest.ownedSkin === F.giftFull.share && w.coins === want, `the ${sk} egg already owned pays ${w.coins - ch.reward.coins} (a quarter of ${E.SKINS[sk].price}; it paid ${E.SKINS[sk].price / 2})`);
+  const fresh = E.openChest({ ...E.defaultWallet(), chests: at }, ch);
+  ok(fresh.skins.includes(sk) && fresh.coins === ch.reward.coins, 'a skin not owned is given, with only the chest\'s own coins');
+}
+// ---- A5. Today's Deal never sells past half the list price (the finding was checked: it never did; this holds it)
+{
+  let worst = 0, what = '';
+  const list = (w, key) => { const [k, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]; return k === 'kit' ? E.KITS[id].parts.reduce((a, b) => a + E.BOOSTERS[b].price, 0) : k === 'set' ? E.HEN_SKINS[E.SETS[id].hen].price + E.SKINS[E.SETS[id].egg].price : k === 'skin' ? E.SKINS[id].price : E.HEN_SKINS[id].price; };
+  const w = E.defaultWallet();
+  for (const key of E.dealPool(w)) { const [k, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]; const was = k === 'kit' ? E.kitPrice(id) : k === 'set' ? E.setPrice(w, id) : k === 'skin' ? E.SKINS[id].price : E.HEN_SKINS[id].price, off = 1 - E.dealPrice(was) / list(w, key); if (off > worst) { worst = off; what = key; } }
+  ok(worst <= M.SALE.maxOff, `the deepest Today's Deal is ${(worst * 100).toFixed(1)}% off the list price (${what}), never past ${M.SALE.maxOff * 100}%`);
+  ok(/if \(!D \|\| item\.ticket\) return item;/.test(readFileSync(new URL('../src/ui/store.js', import.meta.url), 'utf8')), 'a half-price ticket and the deal never stack (the shop shows the ticket\'s price alone)');
+}
+console.log(bad ? `\n${bad} FAILED` : '\nall leak checks passed');
+process.exit(bad ? 1 : 0);

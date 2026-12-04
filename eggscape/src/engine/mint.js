@@ -39,19 +39,30 @@ export const FAUCETS = {
   // piles (a tenth of the crowd spending under 30% of what they earned) were fast winners, level 31 by day 4, holding
   // about 9,800 coins; the perfect bonus paid them a second time for three stars that already pay 20 each
   win: { show: 35, egg: 10, star: 20, perfect: 10, hard: 1.5, ceiling: 'once per win', why: 'the backbone: a booster is two or three wins away' },
-  // a win that earns no new star (a level replayed for the stars it already has) pays this share: replaying is not a farm
-  replay: { share: 0.4, ceiling: 'per win, no limit, at 40%', why: 'a new star pays in full; the same stars again pay little' },
+  // a win that earns no new star (a level replayed for the stars it already has) pays this share: replaying is not a farm.
+  // 2026-12-04 (the coin review, C4; mykee 17:07: "we don't want the user to end up with too many coins, either by ads or
+  // daily rewards or anything"): only the first `perDay` such wins of a calendar day pay it; after them a replay pays no
+  // coins at all (its stars, its fun and its spin step stay). Unlimited, it was the grind that would pay any coin gate.
+  replay: { share: 0.4, perDay: 5, ceiling: 'per win at 40%, the first five of a day; then 0', why: 'a new star pays in full; the same stars again pay little, and not for ever' },
   // online play pays this share on top of a win, shown on the win page as its own line. Offline players see no videos,
   // so the engine says it in the open, the same for everyone: the base is set so ONLINE play earns what was intended.
   online: { share: 0.2, ceiling: 'per win', why: 'offline play earns less (no videos), so online play is paid a little more, openly' },
   // 0.8.21 spend821: bossTreasure 100 + 20 a world -> 60 + 10, starChest 50 + 25 a chest -> 25 + 10. Gifts that arrive
   // whatever the purse holds, measured as part of the pile above; the treasure's boosters and the chests' skins stay
   bossTreasure: { base: 60, step: 10, ceiling: 'once per boss', why: 'the big moment of each world (its boosters are the prize); it was 120 + 40 a world, a third of all coins' },
-  starChest: { base: 25, step: 10, ceiling: 'once per 15 stars', why: 'stars are the reason to replay; the chest skins are the prize, not the coins' },
-  dailyChest: { coins: [40, 40, 50, 40, 75, 40, 100], ceiling: 'once a day', why: 'a reason to come back, never a wage' },
+  // ownedSkin: a chest's egg skin the player already owns pays this share of its price (2026-12-04, the coin review B5.6:
+  // it paid half, 750 to 1,125 coins, the biggest single coin gift in the game; now the gift share, like any gift into a
+  // full stack)
+  starChest: { base: 25, step: 10, ownedSkin: 0.25, ceiling: 'once per 15 stars', why: 'stars are the reason to replay; the chest skins are the prize, not the coins' },
+  // chargeEvery: the daily chest holds one Chick Charge on one day in this many, picked from the date alone (the same day
+  // for everyone). 2026-12-04 (the coin review B4/C5): one or two charges EVERY day meant a daily player never needed to
+  // buy one (350 coins in the shop)
+  dailyChest: { coins: [40, 40, 50, 40, 75, 40, 100], chargeEvery: 3, ceiling: 'once a day', why: 'a reason to come back, never a wage' },
   freeCoins: { ladder: [100, 75, 50, 25], cooldownSec: 180, ceiling: 'four videos a day, 250 coins', why: 'a chosen video is worth a little, never a living' },
   // the win page's videos: Double coins and the Bonus chest's coins share one pot a day. Once it is spent, the win page
   // offers neither until tomorrow (the video was a chosen reward, so nothing is cut short after it is offered).
+  // A Double tapped offline and claimed later (src/waiting.js) counts in the same pot when it is claimed (2026-12-04, the
+  // coin review B5.2: it escaped the pot).
   winVideo: { perDay: 200, ceiling: '200 coins a day', why: 'Double coins on every win was a second wage with no limit' },
   bonusChest: { coins: 150, ceiling: 'inside the win-video pot', why: 'a boost and a few coins' },
   // the Lucky Spin's coin prizes (spin.js TABLE ids c1, c2, c3) and the wheel's size by the world reached
@@ -96,8 +107,15 @@ export const SINKS = {
 };
 
 // ---------------------------------------------------------------- the whole day
-// coins from videos + spins + daily gifts in one day, however many are taken (the Daily Vault and level wins are play)
+// coins from videos + spins + daily gifts in one day, however many are taken (the Daily Vault and level wins are play).
+// 2026-12-04 (the coin review B1/C7: "the 1,250 ceiling is a test on the middle player, not a limit in the code"; the
+// simulation saw days of 1,855 and 2,306): it is a limit now. Every coin those sources pay goes through freePay below
+// (the free-coins videos, the win page's videos, a waiting reward, a spin's coins, the daily chest, the welcome-back
+// gift); past the ceiling they pay nothing in coins (a spin's coin prize turns into a booster, src/spin.js), never more.
 export const DAY = { ceiling: 1250 };
+// Today's Deal and every other sale (2026-12-04, the coin review B5.11 and the draft's section 3: "sales never stack
+// beyond 50%"): an item already sold below its list price (a set, a kit) is never sold under `maxOff` of that list price
+export const SALE = { maxOff: 0.5 };
 // targets the simulator must show (tools/test-mint.mjs)
 export const TARGETS = { ownAllDay: 45, commuterDay30: 0.41, purseAt: 20,
   // 0.8.21 spend821 (mykee, 2026-12-02: "users always have a smaller amount of coins, so that they will see the ads and
@@ -143,13 +161,33 @@ export const chestCoins = (i) => FAUCETS.starChest.base + FAUCETS.starChest.step
 // the coins of a met dare, on top of the win's own coins (the win pays its normal amount whatever happens to the dare)
 export const dareCoins = (coins) => Math.round(Math.max(0, Number(coins) || 0) * FAUCETS.dare.share);
 
-// the win-video pot: mint = save.mint ({ day, wv }), day = the game's day key
-const pot = (mint, day) => (mint && typeof mint === 'object' && mint.day === day ? int(mint.wv) : 0);
+// ---- the day's counts: save.mint. Every count is for one calendar day (the game's day key) and starts at 0 on the
+// next; nothing here is a clock. wv: coins paid by the win page's videos (the pot); rp: replays paid today; fx: coins
+// paid today by the sources under DAY.ceiling. A save from before keeps its pot (only { day, wv } existed).
+const KEYS = ['wv', 'rp', 'fx'];
+export function dayOf(mint, day) {
+  const m = mint && typeof mint === 'object' && mint.day === day ? mint : null, out = { day };
+  for (const k of KEYS) out[k] = m ? int(m[k]) : 0;
+  for (const k of Object.keys(m || {})) if (!(k in out) && k !== 'day') out[k] = m[k]; // (counts added later keep their place)
+  return out;
+}
+// the win-video pot: mint = save.mint, day = the game's day key
+const pot = (mint, day) => dayOf(mint, day).wv;
 export const winVideoLeft = (mint, day) => Math.max(0, FAUCETS.winVideo.perDay - pot(mint, day));
 // a win page may offer a video worth n coins (Double coins: the win's coins; Bonus chest: its coins)
 export const winVideoOk = (mint, day, n) => int(n) <= winVideoLeft(mint, day);
 // count n coins paid by a win-page video: returns the new mint object
-export const winVideoTake = (mint, day, n) => ({ day, wv: pot(mint, day) + int(n) });
+export const winVideoTake = (mint, day, n) => ({ ...dayOf(mint, day), wv: pot(mint, day) + int(n) });
+// replays: may a win with no new star still pay its replay share today? (the first FAUCETS.replay.perDay of a day)
+export const replayPays = (mint, day) => dayOf(mint, day).rp < FAUCETS.replay.perDay;
+export const replayTake = (mint, day) => { const m = dayOf(mint, day); return { ...m, rp: m.rp + 1 }; };
+// the day's ceiling (DAY.ceiling): what is still free today
+export const dayLeft = (mint, day) => Math.max(0, DAY.ceiling - dayOf(mint, day).fx);
+// pay n coins from a source under the ceiling: -> { mint (counted), n (what may be paid: n, or less, or 0) }
+export function freePay(mint, day, n) {
+  const m = dayOf(mint, day), paid = Math.min(int(n), dayLeft(m, day));
+  return { mint: { ...m, fx: m.fx + paid }, n: paid };
+}
 
 // worlds: k is 0-based. need = stars that open world k; ready = the world before is open and its boss passed.
 export const worldNeed = (k, perEnv) => Math.round(SINKS.gate.starsPerLevel * perEnv * int(k));

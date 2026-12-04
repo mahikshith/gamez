@@ -203,9 +203,17 @@ export function spin(save, how, dayStr, rand = Math.random, ctx = {}) {
   S.n++; S.again = 0;
   if (!sure && x >= 1 - MISS) { S.miss++; return { prize: null, slice: VILLAIN, how, paid, miss: true }; } // the villains: no prize
   S.miss = 0;
-  const slice = roll(() => (sure ? x : x / (1 - MISS))), prize = prizeFor(slice, save.wallet, rand, coinX(save), ctx);
+  let slice = roll(() => (sure ? x : x / (1 - MISS))), prize = prizeFor(slice, save.wallet, rand, coinX(save), ctx);
+  // 2026-12-04 the Mint's day ceiling (engine/mint.js DAY, freePay): ctx.room = the coins still free today. A coin prize
+  // bigger than that is a booster instead (the reels line up on the booster's row, and the odds page says so), and no
+  // pull ever pays coins past it (a full bag's gift share included). The roll itself is the same for everyone.
+  const room = ctx && ctx.room != null && Number.isFinite(+ctx.room) ? Math.max(0, Math.floor(+ctx.room)) : Infinity;
+  if (prize.kind === 'coins' && prize.n > room) { slice = TABLE.find((q) => q.kind === 'booster') || slice; prize = { ...prizeFor(slice, save.wallet, rand, 1, ctx), n: 1, instead: 'ceiling' }; }
+  const c0 = sanitizeWallet(save.wallet).coins;
   save.wallet = grant(save.wallet, prize);
-  return { prize, slice, how, paid, miss: false };
+  const got = Math.max(0, save.wallet.coins - c0);
+  if (got > room) save.wallet = { ...save.wallet, coins: c0 + room };
+  return { prize, slice, how, paid, miss: false, coins: Math.min(got, room) };
 }
 // the mean worth of one WINNING pull in coins (any pull is worth this x hitRate(); boosters at shop price, the rare bird at the mean of what is left): the test
 // holds a pull's worth under the first coin price, so a coin spin is a sink on average

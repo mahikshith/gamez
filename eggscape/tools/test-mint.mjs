@@ -36,7 +36,7 @@ E.setPlatform(false);
   ok(!/daily\.card\s*=\s*0\s*;/.test(MAIN.replace(/save\.daily\.card = r\.stamp\.full \? 0 : r\.stamp\.n;/, '')) && !/daily\.card\s*(-=|--)/.test(MAIN), 'the stamp card only ever adds: no line takes a stamp away or empties a card that is not full');
   // (0.8.21 gates821: the price is the table's rule on the need this player has, tools/test-gates.mjs: MINT.gatePriceFor on envNeed = gateNeed)
   ok(/const GATE_COINS = \(k\) => MINT\.gatePriceFor\(envNeed\(k\), bestTotal\(\)\)/.test(MAIN) && /const envNeed = \(k\) => \(TEST \? 0 : gateNeed\(k \* PER_ENV\)\)/.test(MAIN) && /MINT\.gateBuy\(/.test(MAIN), 'main.js: the world gates use the table\'s rules (GATE_COINS keeps its name)');
-  ok(/MINT\.onlineBonus\(/.test(MAIN) && /MINT\.winVideoOk\(/.test(MAIN) && /fresh: G\.li >= 0 \? stars > bestStarsOf\(L\.id\)/.test(MAIN), 'main.js: the online share, the win-video pot and the replay share are paid through the table');
+  ok(/MINT\.onlineBonus\(/.test(MAIN) && /MINT\.winVideoOk\(/.test(MAIN) && /const fresh = G\.li >= 0 \? stars > bestStarsOf\(L\.id\)/.test(MAIN) && /E\.levelCoins\(\{[^\n]*fresh, easy/.test(MAIN), 'main.js: the online share, the win-video pot and the replay share are paid through the table');
   ok(!/Date\.now|setTimeout|setInterval|performance\.now|wallet\.spend|\.payer/.test(MINT_SRC.replace(/\/\/.*$/gm, '')), 'the table has no clock and nothing in it reads who the player is');
 }
 

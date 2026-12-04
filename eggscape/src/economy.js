@@ -369,7 +369,8 @@ export function unlockables(wallet) {
 // ---------------------------------------------------------------- star chests
 // Every 15 stars unlocks a chest on the level map: some coins plus one booster.
 // 0.8.15: ten chests (150 stars = 50 levels x 3; 0.8.17: of the 180 stars of 60 levels, as before), and every second one holds an egg skin that the map shows ahead of
-// time (research: a visible prize is the reason to replay for three stars). A skin already owned pays half its price.
+// time (research: a visible prize is the reason to replay for three stars). A skin already owned pays the Mint's gift
+// share of its price (FAUCETS.starChest.ownedSkin, a quarter, as any gift into a full stack; it paid half until 2026-12-04).
 export const STARS_PER_CHEST = 15;
 export const CHEST_COUNT = 10;
 export const CHEST_SKINS = ['speckled', 'striped', 'bauble', 'candy', 'frosty']; // chests 2, 4, 6, 8, 10
@@ -389,6 +390,8 @@ export function chestFor(totalStars, opened) {
   };
 }
 
+// what a chest's egg skin pays when it is owned already (the Mint's share of its price, rounded to 5)
+export const chestSkinCoins = (sk) => (SKINS[sk] ? Math.round((SKINS[sk].price * FAUCETS.starChest.ownedSkin) / 5) * 5 : 0);
 // Open a chest: adds its coins and booster to the wallet and counts it as opened.
 // Returns a new wallet, or null if the chest is missing or not ready. A booster the player
 // already holds MAX_OWNED of is paid out as its price in coins instead.
@@ -399,7 +402,7 @@ export function openChest(wallet, chest) {
   const id = chest.reward.booster;
   giveBooster(w, id);
   const sk = chest.reward.skin;
-  if (sk && SKINS[sk]) { if (!w.skins.includes(sk)) w.skins = [...w.skins, sk]; else w.coins += Math.round(SKINS[sk].price / 2); }
+  if (sk && SKINS[sk]) { if (!w.skins.includes(sk)) w.skins = [...w.skins, sk]; else w.coins += chestSkinCoins(sk); }
   w.chests = Math.max(w.chests, chest.index + 1);
   return w;
 }

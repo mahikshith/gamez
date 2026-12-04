@@ -323,7 +323,7 @@ const dailyStamp = () => { const n = Math.max(0, Math.min(TWIST_CARD.stamps - 1,
 // repeats the chest, the samples, the spins and the freebies (same 'YYYY-MM-DD' key as before)
 const today = () => CK.today();
 // the free-coins video: what it pays now (a little less each time, six a day), and seconds until the next one
-const adCoins = () => E.freeCoinsNext(save.adDay, today());
+const adCoins = () => Math.min(E.freeCoinsNext(save.adDay, today()), MINT.dayLeft(save.mint, today())); // (2026-12-04: never past the Mint's day ceiling; at it, done for today)
 function adCd() {
   if (adCoins() > 0) return E.adCooldownLeft(save.adClaim, Date.now());
   const d = new Date(), m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
@@ -1831,14 +1831,15 @@ async function press(id) {
       openStore('hens');
       break;
     case 'home:chest': {
-      const w = E.openDailyChest(save.wallet, today());
-      if (!w) { toast('Come back tomorrow for another chest.', 2.2); break; }
-      const R = E.dailyChest(today()), src = G.pressAt;
-      save.wallet = w; persist(); audio.play('treasure_open'); void src; G.homeChestAt = G.t;
+      const w0 = E.openDailyChest(save.wallet, today());
+      if (!w0) { toast('Come back tomorrow for another chest.', 2.2); break; }
+      const R0 = E.dailyChest(today()), src = G.pressAt, FP = MINT.freePay(save.mint, today(), R0.coins), R = { ...R0, coins: FP.n }; // (2026-12-04: its coins stay under the Mint's day ceiling)
+      const w = { ...w0, coins: w0.coins - (R0.coins - R.coins) };
+      save.wallet = w; save.mint = FP.mint; persist(); audio.play('treasure_open'); void src; G.homeChestAt = G.t;
       if (G.screen === 'store') G.storeFlash = { id: 'free:daily', t0: G.t }; // the shop's FREE TODAY tile
       // 0.8.17: a YOU GOT! of its own (it was a toast while the coins flew to a purse at the bottom of home): the open
       // chest, the coins landing in the purse chip on the page, the charges in the bag chip
-      startGot({ name: 'Daily chest', art: 'chest', quiet: true, coins: R.coins, items: [{ art: 'coins', label: '+' + R.coins }, { art: 'charge', label: `+${R.charges} Chick Charge${R.charges > 1 ? 's' : ''}` }] });
+      startGot({ name: 'Daily chest', art: 'chest', quiet: true, coins: R.coins, items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, R.charges > 0 && { art: 'charge', label: `+${R.charges} Chick Charge${R.charges > 1 ? 's' : ''}` }].filter(Boolean) });
       break;
     }
     case 'home:premium': // 0.8.17: straight onto the Unlock Everything page (it was the shop, then its card, then the page)
@@ -1927,7 +1928,8 @@ async function press(id) {
           startGot({ name: hen ? n.name : n.name + ' egg', key: (hen ? 'hen:' : 'skin:') + n.id, items: [], line: hen ? 'Your hen wears it now' : 'On your eggs now' }); // 0.8.17: the reveal, worn
         });
       } else if (n.kind === 'welcome') {
-        const b = E.BOOSTER_ORDER[Math.floor(Math.random() * 5)];
+        const b = E.BOOSTER_ORDER[Math.floor(Math.random() * 5)], FP = MINT.freePay(save.mint, today(), n.coins); // (2026-12-04: under the Mint's day ceiling)
+        save.mint = FP.mint; n.coins = FP.n;
         save.wallet = { ...save.wallet, coins: save.wallet.coins + n.coins, owned: { ...(save.wallet.owned || {}), [b]: ((save.wallet.owned || {})[b] || 0) + 1 } };
         G.nudge = null; persist(); audio.play('level_win'); G.remWelcome = G.t + 3.2; // then, at this happy moment, perhaps the reminder question
         startGot({ name: 'Welcome back!', art: 'coins', quiet: true, coins: n.coins, items: [{ art: 'coins', label: '+' + n.coins }, { art: 'boost:' + b, label: E.BOOSTERS[b].name }] }); // 0.8.17: shown, not a toast
@@ -2011,6 +2013,7 @@ async function press(id) {
       const fd = save.adDay && save.adDay.day === today() ? save.adDay.n | 0 : 0;
       const pay = adCoins(), src = G.pressAt, ok = await rewarded('coins', { kind: 'coins', n: pay, key: `free:${today()}:${fd}`, kept: () => { save.adClaim = Date.now(); save.adDay = E.noteFreeCoins(save.adDay, today()); } });
       if (ok) {
+        save.mint = MINT.freePay(save.mint, today(), pay).mint; // (the Mint's day ceiling: adCoins() already fits under it)
         save.wallet = E.addCoins(save.wallet, pay); void src;
         startGot({ name: 'Free coins', art: 'coins', quiet: true, coins: pay, items: [{ art: 'coins', label: '+' + pay }] }); // 0.8.17: a YOU GOT! with the purse on it: the video's coins land in front of the player
         save.adClaim = Date.now();
@@ -2211,12 +2214,13 @@ async function press(id) {
       if (G.doubled || !G.result || !G.result.chest || !(G.li >= 0 && G.level)) break;
       const src = G.pressAt;
       if (!(await rewarded('bonus'))) break; // Premium: granted at once, no video (ads.rewarded)
-      const R = E.bonusChest(G.level.id), first = !G.result.purseGo;
-      save.wallet = E.openBonusChest(save.wallet, G.level.id); G.doubled = true; G.result.chestOpen = true; save.mint = MINT.winVideoTake(save.mint, today(), R.coins);
+      const R0 = E.bonusChest(G.level.id), first = !G.result.purseGo, FP = MINT.freePay(save.mint, today(), R0.coins), R = { ...R0, coins: FP.n }; // (2026-12-04: its coins stay under the Mint's day ceiling; the booster comes all the same)
+      const c0 = save.wallet.coins; save.wallet = E.openBonusChest(save.wallet, G.level.id); save.wallet = { ...save.wallet, coins: save.wallet.coins - (R0.coins - R.coins) }; void c0;
+      G.doubled = true; G.result.chestOpen = true; save.mint = MINT.winVideoTake(FP.mint, today(), R.coins);
       recordResult(); persist();
       G.result.purseGo = true; void src; // (the win's own coins land with these, if their roll had not run yet)
       audio.play('treasure_open'); portal.happy();
-      startGot({ name: 'Bonus chest', art: 'chest', quiet: true, coins: R.coins, coins0: first && G.result.purse0 != null ? G.result.purse0 : undefined, items: [{ art: 'coins', label: '+' + R.coins }, { art: 'boost:' + R.booster, label: E.BOOSTERS[R.booster].name }] }); // 0.8.17
+      startGot({ name: 'Bonus chest', art: 'chest', quiet: true, coins: R.coins, coins0: first && G.result.purse0 != null ? G.result.purse0 : undefined, items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, { art: 'boost:' + R.booster, label: E.BOOSTERS[R.booster].name }].filter(Boolean) }); // 0.8.17
       break;
     }
     case 'double': {
@@ -2226,7 +2230,7 @@ async function press(id) {
       if (ok && dk) save.waiting = { ...WT.clean(save.waiting), list: waitingList().filter((it) => it.key !== dk) }; // doubled after all: nothing waits for it
       if (ok && G.result) {
         const r = G.result, a = r.coins || 0, first = !r.purseGo;
-        G.doubled = true; save.mint = MINT.winVideoTake(save.mint, today(), a); // the Mint's win-video pot
+        G.doubled = true; save.mint = MINT.winVideoTake(MINT.freePay(save.mint, today(), a).mint, today(), a); // the Mint's win-video pot (and its day ceiling: dblOk said it fits)
         r.total *= 2;
         r.shownTotal = r.total;
         save.wallet = E.addCoins(save.wallet, a);
@@ -2597,18 +2601,26 @@ function videoOff(keepIt) {
   prizePop.start({ sad: true, name: ads.videoWhy === 'offline' ? 'Connect to get this reward' : 'No video right now' }); // the one line, over every page
 }
 const waitingList = () => WT.clean(save.waiting).list;
+// a waiting coin reward that cannot be paid today (it keeps waiting for tomorrow): over the waiting list's own ceiling, the
+// Mint's day ceiling, or (a Double) the day's win-video pot
+const waitFull = (it) => it.kind === 'coins' && (WT.room(save.waiting, today()) < it.n || MINT.dayLeft(save.mint, today()) < it.n || (it.key.startsWith('double:') && !MINT.winVideoOk(save.mint, today(), it.n)));
 // the gift mark shows once a video can be shown again (and never before level 3 is won)
 const waitShown = () => waitingList().length > 0 && ads.videoOk && !earlyDays();
 // claim one waiting reward: one video, then the normal reward moment (the YOU GOT! with its purse, or the Lucky Spin)
 async function waitClaim(id) {
   const it0 = waitingList().find((x) => x.id === id);
-  if (!it0 || (it0.kind === 'coins' && WT.room(save.waiting, today()) < it0.n)) return;
+  if (!it0 || waitFull(it0)) return;
   if (!(await rewarded('wait'))) return;
+  if (waitFull(it0)) return;
   const r = WT.claim(save.waiting, id, today());
   if (!r.item) return;
   save.waiting = r.state;
   if (!r.state.list.length) G.waitList = null;
   if (r.item.kind === 'coins') {
+    // 2026-12-04 (the coin review B5.2): a Double kept for later counts in the day's win-video pot when it is claimed, and
+    // every waiting coin reward in the Mint's day ceiling (waitFull kept it waiting until both had room)
+    save.mint = MINT.freePay(save.mint, today(), r.item.n).mint;
+    if (r.item.key.startsWith('double:')) save.mint = MINT.winVideoTake(save.mint, today(), r.item.n);
     save.wallet = E.addCoins(save.wallet, r.item.n);
     startGot({ name: 'Free coins', art: 'coins', quiet: true, coins: r.item.n, items: [{ art: 'coins', label: '+' + r.item.n }] });
     audio.play('combo', { intensity: 0.5 });
@@ -3785,7 +3797,7 @@ function drawWaitList() {
   dim(0.55);
   const wide = L.length > 2 && ui.A.w > ui.A.h * 1.15; // (frame818: two rows stack, their Close under both)
   stackCard('Rewards waiting', (s) => {
-    const C = ui.C, day = today();
+    const C = ui.C;
     return [
       ...L.map((it, i) => ({ h: 76 * s, gap: i > (wide ? 1 : 0) ? 10 * s : 14 * s, right: wide && i % 2 === 1, thumb: true, draw: (x, y, w) => {
         ui.well(x, y, w, 76 * s, { s });
@@ -3797,7 +3809,7 @@ function drawWaitList() {
           ui.num('+' + it.n, x + 84 * s, y + 28 * s, { size: 24 * s, tag: 'wl:n' + i, maxW: tw });
           ui.text('coins', x + 84 * s, y + 54 * s, { size: 14 * s, color: C.ink2, tag: 'wl:u' + i, maxW: tw });
         } else ['Lucky', 'Spin'].forEach((wd, j) => ui.text(wd, x + 84 * s, y + (27 + j * 23) * s, { size: 19 * s, color: C.ink, tag: 'wl:n' + i + (j || ''), group: 'wl:n' + i, maxW: tw })); // (two short lines, as the coins' rows: never squeezed)
-        const full = it.kind === 'coins' && WT.room(save.waiting, day) < it.n; // over today's ceiling: it waits for tomorrow
+        const full = waitFull(it); // over today's ceiling (or a Double past today's pot): it waits for tomorrow
         ui.button('wait:go:' + it.id, full ? 'Tomorrow' : 'Watch', x + w - bw - 10 * s, y + 13 * s, bw, 50 * s, full ? { kind: 'off', disabled: true, size: 17 * s } : { kind: 'ad', ad: true, shimmer: i === 0, size: 19 * s });
       } })),
       { h: 52 * s, gap: 16 * s, right: wide && L.length % 2 === 1, thumb: true, draw: (x, y, w) => ui.button('wait:close', 'Close', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
@@ -6309,14 +6321,17 @@ function computeResult() {
   // coins (F7) and the bonus objective (C3): bonus coins are paid the first time it is met, per mode
   const bonus = !!L.bonus && sim.bonusMet();
   const bonusCoins = bonus && !save.bonus[sk(L.id, sim.mode)] && G.li >= 0 ? BONUS_COINS : 0;
-  // 0.8.17 the Mint: a level won again without a new star pays its replay share (40%); Easy pays its share (FAUCETS.easy)
-  let coins = E.levelCoins({ stars, saved: st.saved, eggs: st.total, perfect: st.perfect, levelId: L.id, hard: isHardLevel(L) && G.li >= 0, fresh: G.li >= 0 ? stars > bestStarsOf(L.id) : true, easy: G.li >= 0 && sim.mode === 'easy' }).total + bonusCoins;
+  // 0.8.17 the Mint: a level won again without a new star pays its replay share (40%); Easy pays its share (FAUCETS.easy).
+  // 2026-12-04 (the coin review C4): only the day's first FAUCETS.replay.perDay replays pay it; later ones pay no coins
+  // (the win page then shows no coin row: it never says "+65" for nothing)
+  const fresh = G.li >= 0 ? stars > bestStarsOf(L.id) : true, replay = G.li >= 0 && !fresh, rpOff = replay && !MINT.replayPays(save.mint, today());
+  let coins = (rpOff ? 0 : E.levelCoins({ stars, saved: st.saved, eggs: st.total, perfect: st.perfect, levelId: L.id, hard: isHardLevel(L) && G.li >= 0, fresh, easy: G.li >= 0 && sim.mode === 'easy' }).total) + bonusCoins;
   const stamp = G.li === -3 ? luckyStamp() : G.li === -1 && stars && save.daily.paid !== today() ? dailyStamp() : null; // 0.8.22 the Daily's stamp card (a Lucky Run's vault: its place on the run's row)
   if (G.li === -4) coins = stars ? TRL.trailPay(save, G.trailAt.w, G.trailAt.k) : 0;
   else if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // (0.8.23 a star trail's level pays the side quest's first-win coins once, then its replay coins)
   // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
-  return { broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
+  return { replay, rpOff, broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
     goals: goals.map((g, i) => ({ long: g.long, kind: g.kind, bk: g.b && g.b.kind, ok: sc.met[i], res: GL.outcome(g, F, sc.met[i]) })) }; // (kind: the win page's badge icon)
 }
 
@@ -6374,8 +6389,10 @@ function onWin() {
     G.result.coins += G.result.online;
     const P = E.payWin(save.wallet, G.result.coins, ads.moneyShop);
     ledger(ledWhy); save.wallet = P.wallet; G.result.coins = P.coins; G.result.goldHour = P.doubled; ledger('win'); ledWhy = 'win';
-    // 0.8.17: the win page's videos share the Mint's pot a day (Double coins, the Bonus chest's coins): offered only while it holds them
-    G.result.dblOk = MINT.winVideoOk(save.mint, today(), G.result.coins);
+    if (G.result.replay && !G.result.rpOff) save.mint = MINT.replayTake(save.mint, today()); // one of the day's paid replays used
+    // 0.8.17: the win page's videos share the Mint's pot a day (Double coins, the Bonus chest's coins): offered only while
+    // it holds them (2026-12-04: and the day's ceiling too; a win that paid nothing has nothing to double)
+    G.result.dblOk = G.result.coins > 0 && MINT.winVideoOk(save.mint, today(), G.result.coins) && MINT.dayLeft(save.mint, today()) >= G.result.coins;
   }
   if (G.result.bonus) save.bonus[sk(G.level.id, G.sim.mode)] = 1;
   if (G.li >= 0 && G.level) { // the Director: the result, a skin trial running down, and now and then a new one as a gift
@@ -11097,7 +11114,7 @@ function drawWinPage() {
       if (CARD) B.push({ h: D.cardH * s, gap: 4 * s, right: true, // the Daily's stamp card: four eggs and a chest in a row on the meadow
         at: (x, y, w) => { T.card = { x: x + w / 2, y: y + (D.cardH * s) / 2, w, h: D.cardH * s }; },
         draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99 || !inCard) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } winStampRow(CARD, S, T.card, s, pt, done, calm, side); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
-      const coinH = G.li === -3 ? 0 : D.coinH; // (a Lucky Run's vault pays into the run's chest, the row above: no coin row)
+      const coinH = G.li === -3 || (!(r.coins > 0) && !r.dbl) ? 0 : D.coinH; // (a Lucky Run's vault pays into the run's chest, the row above: no coin row; 2026-12-04: nor does a win that paid nothing, a replay past the day's paid ones)
       B.push({ h: coinH * s, gap: coinH ? D.g * s : 0, right: true, // the coins: the pill, the bursts that join it, the purse they fly into
         at: (x, y, w) => { T.coinY = y + coinH * s / 2; T.coinX = x + w / 2; const top = T.score.y - D.num * 0.56 * s - D.g * s, bot = y + coinH * s; T.meadow = { x: x + w / 2, y: (top + bot) / 2, h: bot - top, w }; }, // (the goals' moments play here, before the score comes)
         draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99 || !coinH) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
@@ -13387,7 +13404,7 @@ const spinBoost = () => { const all = E.BOOSTER_ORDER.filter((b) => b !== 'scare
 const spinReels = (C) => spinSlices().map((sl) => (sl.kind === 'villain' ? { ...sl, who: C.who } : sl.kind === 'booster' ? { ...sl, item: sl.id === 'b2' ? C.item2 : C.item } : sl.kind === 'charge' ? { ...sl, chick: C.chick } : sl));
 const villainName = (k) => `The ${(VILLAIN_INFO[k] || {}).name || "villain"}`;
 const sliceName = (s) => (s.kind === 'ward' ? 'Three villains' : s.kind === 'villain' ? 'A villain' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : 'Rare bird');
-const sliceNote = (s) => (s.kind === 'ward' ? `It keeps away ${SP.WARD.secs} s in your next level with it` : s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'rare' ? 'An outfit or a chick you do not own' : '');
+const sliceNote = (s) => (s.kind === 'ward' ? `It keeps away ${SP.WARD.secs} s in your next level with it` : s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coins' ? 'A booster once today\'s coins are all won' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'rare' ? 'An outfit or a chick you do not own' : '');
 // the prize's picture: the reveal's hero and the odds sheet's rows share it
 // age (chest only): seconds since it opened (under 0: still shut, its lid jumping harder as the moment comes); left out = open, at rest
 function spinArt(c, art, x, y, s, t, age) { if (art === 'chest') { if (age == null) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open'); else if (age < 0) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'ready', undefined, clamp(1 + age / 0.32, 0, 1)); else drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open', age); } else if (art === 'ticket') drawTicket(c, x, y, s * 0.9); else if (art.startsWith('ward:')) { drawVillainCard(c, art.slice(5), x, y, s * 0.8, t); drawPart(c, 'boost:scare', x + s * 0.3, y + s * 0.26, s * 0.42, t); } else if (art === 'skip') drawItemArt(c, 'skip', x, y, s, t); else drawPart(c, art, x, y, s, t); }
@@ -13480,8 +13497,9 @@ async function spinGo(how) {
   const snap = (w) => JSON.stringify({ ...E.sanitizeWallet(w), coins: 0 }), w0 = snap(save.wallet), c0 = E.sanitizeWallet(save.wallet).coins, M0 = SP.meter(save);
   // THE RESULT IS ROLLED HERE, before a reel moves (and saved): taps on the reels only choose when each one stops
   const wardWho = spinWardWho();
-  const res = SP.spin(save, how, day, Math.random, { wardWho });
+  const res = SP.spin(save, how, day, Math.random, { wardWho, room: MINT.dayLeft(save.mint, day) }); // (2026-12-04: a pull pays no coins past the Mint's day ceiling)
   if (!res) return;
+  if (res.coins > 0) save.mint = MINT.freePay(save.mint, day, res.coins).mint;
   S.shown = { W, M: M0 }; // the controls keep showing what they showed until the reels have stopped: they must not give the result away
   S.res = res; S.miss = !!res.miss; S.stops = 0; S.henN++; S.popT = 0; S.flyT = 0; S.tapped = false; S.nudge = !save.calm && nudgeOn();
   // the cast for this pull: the booster really won (else any), his chick, and a villain he knows (a new face each time)
