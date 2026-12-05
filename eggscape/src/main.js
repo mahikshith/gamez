@@ -1779,7 +1779,7 @@ async function press(id) {
       { const T = introChicks(); if (T.id) { save.lastStk = T.id; if (T.choice) save.seen.pickN = (save.seen.pickN || 0) + 1; persist(); } }
       if (worldOpener(G.level)) { save.intro[G.level.id] = 1; persist(); }
       const mode0 = save.mode; // 2026-12-05 the retry stake: a try from the level card pays it too (or its video, or Easy)
-      if (G.li >= 0) { const b = ui.buttons.find((q) => q.id === 'go'); if (!(await stakeGo(b ? { x: b.x + b.w - b.h * 0.6, y: b.y + b.h / 2 } : null))) break; }
+      if (G.li >= 0) { const b = ui.buttons.find((q) => q.id === 'go'); let go = stakeGo(b ? { x: b.x + b.w - b.h * 0.6, y: b.y + b.h / 2 } : null); if (go && go.then) go = await go; if (!go) break; }
       pacerGo(); // the level card's dare: taken or declined (the Pacer)
       // owned boosters picked on the intro card are spent now and the level restarts with them
       const boost = { ...G.boost }; // keeps a booster the intro ad already gave
@@ -2207,7 +2207,7 @@ async function press(id) {
     case 'restart':
     case 'retry': {
       if (G.li === -3) { await press('levels'); break; } // a run's vault has one try
-      if (G.li >= 0) { const b = ui.buttons.find((q) => q.id === id); if (!(await stakeGo(b ? { x: b.x + b.w - b.h * 0.6, y: b.y + b.h / 2 } : null))) break; } // 2026-12-05 the retry stake (or its video, or Easy)
+      if (G.li >= 0) { const b = ui.buttons.find((q) => q.id === id); let go = stakeGo(b ? { x: b.x + b.w - b.h * 0.6, y: b.y + b.h / 2 } : null); if (go && go.then) go = await go; if (!go) break; } // 2026-12-05 the retry stake (or its video, or Easy)
       portal.gameplayStop();
       if (id === 'retry' && G.screen === 'fail') { save.streak = 0; persist(); }
       if (id === 'restart' && G.screen === 'pause') pacerRestart(); // a restart that hides a loss counts as one (the Pacer)
@@ -4230,14 +4230,15 @@ function stakeNow() {
   return { n, way: save.wallet.coins >= n ? 'coins' : helpOk() && (ads.videoOk || ads.premium) ? 'video' : 'easy' };
 }
 // a try is starting (src: the tapped button's centre, where the coins fly): pay its stake (or its video, or Easy) and
-// count it. false: it does not start (the video did not play: rewarded() says so)
-async function stakeGo(src) {
+// count it. false: it does not start (the video did not play: rewarded() says so). Synchronous unless a video is asked
+// (then a promise of the same answer), so a tap that pays coins or nothing starts the try in the same frame as before.
+function stakeGo(src) {
   if (G.li < 0 || !G.level) return true;
   const key = G.run + ':' + G.scrSeq; if (G.stakeKey === key) return true; // (a second tap before the try starts: already paid and counted)
   G.stakePaid = null; G.stakeKey = key;
   const S = stakeNow(), lid = G.level.id;
-  if (S && S.way === 'video') { if (!(await rewarded('retry'))) { G.stakeKey = null; return false; } helpUse('retry stake'); }
-  else if (S && S.way === 'easy') { if (!save.easyBack) save.easyBack = save.mode; save.mode = 'easy'; G.easyLv = lid; persist(); popPrize('Easy', (c, x, y, S2) => pictoTurtle(c, x, y, S2), null, 0.5); return true; } // (Easy tries are free and not counted)
+  if (S && S.way === 'video') return rewarded('retry').then((ok) => { if (!ok) { G.stakeKey = null; return false; } helpUse('retry stake'); save.mint = MINT.tryTake(save.mint, today(), lid); persist(); return true; });
+  if (S && S.way === 'easy') { if (!save.easyBack) save.easyBack = save.mode; save.mode = 'easy'; G.easyLv = lid; persist(); popPrize('Easy', (c, x, y, S2) => pictoTurtle(c, x, y, S2), null, 0.5); return true; } // (Easy tries are free and not counted)
   else if (S) { save.wallet = { ...save.wallet, coins: save.wallet.coins - S.n }; ledger('stake'); G.stakePaid = { lid, n: S.n }; purse.spend({ dst: src || null }); BR.why(save, 'fail', 'stake', `a retry of level ${lid} staked ${S.n} coins`); }
   if (save.mode !== 'easy') save.mint = MINT.tryTake(save.mint, today(), lid);
   persist();

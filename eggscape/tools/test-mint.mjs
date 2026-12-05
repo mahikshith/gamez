@@ -196,9 +196,9 @@ E.setPlatform(false);
   ok(M.triesToday(m, day, 12) === 2 && M.triesToday(m, day, 7) === 1 && M.triesToday(m, '2026-12-06', 12) === 0, 'tries are counted per level and per calendar day: a new day starts free');
   ok(M.triesToday(M.tryWon(m, day, 12), day, 12) === 0 && M.triesToday(M.tryWon(m, day, 12), day, 7) === 1, 'a win of the level starts its count again (the next loss is free again), only for that level');
   ok(!/coins|wallet|heat|pacer|purse|video|premium/.test(String(M.stakeAt) + String(M.triesToday)), 'the stake reads the level and the count only: never a purse, a purchase or a video');
-  const SG = MAIN.slice(MAIN.indexOf('async function stakeGo('), MAIN.indexOf('function stakeBtn('));
+  const SG = MAIN.slice(MAIN.indexOf('function stakeGo('), MAIN.indexOf('function stakeBtn('));
   ok(/S\.way === 'video'[^\n]*rewarded\('retry'\)[^\n]*helpUse\(/.test(SG) && /S\.way === 'easy'[^\n]*save\.mode = 'easy'/.test(SG) && /function stakeNow\(\) \{[^]*?helpOk\(\) && \(ads\.videoOk \|\| ads\.premium\) \? 'video' : 'easy'/.test(MAIN), 'main.js: short of coins, one chosen video inside the day\'s free help; with none left, Easy (free): never a dead end');
-  ok(/case 'retry': \{\n[^\n]*\n[^\n]*await stakeGo\(/.test(MAIN) && /const mode0 = save\.mode;[^\n]*\n[^\n]*await stakeGo\(/.test(MAIN) && /stakeBtn\('go', 'PLAY'/.test(MAIN) && /stakeBtn\('restart', ''/.test(MAIN) && /stakeBtn\('retry', 'RETRY'/.test(MAIN), 'main.js: every road around it pays it (RETRY, the level card\'s PLAY, the pause page\'s restart), each showing it');
+  ok(/case 'retry': \{\n[^\n]*\n[^\n]*stakeGo\(/.test(MAIN) && /const mode0 = save\.mode;[^\n]*\n[^\n]*stakeGo\(/.test(MAIN) && /stakeBtn\('go', 'PLAY'/.test(MAIN) && /stakeBtn\('restart', ''/.test(MAIN) && /stakeBtn\('retry', 'RETRY'/.test(MAIN), 'main.js: every road around it pays it (RETRY, the level card\'s PLAY, the pause page\'s restart), each showing it');
   ok(/G\.result\.comeback = SP0\.n; G\.result\.coins \+= SP0\.n;/.test(MAIN) && /MINT\.tryWon\(save\.mint, today\(\), G\.level\.id\)/.test(MAIN) && /a = Math\.max\(0, \(r\.coins \|\| 0\) - \(r\.comeback \|\| 0\)\)/.test(MAIN), 'main.js: a win right after a paid try gives the stake back (Comeback), never doubled by a video');
 }
 // ---- 12. the coin Rewind, priced like the shop (2026-12-05): in wins, climbing, never under the Rewind booster
