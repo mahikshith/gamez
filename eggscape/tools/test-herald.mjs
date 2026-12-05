@@ -66,5 +66,28 @@ const C = (s, now, o = {}) => ({ unlocked: 12, chestDay: '2026-11-23', dailyOn: 
   const e = mk(); play(e, at(0, 12, 0), 20); const m0 = PU.pulseState(e).mins.wd[12]; PU.open(e, at(14, 12, 0));
   ok(Math.abs(PU.pulseState(e).mins.wd[12] - m0 / 2) < 0.05, `two weeks on, an old window counts half (${m0} > ${PU.pulseState(e).mins.wd[12]} minutes)`);
 }
+{ // 2. how many: earned by his taps over the last six notes
+  const W = { days: 9, wd: [{ h: 18, m: 0, len: 1, min: 60 }], we: [], gaps: new Array(24).fill(false), first: 18 * 60, weekend: false };
+  const who = (taps, n = 6) => { const s = mk({ eng: { her: { ok: 1, sent: Array.from({ length: n }, (_, i) => ({ t: at(-40 + i * 3, 18), id: 'spin', open: i < taps ? 1 : 0 })) } } }); return s; };
+  const run = (s, o = {}) => { const p = HE.plan(s, { unlocked: 12, chestDay: '2026-11-23', dailyOn: true, giftOk: true, spins: 1, flame: 3, starsToChest: 1, hour: -1, win: { ...W, ...o }, seg: HE.segment({ stage: 'regular' }, { back: 0.3 }) }, at(0, 20)); return p ? [p, ...p.more].map((q) => q.at) : []; };
+  const span = (ats) => { const d = ats.map((t) => Math.round((t - at(0, 18)) / DAY)); return d; };
+  const maxIn7 = (ats) => Math.max(0, ...ats.map((t) => ats.filter((u) => u <= t && u > t - 6.5 * DAY).length));
+  const gapMin = (ats) => Math.min(99, ...ats.slice(1).map((t, i) => Math.round((t - ats[i]) / DAY)));
+  const hi = run(who(3)), mid = run(who(1)), lo = run(who(0)), fr = run(who(0, 2));
+  ok(HE.cadence(who(3)) === 'daily' && HE.cadence(who(1)) === 'other' && HE.cadence(who(0)) === 'weekly' && HE.cadence(who(0, 2)) === 'fresh', 'cadence from the tap rate: 3/6 daily, 1/6 every other day, 0/6 weekly, two notes only: too few to judge');
+  ok(gapMin(hi) === 1 && maxIn7(hi) === 4, `40% or more tapped: one a day, four in a week at most (days ${span(hi).join(', ')})`);
+  ok(gapMin(mid) >= 2 && maxIn7(mid) <= 3, `10% to 40%: every other day at most (days ${span(mid).join(', ')})`);
+  ok(gapMin(lo) >= 7 && maxIn7(lo) === 1, `under 10%: weekly (days ${span(lo).join(', ')})`);
+  ok(fr.length === 6 && span(fr).join() === '1,2,4,8,15,30', `too few notes to judge: the series as before (days ${span(fr).join(', ')})`);
+  // a weekend player: one extra note on a weekend day, beyond his cadence
+  const wl = run(who(0), { weekend: true, we: [{ h: 10, m: 0, len: 2, min: 50 }] }), wd = wl.filter((t) => [0, 6].includes(new Date(t).getDay()));
+  ok(wl.length === lo.length + 1 && wd.length >= 1 && new Date(wd[0]).getHours() === 9, `a weekend player under 10%: one extra note on the weekend, at 9:50 (days ${span(wl).join(', ')})`);
+  const wh = run(who(3), { weekend: true, we: [{ h: 10, m: 0, len: 2, min: 50 }] });
+  ok(wh.length <= 6 && maxIn7(wh) <= 5, `the extra weekend note never makes more than six in a series, nor more than one over the cap (days ${span(wh).join(', ')})`);
+  // six unanswered: the series ends; nothing more until he comes back
+  const s = who(3); const P = HE.plan(s, { unlocked: 12, chestDay: '2026-11-23', dailyOn: true, giftOk: true, spins: 1, flame: 3, starsToChest: 1, hour: -1, win: W, seg: HE.segment({ stage: 'regular' }, { back: 0.3 }) }, at(0, 20));
+  const all = [P, ...P.more]; HE.opened(s, '', all[all.length - 1].at + DAY);
+  ok(all.length <= 6 && HE.herState(s).ignored === all.length && HE.cadence(s) === 'weekly', `the whole series unanswered (${all.length}): filed as ignored, and the next series is weekly`);
+}
 console.log(bad ? `${bad} FAILED` : 'all ok');
 process.exit(bad ? 1 : 0);

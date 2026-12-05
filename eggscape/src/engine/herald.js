@@ -12,7 +12,10 @@
 // Rules (research: Google Play's own data, more notifications a day means more players switching them off; send only
 // for real events; ask after the player has felt the value, and say what he gets):
 //   - a note only about something that is really waiting at the moment it fires (each entry's `when`)
-//   - at the hour this player usually opens the game (Pulse), never 21:00 to 09:00, one a day at most, three a week at most
+//   - about ten minutes before this player's best free window of that kind of day (Pulse windows; 2026-12-05), never
+//     21:00 to 09:00, never inside his sleep gap, one a day at most
+//   - how many follows his own taps over his last six notes (HERALD.cadence: daily, every other day, weekly; four, three
+//     or one in any seven days), and a weekend player may get one extra weekend note
 //   - the series backs off by itself: day 1, 2 (then every other day), 4, 8 (then weekly), 15, 30; six unanswered and it
 //     stops. Coming back (by a tap or by himself) cancels what is left and starts afresh next time he leaves.
 //   - money is never the subject: no offer, price or shop in any note (Google Play: system notifications only for an
@@ -26,7 +29,17 @@ export const HERALD = {
   quietFrom: 21, quietTo: 9, hour: 18, minAheadH: 16,
   lead: 10, // minutes: a note lands this long before his free window opens (2026-12-05)
   series: [1, 2, 4, 8, 15, 30], // days after leaving
-  week: 3, // notes in any seven days, at most
+  week: 3, // notes in any seven days, at most (a player with too few notes to judge yet; see cadence)
+  // 2026-12-05 (mykee: "how many times"): how many notes a player gets follows his own taps over his last six notes.
+  // Each cadence: the series (days after leaving), `week` (the cap in any seven days, as above) and `gap` (days between
+  // two notes at least). Fewer than three notes so far: `fresh`, the series as before.
+  rateOf: 6, rateFrom: 3,
+  cadence: {
+    fresh: { series: [1, 2, 4, 8, 15, 30], week: 3, gap: 1 },
+    daily: { series: [1, 2, 3, 5, 8, 15], week: 4, gap: 1 }, // 40% or more tapped: up to one a day, four a week
+    other: { series: [1, 3, 5, 9, 15, 30], week: 3, gap: 2 }, // 10% to 40%: every other day
+    weekly: { series: [1, 8, 15, 30], week: 1, gap: 7 }, // under 10%: weekly
+  },
   sent: 16, // notes remembered
   askFrom: 5, // the first "Want a reminder?" card: from the first boss win
   askEvery: 3, // later cards: one per three days of play at most
@@ -122,6 +135,14 @@ export function slotAt(from, hour) {
   if (d.getTime() < from) d.setDate(d.getDate() + 1);
   return d.getTime();
 }
+// the cadence his taps have earned: the share of his last six notes he opened the game from
+export function cadence(save) {
+  const L = herState(save).sent.slice(-HERALD.rateOf);
+  if (L.length < HERALD.rateFrom) return 'fresh';
+  const r = L.filter((q) => q.open).length / L.length;
+  return r >= 0.4 ? 'daily' : r >= 0.1 ? 'other' : 'weekly';
+}
+const dayN = (t) => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); }; // calendar days, whatever the clock change
 const addDays = (t, k) => { const d = new Date(t); d.setDate(d.getDate() + k); return d.getTime(); };
 const midnight = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const clock = (D, min) => { const d = new Date(D); d.setHours(0, min, 0, 0); return d.getTime(); };
@@ -183,19 +204,26 @@ export function plan(save, ctx = {}, now = Date.now()) {
   const soon = now + HERALD.minAheadH * HOUR;
   let B = midnight(soon); // the day of the first note: the first day whose moment is far enough after leaving
   for (let i = 0; i < 3 && slotDay(B, ctx) < soon; i++) B = addDays(B, 1);
-  const hist = H.sent.map((q) => ({ t: q.t, id: q.id })), out = [];
-  for (const d of HERALD.series) {
-    const at = slotDay(addDays(B, d - 1), ctx);
+  const hist = H.sent.map((q) => ({ t: q.t, id: q.id })), out = [], cad = HERALD.cadence[cadence(save)];
+  const days = cad.series.map((d) => ({ d, wk: false }));
+  // a player who plays on weekends may get one extra note on the first weekend day of the series that has none
+  if (ctx.win && ctx.win.weekend) for (let d = 1; d <= 7; d++) if (weekend(addDays(B, d - 1)) && !days.some((x) => x.d === d)) { days.push({ d, wk: true }); break; }
+  days.sort((a, b) => a.d - b.d);
+  for (const { d, wk } of days) {
+    if (out.length >= HERALD.series.length) break; // six at most: the phone keeps six appointments (Reminders.java SLOTS)
+    const at = slotDay(addDays(B, d - 1), ctx), n = dayN(at);
     if (at < soon || (out.length && at <= out[out.length - 1].at)) continue;
-    if (hist.some((q) => dayOf(q.t) === dayOf(at))) continue; // one a day
-    if (hist.filter((q) => q.t > at - 7 * DAY && q.t <= at).length >= HERALD.week) continue; // three in any seven days
+    if (hist.some((q) => dayN(q.t) === n)) continue; // one a day
+    const reg = hist.filter((q) => !q.wk); // the extra weekend note is on top: it never pushes his regular notes back
+    if (!wk && reg.some((q) => q.t < at && n - dayN(q.t) < cad.gap)) continue; // his cadence: every other day, weekly
+    if ((wk ? hist : reg).filter((q) => q.t <= at && n - dayN(q.t) < 7).length >= cad.week + (wk ? 1 : 0)) continue; // the cap in any seven days
     let C = candidates(ctx, seg, at, now, hist, ctx.lead);
     if (d === 1 && seg.back === 'likely') C = C.filter((c) => c.kind === 'gift' || c.kind === 'rescue'); // he comes back anyway: day one only for a gift
     const c = C[0];
     if (!c) continue;
     const e = BY_ID[c.id], [title, text] = words(e, ctx, seg, at, now);
     out.push({ at, id: e.id, title, text, land: e.land });
-    hist.push({ t: at, id: e.id });
+    hist.push({ t: at, id: e.id, wk });
   }
   if (!out.length) return null;
   H.plan = { at: out[0].at, id: out[0].id, more: out.slice(1).map((m) => ({ at: m.at, id: m.id })) };
