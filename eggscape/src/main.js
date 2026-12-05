@@ -2218,6 +2218,17 @@ async function press(id) {
       if (id === 'retry' && G.screen === 'fail') { save.streak = 0; persist(); }
       if (id === 'restart' && G.screen === 'pause') pacerRestart(); // a restart that hides a loss counts as one (the Pacer)
       const po = id === 'retry' && G.screen === 'fail' ? pacerRetry() : {}; // the try after "Keep trying": one free booster
+      // 2026-12-05 (mykee 11:06: "make sure when users click on retry show the level card again to let the users select
+      // things they want"): a road level's RETRY from the fail page opens its level card. What this try already carries
+      // is set on it: the stake just paid is held for it (stakeHeld: PLAY does not ask again, backing out keeps it for the
+      // next try), the Pacer's free booster is lent like the others (the card shows them; PLAY takes them), the picked
+      // chick stays (G.stkSel is per level). He can add boosters or change chicks, then PLAY.
+      if (id === 'retry' && G.screen === 'fail' && G.li >= 0) {
+        for (const b of Object.keys(po.boost || {})) lend(b);
+        save.stakeHeld = { lid: G.level.id, n: G.stakePaid && G.stakePaid.lid === G.level.id ? G.stakePaid.n : 0 }; persist();
+        startLevel(G.li);
+        break;
+      }
       if (G.li >= 0 && (save.lent || []).length) { po.boost = { ...lentTake(), ...(po.boost || {}) }; persist(); } // 2026-12-04: and what was lent for the next try
       startLevel(G.li, { direct: true, ...po, golden: !!(po.boost && po.boost.golden) });
       if (po.boost) pacerGiftPop(po.boost);
@@ -4279,8 +4290,9 @@ function pacerRetry() {
 // around it is free. Short of coins: one chosen video (inside the day's free help); with no help left, no video to show
 // or no connection: the try is on Easy, always free. A win right after a paid try gives the stake back (Comeback).
 // It never changes how hard the level is. -> null (free) or { n, way: 'coins' | 'video' | 'easy' }
+const stakeHeldFor = (lid) => !!(save.stakeHeld && save.stakeHeld.lid === lid);
 function stakeNow() {
-  if (TEST || G.li < 0 || !G.level || save.mode === 'easy' || earlyDays()) return null;
+  if (TEST || G.li < 0 || !G.level || save.mode === 'easy' || earlyDays() || stakeHeldFor(G.level.id)) return null; // (held: paid on RETRY, this try is settled)
   const n = MINT.stakeAt(MINT.triesToday(save.mint, today(), G.level.id), MINT.levelPay(isHardLevel(LEVELS[G.li])));
   if (!n) return null;
   const vid = helpOk() && (ads.videoOk || ads.premium);
@@ -4296,6 +4308,7 @@ function stakeGo(src, video = false) { // video: the player chose the video over
   const key = G.run + ':' + G.scrSeq; if (G.stakeKey === key) return true; // (a second tap before the try starts: already paid and counted)
   G.stakePaid = null; G.stakeKey = key;
   let S = stakeNow(); const lid = G.level.id;
+  if (stakeHeldFor(lid)) { const n = save.stakeHeld.n; delete save.stakeHeld; G.stakePaid = n ? { lid, n } : null; persist(); return true; } // the try RETRY paid for starts now (never twice; a win still gives it back)
   if (video && S && S.vid) S = { ...S, way: 'video' };
   if (S && S.way === 'video') return rewarded('retry').then((ok) => { if (!ok) { G.stakeKey = null; return false; } helpUse('retry stake'); persist(); return true; });
   if (S && S.way === 'easy') { if (!save.easyBack) save.easyBack = save.mode; save.mode = 'easy'; G.easyLv = lid; persist(); popPrize('Easy', (c, x, y, S2) => pictoTurtle(c, x, y, S2), null, 0.5); return true; } // (Easy tries are free and not counted)
