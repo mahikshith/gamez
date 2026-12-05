@@ -1,5 +1,8 @@
-// Eggscape build: node tools/build.mjs [--target all|web|poki|crazygames|gamedistribution|youtube|app] [--dev] [--entry path]
-// --target app: Android WebView proof shell (portal 'web', all levels unlocked + own save like --test, __APP__ true). Never part of 'all'.
+// Eggscape build: node tools/build.mjs [--target all|web|poki|crazygames|gamedistribution|youtube|app|ios] [--dev] [--entry path]
+// --target app: Android WebView shell (portal 'web', real progression, own save key, __APP__ true). Never part of 'all'.
+// --target ios: the iPhone shell (eggscape/ios, built with xtool). The web profile as it is (purchases and ads are not
+// wired on iOS yet, so the game must see no money shop): __APP__ false; the shell sets window.EGG_APP and window.EggApp
+// itself. The page is also copied to ios/Resources/game/, which xtool bundles into the app. Never part of 'all'.
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, copyFileSync, existsSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -8,14 +11,19 @@ import { dirname, join, resolve } from 'node:path';
 import { zipFiles } from './zip.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// the version shown in Settings: the Android versionName (the APK's), else package.json
+const appVersion = (() => { try { const m = /versionName\s+'([^']+)'/.exec(readFileSync(join(ROOT, 'android/app/build.gradle'), 'utf8')); if (m) return m[1]; } catch (_) { /* no android shell */ } try { return JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version; } catch (_) { return ''; } })();
+// 0.8.17: the Android versionCode beside the name (Settings' footer: "Eggscape 0.8.17 (25)"); '' without the shell
+const appBuild = (() => { try { const m = /versionCode\s+(\d+)/.exec(readFileSync(join(ROOT, 'android/app/build.gradle'), 'utf8')); if (m) return m[1]; } catch (_) { /* no android shell */ } return ''; })();
 const TARGETS = ['web', 'poki', 'crazygames', 'gamedistribution', 'youtube'];
-const ALL_TARGETS = [...TARGETS, 'app'];
+const ALL_TARGETS = [...TARGETS, 'app', 'ios'];
 const MAX_HTML = 5 * 1024 * 1024;
 const MAX_GZIP = 2 * 1024 * 1024;
 
 const HEAD = {
   web: '',
   app: '',
+  ios: '',
   // poki/crazygames tags are async so a slow/blackholed SDK host can never block page load; the adapter waits for the global.
   poki: '<script async id="poki-sdk" onerror="window.__sdkFail=1" src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>',
   crazygames: '<script async id="cg-sdk" onerror="window.__sdkFail=1" src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>',
@@ -49,7 +57,7 @@ const fmt = (n) => (n / 1024).toFixed(1).padStart(8) + ' KB';
 
 async function bundle(portal, { minify, sourcemap }) {
   const isApp = portal === 'app';
-  if (isApp) portal = 'web';
+  if (isApp || portal === 'ios') portal = 'web';
   const res = await build({
     entryPoints: [entry],
     bundle: true,
@@ -65,8 +73,12 @@ async function bundle(portal, { minify, sourcemap }) {
       __PORTAL__: JSON.stringify(portal),
       __GD_ID__: JSON.stringify(gdId),
       __DEV__: JSON.stringify(!minify),
-      __TEST__: JSON.stringify(test || isApp),
+      __TEST__: JSON.stringify(test),
+      __UNLOCKED__: JSON.stringify(process.env.EGG_UNLOCKED === '1'), // EGG_UNLOCKED=1: the separate everything-unlocked test app (never a store build)
       __APP__: JSON.stringify(isApp),
+      __VERSION__: JSON.stringify(appVersion),
+      __BUILD__: JSON.stringify(appBuild),
+      __PREVIEW__: JSON.stringify(process.env.EGG_PREVIEW || ''), // EGG_PREVIEW=spin: the build opens on the Lucky Spin with spins to pull (a page to show, nothing is saved)
     },
     logLevel: 'warning',
   });
@@ -95,13 +107,18 @@ Third-party:
 
 async function buildOne(label, portal, { minify, sourcemap, zip }) {
   const js = await bundle(portal, { minify, sourcemap });
+  // 0.8.21: the two phone shells get the script as its own file, loaded async. An inline script of 4 MB is parsed on
+  // the page's main thread before anything else can happen; a file is read and compiled off that thread while the
+  // page's first picture (the opening, src/index.template.html #splash) is already moving. The portals keep one file.
+  const split = label === 'app' || label === 'ios';
   const html = template
     .replace('<!--PORTAL_HEAD-->', () => HEAD[portal])
-    .replace('<!--GAME_SCRIPT-->', () => `<script>\n${escapeInline(js)}\n</script>`);
+    .replace('<!--GAME_SCRIPT-->', () => (split ? '<script src="game.js" async></script>' : `<script>\n${escapeInline(js)}\n</script>`));
   const dir = join(ROOT, 'dist', label);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'index.html'), html);
+  if (split) writeFileSync(join(dir, 'game.js'), js);
   writeCredits(dir);
   let zipSize = 0;
   if (zip) {
@@ -109,14 +126,21 @@ async function buildOne(label, portal, { minify, sourcemap, zip }) {
     zipFiles(dir, ['index.html', 'CREDITS.txt', 'LICENSE-font.txt'].filter((f) => existsSync(join(dir, f))), zp);
     zipSize = statSync(zp).size;
   }
-  const buf = Buffer.from(html, 'utf8');
+  const buf = Buffer.from(split ? html + js : html, 'utf8');
   return { label, raw: buf.length, gz: gzipSync(buf, { level: 9 }).length, zip: zipSize };
 }
 
 const rows = [];
 const list = test ? [] : targetArg === 'all' ? TARGETS : [targetArg];
 mkdirSync(join(ROOT, 'dist'), { recursive: true });
-for (const t of list) rows.push(await buildOne(t, t, { minify: !dev, sourcemap: false, zip: t !== 'app' }));
+for (const t of list) rows.push(await buildOne(t, t, { minify: !dev, sourcemap: false, zip: t !== 'app' && t !== 'ios' }));
+if (list.includes('ios')) { // the page xtool bundles (ios/xtool.yml resources); generated, not committed (ios/.gitignore)
+  const out = join(ROOT, 'ios/Resources/game');
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  for (const f of ['index.html', 'game.js', 'CREDITS.txt', 'LICENSE-font.txt']) if (existsSync(join(ROOT, 'dist/ios', f))) copyFileSync(join(ROOT, 'dist/ios', f), join(out, f));
+  console.log('copied dist/ios -> ios/Resources/game');
+}
 if (test) rows.push(await buildOne('test', 'web', { minify: true, sourcemap: false, zip: false }));
 if (dev) rows.push(await buildOne('dev', 'web', { minify: false, sourcemap: true, zip: false }));
 
