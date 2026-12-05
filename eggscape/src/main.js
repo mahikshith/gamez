@@ -2079,6 +2079,7 @@ async function press(id) {
     case 'set:remtest': remTest(); break;
     case 'set:remsys': try { appBridge().notifySettings(remSys() ? 'app' : 'battery'); } catch (_) { /* no shell */ } G.remFrom = remSys() ? 'sys' : null; break;
     case 'set:remind':
+      setPop('set:remind');
       if (remOn()) { ENG.herald.setOff(save, true); try { appBridge().notifyCancel(); } catch (_) { /* no shell */ } persist(); }
       else if (remPhone() === 'granted') { ENG.herald.answer(save, true); ENG.herald.setOff(save, false); persist(); audio.play('unlock'); toast('Reminders are on. One a day at most.', 2.8); }
       else remRequest('set');
@@ -2126,7 +2127,7 @@ async function press(id) {
       break;
     }
     case 'calm':
-      save.calm = !save.calm;
+      save.calm = !save.calm; setPop('calm');
       persist();
       break;
     case 'pause:help': { // the pause page's HELP (0.8.19, in the Hint's place): one video the player picks gives the booster this level asks for; it goes in on Resume
@@ -2371,22 +2372,27 @@ async function press(id) {
       break;
     }
     case 'settings':
-      G.settingsOpen = true; G.setSeq = (G.setSeq || 0) + 1;
+      G.settingsOpen = true; G.setSeq = (G.setSeq || 0) + 1; G.setSheet = null;
+      G.setOpen = { seq: G.setSeq, t0: G.t, from: G.pressAt ? { ...G.pressAt } : null }; // the page grows out of the gear that was tapped
       if (!save.seen.setOpen) { save.seen = { ...save.seen, setOpen: 1 }; G.setFirst = { seq: G.setSeq }; persist(); } // the first visit: the ring speed row draws the eye
       break;
-    case 'set:close':
-      G.settingsOpen = false;
+    case 'set:close': // a sheet first; then the page folds back into its gear (drawSettings closes it when it has)
+      if (G.setSheet) { if (G.setSheet.out == null) G.setSheet.out = G.t; break; }
+      if (G.setOpen && G.setOpen.seq === G.setSeq && !save.calm) { if (G.setOpen.out == null) G.setOpen.out = G.t; }
+      else G.settingsOpen = false;
       break;
+    case 'set:pic': case 'set:more': G.setSheet = { kind: id === 'set:pic' ? 'pic' : 'more', t0: G.t }; break;
+    case 'set:sheetx': if (G.setSheet && G.setSheet.out == null) G.setSheet.out = G.t; break;
     case 'gfx:auto': case 'gfx:high': case 'gfx:medium': case 'gfx:low':
       save.gfx = id.slice(4);
       if (save.gfx === 'auto') { save.gfxStep = -1; save.gfxSharp = 0; } // Auto starts again from the phone's own guess
       applySettings(save); setDPR(); persist();
       break;
     case 'set:adapt': // the Pacer's honesty switch: off = no skip pop-up, no dares, no marks, the plain hint timing
-      save.adapt = save.adapt === false; persist();
+      save.adapt = save.adapt === false; setPop('set:adapt'); persist();
       break;
     case 'set:fpsshow':
-      save.showFps = !save.showFps; persist();
+      save.showFps = !save.showFps; setPop('set:fpsshow'); persist();
       break;
     case 'set:log': { // hand the speed log to the share sheet (app) or save it as a file (web)
       diag.note({ brain: BR.trace(save), who: BR.model(save), tries: DR.triesLine(save), mode: save.mode, eng: ENG.lines(save, { levelId: save.unlocked || 1 }), notif: remCan() ? remLine() : 'web', tal: ENG.tally.table(save), first: (save.eng && save.eng.pulse && save.eng.pulse.first) || 0, spin: save.spin || null }); // the Brain's last decisions travel with the speed log; 0.8.15: tries and wins per level (how hard the game really is)
@@ -2422,22 +2428,22 @@ async function press(id) {
     }
     case 'ppfan': G.ppFan = { open: !(G.ppFan && G.ppFan.open), t0: G.t }; break;
     case 'sfx':
-      save.sfx = !save.sfx;
+      save.sfx = !save.sfx; setPop('sfx');
       applyAudioSettings();
       persist();
       break;
     case 'music':
-      save.music = !save.music;
+      save.music = !save.music; setPop('music');
       applyAudioSettings();
       persist();
       break;
     case 'vibe':
-      save.vibe = save.vibe === false;
+      save.vibe = save.vibe === false; setPop('vibe');
       persist();
       if (save.vibe) { lastBuzz.t = -9; buzz('win'); } // one sample, so the player feels what it is
       break;
     case 'shake':
-      save.shake = save.shake === false;
+      save.shake = save.shake === false; setPop('shake');
       persist();
       if (save.shake && !save.calm) G.fx.shake = Math.max(G.fx.shake, 0.6);
       break;
@@ -9112,17 +9118,6 @@ const lineBlock = (str, size, o = {}) => ({
 
 // Easy / Medium / Hard (F32), as one segmented control: a recessed track, the chosen mode a raised green key.
 // dark: on the scene (glass track, white ink) instead of on a cream card.
-function modeRow(x, y, w, h, s, dark) {
-  const p = 3 * s, bw = (w - 2 * p) / 3;
-  if (dark) ui.glass(x, y, w, h, { r: h / 2 });
-  else ui.well(x, y, w, h, { r: h / 2, s });
-  MODE_LIST.forEach((m, i) => {
-    const on = save.mode === m, label = m[0].toUpperCase() + m.slice(1), size = Math.min(16 * s, h * 0.42);
-    const hit = { x: x + p + i * bw, y, w: bw, h };
-    if (on) ui.button('mode:' + m, label, x + p + i * bw, y + p, bw, h - 2 * p - 1 * s, { kind: 'primary', round: h / 2, size, hit });
-    else ui.button('mode:' + m, label, x + p + i * bw, y + p, bw, h - 2 * p, { ghost: true, textColor: dark ? 'rgba(255,244,222,0.9)' : ui.C.ink2, size, hit });
-  });
-}
 
 // a dark stage inside a card for art that glows (chicks, salamander, clockwork)
 // frame818: a picture's place on a frameless page: a soft pool of light behind it that melts into the scene (no box)
@@ -10668,26 +10663,6 @@ function drawRemChip(x, y, d) {
 }
 // Settings, the Reminders card (app only): the switch, the state in plain words, a test note, and the phone's own page
 // when the phone is in the way (blocked there, or a battery saver known to stop alarms)
-function remCard(s) {
-  const I = remInfo(), on = remOn(), ph = remPhone(), H = ENG.herald.state(save);
-  const fix = remSys() ? 'app' : I.strict && I.battery === 'saver' && on ? 'battery' : '';
-  const st = remSys() ? 'Blocked in the phone\u2019s settings' : !on ? 'Off' : fix === 'battery' ? 'On \u00b7 the battery saver may stop them' : 'On \u00b7 one a day at most, never at night';
-  const hh = 66 * s, bh = 44 * s, h = hh + bh + 12 * s;
-  return { h, gap: 8 * s, draw: (x, y, w) => {
-    ui.well(x, y, w, h, { s, r: 16 * s, a: '#f6e6c2', b: '#ecd3a2' });
-    const d = 42 * s, bx = x + 12 * s, by = y + (hh - d) / 2, sw = 58 * s, sh = 32 * s, tx = bx + d + 12 * s, tw = w - (tx - x) - sw - 22 * s;
-    setBadge('bell', on ? '#e8a020' : '#a98f73', bx, by, d);
-    ui.text('Reminders', tx, y + hh / 2 - 9 * s, { size: 19 * s, color: ui.C.ink, maxW: tw, tag: 'set:l:set:remind' });
-    ui.text(st, tx, y + hh / 2 + 13 * s, { size: 13 * s, color: fix ? '#b0421c' : ui.C.ink2, maxW: tw, tag: 'set:s:set:remind' });
-    setSwitch(x + w - sw - 12 * s, y + (hh - sh) / 2, sw, sh, on);
-    ui.buttons.push({ id: 'set:remind', x, y, w, h: hh });
-    const ry = y + hh, iw = w - 24 * s, half = (iw - 10 * s) / 2;
-    if (fix) {
-      ui.button('set:remtest', 'Send a test', x + 12 * s, ry, half, bh, { kind: 'secondary', size: Math.min(16 * s, half * 16 / (ui.measure('Send a test', 16) + 24)), icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; SI.bell(c, X, Y, S); c.restore(); } });
-      ui.button('set:remsys', fix === 'battery' ? 'Battery' : 'Phone settings', x + 12 * s + half + 10 * s, ry, half, bh, { kind: 'orange', size: Math.min(16 * s, half * 16 / (ui.measure('Phone settings', 16) + 24)), icon: (c, X, Y, S) => settingsIcon(c, X, Y, S * 1.05, '#fff4dc') });
-    } else ui.button('set:remtest', 'Send a test in 10 seconds', x + 12 * s, ry, iw, bh, { kind: 'secondary', size: Math.min(16 * s, (iw - 60 * s) * 16 / ui.measure('Send a test in 10 seconds', 16)), icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; SI.bell(c, X, Y, S); c.restore(); } });
-  } };
-}
 
 // Settings (2026-11-15, mykee; 0.8.9: a full page with an icon on every row, "not half page"): the pause page's kit
 // (header ribbon, one scrolling column, a big Done pinned below). Opens over the home or the pause page; only its own
@@ -10709,52 +10684,6 @@ const SI = { // white glyphs for the colored badges, drawn in a box of about S p
   star: (c, x, y, S) => { c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? S * 0.19 : S * 0.42, a = -Math.PI / 2 + (i * Math.PI) / 5; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.98 + S * 0.03); } c.closePath(); c.fill(); }, // Rate Eggscape
   file: (c, x, y, S) => { c.beginPath(); c.moveTo(x - S * 0.26, y - S * 0.36); c.lineTo(x + S * 0.08, y - S * 0.36); c.lineTo(x + S * 0.28, y - S * 0.16); c.lineTo(x + S * 0.28, y + S * 0.36); c.lineTo(x - S * 0.26, y + S * 0.36); c.closePath(); c.fill(); c.strokeStyle = 'rgba(40,40,60,0.55)'; c.lineWidth = S * 0.07; for (const k of [0, 0.14, 0.28]) { c.beginPath(); c.moveTo(x - S * 0.14, y - S * 0.0 + S * k); c.lineTo(x + S * 0.16, y + S * k); c.stroke(); } },
 };
-function setBadge(kind, col, x, y, d) {
-  ui.roundRect(x, y, d, d, d * 0.3); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = Math.max(1.5, d * 0.05); ctx.strokeStyle = 'rgba(40,20,5,0.55)'; ctx.stroke();
-  ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineJoin = 'round'; SI[kind](ctx, x + d / 2, y + d / 2, d * 0.62); ctx.restore();
-}
-function setSwitch(x, y, w, h, on) {
-  ui.roundRect(x, y, w, h, h / 2); ctx.fillStyle = on ? '#3eb42d' : '#a98f73'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = on ? '#256f19' : '#6e5238'; ctx.stroke();
-  const r = h / 2 - 3, kx = on ? x + w - h / 2 : x + h / 2;
-  ctx.beginPath(); ctx.arc(kx, y + h / 2 + 1, r, 0, 7); ctx.fillStyle = 'rgba(40,20,5,0.25)'; ctx.fill();
-  ctx.beginPath(); ctx.arc(kx, y + h / 2, r, 0, 7); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(70,40,10,0.5)'; ctx.stroke();
-  if (on) pictoCheck(ctx, x + h * 0.5, y + h / 2, h * 0.42, '#fff'); // the green side also says "on" in a shape, not just a colour
-}
-// a big row: badge, name (and a small line), then a switch (on !== undefined), a value, or a chevron; the whole row is the button
-function setRow(s, id, label, kind, col, o = {}) {
-  const h = (o.sub ? 66 : 60) * s;
-  return { h, gap: 8 * s, draw: (x, y, w) => {
-    ui.well(x, y, w, h, { s, r: 16 * s, a: '#f6e6c2', b: '#ecd3a2' });
-    const d = 42 * s, bx = x + 12 * s, by = y + (h - d) / 2, sw = 58 * s, sh = 32 * s;
-    setBadge(kind, col, bx, by, d);
-    const tx = bx + d + 12 * s, tw = w - (tx - x) - sw - 22 * s;
-    ui.text(label, tx, y + h / 2 - (o.sub ? 9 : 0) * s, { size: 19 * s, color: ui.C.ink, maxW: tw, tag: 'set:l:' + id });
-    if (o.sub) ui.text(o.sub, tx, y + h / 2 + 13 * s, { size: 13 * s, color: ui.C.ink2, maxW: tw, tag: 'set:s:' + id });
-    if (o.on !== undefined) setSwitch(x + w - sw - 12 * s, y + (h - sh) / 2, sw, sh, o.on);
-    else if (o.act) { ui.roundRect(x + w - 82 * s - 10 * s, y + (h - 34 * s) / 2, 82 * s, 34 * s, 17 * s); ctx.fillStyle = '#3a80ea'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#1d4a9a'; ctx.stroke(); ui.text(o.act, x + w - 51 * s, y + h / 2 + 1 * s, { size: 15 * s, align: 'center', color: '#fff', tag: 'set:a:' + id }); }
-    ui.buttons.push({ id, x, y, w, h });
-  } };
-}
-// a card with a header (badge, name, value) and a control under it: ring speed, difficulty, graphics, frame rate
-function setCard(s, label, kind, col, val, ctlH, ctl, hint) {
-  const hh = 62 * s, hn = hint ? 22 * s : 0, h = hh + ctlH + hn + 10 * s;
-  return { h, gap: 8 * s, draw: (x, y, w) => {
-    ui.well(x, y, w, h, { s, r: 16 * s, a: '#f6e6c2', b: '#ecd3a2' });
-    const d = 42 * s, bx = x + 12 * s, by = y + (hh - d) / 2 - 1 * s;
-    setBadge(kind, col, bx, by, d);
-    ui.text(label, bx + d + 12 * s, by + d / 2, { size: 19 * s, color: ui.C.ink, tag: 'set:l:' + label });
-    if (val) ui.text(val, x + w - 14 * s, by + d / 2, { size: 16 * s, align: 'right', color: ui.C.ink2, maxW: w * 0.4, tag: 'set:v:' + label });
-    ctl(x + 12 * s, y + hh, w - 24 * s);
-    if (hint) ui.text(hint, x + w / 2, y + hh + ctlH + 12 * s, { size: 13 * s, align: 'center', color: ui.C.ink2, maxW: w - 24 * s, tag: 'set:h:' + label });
-  } };
-}
-function setHead(title, s) {
-  return { h: 22 * s, gap: 14 * s, draw: (x, y, w) => {
-    ui.text(title.toUpperCase(), x + 4 * s, y + 11 * s, { size: 15 * s, color: '#fff', stroke: 'rgba(30,14,4,0.85)', strokeW: 3 * s, tag: 'set:sec:' + title });
-    const tw = ui.measure(title.toUpperCase(), 15 * s) + 16 * s; ctx.fillStyle = 'rgba(255,240,210,0.25)'; ctx.fillRect(x + tw, y + 10 * s, w - tw, 2 * s);
-  } };
-}
-const rsLabel = (sp) => `${sp === RING_SPEED_DEFAULT ? 'Standard' : sp < RING_SPEED_DEFAULT ? 'Slower' : sp >= 3.5 ? 'Pro' : 'Faster'} ${Math.round(sp * 100)}%`;
 // the ring speed control: - [one bar per speed] + (Settings, and the level card's strip; the same press ids rs:-, rs:+, rs:<i>)
 function ringSpeedCtl(x, y, w, s, k, h = 46 * s) {
   const bw = h, n = RING_SPEEDS.length, tx = x + bw + 8 * s, tw = w - 2 * bw - 16 * s, cw2 = tw / n, bh = h * 30 / 46;
@@ -10817,19 +10746,159 @@ function ringSpeedStrip(x, y, w, s) {
 }
 // the strip as a block for the level card's pinned column (RS_STRIP_H tall), or nothing
 const rsStripBlock = (s) => (ringSpeedStripOn() ? [{ h: rsStripH() * s, gap: 8 * s, draw: (x, y, w) => ringSpeedStrip(x, y, w, s) }] : []);
+// Settings, layout A (2026-12-05, mykee picked it from four drawings: "quite intuitive and easy to understand"; no cream,
+// "a natural kind of a feel"). One purple page, top to bottom: the four things people come for (Rate, No videos, Restore,
+// Reminders: Reminders top right under No videos, mykee 16:04) as glossy buttons; Sound, Music, Vibration and Shake as
+// big round switches (grey with a red slash when off, a pop when tapped); How hard (1, 2, 3 eggs) and Ring speed (the
+// pause page's turtle-to-hare slider) on one glass card; Picture (a sheet with Graphics and Frame rate), Smart help and
+// Calm motion; then the small links (Speed tools, Privacy, Reset) and Done. The page grows out of the gear that opened it
+// (the gear spins, the rows rise in one after another) and folds back into it on Done. Sheets slide up and back down.
+const SET_OPEN = 0.42, SET_CLOSE = 0.26, SHEET_IN = 0.34, SHEET_OUT = 0.2;
+function setGlass(x, y, w, h, s) {
+  ui.roundRect(x, y, w, h, 20 * s); ctx.fillStyle = 'rgba(20,8,48,0.42)'; ctx.fill();
+  ctx.lineWidth = 2 * s; ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
+  ui.roundRect(x + 2 * s, y + 2 * s, w - 4 * s, h - 4 * s, 18 * s); ctx.lineWidth = 1 * s; ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.stroke();
+}
+// the dark switch (the page has no cream): green with a tick when on, slate when off; the knob slides
+function setSwitchD(id, x, y, w, h, on) {
+  const P = G.setPop && G.setPop[id], k = P && !save.calm ? clamp((G.t - P) / 0.22, 0, 1) : 1, e = CB.smooth(k), pos = on ? e : 1 - e;
+  ui.roundRect(x, y, w, h, h / 2); ctx.fillStyle = on ? '#3eb42d' : '#4a4266'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = on ? '#1f6a14' : '#2a2340'; ctx.stroke();
+  const r = h / 2 - 3, kx = x + h / 2 + (w - h) * pos;
+  ctx.beginPath(); ctx.arc(kx, y + h / 2 + 1.5, r, 0, 7); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(kx, y + h / 2, r, 0, 7); ctx.fillStyle = '#ffffff'; ctx.fill();
+  if (on && pos > 0.6) { ctx.save(); ctx.globalAlpha *= (pos - 0.6) / 0.4; pictoCheck(ctx, x + h * 0.5, y + h / 2, h * 0.42, '#fff'); ctx.restore(); }
+}
+const setPop = (id) => { (G.setPop || (G.setPop = {}))[id] = G.t; };
+// a block that rises in when the page opens (i: its place in the order)
+const setRise = (b, i) => ({ ...b, draw: (x, y, w) => {
+  const o = G.setOpen, el = o && !save.calm ? G.t - o.t0 - 0.12 - i * 0.05 : 9, k = clamp(el / 0.32, 0, 1);
+  if (k >= 1) return b.draw(x, y, w);
+  if (k <= 0) return;
+  ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, (1 - CB.smooth(k)) * 26 * ui.u); b.draw(x, y, w); ctx.restore();
+} });
+function setTopGrid(s) { // Rate | No videos, Restore | Reminders (what is offered on this phone; an odd last one takes the row)
+  const T = [];
+  if (rateUrl()) T.push({ id: 'set:rate', label: 'Rate us', col: '#f5a815', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; for (const [dx, k] of [[-0.62, 0.72], [0, 1], [0.62, 0.72]]) SI.star(c, X + dx * S, Y - (k < 1 ? 0 : S * 0.06), S * k); c.restore(); }, iw: 2.1 });
+  if (ads.moneyShop && !ads.premium && !OF.childSafe(save)) T.push({ id: 'set:novideo', label: 'No videos', col: '#8a55ee', icon: (c, X, Y, S) => SI.novideo(c, X, Y, S) });
+  if (ads.canBuyPremium || ads.premium) T.push({ id: 'set:restore', label: 'Restore', col: '#24a39a', icon: (c, X, Y, S) => { c.save(); c.fillStyle = c.strokeStyle = '#fff'; SI.ring(c, X, Y, S * 1.1); c.restore(); } });
+  if (remCan()) { const on = remOn(), sys = remSys(); T.push({ id: sys ? 'set:remsys' : 'set:remind', label: 'Reminders', sub: sys ? 'Blocked' : on ? 'On' : 'Off', col: on && !sys ? '#3a80ea' : '#6a6188', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; SI.bell(c, X, Y, S * 1.05); if (!on || sys) { c.strokeStyle = '#ff5a44'; c.lineWidth = S * 0.13; c.lineCap = 'round'; c.beginPath(); c.moveTo(X - S * 0.38, Y - S * 0.38); c.lineTo(X + S * 0.38, Y + S * 0.38); c.stroke(); } c.restore(); } }); }
+  if (!T.length) return null;
+  const bh = 64 * s, gap = 12 * s, rows = Math.ceil(T.length / 2), h = rows * bh + (rows - 1) * gap;
+  return { h, gap: 6 * s, draw: (x, y, w) => {
+    const hw = (w - gap) / 2;
+    T.forEach((t, i) => {
+      const r = Math.floor(i / 2), solo = i === T.length - 1 && T.length % 2 === 1, bx = solo ? x : x + (i % 2) * (hw + gap), bw = solo ? w : hw, by = y + r * (bh + gap);
+      const P = G.setPop && G.setPop[t.id], pk = P && !save.calm ? clamp((G.t - P) / 0.35, 0, 1) : 1, sc = 1 + 0.06 * Math.sin(pk * Math.PI) * (1 - pk);
+      ctx.save(); if (sc !== 1) { ctx.translate(bx + bw / 2, by + bh / 2); ctx.scale(sc, sc); ctx.translate(-bx - bw / 2, -by - bh / 2); }
+      const B = ui.button(t.id, t.sub ? '' : t.label, bx, by, bw, bh, { face: ui.faceOf(t.col), size: 19 * s, icon: t.sub ? null : t.icon, iconS: t.iw || 1.45, round: 18 * s });
+      if (t.sub) { // the icon, the name and its state on two lines
+        const isz = 19 * s * 1.45, lw = Math.max(ui.measure(t.label, 19 * s), ui.measure(t.sub, 13.5 * s)), tot = isz + 10 * s + lw, x1 = bx + bw / 2 - tot / 2;
+        t.icon(ctx, x1 + isz / 2, B.cy, isz);
+        ui.text(t.label, x1 + isz + 10 * s, B.cy - 8 * s, { size: 19 * s, color: '#fff', stroke: ui.faceOf(t.col).line, strokeW: 3 * s, maxW: bw - isz - 30 * s, tag: 'set:l:' + t.id, group: 'btn:' + t.id });
+        ui.text(t.sub, x1 + isz + 10 * s, B.cy + 12 * s, { size: 13.5 * s, color: 'rgba(255,255,255,0.92)', maxW: bw - isz - 30 * s, tag: 'set:s:' + t.id, group: 'btn:' + t.id });
+      }
+      ctx.restore();
+    });
+  } };
+}
+function setSwitches(s) { // the big round switches: Sound, Music (where the portal lets the game own them), Vibration, Shake
+  const T = [];
+  if (portal.showMuteButton) { T.push(['sfx', 'Sound', '#3a80ea', 'sound', !!save.sfx]); T.push(['music', 'Music', '#8a55ee', 'note', !!save.music]); }
+  if (__APP__ || (typeof navigator !== 'undefined' && navigator.vibrate)) T.push(['vibe', 'Vibration', '#f07a2a', 'buzz', save.vibe !== false]);
+  T.push(['shake', 'Shake', '#e4503a', 'shake', save.shake !== false && !save.calm]);
+  const d = Math.min(78 * s, 300 * s / T.length), h = d + 44 * s;
+  return { h, gap: 14 * s, draw: (x, y, w) => {
+    setGlass(x, y, w, h, s);
+    const cw2 = w / T.length;
+    T.forEach(([id, label, col, ico, on], i) => {
+      const cx = x + cw2 * (i + 0.5), top = y + 12 * s;
+      const P = G.setPop && G.setPop[id], pk = P && !save.calm ? clamp((G.t - P) / 0.4, 0, 1) : 1, sc = 1 + 0.16 * Math.sin(pk * Math.PI * 2.2) * (1 - pk);
+      ctx.save(); if (sc !== 1) { ctx.translate(cx, top + d / 2); ctx.scale(sc, sc); ctx.translate(-cx, -top - d / 2); }
+      const B = ui.button(id, '', cx - d / 2, top, d, d, { face: on ? ui.faceOf(col) : ui.faceOf('#5e5578'), round: d / 2, icon: (c, X, Y, S) => { c.save(); c.fillStyle = c.strokeStyle = on ? '#fff' : 'rgba(255,255,255,0.75)'; c.lineJoin = 'round'; SI[ico](c, X, Y, S); c.restore(); }, iconS: 2.4, size: d * 0.22 });
+      if (!on) { // the red slash draws itself in when switched off
+        const sk = P && !save.calm ? CB.smooth(clamp((G.t - P) / 0.2, 0, 1)) : 1, L = d * 0.34, cy = B.cy;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx - L, cy - L); ctx.lineTo(cx - L + 2 * L * sk, cy - L + 2 * L * sk); ctx.lineWidth = d * 0.13; ctx.strokeStyle = '#fff'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - L, cy - L); ctx.lineTo(cx - L + 2 * L * sk, cy - L + 2 * L * sk); ctx.lineWidth = d * 0.075; ctx.strokeStyle = '#ff4a3a'; ctx.stroke();
+      }
+      ctx.restore();
+      ui.text(label, cx, top + d + 18 * s, { size: 15.5 * s, align: 'center', color: on ? '#f1e8ff' : '#a99cc8', maxW: cw2 - 4 * s, tag: 'set:l:' + id });
+    });
+  } };
+}
+function setPlay(s, look) { // How hard (eggs 1, 2, 3) and Ring speed (turtle to hare) on one card
+  const capS = 13.5 * s, bh = 54 * s, rh = 46 * s, h = 14 * s + capS + 10 * s + bh + 20 * s + capS + 8 * s + rh + 14 * s;
+  return { h, gap: 14 * s, anchor: 'rs', draw: (x, y, w) => {
+    setGlass(x, y, w, h, s);
+    const ix = x + 16 * s, iw = w - 32 * s, cap = (t, yy) => ui.text(t, ix, yy, { size: capS, color: '#c7b4f0', tag: 'set:cap:' + t });
+    let yy = y + 14 * s + capS / 2; cap('HOW HARD', yy); yy += capS / 2 + 10 * s;
+    const g = 8 * s, bw = (iw - 2 * g) / 3;
+    MODE_LIST.forEach((m, i) => {
+      const on = save.mode === m, n = i + 1, label = m[0].toUpperCase() + m.slice(1);
+      ui.button('mode:' + m, label, ix + i * (bw + g), yy, bw, bh, { face: on ? ui.faceOf('#4fc33a') : ui.faceOf('#5e5578'), round: 14 * s, size: Math.min(17 * s, bw * 0.17), iconS: 0.8 * n - 0.1,
+        icon: (c, X, Y, S) => { const e = S / (0.8 * n - 0.1); for (let j = 0; j < n; j++) { const ex = X - S / 2 + e * 0.35 + j * e * 0.8; c.save(); c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = e * 0.08; c.beginPath(); c.ellipse(ex, Y, e * 0.34, e * 0.44, 0, 0, 7); c.fill(); c.stroke(); c.restore(); } } });
+    });
+    yy += bh + 20 * s + capS / 2; cap('RING SPEED', yy); yy += capS / 2 + 8 * s;
+    pauseRingRow(ix, yy, iw, s, rh);
+    if (look) focusDraw(ctx, ui, look, { x, y, w, h }, 20 * s, s);
+  } };
+}
+function setList(s) { // Picture (opens its sheet), Smart help, Calm motion
+  const rows = [['set:pic', 'Picture', 'sparkle', '#7fe6dc', null, null], ['set:adapt', 'Smart help', 'sparkle', '#ff9ac0', save.adapt !== false, 'Help and villains that fit how you play'], ['calm', 'Calm motion', 'leaf', '#9ff07a', !!save.calm, 'No shake or flashes']];
+  const rh = 62 * s, h = rows.length * rh + 8 * s;
+  return { h, gap: 14 * s, draw: (x, y, w) => {
+    setGlass(x, y, w, h, s);
+    rows.forEach(([id, label, ico, col, on, sub], i) => {
+      const ry = y + 4 * s + i * rh, cy = ry + rh / 2, ix = x + 16 * s, d = 30 * s;
+      if (i) { ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x + 14 * s, ry, w - 28 * s, 1.5 * s); }
+      ctx.save(); ctx.fillStyle = col; ctx.strokeStyle = col; SI[ico](ctx, ix + d / 2, cy, d); ctx.restore();
+      const tx = ix + d + 14 * s, tw = w - (tx - x) - 96 * s;
+      ui.text(label, tx, cy - (sub ? 9 : 0) * s, { size: 18.5 * s, color: '#fff', maxW: tw, tag: 'set:l:' + id });
+      if (sub) ui.text(sub, tx, cy + 12 * s, { size: 12.5 * s, color: '#b9a6e6', maxW: tw, tag: 'set:s:' + id });
+      if (on === null) { // the picture's value and a chevron: it opens the sheet
+        const v = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' }[save.gfx] || 'Auto';
+        ui.text(v, x + w - 40 * s, cy, { size: 15.5 * s, align: 'right', color: '#cbb8ff', tag: 'set:v:pic' });
+        ctx.save(); ctx.strokeStyle = '#cbb8ff'; ctx.lineWidth = 3 * s; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(x + w - 28 * s, cy - 7 * s); ctx.lineTo(x + w - 21 * s, cy); ctx.lineTo(x + w - 28 * s, cy + 7 * s); ctx.stroke(); ctx.restore();
+      } else setSwitchD(id, x + w - 16 * s - 62 * s, cy - 17 * s, 62 * s, 34 * s, on);
+      ui.buttons.push({ id, x, y: ry, w, h: rh });
+    });
+  } };
+}
+function setLinks(s) { // the quiet ones: speed tools, privacy, reset
+  const L = [['set:more', 'Speed tools', 'dial'], ['xs:privacy', 'Privacy', 'shield'], ['xs:reset', 'Reset', 'restart']];
+  return { h: 40 * s, gap: 14 * s, draw: (x, y, w) => {
+    const sz = 14.5 * s, ws = L.map(([, t]) => ui.measure(t, sz) + 24 * s), g = Math.min(26 * s, (w - ws.reduce((a, b) => a + b, 0)) / 2), tot = ws.reduce((a, b) => a + b, 0) + g * 2;
+    let lx = x + w / 2 - tot / 2;
+    L.forEach(([id, t, ico], i) => {
+      const cy = y + 20 * s, pr = ui.pressedId === id ? 0.6 : 1;
+      ctx.save(); ctx.globalAlpha *= pr; ctx.fillStyle = ctx.strokeStyle = '#b9a6e6'; ctx.lineJoin = 'round'; SI[ico](ctx, lx + 9 * s, cy, 18 * s); ctx.restore();
+      ui.text(t, lx + 22 * s, cy, { size: sz, color: '#cdbdf2', tag: 'set:k:' + id });
+      ui.buttons.push({ id, x: lx - 8 * s, y, w: ws[i] + 12 * s, h: 40 * s });
+      lx += ws[i] + g;
+    });
+  } };
+}
 function drawSettings() {
   if (G.setSub) { if (G.setSub.seq === G.setSeq) return drawSetSub(); xsClose(); } // 0.8.17: the privacy page and the reset card (drawSetSub)
+  const O = G.setOpen && G.setOpen.seq === G.setSeq ? G.setOpen : (G.setOpen = { seq: G.setSeq, t0: G.t - 9, from: null });
+  if (O.out != null && G.t - O.out >= (save.calm ? 0.12 : SET_CLOSE)) { G.settingsOpen = false; G.setOpen = null; G.setSheet = null; return; } // folded back into the gear
   ui.buttons.length = 0; ui.rects.length = 0; ui.calm = save.calm;
-  const u = ui.u, A = ui.A, C = ui.C, s = u * clamp(A.w / (390 * u), 0.82, 1), pad = 16 * u, land = A.h < 520 * u;
-  const bg = ctx.createLinearGradient(0, 0, 0, H_); bg.addColorStop(0, '#3b2468'); bg.addColorStop(1, '#1c1233');
+  const u = ui.u, A = ui.A, s = u * clamp(A.w / (390 * u), 0.82, 1), pad = 16 * u, land = A.h < 520 * u;
+  // the opening: a circle grows out of the gear that was tapped (the gear spins); Done folds it back in
+  const from = O.from || { x: A.cx, y: A.cy }, Rmax = Math.hypot(Math.max(from.x, W_ - from.x), Math.max(from.y, H_ - from.y)) + 8;
+  const kIn = save.calm ? 1 : clamp((G.t - O.t0) / SET_OPEN, 0, 1), kOut = O.out == null ? 0 : save.calm ? 1 : clamp((G.t - O.out) / SET_CLOSE, 0, 1);
+  const open = CB.smooth(kIn) * (1 - CB.smooth(kOut)), clipOn = !save.calm && open < 1;
+  ctx.save();
+  if (clipOn) { ctx.beginPath(); ctx.arc(from.x, from.y, Math.max(1, Rmax * open), 0, TAU); ctx.clip(); }
+  else if (save.calm && (kIn < 1 || kOut > 0)) ctx.globalAlpha *= open;
+  const bg = ctx.createLinearGradient(0, 0, 0, H_); bg.addColorStop(0, '#45297a'); bg.addColorStop(0.5, '#33205e'); bg.addColorStop(1, '#1c1233');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W_, H_); // a full page: nothing of the game shows behind it
-  // 0.8.17 (mykee: landscape "too much empty UI space"): a phone on its side lays the sections in two columns that scroll together
+  sunburst(A.cx, A.y + A.h * 0.16, Math.hypot(W_, H_), 'rgba(255,255,255,0.035)', 18); // soft rays, like the game's other pages
+  // 0.8.17 (mykee: landscape "too much empty UI space"): a phone on its side lays the page in two columns that scroll together
   const two = A.w > A.h * 1.15 && A.w - 2 * pad >= 700 * s, W2 = Math.min(A.w - 2 * pad, 1100 * s), cgap = 24 * s;
   const cw = two ? (W2 - cgap) / 2 : Math.min(A.w - 2 * pad, 560 * s), x0 = two ? A.cx - W2 / 2 : A.cx - cw / 2;
   const pg = G.setpage || (G.setpage = { y: 0, v: 0, max: 0, t: G.t, lid: null });
-  if (pg.lid !== G.setSeq) { pg.lid = G.setSeq; pg.y = 0; pg.v = 0; pg.to = null; pg.hl = null; if (G.setFirst && G.setFirst.seq === G.setSeq) { focusStart(pg, 'rs', G.t + 0.15, undefined, false); G.setRsAt = true; } } // the marked way in: the ring speed row
-  // header: back, the ribbon, and (landscape) Done
-  // (0.8.14: the one page header, ui.pageHeader; back sits on the rows' left edge, Done on their right edge)
+  if (pg.lid !== G.setSeq) { pg.lid = G.setSeq; pg.y = 0; pg.v = 0; pg.to = null; pg.hl = null; if (G.setFirst && G.setFirst.seq === G.setSeq) { focusStart(pg, 'rs', G.t + 0.15 + SET_OPEN, undefined, false); G.setRsAt = true; } } // the marked way in: the ring speed card
   const P = ui.pageBox(two ? 1100 * s : 560 * s), hy = P.y, hh = P.h;
   ui.pageHeader(P, { back: 'set:close', title: 'Settings', color: '#7a48e8', tag: 'set:title', right: land ? { w: 130 * s, draw: (x, y, w, h) => ui.button('set:close', 'Done', x, y, w, h, { kind: 'primary', icon: ICON.check, size: 19 * s }) } : null });
   let vb = A.y1 - (land ? 2 * u : pad);
@@ -10839,73 +10908,99 @@ function drawSettings() {
     vb = A.y1 - pad - 20 * s - 56 * s - 8 * s;
   }
   const vt = hy + hh + 8 * s, V = { x: A.x, y: vt, w: A.w, h: Math.max(60, vb - vt) };
-  const B = [], on = (v) => v !== false, heads = [];
-  // 2026-12-05 (mykee: "Push all the important settings to the top like rate"): rating, no videos and restore lead the page
-  const top = [];
-  if (rateUrl()) top.push(setRow(s, 'set:rate', 'Rate Eggscape', 'star', '#f0a81c', { act: 'Rate' })); // where a player rates when he wants to (the store's page)
-  if (ads.moneyShop && !ads.premium && !OF.childSafe(save)) top.push(setRow(s, 'set:novideo', 'No videos', 'novideo', '#7a48e8', { act: 'See' })); // the sheet of Unlock Everything (no payment starts here)
-  if (ads.canBuyPremium || ads.premium) top.push(setRow(s, 'set:restore', 'Restore purchases', 'ring', '#c88a1c', { act: 'Restore' }));
-  if (top.length) { heads.push(B.length); B.push(setHead('Eggscape', s)); B.push(...top); }
-  if (remCan()) { heads.push(B.length); B.push(setHead('Notifications', s)); B.push(remCard(s)); } // 0.8.17: first, so it is in the first screenful (app only, never for a child profile)
-  heads.push(B.length); B.push(setHead('Sound and feel', s));
-  if (portal.showMuteButton) { B.push(setRow(s, 'sfx', 'Sound', 'sound', '#3a80ea', { on: save.sfx })); B.push(setRow(s, 'music', 'Music', 'note', '#9a5ae8', { on: save.music })); }
-  if (__APP__ || (typeof navigator !== 'undefined' && navigator.vibrate)) B.push(setRow(s, 'vibe', 'Vibration', 'buzz', '#e8702f', { on: on(save.vibe) }));
-  B.push(setRow(s, 'shake', 'Screen shake', 'shake', '#d8453a', { on: on(save.shake) && !save.calm, sub: save.calm ? 'Off while Calm motion is on' : null }));
-  heads.push(B.length); B.push(setHead('Gameplay', s));
-  const sp = ringSpeed(), k = RING_SPEEDS.indexOf(sp);
-  const rsLook = focusLook(pg.hl, G.t, save.calm); // the first visit (the Settings mark): the ring round this row ~4 s or until a touch
+  const rsLook = focusLook(pg.hl, G.t, save.calm); // the first visit (the Settings mark): the ring round the speed card ~4 s or until a touch
   if (pg.hl && !rsLook && G.t - pg.hl.t0 >= 0) pg.hl = null;
-  const rsCard = setCard(s, 'Ring speed', 'ring', '#2fa84f', rsLabel(sp), 46 * s, (x, y, w) => ringSpeedCtl(x, y, w, s, k));
-  const rsB = rsLook ? { ...rsCard, draw: (x, y, w) => { rsCard.draw(x, y, w); focusDraw(ctx, ui, rsLook, { x, y, w, h: rsCard.h }, 16 * s, s); } } : rsCard;
-  B.push(rsB);
-  B.push(setCard(s, 'Difficulty', 'flag', '#e0a21c', null, 42 * s, (x, y, w) => modeRow(x, y, w, 42 * s, s)));
-  B.push(setRow(s, 'set:adapt', 'Adaptive help', 'sparkle', '#e0507e', { on: save.adapt !== false, sub: 'Help, dares and villains that fit how you play' })); // the Pacer's switch (src/engine/pacer.js)
-  heads.push(B.length); B.push(setHead('Display', s));
-  if (!PERF.guess) PERF.guess = deviceGuess(); // the picture advisor (src/perf.js advise) wants to know what this phone can do
-  const gAdv = gfxAdvise(save, window.devicePixelRatio || 1), gl = gAdv.tip || gAdv.line;
-  B.push(setCard(s, 'Graphics', 'sparkle', '#2aa7a0', null, 42 * s, (x, y, w) => segRow('gfx:', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], save.gfx, x, y, w, 42 * s, s), gl));
-  const fl = save.fps === 30 ? 'Saves battery, keeps the phone cool' : VSYNC.iv > 28 ? 'This phone is saving power: its screen runs at 30' : save.fps === 60 ? 'Smoothest motion, uses more battery' : `Now ${PERF.fpsCap} fps`; // 0.8.18: Low Power Mode (iPhone) holds 30 Hz whatever is picked here
-  B.push(setCard(s, 'Frame rate', 'fps', '#3a80ea', null, 42 * s, (x, y, w) => segRow('fps:', [['auto', 'Auto'], [30, '30 fps'], [60, '60 fps']], save.fps, x, y, w, 42 * s, s), fl));
-  B.push(setRow(s, 'calm', 'Calm motion', 'leaf', '#4aa83a', { on: !!save.calm, sub: 'No shake or flashes' }));
-  heads.push(B.length); B.push(setHead('Speed checks', s)); // the tools for a slow phone, below the everyday settings
-  B.push(setRow(s, 'set:fpsshow', 'Show fps', 'dial', '#8a6ad0', { on: !!save.showFps }));
-  B.push(setRow(s, 'set:speed', 'Speed test', 'watch', '#e8702f', { act: 'Start' }));
-  B.push(setRow(s, 'set:log', 'Share speed log', 'file', '#5a7aa8', { act: 'Share' })); // 0.8.7: the game notes frame rates and hitches by itself; this hands the file over
-  B.push(...xsSetBlocks(s)); // 0.8.17: Privacy policy, Reset progress (their own block, last)
-  if (land) B.push({ h: 28 * s, gap: 8 * s, draw: (x, y, w) => setFooter(x + w / 2, y + 14 * s, s) }); // the version and the support id (a tap copies them)
-  G.setRect = V;
-  let BL = B, BR = null;
-  if (two) { // the top rows (rate, no videos, restore), the Notifications card (in the first screenful), then Gameplay (ring speed, difficulty, the help), the
-    // rest in their order; the page splits where the two columns come out the most even (a section cut in two repeats its
-    // heading on the right)
-    const secs = heads.map((h, i) => B.slice(h, heads[i + 1] ?? B.length)), tail = B.slice(0, heads[0] || 0), gi = secs.findIndex((q) => q.includes(rsB)), ti = top.length ? 0 : -1, ni = remCan() ? ti + 1 : -1;
-    const ord = [...tail, ...(ti >= 0 ? secs[ti] : []), ...(ni >= 0 && ni !== gi ? secs[ni] : []), ...(gi >= 0 ? secs[gi] : []), ...secs.filter((q, i) => i !== gi && i !== ni && i !== ti).flat()], hd = new Set(heads.map((h) => B[h]));
-    let best = null, cur = null;
-    for (let i = 1; i < ord.length; i++) {
-      if (hd.has(ord[i - 1])) cur = ord[i - 1];
-      if (hd.has(ord[i - 1]) || !hd.has(ord[i]) && !cur) continue; // never a heading left alone at a column's foot
-      const l = ord.slice(0, i), r = hd.has(ord[i]) ? ord.slice(i) : [cur, ...ord.slice(i)], m = Math.max(pageColH(l, s), pageColH(r, s));
-      if (!best || m < best.m) best = { m, l, r };
-    }
-    if (best) { BL = best.l; BR = best.r; }
+  const top = setTopGrid(s), sw = setSwitches(s), play = setPlay(s, rsLook), list = setList(s), links = setLinks(s);
+  const Lc = [top, sw].filter(Boolean), Rc = [play, list, links];
+  if (land) Rc.push({ h: 28 * s, gap: 8 * s, draw: (x, y, w) => setFooter(x + w / 2, y + 14 * s, s) }); // the version and the support id (a tap copies them)
+  let i = 0; const rise = (b) => setRise(b, i++);
+  const BL = (two ? Lc : [...Lc, ...Rc]).map(rise), BR = two ? Rc.map(rise) : null;
+  for (const col of [BL, BR]) { // a tall phone: the room left over is shared out between the blocks (no empty band above Done)
+    if (!col) continue;
+    const spare = V.h - pageColH(col, s) - 18 * s, per = spare > 0 ? Math.min(spare / col.length, 36 * s) : 0;
+    if (per > 0) col.forEach((b) => { b.gap = (b.gap ?? 10 * s) + per; });
   }
-  if (G.setRsAt) { // the first visit: the ring speed row in view (on a short screen the page starts scrolled to it)
-    const col = BR && BR.includes(rsB) ? BR : BL;
-    G.setRsAt = false; let yy = 0; for (const b of col) { yy += b.gap ?? 10 * s; if (b === rsB) break; yy += b.h; }
-    const H = Math.max(pageColH(BL, s), BR ? pageColH(BR, s) : 0) + 18 * s; focusTrip(pg, focusY(yy, rsCard.h, V.h, Math.max(0, H - V.h), s), save.calm); // scrolled to (about 0.4 s), the row in the upper middle
+  G.setRect = V;
+  if (G.setRsAt) { // the first visit: the speed card in view (on a short screen the page starts scrolled to it)
+    G.setRsAt = false; const col = BR || BL, pi = col.findIndex((b) => b.anchor === 'rs'); let yy = 0; for (let j = 0; j <= pi; j++) { yy += col[j].gap ?? 10 * s; if (j < pi) yy += col[j].h; }
+    const H = Math.max(pageColH(BL, s), BR ? pageColH(BR, s) : 0) + 18 * s; focusTrip(pg, focusY(yy, play.h, V.h, Math.max(0, H - V.h), s), save.calm);
   }
   if (BR) pageScroll2(BL, BR, pg, V, x0, x0 + cw + cgap, cw, s);
-  else pageScroll(B, pg, V, x0, cw, s, true);
+  else pageScroll(BL, pg, V, x0, cw, s, true);
+  ctx.restore();
+  if (clipOn && from && O.from) { // the gear itself, turning as the page grows out of it (and back in on Done)
+    const ga = clamp(1 - open * 1.6, 0, 1);
+    if (ga > 0) { ctx.save(); ctx.globalAlpha *= ga; ctx.translate(from.x, from.y); ctx.rotate((kOut > 0 ? -1 : 1) * open * Math.PI * 1.2); settingsIcon(ctx, 0, 0, 40 * s, '#fff4dc'); ctx.restore(); }
+  }
+  if (O.out != null || kIn < 0.6) { ui.buttons.length = 0; return; } // no taps while it opens or folds away
+  drawSetSheet(s);
 }
-// a segmented control on a cream card: a recessed track, the chosen option a raised green key (like Easy/Medium/Hard)
-function segRow(pre, opts, cur, x, y, w, h, s) {
-  const p = 3 * s, bw = (w - 2 * p) / opts.length;
-  ui.well(x, y, w, h, { r: h / 2, s });
+// the two sheets: Picture (Graphics, Frame rate) and Speed tools (Show fps, Speed test, Share speed log, a test reminder).
+// They rise from the bottom with a little overshoot over a dimmed page, and sink back on Done, a tap above them or Back.
+function drawSetSheet(s) {
+  const S = G.setSheet;
+  if (!S) return;
+  const outK = S.out == null ? 0 : save.calm ? 1 : clamp((G.t - S.out) / SHEET_OUT, 0, 1);
+  if (outK >= 1) { G.setSheet = null; return; }
+  const inK = save.calm ? 1 : clamp((G.t - S.t0) / SHEET_IN, 0, 1), k = backK(inK) * (1 - CB.smooth(outK)), a = Math.min(1, inK * 2) * (1 - outK);
+  const A = ui.A, u = ui.u;
+  ui.buttons.length = 0; ui.rects.length = 0; // only the sheet takes taps now (the page under it is covered)
+  ctx.save(); ctx.globalAlpha *= a; ctx.fillStyle = 'rgba(8,3,20,0.62)'; ctx.fillRect(0, 0, W_, H_); ctx.restore();
+  const w = Math.min(A.w - 24 * s, 520 * s), x = A.cx - w / 2, rows = [];
+  if (S.kind === 'pic') {
+    if (!PERF.guess) PERF.guess = deviceGuess(); // the picture advisor (src/perf.js advise) wants to know what this phone can do
+    const gAdv = gfxAdvise(save, window.devicePixelRatio || 1), gl = gAdv.tip || gAdv.line;
+    const fl = save.fps === 30 ? 'Saves battery, keeps the phone cool' : VSYNC.iv > 28 ? 'This phone is saving power: its screen runs at 30' : save.fps === 60 ? 'Smoothest motion, uses more battery' : `Now ${PERF.fpsCap} fps`; // 0.8.18: Low Power Mode (iPhone) holds 30 Hz whatever is picked here
+    rows.push({ cap: 'GRAPHICS', h: 50 * s, hint: gl, draw: (X, Y, W, H) => segRowD('gfx:', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], save.gfx, X, Y, W, H, s) });
+    rows.push({ cap: 'FRAME RATE', h: 50 * s, hint: fl, draw: (X, Y, W, H) => segRowD('fps:', [['auto', 'Auto'], [30, '30 fps'], [60, '60 fps']], save.fps, X, Y, W, H, s) });
+  } else {
+    rows.push({ h: 52 * s, draw: (X, Y, W, H) => { ctx.save(); ctx.fillStyle = ctx.strokeStyle = '#c9b6ff'; SI.dial(ctx, X + 15 * s, Y + H / 2, 28 * s); ctx.restore(); ui.text('Show fps', X + 40 * s, Y + H / 2, { size: 18.5 * s, color: '#fff', tag: 'set:l:fps' }); setSwitchD('set:fpsshow', X + W - 62 * s, Y + H / 2 - 17 * s, 62 * s, 34 * s, !!save.showFps); ui.buttons.push({ id: 'set:fpsshow', x: X, y: Y, w: W, h: H }); } });
+    const half = (w - 32 * s - 10 * s) / 2;
+    rows.push({ h: 54 * s, draw: (X, Y, W, H) => {
+      ui.button('set:speed', 'Speed test', X, Y, half, H, { face: ui.faceOf('#f07a2a'), size: 17 * s, icon: (c, X2, Y2, S2) => { c.save(); c.fillStyle = c.strokeStyle = '#fff'; SI.watch(c, X2, Y2, S2); c.restore(); }, iconS: 1.3 });
+      ui.button('set:log', 'Share log', X + half + 10 * s, Y, half, H, { face: ui.faceOf('#4a76c0'), size: 17 * s, icon: (c, X2, Y2, S2) => { c.save(); c.fillStyle = '#fff'; SI.file(c, X2, Y2, S2); c.restore(); }, iconS: 1.3 });
+    } });
+    if (remCan()) {
+      const I = remInfo(), fix = !remSys() && I.strict && I.battery === 'saver' && remOn();
+      rows.push({ h: 54 * s, draw: (X, Y, W, H) => {
+        if (fix) { ui.button('set:remtest', 'Test reminder', X, Y, half, H, { face: ui.faceOf('#3a80ea'), size: 16 * s, icon: (c, X2, Y2, S2) => { c.save(); c.fillStyle = '#fff'; SI.bell(c, X2, Y2, S2); c.restore(); } }); ui.button('set:remsys', 'Battery', X + half + 10 * s, Y, half, H, { kind: 'orange', size: 16 * s, icon: (c, X2, Y2, S2) => settingsIcon(c, X2, Y2, S2 * 1.05, '#fff4dc') }); }
+        else ui.button('set:remtest', 'Send a test reminder', X, Y, W, H, { face: ui.faceOf('#3a80ea'), size: 17 * s, icon: (c, X2, Y2, S2) => { c.save(); c.fillStyle = '#fff'; SI.bell(c, X2, Y2, S2); c.restore(); } });
+      } });
+    }
+  }
+  const title = S.kind === 'pic' ? 'Picture' : 'Speed tools', capS = 13.5 * s, hintS = 13 * s, bh = 54 * s;
+  let H = 24 * s + 30 * s + 14 * s;
+  for (const r of rows) H += (r.cap ? capS + 10 * s : 0) + r.h + (r.hint ? hintS + 12 * s : 0) + 16 * s;
+  H += bh + 18 * s + Math.max(0, H_ - A.y1);
+  const y0 = H_ - H + (1 - k) * (H + 20 * s), y = y0;
+  ctx.save();
+  ui.roundRect(x, y, w, H + 40 * s, 26 * s); const g = ctx.createLinearGradient(0, y, 0, y + H); g.addColorStop(0, '#4a2f86'); g.addColorStop(1, '#251448'); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 3 * s; ctx.strokeStyle = 'rgba(255,214,90,0.85)'; ctx.stroke();
+  ui.roundRect(x + w / 2 - 22 * s, y + 9 * s, 44 * s, 5 * s, 2.5 * s); ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fill(); // the grab bar
+  let yy = y + 24 * s + 15 * s;
+  ui.text(title, A.cx, yy, { size: 24 * s, align: 'center', color: '#fff', stroke: '#2a1550', strokeW: 4 * s, tag: 'set:sheet:title' });
+  yy += 15 * s + 14 * s;
+  const ix = x + 16 * s, iw = w - 32 * s;
+  for (const r of rows) {
+    if (r.cap) { ui.text(r.cap, ix, yy + capS / 2, { size: capS, color: '#c7b4f0', tag: 'set:sheet:' + r.cap }); yy += capS + 10 * s; }
+    r.draw(ix, yy, iw, r.h); yy += r.h;
+    if (r.hint) { ui.text(r.hint, A.cx, yy + 6 * s + hintS / 2, { size: hintS, align: 'center', color: '#b9a6e6', maxW: iw, tag: 'set:sheet:hint' }); yy += hintS + 12 * s; }
+    yy += 16 * s;
+  }
+  ui.button('set:sheetx', 'Done', ix, yy, iw, bh, { kind: 'primary', icon: ICON.check, size: 20 * s });
+  ctx.restore();
+  ui.buttons.push({ id: 'set:sheetx', x: 0, y: 0, w: W_, h: Math.max(0, y) }); // a tap above the sheet closes it too
+  if (S.out != null || inK < 0.5) ui.buttons.length = 0;
+  if (S.out != null || inK < 1) ui.rects.length = 0; // (moving: the overlap check looks at it once it has landed)
+}
+// the sheet's segmented control: a dark track, the chosen option a raised green key
+function segRowD(pre, opts, cur, x, y, w, h, s) {
+  const p = 4 * s, bw = (w - 2 * p) / opts.length;
+  ui.roundRect(x, y, w, h, h / 2); ctx.fillStyle = 'rgba(10,4,26,0.55)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.stroke();
   opts.forEach(([v, label], i) => {
-    const on = cur === v, size = Math.min(15.5 * s, h * 0.4, (bw - 8 * s) / Math.max(3, label.length * 0.56));
-    const hit = { x: x + p + i * bw, y, w: bw, h };
-    if (on) ui.button(pre + v, label, x + p + i * bw, y + p, bw, h - 2 * p - 1 * s, { kind: 'primary', round: h / 2, size, hit });
-    else ui.button(pre + v, label, x + p + i * bw, y + p, bw, h - 2 * p, { ghost: true, textColor: ui.C.ink2, size, hit });
+    const on = (cur ?? 'auto') === v, size = Math.min(16 * s, h * 0.4, (bw - 8 * s) / Math.max(3, label.length * 0.56)), hit = { x: x + p + i * bw, y, w: bw, h }; // (nothing saved yet = Auto)
+    if (on) ui.button(pre + v, label, x + p + i * bw, y + p, bw, h - 2 * p, { kind: 'primary', round: (h - 2 * p) / 2, size, hit });
+    else ui.button(pre + v, label, x + p + i * bw, y + p, bw, h - 2 * p, { ghost: true, textColor: '#cdbdf2', size, hit });
   });
 }
 
@@ -15166,7 +15261,6 @@ function setFooter(cx, cy, s) {
   ui.buttons.push({ id: 'xs:sid', x: cx - w / 2 - 12 * s, y: cy - 12 * s, w: w + 24 * s, h: 24 * s });
 }
 // the rows for drawSettings (one line there): their own block, after everything else
-const xsSetBlocks = (s) => [setHead('Privacy and data', s), setRow(s, 'xs:privacy', 'Privacy policy', 'shield', '#3a80ea', { act: 'Read' }), setRow(s, 'xs:reset', 'Reset progress', 'restart', '#d8453a', { act: 'Reset' })];
 
 // the pages behind them, drawn in place of the Settings list while G.setSub is up (its own scroller swapped in)
 function xsOpen(kind) {
