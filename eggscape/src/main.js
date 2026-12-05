@@ -10460,7 +10460,7 @@ function drawPause() {
   const lx = wide ? A.x + (A.w / 2 - iw) / 2 + pad / 4 : A.cx - iw / 2, rx = wide ? A.cx + (A.w / 2 - iw) / 2 - pad / 4 : lx;
   const sold = !earlyDays() && G.li >= 0, play = sim.state === 'play';
   const canHelp = sold && play, sk = sold && skipNow(), HP = G.pauseHelp && G.pauseHelp.run === G.run ? G.pauseHelp : null;
-  const adRow = canHelp && sk && pauseNoAds(); // (the Ad-free pill's own row under a full pill row)
+  const adRow = canHelp && sk && pauseNoAds() && !wide, ad3 = canHelp && sk && pauseNoAds() && wide; // (the Ad-free pill's own row under a full pill row; a phone on its side has no height for a row more: three pills share the row)
   const SH = 46 * q, RS = 68 * q, D = 84 * q, RH = 98 * q, PH = 70 * q, pg2 = wide ? clamp((A.y1 - top - T - RS - RH - (adRow ? 140 : 70) * q) / (adRow ? 5 : 4), 8 * q, 20 * q) : clamp(A.h * 0.026, 16 * q, 26 * q), pills = canHelp || sk || pauseNoAds(); // pg2: the one gap (slider, thumb row, pills, and under them)
   const blockH = RH + (pills ? pg2 + PH : 0) + (adRow ? pg2 + PH : 0), y0 = top + T, y1 = A.y1 - pg2;
   // where the level stands: eggs home, the clock, the three stars (pictures and numbers only)
@@ -10492,13 +10492,13 @@ function drawPause() {
     // 2026-12-05 (mykee 13:05: "properly design that ad free button ... Just simply put ad free"): "Ad-free" with a small
     // no-ads mark, a peer of the pills (their height, radius, font, gap). It takes the free half of the pill row; when
     // Help and Skip fill it, it is a full-width row of its own under them. Nothing else changes size.
-    const na = pauseNoAds(), n = (canHelp ? 1 : 0) + (sk ? 1 : 0) + (na && !adRow ? 1 : 0), pw = (w - 12 * q) / 2, py = y + RH + pg2, tk = save.wallet.tickets.skip > 0, ps = 23 * q;
-    let px = n === 2 ? x : x + (w - pw) / 2;
+    const na = pauseNoAds(), n = (canHelp ? 1 : 0) + (sk ? 1 : 0) + (na && !adRow ? 1 : 0), pw = ad3 ? (w - 24 * q) / 3 : (w - 12 * q) / 2, py = y + RH + pg2, tk = save.wallet.tickets.skip > 0, ps = 23 * q;
+    let px = n >= 2 ? x : x + (w - pw) / 2;
     if (canHelp) {
       const id = HP ? HP.id : pauseHelpPick(), art = (c, X, Y, S) => drawBoosterIcon(c, id, X, Y, S, G.t);
       if (HP) { const B = ui.button('pause:help', '', px, py, pw, PH, { kind: 'primary', disabled: true, keepFace: true, icon: art, iconS: 2.2, size: 22 * q, round: PH / 2 }); pictoCheck(ctx, px + pw / 2 + 34 * q, B.cy, 30 * q, '#fff'); }
       else if (!helpOk()) { const pr = E.BOOSTERS[id].price; ui.button('pause:help', String(pr), px, py, pw, PH, { kind: save.wallet.coins >= pr ? 'gold' : 'off', dim: 1, icon: art, iconS: 2.1, size: 23 * q, round: PH / 2 }); } // (2026-12-04: the day's free help is used: the booster for its price)
-      else ui.button('pause:help', 'Help', px, py, pw, PH, { kind: 'ad', ad: !ads.premium, icon: art, iconS: 2.1, size: ps, round: PH / 2 });
+      else ui.button('pause:help', 'Help', px, py, pw, PH, { kind: 'ad', ad: !ads.premium, icon: art, iconS: ad3 ? 1.5 : 2.1, size: ps, round: PH / 2 }); // (three pills in a row: a smaller booster so "Help" keeps the pills' font size)
       px += pw + 12 * q;
     }
     if (sk) { ui.button('pause:skip', 'Skip', px, py, pw, PH, { ...(tk ? { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.6 } : { face: ui.faceOf('#5a6ee0'), ad: !ads.premium && skipWays()[0] === 'ad', icon: ICON.next, iconS: 1.5 }), size: ps, round: PH / 2 }); px += pw + 12 * q; }
