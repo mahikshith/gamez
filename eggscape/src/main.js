@@ -10840,6 +10840,12 @@ function drawSettings() {
   }
   const vt = hy + hh + 8 * s, V = { x: A.x, y: vt, w: A.w, h: Math.max(60, vb - vt) };
   const B = [], on = (v) => v !== false, heads = [];
+  // 2026-12-05 (mykee: "Push all the important settings to the top like rate"): rating, no videos and restore lead the page
+  const top = [];
+  if (rateUrl()) top.push(setRow(s, 'set:rate', 'Rate Eggscape', 'star', '#f0a81c', { act: 'Rate' })); // where a player rates when he wants to (the store's page)
+  if (ads.moneyShop && !ads.premium && !OF.childSafe(save)) top.push(setRow(s, 'set:novideo', 'No videos', 'novideo', '#7a48e8', { act: 'See' })); // the sheet of Unlock Everything (no payment starts here)
+  if (ads.canBuyPremium || ads.premium) top.push(setRow(s, 'set:restore', 'Restore purchases', 'ring', '#c88a1c', { act: 'Restore' }));
+  if (top.length) { heads.push(B.length); B.push(setHead('Eggscape', s)); B.push(...top); }
   if (remCan()) { heads.push(B.length); B.push(setHead('Notifications', s)); B.push(remCard(s)); } // 0.8.17: first, so it is in the first screenful (app only, never for a child profile)
   heads.push(B.length); B.push(setHead('Sound and feel', s));
   if (portal.showMuteButton) { B.push(setRow(s, 'sfx', 'Sound', 'sound', '#3a80ea', { on: save.sfx })); B.push(setRow(s, 'music', 'Music', 'note', '#9a5ae8', { on: save.music })); }
@@ -10861,21 +10867,19 @@ function drawSettings() {
   const fl = save.fps === 30 ? 'Saves battery, keeps the phone cool' : VSYNC.iv > 28 ? 'This phone is saving power: its screen runs at 30' : save.fps === 60 ? 'Smoothest motion, uses more battery' : `Now ${PERF.fpsCap} fps`; // 0.8.18: Low Power Mode (iPhone) holds 30 Hz whatever is picked here
   B.push(setCard(s, 'Frame rate', 'fps', '#3a80ea', null, 42 * s, (x, y, w) => segRow('fps:', [['auto', 'Auto'], [30, '30 fps'], [60, '60 fps']], save.fps, x, y, w, 42 * s, s), fl));
   B.push(setRow(s, 'calm', 'Calm motion', 'leaf', '#4aa83a', { on: !!save.calm, sub: 'No shake or flashes' }));
+  heads.push(B.length); B.push(setHead('Speed checks', s)); // the tools for a slow phone, below the everyday settings
   B.push(setRow(s, 'set:fpsshow', 'Show fps', 'dial', '#8a6ad0', { on: !!save.showFps }));
   B.push(setRow(s, 'set:speed', 'Speed test', 'watch', '#e8702f', { act: 'Start' }));
   B.push(setRow(s, 'set:log', 'Share speed log', 'file', '#5a7aa8', { act: 'Share' })); // 0.8.7: the game notes frame rates and hitches by itself; this hands the file over
-  if (ads.moneyShop && !ads.premium && !OF.childSafe(save)) B.push(setRow(s, 'set:novideo', 'No videos', 'novideo', '#7a48e8', { act: 'See' })); // the sheet of Unlock Everything (no payment starts here)
-  if (ads.canBuyPremium || ads.premium) B.push(setRow(s, 'set:restore', 'Restore purchases', 'ring', '#c88a1c', { act: 'Restore' }));
-  if (rateUrl()) B.push(setRow(s, 'set:rate', 'Rate Eggscape', 'star', '#f0a81c', { act: 'Rate' })); // 2026-12-05: where a player rates when he wants to (the store's page)
   B.push(...xsSetBlocks(s)); // 0.8.17: Privacy policy, Reset progress (their own block, last)
   if (land) B.push({ h: 28 * s, gap: 8 * s, draw: (x, y, w) => setFooter(x + w / 2, y + 14 * s, s) }); // the version and the support id (a tap copies them)
   G.setRect = V;
   let BL = B, BR = null;
-  if (two) { // the Notifications card first (in the first screenful), then Gameplay (ring speed, difficulty, the help), the
+  if (two) { // the top rows (rate, no videos, restore), the Notifications card (in the first screenful), then Gameplay (ring speed, difficulty, the help), the
     // rest in their order; the page splits where the two columns come out the most even (a section cut in two repeats its
     // heading on the right)
-    const secs = heads.map((h, i) => B.slice(h, heads[i + 1] ?? B.length)), tail = B.slice(0, heads[0] || 0), gi = secs.findIndex((q) => q.includes(rsB)), ni = remCan() ? 0 : -1;
-    const ord = [...tail, ...(ni >= 0 && ni !== gi ? secs[ni] : []), ...(gi >= 0 ? secs[gi] : []), ...secs.filter((q, i) => i !== gi && i !== ni).flat()], hd = new Set(heads.map((h) => B[h]));
+    const secs = heads.map((h, i) => B.slice(h, heads[i + 1] ?? B.length)), tail = B.slice(0, heads[0] || 0), gi = secs.findIndex((q) => q.includes(rsB)), ti = top.length ? 0 : -1, ni = remCan() ? ti + 1 : -1;
+    const ord = [...tail, ...(ti >= 0 ? secs[ti] : []), ...(ni >= 0 && ni !== gi ? secs[ni] : []), ...(gi >= 0 ? secs[gi] : []), ...secs.filter((q, i) => i !== gi && i !== ni && i !== ti).flat()], hd = new Set(heads.map((h) => B[h]));
     let best = null, cur = null;
     for (let i = 1; i < ord.length; i++) {
       if (hd.has(ord[i - 1])) cur = ord[i - 1];
