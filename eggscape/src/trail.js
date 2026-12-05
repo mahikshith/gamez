@@ -188,8 +188,10 @@ export function trailWin(save, w, k, stars) {
   put(save, 'paid', key(w, k), 1);
   return { coins: fresh ? F.first : F.replay, fresh, stars, prev };
 }
+// stop k's first win has been paid: a win of it now is a replay (main.js counts it in the day's FAUCETS.replay.perDay)
+export const trailPaid = (save, w, k) => !!(save && save.trail && save.trail.paid && save.trail.paid[key(w, k)]);
 // what a win of stop k would pay now (trailWin's coins, nothing filed)
-export const trailPay = (save, w, k) => (save.trail && save.trail.paid && save.trail.paid[key(w, k)] ? FAUCETS.sideQuest.replay : FAUCETS.sideQuest.first);
+export const trailPay = (save, w, k) => (trailPaid(save, w, k) ? FAUCETS.sideQuest.replay : FAUCETS.sideQuest.first);
 // ---- THE LUCKY RUN ON THE TRAIL (mykee 2026-12-04 03:19: "integrate bean stack lucky run into the farm star trail but
 // ditch the ladder, but integrate the levels and like I said make them harder"). What the run was (src/run.js: dealt
 // twist vaults in a row, ONE of three powers after each win, a chest that grows) lives on the trail's road now:

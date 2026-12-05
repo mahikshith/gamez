@@ -66,6 +66,10 @@ ok(TR.TRAILS.every((T) => E.SKINS[T.skin] && E.SKINS[T.skin].trail === T.w && E.
   const w1 = TR.trailWin(s, 0, 0, 2), w2 = TR.trailWin(s, 0, 0, 1), w3 = TR.trailWin(s, 0, 0, 3);
   ok(w1.fresh && !w2.fresh && w1.coins > w2.coins && TR.trailStars(s, 0, 0) === 3 && w3.prev === 2, 'a first win pays more than a replay; the best stars are kept (a worse replay takes none away)');
   ok(TR.trailPay(s, 0, 0) === w2.coins && TR.trailPay(s, 0, 1) === w1.coins, 'what a win would pay is told without filing it');
+  { // 2026-12-05 review: a replayed stop counts in the same daily replay cap as the road's (main.js computeResult / endRun)
+    const MAIN = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+    ok(TR.trailPaid(s, 0, 0) && !TR.trailPaid(s, 0, 1) && /trOff = trRe && !MINT\.replayPays\(save\.mint, today\(\)\)/.test(MAIN) && /coins = stars && !trOff \? TRL\.trailPay\(/.test(MAIN) && /\|\| G\.result\.trRp\) save\.mint = MINT\.replayTake\(/.test(MAIN), 'a replayed trail stop pays only inside the day\'s replay.perDay, and uses one of them');
+  }
   ok(TR.trailPlayable(s, 0, 1) && TR.trailNext(s, 0) === 1, 'the second stop opens');
   for (let k = 1; k < T0.levels.length; k++) TR.trailWin(s, 0, k, 1);
   ok(TR.trailWon(s, 0) && TR.trailNext(s, 0) === -1 && TR.trailChestReady(s, 0), 'every stop won: the chest is ready');

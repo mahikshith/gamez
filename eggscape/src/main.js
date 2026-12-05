@@ -6658,11 +6658,14 @@ function computeResult() {
   const fresh = G.li >= 0 ? stars > bestStarsOf(L.id) : true, replay = G.li >= 0 && !fresh, rpOff = replay && !MINT.replayPays(save.mint, today());
   let coins = (rpOff ? 0 : E.levelCoins({ stars, saved: st.saved, eggs: st.total, perfect: st.perfect, levelId: L.id, hard: isHardLevel(L) && G.li >= 0, fresh, easy: G.li >= 0 && sim.mode === 'easy' }).total) + bonusCoins;
   const stamp = G.li === -3 ? luckyStamp() : G.li === -1 && stars && save.daily.paid !== today() ? dailyStamp() : null; // 0.8.22 the Daily's stamp card (a Lucky Run's vault: its place on the run's row)
-  if (G.li === -4) coins = stars ? TRL.trailPay(save, G.trailAt.w, G.trailAt.k) : 0;
+  // 2026-12-05 review: a replayed trail stop is a replay like the road's: it pays only inside the day's FAUCETS.replay.perDay
+  // (the same count), then nothing (trRp: a paid one, counted when the win is filed)
+  const trRe = G.li === -4 && stars > 0 && TRL.trailPaid(save, G.trailAt.w, G.trailAt.k), trOff = trRe && !MINT.replayPays(save.mint, today());
+  if (G.li === -4) coins = stars && !trOff ? TRL.trailPay(save, G.trailAt.w, G.trailAt.k) : 0;
   else if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // (0.8.23 a star trail's level pays the side quest's first-win coins once, then its replay coins)
   // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
-  return { replay, rpOff, broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
+  return { replay, rpOff, trRp: trRe && !trOff, broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
     goals: goals.map((g, i) => ({ long: g.long, kind: g.kind, bk: g.b && g.b.kind, ok: sc.met[i], res: GL.outcome(g, F, sc.met[i]) })) }; // (kind: the win page's badge icon)
 }
 
@@ -6720,7 +6723,7 @@ function onWin() {
     G.result.coins += G.result.online;
     const P = E.payWin(save.wallet, G.result.coins, ads.moneyShop);
     ledger(ledWhy); save.wallet = P.wallet; G.result.coins = P.coins; G.result.goldHour = P.doubled; ledger('win'); ledWhy = 'win';
-    if (G.result.replay && !G.result.rpOff) save.mint = MINT.replayTake(save.mint, today()); // one of the day's paid replays used
+    if ((G.result.replay && !G.result.rpOff) || G.result.trRp) save.mint = MINT.replayTake(save.mint, today()); // one of the day's paid replays used (a trail stop's too)
     // 0.8.17: the win page's videos share the Mint's pot a day (Double coins, the Bonus chest's coins): offered only while
     // it holds them (2026-12-04: and the day's ceiling too; a win that paid nothing has nothing to double)
     if (G.result.coins > 0) save.mint = MINT.playTake(save.mint, today(), G.result.coins); // (2026-12-04: a win's coins raise the day's video budget)
