@@ -514,7 +514,11 @@ const CHICK_BUMPS = 16;
 
 // Fluffy hatched chick with a shell cap, drawn 1.5x the egg size s (it must read next to the creatures). flap 0..1 flutters;
 // peck 0..1 bows it down to peck the floor (it pecks thorns away), with crumbs flying.
-export function drawChick(ctx, cx, cy, s, t = 0, flap = 0, peck = 0) {
+// sun 0..1 (0.8.21, mykee: "make sure that the glow chick is differentiated from sun flame chick visually as well"): the
+// gold flame's chick in a vault. Where the glow chick is pale lemon with a star and turning light rays, the sun flame
+// chick is amber to ember orange, wears a crest of living flame in place of the shell cap and has a brave brow.
+// sun = how high its fire burns: 1 = its roar is ready, lower = spent (embers).
+export function drawChick(ctx, cx, cy, s, t = 0, flap = 0, peck = 0, sun = 0) {
   if (!(s > 0)) return;
   ctx.save();
   try {
@@ -529,6 +533,13 @@ export function drawChick(ctx, cx, cy, s, t = 0, flap = 0, peck = 0) {
     const bob = peck ? 0 : Math.sin(t * (3 + flap * 9)) * (1 + flap * 1.5);
     const dip = peck ? Math.pow(0.5 + 0.5 * Math.sin(t * 13), 3) * peck : 0;
     ctx.translate(0, bob);
+    sun = clamp(sun || 0, 0, 1);
+    const LINE = sun ? '#8f3a10' : '#a8661a';
+    if (sun) { // the warmth round it
+      const hg = ctx.createRadialGradient(0, 4, 20, 0, 4, 62);
+      hg.addColorStop(0, `rgba(255,150,40,${(0.34 * sun).toFixed(3)})`); hg.addColorStop(1, 'rgba(255,150,40,0)');
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 4, 62, 0, TAU); ctx.fill();
+    }
 
     // legs (dangle when fluttering)
     ctx.strokeStyle = '#8a4a0a';
@@ -570,13 +581,13 @@ export function drawChick(ctx, cx, cy, s, t = 0, flap = 0, peck = 0) {
     };
     fluff();
     const g = ctx.createRadialGradient(-8, -4, 4, 0, 10, 42);
-    g.addColorStop(0, '#fff7a8');
-    g.addColorStop(0.55, '#ffd93a');
-    g.addColorStop(1, '#f2a91c');
+    g.addColorStop(0, sun ? '#fff0a0' : '#fff7a8');
+    g.addColorStop(0.55, sun ? '#ffb22a' : '#ffd93a');
+    g.addColorStop(1, sun ? '#f0621a' : '#f2a91c');
     ctx.fillStyle = g;
     ctx.fill();
     ctx.lineWidth = o;
-    ctx.strokeStyle = '#a8661a';
+    ctx.strokeStyle = LINE;
     ctx.stroke();
 
     // wings: tiny, beat faster and wider as flap rises
@@ -594,10 +605,10 @@ export function drawChick(ctx, cx, cy, s, t = 0, flap = 0, peck = 0) {
       ctx.quadraticCurveTo(10, 5, 9, 9);
       ctx.quadraticCurveTo(2, 9, -2, 5);
       ctx.closePath();
-      ctx.fillStyle = '#ffcf33';
+      ctx.fillStyle = sun ? '#ff8a24' : '#ffcf33';
       ctx.fill();
       ctx.lineWidth = o;
-      ctx.strokeStyle = '#a8661a';
+      ctx.strokeStyle = LINE;
       ctx.stroke();
       ctx.restore();
     }
@@ -618,13 +629,13 @@ export function drawChick(ctx, cx, cy, s, t = 0, flap = 0, peck = 0) {
       glint(ctx, sx * 11.5 - 1.9, fy - 2.6, 2.3);
       glint(ctx, sx * 11.5 + 1.8, fy + 2.8, 1);
     }
-    // worried brows (inner ends raised)
-    ctx.strokeStyle = '#a8661a';
-    ctx.lineWidth = Math.max(2.4, o * 0.9);
+    // worried brows (inner ends raised); the sun flame chick's are brave (inner ends low)
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = Math.max(2.4, o * 0.9) * (sun ? 1.2 : 1);
     ctx.beginPath();
     for (const sx of [-1, 1]) {
-      ctx.moveTo(sx * 6, fy - 11);
-      ctx.lineTo(sx * 16, fy - 8);
+      ctx.moveTo(sx * 5.5, fy - (sun ? 8 : 11));
+      ctx.lineTo(sx * 16, fy - (sun ? 12.5 : 8));
     }
     ctx.stroke();
     // little open beak
@@ -648,38 +659,66 @@ export function drawChick(ctx, cx, cy, s, t = 0, flap = 0, peck = 0) {
     ctx.fill();
     ctx.stroke();
 
-    // head tuft under the shell
-    ctx.strokeStyle = '#d99a1a';
-    ctx.lineWidth = Math.max(2.4, o * 0.9);
-    ctx.beginPath();
-    ctx.moveTo(-11, -24);
-    ctx.quadraticCurveTo(-16, -31, -11, -34);
-    ctx.stroke();
+    if (sun) {
+      // the crest of flame: three tongues that lick and lean, each red, then orange, then a pale core (the game's
+      // flame language: world.js fire); it sinks to embers once the roar is spent
+      const lv = 0.42 + 0.58 * sun;
+      const tongue = (bx, hgt, wid, ph, col, line) => {
+        const fl = Math.sin(t * 9 + ph) * 0.5 + Math.sin(t * 15.3 + ph * 2.1) * 0.5, H = hgt * lv * (1 + 0.1 * fl), sway = (3 + flap * 4) * fl + bx * 0.12;
+        ctx.beginPath();
+        ctx.moveTo(bx - wid, -20);
+        ctx.bezierCurveTo(bx - wid * 1.25, -20 - H * 0.45, bx + sway * 0.4 - wid * 0.3, -20 - H * 0.7, bx + sway, -20 - H);
+        ctx.bezierCurveTo(bx + sway * 0.4 + wid * 0.55, -20 - H * 0.62, bx + wid * 1.25, -20 - H * 0.4, bx + wid, -20);
+        ctx.closePath();
+        ctx.fillStyle = col; ctx.fill();
+        if (line) { ctx.lineWidth = o; ctx.strokeStyle = '#8a2408'; ctx.stroke(); }
+      };
+      for (const [layer, col] of [[1, '#f2441a'], [0.72, '#ff9a1e'], [0.42, '#fff0a0']]) {
+        tongue(-13, 25 * layer, 8.5 * layer, 0.4, col, layer === 1);
+        tongue(13, 23 * layer, 8.5 * layer, 2.7, col, layer === 1);
+        tongue(0, 40 * layer, 11 * layer, 1.5, col, layer === 1);
+      }
+      // sparks that leave the crest while it burns high
+      if (sun > 0.6) for (let i = 0; i < 3; i++) {
+        const u = mod(t * 0.9 + i * 0.37, 1);
+        ctx.fillStyle = `rgba(255,${200 - 60 * u | 0},70,${(1 - u).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc((i - 1) * 12 + Math.sin(t * 3 + i * 2) * 5, -50 - u * 26, 2.4 * (1 - u * 0.6), 0, TAU); ctx.fill();
+      }
+    } else {
+      // head tuft under the shell
+      ctx.strokeStyle = '#d99a1a';
+      ctx.lineWidth = Math.max(2.4, o * 0.9);
+      ctx.beginPath();
+      ctx.moveTo(-11, -24);
+      ctx.quadraticCurveTo(-16, -31, -11, -34);
+      ctx.stroke();
 
-    // eggshell cap, tilted, with a zigzag broken edge
-    ctx.save();
-    ctx.translate(3, -27);
-    ctx.rotate(0.22 + Math.sin(t * (2 + flap * 10)) * (0.04 + flap * 0.06));
-    ctx.beginPath();
-    ctx.moveTo(-24, 4);
-    ctx.bezierCurveTo(-24, -14, -12, -23, 0, -23);
-    ctx.bezierCurveTo(12, -23, 24, -14, 24, 4);
-    const zz = [[18, -1], [13, 6], [7, 0], [1, 7], [-5, 0], [-11, 6], [-17, -1]];
-    for (const [x, y] of zz) ctx.lineTo(x, y);
-    ctx.closePath();
-    const sg = ctx.createLinearGradient(-10, -22, 10, 6);
-    sg.addColorStop(0, '#fffdf6');
-    sg.addColorStop(1, '#e7d6b6');
-    ctx.fillStyle = sg;
-    ctx.fill();
-    ctx.lineWidth = o;
-    ctx.strokeStyle = '#6b4a2a';
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath();
-    ctx.ellipse(-9, -12, 3.5, 5, 0.5, 0, TAU);
-    ctx.fill();
-    ctx.restore();
+      // eggshell cap, tilted, with a zigzag broken edge
+      ctx.save();
+      ctx.translate(3, -27);
+      ctx.rotate(0.22 + Math.sin(t * (2 + flap * 10)) * (0.04 + flap * 0.06));
+      ctx.beginPath();
+      ctx.moveTo(-24, 4);
+      ctx.bezierCurveTo(-24, -14, -12, -23, 0, -23);
+      ctx.bezierCurveTo(12, -23, 24, -14, 24, 4);
+      const zz = [[18, -1], [13, 6], [7, 0], [1, 7], [-5, 0], [-11, 6], [-17, -1]];
+      for (const [x, y] of zz) ctx.lineTo(x, y);
+      ctx.closePath();
+      const sg = ctx.createLinearGradient(-10, -22, 10, 6);
+      sg.addColorStop(0, '#fffdf6');
+      sg.addColorStop(1, '#e7d6b6');
+      ctx.fillStyle = sg;
+      ctx.fill();
+      ctx.lineWidth = o;
+      ctx.strokeStyle = '#6b4a2a';
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath();
+      ctx.ellipse(-9, -12, 3.5, 5, 0.5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+
+    }
 
     if (peck > 0) {
       // crumbs of thorn fly off the floor at each peck
