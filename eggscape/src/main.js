@@ -1942,7 +1942,7 @@ async function press(id) {
       if (!R || R.bought || G.screen !== 'fail' || R.run !== G.run) break;
       if (save.wallet.coins < R.price) { needCoins(R.price); break; }
       save.wallet = { ...save.wallet, coins: save.wallet.coins - R.price }; R.bought = true;
-      G.stakePaid = R.stake ? { lid: G.level.id, n: R.stake } : null; if (save.mode !== 'easy') save.mint = MINT.tryTake(save.mint, today(), G.level.id); persist(); // (2026-12-05: a retry: counted, its stake paid in the price)
+      G.stakePaid = R.stake ? { lid: G.level.id, n: R.stake } : null; persist(); // (2026-12-05: its stake paid in the price; the count is of losses, onFail)
       const r = ui.buttons.find((q) => q.id === 'retry:with'), run = G.run;
       spendThen(r ? { x: r.x + r.h * 0.52, y: r.y + r.h / 2 } : null, () => {
         if (G.screen !== 'fail' || G.retryWith !== R || G.run !== run) return;
@@ -3083,7 +3083,7 @@ function failCtx(st) {
 async function takeHelp() {
   const H = G.failHelp, lid = G.level && G.level.id;
   if (!H || G.screen !== 'fail' || lid == null) return;
-  const tried = () => { G.stakePaid = null; if (G.li >= 0 && save.mode !== 'easy') { save.mint = MINT.tryTake(save.mint, today(), lid); persist(); } }; // (2026-12-05: a try the help starts is counted; the help is its stake)
+  const tried = () => { G.stakePaid = null; }; // (2026-12-05: the help is this try's stake; the count is of losses, onFail)
   const boostRun = (b) => { tried(); startLevel(G.li, b === 'golden' ? { direct: true, golden: true } : { direct: true, boost: { [b]: true } }); };
   if (H.pacer) { ENG.pacer.gave(save, lid, H.pacer); persist(); } // the Pacer's free booster or Scarecrow: once per level
   if (H.kind === 'trialChick') {
@@ -4273,7 +4273,8 @@ function pacerRetry() {
 }
 // ---- 2026-12-05 THE RETRY STAKE (MINT.STAKE; mykee 2026-12-04 17:07 "retry should also spend some coins", 2026-12-05
 // 00:57 "make it scarce"): a road level's first try of the day and its first retry are free; from the next try of the
-// same level that day a stake, the same for everyone, that climbs (a third of the level's win pay, two thirds, one win).
+// same level that day (two losses of it today, counted in onFail; review 2026-12-05: losses, not starts) a stake,
+// the same for everyone, that climbs (a third of the level's win pay, two thirds, one win).
 // It is asked wherever a try starts (the fail card's RETRY, the level card's PLAY, the pause page's restart), so no road
 // around it is free. Short of coins: one chosen video (inside the day's free help); with no help left, no video to show
 // or no connection: the try is on Easy, always free. A win right after a paid try gives the stake back (Comeback).
@@ -4296,11 +4297,10 @@ function stakeGo(src, video = false) { // video: the player chose the video over
   G.stakePaid = null; G.stakeKey = key;
   let S = stakeNow(); const lid = G.level.id;
   if (video && S && S.vid) S = { ...S, way: 'video' };
-  if (S && S.way === 'video') return rewarded('retry').then((ok) => { if (!ok) { G.stakeKey = null; return false; } helpUse('retry stake'); save.mint = MINT.tryTake(save.mint, today(), lid); persist(); return true; });
+  if (S && S.way === 'video') return rewarded('retry').then((ok) => { if (!ok) { G.stakeKey = null; return false; } helpUse('retry stake'); persist(); return true; });
   if (S && S.way === 'easy') { if (!save.easyBack) save.easyBack = save.mode; save.mode = 'easy'; G.easyLv = lid; persist(); popPrize('Easy', (c, x, y, S2) => pictoTurtle(c, x, y, S2), null, 0.5); return true; } // (Easy tries are free and not counted)
   else if (S) { save.wallet = { ...save.wallet, coins: save.wallet.coins - S.n }; ledger('stake'); G.stakePaid = { lid, n: S.n }; purse.spend({ dst: src || null }); BR.why(save, 'fail', 'stake', `a retry of level ${lid} staked ${S.n} coins`); }
-  if (save.mode !== 'easy') save.mint = MINT.tryTake(save.mint, today(), lid);
-  persist();
+  persist(); // (2026-12-05 review: a start is not counted; the loss is, in onFail: a quit is not a loss)
   return true;
 }
 // a button that starts a try, with its stake on it (S: stakeNow()): free, as it always was; coins: the label and the
@@ -6805,6 +6805,10 @@ function onFail() {
   if (G.li >= 0 && G.level) ads.fail(G.level.id);
   G.failHelp = null; G.stakePaid = null; // (2026-12-05: a lost try keeps its stake)
   G.failSpin = null;
+  // 2026-12-05 review: the stake is for a RETRY after a loss, so the day's count is of LOSSES of the level (not starts:
+  // a quit from the pause page, or a level left, is not a loss). Easy tries are free and not counted. First, so the
+  // fail card's RETRY shows the stake this loss brings.
+  if (G.li >= 0 && G.level && save.mode !== 'easy') save.mint = MINT.tryTake(save.mint, today(), G.level.id);
   if (G.li >= 0 && G.level) { // the Director: note the loss, then pick the one help card for the fail screen
     const st = G.sim.stats();
     DR.noteResult(save, G.level.id, false, { saved: st.saved }); BR.note(save, 'level');

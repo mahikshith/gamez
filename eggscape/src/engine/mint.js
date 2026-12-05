@@ -279,9 +279,9 @@ export const rewindCoins = (n) => { const w = REWIND.wins[Math.min(REWIND.wins.l
 export const STAKE = { free: 2, steps: [1 / 3, 2 / 3, 1], step: 5, why: 'a lost retry costs a little, a won one costs nothing; Easy is always free' };
 // a level's win pay: the typical win (three eggs, three stars, first try, online); a level marked hard pays its share more
 export const levelPay = (hard = false) => { const w = winParts({ stars: 3, saved: 3, eggs: 3, perfect: true, fresh: true, hard: !!hard }).total; return w + onlineBonus(w); };
-// the stake of the try that starts after n tries of the level today (0 and 1: free)
+// the stake of the try that starts after n losses of the level today (0 and 1: free; 2026-12-05 review: losses, not starts)
 export const stakeAt = (n, pay) => { const k = int(n) - STAKE.free; return k < 0 ? 0 : Math.max(STAKE.step, Math.round((int(pay) * STAKE.steps[Math.min(STAKE.steps.length - 1, k)]) / STAKE.step) * STAKE.step); };
-// the day's count of tries of level id (save.mint.rt: since its last win, Easy not counted), one more, and a win's reset
+// the day's count of losses of level id (save.mint.rt: since its last win, Easy not counted; main.js onFail), one more, and a win's reset
 export const triesToday = (mint, day, id) => { const rt = dayOf(mint, day).rt; return rt && typeof rt === 'object' ? int(rt[id]) : 0; };
 export const tryTake = (mint, day, id) => { const m = dayOf(mint, day), rt = { ...(m.rt && typeof m.rt === 'object' ? m.rt : {}) }; rt[id] = int(rt[id]) + 1; return { ...m, rt }; };
 export const tryWon = (mint, day, id) => { const m = dayOf(mint, day), rt = { ...(m.rt && typeof m.rt === 'object' ? m.rt : {}) }; delete rt[id]; return { ...m, rt }; };
