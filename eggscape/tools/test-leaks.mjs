@@ -196,5 +196,17 @@ const F = M.FAUCETS, day = '2026-12-04';
   }
   ok(!diff.length, `21 plays (levels 1 to 60, three modes and heats) end exactly as before: the same events, the same eggs${diff.length ? ' | differ: ' + diff.join(' ') : ''}`);
 }
+{ // 2026-12-05 the in-level Chick Charge (mykee 11:17, 11:18): never before level 6, one price never read from the purse, its video counted
+  const { STRIKE_FROM } = await import('../src/data/strikes.js');
+  const sell = fnBody('const chgSellOk'), price = fnBody('const chgPrice'), vid = fnBody("case 'chg:vid':"), buy = fnBody("case 'chg:buy':");
+  ok(M.CHARGE_LV.from === STRIKE_FROM && STRIKE_FROM === 6 && /save\.unlocked \|\| 1\) >= MINT\.CHARGE_LV\.from && !earlyDays\(\)/.test(sell) && /chgSellOk\(\)\) \{ chgOpen\(\)/.test(MAIN), 'the in-level buy never sells before level 6 (the chick button\'s first level), nor in the early days');
+  ok(/^const chgPrice = \(\) => MINT\.CHARGE_LV\.price;/.test(price) && !/coins|wallet|purse/.test(price.split('//')[0]) && M.CHARGE_LV.price === E.CHARGE_ITEM.price, `one price for everyone, the shop\'s Chick Charge (${M.CHARGE_LV.price}), never read from the purse`);
+  ok(/coins - n/.test(buy) && /if \(save\.wallet\.coins < n\) \{ needCoins\(n\)/.test(buy), 'short of coins: Get more coins, never a dead end');
+  const d = '2026-12-05', m0 = { day: d, play: 0 }, left0 = M.videoLeft(m0, d), m1 = M.chargeVideoTake(m0, d);
+  ok(/rewarded\('charge'\)/.test(vid) && /helpUse\(/.test(vid) && /MINT\.chargeVideoTake\(/.test(vid) && /!chgVidOk\(\)/.test(vid) && /helpOk\(\) && MINT\.chargeVideoOk/.test(MAIN), 'its video: one chosen video, counted in the day\'s free help and in the video coin budget');
+  ok(M.videoLeft(m1, d) === left0 - M.CHARGE_LV.videoWorth && M.chargeVideoOk(m0, d), `a charge video uses ${M.CHARGE_LV.videoWorth} of the day\'s video budget (${left0} -> ${M.videoLeft(m1, d)})`);
+  let m = m0, n = 0; while (M.chargeVideoOk(m, d) && n < 50) { m = M.chargeVideoTake(m, d); n++; }
+  ok(n > 0 && n < 50 && !M.chargeVideoOk(m, d), `the budget runs out: ${n} charge videos on a day with no play, then Back tomorrow`);
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall leak checks passed');
 process.exit(bad ? 1 : 0);

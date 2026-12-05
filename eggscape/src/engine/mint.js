@@ -26,6 +26,10 @@
 //           after a paid try gives it back (Comeback).
 //   REWIND  the fail card's coin Rewind 650 / 950 / 1450 (was 300 / 600 / 1000, under the Rewind booster's 550).
 //   HOARD   over six wins' worth held (950), the shop's reasons come sooner (brain.js); nothing costs more.
+//   CHARGE  the in-level Chick Charge (2026-12-05, mykee 11:17 and 11:18; CHARGE_LV below): a tap on the chick while
+//           its ring is not full offers it for the shop's Chick Charge price (SHOP 'charge', grows with the typical
+//           win like every price, the same for everyone), or one chosen video counted in the day's free help AND in the
+//           video coin budget (as much as the day's first free-coins video). Never before level 6.
 // Measured (tools/test-leaks.mjs C10, a never-shops player, 6 levels a day, every rule on): nobody is walled, the plain
 // player never needs a replay at a gate; his purse after the gates runs 316 / 785 / 1,261 / ... / 4,313 coins and he ends
 // the road with 5,540 (11,440 without the tolls), 6.2 worlds of play; the video maxer holds at most
@@ -235,6 +239,15 @@ export function videoPay(mint, day, n) {
   const m = dayOf(mint, day), paid = Math.min(int(n), videoLeft(m, day));
   return { mint: { ...m, vc: m.vc + paid, fx: m.fx + paid }, n: paid };
 }
+
+// ---- 2026-12-05 THE IN-LEVEL CHICK CHARGE (mykee 11:17: "if the user do not have enough coins or want to immediately
+// use it we can let them buy inside the game it self"; 11:18: "if the user doesn't want to spend coins they can even
+// watch an ad"). price: the shop's Chick Charge (economy.js CHARGE_ITEM is the same row); from: the first level with a
+// chick button. A video instead uses one free help (HELP) and videoWorth of the day's video coin budget, so the videos'
+// worth in a day stays inside the one budget whatever they give. Nothing here reads the purse or the player.
+export const CHARGE_LV = { from: 6, get price() { return shopPrice('charge', 225); }, get videoWorth() { return FAUCETS.freeCoins.ladder[0]; }, why: 'the power now, for coins or one chosen video; the meter itself is never sold slower' };
+export const chargeVideoOk = (mint, day) => videoLeft(mint, day) >= CHARGE_LV.videoWorth;
+export const chargeVideoTake = (mint, day) => { const m = dayOf(mint, day); return { ...m, vc: m.vc + Math.min(CHARGE_LV.videoWorth, videoLeft(m, day)) }; };
 
 // ---------------------------------------------------------------- free help, one daily allowance (2026-12-04)
 // The accepted draft 7.2c and the coin review's A6/C2 (Unity on match-3 videos: "cap Add moves placements per session,

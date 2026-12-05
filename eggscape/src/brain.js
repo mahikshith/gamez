@@ -68,6 +68,10 @@ export function gate(save, moment, ctx = {}) {
   // 0.8.17 the first levels' tour (tour.js): showing once where a control lives is not an ask (nothing sold, nothing to
   // answer). Any moment but play; in play only a quiet spell (ctx.quiet: hands off, nothing else on screen). Never money.
   if (ctx.tour) return moment === 'play' && !ctx.quiet ? no('a tour step in play waits for a quiet spell') : { money: false, nudge: true, spend: false, why: 'a tour step: it only shows where something is' };
+  // 2026-12-05 the in-level Chick Charge's "+" on the chick button (ctx.charge): a mark on a control already in play,
+  // never a popup; it rests with the other spend moments (spendOk: back-off, a hoarder waits half as long, a day's
+  // count) and never comes in a new player's first try of a level
+  if (moment === 'play' && ctx.charge) return M.stage === 'new' && ctx.firstTry ? no('a new player\'s first try of a level') : { money: false, nudge: false, spend: spendOk(save, B, now), why: 'the chick button\'s "+" in play' };
   if (moment === 'play') return no('never during play');
   if (moment === 'shop') return { money: true, nudge: true, spend: true, why: 'the player opened the shop' };
   if (M.stage === 'new') return no('first levels: nothing is asked');
@@ -142,7 +146,7 @@ export function shopPlan(save, ctx = {}) {
 // 0.8.21 spend821: prompt, the one CARD among them ("you can afford this": director.js promptFor, main.js drawSpendAsk),
 // shown at a calm moment (after a win's celebration, on home or the map). It goes through this same gate: never in play,
 // never early, never twice for the same thing (sameMax), backing off after "Later" as after any untaken moment.
-export const SPEND = { restLevels: 2, backoffMax: 8, sameMax: 1, perDay: 6, rank: { prompt: -1, hoard: -0.5, save: 0, streak: 1, keep: 2, deal: 3, fresh: 4, world: 5, afford: 6, strip: 7, spin: 8, chick: 9 } };
+export const SPEND = { restLevels: 2, backoffMax: 8, sameMax: 1, perDay: 6, rank: { prompt: -1, hoard: -0.5, save: 0, streak: 1, keep: 2, deal: 3, fresh: 4, world: 5, afford: 6, strip: 7, spin: 8, chick: 9, charge: 10 } };
 function fxClean(f) {
   const o = f && typeof f === 'object' ? f : {};
   const last = o.last && typeof o.last.id === 'string' ? { id: o.last.id, key: String(o.last.key || ''), at: Math.floor(num(o.last.at)), t: num(o.last.t), res: o.last.res === 'yes' || o.last.res === 'no' ? o.last.res : '' } : null;

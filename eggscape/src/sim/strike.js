@@ -41,6 +41,10 @@ export const stkMethods = {
   },
   stkEquip(id, fast = false) { const K = this.stk; if (!K) return; K.id = STRIKE[id] ? id : null; K.on = !!(K.id && K.any); K.fast = K.id && fast ? CHARGE.own : 1; },
   stkOn() { return !!(this.stk && this.stk.on); },
+  // 2026-12-05 the in-level Chick Charge (main.js chgFill: bought with coins or a chosen video while the meter is not
+  // full): the ring is full now; the flight it sends keeps the meter's own fill (like a charge from the bag: no use
+  // counted, the clock's fill not made longer). keep: the fill to go back to, in the state (rewind keeps it)
+  stkFill() { const K = this.stk; if (!K || !K.on || K.m >= 1 || K.fly || K.spent || this.state !== 'play') return false; K.keep = K.m; K.m = 1; K.full = 1; return true; },
   stkReady() { const K = this.stk; return !!K && K.on && K.m >= 1 && !K.fly && !K.phx && !K.spent && this.state === 'play'; },
   // creature time while the decoy's victims rage
   stkDt(dt) { const K = this.stk; return K && K.rage > 0 ? dt * STRIKE.decoy.fast : dt; },
@@ -153,7 +157,9 @@ export const stkMethods = {
     const egg = EGG_STRIKES.has(K.id), T = egg ? this.stkEggChoose(o.pick) : this.stkChoose(o.pick);
     if (!T) return { ok: false, why: egg ? 'noegg' : 'none' };
     if (K.id === 'phoenix') K.spent = 1;
-    if (!bag) { K.m = 0; K.full = 0; K.uses++; }
+    const paid = !bag && K.keep != null; // (a ring filled by an in-level Chick Charge: back to its own fill, no use counted)
+    if (paid) { K.m = K.keep; K.keep = null; K.full = 0; }
+    else if (!bag) { K.m = 0; K.full = 0; K.uses++; }
     K.n++;
     K.base = K.uses < (CHARGE.timed ?? 99) ? CHARGE.base * Math.pow(CHARGE.grow, K.uses) : 1e9; // past `timed` uses the clock adds nothing
     const x0 = o.x ?? this.nest.getPosition().x + this.nestW / 2 + 0.9, y0 = o.y ?? this.groundY + 0.9 * this.gy;

@@ -95,5 +95,21 @@ const levels = (s, n) => { for (let i = 0; i < n; i++) BR.note(s, 'level'); };
   const bad = { unlocked: 9, brain: { asks: 'x', log: 7, done: -3 } };
   ok(BR.brainState(bad).asks.length === 0 && BR.brainState(bad).done === 0, 'a broken save is made safe');
 }
+{ // 2026-12-05 the in-level Chick Charge's "+" (main.js chgNudgeTick): through the gate in play, only with ctx.charge
+  const st = {}; for (let i = 1; i < 14; i++) st[i] = 2;
+  const reg = mk({ stars: st }), nw = mk({ stars: st, unlocked: 4, offers: { sessions: 1, ads: 0, firstDay: T0 } });
+  ok(!BR.gate(reg, 'play', { now: T0 }).spend, 'play: nothing without the chick button\'s own ask');
+  ok(BR.gate(reg, 'play', { now: T0, charge: true }).spend && !BR.gate(reg, 'play', { now: T0, charge: true }).money, 'the chick button\'s "+": a spend moment in play, never money');
+  ok(!BR.gate(nw, 'play', { now: T0, charge: true, firstTry: true }).spend, 'never in a new player\'s first try of a level');
+  const c = [{ id: 'charge', key: 'charge:12', price: 350 }];
+  const p1 = BR.spendPick(reg, 'play', c, { now: T0, visit: 'play:1', charge: true });
+  ok(p1.pick && p1.pick.id === 'charge', 'its pick: ' + p1.why);
+  BR.spendNote(reg, 'show', { id: 'charge', key: 'charge:12', visit: 'play:1' }, T0); BR.spendNote(reg, 'no', {}, T0);
+  ok(!BR.spendPick(reg, 'play', [{ id: 'charge', key: 'charge:13' }], { now: T0, visit: 'play:2', charge: true }).pick, 'after a "no" it backs off (the gate\'s back-off)');
+  const hoard = mk({ stars: st, wallet: { coins: 5000 } }), plain = mk({ stars: st, wallet: { coins: 300 } });
+  for (const q of [hoard, plain]) { BR.spendNote(q, 'show', { id: 'charge', key: 'charge:12', visit: 'v' }, T0); BR.spendNote(q, 'no', {}, T0); BR.spendNote(q, 'show', { id: 'charge', key: 'charge:13', visit: 'v2' }, T0); BR.spendNote(q, 'no', {}, T0); levels(q, 1); }
+  const hb = BR.spendPick(hoard, 'play', [{ id: 'charge', key: 'charge:14' }], { now: T0, visit: 'v3', charge: true }).pick, pb = BR.spendPick(plain, 'play', [{ id: 'charge', key: 'charge:14' }], { now: T0, visit: 'v3', charge: true }).pick;
+  ok(!!hb && !pb, 'a hoarder sees it again sooner (the hoarder rule: half the back-off), the plain purse waits');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall brain tests passed');
 process.exit(fails ? 1 : 0);

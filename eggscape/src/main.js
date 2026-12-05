@@ -775,7 +775,7 @@ function startLevel(i, opts = {}) {
   if (G.sim.portals.some((pt) => pt.pull || Math.hypot(pt.ax - pt.bx, pt.ay - pt.by) > 0.05) && !save.seen.portalTip) {
     save.seen.portalTip = 1; G.portalTip = 1;
   }
-  G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.stkM0 = null; G.stkGainT = -9; G.henAt = null; TOWER_AVOID.hen = null; G.stkHint = null; G.stkHintN = 0;
+  G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.stkM0 = null; G.stkGainT = -9; G.chg = null; G.chgFx = null; G.chgNudge = null; G.henAt = null; TOWER_AVOID.hen = null; G.stkHint = null; G.stkHintN = 0;
   G.golden = !!opts.golden || (i === -3 && !!G.boost.golden);
   G.adBoost = opts.adBoost || null;
   G.freeRewind = !!G.boost.rewind;
@@ -1621,6 +1621,7 @@ function backPress() {
     else if (G.detail) press('dt:close'); // (a pay page opened from an offer, Home or Settings: back to that page)
     else if (G.offer) press('of:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.leaveAsk) press('leave:stay');
     else if (G.treasure) G.treasure = null; else if (G.nudge) press('nudge:no'); else if (G.skipAsk) G.skipAsk = null; else if (G.stuckAsk) press('stuck:no');
+    else if (G.chg) press('chg:close');
     return true;
   }
   if (G.settingsOpen) { press('set:close'); return true; } // Settings (its privacy / reset page first: set:close goes back to Settings)
@@ -1710,6 +1711,27 @@ async function press(id) {
     case 'zoom:out': setZoom((G.zm || 0) - 0.34); break;
     case 'zoom:auto': G.zm = null; break;
     case 'strike': fireStrike(); break; // Chick Strike
+    case 'chg:close': chgClose(false); if (G.screen === 'play') portal.gameplayStart(); break;
+    case 'chg:more': if (G.chg) needCoins(chgPrice()); break; // short of coins: the Get more coins page (packs, a video, a level again)
+    case 'chg:buy': {
+      if (!G.chg || G.screen !== 'play') break;
+      const n = chgPrice();
+      if (save.wallet.coins < n) { needCoins(n); break; }
+      save.wallet = { ...save.wallet, coins: save.wallet.coins - n }; ledger('shop');
+      BR.spendNote(save, 'buy'); BR.why(save, 'play', 'charge:buy', `an in-level Chick Charge bought on level ${G.chg.lid} for ${n} coins`);
+      chgClose(true); chgFill('coins'); persist();
+      break;
+    }
+    case 'chg:vid': {
+      if (!G.chg || G.screen !== 'play' || !chgVidOk()) break;
+      const lid = G.chg.lid, ok = await rewarded('charge');
+      if (G.screen === 'play') portal.gameplayStart();
+      if (!ok || !G.chg) break;
+      helpUse('chick charge video'); save.mint = MINT.chargeVideoTake(save.mint, today());
+      BR.why(save, 'play', 'charge:video', `an in-level Chick Charge by video on level ${lid} (one free help, ${MINT.CHARGE_LV.videoWorth} of the video budget)`);
+      chgClose(true); chgFill('video'); persist();
+      break;
+    }
     case 'bank': if (G.screen === 'play' && G.sim && G.sim.fireBanked()) audio.play('unlock', { pitch: 1.3 }); break; // a saved chick's kept power
     case 'stk:gotit': { const id = G.stkCard; save.strikeSeen = { ...(save.strikeSeen || {}) }; for (const S of strikesOpen()) if (S.id !== DR.trialChick(save)) save.strikeSeen[S.id] = 1; /* a chick on free try still gets its own card when it really joins */ if (id) { G.stkSel = { lid: G.level.id, id }; stkEquipNow(); } G.stkCard = null; persist(); break; }
     case 'ally': {
@@ -2890,7 +2912,7 @@ const storeState = () => ({ wallet: save.wallet, t: G.t, flash: G.storeFlash ? {
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -2915,6 +2937,7 @@ function drawModals() {
     else if (G.treasure) drawTreasure();
     else if (G.skipAsk) drawSkipAsk();
     else if (G.stuckAsk) drawStuckAsk();
+    else if (G.chg) drawChg();
     xfModalBox();
   } finally { G.hudBottom = hb; if (pk !== 1) { ctx.restore(); XF.pop = false; } }
 }
@@ -5881,6 +5904,92 @@ lessonKit({
   won: () => !!G.level && G.li >= 0 && bestStarsOf(G.level.id) > 0,
 });
 function strikeFrom() { return G.henAt ? strikeSeat(G.henAt) : {}; }
+// ---- 2026-12-05 THE IN-LEVEL CHICK CHARGE (mykee 11:17: "if the user do not have enough coins or want to immediately use
+// it we can let them buy inside the game it self so we need to properly animate the coins and also let the user know";
+// 11:18: "if the user doesn't want to spend coins they can even watch an ad"). A tap on the chick while its ring is not
+// full (and no charge in the bag) pauses play under a small sheet: "Send" for the shop's Chick Charge price (MINT.CHARGE_LV,
+// one price for everyone) and, beside it, equal, a chosen video (one free help and its share of the day's video coin
+// budget; with none left it stays, greyed, "Back tomorrow"). Short of coins: how many more, and Get more coins (never a
+// dead end); Close resumes. Bought: the coins fly from the purse into the ring, it fills gold with a burst, play resumes
+// with the chick ready. The "+" on the chick button that points at it goes through the Brain's gate (BR.gate 'play').
+const chgSellOk = () => (G.li >= 0 || G.li === -4) && (save.unlocked || 1) >= MINT.CHARGE_LV.from && !earlyDays() && !!G.sim && G.sim.stkOn() && !(save.wallet.charges > 0);
+const chgPrice = () => MINT.CHARGE_LV.price; // (never the purse: one price for everyone)
+const chgVidOk = () => helpOk() && MINT.chargeVideoOk(save.mint, today()) && (ads.videoOk || ads.premium);
+function chgOpen() {
+  G.chg = { t0: G.t, lid: G.level ? G.level.id : 0, run: G.run };
+  if (G.chgNudge && G.chgNudge.run === G.run) BR.spendNote(save, 'take');
+  BR.why(save, 'play', 'charge:sheet', `the in-level Chick Charge sheet opened on level ${G.chg.lid} (${save.wallet.coins >= chgPrice() ? 'coins enough' : 'short of coins'}, video ${chgVidOk() ? 'on' : 'resting'})`);
+  audio.play('ui_open', { vol: 0.6 }); persist();
+}
+function chgClose(bought) {
+  if (!G.chg) return;
+  if (!bought && G.chgNudge && G.chgNudge.run === G.run) BR.spendNote(save, 'no');
+  G.chg = null; G.chgNudge = null; G.getMore = null; persist();
+}
+// the ring fills gold: the sim's meter full (stkFill), a burst on the button, play held a beat for the coins to land
+function chgFill(how) {
+  const r = strikeBtnRect(), dst = { x: r.x + r.w / 2, y: r.y + r.w / 2 };
+  if (!G.sim.stkFill()) return false;
+  if (how === 'coins') purse.spend({ dst });
+  G.chgFx = { t0: G.t, hold: G.t + (save.calm ? 0.25 : 0.95), coins: how === 'coins' };
+  audio.play('unlock', { pitch: 1.2 }); powerReady();
+  return true;
+}
+// the "+" on the chick button: once a try, the Brain's gate and back-off decide (a hoarder sooner, a new player never on a first try)
+function chgNudgeTick() {
+  const K = G.sim && G.sim.stk;
+  if (!K || G.chgAskRun === G.run || G.screen !== 'play' || G.sim.t < 8 || K.m >= 0.5 || K.fly || !chgSellOk() || G.chg || modalOpen()) return;
+  if (!EGG_STRIKES.has(K.id) && !(G.sim.stkTargets && G.sim.stkTargets().length)) return; // (with no villain in, the chick has nothing to do)
+  G.chgAskRun = G.run;
+  const firstTry = !(G.fails && G.fails[G.level.id]), key = 'charge:' + G.level.id;
+  const r = BR.spendPick(save, 'play', [{ id: 'charge', key, price: chgPrice() }], { visit: 'play:' + G.run, charge: true, firstTry, levelId: G.level.id });
+  if (!r.pick) return;
+  BR.spendNote(save, 'show', { id: 'charge', key, visit: 'play:' + G.run });
+  BR.why(save, 'play', 'charge:+', `the chick button's "+" on level ${G.level.id}: ${r.why}`);
+  G.chgNudge = { run: G.run, t0: G.t }; persist();
+}
+// the sheet's purse (a dark chip, a coin, the count): it stays a beat after a buy so the coins fly from it into the ring
+function chgPurse(P, tag) {
+  const u = ui.u, ch = P.h, t = String(purse.shown()), cw = ui.measure(t, ch * 0.6) + ch * 1.25, cx0 = P.x - cw, cy0 = P.y;
+  ui.roundRect(cx0, cy0, cw, ch, ch / 2); ctx.fillStyle = 'rgba(30,20,6,0.85)'; ctx.fill();
+  drawCoin(ctx, cx0 + ch * 0.5, cy0 + ch / 2, ch * 0.32, save.calm ? 0 : G.t); purse.at({ x: cx0 + ch * 0.5, y: cy0 + ch / 2 });
+  ui.text(t, cx0 + ch * 0.95, cy0 + ch / 2 + 0.5 * u, { size: ch * 0.6, color: '#ffe27a', maxW: cw - ch, tag });
+}
+function drawChg() {
+  if (G.screen !== 'play' || !G.sim || !G.sim.stkOn()) { G.chg = null; return; } // (left play by another road: the sheet goes with it)
+  const A = ui.A, u = ui.u, K = G.sim.stk, S = STRIKE[K.id], n = chgPrice(), short = Math.max(0, n - save.wallet.coins), vid = chgVidOk();
+  const wide = A.w > A.h * 1.15, pw = Math.min(A.w - 32 * u, wide ? 520 * u : 440 * u), bh = (wide ? 56 : 64) * u, gap = 12 * u, cbh = (wide ? 48 : 54) * u;
+  const artH = wide ? Math.min(96 * u, A.h * 0.2) : Math.min(140 * u, A.h * 0.17), titleS = (wide ? 21 : 24) * u, lineH = short > 0 ? 30 * u : 0;
+  const ph = 16 * u + artH + 10 * u + titleS * 1.2 + lineH + gap + bh + gap + cbh + 16 * u;
+  const px = A.cx - pw / 2, py = A.y1 - 14 * u - ph; // at thumb level: the bottom of the screen
+  dim(0.5);
+  // dark glass, never paper (2026-12-05, mykee 11:20: "make sure u don't use sloppy or creamy colors")
+  ui.roundRect(px, py, pw, ph, 26 * u); ctx.fillStyle = 'rgba(16,22,50,0.9)'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(255,255,255,0.26)'; ctx.stroke();
+  const ax = A.cx, ay = py + 16 * u + artH / 2;
+  { const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, artH * 0.85); g.addColorStop(0, 'rgba(255,214,90,0.5)'); g.addColorStop(1, 'rgba(255,214,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, artH * 0.85, 0, 7); ctx.fill(); }
+  drawStrikeStage(ctx, K.id, ax - artH * 0.6, py + 16 * u, artH * 1.2, artH, save.calm ? 0.4 : G.t);
+  ui.record({ x: ax - artH * 0.45, y: py + 16 * u, w: artH * 0.9, h: artH }, 'chg:art');
+  { // the purse, top right of the sheet: the coins fly from here
+    const ch = 30 * u; G.chgPill = { x: px + pw - 14 * u, y: py + 14 * u, h: ch };
+    chgPurse(G.chgPill, 'chg:purse');
+  }
+  let y = py + 16 * u + artH + 10 * u + titleS * 0.6;
+  ui.text(`Send ${S.name} now`, A.cx, y, { size: titleS, align: 'center', color: '#fff6c8', stroke: 'rgba(60,28,6,0.9)', strokeW: 5 * u, maxW: pw - 32 * u, tag: 'chg:title' });
+  y += titleS * 0.6;
+  if (short > 0) { // how many more coins: a coin and the number, in the purse's own gold
+    const ls = 18 * u, tx = `Need ${short} more`, tw = ui.measure(tx, ls) + 26 * u, lx = A.cx - tw / 2;
+    drawCoin(ctx, lx + 9 * u, y + lineH / 2, 9 * u, save.calm ? 0 : G.t);
+    ui.text(tx, lx + 24 * u, y + lineH / 2, { size: ls, color: '#ffe27a', maxW: pw - 60 * u, tag: 'chg:short' });
+    y += lineH;
+  }
+  y += gap;
+  const bw = (pw - 32 * u - gap) / 2, bx = px + 16 * u, bx2 = bx + bw + gap; // two equal ways, side by side
+  if (short > 0) ui.button('chg:more', 'Coins', bx, y, bw, bh, { kind: 'secondary', icon: (c, X, Y, S2) => shopIcon(c, X, Y, S2), size: 20 * u });
+  else stakeBtn('chg:buy', 'Send', bx, y, bw, bh, { size: 21 * u }, { n, way: 'coins' }, u);
+  ui.button('chg:vid', vid ? 'Watch' : 'Back tomorrow', bx2, y, bw, bh, vid ? { kind: 'ad', ad: !ads.premium, shimmer: true, size: 20 * u } : { kind: 'ad', disabled: true, size: 17 * u });
+  y += bh + gap;
+  ui.button('chg:close', 'Close', bx, y, pw - 32 * u, cbh, { kind: 'tertiary', size: 20 * u });
+}
 function fireStrike(force) {
   const sim = G.sim;
   if (!sim || !sim.stkOn() || G.screen !== 'play') return null;
@@ -5888,6 +5997,7 @@ function fireStrike(force) {
   const bag = !force && !sim.stkReady() && !sim.stk.fly && !sim.stk.spent && sim.state === 'play' && (save.wallet.charges || 0) > 0;
   if (!force && !bag && !sim.stkReady()) {
     G.stkWob = G.t; audio.play('motor_tick', { vol: 0.6, pitch: 1.4 });
+    if (!sim.stk.fly && !sim.stk.spent && sim.state === 'play' && chgSellOk()) { chgOpen(); return null; } // 2026-12-05: the in-level Chick Charge sheet
     if (!sim.stk.fly && G.t - (G.stkNoBagT || -9) > 4) { G.stkNoBagT = G.t; toast('Not charged yet', 1.8); }
     return null;
   }
@@ -5917,6 +6027,16 @@ function drawStrikeBtn() {
   if (G.stkM0 != null && K.m - G.stkM0 > 0.02 && !K.fly) G.stkGainT = G.t; // 2026-12-05: a gain (an egg saved, an orb) pops the ring (the clock's slow fill does not)
   G.stkM0 = K.m;
   drawStrikeButton(ctx, r.x, r.y, r.w, { id: K.id, m: K.m, busy: !!(K.fly || K.phx || K.spent), t: G.t, fullT: G.stkFullT, wobT: G.stkWob, gainT: G.stkGainT, pressed: ui.pressedId === 'strike', calm: save.calm });
+  chgNudgeTick();
+  if (G.chgFx && G.chgFx.coins && G.chgPill && G.t < G.chgFx.hold) chgPurse(G.chgPill, 'chg:purse:fly'); // (the coins leave the sheet's purse for the ring)
+  if (G.chgFx && G.t - G.chgFx.t0 < 0.9 && !save.calm) { const k = (G.t - G.chgFx.t0) / 0.9; CB.burst(ctx, r.x + r.w / 2, r.y + r.w / 2, r.w * 1.1, k); CB.sparks(ctx, r.x + r.w / 2, r.y + r.w / 2, r.w * 0.7, k, 10, 3); } // a Chick Charge landed: the ring bursts gold
+  if (G.chgNudge && G.chgNudge.run === G.run && G.t - G.chgNudge.t0 < 8 && K.m < 1 && !K.fly) { // the Brain's "+": the ring can be filled now
+    const bx = r.x + r.w * 0.86, by = r.y + r.w * 0.14, br = 12 * ui.u * (1 + (save.calm ? 0 : 0.14 * Math.max(0, Math.sin((G.t - G.chgNudge.t0) * 6))));
+    ctx.save(); ctx.fillStyle = '#ffcf3a'; ctx.strokeStyle = '#5a3208'; ctx.lineWidth = 2.5 * ui.u;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#5a3208'; ctx.lineWidth = 3 * ui.u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx - br * 0.5, by); ctx.lineTo(bx + br * 0.5, by); ctx.moveTo(bx, by - br * 0.5); ctx.lineTo(bx, by + br * 0.5); ctx.stroke();
+    ctx.restore();
+  }
   const nb = save.wallet.charges || 0; // the Chick Charge bag: a small count badge on the button's corner
   if (nb > 0 && K.m < 1 && !K.fly && !K.spent) {
     const bx = r.x + r.w * 0.86, by = r.y + r.w * 0.14, br = 11 * ui.u;
@@ -6885,7 +7005,7 @@ function update(dt) {
   const sim = G.sim;
   // the world only runs in play (plus a few seconds of settling behind the end cards), never behind menus
   fuseIntroTick(dt, sim); // the fuse intro: the world waits until it ends
-  const running = (G.screen === 'play' && !fuseIntroOn()) || ((G.screen === 'win' || G.screen === 'fail') && G.screenT < 4);
+  const running = (G.screen === 'play' && !fuseIntroOn() && !G.chg && !(G.chgFx && G.t < G.chgFx.hold)) || ((G.screen === 'win' || G.screen === 'fail') && G.screenT < 4); // (2026-12-05: the in-level Chick Charge sheet holds the world, no time lost)
   keyboardTurn(dt);
   // slow motion (power cards, the last egg) scales the world's time, not the UI's
   const sdt = (G.slow ? dt * slowScale(G.slow) : dt) * lessonTick(dt) * resumeEase(); // 0.8.18: a teaching moment slows the world too
@@ -7787,7 +7907,7 @@ function drawAllyBtn() {
   // 2026-12-05 (mykee 11:13, the chick ring "more noticible ... hearbeat"; the brief: the farm friend's button the same):
   // while a friend can really be called, the button beats like a full chick ring (lub-dub), soft gold rings go out on
   // each beat and the rooster bounces; Calm: still (no rings, no bounce)
-  const pulse = can && !G.allyOpen && !save.calm;
+  const pulse = can && !G.allyOpen && !save.calm && !modalOpen(); // (not under a sheet: play is held)
   if (!pulse) G.allyCanT = null; else if (G.allyCanT == null) G.allyCanT = G.t;
   const since = pulse ? G.t - G.allyCanT : -1, beat = pulse ? beatOf(since) : 0;
   allyHop = pulse ? Math.max(0, Math.sin((((since % 0.525) + 0.525) % 0.525) / 0.525 * Math.PI)) : 0;
@@ -15385,6 +15505,7 @@ if (DEV) window.__egg = {
   get sim() { return G.sim; },
   pfx: (id, x, y, o) => powerFx(id, x, y, o, audio, G.fx), // fx821 proof strips
   start: (i, o) => startLevel(i, o),
+  chg: () => ({ price: chgPrice(), sell: chgSellOk(), vid: chgVidOk(), open: !!G.chg, day: today() }), // 2026-12-05 the in-level Chick Charge (tests)
   endRun: (won) => (won ? onWin() : onFail()), // the real win and fail paths (the engine, the spin meter, the reminder question), not just the card
   CHICK_DEMOS,
   startFrog(o = {}) { G.demo = FROG_DEMO; startLevel(-2, o); }, // v3.3 frog studio level
