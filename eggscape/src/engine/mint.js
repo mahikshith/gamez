@@ -15,6 +15,24 @@
 // game against it, so a later change cannot quietly break the balance. Nothing here depends on who the player is
 // (no per-player price), and nothing has a clock on it (the "day" is the calendar day, never a countdown).
 
+//
+// 2026-12-05 COINS STAY SCARCE (mykee 00:57: "make it scarce. Users need to come to store to buy things and spend or
+// atleast watch ads"; the middle of three choices). Four sinks, each the same for everyone, each with a way through:
+//   TOLL    a coin toll at each world gate, 60% of what a typical player earns playing the world before it, in typical
+//           wins (tools/toll-table.mjs builds the row): 600 / 600 / 650 / 650 / 650 / 650 / 700 / 700 / 700 coins
+//           (5,900 over the road). Stars stay the key; short of coins the Get more sheet (a level again, a video, a pack).
+//   STAKE   a retry stake from the third try of a level in a day: a third, two thirds, one win of its pay (55 / 110 /
+//           160; a hard level 80 / 165 / 245); a video in the day's free help instead, else Easy, free. A win right
+//           after a paid try gives it back (Comeback).
+//   REWIND  the fail card's coin Rewind 650 / 950 / 1450 (was 300 / 600 / 1000, under the Rewind booster's 550).
+//   HOARD   over six wins' worth held (950), the shop's reasons come sooner (brain.js); nothing costs more.
+// Measured (tools/test-leaks.mjs C10, a never-shops player, 6 levels a day, every rule on): nobody is walled, the plain
+// player never needs a replay at a gate; his purse after the gates runs 316 / 785 / 1,261 / ... / 4,313 coins and he ends
+// the road with 5,540 (11,440 without the tolls), 6.2 worlds of play; the video maxer holds 1.6x the plain purse.
+// The brief's targets (at most 35% of a world's play after its gate, 4 worlds at the end, the maxer at most 1.35x) are
+// printed there, not held: a player who never shops keeps 40% of each world, so they need a toll of 80% to 120% or
+// the shop's spending; a player who buys anything holds far less.
+
 // ---------------------------------------------------------------- faucets: what puts coins in the purse
 // 0.8.21 (mykee: "increase every coins by a factor of at least 4 to 5 times ... not at the levels as well, but also the
 // shop, the same type of increment ... the higher number feels better"): every coin amount in the game is five times
