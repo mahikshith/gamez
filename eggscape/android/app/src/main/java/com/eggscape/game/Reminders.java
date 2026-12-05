@@ -12,6 +12,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -41,6 +44,27 @@ public class Reminders extends BroadcastReceiver {
     static final int REQ = 7102;
     static final int SLOTS = 6; // the series of herald.js (HERALD.series)
     static final int TEST = SLOTS; // the Settings test note: its own alarm, never cancelled by opening the game
+
+    /**
+     * 2026-12-05 (the strategy: "On Android, each note shows the villain or chick it talks about (the game's own art) and
+     * a Play button"). herald.js hands each note a tag "id~variant~picture"; the picture is one of these, drawn from the
+     * game's own art (res/drawable-nodpi/note_*.png, 512x256). The whole tag comes back to the game on a tap, so the
+     * Herald can learn which words this player taps.
+     */
+    static int picture(String tag) {
+        String[] p = tag == null ? new String[0] : tag.split("~");
+        String k = p.length > 2 ? p[2] : "";
+        switch (k) {
+            case "hen": return R.drawable.note_hen;
+            case "chick": return R.drawable.note_chick;
+            case "frog": return R.drawable.note_frog;
+            case "snake": return R.drawable.note_snake;
+            case "raccoon": return R.drawable.note_raccoon;
+            case "weasel": return R.drawable.note_weasel;
+            case "monkey": return R.drawable.note_monkey;
+            default: return 0;
+        }
+    }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
@@ -214,6 +238,14 @@ public class Reminders extends BroadcastReceiver {
             channel(c);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
             b.setSmallIcon(R.drawable.ic_stat_egg).setContentTitle(title).setContentText(text == null ? "" : text).setContentIntent(tap).setAutoCancel(true).setOnlyAlertOnce(true).setColor(0xFFE8A020);
+            int pic = test ? R.drawable.note_hen : picture(id);
+            if (pic != 0) {
+                try { // the villain or chick of the note, large when the note is opened out; a missing picture leaves the plain note
+                    Bitmap bmp = BitmapFactory.decodeResource(c.getResources(), pic);
+                    if (bmp != null) b.setLargeIcon(bmp).setStyle(new Notification.BigPictureStyle().bigPicture(bmp).bigLargeIcon((Icon) null).setSummaryText(text == null ? "" : text));
+                } catch (Throwable t) { /* the plain note */ }
+            }
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_egg), "Play", tap).build()); // opens the game exactly like a tap on the note
             nm.notify(test ? TEST_NOTE_ID : NOTE_ID, b.build());
             SharedPreferences.Editor ed = prefs(c).edit().putLong("firedAt", System.currentTimeMillis()).putString("firedId", id == null ? "" : id);
             if (!test && slot >= 0 && slot < SLOTS) ed.remove("s" + slot);
