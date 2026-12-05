@@ -156,7 +156,7 @@ export const ads = {
   // a rewarded placement: resolves true when the reward is earned. Premium players get it without an ad.
   async rewarded(tag) {
     if (this.premium) return true;
-    if (st.busy || !this.videoOk) return false; // no free reward in place of a video (the iPhone shell used to pay after 1.2 s)
+    if (st.busy || !this.videoOk) { if (!this.videoOk) st.sadAt = Date.now(); return false; } // no free reward in place of a video (the iPhone shell used to pay after 1.2 s)
     st.busy = true;
     let ok = false;
     try {
@@ -164,6 +164,7 @@ export const ads = {
       ok = b && typeof b.showRewarded === 'function' ? await callNative('showRewarded', String(tag || 'reward')) : await portal.rewarded(tag);
     } catch (_) { ok = false; }
     st.busy = false;
+    if (!ok) st.sadAt = Date.now();
     return ok;
   },
 
@@ -174,8 +175,10 @@ export const ads = {
     if (!b) { try { await portal.commercialBreak(); } catch (_) { /* fail open */ } return; }
     if (!INTER.on || !this.interstitialAllowed(info)) return;
     st.busy = true;
-    try { if (await callNative('showInterstitial')) { st.lastInter = Date.now(); st.sinceInter = 0; } } catch (_) { /* fail open */ }
+    let shown = false;
+    try { if (await callNative('showInterstitial')) { st.lastInter = Date.now(); st.sinceInter = 0; shown = true; } } catch (_) { /* fail open */ }
     st.busy = false;
+    return shown; // (2026-12-05: the chip after a break, main.js breakChip)
   },
   interstitialAllowed({ levelId = 0, afterFail = false } = {}) {
     if (this.premium || this.payer || afterFail || levelId < INTER.from) return false;
@@ -207,8 +210,18 @@ export const ads = {
     let r = false;
     try { r = await callNative('buy', sku); } catch (_) { r = false; }
     st.busy = false;
+    if (r === false) st.sadAt = Date.now();
     return r;
   },
+  // 2026-12-05 the store's own rating window (main.js rateMaybe): the Android shell's In-App Review, the iPhone shell's
+  // requestReview, both on window.EggApp (the iPhone's bridge has no __APP__ build flag, so it is asked for directly).
+  // A web page has no store window: nothing happens there. True when a shell took the ask (whether the store shows its
+  // window is the store's own choice, and it never says).
+  askReview() {
+    try { const b = typeof window !== 'undefined' ? window.EggApp : null; if (!b || typeof b.askReview !== 'function') return false; b.askReview(); return true; } catch (_) { return false; }
+  },
+  // when a purchase last failed or a video did not load (the rating window waits a while after one: brain.js rateOk)
+  get sadAt() { return st.sadAt || 0; },
   async buyPremium() { return this.premium || (await this.purchase(PREMIUM_SKU)) === true; },
   restore() { const b = bridge(); if (b && typeof b.restorePurchases === 'function') { try { b.restorePurchases(); } catch (_) { /* optional */ } } },
 };

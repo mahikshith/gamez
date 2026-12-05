@@ -1,3 +1,4 @@
+import StoreKit
 import UIKit
 import WebKit
 
@@ -229,6 +230,10 @@ extension GameViewController: WKScriptMessageHandler {
             recover(keep: body["keep"] as? String ?? "")
         case "unstash":
             UserDefaults.standard.removeObject(forKey: GameConfig.stashKey)
+        case "review":
+            // 2026-12-05 (mykee: "a popup to the user with ratings"): the App Store's own rating window. The page asks
+            // only at a happy moment and rarely (src/main.js rateMaybe); iOS decides whether it shows (three a year).
+            if let scene = view.window?.windowScene { SKStoreReviewController.requestReview(in: scene) }
         default:
             break
         }

@@ -3188,6 +3188,7 @@ function offerMoments() {
     if (remAskOk(mo)) { remAskShow(mo); return; }
   }
   const moment = sc === 'title' || sc === 'levels' ? 'home' : sc;
+  if (moment === 'win' && rateMaybe()) return; // 2026-12-05: the store's rating window takes this happy moment's one ask
   if (moment === 'win' && spendAskTry('win')) return; // 0.8.21 spend821: after the win's celebration, "you can get it" first
   const ctx2 = offerCtx();
   if (moment === 'intro') {
@@ -3317,6 +3318,23 @@ function drawTriedBundle(n) {
     { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:yes', String(BB.price), x, y, w, 58 * s, { kind: save.wallet.coins >= BB.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= BB.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) }) },
     { h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:no', 'No thanks', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
   ], { ribbon: '#d89a1c', mid: false });
+}
+// ---- 2026-12-05 (mykee 13:00: "show a popup to the user with ratings like enjoying the game etc and go ad free which
+// redirects to 4.99 page"; 13:02: "ask for rating from time to time ... more likely to give higher rating"). This app
+// session's name and start (the rating window and the ad-free card never come in the same session, each once a session).
+const SESSION = { id: 's' + Date.now().toString(36), t0: Date.now() };
+// the store's OWN rating window (Google Play In-App Review, the App Store's requestReview), no question of ours before it
+// (Google forbids asking "Do you like the app?" first) and nothing given for it. The Brain's rateOk rules when: a 3-star
+// win with a streak, a long session or 3 play days; never early, never after losses or a failed purchase or video; once a
+// session, a month, 3 a year, 3 in all. Asked once the win page has settled. A web page has no store window: nothing.
+function rateMaybe() {
+  if (G.li < 0 || !G.result || G.screen !== 'win') return false;
+  const now = Date.now(), ctx2 = { now, won: true, stars: G.result.stars, session: SESSION.id, sessMin: (now - SESSION.t0) / 60e3, sad: now - ads.sadAt < 10 * 60e3 };
+  const r = BR.rateOk(save, ctx2);
+  if (!r.ok) { BR.why(save, 'win', null, 'rate: ' + r.why, now); return false; }
+  if (!ads.askReview()) { BR.why(save, 'win', null, 'rate: no store window here', now); return false; } // (the web: nothing, nothing counted)
+  BR.rateNote(save, ctx2, now); BR.why(save, 'win', 'rate', 'the store\'s rating window: ' + r.why, now); persist();
+  return true;
 }
 // 0.8.21 spend821 the spend prompt ("you can get it"): when the purse first reaches a thing the player looked at in the
 // shop, tried, pinned as his savings goal, or whose kind his taste favours (director.js promptFor), one card at a calm

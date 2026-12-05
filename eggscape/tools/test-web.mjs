@@ -1,6 +1,9 @@
 // The web platform profile (economy.js PLATFORM): a portal sells nothing, so income is higher there; prices are the same.
 // node tools/test-web.mjs
 import * as E from '../src/economy.js';
+import * as BR from '../src/brain.js';
+if (typeof globalThis.window === 'undefined') globalThis.window = {}; // (a browser page with no app shell: no window.EggApp)
+const { ads } = await import('../src/ads.js');
 let n = 0, bad = 0;
 const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
 const win = { stars: 3, saved: 3, eggs: 3, perfect: true, levelId: 10 };
@@ -32,6 +35,12 @@ const w0 = E.addCoins(E.defaultWallet ? E.defaultWallet() : {}, 25000), w1 = E.b
 ok(w1 && E.ownsHenSkin(w1, 'golden') && w1.coins === w0.coins - E.HEN_SKINS.golden.price, 'web: coins buy the Golden Hen');
 ok(!/Premium/.test(E.HEN_SKINS.golden.line), 'web: no word of Premium on the Golden Hen');
 
+// 2026-12-05 the store's rating window: a web page has no store window, so no rating call and nothing counted; no
+// ad-free card and no break chip where no money is sold
+ok(ads.moneyShop === false && ads.askReview() === false, 'web: no rating call (no store window on a web page)');
+{ const st = {}; for (let i = 1; i < 14; i++) st[i] = 3;
+  const sv = { unlocked: 14, stars: st, dir: { recent: [], att: {}, spent: { all: 0 }, hot: 0 }, offers: { sessions: 4, ads: 2 }, wallet: E.defaultWallet() };
+  ok(!BR.adFreeOk(sv, { good: true, moment: 'win', store: ads.moneyShop }).ok && !BR.chipOk(sv, { store: ads.moneyShop }).ok, 'web: no ad-free card, no break chip'); }
 // and back
 E.setPlatform(false);
 ok(E.levelCoins(win).total === 135 && E.HEN_SKINS.golden.premium === true, 'switching back restores the app profile');

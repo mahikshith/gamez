@@ -10,6 +10,7 @@
 //   shopPlan(save, ctx)          the Featured tab: the bundle that leads, the order, up to three "for you" picks
 //   note(save, event, data, now) what happened: 'level', 'ask', 'yes', 'no', 'buy', 'video', 'videoNo'
 //   why(save, moment, pick, reason, now) / trace(save)   the last decisions with their reasons (in the speed log)
+//   rateOk / adFreeOk / chipOk (+ their notes)   the store's rating window, the "Go ad-free" card, the chip after a break
 //
 // Fun first, in this order: free help, coin help, a chosen video, real money. An ask backs off after a "no" (the gap
 // doubles, up to eight times) and rests a day after a "yes". Never a different price per player, never a changed
@@ -34,6 +35,9 @@ export function brainState(save) {
     videoNo: Math.floor(num(b.videoNo)), // offered videos the player turned down
     log: Array.isArray(b.log) ? b.log.slice(-30) : [],
     fx: fxClean(b.fx), // the spend moments (spendPick below)
+    rate: { at: Array.isArray(b.rate && b.rate.at) ? b.rate.at.map(num).filter((t) => t > 0).slice(-12) : [], sess: String((b.rate && b.rate.sess) || '') }, // the store's rating window: when it was asked for, and in which session
+    adfree: { at: num(b.adfree && b.adfree.at), n: Math.floor(num(b.adfree && b.adfree.n)), sess: String((b.adfree && b.adfree.sess) || '') }, // the "Go ad-free" card
+    chip: { day: String((b.chip && b.chip.day) || ''), next: num(b.chip && b.chip.next), noes: Math.min(4, Math.floor(num(b.chip && b.chip.noes))) }, // the chip after a break
   };
   SAFE.add(save.brain);
   return save.brain;
@@ -220,3 +224,90 @@ export function why(save, moment, pick, reason, now = Date.now()) {
   return e;
 }
 export const trace = (save) => brainState(save).log.slice();
+
+// ---- 2026-12-05 (mykee 13:00: "a popup to the user with ratings like enjoying the game etc and go ad free which
+// redirects to 4.99 page"). Three asks, each through gate() above and logged in the trace with its reasons.
+//
+// The store's rating window (mykee 13:02: "ask for rating from time to time ... when the user cross after level 5 or
+// continuously playing the game and more likely to give higher rating ... checks if they have already given the
+// rating"). It is the store's OWN window (Google Play In-App Review, the App Store's requestReview) with no question of
+// ours before it: Google's rules forbid asking "Do you like the app?" first. Only when a happy score says so: a 3-star
+// win just now AND (a win streak of 3+, or 10+ minutes this session, or 3+ play days); never before level 5 is won,
+// never after 2+ losses in the last 5 tries, never right after a purchase that failed or a video that did not load;
+// once a session, once in 30 days, 3 a year, and after 3 in all never again (the stores never say whether a rating was
+// given, and skip the window themselves for someone who already rated). No reward for it.
+export const RATE = { fromLevel: 5, gapDays: 30, perYear: 3, lifetime: 3, sessMin: 10, days: 3, streak: 3, lossesOf5: 2 };
+// The "Enjoying Eggscape? Go ad-free" card: a money ask (the gate's back-off after a "no", the rest after a purchase, a
+// winning run left alone), at most once a week, from level 8 won, after a good moment (a 3-star win, or a streak of 3
+// wins, shown when the run pauses at home), never to a player who owns ad-free, never where no money is sold (the web),
+// never in the session the rating window had.
+export const ADFREE = { fromLevel: 8, gapDays: 7, streak: 3 };
+// The chip after an ad break ("Skip these breaks forever"): once a day at most; each one left untapped doubles the days
+// before the next (1, 2, 4, 8).
+export const CHIP = { backoffMax: 8 };
+const wonLevel = (save, id) => { const st = (save && save.stars) || {}; return ['', 'e', 'h'].some((m) => (st[m + id] || 0) > 0); };
+// ctx: { now, won (this result was a win), stars, session (this app session's id), sessMin (minutes played this
+// session), sad (a purchase failed or a video did not load a moment ago) } -> { ok, why }
+export function rateOk(save, ctx = {}) {
+  const now = ctx.now || Date.now(), B = brainState(save), R = B.rate, D = save.dir || {}, days = ((save.offers && save.offers.days) || []).length;
+  const no = (why) => ({ ok: false, why });
+  if (!ctx.won) return no('never on a fail');
+  if (!wonLevel(save, RATE.fromLevel)) return no('before level 5 is won');
+  if (R.at.length >= RATE.lifetime) return no('asked 3 times in all: never again');
+  if (ctx.session && R.sess === ctx.session) return no('once a session');
+  if (ctx.session && B.adfree.sess === ctx.session) return no('the ad-free card had this session');
+  const last = R.at[R.at.length - 1] || 0;
+  if (last && now - last < RATE.gapDays * DAY) return no('within 30 days of the last');
+  if (R.at.filter((t) => now - t < 365 * DAY).length >= RATE.perYear) return no('3 this year');
+  if (ctx.stars !== 3) return no('not a 3-star win');
+  const hot = num(D.hot), happy = hot >= RATE.streak ? `a streak of ${hot}` : num(ctx.sessMin) >= RATE.sessMin ? `${Math.floor(ctx.sessMin)} minutes this session` : days >= RATE.days ? `${days} play days` : '';
+  if (!happy) return no('a 3-star win, but no streak, long session or 3 play days');
+  const lost = (Array.isArray(D.recent) ? D.recent : []).slice(-5).filter((x) => x === 'f').length;
+  if (lost >= RATE.lossesOf5) return no(`${lost} losses in the last 5 tries`);
+  if (ctx.sad) return no('right after a failed purchase or a video that did not load');
+  const g = gate(save, 'win', ctx);
+  if (!g.nudge) return no(g.why);
+  return { ok: true, why: 'a 3-star win and ' + happy };
+}
+export function rateNote(save, ctx = {}, now = Date.now()) {
+  const B = brainState(save);
+  B.rate.at = [...B.rate.at, now].slice(-12); B.rate.sess = String(ctx.session || '');
+  note(save, 'ask', { id: 'rate', kind: 'rate' }, now);
+}
+// ctx: { now, good (a 3-star win, or a streak of 3), moment ('win' | 'home'), store (money is sold here), session }
+export function adFreeOk(save, ctx = {}) {
+  const now = ctx.now || Date.now(), B = brainState(save), A = B.adfree, w = save.wallet || {};
+  const no = (why) => ({ ok: false, why });
+  if (w.noAds) return no('owns ad-free');
+  if (!ctx.store) return no('no money is sold here');
+  if (!wonLevel(save, ADFREE.fromLevel)) return no('before level 8 is won');
+  if (!ctx.good) return no('not after a good moment');
+  if (A.at && now - A.at < ADFREE.gapDays * DAY) return no('once a week');
+  if (ctx.session && B.rate.sess === ctx.session) return no('the rating window had this session');
+  const g = gate(save, ctx.moment || 'win', ctx);
+  if (!g.money) return no(g.why);
+  return { ok: true, why: 'a good moment, no ad-free yet' };
+}
+export function adFreeNote(save, event, ctx = {}, now = Date.now()) {
+  const B = brainState(save);
+  if (event === 'show') { B.adfree = { at: now, n: B.adfree.n + 1, sess: String(ctx.session || '') }; note(save, 'ask', { id: 'adfree', kind: 'money' }, now); }
+  else if (event === 'yes' || event === 'no') note(save, event, { id: 'adfree' }, now);
+}
+// ctx: { now, store } -> { ok, why }
+export function chipOk(save, ctx = {}) {
+  const now = ctx.now || Date.now(), B = brainState(save), C = B.chip;
+  if ((save.wallet || {}).noAds) return { ok: false, why: 'owns ad-free' };
+  if (!ctx.store) return { ok: false, why: 'no money is sold here' };
+  if (earlyDays(save)) return { ok: false, why: 'nothing before level 3 is won' };
+  if (C.day === dayKey(now)) return { ok: false, why: 'once a day' };
+  if (now < C.next) return { ok: false, why: `backing off after ${C.noes} untapped` };
+  const g = gate(save, 'home', ctx);
+  if (!g.nudge) return { ok: false, why: g.why };
+  return { ok: true, why: 'a break just ended' };
+}
+export function chipNote(save, event, now = Date.now()) {
+  const C = brainState(save).chip;
+  if (event === 'show') C.day = dayKey(now);
+  else if (event === 'yes') { C.noes = 0; C.next = 0; }
+  else if (event === 'no') { C.noes = Math.min(4, C.noes + 1); C.next = now + Math.min(CHIP.backoffMax, 2 ** (C.noes - 1)) * DAY; }
+}

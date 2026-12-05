@@ -95,6 +95,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void showInterstitial(String id) { if (money != null) money.showInterstitial(id); }
         @JavascriptInterface public void buy(String sku, String id) { if (money != null) money.buy(sku, id); }
         @JavascriptInterface public void restorePurchases() { if (money != null) money.restore(); }
+        /**
+         * 2026-12-05 (mykee: "a popup to the user with ratings"): Google Play's own In-App Review window. The page asks only
+         * at a happy moment and rarely (src/main.js rateMaybe, the Brain's gate); Play decides whether it really shows (it
+         * has its own quota and skips someone who already rated) and never tells us, so nothing comes back to the page.
+         */
+        @JavascriptInterface public void askReview() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try {
+                    final com.google.android.play.core.review.ReviewManager rm = com.google.android.play.core.review.ReviewManagerFactory.create(MainActivity.this);
+                    rm.requestReviewFlow().addOnCompleteListener(task -> {
+                        if (!task.isSuccessful() || isFinishing()) return; // no window this time: nothing else to do
+                        rm.launchReviewFlow(MainActivity.this, task.getResult());
+                    });
+                } catch (Throwable e) { /* optional: an older Play store */ }
+            } });
+        }
         /** 0.8.17: a rewarded ad is loaded (the page shows video buttons offline-style while not) */
         @JavascriptInterface public boolean adReady() { return money != null && money.adReady(); }
         /** 0.8.17: ms since the phone started (the date setting cannot change it): src/clock.js checks long date jumps */

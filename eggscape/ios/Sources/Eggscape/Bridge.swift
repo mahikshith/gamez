@@ -38,6 +38,7 @@ enum Bootstrap {
       openedFrom: function () { return ''; },
       shareLog: function (name, text) { post({ fn: 'share', name: String(name || ''), text: String(text || '') }); },
       recover: function (rung, keep) { post({ fn: 'recover', rung: rung | 0, keep: String(keep || '') }); },
+      askReview: function () { post({ fn: 'review' }); },
       unstash: function () { var v = S.stash || ''; if (v) { S.stash = ''; post({ fn: 'unstash' }); } return v; }
     };
     // WebKit has no navigator.vibrate. The game buzzes through EggApp (src/app.js); this only lets its Settings show

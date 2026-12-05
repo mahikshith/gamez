@@ -111,5 +111,59 @@ const levels = (s, n) => { for (let i = 0; i < n; i++) BR.note(s, 'level'); };
   const hb = BR.spendPick(hoard, 'play', [{ id: 'charge', key: 'charge:14' }], { now: T0, visit: 'v3', charge: true }).pick, pb = BR.spendPick(plain, 'play', [{ id: 'charge', key: 'charge:14' }], { now: T0, visit: 'v3', charge: true }).pick;
   ok(!!hb && !pb, 'a hoarder sees it again sooner (the hoarder rule: half the back-off), the plain purse waits');
 }
+{ // 2026-12-05 the store's rating window (rateOk): a happy score, never early, caps a session, a month, a year, in all
+  const st = {}; for (let i = 1; i < 14; i++) st[i] = 3;
+  const happy = (o = {}) => mk({ stars: st, dir: { recent: ['w', 'w', 'w'], att: {}, spent: { all: 0 }, hot: 3 }, ...o });
+  const c = (o = {}) => ({ now: T0, won: true, stars: 3, session: 'a', sessMin: 2, sad: false, ...o });
+  ok(BR.rateOk(happy(), c()).ok, 'a 3-star win in a streak of 3: ask (' + BR.rateOk(happy(), c()).why + ')');
+  ok(!BR.rateOk(happy(), c({ won: false })).ok, 'never on a fail');
+  ok(!BR.rateOk(happy({ stars: { 1: 3, 2: 3, 3: 3, 4: 3 } }), c()).ok, 'never before level 5 is won');
+  ok(!BR.rateOk(happy(), c({ stars: 2 })).ok, 'a 2-star win: no');
+  const calm = mk({ stars: st, dir: { recent: ['w'], att: {}, spent: { all: 0 }, hot: 1 } });
+  ok(!BR.rateOk(calm, c()).ok && BR.rateOk(calm, c({ sessMin: 12 })).ok, 'no streak: only after 10+ minutes this session');
+  const days = mk({ stars: st, dir: { recent: ['w'], att: {}, spent: { all: 0 }, hot: 1 }, offers: { sessions: 4, ads: 2, firstDay: T0 - 20 * DAY, days: ['a', 'b', 'c'] } });
+  ok(BR.rateOk(days, c()).ok, '3 play days count as happy');
+  ok(!BR.rateOk(happy({ dir: { recent: ['f', 'w', 'f', 'w', 'w'], att: {}, spent: { all: 0 }, hot: 3 } }), c()).ok, 'never after 2 losses in the last 5 tries');
+  ok(!BR.rateOk(happy(), c({ sad: true })).ok, 'never right after a failed purchase or a video that did not load');
+  ok(!BR.rateOk(happy({ unlocked: 4, offers: { sessions: 1 } }), c()).ok, 'the gate: a new player is not asked');
+  const s = happy(); BR.rateNote(s, c(), T0); levels(s, 5); // (levels played since: the gate's one ask at a time)
+  ok(!BR.rateOk(s, c({ now: T0 + 2 * DAY, session: 'a' })).ok, 'once a session');
+  ok(!BR.rateOk(s, c({ now: T0 + 20 * DAY, session: 'b' })).ok, 'once in 30 days');
+  ok(BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).ok, 'again after 30 days');
+  BR.rateNote(s, c({ session: 'b' }), T0 + 31 * DAY); BR.rateNote(s, c({ session: 'c' }), T0 + 62 * DAY);
+  ok(!BR.rateOk(s, c({ now: T0 + 100 * DAY, session: 'd' })).ok, '3 a year');
+  ok(!BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e' })).ok, '3 in all: never again (' + BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e' })).why + ')');
+  ok(BR.trace(s).length >= 0 && s.brain.asks.some((a) => a.id === 'rate'), 'each ask is in the Brain\'s asks');
+  const x = happy(); BR.adFreeNote(x, 'show', { session: 'a' }, T0);
+  ok(!BR.rateOk(x, c()).ok, 'not in the session the ad-free card had');
+}
+{ // 2026-12-05 the "Go ad-free" card (adFreeOk): from level 8, a good moment, once a week, never an owner, the money gate
+  const st = {}; for (let i = 1; i < 14; i++) st[i] = 3;
+  const s0 = (o = {}) => mk({ stars: st, ...o }), c = (o = {}) => ({ now: T0, good: true, moment: 'win', store: true, session: 'a', ...o });
+  ok(BR.adFreeOk(s0(), c()).ok, 'a 3-star win from level 8: show (' + BR.adFreeOk(s0(), c()).why + ')');
+  ok(!BR.adFreeOk(s0({ wallet: { noAds: true } }), c()).ok, 'never to an ad-free owner');
+  ok(!BR.adFreeOk(s0(), c({ store: false })).ok, 'never where no money is sold (the web)');
+  ok(!BR.adFreeOk(s0({ stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3 } }), c()).ok, 'never before level 8 is won');
+  ok(!BR.adFreeOk(s0(), c({ good: false })).ok, 'only after a good moment');
+  ok(!BR.adFreeOk(s0({ dir: { recent: [], att: {}, spent: { all: 0 }, hot: 3 } }), c()).ok, 'a streak at the win: the gate leaves the winning run alone');
+  ok(BR.adFreeOk(s0({ dir: { recent: [], att: {}, spent: { all: 0 }, hot: 3 } }), c({ moment: 'home' })).ok, 'the streak: shown when the run pauses at home');
+  const s = s0(); BR.adFreeNote(s, 'show', { session: 'a' }, T0); BR.adFreeNote(s, 'no', {}, T0); levels(s, 30);
+  ok(!BR.adFreeOk(s, c({ now: T0 + 3 * DAY, session: 'b' })).ok, 'once a week');
+  ok(BR.adFreeOk(s, c({ now: T0 + 8 * DAY, session: 'b' })).ok, 'again a week later');
+  const r = s0(); BR.rateNote(r, { session: 'a' }, T0);
+  ok(!BR.adFreeOk(r, c()).ok, 'not in the session the rating window had');
+  const q = s0(); BR.note(q, 'buy', { money: true }, T0);
+  ok(!BR.adFreeOk(q, c({ now: T0 + 1000 })).ok, 'resting after a purchase (the gate)');
+}
+{ // 2026-12-05 the chip after an ad break (chipOk): once a day, backing off when left untapped
+  const st = {}; for (let i = 1; i < 14; i++) st[i] = 3;
+  const s = mk({ stars: st }), c = (now) => ({ now, store: true });
+  ok(BR.chipOk(s, c(T0)).ok, 'after a break: show');
+  ok(!BR.chipOk(mk({ stars: st, wallet: { noAds: true } }), c(T0)).ok && !BR.chipOk(s, { now: T0, store: false }).ok, 'never to an owner, never on the web');
+  ok(!BR.chipOk(mk({ stars: { 1: 3, 2: 3 } }), c(T0)).ok, 'nothing before level 3 is won');
+  BR.chipNote(s, 'show', T0); ok(!BR.chipOk(s, c(T0 + 60 * MIN)).ok, 'once a day');
+  BR.chipNote(s, 'no', T0); BR.chipNote(s, 'show', T0 + DAY + 1); BR.chipNote(s, 'no', T0 + DAY + 1);
+  ok(!BR.chipOk(s, c(T0 + 2 * DAY + 2)).ok && BR.chipOk(s, c(T0 + 4 * DAY)).ok, 'left untapped twice: two days\' rest');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall brain tests passed');
 process.exit(fails ? 1 : 0);
