@@ -32,13 +32,14 @@ export const stkMethods = {
       || (this.rogues || []).length); // 0.8.23 rogue chicks: a chick can strike its rogue cousin
     this.stk = {
       id, any, on: !!(id && any), m: id && this.mode === 'easy' ? CHARGE.easy : 0, base: CHARGE.base, uses: 0, full: 0, saved: 0,
+      fast: id && this.opts.stkFast ? CHARGE.own : 1, // an owned chick, or one on a free try, fills faster (CHARGE.own; main.js stkFast)
       fly: null, fx: [], glue: [], held: {}, gl: [], rage: 0, dcy: 0, n: 0,
       spent: 0, phx: null, tock: 0, tockRe: 0, tick: 0, // premium chicks: the Phoenix's one flight and its carry, Tick-Tock's stopped time
       snip: this.opts.snips ? { list: null, i: 0, t: 0.9, iv: 0.15, per: 1 } : null, // Thorn Snips (start boost): every thorn on the rings at the start, the first a beat in
     };
     this.stkEv = 0;
   },
-  stkEquip(id) { const K = this.stk; if (!K) return; K.id = STRIKE[id] ? id : null; K.on = !!(K.id && K.any); },
+  stkEquip(id, fast = false) { const K = this.stk; if (!K) return; K.id = STRIKE[id] ? id : null; K.on = !!(K.id && K.any); K.fast = K.id && fast ? CHARGE.own : 1; },
   stkOn() { return !!(this.stk && this.stk.on); },
   stkReady() { const K = this.stk; return !!K && K.on && K.m >= 1 && !K.fly && !K.phx && !K.spent && this.state === 'play'; },
   // creature time while the decoy's victims rage
@@ -174,7 +175,7 @@ export const stkMethods = {
     this.stkEv = this.events.length;
     const saved = this.savedLog.length;
     if (play && !K.fly) {
-      K.m = Math.min(1, K.m + (dt / K.base + CHARGE.egg * Math.max(0, saved - K.saved) + CHARGE.orb * orbs) / ((STRIKE[K.id] && STRIKE[K.id].slow) || 1));
+      K.m = Math.min(1, K.m + ((dt / K.base + CHARGE.egg * Math.max(0, saved - K.saved) + CHARGE.orb * orbs) * (K.fast || 1)) / ((STRIKE[K.id] && STRIKE[K.id].slow) || 1));
       if (K.m >= 1 && !K.full) { K.full = 1; this.emit('stkReady', { id: K.id }); }
     }
     K.saved = saved;

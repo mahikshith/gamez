@@ -37,7 +37,11 @@ export const EGG_STRIKES = new Set(['phoenix', 'bubble']);
 // charge: the base fill time, and how much longer it gets after each use; boosts per egg saved and per orb
 // 2026-11-15 economy: the clock fills the meter only `timed` times per level (it used to refill every 20 s, so waiting made
 // hard levels easy); after that only saved eggs and orbs fill it, or a Chick Charge bought with coins (economy.js 'chick')
-export const CHARGE = { base: 35, grow: 1.5, timed: 1, egg: 0.3, orb: 0.1, easy: 0.5 };
+// 2026-12-05 (mykee 11:13: "when they bought the bird, then it refills fast - because users own it and during free trail
+// it fills faster"): `own` multiplies every gain (the clock, an egg, an orb) of a chick he owns or tries free; a chick
+// lent by a level and the ones the road opens fill at 1. The sim gets it as a start option (Sim opts.stkFast), never
+// the wallet; the planner and the proofs run without it, so what they prove holds for everyone.
+export const CHARGE = { base: 35, grow: 1.5, timed: 1, egg: 0.3, orb: 0.1, easy: 0.5, own: 1.5 };
 // the strike's flight (sim seconds): the hop off the hen's back, then the arc to the target
 export const FLIGHT = { hop: 0.32, fly: 0.55 };
 // no strike button before this level (the first five teach the basics)

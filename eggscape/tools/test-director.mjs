@@ -201,5 +201,19 @@ const ctx = (o = {}) => ({ levelId: 12, now: T0, nearMiss: false, timeout: false
   BR.note(q2, 'level');
   ok(!!BR.spendPick(q2, 'home', [c2], { now: T0, visit: 'v3' }).pick, '... and a level later another thing may show');
 }
+{ // 2026-12-05 (mykee 11:13): an owned chick, or one on a free try, fills its meter CHARGE.own times faster; the sim gets
+  // it as a start option (opts.stkFast) and keeps it in its state (rewind, the planner)
+  const { Sim, DT } = await import('../src/sim/sim.js'), { LEVELS } = await import('../src/data/levels.js'), { CHARGE } = await import('../src/data/strikes.js');
+  const L = LEVELS.find((l) => l.id === 12), run = (o, secs = 6) => { const s = new Sim(L, { mode: 'medium', strike: 'freeze', ...o }); for (let i = 0; i < secs / DT; i++) { s.step(); s.events.length = 0; } return s; };
+  const a = run({}), f = run({ stkFast: true });
+  ok(a.stk.on && a.stk.m > 0 && Math.abs(f.stk.m / a.stk.m - CHARGE.own) < 0.02 && CHARGE.own === 1.5, `owned / trial: ${CHARGE.own}x the fill (${a.stk.m.toFixed(3)} -> ${f.stk.m.toFixed(3)})`);
+  const z = run({ stkFast: true, strike: null });
+  ok(z.stk.fast === 1, 'no chick: nothing fast');
+  const back = Sim.fromState(L, f.fullState(), f.opts);
+  ok(back.stk.fast === CHARGE.own && !!JSON.stringify(f.fullState()).includes('"fast":1.5'), 'the speed is in the snapshot (fullState / fromState)');
+  f.stkEquip('freeze', false); ok(f.stk.fast === 1, 'a lent chick picked instead: today\'s speed');
+  const DRSRC = (await import('node:fs')).readFileSync(new URL('../src/director.js', import.meta.url), 'utf8'), PA = (await import('node:fs')).readFileSync(new URL('../src/engine/pacer.js', import.meta.url), 'utf8');
+  ok(!/stkFast|CHARGE\.own/.test(PA), 'the Pacer never reads it');
+}
 console.log(bad ? `${bad} FAILED` : 'all director checks passed');
 process.exit(bad ? 1 : 0);

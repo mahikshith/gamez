@@ -400,6 +400,11 @@ function strikeFor(L, i) {
   if (sel && open.some((S) => S.id === sel)) return sel;
   return L && L.lend && STRIKE[L.lend] ? L.lend : null; // (a lent chick is on unless he picks another)
 }
+// 2026-12-05 (mykee 11:13: "when they bought the bird, then it refills fast ... during free trail it fills faster"): a
+// chick he owns, or tries free (the Director's trial, the first taste), fills at CHARGE.own; a lent chick and the road's
+// own at today's speed. Handed to the sim as a start option; the Pacer and the heat never read it.
+const stkFast = (id) => !!id && (E.ownsChick(save.wallet, id) || DR.trialChick(save) === id || !!(G.trialChick && G.level && G.trialChick.lid === G.level.id && G.trialChick.id === id));
+const stkEquipNow = () => { const id = strikeFor(G.level, G.li); G.sim.stkEquip(id, stkFast(id)); };
 let lastCoins = null;
 // the Ledger files every change of the purse under a reason: the press that caused it, or the one named by the code (win, treasure, taste)
 let ledWhy = 'other';
@@ -762,7 +767,7 @@ function startLevel(i, opts = {}) {
     const who = villainKinds(G.level).find((k) => SP.wardsHeld(save.wallet, k) > 0);
     if (who) { const w = E.sanitizeWallet(save.wallet); w.wards = { ...w.wards, [who]: w.wards[who] - 1 }; save.wallet = E.sanitizeWallet(w); G.ward = { who, secs: SP.WARD.secs }; persist(); }
   }
-  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ward: G.ward ? G.ward.secs : 0, ...G.boost, rogueSide: camWide(), strike: strikeFor(G.level, i), perk: i === -2 ? null : eggPerkId() });
+  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ward: G.ward ? G.ward.secs : 0, ...G.boost, rogueSide: camWide(), strike: strikeFor(G.level, i), stkFast: stkFast(strikeFor(G.level, i)), perk: i === -2 ? null : eggPerkId() });
   releaseRings(G.sim.rings); stampSweep(); // 0.8.10: the last level's ring and prop pictures go back to the phone now (render/cvfree.js)
   MS.mapRelease(i >= 0 ? envOf(i) : -1); // and the map's pictures: only the played world's band waits for the way back
   G.sim.ringSpeed = ringSpeed();
@@ -1706,7 +1711,7 @@ async function press(id) {
     case 'zoom:auto': G.zm = null; break;
     case 'strike': fireStrike(); break; // Chick Strike
     case 'bank': if (G.screen === 'play' && G.sim && G.sim.fireBanked()) audio.play('unlock', { pitch: 1.3 }); break; // a saved chick's kept power
-    case 'stk:gotit': { const id = G.stkCard; save.strikeSeen = { ...(save.strikeSeen || {}) }; for (const S of strikesOpen()) if (S.id !== DR.trialChick(save)) save.strikeSeen[S.id] = 1; /* a chick on free try still gets its own card when it really joins */ if (id) { G.stkSel = { lid: G.level.id, id }; G.sim.stkEquip(strikeFor(G.level, G.li)); } G.stkCard = null; persist(); break; }
+    case 'stk:gotit': { const id = G.stkCard; save.strikeSeen = { ...(save.strikeSeen || {}) }; for (const S of strikesOpen()) if (S.id !== DR.trialChick(save)) save.strikeSeen[S.id] = 1; /* a chick on free try still gets its own card when it really joins */ if (id) { G.stkSel = { lid: G.level.id, id }; stkEquipNow(); } G.stkCard = null; persist(); break; }
     case 'ally': {
       // allies (v3.5): free on Easy and after a fail; otherwise a rewarded ad (never costs progress, the button stays on a miss)
       if (G.screen !== 'play' || !allyShown() || allyGone()) break;
@@ -1777,7 +1782,7 @@ async function press(id) {
         const open = strikesOpen(), S = open[open.length - 1];
         G.toasts = []; G.toast = null; // (the nudge's own toast goes with it)
         G.stkSel = { lid: G.level.id, id: S.id }; G.introPick = { id: S.id, t: G.t, lid: G.level.id };
-        G.sim.stkEquip(strikeFor(G.level, G.li));
+        stkEquipNow();
       }
       if (G.itab !== 'chicks' && introNudge()) break; // card819: owned boosters that fit, none ticked: the first tap shows them (0.8.23: on the level page, where the boosters are)
       { const T = introChicks(); if (T.id) { save.lastStk = T.id; if (T.choice) save.seen.pickN = (save.seen.pickN || 0) + 1; persist(); } }
@@ -1831,7 +1836,7 @@ async function press(id) {
     case 'stk:pick:freeze': case 'stk:pick:thunder': case 'stk:pick:bomb': case 'stk:pick:decoy': case 'stk:pick:tornado': case 'stk:pick:glue':
     case 'stk:pick:phoenix': case 'stk:pick:tock': case 'stk:pick:bubble':
       { const pid = id.slice(9), cur = G.sim.stk && G.sim.stk.id; G.stkSel = { lid: G.level.id, id: cur === pid && strikesOpen().length < 2 ? null : pid }; G.introPick = { id: pid, t: G.t, lid: G.level.id }; } // a lone chick toggles; with a choice, a tap picks
-      G.sim.stkEquip(strikeFor(G.level, G.li));
+      stkEquipNow();
       audio.play('cluck', { pitch: 2.2, vol: 0.5 });
       break;
     case 'gotit':
@@ -3428,7 +3433,7 @@ function buyChickForLevel(id) {
   const w = E.buyChick(save.wallet, id);
   if (!w) { needCoins(O.price); return false; }
   save.wallet = w; persist();
-  if (G.level) { G.stkSel = { lid: G.level.id, id }; G.sim.stkEquip(strikeFor(G.level, G.li)); }
+  if (G.level) { G.stkSel = { lid: G.level.id, id }; stkEquipNow(); }
   G.introTip = null;
   startGot({ name: STRIKE[id].name, key: 'chick:' + id, items: [], what: STRIKE[id].up, line: 'Picked for this level' }); // 0.8.17: the reveal (it was a toast), the chick already picked
   return true;
@@ -9896,7 +9901,7 @@ function drawLevelIntro1(L, acc) {
     ctx.restore();
     if (dialE > 0.99) ui.record({ x: X - r, y: Y - r, w: 2 * r, h: 2 * r }, 'intro:chk' + i, 'intro:dial');
   };
-  const takeChick = (pid) => { G.stkSel = { lid: G.level.id, id: pid }; G.introPick = { id: pid, t: G.t, lid: G.level.id }; G.sim.stkEquip(strikeFor(G.level, G.li)); audio.play('cluck', { pitch: 2.2, vol: 0.5 }); };
+  const takeChick = (pid) => { G.stkSel = { lid: G.level.id, id: pid }; G.introPick = { id: pid, t: G.t, lid: G.level.id }; stkEquipNow(); audio.play('cluck', { pitch: 2.2, vol: 0.5 }); };
   const chickDial = (x, y, w, h) => {
     const r = Math.max(22, Math.min(30 * s, h * 0.3)), step = 2 * r + 16 * s, at = (id) => items.findIndex((it) => it.S.id === id);
     if (R.lid !== L.id + ':' + G.li) { Object.assign(R, { lid: L.id + ':' + G.li, v: 0, tgt: null, goto: null, go: 0, at: null, user: false, pt: G.introPick ? G.introPick.t : 0, cb: G.chickBuy || null, y: Math.max(0, at(T.id)) * step }); } // a new level: the chick that comes along stands in the ring
