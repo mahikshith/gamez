@@ -7902,6 +7902,13 @@ function allyTicket(x, y, bs, tk) {
   ui.roundRect(tx2, ty2, tw2, th2, 4 * u); ctx.fillStyle = '#e0412d'; ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#5a110a'; ctx.stroke();
   ui.text('x' + Math.min(tk, 99), tx2 + tw2 / 2, ty2 + th2 / 2 + 0.5 * u, { size: 12 * u, align: 'center', color: '#fff', maxW: tw2 - 4 * u, noRecord: true });
 }
+// 2026-12-05 (mykee 13:00: "show the user a small video icon on top of that button"): when the next friend costs a video,
+// the white film badge with the red play mark sits ON the button's top-right corner, bigger than the old one at its foot,
+// drawn after the beat and its rings so nothing covers it (the still layer leaves room above the button for it)
+function allyAdBadge(x, y, bs) {
+  const u = ui.u, w = 27 * u, h = 20 * u;
+  drawAdBadge(ctx, x + bs - w + 5 * u, y + 2 * u, w, h);
+}
 // the ally button sits in the zoom strip (bottom left in portrait, bottom of the right column in landscape); the choice opens beside or above it
 function drawAllyBtn() {
   if (!allyShown() || allyGone()) { G.allyOpen = false; return; }
@@ -7944,11 +7951,11 @@ function drawAllyBtn() {
     ui.button('ally', '', x, y, bs, bs, { kind: 'gold', icon: allyIcon, iconS: 1.45, disabled: !can, round: 15 * u });
     if (sc !== 1) ctx.restore();
     if (!still) return;
-    if (!free && can && tk > 0) allyTicket(x, y, bs, tk); else if (!free && can) drawAdBadge(ctx, x + bs - 21 * u, y + bs - 15 * u, 22 * u, 16 * u);
+    if (!free && can && tk > 0) allyTicket(x, y, bs, tk); else if (!free && can) allyAdBadge(x, y, bs);
   };
   G.roosterCoach = coach; G.roosterFirst = coach0; G.roosterRun = G.run; // (the tour: the flag counts only on the run that drew it)
   allyIconLive = !still && !save.calm && can;
-  if (still) { allyIconLive = false; hudLayer('ally', W_ + ',' + H_ + '|' + (can ? 1 : 0) + (free ? 1 : 0) + '|' + Math.min(tk || 0, 99) + '|' + G.henSkinCur + '|' + (save.calm ? 1 : 0), x - 3 * u, y - 3 * u, bs + 12 * u, bs + 9 * u, face); return; }
+  if (still) { allyIconLive = false; hudLayer('ally', W_ + ',' + H_ + '|' + (can ? 1 : 0) + (free ? 1 : 0) + '|' + Math.min(tk || 0, 99) + '|' + G.henSkinCur + '|' + (save.calm ? 1 : 0), x - 3 * u, y - 12 * u, bs + 12 * u, bs + 18 * u, face); return; } // (the top: the video badge stands over the corner)
   face(); allyIconLive = false;
   // 2026-11-20 (mykee: "we did not show the user how to use Papa Rooster"): the first time he can help, a hand taps his
   // button and a bubble says what he does; that first call is free
@@ -7962,7 +7969,7 @@ function drawAllyBtn() {
     if (!save.calm) teachHand(ctx, x + bs * 0.62, y + bs * (press ? 0.3 : 0.42), bs * 0.8, press, 1);
   }
   if (!free && can && tk > 0) allyTicket(x, y, bs, tk); // "Use ticket (N)": a red ticket stub with the count instead of the ad badge
-  else if (!free && can && !G.roosterFirst) drawAdBadge(ctx, x + bs - 21 * u, y + bs - 15 * u, 22 * u, 16 * u);
+  else if (!free && can && !G.roosterFirst) allyAdBadge(x, y, bs);
   if (!G.allyOpen) return;
   const cw = 124 * u, ch = 46 * u;
   kinds.forEach((k, i) => {
