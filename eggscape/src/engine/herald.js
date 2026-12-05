@@ -78,7 +78,8 @@ export function segment(m = {}, o = {}) {
   const play = m.mood === 'stuck' ? 'stuck' : m.mood === 'cruising' || m.mood === 'flow' ? 'cruising' : 'steady';
   const money = m.spender === 'payer' ? 'payer' : m.video === 'fan' ? 'fan' : m.video === 'shy' || m.video === 'none' ? 'shy' : 'neither';
   const back = o.back == null || !Number.isFinite(o.back) ? 'unknown' : o.back >= 0.55 ? 'likely' : 'unlikely';
-  return { life, play, money, back, key: `${life}/${play}/${money}/${back}` };
+  const taste = m.taste === 'looks' ? 'collector' : ''; // 2026-12-05: he collects eggs and outfits (Brain taste 'looks'): the chest's skin speaks to him
+  return { life, play, money, back, taste, key: `${life}/${play}/${money}/${back}${taste ? '/' + taste : ''}` };
 }
 // each segment's own order: points added to an entry's priority
 export const LEAN = {
@@ -86,7 +87,8 @@ export const LEAN = {
   cruising: { world: 15, boss: 15, chest1: 10, flame: 10 },
   new: { newbie: 25, spin: 5 },
   veteran: { world: 5, fresh: 10 },
-  fan: { videos: 25 },
+  fan: { videos: 25, spin: 10 }, // the strategy (2026-12-05): video fans get the spin
+  collector: { chest1: 25 }, // collectors get the chest (its words name the egg skin inside when there is one)
   payer: { charge: 25 },
 };
 
@@ -123,7 +125,7 @@ export const CATALOGUE = [
     V('r1', 'real', ['Your Lucky Spin is ready', 'The hen is holding the lever for you.']),
     V('r2', 'real', ['Your first Lucky Spin is ready', 'Pull the lever. See what falls out.'], 'hen', (c, g) => g.life === 'new'),
     V('c1', 'cheeky', ['Your Lucky Spin is humming', 'The frog keeps poking the lever.'], 'frog'),
-    V('p1', 'progress', (c) => [num(c.spins) > 1 ? `${plural(num(c.spins), 'Lucky Spin')} are waiting` : 'You won a Lucky Spin', 'It is still waiting for you to pull it.']),
+    V('p1', 'progress', (c) => (num(c.spins) > 1 ? [`${plural(num(c.spins), 'Lucky Spin')} are waiting`, 'You won them. Pull the lever.'] : ['You won a Lucky Spin', 'It is still waiting for you to pull it.'])),
   ] },
   { id: 'daily', kind: 'gift', pri: 60, cool: 44, land: 'daily', when: (c, at) => c.dailyOn !== false && c.chestDay !== dayOf(at), vars: [
     V('r1', 'real', ['A fresh chest landed in the coop', 'The hen sat on it all night. Still warm.']),
@@ -300,7 +302,7 @@ export function candidates(ctx, seg, at, now, hist = [], lead = null) {
   const last = hist[hist.length - 1];
   const list = CATALOGUE.filter((e) => (!e.who || e.who(seg)) && e.when(ctx, at, now)
     && !(last && last.id === e.id) && !hist.some((q) => q.id === e.id && at - q.t < e.cool * HOUR));
-  const score = (e) => e.pri + ((LEAN[seg.play] || {})[e.id] || 0) + ((LEAN[seg.life] || {})[e.id] || 0) + ((LEAN[seg.money] || {})[e.id] || 0);
+  const score = (e) => e.pri + ((LEAN[seg.play] || {})[e.id] || 0) + ((LEAN[seg.life] || {})[e.id] || 0) + ((LEAN[seg.money] || {})[e.id] || 0) + ((((seg.taste && LEAN[seg.taste]) || {})[e.id]) || 0);
   let out = list.map((e) => ({ id: e.id, kind: seg.money === 'fan' && e.id === 'videos' ? 'gift' : e.kind, near: Math.min(1, score(e) / 150), score: score(e) })).sort((a, b) => b.score - a.score);
   if (out.some((c) => c.id.startsWith('back'))) out = out.filter((c) => c.id.startsWith('back')); // the gift of a long absence is the note of its day
   if (typeof lead === 'function' && out.length > 1) {

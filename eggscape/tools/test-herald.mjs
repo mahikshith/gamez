@@ -43,7 +43,7 @@ const C = (s, now, o = {}) => ({ unlocked: 12, chestDay: '2026-11-23', dailyOn: 
   const x = mk({ eng: { her: { ok: 1 } } });
   for (let d = 0; d < 5; d++) play(x, at(d, 7, 0), 30);
   const X = HE.plan(x, C(x, at(4, 8)), at(4, 8));
-  ok(X === null || [X, ...X.more].every((q) => !HE.slotDay(q.at, C(x, at(4, 8))) || (new Date(q.at).getHours() >= 9 && new Date(q.at).getHours() < 21)), 'an early bird whose window has closed by nine: never told before nine' + (X ? ': ' + hm(X.at) : ': no window that day, the usual hour'));
+  ok(X === null || [X, ...X.more].every((q) => new Date(q.at).getHours() >= 9 && new Date(q.at).getHours() < 21), 'an early bird whose window has closed by nine: never told before nine' + (X ? ' (' + hm(X.at) + ', his usual hour)' : ''));
   // sleep gaps: hours with no play in 14 days
   const G = PU.gaps(s, at(4, 21));
   ok(G[3] && G[10] && !G[13] && !G[19], 'sleep gaps: 3:00 and 10:00 are empty hours, 13 and 19 are not');
@@ -127,6 +127,11 @@ const C = (s, now, o = {}) => ({ unlocked: 12, chestDay: '2026-11-23', dailyOn: 
   ok(JSON.stringify(back.ban) === JSON.stringify(HE.herState(s1).ban) && back.sent.some((q) => q.v), 'the scores and the variants survive being saved and loaded');
   const bb = HE.herState({ eng: { her: { ban: { t: { real: [5, 2], evil: [1, 1], cheeky: 'x' }, v: { 'spin.r1': [-3, 'y'], 'x y': [1, 1] } } } } }).ban;
   ok(bb.t.real[0] <= bb.t.real[1] && !bb.t.evil && !bb.t.cheeky && bb.v['spin.r1'][0] === 0 && !bb.v['x y'], 'broken scores are made safe');
+  // matched to who they are (the strategy, section 4): collectors the chest, video fans the spin
+  const seg = (m) => HE.segment({ stage: 'regular', mood: 'steady', spender: 'saver', video: 'some', taste: 'mixed', ...m }, { back: 0.3 });
+  const first = (g, c) => HE.candidates({ unlocked: 12, chestDay: '2026-11-01', dailyOn: false, ...c }, g, at(1, 18), at(0, 18))[0].id;
+  ok(seg({ taste: 'looks' }).taste === 'collector' && first(seg({ taste: 'looks' }), { starsToChest: 1, chestSkin: true, flame: 3 }) === 'chest1' && first(seg({}), { starsToChest: 1, chestSkin: true, flame: 3 }) === 'flame', 'a collector is told about the chest with the egg skin first; another player about his flame');
+  ok(first(seg({ video: 'fan' }), { spins: 1, allDone: true, newContent: true }) === 'spin' && first(seg({}), { spins: 1, allDone: true, newContent: true }) === 'fresh', 'a video fan is told about his spin before new levels; another player the other way round');
   // a child never gets a note; nothing in the quiet hours, whatever the words
   ok(HE.plan(mk({ eng: { her: { ok: 1 } } }), { ...rich, child: true, hour: 18, seg: G }, at(0, 20)) === null, 'a child profile: no note at all');
   const all = []; for (const h of [5, 8, 9, 12, 20, 21, 23]) { const p = HE.plan(mk({ eng: { her: { ok: 1 } } }), { ...rich, hour: h, seg: G }, at(0, 20)); if (p) all.push(p, ...p.more); }
