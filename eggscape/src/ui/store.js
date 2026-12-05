@@ -700,7 +700,9 @@ export function drawCoopHero(ctx, hero, cx, cy, w, h, t, age, calm, key = 'coop'
   // The ring lies round their feet like a hoop on the floor seen from a little above: the far half passes behind their
   // bodies (under the heads), the near half in front of their feet. The whole group is centred in the box.
   const big = n > 1 ? 1.16 : 1, HW = 0.98, GAP = 0.12, UP = big * 1.1, DOWN = 0.62;
-  const H = Math.min(n > 1 ? (w * 0.92) / (HW * (n - 1 + big) + (n - 1) * GAP) : w * 0.46, h / (UP + DOWN)), feet = cy - h / 2 + (h - H * (UP + DOWN)) / 2 + UP * H;
+  const H = Math.min(n > 1 ? (w * 0.92) / (HW * (n - 1 + big) + (n - 1) * GAP) : w * 0.46, h / (UP + DOWN));
+  // a box taller than the hens need (a tall phone): the ring opens up and its eggs grow, so the hero fills it (no dead band)
+  const grow = clamp01((h - H * (UP + DOWN)) / (H * 1.1)) * 0.7, DN = DOWN + 0.45 * grow, feet = cy - h / 2 + (h - H * (UP + DN)) / 2 + UP * H;
   const spots = hero.hens.map((id, i) => { const k = i === Math.round(mid) && n > 1 ? big : 1; return { id, k, x: cx + (i - mid) * H * (HW * (1 + big) / 2 + GAP) * (n > 1 ? 1 : 0) }; });
   // the soft ground line they all stand on
   ctx.save(); ctx.translate(cx, feet); ctx.scale(1, 0.12);
@@ -710,8 +712,8 @@ export function drawCoopHero(ctx, hero, cx, cy, w, h, t, age, calm, key = 'coop'
   // the orbit: wide enough to pass outside the outer hens
   const orb = [...hero.eggs.map((id) => ({ kind: 'egg', id })), ...(hero.chicks || []).map((id) => ({ kind: 'chick', id }))], m = orb.length;
   const ext = spots.length ? Math.max(...spots.map((p) => Math.abs(p.x - cx) + H * p.k * 0.5)) : H * 0.5;
-  const eggH = H * 0.44, rx = Math.min(w * 0.5 - eggH * 0.4, Math.max(ext + eggH * 0.3, (m * eggH * 1.1) / Math.PI)), // (wide enough that many never bunch up)
-    ry = H * 0.42, oy = feet - H * 0.05, tilt = -0.06;
+  const eggH = H * 0.44 * (1 + grow * 0.6), rx = Math.min(w * 0.5 - eggH * 0.4, Math.max(ext + eggH * 0.3, (m * eggH * 1.1) / Math.PI)), // (wide enough that many never bunch up)
+    ry = H * 0.42 * (1 + grow), oy = feet - H * 0.05, tilt = -0.06;
   const spin = calm ? 0.35 : t * (Math.PI * 2 / 6);
   const eggs = orb.map((o, i) => {
     const a = spin + (i / m) * Math.PI * 2, z = Math.sin(a); // z: -1 far (behind), 1 near (in front)

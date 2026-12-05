@@ -3388,8 +3388,11 @@ function drawAdFree() {
   // The Whole Coop: premium = no videos and every level, every chick, every outfit and egg), then the two buttons at the
   // thumb's end. The hero (the pack's hens with their eggs circling, drawCoopHero, the shop's own) takes all the room
   // above; what is left is shared out evenly between the blocks, so no band of the page stands empty.
-  const ts = Math.min(40 * u * sc, colW * 0.1), bs = Math.min(48 * u * sc, colW * 0.125), cs = Math.min(17 * u * sc, colW * 0.046);
-  const ci = Math.min(76 * u * sc, colW * 0.18), chipH = ci + cs * 1.5, BH = 64 * Math.min(sc, 1.15), NH = 54 * Math.min(sc, 1.15);
+  // a tall phone (more height than the hens can use, they are as wide as the screen allows): the chips, the words and the
+  // buttons grow into it a little rather than leave bands of empty rays
+  const tall = wide ? 1 : clamp((A.h / A.w - 1.6) / 0.6, 0, 1), f = 1 + 0.22 * tall;
+  const ts = Math.min(40 * u * sc * f, colW * 0.1), bs = Math.min(48 * u * sc * f, colW * 0.125), cs = Math.min(17 * u * sc * f, colW * 0.05);
+  const ci = Math.min(76 * u * sc * f, colW * (0.18 + 0.04 * tall)), chipH = ci + cs * 1.5, BH = 64 * Math.min(sc, 1.15) * f, NH = 54 * Math.min(sc, 1.15) * f;
   const blocks = [['title', ts * 1.25], ['big', bs * 1.25], ['chips', chipH], ['see', BH], ['no', NH]];
   const gIn = 6 * u, top = A.y + (wide ? 14 * u : 64 * u), bot = A.y1 - (wide ? 14 * u : 18 * u); // (upright: the purse's row stays clear)
   const words = blocks.reduce((a, b) => a + b[1], 0), wordGaps = [gIn, 14 * u, 18 * u, 12 * u];
@@ -3400,7 +3403,7 @@ function drawAdFree() {
     let y = top + k * 1.5; blocks.forEach(([id, h], i) => { at[id] = { y, h }; y += h + (i < 4 ? wordGaps[i] + (i ? k * 0.75 : 0) : 0); });
     heroBox = { x: A.x + A.w * 0.26, y: A.cy, w: A.w * 0.46, h: A.h * 0.8 }; // (its ring stays clear of the buttons' column)
   } else {
-    const heroW = A.w - 12 * u, heroNat = Math.min(heroW * 0.6, 600 * u); // (three hens apart across the width: about 0.6 of the width tall with their ring)
+    const heroW = A.w - 12 * u, heroNat = Math.min(heroW * (0.6 + 0.32 * tall), 600 * u); // (three hens apart across the width: about 0.6 of the width tall with their ring)
     const fixed = words + wordGaps.reduce((a, b) => a + b, 0), room = bot - top - fixed;
     const heroH = Math.max(120 * u, Math.min(room - 16 * u, heroNat)), spare = Math.max(0, room - heroH), g = spare / 4; // the spare light: above the hero, under it, under the line, above the buttons
     let y = top + g * 0.9; const hy = y; y += heroH + g * 1.1;
