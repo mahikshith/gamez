@@ -90,12 +90,12 @@ const F = M.FAUCETS, day = '2026-12-04';
   ok(/G\.failHelp = fitHelp\(G\.failHelp\)/.test(MAIN) && /kind: 'buyBoost', id: H\.id/.test(MAIN), 'past the allowance the fail card offers the booster for its shop price (no dead end)');
   { const R = fnBody("case 'retry':"); ok(R.length > 200 && !/helpOk\(\)/.test(R) && /startLevel\(G\.li, \{ direct: true, \.\.\.po/.test(R), 'RETRY itself never asks the allowance (a player with no coins and no connection can always retry)'); }
   ok(/const helpOk = \(\) => MINT\.helpLeft\(save\.mint, today\(\), BR\.model\(save, \{ now: Date\.now\(\) \}\)\.stage\) > 0;/.test(MAIN), 'the allowance reads the Brain\'s stage only (never coins, purchases or videos)');
-  // the video coin budget (draft 7.3): videos pay at most a third of the day's play coins (at least 100), under the ceiling
+  // the video coin budget (draft 7.3): videos pay at most `share` of the day's play coins (at least `floor`), under the ceiling
   let v = null; const p0 = M.videoPay(v, day, 500);
   ok(p0.n === M.FAUCETS.videoBudget.floor, `a day with no play: a video pays at most ${p0.n} coins`);
-  v = M.playTake(null, day, 600);
-  const p1 = M.videoPay(v, day, 150), p2 = M.videoPay(p1.mint, day, 150);
-  ok(p1.n === 150 && p2.n === 50 && M.videoLeft(p2.mint, day) === 0 && p2.mint.fx === 200, '600 play coins: videos pay 200 in all, counted under the ceiling too');
+  v = M.playTake(null, day, 3000);
+  const VB = Math.round(3000 * M.FAUCETS.videoBudget.share), ask = Math.ceil(VB * 0.75), p1 = M.videoPay(v, day, ask), p2 = M.videoPay(p1.mint, day, ask);
+  ok(VB > M.FAUCETS.videoBudget.floor && p1.n === ask && p2.n === VB - ask && M.videoLeft(p2.mint, day) === 0 && p2.mint.fx === VB, `3,000 play coins: videos pay ${VB} in all, counted under the ceiling too`);
   ok(/MINT\.playTake\(/.test(MAIN), 'main.js: a win\'s coins raise the video budget');
 }
 // ---- B7. the video skip: after three losses in a row on the level, once a day; coins and a ticket as before
@@ -131,7 +131,7 @@ const F = M.FAUCETS, day = '2026-12-04';
   const N = neverShops({ perDay: 6, seeds: 60 }), L = N.at[N.at.length - 1];
   console.log(`     never shops, after level ${N.at.join('/')}: plain ${N.at.map((l) => N.after.plain[l]).join('/')} (before ${N.at.map((l) => N.before.plain[l]).join('/')}); every video ${N.at.map((l) => N.after.maxer[l]).join('/')} (before ${N.at.map((l) => N.before.maxer[l]).join('/')})`);
   ok(N.after.maxer[L] < N.before.maxer[L] && N.after.maxer[L] > N.after.plain[L], `videos still help, less: the video maxer holds ${N.after.maxer[L]} at level ${L} (it was ${N.before.maxer[L]}; plain ${N.after.plain[L]})`);
-  for (const r of N.skin) ok(r.after.ratio <= PROOF.firstSkin, `first egg skin at ${r.perDay} levels a day: the video maxer is ${r.after.ratio.toFixed(2)}x sooner than the plain player (at most ${PROOF.firstSkin}; it was ${r.before.ratio.toFixed(2)}x; with the world tolls ${r.toll.ratio.toFixed(2)}x, the gates' timing, see below)`);
+  for (const r of N.skin) ok(r.after.ratio <= PROOF.firstSkin && r.toll.ratio <= PROOF.firstSkin, `first egg skin at ${r.perDay} levels a day: the video maxer is ${r.after.ratio.toFixed(2)}x sooner than the plain player, ${r.toll.ratio.toFixed(2)}x with the world tolls (at most ${PROOF.firstSkin} both; it was ${r.before.ratio.toFixed(2)}x)`);
   // ---- 2026-12-05 THE WORLD TOLL (mykee 00:57: "make it scarce. Users need to come to store to buy things and spend or
   // atleast watch ads"): both never-shops players run the whole road with every rule (the tolls, the stars at each gate);
   // the plain one at three, six and twelve levels a day, without the Daily Vault, and hot (2.4 stars a level asked)
@@ -147,6 +147,9 @@ const F = M.FAUCETS, day = '2026-12-04';
   // the brief's three targets, measured (2026-12-05): printed, with the toll share they need (the report to the lead)
   const T = TOLL_TARGETS, gp = G.plain.filter((g) => !g.end), avg = G.plain.reduce((a, g) => a + g.play, 0) / G.plain.length;
   const worst = Math.max(...gp.map((g) => g.after / g.play)), endW = endP / avg, mx = Math.max(...G.plain.map((g, j) => G.maxer[j].after / Math.max(1, g.after)));
+  // 2026-12-05 review (the task 8 rule): held, not just printed: the video maxer holds at most 1.35x the plain purse
+  // after every gate (FAUCETS.videoBudget is sized so this holds at a toll share of 0.6 and of 0.8)
+  ok(mx <= T.maxer, `the video maxer holds at most ${T.maxer}x the plain purse after every gate: worst ${mx.toFixed(2)}x (toll share ${M.TOLL.share})`);
   console.log(`     targets (2026-12-05 brief), toll share ${M.TOLL.share}: purse after a gate at most ${T.after} of that world's play: worst ${worst.toFixed(2)} (${worst <= T.after ? 'met' : 'NOT met'}); road end at most ${T.end} worlds' play: ${endW.toFixed(1)} (${endW <= T.end ? 'met' : 'NOT met'}); video maxer at most ${T.maxer}x the plain purse at every gate: worst ${mx.toFixed(2)}x (${mx <= T.maxer ? 'met' : 'NOT met'})`);
 }
 // ---- C11. no video coin past the budget, no free coin past the ceiling, whatever the order of a day

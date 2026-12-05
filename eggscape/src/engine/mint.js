@@ -28,7 +28,8 @@
 //   HOARD   over six wins' worth held (950), the shop's reasons come sooner (brain.js); nothing costs more.
 // Measured (tools/test-leaks.mjs C10, a never-shops player, 6 levels a day, every rule on): nobody is walled, the plain
 // player never needs a replay at a gate; his purse after the gates runs 316 / 785 / 1,261 / ... / 4,313 coins and he ends
-// the road with 5,540 (11,440 without the tolls), 6.2 worlds of play; the video maxer holds 1.6x the plain purse.
+// the road with 5,540 (11,440 without the tolls), 6.2 worlds of play; the video maxer holds at most
+// 1.12x the plain purse after a gate (1.32x at a toll share of 0.8; FAUCETS.videoBudget).
 // The brief's targets (at most 35% of a world's play after its gate, 4 worlds at the end, the maxer at most 1.35x) are
 // printed there, not held: a player who never shops keeps 40% of each world, so they need a toll of 80% to 120% or
 // the shop's spending; a player who buys anything holds far less.
@@ -89,7 +90,11 @@ export const FAUCETS = {
   // something). Past it a video still gives its booster or its pull, never coins. The proof (tools/test-leaks.mjs): a
   // player who takes every video reaches the first egg skin at most 1.35 times sooner than one who takes none (it was
   // about 1.43 at six levels a day and 2.5 at three).
-  videoBudget: { share: 1 / 3, floor: 100, ceiling: 'a third of the day\'s play coins, at least 100', why: 'videos help, they never buy the shop' },
+  // 2026-12-05 review (the task 8 rule with the world tolls on): a third (at least 100) let the maxer hold 1.6x the plain
+  // purse after every gate and reach the first skin 1.52x sooner, because the toll leaves the plain player little and the
+  // videos' coins come on top of it. Trimmed to 4% (at least 20): both lines hold at a toll share of 0.6 AND 0.8 (the
+  // tight one: 0.8, world 2's gate, where the plain player keeps 116 coins). Play pay is untouched.
+  videoBudget: { share: 0.04, floor: 20, ceiling: '4% of the day\'s play coins, at least 20', why: 'videos help, they never buy the shop' },
   bonusChest: { coins: 150, ceiling: 'inside the win-video pot', why: 'a boost and a few coins' },
   // the Lucky Spin's coin prizes (spin.js TABLE ids c1, c2, c3) and the wheel's size by the world reached
   // coupon: what a second half-price ticket pays while one is held (economy.js COUPON.coins, x the wheel size; was 40);
