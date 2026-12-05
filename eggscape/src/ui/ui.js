@@ -12,7 +12,7 @@ import { lint as layoutLint, guard as layoutGuard } from './layout-rules.js';
 //   well()   recessed area inside a card (stat tables, art stages)
 //   glass()  dark translucent capsule for the HUD and anything that floats over the board
 // Buttons have a hierarchy by kind: primary (green, shimmer) > secondary (blue) / gold / ad (violet: every
-// rewarded ad looks the same) > tertiary (cream, brown ink) > hud (dark glass). Spacing scale: 4 8 12 16 24 u.
+// rewarded ad looks the same) > tertiary (cool white, slate ink) > hud (dark glass). Spacing scale: 4 8 12 16 24 u.
 
 export const FONT = '"Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
 
@@ -29,7 +29,7 @@ const KIND = {
   ad: { a: '#c7a0ff', b: '#7a48e8', lip: '#4b2aa6', line: '#2b1566', ink: '#fff' },
   orange: { a: '#ffc060', b: '#f3781c', lip: '#ae4a09', line: '#692b04', ink: '#fff' },
   red: { a: '#ff927c', b: '#e0412d', lip: '#9a2316', line: '#5a110a', ink: '#fff' },
-  tertiary: { a: '#fff8e6', b: '#efd8ab', lip: '#b9935d', line: '#7a5630', ink: '#6b3f17' },
+  tertiary: { a: '#f3f7ff', b: '#cfdcf0', lip: '#8597b8', line: '#344462', ink: '#33415f' }, // (2026-12-05 mykee: "loose that cream color": a quiet cool white, never cream)
   hud: { a: 'rgba(86,56,32,0.94)', b: 'rgba(48,29,15,0.94)', lip: 'rgba(22,12,5,0.92)', line: 'rgba(18,9,3,0.9)', ink: '#fff', rim: 'rgba(255,232,190,0.5)' },
   off: { a: '#cdc0ae', b: '#a09383', lip: '#6d6257', line: '#463d34', ink: '#fff' },
 };

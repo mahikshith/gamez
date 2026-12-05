@@ -3250,9 +3250,15 @@ function drawTriedBundle(n) {
   stackCard('Everything you tried', (s, iw) => [
     { h: 150 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 150 * s) => {
       artGlow(x, y, w, h, '#fff6dc');
-      const k = BB.items.length, cw = w / k, ah = Math.min(h - 40 * s, cw * 1.1, 190 * s), top = y + (h - ah - 34 * s) / 2; // (the row in the middle of the room, each price right under its item)
+      // 2026-12-05 (mykee: no empty space): a tall page stacks them in two rows (a pyramid: the first alone on top, big),
+      // so the items fill the room instead of one small row in the middle of it
+      const k = BB.items.length, one = Math.min(h - 40 * s, (w / k) * 1.1, 190 * s);
+      const two = k >= 2 ? Math.min((h - 2 * 40 * s) / 2, (w / Math.ceil(k / 2 + 0.5)) * 1.05, 230 * s) : 0, rowsN = two > one * 1.25 ? 2 : 1;
+      const ah = rowsN === 2 ? two : one, rowH = ah + 40 * s, top0 = y + (h - rowsN * rowH) / 2 + 4 * s;
+      const n1 = rowsN === 2 ? Math.max(1, Math.floor(k / 2)) : k, place = (i) => { const r = i < n1 ? 0 : 1, inRow = r ? k - n1 : n1, j = r ? i - n1 : i, cw0 = w / inRow; return { cx: x + cw0 * (j + 0.5), top: top0 + r * rowH, cw: cw0 }; };
+      ctx.save(); ctx.globalAlpha *= 0.5; sunburst(x + w / 2, y + h / 2, Math.min(w, h) * 0.62, 'rgba(255,214,120,0.22)', 12); ctx.restore(); // (the reveal's own light behind them)
       BB.items.forEach((it, i) => {
-        const cx = x + cw * (i + 0.5), cy = top + ah / 2, e = CB.backOut((age - 0.12 - i * 0.16) / 0.42);
+        const { cx, top, cw } = place(i), cy = top + ah / 2, e = CB.backOut((age - 0.12 - i * 0.16) / 0.42);
         if (e <= 0.01) return;
         const bob = save.calm ? 0 : Math.sin(G.t * 2.4 + i * 1.7) * 4 * s, rot = save.calm ? 0 : Math.sin(G.t * 1.9 + i * 2.1) * 0.08;
         ctx.save(); ctx.translate(cx, cy + ah * 0.4); ctx.rotate(rot); ctx.scale(e, e); ctx.translate(-cx, -(cy + ah * 0.4)); keyArt(it.key, cx, cy + bob, ah * 0.86); ctx.restore();
@@ -3260,7 +3266,7 @@ function drawTriedBundle(n) {
         ui.text(tx, cx, ty, { size: ts, align: 'center', maxW: cw - 6 * s, color: 'rgba(110,70,30,0.85)', tag: 'bundle:was' + i });
         ctx.save(); ctx.strokeStyle = '#e8402e'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - tw / 2 - 3 * s, ty + ts * 0.2); ctx.lineTo(cx + tw / 2 + 3 * s, ty - ts * 0.2); ctx.stroke(); ctx.restore();
       });
-      ui.record({ x, y: top, w, h: ah + 4 * s }, 'nudge:art');
+      for (let r = 0; r < rowsN; r++) ui.record({ x, y: top0 + r * rowH, w, h: ah + 4 * s }, r ? 'nudge:art2' : 'nudge:art'); // (each row's art alone: its prices sit under it)
     } },
     lineBlock(`All ${BB.items.length} for ${BB.price}: you save ${BB.save}`, 16.5 * s, { color: ui.C.ink, tag: 'bundle:line', gap: 10 * s }),
     { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:yes', String(BB.price), x, y, w, 58 * s, { kind: save.wallet.coins >= BB.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= BB.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) }) },
