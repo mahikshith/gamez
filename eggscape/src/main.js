@@ -2209,9 +2209,11 @@ async function press(id) {
       if (G.screen === 'play' && G.sim && G.sim.finish()) audio.play('unlock');
       break;
     case 'restart':
+    case 'retry:vid': // 2026-12-05 review: the stake's video, chosen over its coins (the fail card's tile beside RETRY)
     case 'retry': {
+      const vidW = id === 'retry:vid'; if (vidW) id = 'retry';
       if (G.li === -3) { await press('levels'); break; } // a run's vault has one try
-      if (G.li >= 0) { const b = ui.buttons.find((q) => q.id === id); let go = stakeGo(b ? { x: b.x + b.w - b.h * 0.6, y: b.y + b.h / 2 } : null); if (go && go.then) go = await go; if (!go) break; } // 2026-12-05 the retry stake (or its video, or Easy)
+      if (G.li >= 0) { const b = ui.buttons.find((q) => q.id === id); let go = stakeGo(b ? { x: b.x + b.w - b.h * 0.6, y: b.y + b.h / 2 } : null, vidW); if (go && go.then) go = await go; if (!go) break; } // 2026-12-05 the retry stake (or its video, or Easy)
       portal.gameplayStop();
       if (id === 'retry' && G.screen === 'fail') { save.streak = 0; persist(); }
       if (id === 'restart' && G.screen === 'pause') pacerRestart(); // a restart that hides a loss counts as one (the Pacer)
@@ -4280,16 +4282,20 @@ function stakeNow() {
   if (TEST || G.li < 0 || !G.level || save.mode === 'easy' || earlyDays()) return null;
   const n = MINT.stakeAt(MINT.triesToday(save.mint, today(), G.level.id), MINT.levelPay(isHardLevel(LEVELS[G.li])));
   if (!n) return null;
-  return { n, way: save.wallet.coins >= n ? 'coins' : helpOk() && (ads.videoOk || ads.premium) ? 'video' : 'easy' };
+  const vid = helpOk() && (ads.videoOk || ads.premium);
+  // 2026-12-05 review (the brief: "Instead of coins: one chosen video, counted in the daily free-help allowance"): while
+  // the purse covers the stake the video is still a choice beside the coins (vid: the fail card shows both)
+  return { n, way: save.wallet.coins >= n ? 'coins' : vid ? 'video' : 'easy', vid: save.wallet.coins >= n && vid };
 }
 // a try is starting (src: the tapped button's centre, where the coins fly): pay its stake (or its video, or Easy) and
 // count it. false: it does not start (the video did not play: rewarded() says so). Synchronous unless a video is asked
 // (then a promise of the same answer), so a tap that pays coins or nothing starts the try in the same frame as before.
-function stakeGo(src) {
+function stakeGo(src, video = false) { // video: the player chose the video over the coins (the fail card's video tile)
   if (G.li < 0 || !G.level) return true;
   const key = G.run + ':' + G.scrSeq; if (G.stakeKey === key) return true; // (a second tap before the try starts: already paid and counted)
   G.stakePaid = null; G.stakeKey = key;
-  const S = stakeNow(), lid = G.level.id;
+  let S = stakeNow(); const lid = G.level.id;
+  if (video && S && S.vid) S = { ...S, way: 'video' };
   if (S && S.way === 'video') return rewarded('retry').then((ok) => { if (!ok) { G.stakeKey = null; return false; } helpUse('retry stake'); save.mint = MINT.tryTake(save.mint, today(), lid); persist(); return true; });
   if (S && S.way === 'easy') { if (!save.easyBack) save.easyBack = save.mode; save.mode = 'easy'; G.easyLv = lid; persist(); popPrize('Easy', (c, x, y, S2) => pictoTurtle(c, x, y, S2), null, 0.5); return true; } // (Easy tries are free and not counted)
   else if (S) { save.wallet = { ...save.wallet, coins: save.wallet.coins - S.n }; ledger('stake'); G.stakePaid = { lid, n: S.n }; purse.spend({ dst: src || null }); BR.why(save, 'fail', 'stake', `a retry of level ${lid} staked ${S.n} coins`); }
@@ -12506,7 +12512,13 @@ function drawFailPage() {
       ui.text(t, tx + 2 * cw + 5 * s, B.cy + 0.5 * s, { size: ts, color: '#fff', stroke: 'rgba(60,30,4,0.8)', strokeW: 3 * s, maxW: x + bw - (tx + 2 * cw + 5 * s) - 6 * s, tag: 'fail:rwprice', group: 'btn:retry:with' });
       return bw;
     };
-    const retryBtn = (x, y, w, h, o) => { const dx = sd ? sqBtns(x, y, h) : 0, rw = RW ? rwBtn(x + w - rwW(h), y, h) + 10 * s : 0; stakeBtn('retry', 'RETRY', x + dx, y, w - dx - rw, h, o, SKf, s); }; // (2026-12-05: with the retry's stake on it when one is due)
+    const retryBtn = (x, y, w, h, o) => { // (2026-12-05: with the retry's stake on it when one is due)
+      const dx = sd ? sqBtns(x, y, h) : 0, rw = RW ? rwBtn(x + w - rwW(h), y, h) + 10 * s : 0, vw = SKf && SKf.vid ? h + 10 * s : 0;
+      stakeBtn('retry', 'RETRY', x + dx, y, w - dx - rw - vw, h, o, SKf, s);
+      // 2026-12-05 review: the stake's other way, a video in the day's free help, as a square tile right of RETRY (the
+      // video badge; a Premium player's has the retry arrow, no video to watch)
+      if (vw) ui.button('retry:vid', '', x + w - rw - h, y, h, h, ads.premium ? { kind: 'ad', icon: ICON.retry, iconS: 1.4 } : { kind: 'ad', ad: true, size: h * 0.42 });
+    };
     const RTH = Math.max(lead ? BH * s : RH * s, 56); // (a kid's thumb: RETRY never under 56 px)
     const retryRow = () => B.push(lead ? { h: RTH, gap: (sd ? 8 : 10) * s, draw: (x, y, w) => retryBtn(x, y, w, RTH, { kind: 'primary', icon: ICON.retry, size: 22 * s }) }
       : { h: RTH, gap: (sd ? 8 : 14) * s, draw: (x, y, w) => retryBtn(x, y, w, RTH, { kind: 'primary', shimmer: top !== 'spin' && top !== 'help', icon: ICON.retry, size: 27 * s }) });
