@@ -6707,8 +6707,9 @@ function update(dt) {
   if (G.hen.t > 0 && (G.hen.t -= dt) <= 0) G.hen.mood = 'idle';
   if (G.portalTip && G.screen === 'play' && !G.toast) { G.portalTip = 0; const pt = sim.portals.find((q) => q.pull || Math.hypot(q.ax - q.bx, q.ay - q.by) > 0.05); if (pt) lessonAsk('portal', null, { x: pt.ax, y: pt.ay, x2: pt.bx, y2: pt.by }); } // 0.8.18: a look moment on the purple swirl
   // stall watch (2026-11-15 softlock report): nothing moved and nothing came home for a while. Enough eggs home: offer
-  // Finish. Not enough: after a long still spell offer Retry (an egg wedged, a creature sitting on it).
-  if (G.screen === 'play' && sim.state === 'play') {
+  // Finish. Not enough: after a long still spell offer Retry (an egg wedged, a creature sitting on it). Not in Guard the
+  // Nest: there the eggs sit in the nest on purpose while the waves come, nothing is stuck.
+  if (G.screen === 'play' && sim.state === 'play' && !(sim.guardOn && sim.guardOn())) {
     const W = G.stall && G.stall.run === G.run ? G.stall : (G.stall = { run: G.run, t: 0, acc: 0, pos: null, saved: 0 });
     if ((W.acc += dt) >= 0.5) {
       W.acc = 0;
