@@ -161,7 +161,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   const save = { unlocked: 1, stars: {}, best: {}, wallet: E.defaultWallet(), streak: 0, daily: {}, adDay: null, gates: {}, gateNeed: {}, skipped: {}, mint: null, adapt: PAC };
   const S = { // what happened, for the report
     daysPlayed: 0, sessions: 0, cards: 0, cardsMax: 0, buys: {}, tries: 0, wins: 0, videos: 0, usd: 0, moneyAsks: 0, moneyAskEarly: 0, spins: { free: 0, ad: 0, coin: 0, miss: 0, retry: 0 }, bought: 0, used: 0, rewinds: 0, skips: 0, popups: 0, popSkips: 0, hints: 0, easyStars: 0, dares: 0, daresTook: 0, daresMet: 0, dareCoins: 0, leftOnLoss: false, prompts: 0, promptBuys: 0, tapBuys: 0, weeks: [], dears: [], shortDays: 0, pileDays: 0, unlocks: 0, coupons: 0, starved: 0, freeHelp: 0, asks: {},
-    gates: 0, gateCoins: 0, tolls: 0, tollCoins: 0, tollWaits: 0, gatesStars: 0, replays: 0, replayCoins: 0, online: 0, dbl: 0, dblCoins: 0, chests: 0, dayMax: 0, gatedBy: 0, walled: 0, gateWaits: 0, waitAt: {}, midGates: 0, sideTries: 0, sideWins: 0, sideCoins: 0, runs: 0, runWins: 0, runCoins: 0, runFull: 0,
+    gates: 0, gateCoins: 0, tolls: 0, tollCoins: 0, tollWaits: 0, stakes: 0, stakeCoins: 0, stakeVideos: 0, stakeEasy: 0, comebacks: 0, gatesStars: 0, replays: 0, replayCoins: 0, online: 0, dbl: 0, dblCoins: 0, chests: 0, dayMax: 0, gatedBy: 0, walled: 0, gateWaits: 0, waitAt: {}, midGates: 0, sideTries: 0, sideWins: 0, sideCoins: 0, runs: 0, runWins: 0, runCoins: 0, runFull: 0,
     notes: 0, notesGone: 0, notesSameDay: 0, notesTapped: 0, notesPulled: 0, lapsedBack: 0, noteIds: {}, remAsks: 0, askedDay: -1, allowed: false, quitDay: -1, quitAt: 0, levelAt: {}, doneDay: -1, idleDays: 0, maxStock: 0, maxPurse: 0, stuckMax: 0, down: '', bad: [],
   };
   const fail = (m) => { if (S.bad.length < 5) S.bad.push(m); };
@@ -349,7 +349,18 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
         if (done && S.doneDay < 0) S.doneDay = d;
         const id = L.id, hard = HARD_IDS.includes(id), att = (save.dir && save.dir.att && save.dir.att[id]) || { tries: 0, streak: 0 };
         // Easy: after two losses in a row here some drop to it for the next try; star chasers replay old levels on it
-        const chase = id < save.unlocked && (save.stars[id] || 0) > 0, easy = (att.streak >= 2 && yes(P.easy || 0)) || (chase && yes((P.easy || 0) * 0.5));
+        const chase = id < save.unlocked && (save.stars[id] || 0) > 0;
+        let easy = (att.streak >= 2 && yes(P.easy || 0)) || (chase && yes((P.easy || 0) * 0.5));
+        // 2026-12-05 the retry stake (main.js stakeGo, MINT.STAKE): from the third try of a level in a day, its stake in coins;
+        // short: one chosen video inside the day's free help; else the try is on Easy (free). A win right after gives it back.
+        let staked = 0;
+        if (PAC && !easy && !DR.earlyDays(save)) {
+          const day0 = dayKey(now), sn = MINT.stakeAt(MINT.triesToday(save.mint, day0, id), MINT.levelPay(hard));
+          if (sn && save.wallet.coins >= sn) { save.wallet = { ...save.wallet, coins: save.wallet.coins - sn }; sync('stake', now); staked = sn; S.stakes++; S.stakeCoins += sn; }
+          else if (sn && MINT.helpLeft(save.mint, day0, BR.model(save, { now }).stage) > 0 && wantsVideo(now)) { video(now); save.mint = MINT.helpTake(save.mint, day0); S.stakeVideos++; }
+          else if (sn) { easy = true; S.stakeEasy++; }
+          if (!easy) save.mint = MINT.tryTake(save.mint, day0, id);
+        }
         // the Pacer's dare (a cruising player, by choice); a "no boosters" dare takes the streak's free ones' place
         let dare = null;
         if (PAC && !DR.earlyDays(save)) { const dd = ENG.pacer.dareFor(save, { levelId: id, boss: !!L.boss, tries: att.tries, eggs: 3, target: L.target || 2, turns: 0, chick: id >= 13, goals: ['home', 'clean', 'time'] }); if (dd) { S.dares++; if (yes(P.dare || 0)) ENG.pacer.dareTake(save, id, true); dare = ENG.pacer.dareStart(save, id); if (dare) S.daresTook++; } }
@@ -384,6 +395,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
           const cOn = c.total + MINT.onlineBonus(c.total, online);
           if (stars <= old) { S.replays++; S.replayCoins += c.total; }
           const pay = E.payWin(save.wallet, cOn, true); save.wallet = pay.wallet; sync(stars > old ? 'win' : 'replay', now);
+          if (PAC) { if (staked) { save.wallet = E.addCoins(save.wallet, staked); sync('stake', now); S.comebacks++; S.stakeCoins -= staked; } save.mint = MINT.tryWon(save.mint, dayKey(now), id); } // (the Comeback; the count starts again)
           if (PAC) ENG.pacer.result(save, { id, won: true, stars, first: !att.tries, dare: dare ? { kind: dare.kind, met: dare.met } : null });
           DR.noteResult(save, id, true, { saved: L.target || 1 }); BR.note(save, 'level', {}, now);
           const vShown = !premium && !early;
@@ -499,7 +511,7 @@ export function town({ n = 300, days = 30, seed = 1, only = null, pacer = true, 
       tries: mean(L.map((s) => s.tries)), winRate: mean(L.map((s) => (s.tries ? s.wins / s.tries : 0))), stuckMax: med(L.map((s) => s.stuckMax)),
       coinsIn: mean(L.map((s) => s.in)), coinsOut: mean(L.map((s) => s.out)), sink: mean(L.map((s) => (s.in ? s.out / s.in : 0))), purse: med(L.map((s) => s.purse)), maxPurse: med(L.map((s) => s.maxPurse)),
       gifts: mean(L.map((s) => s.gifts)), bought: mean(L.map((s) => s.bought)), used: mean(L.map((s) => s.used)), stock: mean(L.map((s) => s.stock)), starved: mean(L.map((s) => (s.tries ? (s.starved * 100) / s.tries : 0))), freeHelp: mean(L.map((s) => s.freeHelp)),
-      gates: mean(L.map((s) => s.gates)), gateCoins: mean(L.map((s) => s.gateCoins)), tolls: mean(L.map((s) => s.tolls)), tollCoins: mean(L.map((s) => s.tollCoins)), tollWaits: mean(L.map((s) => s.tollWaits)), gatedBy: mean(L.map((s) => s.gatedBy)), walled: pct(L, (s) => s.walled > 0), gateWaits: mean(L.map((s) => s.gateWaits)), midGates: mean(L.map((s) => s.midGates)), replays: mean(L.map((s) => s.replays)), dbl: mean(L.map((s) => s.dbl)), src: (() => { const A = {}; for (const s of L) for (const [k, v] of Object.entries(s.src || {})) A[k] = (A[k] || 0) + v / L.length; return A; })(), dayMax: Math.max(...L.map((s) => s.dayMax)), dayMed: med(L.map((s) => s.dayMax)),
+      gates: mean(L.map((s) => s.gates)), gateCoins: mean(L.map((s) => s.gateCoins)), tolls: mean(L.map((s) => s.tolls)), tollCoins: mean(L.map((s) => s.tollCoins)), stakes: mean(L.map((s) => s.stakes)), stakeCoins: mean(L.map((s) => s.stakeCoins)), stakeVideos: mean(L.map((s) => s.stakeVideos)), stakeEasy: mean(L.map((s) => s.stakeEasy)), comebacks: mean(L.map((s) => s.comebacks)), tollWaits: mean(L.map((s) => s.tollWaits)), gatedBy: mean(L.map((s) => s.gatedBy)), walled: pct(L, (s) => s.walled > 0), gateWaits: mean(L.map((s) => s.gateWaits)), midGates: mean(L.map((s) => s.midGates)), replays: mean(L.map((s) => s.replays)), dbl: mean(L.map((s) => s.dbl)), src: (() => { const A = {}; for (const s of L) for (const [k, v] of Object.entries(s.src || {})) A[k] = (A[k] || 0) + v / L.length; return A; })(), dayMax: Math.max(...L.map((s) => s.dayMax)), dayMed: med(L.map((s) => s.dayMax)),
       unlocks: mean(L.map((s) => s.unlocks)), coupons: mean(L.map((s) => s.coupons)), spinsFree: mean(L.map((s) => s.spins.free)), spinsAd: mean(L.map((s) => s.spins.ad)), spinsCoin: mean(L.map((s) => s.spins.coin)), spinsMiss: mean(L.map((s) => s.spins.miss)), spinsRetry: mean(L.map((s) => s.spins.retry)),
       videos: mean(L.map((s) => s.videos)), videosDay: mean(L.map((s) => (s.daysPlayed ? s.videos / s.daysPlayed : 0))), usd: mean(L.map((s) => s.usd)), premium: pct(L, (s) => s.premium), paid: pct(L, (s) => Object.keys(s.buys).length > 0),
       moneyAsks: mean(L.map((s) => s.moneyAsks)), asksPerSession: mean(L.map((s) => (s.sessions ? s.moneyAsks / s.sessions : 0))), askTop: (() => { const A = {}; for (const s of L) for (const [k, v] of Object.entries(s.asks)) A[k] = (A[k] || 0) + v; return Object.entries(A).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} ${(v / n).toFixed(1)}`).join(', '); })(), cards: mean(L.map((s) => s.cards)), cardsMax: Math.max(...L.map((s) => s.cardsMax)),

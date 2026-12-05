@@ -225,6 +225,26 @@ export const VIDEO_SKIP = { losses: 3, perDay: 1 };
 export const videoSkipOk = (mint, day, losses) => int(losses) >= VIDEO_SKIP.losses && dayOf(mint, day).vs < VIDEO_SKIP.perDay;
 export const videoSkipTake = (mint, day) => { const m = dayOf(mint, day); return { ...m, vs: m.vs + 1 }; };
 
+// ---------------------------------------------------------------- the retry stake (2026-12-05)
+// mykee (2026-12-04 17:07): "retry should also spend some coins"; (2026-12-05 00:57) "make it scarce". The coin review's
+// C3 in place of the draft's flat fee (a flat fee with "free if you have no coins" made staying at zero the cheapest way):
+// the first try of a level on a calendar day and its first retry are free; from the next try of the SAME level that day
+// a stake, the same for everyone, that climbs: `steps` of that level's win pay (a third, two thirds, one whole win), held
+// at the last. A win right after a paid try gives the stake back on the win page ("Comeback"), so it costs only the
+// tries that were lost. Instead of coins: one chosen video, counted in the day's free help (HELP). Short of coins with
+// the free help used: Easy for that level, always free (Easy pays its share, FAUCETS.easy). Easy tries are never staked
+// and not counted. A win of the level starts its count again. It reads the level and the count only: never coins,
+// purchases or videos, and it never changes how hard a level is (the Pacer's easing after two or three losses is its own).
+export const STAKE = { free: 2, steps: [1 / 3, 2 / 3, 1], step: 5, why: 'a lost retry costs a little, a won one costs nothing; Easy is always free' };
+// a level's win pay: the typical win (three eggs, three stars, first try, online); a level marked hard pays its share more
+export const levelPay = (hard = false) => { const w = winParts({ stars: 3, saved: 3, eggs: 3, perfect: true, fresh: true, hard: !!hard }).total; return w + onlineBonus(w); };
+// the stake of the try that starts after n tries of the level today (0 and 1: free)
+export const stakeAt = (n, pay) => { const k = int(n) - STAKE.free; return k < 0 ? 0 : Math.max(STAKE.step, Math.round((int(pay) * STAKE.steps[Math.min(STAKE.steps.length - 1, k)]) / STAKE.step) * STAKE.step); };
+// the day's count of tries of level id (save.mint.rt: since its last win, Easy not counted), one more, and a win's reset
+export const triesToday = (mint, day, id) => { const rt = dayOf(mint, day).rt; return rt && typeof rt === 'object' ? int(rt[id]) : 0; };
+export const tryTake = (mint, day, id) => { const m = dayOf(mint, day), rt = { ...(m.rt && typeof m.rt === 'object' ? m.rt : {}) }; rt[id] = int(rt[id]) + 1; return { ...m, rt }; };
+export const tryWon = (mint, day, id) => { const m = dayOf(mint, day), rt = { ...(m.rt && typeof m.rt === 'object' ? m.rt : {}) }; delete rt[id]; return { ...m, rt }; };
+
 // worlds: k is 0-based. need = stars that open world k; ready = the world before is open and its boss passed.
 export const worldNeed = (k, perEnv) => Math.round(SINKS.gate.starsPerLevel * perEnv * int(k));
 // open(j): world j is open; bossPassed(j): world j's boss is won (or skipped). World 0 is always ready.

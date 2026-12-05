@@ -1778,6 +1778,8 @@ async function press(id) {
       if (G.itab !== 'chicks' && introNudge()) break; // card819: owned boosters that fit, none ticked: the first tap shows them (0.8.23: on the level page, where the boosters are)
       { const T = introChicks(); if (T.id) { save.lastStk = T.id; if (T.choice) save.seen.pickN = (save.seen.pickN || 0) + 1; persist(); } }
       if (worldOpener(G.level)) { save.intro[G.level.id] = 1; persist(); }
+      const mode0 = save.mode; // 2026-12-05 the retry stake: a try from the level card pays it too (or its video, or Easy)
+      if (G.li >= 0) { const b = ui.buttons.find((q) => q.id === 'go'); if (!(await stakeGo(b ? { x: b.x + b.w - b.h * 0.6, y: b.y + b.h / 2 } : null))) break; }
       pacerGo(); // the level card's dare: taken or declined (the Pacer)
       // owned boosters picked on the intro card are spent now and the level restarts with them
       const boost = { ...G.boost }; // keeps a booster the intro ad already gave
@@ -1795,7 +1797,7 @@ async function press(id) {
       for (const b of Object.keys(pg.boost || {})) if (!boost[b]) { boost[b] = true; picked++; }
       const lent = G.li >= 0 ? lentTake() : {}; // 2026-12-04: the boosters lent for the next try (a chest, a treasure, a gift, a video) start this one, and are gone after it
       for (const b of Object.keys(lent)) if (!boost[b]) { boost[b] = true; picked++; }
-      if (picked) {
+      if (picked || save.mode !== mode0) { // (a try moved to Easy by the stake: the vault is dealt again on Easy)
         persist();
         startLevel(G.li, { direct: true, golden: G.golden || boost.golden, boost, adBoost: G.adBoost });
         if (pg.boost) pacerGiftPop(pg.boost);
@@ -1935,7 +1937,8 @@ async function press(id) {
       const R = G.retryWith;
       if (!R || R.bought || G.screen !== 'fail' || R.run !== G.run) break;
       if (save.wallet.coins < R.price) { needCoins(R.price); break; }
-      save.wallet = { ...save.wallet, coins: save.wallet.coins - R.price }; R.bought = true; persist();
+      save.wallet = { ...save.wallet, coins: save.wallet.coins - R.price }; R.bought = true;
+      G.stakePaid = R.stake ? { lid: G.level.id, n: R.stake } : null; if (save.mode !== 'easy') save.mint = MINT.tryTake(save.mint, today(), G.level.id); persist(); // (2026-12-05: a retry: counted, its stake paid in the price)
       const r = ui.buttons.find((q) => q.id === 'retry:with'), run = G.run;
       spendThen(r ? { x: r.x + r.h * 0.52, y: r.y + r.h / 2 } : null, () => {
         if (G.screen !== 'fail' || G.retryWith !== R || G.run !== run) return;
@@ -2204,6 +2207,7 @@ async function press(id) {
     case 'restart':
     case 'retry': {
       if (G.li === -3) { await press('levels'); break; } // a run's vault has one try
+      if (G.li >= 0) { const b = ui.buttons.find((q) => q.id === id); if (!(await stakeGo(b ? { x: b.x + b.w - b.h * 0.6, y: b.y + b.h / 2 } : null))) break; } // 2026-12-05 the retry stake (or its video, or Easy)
       portal.gameplayStop();
       if (id === 'retry' && G.screen === 'fail') { save.streak = 0; persist(); }
       if (id === 'restart' && G.screen === 'pause') pacerRestart(); // a restart that hides a loss counts as one (the Pacer)
@@ -2292,15 +2296,15 @@ async function press(id) {
     case 'double': {
       if (G.doubled || (G.result && G.result.dblOk === false)) break;
       const dk = G.result && G.level ? (G.result.waitKey = G.result.waitKey || `double:${G.level.id}:${Date.now()}`) : '';
-      const ok = await rewarded('double', dk && G.result.coins > 0 ? { kind: 'coins', n: G.result.coins, key: dk } : null);
+      const ok = await rewarded('double', dk && G.result.coins > 0 ? { kind: 'coins', n: G.result.coins - (G.result.comeback || 0), key: dk } : null);
       if (ok && dk) save.waiting = { ...WT.clean(save.waiting), list: waitingList().filter((it) => it.key !== dk) }; // doubled after all: nothing waits for it
       if (ok && G.result) {
-        const r = G.result, a = r.coins || 0, first = !r.purseGo;
+        const r = G.result, a = Math.max(0, (r.coins || 0) - (r.comeback || 0)), first = !r.purseGo; // (2026-12-05: the Comeback is not doubled)
         G.doubled = true; save.mint = MINT.winVideoTake(MINT.videoPay(save.mint, today(), a).mint, today(), a); // the Mint's win-video pot (and its video budget: dblOk said it fits)
         r.total *= 2;
         r.shownTotal = r.total;
         save.wallet = E.addCoins(save.wallet, a);
-        r.coins *= 2;
+        r.coins += a;
         recordResult();
         // 2026-11-23 the doubling moment (drawWinCoinRow): "+30" on the card, a big x2 stamps onto it, the number rolls to
         // "+60" with a burst, then the purse rolls from the old total to the new one. The wallet is already paid.
@@ -3062,13 +3066,14 @@ function failCtx(st) {
 async function takeHelp() {
   const H = G.failHelp, lid = G.level && G.level.id;
   if (!H || G.screen !== 'fail' || lid == null) return;
-  const boostRun = (b) => startLevel(G.li, b === 'golden' ? { direct: true, golden: true } : { direct: true, boost: { [b]: true } });
+  const tried = () => { G.stakePaid = null; if (G.li >= 0 && save.mode !== 'easy') { save.mint = MINT.tryTake(save.mint, today(), lid); persist(); } }; // (2026-12-05: a try the help starts is counted; the help is its stake)
+  const boostRun = (b) => { tried(); startLevel(G.li, b === 'golden' ? { direct: true, golden: true } : { direct: true, boost: { [b]: true } }); };
   if (H.pacer) { ENG.pacer.gave(save, lid, H.pacer); persist(); } // the Pacer's free booster or Scarecrow: once per level
   if (H.kind === 'trialChick') {
     DR.noteTrial(save, lid, H, Date.now()); helpUse('chick try');
     G.trialChick = { lid, id: H.id };
     G.stkSel = { lid, id: H.id };
-    G.failHelp = null; portal.gameplayStop();
+    G.failHelp = null; portal.gameplayStop(); tried();
     startLevel(G.li, { direct: true });
     G.trialChick = { lid, id: H.id }; // (startLevel keeps it: the trial lasts this one try)
     G.stkHint = G.t; G.stkHintN = (G.stkHintN || 0) + 1; // 0.8.18 words818: the hand taps the chick's button (no sentence)
@@ -4199,6 +4204,59 @@ function pacerRetry() {
   helpUse('keep trying');
   pacerWhy('fail', 'gift:' + b, `the try after "Keep trying" on level ${id} starts with a free ${E.BOOSTERS[b].name}`); persist();
   return { boost: { [b]: true } };
+}
+// ---- 2026-12-05 THE RETRY STAKE (MINT.STAKE; mykee 2026-12-04 17:07 "retry should also spend some coins", 2026-12-05
+// 00:57 "make it scarce"): a road level's first try of the day and its first retry are free; from the next try of the
+// same level that day a stake, the same for everyone, that climbs (a third of the level's win pay, two thirds, one win).
+// It is asked wherever a try starts (the fail card's RETRY, the level card's PLAY, the pause page's restart), so no road
+// around it is free. Short of coins: one chosen video (inside the day's free help); with no help left, no video to show
+// or no connection: the try is on Easy, always free. A win right after a paid try gives the stake back (Comeback).
+// It never changes how hard the level is. -> null (free) or { n, way: 'coins' | 'video' | 'easy' }
+function stakeNow() {
+  if (TEST || G.li < 0 || !G.level || save.mode === 'easy' || earlyDays()) return null;
+  const n = MINT.stakeAt(MINT.triesToday(save.mint, today(), G.level.id), MINT.levelPay(isHardLevel(LEVELS[G.li])));
+  if (!n) return null;
+  return { n, way: save.wallet.coins >= n ? 'coins' : helpOk() && (ads.videoOk || ads.premium) ? 'video' : 'easy' };
+}
+// a try is starting (src: the tapped button's centre, where the coins fly): pay its stake (or its video, or Easy) and
+// count it. false: it does not start (the video did not play: rewarded() says so)
+async function stakeGo(src) {
+  if (G.li < 0 || !G.level) return true;
+  const key = G.run + ':' + G.scrSeq; if (G.stakeKey === key) return true; // (a second tap before the try starts: already paid and counted)
+  G.stakePaid = null; G.stakeKey = key;
+  const S = stakeNow(), lid = G.level.id;
+  if (S && S.way === 'video') { if (!(await rewarded('retry'))) { G.stakeKey = null; return false; } helpUse('retry stake'); }
+  else if (S && S.way === 'easy') { if (!save.easyBack) save.easyBack = save.mode; save.mode = 'easy'; G.easyLv = lid; persist(); popPrize('Easy', (c, x, y, S2) => pictoTurtle(c, x, y, S2), null, 0.5); return true; } // (Easy tries are free and not counted)
+  else if (S) { save.wallet = { ...save.wallet, coins: save.wallet.coins - S.n }; ledger('stake'); G.stakePaid = { lid, n: S.n }; purse.spend({ dst: src || null }); BR.why(save, 'fail', 'stake', `a retry of level ${lid} staked ${S.n} coins`); }
+  if (save.mode !== 'easy') save.mint = MINT.tryTake(save.mint, today(), lid);
+  persist();
+  return true;
+}
+// a button that starts a try, with its stake on it (S: stakeNow()): free, as it always was; coins: the label and the
+// stake on a dark chip (a gold coin, the number) side by side, centred together; a video: the video button (the
+// badge); Easy: the turtle on Easy's own teal (the fail card's Easy). o: the button's own options (kind, icon, size).
+function stakeBtn(id, label, x, y, w, h, o, S, s) {
+  if (!S) return ui.button(id, label, x, y, w, h, o);
+  if (S.way === 'video') return ui.button(id, label, x, y, w, h, ads.premium ? o : { ...o, kind: 'ad', ad: true, icon: null });
+  if (S.way === 'easy') return ui.button(id, label, x, y, w, h, { ...o, kind: undefined, face: ui.faceOf('#2f9e8f'), icon: (c, X, Y, S2) => pictoTurtle(c, X, Y, S2 * 1.2) });
+  const B = ui.button(id, '', x, y, w, h, { ...o, icon: null });
+  if (S.tag) { // a round button with no label (the pause page's restart): its icon raised, the stake on a chip under it, inside the button
+    const ch = h * 0.3, fs = ch * 0.62, t = String(S.n), cw = ui.measure(t, fs) + ch * 1.15, cy = B.cy + h * 0.22, mx = x + w / 2;
+    if (o.icon) o.icon(ctx, mx, B.cy - h * 0.13, h * 0.36);
+    ui.roundRect(mx - cw / 2, cy - ch / 2, cw, ch, ch / 2); ctx.fillStyle = 'rgba(30,20,6,0.78)'; ctx.fill();
+    drawCoin(ctx, mx - cw / 2 + ch * 0.5, cy, ch * 0.3, save.calm ? 0 : G.t);
+    ui.text(t, mx - cw / 2 + ch * 0.9, cy + 0.5 * s, { size: fs, color: '#ffe27a', maxW: cw - ch * 0.95, group: 'btn:' + id, noRecord: true });
+    return B;
+  }
+  const size = o.size || Math.min(22 * ui.u, h * 0.42), iS = (o.iconS || 1.05) * size, ch = Math.min(h * 0.6, size * 1.5), fs = ch * 0.6, t = String(S.n);
+  const cw = ui.measure(t, fs) + ch * 1.2, lw0 = label ? ui.measure(label, size) : 0, room = w - 24 * s - cw - 10 * s - (o.icon ? iS + 8 * s : 0), lw = Math.min(lw0, Math.max(0, room));
+  let cx = x + w / 2 - ((o.icon ? iS + 8 * s : 0) + lw + 10 * s + cw) / 2;
+  if (o.icon) { o.icon(ctx, cx + iS / 2, B.cy, iS); cx += iS + 8 * s; }
+  if (label) { ui.text(label, cx, B.cy, { size, maxW: lw, color: '#fff', stroke: o.kind === 'secondary' ? '#133878' : '#134f0f', strokeW: Math.max(2 * s, size * 0.15), group: 'btn:' + id, noRecord: true }); cx += lw + 10 * s; }
+  ui.roundRect(cx, B.cy - ch / 2, cw, ch, ch / 2); ctx.fillStyle = 'rgba(30,20,6,0.78)'; ctx.fill();
+  drawCoin(ctx, cx + ch * 0.5, B.cy, ch * 0.3, save.calm ? 0 : G.t);
+  ui.text(t, cx + ch * 0.9, B.cy + 0.5 * s, { size: fs, color: '#ffe27a', maxW: cw - ch * 0.95, group: 'btn:' + id, noRecord: true });
+  return B;
 }
 const pacerGiftPop = (boost) => { const b = Object.keys(boost)[0]; popPrize(`Free ${E.BOOSTERS[b].name}`, (c, x, y, S, t) => drawBoosterIcon(c, b, x, y, S, t), null, 0.5); };
 // a restart from the pause page: a soft loss when most of the fuse is gone or an egg was lost
@@ -6595,6 +6653,13 @@ function onWin() {
     // it holds them (2026-12-04: and the day's ceiling too; a win that paid nothing has nothing to double)
     if (G.result.coins > 0) save.mint = MINT.playTake(save.mint, today(), G.result.coins); // (2026-12-04: a win's coins raise the day's video budget)
     G.result.dblOk = G.result.coins > 0 && MINT.winVideoOk(save.mint, today(), G.result.coins) && MINT.videoLeft(save.mint, today()) >= G.result.coins;
+    // 2026-12-05 the retry stake: a win right after a paid try gives that stake back ("Comeback", its own burst into the
+    // pill); a video's Double never doubles it. The level's count of tries starts again.
+    if (G.li >= 0 && G.level) {
+      const SP0 = G.stakePaid; G.stakePaid = null;
+      if (SP0 && SP0.lid === G.level.id && SP0.n > 0) { save.wallet = E.addCoins(save.wallet, SP0.n); ledger('stake'); G.result.comeback = SP0.n; G.result.coins += SP0.n; BR.why(save, 'win', 'comeback', `level ${G.level.id} won right after a paid try: its stake of ${SP0.n} back`); }
+      save.mint = MINT.tryWon(save.mint, today(), G.level.id);
+    }
   }
   if (G.result.bonus) save.bonus[sk(G.level.id, G.sim.mode)] = 1;
   if (G.li >= 0 && G.level) { // the Director: the result, a skin trial running down, and now and then a new one as a gift
@@ -6666,7 +6731,7 @@ function onWin() {
 function onFail() {
   buzz('fail');
   if (G.li >= 0 && G.level) ads.fail(G.level.id);
-  G.failHelp = null;
+  G.failHelp = null; G.stakePaid = null; // (2026-12-05: a lost try keeps its stake)
   G.failSpin = null;
   if (G.li >= 0 && G.level) { // the Director: note the loss, then pick the one help card for the fail screen
     const st = G.sim.stats();
@@ -6683,7 +6748,7 @@ function onFail() {
     G.failHelp = earlyDays() ? null : DR.failHelp(save, { ...failCtx(st), struggling: !!(save.adapt !== false && (ENG.pacer.read(save, { levelId: G.level.id }) || {}).struggling) });
     giftBoxFail(st); // 2026-12-04 the Lucky gift box (the 2nd loss in a row): this loss's one free gift
     pacerFail(); // the Pacer: the skip pop-up, a free hint, a free Scarecrow at a boss
-    { const R = earlyDays() ? null : DR.retryWith(save, { ...failCtx(st), help: G.failHelp }); G.retryWith = R ? { ...R, run: G.run } : null; } // 0.8.21 spend821: "Retry with <booster>" beside RETRY
+    { const R = earlyDays() ? null : DR.retryWith(save, { ...failCtx(st), help: G.failHelp }), SK = stakeNow(); G.retryWith = R ? { ...R, run: G.run, stake: SK ? SK.n : 0, price: R.price + (SK ? SK.n : 0) } : null; } // 0.8.21 spend821: "Retry with <booster>" beside RETRY (2026-12-05: its price holds the retry's stake when one is due)
     if (st.target >= 2 && st.saved === st.target - 1) BR.why(save, 'fail', 'soclose', `one egg short on level ${G.level.id}: ${earlyDays() || G.usedRewind || !G.sim.canRewind() ? 'said so, RETRY leads' : 'Rewind leads, RETRY under it'}`);
     persist();
   }
@@ -7783,7 +7848,7 @@ function drawHUD() {
       const k = save.calm ? 1 : 1 + 0.03 * Math.sin(G.t * 4);
       ctx.save(); ctx.translate(A.cx, fy + fh / 2); ctx.scale(k, k); ctx.translate(-A.cx, -(fy + fh / 2));
       if (enough) ui.button('finish', 'Finish level', fx, fy, fw, fh, { kind: 'primary', shimmer: true, icon: ICON.check, size: 18 * u });
-      else ui.button('retry', 'Stuck? Retry', fx, fy, fw, fh, { kind: 'secondary', icon: ICON.retry, size: 17 * u });
+      else stakeBtn('retry', 'Stuck? Retry', fx, fy, fw, fh, { kind: 'secondary', icon: ICON.retry, size: 17 * u }, stakeNow(), u);
       ctx.restore();
     }
   }
@@ -8076,7 +8141,7 @@ function drawSideHUD() {
     if ((enough && G.stall.t >= 5) || (!enough && G.stall.t >= 22)) {
       const fh = 42 * u, fy = Math.max(y + 4 * u, A.y1 - pad - fh);
       if (enough) ui.button('finish', 'Finish level', X0, fy, cw, fh, { kind: 'primary', shimmer: true, icon: ICON.check, size: 16 * u });
-      else ui.button('retry', 'Stuck? Retry', X0, fy, cw, fh, { kind: 'secondary', icon: ICON.retry, size: 15 * u });
+      else stakeBtn('retry', 'Stuck? Retry', X0, fy, cw, fh, { kind: 'secondary', icon: ICON.retry, size: 15 * u }, stakeNow(), u);
     }
   }
   if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); }
@@ -9460,7 +9525,8 @@ function drawLevelIntro1(L, acc) {
     const nb0 = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done, bs = (land ? 27 : 30) * s, k = calm ? 1 : nb0 ? 1 + 0.06 * Math.abs(Math.sin((G.t - G.goNudge.t0) * Math.PI * 1.6)) : 1 + 0.022 * (0.5 - 0.5 * Math.cos((G.t * Math.PI * 2) / 1.7)); // breathing: the eye lands here (card819: it beats while the nudge waits)
     ctx.save(); if (k !== 1) { ctx.translate(x + w / 2, y + BTN / 2); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + BTN / 2)); }
     if (!pick && hasCh) ui.button('inext', 'NEXT', x, y, w, BTN, { kind: 'primary', shimmer: true, icon: ICON.next, size: bs }); // 0.8.23 (mykee: "two cards ... NEXT first, then PLAY"): the level page leads on to the chicks' page, PLAY is there
-    else ui.button('go', pick && T.need ? 'PICK A CHICK' : 'PLAY', x, y, w, BTN, pick && T.need ? { kind: 'off', size: bs * 0.89 } : { kind: 'primary', shimmer: true, icon: ICON.play, size: bs }); // need: the button says what is missing (it still takes the tap and nudges)
+    else if (pick && T.need) ui.button('go', 'PICK A CHICK', x, y, w, BTN, { kind: 'off', size: bs * 0.89 });
+    else stakeBtn('go', 'PLAY', x, y, w, BTN, { kind: 'primary', shimmer: true, icon: ICON.play, size: bs }, stakeNow(), s); // (2026-12-05: with the try's stake on it when one is due) // need: the button says what is missing (it still takes the tap and nudges)
     ctx.restore();
   };
   const adOn = showBoost && !G.adBoost && !G.golden && helpOk(); // (2026-12-04: inside the day's free help)
@@ -10072,7 +10138,7 @@ function drawPause() {
   // the thumb's row: Retry, Resume, Shop; under it Help and Skip
   const block = (x, y, w) => {
     const cy = y + RH / 2, shop = sold, one = G.li === -3, RW = one ? w : shop ? w - 2 * D - 2 * 22 * q : w - D - 22 * q, rx = one ? x : x + D + 22 * q; // (a Lucky Run's vault has one try: no Retry, Resume takes the row)
-    if (!one) ui.button('restart', '', x, cy - D / 2, D, D, { kind: 'secondary', icon: ICON.retry, iconS: 1.5, round: D / 2 });
+    if (!one) { const SKp = stakeNow(); stakeBtn('restart', '', x, cy - D / 2, D, D, { kind: 'secondary', icon: ICON.retry, iconS: 1.5, round: D / 2 }, SKp ? { ...SKp, tag: true } : null, q); } // (2026-12-05: its stake as a tag under it)
     ui.button('resume', '', rx, y, RW, RH, { kind: 'primary', shimmer: true, icon: ICON.play, iconS: 1.9, size: 30 * q, round: RH / 2 });
     R.go = { x: rx, y, w: RW, h: RH };
     if (shop) {
@@ -10891,6 +10957,7 @@ function winExtras(r) {
   if (r.online > 0) L.push({ k: 'online', v: r.online });
   if (dare > 0) L.push({ k: 'dare', v: dare });
   if (r.perkCoins > 0) L.push({ k: 'perk', v: r.perkCoins });
+  if (r.comeback > 0) L.push({ k: 'comeback', v: r.comeback }); // 2026-12-05: the retry's stake back
   if (r.stamp && r.stamp.coins > 0) L.push({ k: 'card', v: r.stamp.coins }); // 0.8.22 the Daily's stamp card: its chest's coins join the pill as the chest opens, from the chest
   const sum = L.reduce((a, b) => a + b.v, 0);
   return (r.exList = sum < (r.coins || 0) ? L : []); // (a Golden Hour doubling folds them in: then the pill is one number)
@@ -11444,7 +11511,7 @@ function drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn) {
     const x = lerp(sx, R.pill.x + 20 * s, k2), y = lerp(sy, T.coinY, k2), sc = backK(k1) * (1 - 0.5 * k2), fs = 17 * s;
     ctx.save(); ctx.globalAlpha = 1 - k2 * k2; ctx.translate(x, y); ctx.scale(sc, sc);
     if (q.k === 'online') for (let i = 0; i < 3; i++) { const bh = (5 + 3.5 * i) * s; ui.roundRect(-30 * s + i * 5 * s, 7 * s - bh, 3.6 * s, bh, 1.4 * s); ctx.fillStyle = '#2d9a3a'; ctx.fill(); }
-    else if (q.k === 'dare') pictoFlame(ctx, -24 * s, 0, 22 * s); else if (q.k === 'card') drawCoin(ctx, -24 * s, 0, 10 * s, 0); else drawEggIcon(ctx, -24 * s, 0, 20 * s, 'alive');
+    else if (q.k === 'dare') pictoFlame(ctx, -24 * s, 0, 22 * s); else if (q.k === 'comeback') { ctx.beginPath(); ctx.arc(-24 * s, 0, 11 * s, 0, 7); ctx.fillStyle = '#3cb043'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); ICON.retry(ctx, -24 * s, 0, 14 * s); } else if (q.k === 'card') drawCoin(ctx, -24 * s, 0, 10 * s, 0); else drawEggIcon(ctx, -24 * s, 0, 20 * s, 'alive');
     ui.text('+' + q.v, -10 * s, 0.5 * s, { size: fs, color: '#2d8a1c', stroke: '#fffaf0', strokeW: 4 * s, noRecord: true });
     ctx.restore();
   });
@@ -11623,7 +11690,7 @@ function winHeap(x, y, R, t, n = 5) {
   for (let i = 0; i < Math.min(n, P.length); i++) drawCoin(ctx, x + P[i][0] * R * 0.92, y + P[i][1] * R * 0.92, R, t + i * 0.9);
 }
 function winDouble(r, x, y, w, bh, s) {
-  const calm = save.calm, t = calm ? 0 : G.t, mx = x + w / 2, my = y + bh / 2, n = r.coins || 0, R = Math.min(20 * s, bh * 0.19);
+  const calm = save.calm, t = calm ? 0 : G.t, mx = x + w / 2, my = y + bh / 2, n = (r.coins || 0) - (r.comeback || 0), R = Math.min(20 * s, bh * 0.19); // (2026-12-05: the Comeback is not doubled)
   if (G.doubled) { // paid: what it gave stays where the button was
     const hx = mx - 86 * s;
     winHeap(hx - R * 1.9, my + R * 0.9, R, t); winHeap(hx + R * 1.9, my + R * 0.9, R, t + 2);
@@ -11661,7 +11728,7 @@ function winDouble(r, x, y, w, bh, s) {
   ui.text('x2', 0, 0, { size: 40 * s, align: 'center', color: '#ffe45c', stroke: '#3a1a7a', strokeW: 6 * s, noRecord: true });
   ctx.restore();
   ui.record({ x: tx - 30 * s, y: cy - 34 * s, w: 60 * s, h: 40 * s }, 'win:dblx2', grp);
-  if (n > 0) { const v = n * 2; // 0.8.19: what the video gives, steady (it rolled +30, +60, +30 in the loop: a reward that shrinks)
+  if (n > 0) { const v = n * 2 + (r.comeback || 0); // 0.8.19: what the video gives, steady (it rolled +30, +60, +30 in the loop: a reward that shrinks)
     ui.text('+' + v, tx, cy + 22 * s, { size: 22 * s, align: 'center', color: '#fff', stroke: '#2b1566', strokeW: 4 * s, maxW: w * 0.4, noRecord: true }); ui.record({ x: tx - 30 * s, y: cy + 11 * s, w: 60 * s, h: 22 * s }, 'win:dbln', grp); }
   ctx.restore();
 }
@@ -12331,7 +12398,7 @@ function drawFailPage() {
     const sqBtns = (x, y, h) => { let bx = x; if (!three && ways.length) { skipSq(ways[0], bx, y, h); bx += (ways[0] === 'coins' ? 1.9 : 1) * h + 10 * s; } ui.button('levels', '', bx, y, h, h, { kind: 'tertiary', icon: ICON.grid, iconS: 1.4 }); return bx + h + 10 * s - x; };
     // 0.8.21 spend821 "Retry with <booster>": the booster that answers how it was lost, at its coin price, beside RETRY
     // (one tap: the coins fly into it and the retry starts with it armed); not on the stuck row, which has its own help
-    const RW = G.retryWith && G.retryWith.run === G.run && !three ? G.retryWith : null;
+    const RW = G.retryWith && G.retryWith.run === G.run && !three ? G.retryWith : null, SKf = G.li >= 0 ? stakeNow() : null;
     const rwW = (h) => Math.round(h * (sd ? 1 : 2.05)); // (on its side a square tile, as on the level card's strip: the room is RETRY's)
     const rwBtn = (x, y, h) => {
       const bw = rwW(h), ok = RW.bought || save.wallet.coins >= RW.price, B = ui.button('retry:with', '', x, y, bw, h, { kind: ok ? 'gold' : 'off', dim: 1, round: 18 * s, ...(RW.bought ? { disabled: true, keepFace: true } : {}) });
@@ -12351,7 +12418,7 @@ function drawFailPage() {
       ui.text(t, tx + 2 * cw + 5 * s, B.cy + 0.5 * s, { size: ts, color: '#fff', stroke: 'rgba(60,30,4,0.8)', strokeW: 3 * s, maxW: x + bw - (tx + 2 * cw + 5 * s) - 6 * s, tag: 'fail:rwprice', group: 'btn:retry:with' });
       return bw;
     };
-    const retryBtn = (x, y, w, h, o) => { const dx = sd ? sqBtns(x, y, h) : 0, rw = RW ? rwBtn(x + w - rwW(h), y, h) + 10 * s : 0; ui.button('retry', 'RETRY', x + dx, y, w - dx - rw, h, o); };
+    const retryBtn = (x, y, w, h, o) => { const dx = sd ? sqBtns(x, y, h) : 0, rw = RW ? rwBtn(x + w - rwW(h), y, h) + 10 * s : 0; stakeBtn('retry', 'RETRY', x + dx, y, w - dx - rw, h, o, SKf, s); }; // (2026-12-05: with the retry's stake on it when one is due)
     const RTH = Math.max(lead ? BH * s : RH * s, 56); // (a kid's thumb: RETRY never under 56 px)
     const retryRow = () => B.push(lead ? { h: RTH, gap: (sd ? 8 : 10) * s, draw: (x, y, w) => retryBtn(x, y, w, RTH, { kind: 'primary', icon: ICON.retry, size: 22 * s }) }
       : { h: RTH, gap: (sd ? 8 : 14) * s, draw: (x, y, w) => retryBtn(x, y, w, RTH, { kind: 'primary', shimmer: top !== 'spin' && top !== 'help', icon: ICON.retry, size: 27 * s }) });
@@ -12453,7 +12520,7 @@ function failGift(B, gx, top, floor, bs, s) {
     CB.burst(ctx, gx, cy - 0.1 * bs, bs * 0.95, (t - OPEN) / 0.6);
     CB.sparks(ctx, gx, cy - 0.15 * bs, bs * 0.32, (t - OPEN) / 0.85, 10, 0.4);
   }
-  const la = CB.smooth((t - OPEN - 0.45) / 0.35), line = B.kind === 'boost' ? 'Free next try' : B.kind === 'loan' ? `Yours ${B.n} levels` : '+' + B.n;
+  const la = CB.smooth((t - OPEN - 0.45) / 0.35), line = B.kind === 'boost' ? 'For your next try' : B.kind === 'loan' ? `Yours ${B.n} levels` : '+' + B.n;
   if (la > 0.01) { ctx.save(); ctx.globalAlpha *= la; ui.text(line, gx, Math.max(top + cap / 2, cy - 0.64 * bs - P * 0.55 - cap / 2) + (1 - la) * 6 * s, { size: 16 * s, align: 'center', maxW: bs * 1.7, color: '#fff', stroke: 'rgba(30,40,80,0.75)', strokeW: 3.5 * s, tag: 'fail:giftline', group: 'fail:gift' }); ctx.restore(); }
   const y0 = Math.min(py - P * 0.55, cy - 0.6 * bs), x0 = gx - Math.max(bs * 0.48, P * 0.5); // (the line is recorded on its own)
   return { x: x0, y: y0, w: 2 * (gx - x0), h: cy + 0.42 * bs - y0 };
