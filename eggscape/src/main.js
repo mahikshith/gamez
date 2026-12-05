@@ -39,7 +39,7 @@ import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
 import * as SALE from './sales.js'; // 2026-12-04 the sale calendar (from the date alone, the same for everyone)
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
-import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
+import { drawGoalRing, drawStore, drawCoin, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawCoopHero, coopHeroOf, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
 import * as SK from './skip.js'; // 2026-11-23: the pause page's Skip level (one rewarded video)
@@ -3377,33 +3377,66 @@ const ADFREE_STREAK = 3;
 function openAdFree() { G.settingsOpen = false; openStore('deals', 'iap:eggscape_collector', true); }
 function drawAdFree() {
   const F = G.adFree, A = ui.A, u = ui.u, calm = save.calm, t = calm ? 9 : G.t - F.t0, ink = 'rgba(40,18,4,0.92)';
-  const wide = A.w > A.h * 1.15, sc = clamp(Math.min(A.w / 450, A.h / 800), 0.8, 1.25);
-  const colX = wide ? A.x + A.w * 0.73 : A.cx, colW = wide ? A.w * 0.46 - 24 * u : A.w - 32 * u, btnW = Math.min(colW, 400 * u);
-  const ts = Math.min(40 * u, colW * 0.1, 40 * sc), ls = Math.min(21 * u, colW * 0.058), BH = 64 * Math.min(sc, 1.1), NH = 54 * Math.min(sc, 1.1), gap = 14 * u;
-  // the words and the buttons: on a phone held upright from the thumb's end up (the prize fills the room above them, no
-  // empty band); on its side in the right column, the prize big on the left
-  const colH = ts * 1.3 + gap * 0.6 + ls * 1.3 + 2 * gap + BH + gap + NH;
-  const cTop = wide ? A.cy - colH / 2 : A.y1 - 18 * u - colH, titleY = cTop + ts * 0.65, lineY = titleY + ts * 0.65 + gap * 0.6 + ls * 0.65, sY = lineY + ls * 0.65 + 2 * gap, nY = sY + BH + gap;
-  const top = A.y + (wide ? 12 * u : 64 * u), room = wide ? A.h - 24 * u : cTop - top - 12 * u; // (upright: the purse's row stays clear)
-  const bw = wide ? Math.min(A.w * 0.5, room * 1.45) : Math.min(A.w - 24 * u, room * 1.45, 640 * u), bh = bw * 0.5;
-  const heroX = wide ? A.x + A.w * 0.27 : A.cx, heroY = wide ? A.cy : Math.max(top + room * 0.5, cTop - 3 * gap - bh * 0.62); // (the prize sits just over the words: one group, no empty band between; the light fills the top)
+  if (!F.cluck && (calm || t > 0.55)) { F.cluck = 1; audio.play('cluck', { vol: 0.55 }); } // the first hen lands: one cluck
+  const wide = A.w > A.h * 1.15, sc = clamp(Math.min(A.w / 450, A.h / 800), 0.8, 1.3);
+  const colX = wide ? A.x + A.w * 0.73 : A.cx, colW = wide ? A.w * 0.46 - 24 * u : A.w - 32 * u, btnW = Math.min(colW, 420 * u);
+  // 2026-12-05 (mykee 13:57: "There is a lot of empty space in that page and I could also include words like unlock
+  // everything"): the title, a big "Unlock everything", what that means as four chips in the game's own art (all true of
+  // The Whole Coop: premium = no videos and every level, every chick, every outfit and egg), then the two buttons at the
+  // thumb's end. The hero (the pack's hens with their eggs circling, drawCoopHero, the shop's own) takes all the room
+  // above; what is left is shared out evenly between the blocks, so no band of the page stands empty.
+  const ts = Math.min(40 * u * sc, colW * 0.1), bs = Math.min(48 * u * sc, colW * 0.125), cs = Math.min(17 * u * sc, colW * 0.046);
+  const ci = Math.min(76 * u * sc, colW * 0.18), chipH = ci + cs * 1.5, BH = 64 * Math.min(sc, 1.15), NH = 54 * Math.min(sc, 1.15);
+  const blocks = [['title', ts * 1.25], ['big', bs * 1.25], ['chips', chipH], ['see', BH], ['no', NH]];
+  const gIn = 6 * u, top = A.y + (wide ? 14 * u : 64 * u), bot = A.y1 - (wide ? 14 * u : 18 * u); // (upright: the purse's row stays clear)
+  const words = blocks.reduce((a, b) => a + b[1], 0), wordGaps = [gIn, 14 * u, 18 * u, 12 * u];
+  const at = {};
+  let heroBox;
+  if (wide) {
+    const free = Math.max(0, bot - top - words - wordGaps.reduce((a, b) => a + b, 0)), k = free / 6; // the column centred, its gaps opened up a little
+    let y = top + k * 1.5; blocks.forEach(([id, h], i) => { at[id] = { y, h }; y += h + (i < 4 ? wordGaps[i] + (i ? k * 0.75 : 0) : 0); });
+    heroBox = { x: A.x + A.w * 0.26, y: A.cy, w: A.w * 0.46, h: A.h * 0.8 }; // (its ring stays clear of the buttons' column)
+  } else {
+    const heroW = A.w - 12 * u, heroNat = Math.min(heroW * 0.6, 600 * u); // (three hens apart across the width: about 0.6 of the width tall with their ring)
+    const fixed = words + wordGaps.reduce((a, b) => a + b, 0), room = bot - top - fixed;
+    const heroH = Math.max(120 * u, Math.min(room - 16 * u, heroNat)), spare = Math.max(0, room - heroH), g = spare / 4; // the spare light: above the hero, under it, under the line, above the buttons
+    let y = top + g * 0.9; const hy = y; y += heroH + g * 1.1;
+    blocks.forEach(([id, h], i) => { at[id] = { y, h }; y += h + (i < 4 ? wordGaps[i] + (i === 1 ? g : i === 2 ? g : 0) : 0); });
+    heroBox = { x: A.cx, y: hy + heroH / 2, w: heroW, h: heroH };
+  }
+  const heroX = heroBox.x, heroY = heroBox.y, R0 = Math.max(heroBox.w, heroBox.h);
   revealBack(heroX, heroY, clamp(t / 0.18, 0, 1));
   ctx.save(); ctx.globalAlpha = clamp(t / 0.25, 0, 1);
-  sunburst(heroX, heroY, Math.max(bw, A.h * 0.6) * 1.15, 'rgba(255,226,140,0.17)', 14);
-  const g = ctx.createRadialGradient(heroX, heroY, 0, heroX, heroY, bw * 0.75); g.addColorStop(0, 'rgba(255,220,120,0.4)'); g.addColorStop(1, 'rgba(255,220,120,0)');
-  ctx.fillStyle = g; ctx.fillRect(heroX - bw, heroY - bw, 2 * bw, 2 * bw);
+  sunburst(heroX, heroY, Math.max(R0, A.h * 0.6) * 1.15, 'rgba(255,226,140,0.17)', 14);
+  const g = ctx.createRadialGradient(heroX, heroY, 0, heroX, heroY, R0 * 0.6); g.addColorStop(0, 'rgba(255,220,120,0.4)'); g.addColorStop(1, 'rgba(255,220,120,0)');
+  ctx.fillStyle = g; ctx.fillRect(heroX - R0, heroY - R0, 2 * R0, 2 * R0);
   ctx.restore();
-  { const k = calm ? 1 : backK((t - 0.1) / 0.34); // The Whole Coop's own banner pops in
-    if (k > 0.01) { ctx.save(); ctx.translate(heroX, heroY); ctx.scale(k, k); drawIapBanner(ctx, 'eggscape_collector', 0, 0, bw, bh, G.t, save.wallet); ctx.restore(); } }
-  ui.record({ x: heroX - bw / 2, y: heroY - bh * 0.62, w: bw, h: bh * 1.24 }, 'af:hero');
+  // The Whole Coop's hens hop in one by one, then its eggs fly out and circle them (the shop's Featured page draws the same)
+  const HR = drawCoopHero(ctx, coopHeroOf('eggscape_collector'), heroX, heroY, heroBox.w, heroBox.h, G.t, t - 0.1, calm, 'adfree');
+  ui.record(HR, 'af:hero');
   const rise = (t0) => { const p = calm ? 1 : clamp((t - t0) / 0.28, 0, 1); return { a: p, dy: (1 - CB.smooth(p)) * 18 * u }; }; // the words and buttons rise in (never cut off)
-  const w1 = rise(0.3), w2 = rise(0.45), w3 = rise(0.55);
+  const w1 = rise(0.3), w2 = rise(0.42), w3 = rise(0.55), w4 = rise(0.68);
+  const mid = (id) => at[id].y + at[id].h / 2;
   if (w1.a > 0) { ctx.save(); ctx.globalAlpha *= w1.a;
-    ui.text('Enjoying Eggscape?', colX, titleY + w1.dy, { size: ts, align: 'center', color: '#fff6c8', stroke: ink, strokeW: 5 * u, maxW: colW - 8 * u, tag: 'af:title' });
-    ui.text('Go ad-free and keep every bonus', colX, lineY + w1.dy, { size: ls, align: 'center', color: '#ffffff', stroke: ink, strokeW: 4 * u, maxW: colW - 8 * u, tag: 'af:line' });
+    ui.text('Enjoying Eggscape?', colX, mid('title') + w1.dy, { size: ts, align: 'center', color: '#ffffff', stroke: ink, strokeW: 5 * u, maxW: colW - 8 * u, tag: 'af:title' });
     ctx.restore(); }
-  if (w2.a > 0) { ctx.save(); ctx.globalAlpha *= w2.a; ui.button('af:see', 'See ad-free', colX - btnW / 2, sY + w2.dy, btnW, BH, { kind: 'gold', shimmer: !calm, size: 24 * Math.min(sc, 1.1), icon: (c, X, Y, S) => pictoNoVideo(c, X, Y, S * 0.9), iconS: 1.4 }); ctx.restore(); }
-  if (w3.a > 0) { ctx.save(); ctx.globalAlpha *= w3.a; ui.button('af:no', 'Not now', colX - btnW / 2, nY + w3.dy, btnW, NH, { kind: 'tertiary', size: 20 * Math.min(sc, 1.1) }); ctx.restore(); }
+  if (w2.a > 0) { ctx.save(); ctx.globalAlpha *= w2.a; const pk = calm ? 1 : 1 + 0.04 * Math.max(0, Math.sin((t - 0.42) * 2.4)); // "Unlock everything", gold, breathing a little
+    ui.text('Unlock everything', colX, mid('big') + w2.dy, { size: bs * pk, align: 'center', color: '#ffd23f', stroke: ink, strokeW: 6 * u, maxW: colW - 8 * u, tag: 'af:big' });
+    ctx.restore(); }
+  // the four chips: each the game's own art over its word, popping in one after another
+  const chips = [['novideo', 'No ads'], ['levels', 'Every level'], ['chicks', 'Every chick'], ['eggs', 'Every skin']], cw = Math.min(colW / 4, 130 * u * sc);
+  chips.forEach(([art, word], i) => {
+    const x = colX + (i - 1.5) * cw, el = calm ? 9 : t - 0.6 - i * 0.09, k = el <= 0 ? 0 : backK(el / 0.32);
+    if (k <= 0.01) return;
+    const iy = at.chips.y + ci / 2, bob = calm ? 0 : Math.sin(G.t * 2 + i * 1.3) * ci * 0.03;
+    ctx.save(); ctx.translate(x, iy); ctx.scale(k, k); drawPart(ctx, art, 0, bob, ci, G.t + i); ctx.restore();
+    ctx.save(); ctx.globalAlpha *= clamp(k, 0, 1);
+    ui.text(word, x, at.chips.y + ci + cs * 0.75, { size: cs, align: 'center', color: '#ffffff', stroke: ink, strokeW: 4 * u, maxW: cw - 6 * u, tag: 'af:chip' + i });
+    ctx.restore();
+    ui.record({ x: x - ci / 2, y: at.chips.y, w: ci, h: ci }, 'af:chipart' + i);
+  });
+  if (w3.a > 0) { ctx.save(); ctx.globalAlpha *= w3.a; ui.button('af:see', 'See ad-free', colX - btnW / 2, at.see.y + w3.dy, btnW, BH, { kind: 'gold', shimmer: !calm, size: 24 * Math.min(sc, 1.15), icon: (c, X, Y, S) => pictoNoVideo(c, X, Y, S * 0.9), iconS: 1.4 }); ctx.restore(); }
+  if (w4.a > 0) { ctx.save(); ctx.globalAlpha *= w4.a; ui.button('af:no', 'Not now', colX - btnW / 2, at.no.y + w4.dy, btnW, NH, { kind: 'tertiary', size: 20 * Math.min(sc, 1.15) }); ctx.restore(); }
 }
 // 0.8.21 spend821 the spend prompt ("you can get it"): when the purse first reaches a thing the player looked at in the
 // shop, tried, pinned as his savings goal, or whose kind his taste favours (director.js promptFor), one card at a calm

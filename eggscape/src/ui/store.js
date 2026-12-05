@@ -22,7 +22,7 @@ import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDE
   KITS, KIT_ORDER, kitPrice, kitSave, kitFull, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, dailyDeal, DEAL_OFF, unlockPrice, couponHeld, salePriceOf } from '../economy.js';
 import { salesOn } from '../sales.js'; // 2026-12-04: the sale calendar (the same for everyone, from the date)
 import { drawStrikeToken, STRIKES } from '../render/strike.js';
-import { drawHenPose, henPose, setHenSkin } from '../render/hen.js';
+import { drawHenPose, henPose, setHenSkin, drawHenAnim } from '../render/hen.js';
 import { skinId } from '../render/skins.js';
 import { createBackdrop } from '../themes.js'; // 0.8.21: the stage's world behind a hen or an egg
 import { freeCanvas } from '../render/cvfree.js';
@@ -674,6 +674,79 @@ function chickItem(S, st) {
   }, st, mine ? 0 : price), st, 'chick:' + S.id);
 }
 
+// ---- 2026-12-05 THE COOP HERO (mykee 13:57: "Make sure that the enjoying eggscape card is properly animated, like u can
+// put all the eggs circling around those and moving around hens and a need to show the hens properly tooo"; 13:58:
+// "make sure those animations are present in those shop as well"). ONE drawing for the "Enjoying Eggscape?" card and
+// the shop's Featured pages of The Whole Coop and Unlock Everything, so they look and move the same. The pack's own
+// hens stand APART on one soft ground line (never touching: each one whole and readable), alive with the game's own
+// hen (drawHenAnim: breathing, a head bob, blinks at different moments), the middle one a little bigger; its eggs (or
+// chicks, hero.chicks) circle them on a tilted ellipse, one turn in about 6 s: in front of the hens
+// on the near half, behind them on the far half (drawn by depth), larger and brighter when near, a glint as each passes
+// the front. The orbit runs at the hens' feet, so a near egg never covers a face. Entry (age: seconds since it opened):
+// the hens hop in one after the other, then the eggs fly out into their orbit. Calm: the eggs placed still, hens still.
+// (cx, cy): the centre of its box (w x h); key: the hens' animation state (one per place it is drawn).
+export const COOP_HERO = { eggscape_collector: { hens: ['pirate', 'royal', 'santa'], eggs: ['galaxy', 'thunder', 'golden', 'lava', 'pearl', 'robot'], chicks: [] } };
+export function coopHeroOf(sku) {
+  if (COOP_HERO[sku]) return COOP_HERO[sku];
+  const B = bundleParts(sku);
+  if (!B) return null;
+  const hens = pickOf(['pirate', 'royal', 'santa'], B.hens, 3), eggs = pickOf(PACK_EGGS, B.eggs, 6);
+  return { hens, eggs, chicks: [] }; // (Unlock Everything: the Golden Hen with her golden egg circling her; its chicks keep their own row)
+}
+export function drawCoopHero(ctx, hero, cx, cy, w, h, t, age, calm, key = 'coop') {
+  const n = hero.hens.length, mid = (n - 1) / 2;
+  // the hens' height: three side by side across ~80% of the width with a clear gap, and not taller than the box allows
+  // (a hen in an outfit is about her height wide, tail to beak; a clear gap of 0.12 of it between two, beak to tail)
+  // The ring lies round their feet like a hoop on the floor seen from a little above: the far half passes behind their
+  // bodies (under the heads), the near half in front of their feet. The whole group is centred in the box.
+  const big = n > 1 ? 1.16 : 1, HW = 0.98, GAP = 0.12, UP = big * 1.1, DOWN = 0.62;
+  const H = Math.min(n > 1 ? (w * 0.92) / (HW * (n - 1 + big) + (n - 1) * GAP) : w * 0.46, h / (UP + DOWN)), feet = cy - h / 2 + (h - H * (UP + DOWN)) / 2 + UP * H;
+  const spots = hero.hens.map((id, i) => { const k = i === Math.round(mid) && n > 1 ? big : 1; return { id, k, x: cx + (i - mid) * H * (HW * (1 + big) / 2 + GAP) * (n > 1 ? 1 : 0) }; });
+  // the soft ground line they all stand on
+  ctx.save(); ctx.translate(cx, feet); ctx.scale(1, 0.12);
+  const gw = Math.max(w * 0.5, (spots.length > 1 ? spots[spots.length - 1].x - spots[0].x : 0) + H * 1.2);
+  const gg = ctx.createRadialGradient(0, 0, 0, 0, 0, gw * 0.6); gg.addColorStop(0, 'rgba(255,240,200,0.5)'); gg.addColorStop(0.7, 'rgba(255,230,170,0.18)'); gg.addColorStop(1, 'rgba(255,230,170,0)');
+  ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, gw * 0.6, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  // the orbit: wide enough to pass outside the outer hens
+  const orb = [...hero.eggs.map((id) => ({ kind: 'egg', id })), ...(hero.chicks || []).map((id) => ({ kind: 'chick', id }))], m = orb.length;
+  const ext = spots.length ? Math.max(...spots.map((p) => Math.abs(p.x - cx) + H * p.k * 0.5)) : H * 0.5;
+  const eggH = H * 0.44, rx = Math.min(w * 0.5 - eggH * 0.4, Math.max(ext + eggH * 0.3, (m * eggH * 1.1) / Math.PI)), // (wide enough that many never bunch up)
+    ry = H * 0.42, oy = feet - H * 0.05, tilt = -0.06;
+  const spin = calm ? 0.35 : t * (Math.PI * 2 / 6);
+  const eggs = orb.map((o, i) => {
+    const a = spin + (i / m) * Math.PI * 2, z = Math.sin(a); // z: -1 far (behind), 1 near (in front)
+    const fly = calm ? 1 : clamp01((age - 0.95 - i * 0.07) / 0.5), fk = 1 - Math.pow(1 - fly, 3);
+    const ex = rx * Math.cos(a), ey = ry * z, x = cx + (ex * Math.cos(tilt) - ey * Math.sin(tilt)) * fk, y = oy - H * 0.35 * (1 - fk) + (ex * Math.sin(tilt) + ey * Math.cos(tilt)) * fk;
+    return { ...o, z, x, y, fly, sz: eggH * (0.78 + 0.22 * (z + 1) / 2) * (0.4 + 0.6 * fk) };
+  });
+  const drawEgg = (e) => {
+    if (e.fly <= 0) return;
+    ctx.save(); ctx.globalAlpha *= Math.min(1, e.fly * 3) * (0.62 + 0.38 * (e.z + 1) / 2);
+    ctx.fillStyle = 'rgba(40,20,0,0.22)'; ctx.beginPath(); ctx.ellipse(e.x, e.y + e.sz * 0.52, e.sz * 0.3, e.sz * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    if (e.kind === 'egg') drawSkinPreview(ctx, e.id, e.x, e.y, e.sz, t); else drawStrikeToken(ctx, e.id, e.x, e.y, e.sz * 0.42, t, true);
+    ctx.restore();
+    if (!calm && e.z > 0.8 && e.fly >= 1) sparkle(ctx, e.x + e.sz * 0.22, e.y - e.sz * 0.32, e.sz * 0.2, Math.sin(((e.z - 0.8) / 0.2) * Math.PI));
+  };
+  const behind = eggs.filter((e) => e.z < 0).sort((a, b) => a.z - b.z), front = eggs.filter((e) => e.z >= 0).sort((a, b) => a.z - b.z);
+  behind.forEach(drawEgg);
+  const was = skinId();
+  try {
+    spots.forEach((p, i) => {
+      // she hops in: up from below the ground line and down onto it, one after the other (the middle one last, the star)
+      const order = n === 3 ? [0, 2, 1][i] : i, el = calm ? 9 : age - 0.2 - order * 0.2;
+      if (el <= 0) return;
+      const q = clamp01(el / 0.42), hop = calm ? 0 : Math.sin(q * Math.PI) * H * 0.32, sq = q >= 1 ? 0 : 1 - q, hh = H * p.k;
+      ctx.save(); ctx.globalAlpha *= clamp01(el / 0.12);
+      ctx.fillStyle = 'rgba(40,20,0,0.24)'; ctx.beginPath(); ctx.ellipse(p.x, feet, hh * 0.32 * (1 - 0.3 * hop / H), hh * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(p.x, feet); ctx.scale(1 + 0.08 * sq * (q > 0.85 ? 1 : 0), 1); ctx.translate(-p.x, -feet);
+      setHenSkin(p.id);
+      drawHenAnim(ctx, 'idle', p.x, feet - hop - hh * 0.5, hh, t, { key: key + i, face: n === 1 ? 1 : p.x < cx - 1 ? 1 : p.x > cx + 1 ? -1 : 1, phase: i * 1.7 + 0.4, calm, shadow: 0 });
+      ctx.restore();
+    });
+  } finally { setHenSkin(was); }
+  front.forEach(drawEgg);
+  return { x: cx - Math.max(rx + eggH * 0.45, ext), y: feet - Math.max(...spots.map((p) => H * p.k), 0) - H * 0.12, w: 2 * Math.max(rx + eggH * 0.45, ext), h: Math.max(...spots.map((p) => H * p.k), 0) + H * 0.12 + Math.max(ry + eggH * 0.6, H * 0.06) };
+}
 // the hen in a skin, standing, for the shop card (the global skin is put back right after)
 export function drawHenSkinPreview(ctx, id, cx, cy, h, t) {
   const was = skinId();
@@ -1723,7 +1796,25 @@ function packRowsOf(sku, wide) {
   const egg = (id, k) => ({ w: 0.5 * k, h: 0.66 * k, draw: (c, cx, fy, H, t) => drawSkinPreview(c, id, cx, fy - H * k * 0.33, H * k * 0.66, t) });
   const tok = (id, k) => ({ w: 0.6 * k, h: 0.62 * k, draw: (c, cx, fy, H, t) => drawStrikeToken(c, id, cx, fy - H * k * 0.31, H * k * 0.28, t, true) });
   const hero = [];
-  if (B.premium) hero.push({ n: '', key: 'levels', items: [{ w: 0.56, h: 0.6, draw: (c, cx, fy, H, t) => drawPart(c, 'levels', cx, fy - H * 0.3, H * 0.62, t) }] });
+  if (B.premium) { // 2026-12-05 (mykee 13:58): Unlock Everything and The Whole Coop open on the card's own hero (drawCoopHero): the
+    // pack's hens apart and alive, its eggs circling them (Unlock Everything: the Golden Hen and her golden egg);
+    // under it what else is inside: every level open and the coins, then (the Coop) the chicks with their counts
+    const CH = coopHeroOf(sku), wide3 = CH.hens.length > 1 ? 1.95 : 1.5; // (the box that lets the hens grow as tall as wide allows)
+    const top = [{ n: '', key: 'coop', items: [{ w: wide3, h: 1, orbit: true, draw: (c, cx, fy, H, t, age, calm) => drawCoopHero(c, CH, cx, fy - H * 0.5, H * wide3, H, t, age, calm, 'pk:' + sku) }] }];
+    top.hero = 2;
+    rows.push(top);
+    const side = [{ n: '', key: 'levels', items: [{ w: 0.56, h: 0.6, draw: (c, cx, fy, H, t) => drawPart(c, 'levels', cx, fy - H * 0.3, H * 0.62, t) }] }];
+    if (B.coins) side.push({ n: fmtNum(B.coins), key: 'coins', items: [{ w: 0.74, h: 0.6, draw: (c, cx, fy, H, t) => coinPile(c, cx, fy - H * 0.3, H * 0.92, 5, t) }] });
+    rows.push(side);
+    if (!CH.chicks.length) {
+      const cr = [];
+      if (ch.length) cr.push({ n: 'x' + ch.length, key: 'chicks', items: ch.slice(0, 6).map((id) => tok(id, 1.15)) });
+      if (pc.length) cr.push({ n: 'x' + pc.length, key: 'chicks9', items: pc.slice(0, 3).map((id) => tok(id, 1.15)) });
+      if (cr.length) rows.push(cr);
+    }
+    if (wide && rows.length > 2) { const m = [rows[0], [...rows[1], ...rows[2]]]; m[0].hero = 2; return m; } // (a low wide stage: the hero keeps its own row, the rest share one)
+    return rows;
+  }
   const one = outfits.length < 3; // a pack with one outfit: she is the hero
   if (B.premium) hero.push({ n: '', key: 'golden', items: [hen('golden', 1), egg('golden', 0.62)] });
   else if (one && outfits.length) hero.push({ n: '', key: 'hen', items: outfits.map((id) => hen(id, 1)) });
@@ -1752,7 +1843,7 @@ const rowUnits = (row) => row.reduce((a, g, k) => a + g.items.reduce((b, it) => 
 // the centred pack (its badges are text for the layout check). Returns the rect it fills.
 function drawPackScene(ui, ctx, sku, cx, y, w, h, s, t, age, calm, rec) {
   const badge = 24 * s, availW = w * 0.94;
-  const fit = (rows) => { const wt = rows.map((row) => (row.hero ? 1.35 : 1)), wsum = wt.reduce((a, b) => a + b, 0); return rows.map((row, r) => Math.min((h * wt[r] / wsum - badge) * 0.82, availW / rowUnits(row), w * 0.46)); }; // the hero's row is the tallest
+  const fit = (rows) => { const wt = rows.map((row) => (row.hero === 2 ? 1.7 : row.hero ? 1.35 : 1)), wsum = wt.reduce((a, b) => a + b, 0); return rows.map((row, r) => Math.min((h * wt[r] / wsum - badge) * (row.hero === 2 ? 0.95 : 0.82), availW / rowUnits(row), w * (row.hero === 2 ? 0.6 : 0.46))); }; // the hero's row is the tallest
   // tall (a row for each kind) or two kinds to a row: whichever draws its smallest piece larger on this stage
   let rows = packRowsOf(sku, false), HS = fit(rows);
   if (rows.length > 2) { const r2 = packRowsOf(sku, true), H2 = fit(r2); if (Math.min(...H2) > Math.min(...HS) * 1.1) { rows = r2; HS = H2; } }
@@ -1773,7 +1864,8 @@ function drawPackScene(ui, ctx, sku, cx, y, w, h, s, t, age, calm, rec) {
         const el = age - 0.08 - idx * 0.045; idx++;
         pop = calm || el > 0.4 ? 1 : el <= 0 ? 0 : backOut(el / 0.32);
         const ix = xx + it.w * H / 2, bob = calm ? 0 : Math.sin(t * 1.5 + idx * 1.3) * H * 0.018;
-        if (pop > 0.01) {
+        if (it.orbit) it.draw(ctx, ix, fy, H, t, age, calm); // (the hero hops in and spins on its own)
+        else if (pop > 0.01) {
           ctx.save(); ctx.fillStyle = 'rgba(30,10,50,0.2)'; ctx.beginPath(); ctx.ellipse(ix, fy, it.w * H * 0.36 * pop, H * 0.035, 0, 0, Math.PI * 2); ctx.fill();
           ctx.translate(ix, fy); ctx.scale(pop, pop); ctx.translate(-ix, -fy);
           it.draw(ctx, ix, fy - H * 0.03 + bob, H, t + q * 0.8 + r);
