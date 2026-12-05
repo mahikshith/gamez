@@ -345,10 +345,19 @@ export const p2Methods = {
     // "two creatures overlapping is a bug" (mykee): the last fallback (a blast's several are laid apart by p2Blast): a snake
     // thrown out onto one already lying there takes the lane beyond it, never its back.
     // (As DRAWN two snakes touch at 0.29 x (size + size) m between their middle lines, sim.js SNAKE_BODY: keep a little more.)
-    if (rad > this.outerR) for (let k = 0; k < 4; k++) {
-      const near = (O) => O !== S && !(B && this.p2B.L[O.id]) && !O.gone && O.pts.length > 1 && O.pts.some((q, i) => i % 3 === 0 && pts.some((p, j) => j % 3 === 0 && Math.hypot(p.x - q.x, p.y - q.y) < 0.34 * ((S.size || 1) + (O.size || 1))));
-      if (!this.snakes.some(near)) break;
-      rad += 0.25; pts = lay(rad);
+    const near = (O) => O !== S && !(B && this.p2B.L[O.id]) && !O.gone && O.pts.length > 1 && O.pts.some((q, i) => i % 3 === 0 && pts.some((p, j) => j % 3 === 0 && Math.hypot(p.x - q.x, p.y - q.y) < 0.34 * ((S.size || 1) + (O.size || 1))));
+    if (rad > this.outerR) {
+      const r0 = rad, a0 = S.a;
+      for (let k = 0; k < 4 && this.snakes.some(near); k++) { rad += 0.25; pts = lay(rad); }
+      // ... and when four lanes out it still lies on one (2026-12-05, tools/audit-snakes.mjs, Guard the Nest on Easy: a raider
+      // thrown out onto the boss, whose body came in across every lane from outside), it is laid in its first lane further
+      // round, either way, clear of every body and of the ground (GROUND_ARC); none clear: as before.
+      if (this.snakes.some(near)) {
+        const ground = (P) => P.some((q) => { const u = wrap(q.a - down); return u > -GROUND_ARC && u < GROUND_ARC; });
+        let ok = false;
+        for (let k = 1; k <= 16 && !ok; k++) for (const sg of [1, -1]) { S.a = wrap(a0 + (sg * k * 0.35) / r0); const P = lay(r0); if (!ground(P)) { pts = P; if (!this.snakes.some(near)) { rad = r0; ok = true; break; } } }
+        if (!ok) { S.a = a0; pts = lay(rad); }
+      }
     }
     S.rad = rad; S.pts = pts;
     S.back = 0; S.knock = 0; S.shove = 0; S.blocked = 0;
