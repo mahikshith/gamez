@@ -46,7 +46,8 @@ try {
     for (const [k, s] of [['first start', U.a], ['second start', U.c]]) {
       ok(s.coins >= 50000 && s.skins >= 15 && s.hens >= 15 && s.chicks >= 9, `unlocked build, ${k}: a big purse (${s.coins}), every egg (${s.skins}), outfit (${s.hens}) and chick (${s.chicks})`);
       ok(s.owned.length === 8 && s.owned.every((n) => n === 9) && s.charges >= 30 && s.tickets.ally >= 90 && s.tickets.skip >= 90, `unlocked build, ${k}: every booster stocked to the cap, charges and tickets full`);
-      ok(s.noAds && s.unlocked >= 60 && s.treasures >= 10 && s.bank >= 3, `unlocked build, ${k}: Premium on, every level open, every boss treasure, Lucky Spin pulls banked`);
+  // (2026-12-05: the free spin bank holds two at most since 4e3f133, so the unlocked build banks two, not three)
+      ok(s.noAds && s.unlocked >= 60 && s.treasures >= 10 && s.bank >= 2, `unlocked build, ${k}: Premium on, every level open, every boss treasure, Lucky Spin pulls banked`);
     }
   }
 } finally {

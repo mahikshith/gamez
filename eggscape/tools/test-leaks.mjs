@@ -23,7 +23,7 @@ const F = M.FAUCETS, day = '2026-12-04';
   for (let i = 0; i < F.replay.perDay; i++) { ok(M.replayPays(m, day), `replay ${i + 1} of the day pays its share`); m = M.replayTake(m, day); }
   ok(!M.replayPays(m, day) && M.replayPays(m, '2026-12-05'), `the ${F.replay.perDay + 1}th replay pays no coins; the next day they pay again`);
   ok(F.replay.perDay === 5, 'five paid replays a day (the review\'s C4)');
-  ok(/rpOff = replay && !MINT\.replayPays\(save\.mint, today\(\)\)/.test(MAIN) && /\(rpOff \? 0 : E\.levelCoins\(/.test(MAIN) && /if \(G\.result\.replay && !G\.result\.rpOff\) save\.mint = MINT\.replayTake\(/.test(MAIN), 'main.js: a replay past the day\'s paid ones is computed at 0 coins, and a paid one is counted');
+  ok(/rpOff = replay && !MINT\.replayPays\(save\.mint, today\(\)\)/.test(MAIN) && /\(rpOff \? 0 : E\.levelCoins\(/.test(MAIN) && /if \(\(G\.result\.replay && !G\.result\.rpOff\) \|\| G\.result\.trRp\) save\.mint = MINT\.replayTake\(/.test(MAIN), 'main.js: a replay past the day\'s paid ones is computed at 0 coins, and a paid one is counted');
   ok(/const coinH = G\.li === -3 \|\| \(!\(r\.coins > 0\) && !r\.dbl\) \? 0/.test(MAIN) && /dblOk = G\.result\.coins > 0 &&/.test(MAIN), 'the win page says nothing false: no coin row and no Double when the win paid nothing');
 }
 // ---- A2. a Double kept for later counts in the win-video pot when claimed; the waiting list's cap is the Mint's ceiling
