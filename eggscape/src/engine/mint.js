@@ -225,6 +225,14 @@ export const VIDEO_SKIP = { losses: 3, perDay: 1 };
 export const videoSkipOk = (mint, day, losses) => int(losses) >= VIDEO_SKIP.losses && dayOf(mint, day).vs < VIDEO_SKIP.perDay;
 export const videoSkipTake = (mint, day) => { const m = dayOf(mint, day); return { ...m, vs: m.vs + 1 }; };
 
+// ---------------------------------------------------------------- the coin Rewind (2026-12-05)
+// The fail card's Rewind for coins, priced like the shop (in typical wins, steps of 50) and climbing with each one bought
+// on the same level (Royal Match's continue). It was 300 / 600 / 1000 fixed in director.js: the first was cheaper than the
+// Rewind booster in the shop (550), so buying it at the moment of need beat stocking it. Now the first is above the
+// booster, the climb stays. The same for everyone; it reads the count on that level only.
+export const REWIND = { wins: [4, 6, 9], step: 50, why: 'never cheaper at the moment of need than the Rewind booster in the shop' };
+export const rewindCoins = (n) => { const w = REWIND.wins[Math.min(REWIND.wins.length - 1, Math.max(0, int(n)))]; return Math.round((w * typicalWin()) / REWIND.step) * REWIND.step; };
+
 // ---------------------------------------------------------------- the retry stake (2026-12-05)
 // mykee (2026-12-04 17:07): "retry should also spend some coins"; (2026-12-05 00:57) "make it scarce". The coin review's
 // C3 in place of the draft's flat fee (a flat fee with "free if you have no coins" made staying at zero the cheapest way):

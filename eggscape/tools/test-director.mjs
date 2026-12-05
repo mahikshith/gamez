@@ -94,7 +94,7 @@ const ctx = (o = {}) => ({ levelId: 12, now: T0, nearMiss: false, timeout: false
   DR.keepHot(s);
   ok(DR.hotCount(s) === 0, 'an old streak is not brought back by a later rewind');
   ok(DR.hotBoosts(mk({ unlocked: 3 })).length === 0, 'no streak boosters in the first levels');
-  ok(DR.rewindPrice(0) === 300 && DR.rewindPrice(1) === 600 && DR.rewindPrice(9) === 1000, 'rewind price climbs, then holds');
+  ok(DR.rewindPrice(0) === 650 && DR.rewindPrice(1) === 950 && DR.rewindPrice(9) === 1450, 'rewind price climbs, then holds (2026-12-05: from the Mint, in wins: 650 / 950 / 1450, was 300 / 600 / 1000)');
 }
 { // the early days: nothing sold before level 3 is won (any mode)
   ok(DR.earlyDays({ stars: {} }) && DR.earlyDays({}) && DR.earlyDays({ stars: { 1: 3, 2: 3 } }), 'a new player, or L1-L2 won: early days');

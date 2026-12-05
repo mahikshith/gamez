@@ -30,6 +30,7 @@
 // streak (main.js asks frustration() before an interstitial); every level stays free to beat; one price for everyone;
 // no timers. A payer is never shown ads-for-help first (coins and owned boosts first).
 import { BOOSTERS, SKINS, SKIN_ORDER, CHICK_PRICES, HEN_SKINS } from './economy.js';
+import * as MINT from './engine/mint.js';
 import { now as gameNow } from './clock.js'; // 0.8.17: a day that never goes back (moving the phone's date repeats nothing)
 
 const DAY = 864e5;
@@ -115,9 +116,10 @@ export function hotBoosts(save) {
 export const hotCount = (save) => dirState(save).hot;
 export const hotLost = (save) => dirState(save).hotLost;
 export function keepHot(save) { const D = dirState(save); if (D.hotLost && !D.hot) { D.hot = D.hotLost; D.hotLost = 0; } }
-// the coin price of a Rewind on the fail card: it climbs with each one bought on the same level (Royal Match's continue)
-export const REWIND_COINS = [300, 600, 1000];
-export const rewindPrice = (n) => REWIND_COINS[Math.min(REWIND_COINS.length - 1, Math.max(0, n | 0))];
+// the coin price of a Rewind on the fail card: it climbs with each one bought on the same level (Royal Match's continue).
+// 2026-12-05: from the Mint's table (MINT.REWIND, in wins), never cheaper than the Rewind booster in the shop
+export const REWIND_COINS = MINT.REWIND.wins.map((_, i) => MINT.rewindCoins(i));
+export const rewindPrice = (n) => MINT.rewindCoins(n);
 export function noteSeen(save, now) { dirState(save).lastSeen = now; }
 
 // ---- the player, in a few numbers

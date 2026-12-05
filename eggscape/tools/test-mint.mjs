@@ -201,5 +201,12 @@ E.setPlatform(false);
   ok(/case 'retry': \{\n[^\n]*\n[^\n]*await stakeGo\(/.test(MAIN) && /const mode0 = save\.mode;[^\n]*\n[^\n]*await stakeGo\(/.test(MAIN) && /stakeBtn\('go', 'PLAY'/.test(MAIN) && /stakeBtn\('restart', ''/.test(MAIN) && /stakeBtn\('retry', 'RETRY'/.test(MAIN), 'main.js: every road around it pays it (RETRY, the level card\'s PLAY, the pause page\'s restart), each showing it');
   ok(/G\.result\.comeback = SP0\.n; G\.result\.coins \+= SP0\.n;/.test(MAIN) && /MINT\.tryWon\(save\.mint, today\(\), G\.level\.id\)/.test(MAIN) && /a = Math\.max\(0, \(r\.coins \|\| 0\) - \(r\.comeback \|\| 0\)\)/.test(MAIN), 'main.js: a win right after a paid try gives the stake back (Comeback), never doubled by a video');
 }
+// ---- 12. the coin Rewind, priced like the shop (2026-12-05): in wins, climbing, never under the Rewind booster
+{
+  const R = [0, 1, 2, 7].map((n) => M.rewindCoins(n)), W = M.typicalWin();
+  ok(R[0] > E.BOOSTERS.rewind.price && R[0] < R[1] && R[1] < R[2] && R[2] === R[3] && R.every((x) => x % M.REWIND.step === 0), `the coin Rewind ${R.slice(0, 3).join(' / ')} (was 300 / 600 / 1000): the first above the Rewind booster in the shop (${E.BOOSTERS.rewind.price}), then it climbs and holds`);
+  ok(R.slice(0, 3).every((x, i) => Math.abs(x - M.REWIND.wins[i] * W) <= M.REWIND.step / 2), 'in wins: if a win\'s coins change, the Rewind moves with them');
+  ok(/export const rewindPrice = \(n\) => MINT\.rewindCoins\(n\);/.test(readFileSync(new URL('../src/director.js', import.meta.url), 'utf8')), 'director.js reads it from the Mint (no number of its own)');
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall mint checks passed');
 process.exit(bad ? 1 : 0);
