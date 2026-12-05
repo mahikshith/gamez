@@ -35,7 +35,7 @@ export function brainState(save) {
     videoNo: Math.floor(num(b.videoNo)), // offered videos the player turned down
     log: Array.isArray(b.log) ? b.log.slice(-30) : [],
     fx: fxClean(b.fx), // the spend moments (spendPick below)
-    rate: { at: Array.isArray(b.rate && b.rate.at) ? b.rate.at.map(num).filter((t) => t > 0).slice(-12) : [], sess: String((b.rate && b.rate.sess) || '') }, // the store's rating window: when it was asked for, and in which session
+    rate: { at: Array.isArray(b.rate && b.rate.at) ? b.rate.at.map(num).filter((t) => t > 0).slice(-12) : [], sess: String((b.rate && b.rate.sess) || ''), self: num(b.rate && b.rate.self) }, // the store's rating window: when it was asked for, and in which session; self: when the player tapped Settings > Rate Eggscape
     adfree: { at: num(b.adfree && b.adfree.at), n: Math.floor(num(b.adfree && b.adfree.n)), sess: String((b.adfree && b.adfree.sess) || '') }, // the "Go ad-free" card
     chip: { day: String((b.chip && b.chip.day) || ''), next: num(b.chip && b.chip.next), noes: Math.min(4, Math.floor(num(b.chip && b.chip.noes))) }, // the chip after a break
   };
@@ -253,6 +253,7 @@ export function rateOk(save, ctx = {}) {
   const no = (why) => ({ ok: false, why });
   if (!ctx.won) return no('never on a fail');
   if (!wonLevel(save, RATE.fromLevel)) return no('before level 5 is won');
+  if (R.self) return no('rated from Settings: never again'); // (2026-12-05: the player rated, or chose to: the game never asks again)
   if (R.at.length >= RATE.lifetime) return no('asked 3 times in all: never again');
   if (ctx.session && R.sess === ctx.session) return no('once a session');
   if (ctx.session && B.adfree.sess === ctx.session) return no('the ad-free card had this session');
@@ -273,6 +274,13 @@ export function rateNote(save, ctx = {}, now = Date.now()) {
   const B = brainState(save);
   B.rate.at = [...B.rate.at, now].slice(-12); B.rate.sess = String(ctx.session || '');
   note(save, 'ask', { id: 'rate', kind: 'rate' }, now);
+}
+// 2026-12-05 (mykee 13:54, where do users rate): Settings > "Rate Eggscape" opened the store's page by the player's own
+// tap. Noted in the trace; the automatic rating ask stops for good (rateOk above).
+export function rateSelf(save, now = Date.now()) {
+  const B = brainState(save);
+  B.rate.self = now;
+  note(save, 'ask', { id: 'rate', kind: 'rate', res: 'self' }, now);
 }
 // ctx: { now, good (a 3-star win, or a streak of 3), moment ('win' | 'home'), store (money is sold here), session }
 export function adFreeOk(save, ctx = {}) {

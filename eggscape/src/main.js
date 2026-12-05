@@ -2405,6 +2405,9 @@ async function press(id) {
       G.payRet = id === 'set:novideo' && G.settingsOpen ? { settings: 1 } : null;
       G.skipChip = null; G.settingsOpen = false; openStore('deals', 'iap:' + PREMIUM_SKU); G.detail = 'iap:' + PREMIUM_SKU; G.payBack = true;
       break;
+    case 'set:rate': { const url = rateUrl(); // the player chose to rate: noted, and the automatic ask stops for good
+      if (url && openLink(url)) { const now = Date.now(); BR.rateSelf(save, now); BR.why(save, 'settings', 'rate:self', 'Settings: Rate Eggscape', now); persist(); }
+      break; }
     case 'set:restore':
       ads.restore(); toast('Checking your purchases...', 2);
       break;
@@ -10700,6 +10703,7 @@ const SI = { // white glyphs for the colored badges, drawn in a box of about S p
   novideo: (c, x, y, S) => pictoNoVideo(c, x, y, S * 1.18, '#fff', '#ff6a50'),
   watch: (c, x, y, S) => { c.lineWidth = S * 0.1; c.lineCap = 'round'; c.beginPath(); c.arc(x, y + S * 0.06, S * 0.29, 0, 7); c.stroke(); c.fillRect(x - S * 0.08, y - S * 0.4, S * 0.16, S * 0.1); c.beginPath(); c.moveTo(x, y + S * 0.06); c.lineTo(x + S * 0.14, y - S * 0.1); c.stroke(); },
   dial: (c, x, y, S) => { c.lineWidth = S * 0.11; c.lineCap = 'round'; c.beginPath(); c.arc(x, y + S * 0.12, S * 0.32, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); c.beginPath(); c.moveTo(x, y + S * 0.12); c.lineTo(x + S * 0.17, y - S * 0.12); c.stroke(); c.beginPath(); c.arc(x, y + S * 0.12, S * 0.07, 0, 7); c.fill(); },
+  star: (c, x, y, S) => { c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? S * 0.19 : S * 0.42, a = -Math.PI / 2 + (i * Math.PI) / 5; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.98 + S * 0.03); } c.closePath(); c.fill(); }, // Rate Eggscape
   file: (c, x, y, S) => { c.beginPath(); c.moveTo(x - S * 0.26, y - S * 0.36); c.lineTo(x + S * 0.08, y - S * 0.36); c.lineTo(x + S * 0.28, y - S * 0.16); c.lineTo(x + S * 0.28, y + S * 0.36); c.lineTo(x - S * 0.26, y + S * 0.36); c.closePath(); c.fill(); c.strokeStyle = 'rgba(40,40,60,0.55)'; c.lineWidth = S * 0.07; for (const k of [0, 0.14, 0.28]) { c.beginPath(); c.moveTo(x - S * 0.14, y - S * 0.0 + S * k); c.lineTo(x + S * 0.16, y + S * k); c.stroke(); } },
 };
 function setBadge(kind, col, x, y, d) {
@@ -10859,6 +10863,7 @@ function drawSettings() {
   B.push(setRow(s, 'set:log', 'Share speed log', 'file', '#5a7aa8', { act: 'Share' })); // 0.8.7: the game notes frame rates and hitches by itself; this hands the file over
   if (ads.moneyShop && !ads.premium && !OF.childSafe(save)) B.push(setRow(s, 'set:novideo', 'No videos', 'novideo', '#7a48e8', { act: 'See' })); // the sheet of Unlock Everything (no payment starts here)
   if (ads.canBuyPremium || ads.premium) B.push(setRow(s, 'set:restore', 'Restore purchases', 'ring', '#c88a1c', { act: 'Restore' }));
+  if (rateUrl()) B.push(setRow(s, 'set:rate', 'Rate Eggscape', 'star', '#f0a81c', { act: 'Rate' })); // 2026-12-05: where a player rates when he wants to (the store's page)
   B.push(...xsSetBlocks(s)); // 0.8.17: Privacy policy, Reset progress (their own block, last)
   if (land) B.push({ h: 28 * s, gap: 8 * s, draw: (x, y, w) => setFooter(x + w / 2, y + 14 * s, s) }); // the version and the support id (a tap copies them)
   G.setRect = V;
@@ -15164,6 +15169,19 @@ function xsOpen(kind) {
   audio.play('ui_open');
 }
 function xsClose() { if (!G.setSub) return; G.setpage = G.setSub.keep || G.setpage; G.setSub = null; }
+// 2026-12-05 (mykee 13:54: where do users rate?) Settings > "Rate Eggscape": the store's own page for the game, opened by
+// the player's tap. Android: the Play listing's https link (the shell hands a tapped https link to the system, which
+// opens it in the Play Store app; the shell drops every other scheme, market:// among them). The iPhone: the App Store's
+// write-review page once the app has an App Store id (IOS_APP_ID; its shell opens no outside links yet), until then no
+// row. The web: no row (no store to rate in).
+const ANDROID_APP_ID = 'com.eggscape.game', IOS_APP_ID = '';
+function rateUrl() {
+  try {
+    if ((typeof __APP__ !== 'undefined' && __APP__) || (DEV && /[?&]shop=app\b/.test(location.search || ''))) return 'https://play.google.com/store/apps/details?id=' + ANDROID_APP_ID; // (a dev build previews the app's row with ?shop=app, as the shop does)
+    if (IOS_APP_ID && typeof window !== 'undefined' && window.EGG_APP === true) return 'https://apps.apple.com/app/id' + IOS_APP_ID + '?action=write-review';
+  } catch (_) { /* no window */ }
+  return '';
+}
 function openLink(url) { // the hosted policy: Android's web view hands an https link to the browser (MainActivity); the web opens a tab
   if (!/^https:\/\//.test(url)) return false;
   try {

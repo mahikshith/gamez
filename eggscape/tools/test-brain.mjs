@@ -126,6 +126,7 @@ const levels = (s, n) => { for (let i = 0; i < n; i++) BR.note(s, 'level'); };
   ok(!BR.rateOk(happy({ dir: { recent: ['f', 'w', 'f', 'w', 'w'], att: {}, spent: { all: 0 }, hot: 3 } }), c()).ok, 'never after 2 losses in the last 5 tries');
   ok(!BR.rateOk(happy(), c({ sad: true })).ok, 'never right after a failed purchase or a video that did not load');
   ok(!BR.rateOk(happy({ unlocked: 4, offers: { sessions: 1 } }), c()).ok, 'the gate: a new player is not asked');
+  { const r = happy(); BR.rateSelf(r, T0); const back = JSON.parse(JSON.stringify(r)); ok(!BR.rateOk(r, c({ now: T0 + 400 * DAY })).ok && BR.rateOk(r, c()).why.includes('Settings') && !BR.rateOk(back, c({ now: T0 + 400 * DAY })).ok && r.brain.asks.some((q) => q.id === 'rate'), 'Settings > Rate Eggscape: noted in the trace, and the automatic ask stops for good (kept through a save)'); }
   const s = happy(); BR.rateNote(s, c(), T0); levels(s, 5); // (levels played since: the gate's one ask at a time)
   ok(!BR.rateOk(s, c({ now: T0 + 2 * DAY, session: 'a' })).ok, 'once a session');
   ok(!BR.rateOk(s, c({ now: T0 + 20 * DAY, session: 'b' })).ok, 'once in 30 days');
