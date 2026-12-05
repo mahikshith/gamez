@@ -12,6 +12,7 @@ import { HARD_IDS } from '../src/sim/sim.js';
 import { bossOf } from '../src/road.js';
 import { worldOfId } from '../src/road.js'; // 0.8.17 bandit
 import { purse, owning, town, life, crowd, PERSONAS, PER_ENV, CATALOGUE, envOpen } from './sim-players.mjs';
+import { tollTable, worldPlay } from './toll-table.mjs';
 import * as SQ from '../src/side.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
@@ -34,8 +35,9 @@ E.setPlatform(false);
   // 0.8.22 the Daily's stamp card: read from the table, never more than 20 coins a day, and nothing in it can take a stamp away
   ok(/const TWIST_CARD = MINT\.FAUCETS\.twistCard;/.test(MAIN) && F.twistCard.stamps >= 5 && F.twistCard.coins / F.twistCard.stamps <= 20 && F.twistCard.coins <= F.win.show + F.win.egg * 3 + F.win.star * 3, `the Daily's stamp card reads the table: ${F.twistCard.coins} coins per ${F.twistCard.stamps} wins, less than one level win`);
   ok(!/daily\.card\s*=\s*0\s*;/.test(MAIN.replace(/save\.daily\.card = r\.stamp\.full \? 0 : r\.stamp\.n;/, '')) && !/daily\.card\s*(-=|--)/.test(MAIN), 'the stamp card only ever adds: no line takes a stamp away or empties a card that is not full');
-  // (0.8.21 gates821: the price is the table's rule on the need this player has, tools/test-gates.mjs: MINT.gatePriceFor on envNeed = gateNeed)
-  ok(/const GATE_COINS = \(k\) => MINT\.gatePriceFor\(envNeed\(k\), bestTotal\(\)\)/.test(MAIN) && /const envNeed = \(k\) => \(TEST \? 0 : gateNeed\(k \* PER_ENV\)\)/.test(MAIN) && /MINT\.gateBuy\(/.test(MAIN), 'main.js: the world gates use the table\'s rules (GATE_COINS keeps its name)');
+  // (0.8.21 gates821: the need is the one this player has, tools/test-gates.mjs; 2026-12-05: the price is the world's toll
+  // and the one quote for missing stars, MINT.worldBuy, no longer MINT.gatePriceFor on his own need)
+  ok(/const gateBuyNow = \(k\) => MINT\.worldBuy\(k, \{ stars: bestTotal\(\), need: envNeed\(k\)/.test(MAIN) && /const GATE_COINS = \(k\) => \{ const B = gateBuyNow\(k\);/.test(MAIN) && /const envNeed = \(k\) => \(TEST \? 0 : gateNeed\(k \* PER_ENV\)\)/.test(MAIN), 'main.js: the world gates use the table\'s rules (GATE_COINS keeps its name)');
   ok(/MINT\.onlineBonus\(/.test(MAIN) && /MINT\.winVideoOk\(/.test(MAIN) && /const fresh = G\.li >= 0 \? stars > bestStarsOf\(L\.id\)/.test(MAIN) && /E\.levelCoins\(\{[^\n]*fresh, easy/.test(MAIN), 'main.js: the online share, the win-video pot and the replay share are paid through the table');
   ok(!/Date\.now|setTimeout|setInterval|performance\.now|wallet\.spend|\.payer/.test(MINT_SRC.replace(/\/\/.*$/gm, '')), 'the table has no clock and nothing in it reads who the player is');
 }
@@ -53,7 +55,7 @@ E.setPlatform(false);
   ok(next.ok && next.price === 3000, 'the next world with its boss won: 4 stars missing cost 3000');
   ok(!M.gateBuy(2, { stars: 10, perEnv: 5, coins: 1499, open: open([0, 1]), bossPassed: boss([0, 1]) }).ok, 'too few coins: refused');
   // the simulator's copy of main.js envOpen: a bought far gate opens nothing before its turn
-  const S = { stars: {}, wallet: E.defaultWallet(), gates: { 4: 1 }, skipped: {} };
+  const S = { stars: {}, wallet: E.defaultWallet(), gates: { 4: 1 }, skipped: {}, tolls: { 1: 1, 2: 1, 3: 1, 4: 1 } }; // (2026-12-05: every toll paid, so this checks the order alone)
   for (let id = 1; id <= 12; id++) S.stars[id] = 2;
   ok(envOpen(S, 2) && !envOpen(S, 3) && !envOpen(S, 4), 'a gate bought far ahead (an old save) opens nothing before the worlds in front of it');
   S.skipped = { [bossOf(2)]: 1 }; for (let id = 13; id < bossOf(2); id++) S.stars[id] = 3; // (0.8.17: world 3's boss is 18 on the 60-level road; it was 15)
@@ -88,14 +90,19 @@ E.setPlatform(false);
   const all = purse({ all: true }), none = purse({ all: false }), chick = Math.min(...E.CHICK_IDS.map((id) => E.CHICK_PRICES[id]));
   console.log('     purse after level ' + Object.keys(all).join(' / ') + ': every free thing ' + Object.values(all).join(' / ') + '; no videos ' + Object.values(none).join(' / '));
   const at = M.TARGETS.purseAt, p = all[at], w = Math.floor((at - 1) / PER_ENV); // the world he is in at that level (0.8.23: level 20, it was 12: chicks cost twice as much)
-  ok(p >= chick && p < 2 * chick, `through level ${at} with every free thing taken: ${p} coins, about one chick (${chick})`);
+  // 2026-12-05 (mykee 00:57 "make it scarce"; the world toll): it was "about one chick" at level 20. Past two world tolls,
+  // play and every free thing reach a cheap thing to own, never the chicks
+  const skin = Math.min(...Object.values(E.SKINS).filter((x) => x.price > 0).map((x) => x.price));
+  ok(p >= skin && p < chick, `through level ${at} with every free thing taken: ${p} coins, past the cheapest egg (${skin}), short of a chick (${chick})`);
   const S = { stars: Object.fromEntries(LEVELS.slice(0, at).map((L) => [L.id, 2])), wallet: E.defaultWallet(), gates: {}, skipped: {} }, stars = 2 * at;
   const two = M.gateBuy(w + 2, { stars, perEnv: PER_ENV, coins: p, open: (j) => envOpen(S, j), bossPassed: () => false });
   ok(!two.ok && two.why === 'order', `and the purse cannot open world ${w + 3} (two ahead): refused by the order rule`);
   // 1,450 (it was 1,500): since 0.8.23 the Spin's stage 1 (levels 4 to 12) holds small coins only, no 2nd or 3rd coin row
   // (the accepted rules' section 4, mykee 16:41: "daily at least for the small powers and the small coins"), so the
-  // first ten levels pay about 2% less from the Spin. Still four boosters' worth at level 10.
-  ok(none[10] >= 1450, `the first ten levels are not stingy without videos: ${none[10]} coins at level 10 (a booster is 300 to 700)`);
+  // first ten levels pay about 2% less from the Spin. Still four boosters' worth at level 10 before world 2's toll
+  // (2026-12-05); past it, still more than the dearest booster
+  const dear = Math.max(...Object.values(E.BOOSTERS).map((b) => b.price)), none0 = purse({ all: false, toll: false });
+  ok(none0[10] >= 1450 && none[10] >= dear, `the first ten levels are not stingy without videos: ${none0[10]} coins at level 10 before world 2's toll, ${none[10]} after it (a booster is 300 to ${dear})`);
 }
 
 // ---- 5. owning everything: the simulator's targets
@@ -157,6 +164,26 @@ E.setPlatform(false);
   ok(E.HEN_SKINS.farmer.price / W >= 12, `the first hen is ${(E.HEN_SKINS.farmer.price / W).toFixed(1)} perfect wins away (it was 4.9: a hen after five levels)`);
   ok(M.shopPrice('hen', 800) === 2000 && M.shopPrice('hen', 0) === 0, 'a price is its base x the raise of its kind, in steps of 50; a free thing stays free');
   ok(Object.values(M.SHOP.x).every((x) => x >= 1), 'no kind was made cheaper');
+}
+// ---- 10. the world toll (2026-12-05, mykee 00:57: "make it scarce. Users need to come to store to buy things and spend or
+// atleast watch ads"): one number per world, from the table's own model (tools/toll-table.mjs), the same for everyone
+{
+  const T = tollTable(), W = M.typicalWin();
+  ok(JSON.stringify(T) === JSON.stringify(M.TOLL.wins), `the toll table is the model's (node tools/toll-table.mjs --write): ${M.TOLL.wins.join(' / ')} typical wins` + (JSON.stringify(T) !== JSON.stringify(M.TOLL.wins) ? ' | the model says ' + T.join(' / ') : ''));
+  const rows = M.TOLL.wins.map((w, k) => ({ k: k + 1, toll: M.tollPrice(k + 1), play: worldPlay(k).total }));
+  ok(rows.every((r) => Math.abs(r.toll / r.play - M.TOLL.share) <= 0.04), `each toll is about ${M.TOLL.share * 100}% of what a typical player earns playing the world before it: ` + rows.map((r) => `world ${r.k + 1} ${r.toll} of ${r.play}`).join(', '));
+  ok(M.tollPrice(0) === 0 && M.tollPrice(LEVELS.length / PER_ENV) === 0 && rows.every((r, i) => i === 0 || r.toll >= rows[i - 1].toll) && M.TOLL.wins.length === LEVELS.length / PER_ENV - 1, 'no toll in front of world 1 or past the last; it never falls along the road');
+  ok(rows.every((r) => r.toll % M.TOLL.step === 0 && Math.abs(r.toll - M.TOLL.wins[r.k - 1] * W) <= M.TOLL.step / 2), 'in wins, in steps of 50: if a win\'s coins change, the tolls move with them');
+  const open = (set) => (j) => set.includes(j), boss = (set) => (j) => set.includes(j), base = { stars: 99, need: 10, perEnv: PER_ENV, open: open([0, 1]), bossPassed: boss([0, 1]) };
+  const B = M.worldBuy(2, { ...base, coins: 0 }), B2 = M.worldBuy(2, { ...base, coins: M.tollPrice(2) }), B3 = M.worldBuy(2, { ...base, coins: 0, tollPaid: true });
+  ok(!B.ok && B.price === M.tollPrice(2) && B.quote === 0 && B2.ok && B3.ok && B3.price === 0, `stars there, the toll still asked (${M.tollPrice(2)}): short, refused (the Get more sheet); paid once, nothing more`);
+  const B4 = M.worldBuy(2, { ...base, stars: 4, need: 30, coins: 1e6 }), B5 = M.worldBuy(3, { ...base, coins: 1e6 });
+  ok(B4.ok && B4.price === M.tollPrice(2) + M.gateQuote(2 * PER_ENV, 4, 30) && B5.why === 'order', 'short of stars too: the toll and the one quote together; never a world out of order');
+  const S = { stars: {}, wallet: E.defaultWallet(), gates: {}, skipped: {}, gateNeed: {} }; for (const L of LEVELS.slice(0, PER_ENV)) S.stars[L.id] = 3;
+  ok(!envOpen(S, 1) && envOpen({ ...S, tolls: { 1: 1 } }, 1) && envOpen({ ...S, wallet: { ...S.wallet, noAds: true } }, 1), 'the simulator: a world with its stars but no toll stays shut; its toll paid it opens; Unlock Everything ($2.99) opens it with no toll');
+  ok(/const allOpen = \(\) => [^\n]*save\.wallet && save\.wallet\.noAds/.test(MAIN) && /function envOpen\(k\) \{\n  if \(allOpen\(\)\) return true;/.test(MAIN) && /\|\| !tollPaid\(j\)\) return false;/.test(MAIN), 'main.js: the toll is asked in envOpen, after Unlock Everything (allOpen) has opened everything');
+  ok(/if \(!s \|\| !s\.tollV\) tollMigrate\(\);/.test(MAIN) && /tolls: \{\}, tollV: 1/.test(MAIN), 'main.js: an old save keeps every world it had open (once, on load); a new save starts with no toll paid');
+  ok(!/coins|wallet|heat|pacer|purse/.test(String(M.tollPrice)), 'the toll reads no purse, heat or purchase: one number per world');
 }
 console.log(bad ? `\n${bad} FAILED` : '\nall mint checks passed');
 process.exit(bad ? 1 : 0);

@@ -127,10 +127,12 @@ const totalStars = (save) => LEVELS.reduce((a, L) => a + (save.stars[L.id] || 0)
 // the same rule as main.js: world k is open when every world up to it is ready (the one before open, its boss passed)
 // and has its stars or its bought gate
 const envBoss = (save, k) => { const Lw = LEVELS.slice(k * PER_ENV, (k + 1) * PER_ENV), b = Lw.find((L) => L.boss) || Lw[Lw.length - 1]; return !!b && ((save.stars[b.id] || 0) > 0 || !!(save.skipped && save.skipped[b.id])); };
+// 2026-12-05 (mykee 00:57 "make it scarce"): and, from world 2 on, its coin toll paid (save.tolls, main.js tollPaid)
+export const tollPaid = (save, j) => j <= 0 || !!(save.tolls && save.tolls[j]);
 export function envOpen(save, k) {
   if (save.wallet.noAds) return true; // Unlock Everything opens every level
   const st = totalStars(save);
-  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, (i) => envBoss(save, i)) || !(gateOk(save, j * PER_ENV, st) || !!(save.gates && save.gates[j]))) return false;
+  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, (i) => envBoss(save, i)) || !(gateOk(save, j * PER_ENV, st) || !!(save.gates && save.gates[j])) || !tollPaid(save, j)) return false;
   return true;
 }
 // 0.8.21 gates821: the star gates between the levels, the same rule as main.js (gateNeed / gateOk / gateSync / midShutAt):
@@ -159,7 +161,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   const save = { unlocked: 1, stars: {}, best: {}, wallet: E.defaultWallet(), streak: 0, daily: {}, adDay: null, gates: {}, gateNeed: {}, skipped: {}, mint: null, adapt: PAC };
   const S = { // what happened, for the report
     daysPlayed: 0, sessions: 0, cards: 0, cardsMax: 0, buys: {}, tries: 0, wins: 0, videos: 0, usd: 0, moneyAsks: 0, moneyAskEarly: 0, spins: { free: 0, ad: 0, coin: 0, miss: 0, retry: 0 }, bought: 0, used: 0, rewinds: 0, skips: 0, popups: 0, popSkips: 0, hints: 0, easyStars: 0, dares: 0, daresTook: 0, daresMet: 0, dareCoins: 0, leftOnLoss: false, prompts: 0, promptBuys: 0, tapBuys: 0, weeks: [], dears: [], shortDays: 0, pileDays: 0, unlocks: 0, coupons: 0, starved: 0, freeHelp: 0, asks: {},
-    gates: 0, gateCoins: 0, gatesStars: 0, replays: 0, replayCoins: 0, online: 0, dbl: 0, dblCoins: 0, chests: 0, dayMax: 0, gatedBy: 0, walled: 0, gateWaits: 0, waitAt: {}, midGates: 0, sideTries: 0, sideWins: 0, sideCoins: 0, runs: 0, runWins: 0, runCoins: 0, runFull: 0,
+    gates: 0, gateCoins: 0, tolls: 0, tollCoins: 0, tollWaits: 0, gatesStars: 0, replays: 0, replayCoins: 0, online: 0, dbl: 0, dblCoins: 0, chests: 0, dayMax: 0, gatedBy: 0, walled: 0, gateWaits: 0, waitAt: {}, midGates: 0, sideTries: 0, sideWins: 0, sideCoins: 0, runs: 0, runWins: 0, runCoins: 0, runFull: 0,
     notes: 0, notesGone: 0, notesSameDay: 0, notesTapped: 0, notesPulled: 0, lapsedBack: 0, noteIds: {}, remAsks: 0, askedDay: -1, allowed: false, quitDay: -1, quitAt: 0, levelAt: {}, doneDay: -1, idleDays: 0, maxStock: 0, maxPurse: 0, stuckMax: 0, down: '', bad: [],
   };
   const fail = (m) => { if (S.bad.length < 5) S.bad.push(m); };
@@ -334,11 +336,14 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
         const gF = L.id - 1, kF = Math.floor(gF / PER_ENV), mF = save.wallet.noAds ? -1 : GATE_AT.find((m) => isMid(m) && m <= gF && !gateOk(save, m)) ?? -1;
         if (!done && L.id === Math.min(LEVELS.length, save.unlocked) && (!envOpen(save, kF) || mF >= 0)) { // a shut star gate (0.8.17 the world gates; 0.8.21 a mid gate too): he pays for the stars it misses (when he can and will, never in the early days), else replays for stars
           const mid = envOpen(save, kF), g = mid ? mF : gF, k = kF;
-          const B = mid ? (() => { const price = MINT.gatePriceFor(gateNeed(save, g), totalStars(save)); return { ok: price > 0 && save.wallet.coins >= price, why: 'coins', price }; })()
-            : MINT.gateBuy(k, { stars: totalStars(save), perEnv: PER_ENV, coins: save.wallet.coins, open: (j) => envOpen(save, j), bossPassed: (j) => envBoss(save, j) });
-          if (!mid && B.price) B.price = MINT.gatePriceFor(gateNeed(save, g), totalStars(save)), B.ok = B.ok && save.wallet.coins >= B.price; // (the price on the need he has: main.js GATE_COINS)
+          // 2026-12-05: the one quote for missing stars (MINT.gateQuote: counted against the flat need, never his heat) and,
+          // at a world gate, the coin toll on top (MINT.worldBuy, main.js gate:k); the toll alone, once his stars are there
+          const B = mid ? (() => { const price = MINT.gateQuote(g, totalStars(save), gateNeed(save, g)); return { ok: price > 0 && save.wallet.coins >= price, why: 'coins', price, quote: price, toll: 0 }; })()
+            : MINT.worldBuy(k, { stars: totalStars(save), need: gateNeed(save, g), perEnv: PER_ENV, coins: save.wallet.coins, open: (j) => envOpen(save, j), bossPassed: (j) => envBoss(save, j), tollPaid: tollPaid(save, k), starsBought: !!(save.gates && save.gates[k]) || gateOk(save, g) });
           if (B.why === 'order') fail('a gate in front of a world whose boss was not passed');
-          if (B.ok && !DR.earlyDays(save) && yes(Math.max(WORLD.gateBuy, P.coin))) { save.wallet = { ...save.wallet, coins: save.wallet.coins - B.price }; if (mid) save.gateNeed[g] = { ...save.gateNeed[g], ok: 1, paid: 1 }; else save.gates = { ...save.gates, [k]: 1 }; S.gates++; S.gateCoins += B.price; if (mid) S.midGates++; sync('shop', now); }
+          // the toll alone (his stars are there) is always paid when he can: it is the only way on; missing stars are bought as before (when he will)
+          if (B.ok && !DR.earlyDays(save) && (!B.quote || yes(Math.max(WORLD.gateBuy, P.coin)))) { save.wallet = { ...save.wallet, coins: save.wallet.coins - B.price }; if (mid) save.gateNeed[g] = { ...save.gateNeed[g], ok: 1, paid: 1 }; else { if (B.quote) save.gates = { ...save.gates, [k]: 1 }; save.tolls = { ...(save.tolls || {}), [k]: 1 }; S.tolls += B.toll ? 1 : 0; S.tollCoins += B.toll; } if (B.quote) { S.gates++; S.gateCoins += B.quote; } if (mid) S.midGates++; sync('shop', now); }
+          else if (!B.quote) { const won = LEVELS.filter((l) => l.id < L.id && (save.stars[l.id] || 0) > 0), old = won.filter((l) => (save.stars[l.id] || 0) < 3), from = old.length ? old : won; S.tollWaits++; if (!S.waitAt[g]) { S.waitAt[g] = 1; S.gateWaits++; } if (from.length) L = from[Math.floor(R() * from.length)]; else { S.walled++; break; } } // (his stars are there, the toll is not: won levels again for coins; never walled while one is won)
           else { const old = LEVELS.filter((l) => l.id < L.id && (save.stars[l.id] || 0) < 3); S.gatedBy++; if (!S.waitAt[g]) { S.waitAt[g] = 1; S.gateWaits++; } if (old.length) L = old[Math.floor(R() * old.length)]; else { S.walled++; break; } } // (walled: shut, nothing left to replay for a star)
         }
         if (done && S.doneDay < 0) S.doneDay = d;
@@ -494,7 +499,7 @@ export function town({ n = 300, days = 30, seed = 1, only = null, pacer = true, 
       tries: mean(L.map((s) => s.tries)), winRate: mean(L.map((s) => (s.tries ? s.wins / s.tries : 0))), stuckMax: med(L.map((s) => s.stuckMax)),
       coinsIn: mean(L.map((s) => s.in)), coinsOut: mean(L.map((s) => s.out)), sink: mean(L.map((s) => (s.in ? s.out / s.in : 0))), purse: med(L.map((s) => s.purse)), maxPurse: med(L.map((s) => s.maxPurse)),
       gifts: mean(L.map((s) => s.gifts)), bought: mean(L.map((s) => s.bought)), used: mean(L.map((s) => s.used)), stock: mean(L.map((s) => s.stock)), starved: mean(L.map((s) => (s.tries ? (s.starved * 100) / s.tries : 0))), freeHelp: mean(L.map((s) => s.freeHelp)),
-      gates: mean(L.map((s) => s.gates)), gateCoins: mean(L.map((s) => s.gateCoins)), gatedBy: mean(L.map((s) => s.gatedBy)), walled: pct(L, (s) => s.walled > 0), gateWaits: mean(L.map((s) => s.gateWaits)), midGates: mean(L.map((s) => s.midGates)), replays: mean(L.map((s) => s.replays)), dbl: mean(L.map((s) => s.dbl)), src: (() => { const A = {}; for (const s of L) for (const [k, v] of Object.entries(s.src || {})) A[k] = (A[k] || 0) + v / L.length; return A; })(), dayMax: Math.max(...L.map((s) => s.dayMax)), dayMed: med(L.map((s) => s.dayMax)),
+      gates: mean(L.map((s) => s.gates)), gateCoins: mean(L.map((s) => s.gateCoins)), tolls: mean(L.map((s) => s.tolls)), tollCoins: mean(L.map((s) => s.tollCoins)), tollWaits: mean(L.map((s) => s.tollWaits)), gatedBy: mean(L.map((s) => s.gatedBy)), walled: pct(L, (s) => s.walled > 0), gateWaits: mean(L.map((s) => s.gateWaits)), midGates: mean(L.map((s) => s.midGates)), replays: mean(L.map((s) => s.replays)), dbl: mean(L.map((s) => s.dbl)), src: (() => { const A = {}; for (const s of L) for (const [k, v] of Object.entries(s.src || {})) A[k] = (A[k] || 0) + v / L.length; return A; })(), dayMax: Math.max(...L.map((s) => s.dayMax)), dayMed: med(L.map((s) => s.dayMax)),
       unlocks: mean(L.map((s) => s.unlocks)), coupons: mean(L.map((s) => s.coupons)), spinsFree: mean(L.map((s) => s.spins.free)), spinsAd: mean(L.map((s) => s.spins.ad)), spinsCoin: mean(L.map((s) => s.spins.coin)), spinsMiss: mean(L.map((s) => s.spins.miss)), spinsRetry: mean(L.map((s) => s.spins.retry)),
       videos: mean(L.map((s) => s.videos)), videosDay: mean(L.map((s) => (s.daysPlayed ? s.videos / s.daysPlayed : 0))), usd: mean(L.map((s) => s.usd)), premium: pct(L, (s) => s.premium), paid: pct(L, (s) => Object.keys(s.buys).length > 0),
       moneyAsks: mean(L.map((s) => s.moneyAsks)), asksPerSession: mean(L.map((s) => (s.sessions ? s.moneyAsks / s.sessions : 0))), askTop: (() => { const A = {}; for (const s of L) for (const [k, v] of Object.entries(s.asks)) A[k] = (A[k] || 0) + v; return Object.entries(A).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} ${(v / n).toFixed(1)}`).join(', '); })(), cards: mean(L.map((s) => s.cards)), cardsMax: Math.max(...L.map((s) => s.cardsMax)),
@@ -561,42 +566,78 @@ export function owning({ n = 40, days = 90, seed = 1, only = null } = {}) {
 // a comparison of the two differs by the videos alone).
 // leaks: the rules of 2026-12-04 (engine/mint.js: the day ceiling, the video coin budget; free boosters lent for the next
 // try, not stocked). false = the rules before them (the coin review's numbers), for a before/after comparison.
+// toll (2026-12-05, mykee 00:57 "make it scarce"): the world gates ask their coin toll (MINT.tollPrice) on top of their
+// stars, as main.js does. At a gate he cannot pay he plays won road levels again for coins (a replay pays its share, the
+// day's first five), day after day, until he can: the "never a dead end" proof. Short of the gate's stars (heat: his
+// Pacer heat, which sets the need; the middle band by default) he first wins missing third stars on the levels behind it.
+// The never-shops player never buys missing stars. gates: an array the gates' rows are written into (the mean over the
+// seeds): { k, toll, play (the play coins he won in the world behind it), before, after (his purse), replays, starRuns, days }.
 // -> { [level]: coins held after it } for the levels in `at` (the mean over `seeds` draws of the wheel)
-export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 20, 30, LEVELS.length], leaks = true, vault = all } = {}) {
+export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 20, 30, LEVELS.length], leaks = true, vault = all, toll = leaks, heat = 2, gates = null } = {}) {
   const out = Object.fromEntries(at.map((l) => [l, 0])), lend = { lend: leaks };
   for (let sd = 0; sd < seeds; sd++) {
-    const R = rng(sd * 7919 + 17), save = { unlocked: 1, stars: {}, wallet: E.defaultWallet(), adDay: null, mint: null };
-    let wins = 0, day = '';
-    const play = (n) => { if (leaks) save.mint = MINT.playTake(save.mint, day, n); }; // the video budget's base: coins won by playing today
+    const G = [], R = rng(sd * 7919 + 17), save = { unlocked: 1, stars: {}, wallet: E.defaultWallet(), adDay: null, mint: null };
+    let wins = 0, day = '', dn = -1, playW = 0;
+    const play = (n) => { playW += n; if (leaks) save.mint = MINT.playTake(save.mint, day, n); }; // the video budget's base: coins won by playing today (and the world's play coins)
     const vid = (n) => { if (!leaks) return n; const v = MINT.videoPay(save.mint, day, n); save.mint = v.mint; return v.n; }; // a video's coins, under the budget
     const freeVideos = () => { for (let c = E.freeCoinsNext(save.adDay, day); c > 0 && (!leaks || MINT.videoLeft(save.mint, day) > 0); c = E.freeCoinsNext(save.adDay, day)) { save.wallet = E.addCoins(save.wallet, vid(c)); save.adDay = E.noteFreeCoins(save.adDay, day); } };
+    const newDay = (id) => { // a calendar day begins: the daily chest, the Daily Vault (when he plays it), and (before) the videos
+      dn++; day = dayKey(T0 + dn * DAY);
+      const w = E.openDailyChest(save.wallet, day); if (w) { if (leaks) { const fp = MINT.freePay(save.mint, day, w.coins - save.wallet.coins); save.mint = fp.mint; } save.wallet = w; } // (the chest comes first in a day: always under the ceiling)
+      if (all && !leaks) freeVideos(); // (before: the order of a day made no difference; after, he watches them as his wins raise the budget, below)
+      if (all || vault) {
+        if (id > WORLD.dailyFrom) { const vc = E.levelCoins({ stars: 2, saved: 2, eggs: 3 }).total + MINT.FAUCETS.dailyVault.coins, p = E.payWin(save.wallet, vc + MINT.onlineBonus(vc), true); save.wallet = p.wallet; if (leaks) save.mint = MINT.playTake(save.mint, day, p.coins); SP.noteWin(save, true); }
+      }
+    };
+    const after = (id, c) => { // the win page's videos and the free spins after a win paying c coins
+      if (all && !DR.earlyDays(save) && c > 0) {
+        const fits = (n) => MINT.winVideoOk(save.mint, day, n) && (!leaks || MINT.videoLeft(save.mint, day) >= n);
+        if (id >= 9 && wins % 3 === 0 && MINT.winVideoOk(save.mint, day, E.BONUS_CHEST.coins)) { const w0 = save.wallet.coins, w = E.openBonusChest(save.wallet, id, lend), got = vid(w.coins - w0); save.wallet = { ...w, coins: w0 + got }; save.mint = MINT.winVideoTake(save.mint, day, got); }
+        else if (fits(c)) { save.wallet = E.addCoins(save.wallet, vid(c)); save.mint = MINT.winVideoTake(save.mint, day, c); }
+      }
+      if (all && leaks && !DR.earlyDays(save)) freeVideos();
+    };
+    const spins = (R) => {
+      while (SP.ways(save, day).free) { const r = SP.spin(save, 'free', day, R, leaks ? { room: MINT.dayLeft(save.mint, day) } : {}); if (leaks && r && r.coins) save.mint = MINT.freePay(save.mint, day, r.coins).mint; }
+      if (all) while (SP.ways(save, day).ad) { const r = SP.spin(save, 'ad', day, R, leaks ? { room: MINT.videoLeft(save.mint, day) } : {}); if (leaks && r && r.coins) save.mint = MINT.videoPay(save.mint, day, r.coins).mint; }
+    };
+    let inDay = 0; // levels played today (a replay counts too)
+    const step = (id) => { if (inDay >= perDay) { newDay(id); inDay = 0; } inDay++; };
     for (let i = 0; i < LEVELS.length; i++) {
       const L = LEVELS[i];
-      if (i % perDay === 0) {
-        day = dayKey(T0 + (i / perDay) * DAY);
-        const w = E.openDailyChest(save.wallet, day); if (w) { if (leaks) { const fp = MINT.freePay(save.mint, day, w.coins - save.wallet.coins); save.mint = fp.mint; } save.wallet = w; } // (the chest comes first in a day: always under the ceiling)
-        if (all && !leaks) freeVideos(); // (before: the order of a day made no difference; after, he watches them as his wins raise the budget, below)
-        if (all || vault) {
-          if (L.id > WORLD.dailyFrom) { const vc = E.levelCoins({ stars: 2, saved: 2, eggs: 3 }).total + MINT.FAUCETS.dailyVault.coins, p = E.payWin(save.wallet, vc + MINT.onlineBonus(vc), true); save.wallet = p.wallet; play(p.coins); SP.noteWin(save, true); }
+      if (i === 0) newDay(L.id);
+      if (toll && i > 0 && i % PER_ENV === 0) { // a world gate: its stars, then its toll
+        const k = i / PER_ENV, need = MINT.gateBase(i, MINT.gateRate(heat)), row = { k, toll: MINT.tollPrice(k), play: playW, before: save.wallet.coins, replays: 0, starRuns: 0, days: 0 }, d0 = dn;
+        for (let j = i - 1; j >= 0 && totalStars(save) < need; j--) { // short of stars: a third star on a level behind it (a new star pays a whole win)
+          const Lj = LEVELS[j]; if ((save.stars[Lj.id] || 0) >= 3) continue;
+          step(Lj.id); const c = E.levelCoins({ stars: 3, saved: Lj.target || 1, eggs: 3, hard: HARD_IDS.includes(Lj.id), fresh: true }).total, p = E.payWin(save.wallet, c + MINT.onlineBonus(c), true);
+          save.wallet = p.wallet; play(p.coins); save.stars[Lj.id] = 3; wins++; SP.noteWin(save, true); SP.notePlayed(save, day); after(Lj.id, p.coins); spins(R); row.starRuns++;
         }
+        for (let n = 0; save.wallet.coins < row.toll && n < 2000; n++) { // short of coins: won levels again, the newest first, until the toll is there
+          if (!MINT.replayPays(save.mint, day)) { newDay(L.id); inDay = 0; }
+          const Lj = LEVELS[i - 1 - (n % i)];
+          step(Lj.id); const c = E.levelCoins({ stars: save.stars[Lj.id] || 2, saved: Lj.target || 1, eggs: 3, hard: HARD_IDS.includes(Lj.id), fresh: false }).total, p = E.payWin(save.wallet, c + MINT.onlineBonus(c), true);
+          save.mint = MINT.replayTake(save.mint, day); save.wallet = p.wallet; play(p.coins); SP.notePlayed(save, day); after(Lj.id, p.coins); spins(R); row.replays++;
+        }
+        row.walled = totalStars(save) < need || save.wallet.coins < row.toll ? 1 : 0; // (shut with no way through: the proof fails on it)
+        if (!row.walled) save.wallet = { ...save.wallet, coins: save.wallet.coins - row.toll };
+        row.after = save.wallet.coins; row.days = dn - d0; G.push(row); playW = 0;
       }
+      step(L.id);
       const c = E.levelCoins({ stars: 2, saved: L.target || 1, eggs: 3, hard: HARD_IDS.includes(L.id) }).total, p = E.payWin(save.wallet, c + MINT.onlineBonus(c), true);
       save.wallet = p.wallet; play(p.coins); save.stars[L.id] = 2; save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, L.id + 1)); wins++;
       SP.noteWin(save, true); SP.notePlayed(save, day);
-      if (all && !DR.earlyDays(save)) {
-        const fits = (n) => MINT.winVideoOk(save.mint, day, n) && (!leaks || MINT.videoLeft(save.mint, day) >= n);
-        if (L.id >= 9 && wins % 3 === 0 && MINT.winVideoOk(save.mint, day, E.BONUS_CHEST.coins)) { const w0 = save.wallet.coins, w = E.openBonusChest(save.wallet, L.id, lend), got = vid(w.coins - w0); save.wallet = { ...w, coins: w0 + got }; save.mint = MINT.winVideoTake(save.mint, day, got); }
-        else if (fits(p.coins)) { save.wallet = E.addCoins(save.wallet, vid(p.coins)); save.mint = MINT.winVideoTake(save.mint, day, p.coins); }
-        if (leaks) freeVideos();
-      }
-      if (E.bossTreasure(L.id)) save.wallet = E.openBossTreasure(save.wallet, L.id, lend) || save.wallet;
-      for (let ch = E.chestFor(totalStars(save), save.wallet.chests); ch && ch.ready; ch = E.chestFor(totalStars(save), save.wallet.chests)) save.wallet = E.openChest(save.wallet, ch, lend);
-      while (SP.ways(save, day).free) { const r = SP.spin(save, 'free', day, R, leaks ? { room: MINT.dayLeft(save.mint, day) } : {}); if (leaks && r && r.coins) save.mint = MINT.freePay(save.mint, day, r.coins).mint; }
-      if (all) while (SP.ways(save, day).ad) { const r = SP.spin(save, 'ad', day, R, leaks ? { room: MINT.videoLeft(save.mint, day) } : {}); if (leaks && r && r.coins) save.mint = MINT.videoPay(save.mint, day, r.coins).mint; }
+      after(L.id, p.coins);
+      if (E.bossTreasure(L.id)) { const c0 = save.wallet.coins; save.wallet = E.openBossTreasure(save.wallet, L.id, lend) || save.wallet; playW += save.wallet.coins - c0; }
+      for (let ch = E.chestFor(totalStars(save), save.wallet.chests); ch && ch.ready; ch = E.chestFor(totalStars(save), save.wallet.chests)) { const c0 = save.wallet.coins; save.wallet = E.openChest(save.wallet, ch, lend); playW += save.wallet.coins - c0; }
+      spins(R);
       if (out[L.id] != null) out[L.id] += save.wallet.coins / seeds;
     }
+    G.push({ k: LEVELS.length / PER_ENV, toll: 0, play: playW, before: save.wallet.coins, after: save.wallet.coins, replays: 0, starRuns: 0, days: 0, walled: 0, end: true }); // the road's end
+    if (gates) G.forEach((r, j) => { const g = gates[j] || (gates[j] = { k: r.k, end: !!r.end, toll: r.toll, play: 0, before: 0, after: 0, replays: 0, starRuns: 0, days: 0, most: 0, walled: 0 }); for (const key of ['play', 'before', 'after', 'replays', 'starRuns', 'days']) g[key] += r[key] / seeds; g.most = Math.max(g.most, r.replays); g.walled += r.walled; });
   }
   for (const k of Object.keys(out)) out[k] = Math.round(out[k]);
+  if (gates) for (const g of gates) for (const key of ['play', 'before', 'after', 'replays', 'starRuns', 'days']) g[key] = Math.round(g[key] * 10) / 10;
   return out;
 }
 // when a never-shops player can first buy the first egg skin (the cheapest, 1,500): the level, read between the two
@@ -604,10 +645,13 @@ export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 2
 // draft's proof line (7.3): the video maxer reaches it at most 1.35 times sooner than the plain player. Both play the
 // same levels and the Daily Vault, so they differ by the videos alone (strict: the plain player skips the Daily Vault too,
 // as in the coin review's table; reported, not held to the line).
-export function firstSkin({ perDay = 6, seeds = 120, leaks = true } = {}) {
+// toll (2026-12-05): false by default. The proof is about videos: the world toll is the same for both, but a threshold
+// read just before or just after a gate jumps (the maxer crosses 1,500 before world 2's toll, the plain player after
+// it), so with the toll on the ratio measures the gate's timing, not the videos. The gates' own comparison is neverShops'.
+export function firstSkin({ perDay = 6, seeds = 120, leaks = true, toll = false } = {}) {
   const at = LEVELS.map((L) => L.id), price = Math.min(...Object.values(E.SKINS).filter((x) => x.price > 0).map((x) => x.price));
   const lv = (P) => { for (const l of at) if (P[l] >= price) { const p0 = l > at[0] ? P[l - 1] : 0; return l - 1 + (price - p0) / Math.max(1, P[l] - p0); } return Infinity; };
-  const maxer = lv(purse({ all: true, perDay, seeds, at, leaks })), plain = lv(purse({ all: false, vault: true, perDay, seeds, at, leaks })), strict = lv(purse({ all: false, perDay, seeds, at, leaks }));
+  const maxer = lv(purse({ all: true, perDay, seeds, at, leaks, toll })), plain = lv(purse({ all: false, vault: true, perDay, seeds, at, leaks, toll })), strict = lv(purse({ all: false, perDay, seeds, at, leaks, toll }));
   return { price, plain, maxer, ratio: plain / maxer, strict, strictRatio: strict / maxer };
 }
 
@@ -615,9 +659,17 @@ export function firstSkin({ perDay = 6, seeds = 120, leaks = true } = {}) {
 // free. plain: the road and the Daily Vault, no videos; maxer: the same levels, every video and free thing. His purse
 // after the levels in `at`, under the rules before 2026-12-04 and after them, and the first egg skin's proof line.
 export const PROOF = { firstSkin: 1.35, perDay: [3, 6, 12] }; // the accepted draft 7.3: the video maxer reaches the first egg skin at most 1.35x sooner
+// 2026-12-05 (the world toll): `gates` holds both players' rows at every world gate (MINT.tollPrice; purse({ gates })),
+// at `perDay`; `paces`, the plain player's at 3 and 12 a day too, and a hot plain player (the top heat band: the gates
+// ask 2.4 stars a level, so he wins third stars first) at 6: every one of them must open every gate from play alone.
+export const TOLL_TARGETS = { after: 0.35, end: 4, maxer: 1.35 }; // the brief's targets (2026-12-05), measured and printed
 export function neverShops({ perDay = 6, seeds = 60, at = [6, 12, 24, 36, 48, LEVELS.length] } = {}) {
   const row = (leaks) => ({ plain: purse({ all: false, vault: true, perDay, seeds, at, leaks }), maxer: purse({ all: true, perDay, seeds, at, leaks }) });
-  return { at, before: row(false), after: row(true), skin: PROOF.perDay.map((d) => ({ perDay: d, before: firstSkin({ perDay: d, seeds, leaks: false }), after: firstSkin({ perDay: d, seeds, leaks: true }) })) };
+  const gates = { plain: [], maxer: [] }, paces = { slow: [], fast: [], hot: [], strict: [] };
+  purse({ all: false, vault: true, perDay, seeds, gates: gates.plain }); purse({ all: true, perDay, seeds, gates: gates.maxer });
+  purse({ all: false, vault: true, perDay: 3, seeds, gates: paces.slow }); purse({ all: false, vault: true, perDay: 12, seeds, gates: paces.fast });
+  purse({ all: false, vault: true, perDay, seeds, heat: 4, gates: paces.hot }); purse({ all: false, perDay, seeds, gates: paces.strict });
+  return { at, before: row(false), after: row(true), gates, paces, skin: PROOF.perDay.map((d) => ({ perDay: d, before: firstSkin({ perDay: d, seeds, leaks: false }), after: firstSkin({ perDay: d, seeds, leaks: true }), toll: firstSkin({ perDay: d, seeds, leaks: true, toll: true }) })) };
 }
 
 // ---------------------------------------------------------------- a crowd: every mix of traits, drawn at random

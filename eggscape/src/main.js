@@ -156,7 +156,7 @@ const TEST = typeof __TEST__ !== 'undefined' && __TEST__;
 const RING_SPEED_DEFAULT = 1.5;
 const SAVE_VER = 3; // v3: 35 new levels, progress resets; settings, wallet and discoveries carry over
 // mode: difficulty (F32); stars/best are kept per mode (Medium uses the v1 keys); calm = reduced motion
-const defaultSave = () => ({ v: SAVE_VER, road: ROAD.ROAD_V, cx: MINT.COIN_X, unlocked: 1, stars: {}, best: {}, streak: 0, sfx: true, music: true, seen: {}, mode: 'medium', calm: false, intro: {}, bonus: {}, wallet: E.defaultWallet(), gates: {}, gateNeed: {}, ringSpeed: RING_SPEED_DEFAULT, rsDef: 2, adClaim: 0, daily: { day: '', best: 0, paid: '' } });
+const defaultSave = () => ({ v: SAVE_VER, road: ROAD.ROAD_V, cx: MINT.COIN_X, unlocked: 1, stars: {}, best: {}, streak: 0, sfx: true, music: true, seen: {}, mode: 'medium', calm: false, intro: {}, bonus: {}, wallet: E.defaultWallet(), gates: {}, gateNeed: {}, tolls: {}, tollV: 1, ringSpeed: RING_SPEED_DEFAULT, rsDef: 2, adClaim: 0, daily: { day: '', best: 0, paid: '' } });
 let save = defaultSave();
 const MODE_LIST = ['easy', 'medium', 'hard'];
 const sk = (id, mode = save.mode) => (mode === 'medium' ? String(id) : mode[0] + id);
@@ -179,9 +179,15 @@ const envOf = (i) => Math.floor(i / PER_ENV);
 const envNeed = (k) => (TEST ? 0 : gateNeed(k * PER_ENV)); // 0.8.21 gates821: the world gate is a star gate like the rest (MINT.gateStep: the need this player has); was MINT.worldNeed (1.4 a level for everyone)
 // a world gate opens by stars, or for coins (2026-11-15: "or they can buy with the coins they earn"); a tester switch opens all.
 // 0.8.17 (mykee: "users cannot unlock a far distant world without unlocking the previous one"; the Mint): only the next
-// world, once the one before is open and its boss is won or skipped, for the stars it is missing (MINT.gatePrice: 75 a
-// star, at least 150; nothing at the star target). It was a flat 80 + 40 a world, any world, from the first one.
-const GATE_COINS = (k) => MINT.gatePriceFor(envNeed(k), bestTotal()); // (0.8.21 gates821: the same price rule, on the need this player has)
+// world, once the one before is open and its boss is won or skipped, for the stars it is missing. It was a flat 80 + 40 a
+// world, any world, from the first one.
+// 2026-12-05 (mykee 00:57: "make it scarce. Users need to come to store to buy things and spend or atleast watch ads"):
+// stars stay the key, and ON TOP each next world asks its coin toll (MINT.tollPrice, one number per world from the Mint's
+// table, the same for everyone), paid once (save.tolls). Missing stars are quoted once for all (MINT.gateQuote: counted
+// against the flat need, never his heat). Unlock Everything opens every level: no toll (allOpen).
+const tollPaid = (k) => k <= 0 || !!(save.tolls && save.tolls[k]);
+const gateBuyNow = (k) => MINT.worldBuy(k, { stars: bestTotal(), need: envNeed(k), perEnv: PER_ENV, coins: save.wallet.coins, open: envOpen, bossPassed: envBoss, tollPaid: tollPaid(k), starsBought: !!(save.gates && save.gates[k]) || gateOk(k * PER_ENV) });
+const GATE_COINS = (k) => { const B = gateBuyNow(k); return B.why === 'coins' ? B.price : 0; }; // what opening world k costs now: its toll, and the quote for stars it still misses
 // world k's boss (or its last level) is won or skipped: the next world may open
 const envBoss = (k) => { const Lw = LEVELS.slice(k * PER_ENV, (k + 1) * PER_ENV), b = Lw.find((L) => L.boss) || Lw[Lw.length - 1]; return !!b && (bestStarsOf(b.id) > 0 || SK.isSkipped(save, b.id)); };
 // Settings (2026-11-15): how fast the rings follow a finger, 0.6x .. 2x of the designed speed
@@ -196,8 +202,18 @@ const allOpen = () => TEST || UNLOCKED || (TESTER_OK && !!save.tester) || !!(sav
 function envOpen(k) {
   if (allOpen()) return true;
   const st = bestTotal();
-  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, envBoss) || !(gateOk(j * PER_ENV, st) || !!(save.gates && save.gates[j]))) return false;
+  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, envBoss) || !(gateOk(j * PER_ENV, st) || !!(save.gates && save.gates[j])) || !tollPaid(j)) return false;
   return true;
+}
+// a save from before the world toll (2026-12-05): every world open by the old rule stays open (its toll counts as paid),
+// so nothing he could already walk into closes; the gate he stands at asks its toll from now on
+function tollMigrate() {
+  save.tollV = 1;
+  if (TEST || allOpen()) return;
+  const nW = Math.ceil(LEVELS.length / PER_ENV), all = {}; for (let k = 1; k < nW; k++) all[k] = 1;
+  save.tolls = all;
+  const keep = {}; for (let k = 1; k < nW && envOpen(k); k++) keep[k] = 1;
+  save.tolls = keep;
 }
 // 0.8.21 gates821 (mykee, 2026-12-02: "star gates BETWEEN the levels, not only at the boss, with a buffer ... and the star
 // goals themselves should follow how the user plays"): a gate before every third level, the world gates (k * PER_ENV) and
@@ -265,7 +281,7 @@ function gateMarks(g) {
   return ids.map((id) => LEVELS.findIndex((L) => L.id === id)).filter((i) => i >= 0 && playable(i));
 }
 // 0.8.17: world k may be opened now (by stars or for coins): the world before is open and its boss passed. The map's gate
-// shows its coin button only then (GATE_COINS(k) is 0 when the stars are already there: it opens by itself)
+// shows its coin button only then (2026-12-05: its toll, and the quote for missing stars; it never opens by stars alone)
 const envReady = (k) => !envOpen(k) && MINT.worldReady(k, envOpen, envBoss);
 const playable = (i) => i >= 0 && i < LEVELS.length && (allOpen() || (i < save.unlocked && envOpen(envOf(i)) && !midShutAt(i))); // (0.8.21 gates821: and no shut mid gate before it)
 // the level the Play button means: the first one not yet cleared (in the order of the map), else the frontier.
@@ -280,6 +296,7 @@ function loadSave(s) {
   s = E.migrateCoins(s); // 0.8.21: a purse from before the coins were five times bigger keeps its worth, once (save.cx)
   save = { ...defaultSave(), ...s };
   if (!s || !s.gateNeed || typeof s.gateNeed !== 'object') gateMigrate(); // 0.8.21 gates821: a save from before the mid gates
+  if (!s || !s.tollV) tollMigrate(); // 2026-12-05 the world toll: a save from before it keeps every world it had open
   if (s.rsDef !== 2) { save.rsDef = 2; if (!(+s.ringSpeed) || +s.ringSpeed === 1) save.ringSpeed = RING_SPEED_DEFAULT; }
   save.wallet = E.sanitizeWallet(save.wallet);
   CK.bind(save, () => { const b = appBridge(); return b && typeof b.uptime === 'function' ? Number(b.uptime()) : undefined; }); // the game's day (save.clock)
@@ -1866,12 +1883,13 @@ async function press(id) {
       break;
     }
     case 'gate:0': case 'gate:1': case 'gate:2': case 'gate:3': case 'gate:4': case 'gate:5': case 'gate:6': case 'gate:7': case 'gate:8': case 'gate:9': {
-      const k = +id.slice(5), B = MINT.gateBuy(k, { stars: bestTotal(), perEnv: PER_ENV, coins: save.wallet.coins, open: envOpen, bossPassed: envBoss }), price = B.price;
+      const k = +id.slice(5), B = gateBuyNow(k), price = B.price; // 2026-12-05: the toll, and the one quote for missing stars
       if (B.why === 'open') break;
       if (B.why === 'order') { audio.play('ui_back'); toast(envOpen(k - 1) ? `Beat the boss of ${WORLDS[k - 1] || 'the world before'} first` : `Open ${WORLDS[k - 1] || 'the world before'} first`, 2.4); break; } // nothing is taken
-      if (!B.ok) { needCoins(price); break; }
+      if (!B.ok) { needCoins(price); break; } // (short: the Get more sheet: a level again for coins, a chosen video, a coin pack)
       save.wallet = { ...save.wallet, coins: save.wallet.coins - price };
-      save.gates = { ...(save.gates || {}), [k]: 1 };
+      if (B.quote) save.gates = { ...(save.gates || {}), [k]: 1 };
+      save.tolls = { ...(save.tolls || {}), [k]: 1 };
       persist(); // 0.8.17: the map opens its gate on screen (padlock, gate, fog, sign) with its own sounds, no toast
       break;
     }
@@ -2425,7 +2443,7 @@ async function press(id) {
           startGot({ name: E.SKINS[R.skin].name + ' egg', key: 'skin:' + R.skin, coins: R.coins, items: [{ art: 'coins', label: '+' + R.coins }], line: 'On your eggs now' });
         }
       } else if (id && id.startsWith('mgate:')) { // 0.8.21 gates821: the mid gate he stands at, for the stars it misses (MINT.gatePriceFor; never in the early days)
-        const g = +id.slice(6), price = MINT.gatePriceFor(gateNeed(g), bestTotal());
+        const g = +id.slice(6), price = MINT.gateQuote(g, bestTotal(), gateNeed(g)); // (2026-12-05: one quote for all, never his heat)
         if (g !== gateStand() || !isMidGate(g) || earlyDays() || !price) break;
         if (save.wallet.coins < price) { needCoins(price); break; }
         save.wallet = { ...save.wallet, coins: save.wallet.coins - price };
@@ -4022,7 +4040,11 @@ function replayPick() {
   let ids = ENG.pacer.marks(save, { short: 1, rows });
   if (!ids.length) ids = rows.filter((r) => r.stars > 0 && r.stars < 3).sort((a, b) => b.stars - a.stars || b.best - a.best || a.id - b.id).slice(0, 1).map((r) => r.id);
   const li = ids.length ? LEVELS.findIndex((L) => L.id === ids[0]) : -1;
-  if (li < 0 || !playable(li)) return null;
+  if (li < 0 || !playable(li)) { // 2026-12-05 (the world toll: "never a dead end"): every star won, so the newest won level again, for its replay share (the day's first five pay)
+    if (!MINT.replayPays(save.mint, today())) return null;
+    for (let i = LEVELS.length - 1; i >= 0; i--) { const L = LEVELS[i], st = bestStarsOf(L.id); if (st > 0 && playable(i)) return { li: i, id: L.id, stars: st, again: true, coins: E.levelCoins({ stars: st, saved: L.target || 1, eggs: 3, hard: isHardLevel(L), fresh: false, easy: save.mode === 'easy' }).total }; }
+    return null;
+  }
   const L = LEVELS[li], st = bestStarsOf(L.id);
   return { li, id: L.id, stars: st, coins: E.levelCoins({ stars: st + 1, saved: L.target || 1, eggs: 3, hard: isHardLevel(L), fresh: true, easy: save.mode === 'easy' }).total };
 }
@@ -4034,8 +4056,9 @@ function gmReplay(RP, x, y, w, h, s) {
   const sr = h * 0.17, sx0 = bx + br + 10 * s + sr, glow = save.calm ? 1 : 0.6 + 0.4 * Math.sin(G.t * 4);
   for (let i = 0; i < 3; i++) {
     const sx = sx0 + i * sr * 2.3;
-    if (i === RP.stars) { ctx.save(); ctx.globalAlpha = 0.35 * glow; ctx.beginPath(); ctx.arc(sx, cy, sr * 1.5, 0, Math.PI * 2); ctx.fillStyle = '#fff2a0'; ctx.fill(); ctx.restore(); }
-    drawStar(ctx, sx, cy, sr, i < RP.stars || i === RP.stars, i === RP.stars ? glow : 1);
+    const miss = !RP.again && i === RP.stars; // (a level again for coins: its stars as won, nothing glows)
+    if (miss) { ctx.save(); ctx.globalAlpha = 0.35 * glow; ctx.beginPath(); ctx.arc(sx, cy, sr * 1.5, 0, Math.PI * 2); ctx.fillStyle = '#fff2a0'; ctx.fill(); ctx.restore(); }
+    drawStar(ctx, sx, cy, sr, i < RP.stars || miss, miss ? glow : 1);
   }
   const t = '+' + RP.coins, ts = 21 * s, tw = ui.measure(t, ts), cr = 11 * s, tx = x + w - 14 * s - tw;
   drawCoin(ctx, tx - cr - 6 * s, cy, cr, G.t);
@@ -13430,13 +13453,32 @@ function drawLevels() {
       if (bty + Bt.h < vt || bty > H_ || (ctaOn && wide && Bt.x + Bt.w > ctaX - 6 * u && bty + Bt.h > ctaY - 6 * u)) continue; // (never under PLAY in the corner)
       const gearHit = !ctaOn && Bt.x < A.x + pad + 62 * u && bty + Bt.h > A.y1 - pad - 62 * u; // (never under the map's gear in the corner: the gear takes the tap)
       const full = bty >= vt + 2 * u && bty + Bt.h <= tapBot && !gearHit, n0 = ui.rects.length, b0 = ui.buttons.length;
-      const r = ui.button('gate:' + w, '', Bt.x, bty, Bt.w, Bt.h, { kind: rich ? 'gold' : 'off', disabled: !rich, dim: 1 });
+      // 2026-12-05 the toll, plainly, with what he holds: enough, "Open (coin) price" in gold; short, the purse filling
+      // toward the price inside the button ("(coin) 820 / 1,250", as the board says its stars) and a tap opens Get more
+      // (a level again for coins, a chosen video, a coin pack): never a dead end
+      const r = ui.button('gate:' + w, '', Bt.x, bty, Bt.w, Bt.h, { kind: rich ? 'gold' : 'off', dim: 1 });
       if (!full) { ui.rects.length = n0; ui.buttons.length = b0; }
-      const fs = 18 * u, ow = ui.measure('Open', fs), pw = ui.measure(String(price), fs), cr = 9 * u, tot = ow + 9 * u + cr * 2 + 5 * u + pw, lx = Bt.x + Bt.w / 2 - tot / 2;
-      const tc = { size: fs, color: '#fff', stroke: rich ? '#6b3d04' : 'rgba(40,40,48,0.8)', strokeW: 3 * u, noRecord: true };
-      ui.text('Open', lx, r.cy + 0.5 * u, tc);
-      drawCoin(ctx, lx + ow + 9 * u + cr, r.cy, cr, rich && !calm ? G.t : 0);
-      ui.text(String(price), lx + ow + 9 * u + cr * 2 + 5 * u, r.cy + 0.5 * u, tc);
+      const have = Math.min(save.wallet.coins, price), fmt = (n) => n.toLocaleString('en-US');
+      if (!rich) { // the purse's share of the price, a gold fill under the words (its edge breathes)
+        const lip = Math.min(6 * u, Bt.h * 0.13), dy = lip * 0.75 * clamp(ui.pressAmt('gate:' + w, ui.pressedId === 'gate:' + w), 0, 1.2), ih = Bt.h - lip - 6 * u, iy = bty + dy + 3 * u, ix = Bt.x + 4 * u, iw = Bt.w - 8 * u, fw = Math.max(ih, iw * have / price);
+        ctx.save(); ui.roundRect(ix, iy, iw, ih, ih / 2); ctx.clip();
+        const gg = ctx.createLinearGradient(0, iy, 0, iy + ih); gg.addColorStop(0, '#ffe07a'); gg.addColorStop(1, '#f2a012'); ctx.fillStyle = gg; // (the Get more sheet's bar: the same gold)
+        ui.roundRect(ix, iy, fw, ih, ih / 2); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(106,58,8,0.75)'; ctx.stroke();
+        if (!calm) { ctx.fillStyle = `rgba(255,246,200,${0.2 + 0.16 * Math.sin(G.t * 3.2)})`; ctx.fillRect(ix + fw - ih * 0.5, iy, ih * 0.5, ih); }
+        ctx.restore();
+      }
+      const t0 = rich ? 'Open' : fmt(have) + ' / ' + fmt(price), t1 = rich ? fmt(price) : '', cr = 9 * u;
+      const fs = Math.min(18 * u, (Bt.w - cr * 2 - 26 * u) * 18 * u / Math.max(1, ui.measure(t0 + (t1 ? ' ' + t1 : ''), 18 * u)));
+      const ow = ui.measure(t0, fs), pw = t1 ? ui.measure(t1, fs) : 0, tot = rich ? ow + 9 * u + cr * 2 + 5 * u + pw : cr * 2 + 6 * u + ow, lx = Bt.x + Bt.w / 2 - tot / 2;
+      const tc = { size: fs, color: '#fff', stroke: rich ? '#6b3d04' : 'rgba(70,40,8,0.85)', strokeW: 3 * u, noRecord: true };
+      if (rich) {
+        ui.text(t0, lx, r.cy + 0.5 * u, tc);
+        drawCoin(ctx, lx + ow + 9 * u + cr, r.cy, cr, !calm ? G.t : 0);
+        ui.text(t1, lx + ow + 9 * u + cr * 2 + 5 * u, r.cy + 0.5 * u, tc);
+      } else {
+        drawCoin(ctx, lx + cr, r.cy, cr, 0);
+        ui.text(t0, lx + cr * 2 + 6 * u, r.cy + 0.5 * u, tc);
+      }
     }
   }
   // 0.8.21 gates821: the mid gates, a small star arch across the road before a world's 4th level: its missing stars as
@@ -13459,7 +13501,7 @@ function drawLevels() {
     const at = MG.drawBoard(ctx, Bd, { have: gm ? gm.shown : totalStars, need, a: bA, starPop: gm && !gm.fast && gm.ms > gm.FLY + gm.FT && gm.ms < gm.FLY + gm.FT + gm.K * gm.GAP + 0.1 ? 1.15 : 1 }, u);
     if (gm) { G.gmTo = { x: at.sx, y: at.sy }; MG.drawMore(ctx, sp.more.x, sp.more.y - sy, miss, gm.more, u, calm ? 1 : 0.6 + 0.4 * Math.min(1, gm.more * 1.6)); }
     if (os < 0 && Bd.y >= vt + 2 * u && Bd.y + Bd.h <= tapBot) ui.record({ x: Bd.x, y: Bd.y, w: Bd.w, h: Bd.h }, 'levels:midboard' + g, 'levels:midboard' + g);
-    const price = MINT.gatePriceFor(need, totalStars);
+    const price = MINT.gateQuote(g, totalStars, need);
     if (os < 0 && g === gStand && price > 0 && !earlyDays() && (!gm || gm.slotK > 0)) { // coins open the gate he stands at: one tap (short: the purse's own Get more coins)
       const rich = save.wallet.coins >= price, Bt = sp.btn, bty = Bt.y - sy;
       if (bty + Bt.h < vt || bty > H_ || (ctaOn && wide && Bt.x + Bt.w > ctaX - 6 * u && bty + Bt.h > ctaY - 6 * u)) continue;

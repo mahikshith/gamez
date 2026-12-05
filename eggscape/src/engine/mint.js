@@ -244,7 +244,7 @@ export function gatePriceFor(need, stars) {
 // A gate stands before every third level: before each world's first level (the world gate, k * perEnv) and before its
 // fourth (the mid gate, k * perEnv + 3). A gate at level index i asks for `rate` stars a level over the i levels before
 // it (the star total counts each level's best over every mode, plus the side quests' bonus stars, as before).
-// What it reads: the Pacer's heat (made of first-try wins and losses only), losses in a row and stars. Never coins,
+// What it reads: the Pacer's heat (made of first-try wins and losses only) when he reaches it, and stars. Never coins,
 // purchases, videos or being online: one rule for every player. Coins can open the gate he stands at (gatePriceFor),
 // which never changes his need.
 export const GATE = {
@@ -254,9 +254,9 @@ export const GATE = {
   // 0.8.23 (mykee 2026-12-03 17:44: "we are making the total number of stars for unlocking way more easier ... user should
   // go back and play the game to earn the stars"): 1.2 / 1.5 / 1.8 became 1.5 / 2.0 / 2.4 (the heat now goes 0..5)
   rates: [[1.5, 1.5], [3, 2.0], [Infinity, 2.4]], // [heat below, rate]; heat 3 exactly is the middle band
-  flat: 1.7, // the Adaptive help switch off: one rate for everyone (it was the old world rule, 1.4 a level)
-  floor: 1.2, // the losses below never take the need under this rate
-  lossRun: 3, // three losses in a row on a level before a reached gate: one star less, each time
+  flat: 1.7, // the Adaptive help switch off: one rate for everyone (it was the old world rule, 1.4 a level); also the one
+  // need every coin quote is counted against (gateQuote, 2026-12-05), so the quote never depends on the player's heat
+  // (2026-12-05: `floor` and `lossRun`, the easing after three losses in a row, are gone: see gateStep)
   // THE BUFFER: three stars are possible a level; even the top rate leaves 20% of all of them to miss (2.4 of 3).
   // Needs are floored (never rounded up), so a gate never asks more than buffer allows.
   buffer: 0.2,
@@ -273,31 +273,19 @@ export function gateRate(hot, adaptive = true) {
 }
 // the need of the gate at level index i at a rate (before it is fixed): floored, so the buffer always holds
 export const gateBase = (i, rate) => (int(i) <= GATE.free ? 0 : Math.floor(rate * int(i) + 1e-9));
-// the need's floor after losses: GATE.floor a level
-const gateLow = (i) => gateBase(i, GATE.floor);
 // one step of a gate the player has reached (the level before it won or skipped). rec = what the save holds for it
-// ({ n: the need, lc: { levelId: runs of lossRun losses already counted }, ok: passed for good }) or null the first time.
-// ctx: { i, hot, adaptive, soft: { levelId: losses in a row } for the levels before it, stars }. -> the new rec.
-// The need is fixed the first time (n), and afterwards only ever goes DOWN: when the heat falls (a lower rate), and by
-// one star for every lossRun losses in a row on a level before it (never under GATE.floor a level). The switch off: the
-// flat rate (never above a need already held). Stars at the need (or coins, elsewhere) pass it for good (ok).
+// ({ n: the need, ok: passed for good }) or null the first time. ctx: { i, hot, adaptive, stars }. -> the new rec.
+// The need is fixed the first time (n), from his heat then, and afterwards it stays: 2026-12-05 (the coin review B5.4 and
+// C11, mykee's "make it scarce" of 00:57): losses no longer take it down, neither three in a row on a level before it nor
+// a heat that falls, because once a world gate also asks a coin toll, losing on purpose was the cheapest way through. The
+// Adaptive help switch off: the flat rate (never above a need already held). Stars at the need (or coins, elsewhere)
+// pass it for good (ok).
 export function gateStep(rec, ctx) {
-  const i = int(ctx.i), was = rec && typeof rec === 'object' ? rec : null;
-  const now = gateBase(i, gateRate(ctx.hot, ctx.adaptive !== false));
-  let n = was && Number.isFinite(+was.n) ? Math.min(int(was.n), now) : now;
-  const lc = { ...(was && was.lc && typeof was.lc === 'object' ? was.lc : {}) };
-  if (ctx.adaptive !== false) {
-    let cuts = 0;
-    for (const [id, v] of Object.entries(ctx.soft || {})) {
-      const runs = Math.floor(int(v) / GATE.lossRun), had = int(lc[id]);
-      if (runs > had) cuts += runs - had;
-      if (runs !== had) { if (runs) lc[id] = runs; else delete lc[id]; }
-    }
-    for (const id of Object.keys(lc)) if (!(ctx.soft && int(ctx.soft[id]) >= GATE.lossRun)) delete lc[id]; // a win ended that run
-    n = Math.min(n, Math.max(gateLow(i), n - cuts));
-  }
+  const i = int(ctx.i), was = rec && typeof rec === 'object' ? rec : null, adaptive = ctx.adaptive !== false;
+  const now = gateBase(i, gateRate(ctx.hot, adaptive));
+  const n = was && Number.isFinite(+was.n) ? (adaptive ? int(was.n) : Math.min(int(was.n), now)) : now;
   const ok = !!(was && was.ok) || int(ctx.stars) >= n;
-  return ok ? { n, lc, ok: 1 } : { n, lc };
+  return ok ? { n, lc: {}, ok: 1 } : { n, lc: {} };
 }
 // is the gate open by its record (passed for good, or the stars are there now)?
 export const gateMet = (rec, stars) => !!rec && (!!rec.ok || int(stars) >= int(rec.n));
@@ -308,6 +296,45 @@ export function gateBuy(k, { stars, perEnv, coins, open, bossPassed }) {
   const price = gatePrice(k, stars, perEnv);
   if (!price) return { ok: true, why: 'free', price: 0 };
   return int(coins) >= price ? { ok: true, why: 'coins', price } : { ok: false, why: 'coins', price };
+}
+
+// ---------------------------------------------------------------- the world toll (2026-12-05)
+// mykee (2026-12-05 00:57, choosing the "Middle" way): "let's go with recommendation. But make it scarce. Users need to
+// come to store to buy things and spend or atleast watch ads. Or else all the hardwork that we put in is wasted." The
+// recommendation (the coin review, C1 and C6): stars stay the key to a world gate, and ON TOP, opening the next world
+// costs a flat coin toll, about `share` of what a typical player earns by PLAYING the world before it (its wins, the stars
+// they bring, the chests those stars open, its boss treasure and its side quest; never videos, spins or daily gifts).
+// So play buys only a few things over the whole road, slowly; the shop, the coin packs and the videos he chooses are the
+// way to have plenty. ONE number per world, the same for every player: `wins` is that world's toll in typical wins,
+// written by a tool from this table's own model (node tools/toll-table.mjs --write), never by hand and never from
+// anyone's purse, heat, purchases or videos; tools/test-mint.mjs fails when the table and the model part. In wins, like
+// the shop's prices: if a win's coins ever change, the tolls move with them. wins[0] is the gate in front of world 2.
+// A player who never shops and has no connection can always earn it: every road level he has won can be played again
+// for coins (main.js replayPick, the Get more sheet). Unlock Everything ($2.99) opens every level: no toll (it is what
+// he bought).
+export const TOLL = { share: 0.6, step: 50,
+  wins: [3.75, 3.85, 3.9, 4, 4.05, 4.15, 4.2, 4.3, 4.35],
+  why: 'progress costs most of what playing a world pays; the rest buys a few things over the whole road' };
+// the coin toll in front of world k (0-based; world 0 has none)
+export const tollPrice = (k) => { const w = TOLL.wins[int(k) - 1]; return int(k) >= 1 && w > 0 ? Math.max(TOLL.step, Math.round((w * typicalWin()) / TOLL.step) * TOLL.step) : 0; };
+// THE ONE QUOTE for stars a gate still misses (2026-12-05, the coin review B5.12 and C11: "two players with the same stars
+// at the same gate can be quoted different coin prices, and the better player pays more"). A player short of HIS need
+// (heat-made, unchanged) may pay coins instead of the stars, as before, but the quote is counted against the one flat
+// need (GATE.flat a level, the need of the Adaptive switch off): it depends on the gate and the stars he has only. 750 a
+// star, at least the floor; 0 when he has his stars.
+export function gateQuote(i, stars, need) {
+  if (int(stars) >= int(need)) return 0;
+  return Math.max(SINKS.gate.floor, SINKS.gate.perStar * Math.max(0, gateBase(i, GATE.flat) - int(stars)));
+}
+// may world k be opened now, and for what? -> { ok, why: 'open' | 'order' | 'coins', price, toll, quote }
+// need: the stars his gate asks (main.js envNeed); tollPaid: the toll of world k is paid; the price is the toll (unless
+// paid) and the quote for missing stars (unless he has them, or bought them before). Short of coins: ok false, why
+// 'coins' (the game shows the Get more sheet: replay a level, a chosen video, a coin pack).
+export function worldBuy(k, { stars, need, coins, open, bossPassed, tollPaid = false, starsBought = false, perEnv }) {
+  if (open(k)) return { ok: false, why: 'open', price: 0, toll: 0, quote: 0 };
+  if (!worldReady(k, open, bossPassed)) return { ok: false, why: 'order', price: 0, toll: 0, quote: 0 };
+  const toll = tollPaid ? 0 : tollPrice(k), quote = starsBought ? 0 : gateQuote(int(k) * perEnv, stars, need), price = toll + quote;
+  return { ok: int(coins) >= price, why: 'coins', price, toll, quote };
 }
 
 // the day's ceiling: what videos, spins and daily gifts can pay in one day with every one of them taken.

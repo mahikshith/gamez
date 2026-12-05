@@ -33,24 +33,22 @@ ok(G.buffer === 0.2 && spots.every((g) => [0, 1, 2, 3, 4, 5].every((h) => M.gate
   let r = step(null, { i: 12, hot: 1 }); const n0 = r.n;
   r = step(r, { i: 12, hot: 4 }); ok(r.n === n0, `his heat rises after he reached it: the need stays ${n0} (never up)`);
   r = step(r, { i: 12, hot: 4, stars: 3 }); ok(r.n === n0, 'stars coming in change nothing but whether it is met');
-  let h = step(null, { i: 12, hot: 4 }); const hi = h.n; h = step(h, { i: 12, hot: 2 }); const mid = h.n; h = step(h, { i: 12, hot: 0 }); const lo = h.n; h = step(h, { i: 12, hot: 4 });
-  ok(hi === 28 && mid === 24 && lo === 18 && h.n === 18, `the heat falls: ${hi} -> ${mid} -> ${lo}, and stays ${h.n} when it rises again`);
+  // 2026-12-05 (the coin review B5.4 / C11, mykee 00:57 "make it scarce"): a heat that falls no longer lowers it (it did:
+  // 28 -> 24 -> 18): with a coin toll on the world gates, losing on purpose was the cheapest way through
+  let h = step(null, { i: 12, hot: 4 }); const hi = h.n; h = step(h, { i: 12, hot: 2 }); const mid = h.n; h = step(h, { i: 12, hot: 0 }); const lo = h.n;
+  ok(hi === 28 && mid === 28 && lo === 28, `the heat falls after he reached it: the need stays ${hi} (${hi} -> ${mid} -> ${lo}; it used to fall)`);
 }
-// ---- eases after three losses in a row on a level before it, one star each time, floor 1.2 a level
+// ---- losses never lower a gate (2026-12-05; it eased one star for every three losses in a row on a level before it)
 {
   let r = step(null, { i: 12, hot: 4 }); const n0 = r.n;
-  r = step(r, { i: 12, hot: 4, soft: { 10: 2 } }); ok(r.n === n0, 'two losses in a row: no change');
-  r = step(r, { i: 12, hot: 4, soft: { 10: 3 } }); ok(r.n === n0 - 1, `three in a row on level 10: one star less (${n0} -> ${r.n})`);
-  r = step(r, { i: 12, hot: 4, soft: { 10: 3 } }); ok(r.n === n0 - 1, 'the same run is counted once');
-  r = step(r, { i: 12, hot: 4, soft: { 10: 6 } }); ok(r.n === n0 - 2, 'six in a row: two less');
-  r = step(r, { i: 12, hot: 4, soft: {} }); r = step(r, { i: 12, hot: 4, soft: { 10: 3 } }); ok(r.n === n0 - 3, 'a win ends the run; three more losses later: one less again');
-  for (let k = 0; k < 40; k++) { r = step(r, { i: 12, hot: 4, soft: {} }); r = step(r, { i: 12, hot: 4, soft: { 4: 3 } }); }
-  ok(r.n === 14, `never under 1.2 a level (${r.n} before level 13)`);
+  for (const soft of [{ 10: 2 }, { 10: 3 }, { 10: 6 }, {}, { 10: 3 }, { 4: 9 }]) r = step(r, { i: 12, hot: 4, soft });
+  ok(r.n === n0 && !('lossRun' in G) && !('floor' in G), `losses in a row on the levels before it change nothing: the need stays ${n0}`);
 }
 // ---- the Adaptive help switch off: 1.7 a level for everyone, no easing, never above what he had
 {
   ok([0, 2, 4].every((h) => step(null, { i: 12, hot: h, adaptive: false }).n === 20), 'the switch off: 1.7 a level whatever the heat (20 before level 13)');
   ok(step(step(null, { i: 12, hot: 4, adaptive: false }), { i: 12, hot: 4, adaptive: false, soft: { 10: 9 } }).n === 20, 'the switch off: losses ease nothing');
+  ok(step(step(null, { i: 12, hot: 4 }), { i: 12, hot: 4, adaptive: false }).n === 20, 'switched off after he reached it at a higher need: the flat need (never above what he had)');
   ok(step(step(null, { i: 12, hot: 0 }), { i: 12, adaptive: false }).n === 18, 'switched off after he reached it at a lower need: it stays the lower one (never up)');
 }
 // ---- passed for good; coins
@@ -59,7 +57,13 @@ ok(G.buffer === 0.2 && spots.every((g) => [0, 1, 2, 3, 4, 5].every((h) => M.gate
   ok(r.ok === 1 && M.gateMet(r, 0) && M.gateMet(step(r, { i: 9, hot: 4, stars: 0 }), 0), 'met once: open for good');
   const paid = { ...step(null, { i: 9, hot: 4, stars: 17 }), ok: 1, paid: 1 };
   ok(paid.n === 21 && M.gatePriceFor(21, 17) === 3000 && M.gatePriceFor(21, 20) === M.SINKS.gate.floor && M.gatePriceFor(21, 21) === 0, 'coins open it for the stars it misses (750 a star, at least 1500, nothing at the need); the need is not touched');
+  // 2026-12-05 THE ONE QUOTE (the coin review B5.12 / C11): two players with the same stars at the same gate are quoted the
+  // same coins, whatever their heat: the missing stars are counted against the flat need (GATE.flat a level), never his
+  const hot = step(null, { i: 12, hot: 4 }).n, cold = step(null, { i: 12, hot: 0 }).n, flat = M.gateBase(12, G.flat);
+  ok(hot === 28 && cold === 18 && flat === 20 && M.gateQuote(12, 16, hot) === M.gateQuote(12, 16, cold) && M.gateQuote(12, 16, cold) === 3000, `at the gate before level 13 with 16 stars: needs ${hot} (hot) and ${cold} (cold), one quote for both (${M.gateQuote(12, 16, hot)}: the ${flat - 16} stars short of the flat need, 750 each)`);
+  ok(M.gateQuote(12, 22, hot) === M.SINKS.gate.floor && M.gateQuote(12, 22, 22) === 0 && M.gateQuote(12, 18, cold) === 0, 'short of his own need but over the flat need: the floor; at his need: nothing to pay');
   ok(/save\.gateNeed = \{ \.\.\.\(save\.gateNeed \|\| \{\}\), \[g\]: \{ \.\.\.\(gateRec\(g\) \|\| \{ n: gateNeed\(g\), lc: \{\} \}\), ok: 1, paid: 1 \} \}/.test(MAIN) && /if \(g !== gateStand\(\) \|\| !isMidGate\(g\) \|\| earlyDays\(\) \|\| !price\) break;/.test(MAIN), 'main.js: coins open only the gate he stands at, never in the early days, and keep its need');
+  ok(/MINT\.gateQuote\(g, bestTotal\(\), gateNeed\(g\)\)/.test(MAIN) && !/MINT\.gatePriceFor\(/.test(MAIN), 'main.js: every gate quotes through MINT.gateQuote (no per-player quote left)');
 }
 // ---- what the rule reads: stars, wins and losses only
 {

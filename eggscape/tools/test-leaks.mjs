@@ -10,7 +10,7 @@ import * as WT from '../src/waiting.js';
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import * as PAC from '../src/engine/pacer.js';
-import { neverShops, PROOF } from './sim-players.mjs';
+import { neverShops, purse, PROOF, TOLL_TARGETS } from './sim-players.mjs';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const MAIN = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -131,7 +131,23 @@ const F = M.FAUCETS, day = '2026-12-04';
   const N = neverShops({ perDay: 6, seeds: 60 }), L = N.at[N.at.length - 1];
   console.log(`     never shops, after level ${N.at.join('/')}: plain ${N.at.map((l) => N.after.plain[l]).join('/')} (before ${N.at.map((l) => N.before.plain[l]).join('/')}); every video ${N.at.map((l) => N.after.maxer[l]).join('/')} (before ${N.at.map((l) => N.before.maxer[l]).join('/')})`);
   ok(N.after.maxer[L] < N.before.maxer[L] && N.after.maxer[L] > N.after.plain[L], `videos still help, less: the video maxer holds ${N.after.maxer[L]} at level ${L} (it was ${N.before.maxer[L]}; plain ${N.after.plain[L]})`);
-  for (const r of N.skin) ok(r.after.ratio <= PROOF.firstSkin, `first egg skin at ${r.perDay} levels a day: the video maxer is ${r.after.ratio.toFixed(2)}x sooner than the plain player (at most ${PROOF.firstSkin}; it was ${r.before.ratio.toFixed(2)}x)`);
+  for (const r of N.skin) ok(r.after.ratio <= PROOF.firstSkin, `first egg skin at ${r.perDay} levels a day: the video maxer is ${r.after.ratio.toFixed(2)}x sooner than the plain player (at most ${PROOF.firstSkin}; it was ${r.before.ratio.toFixed(2)}x; with the world tolls ${r.toll.ratio.toFixed(2)}x, the gates' timing, see below)`);
+  // ---- 2026-12-05 THE WORLD TOLL (mykee 00:57: "make it scarce. Users need to come to store to buy things and spend or
+  // atleast watch ads"): both never-shops players run the whole road with every rule (the tolls, the stars at each gate);
+  // the plain one at three, six and twelve levels a day, without the Daily Vault, and hot (2.4 stars a level asked)
+  const G = N.gates, f0 = (x) => Math.round(x).toLocaleString('en-US');
+  console.log('     world gate: toll | plain: play coins of the world before, purse after the gate (share), replays | video maxer: purse after (x plain)');
+  for (let j = 0; j < G.plain.length; j++) { const p = G.plain[j], m = G.maxer[j]; console.log(`     ${p.end ? 'road end ' : 'world ' + String(p.k + 1).padEnd(3)}: ${String(p.toll).padStart(4)} | ${f0(p.play).padStart(5)} ${f0(p.after).padStart(6)} (${(p.after / p.play).toFixed(2)}) ${p.replays.toFixed(1)} | ${f0(m.after).padStart(6)} (${(m.after / Math.max(1, p.after)).toFixed(2)}x)`); }
+  const all = [['plain', G.plain], ['video maxer', G.maxer], ['plain at 3 a day', N.paces.slow], ['plain at 12 a day', N.paces.fast], ['plain, hot (2.4 stars a level)', N.paces.hot], ['plain without the Daily Vault', N.paces.strict]];
+  const walled = all.filter(([, R]) => R.some((g) => g.walled > 0)).map(([k]) => k);
+  ok(!walled.length && all.every(([, R]) => R.length === LEVELS.length / 6), 'never a dead end: every never-shops player opens every world gate from play coins alone (' + all.map(([k, R]) => `${k}: ${R.reduce((a, g) => a + g.replays, 0).toFixed(1)} replays for coins, ${R.reduce((a, g) => a + g.starRuns, 0).toFixed(1)} for stars`).join('; ') + ')' + (walled.length ? ' | walled: ' + walled.join(', ') : ''));
+  const tolls = G.plain.reduce((a, g) => a + g.toll, 0), endP = G.plain[G.plain.length - 1].after;
+  const free = purse({ all: false, vault: true, perDay: 6, seeds: 60, at: [L], toll: false })[L];
+  ok(G.plain.every((g) => g.end || g.toll === M.tollPrice(g.k)) && endP <= free - tolls + 1, `the tolls are paid at every gate (${tolls.toLocaleString('en-US')} coins over the road): the plain player ends the road with ${f0(endP)} (${f0(free)} without them)`);
+  // the brief's three targets, measured (2026-12-05): printed, with the toll share they need (the report to the lead)
+  const T = TOLL_TARGETS, gp = G.plain.filter((g) => !g.end), avg = G.plain.reduce((a, g) => a + g.play, 0) / G.plain.length;
+  const worst = Math.max(...gp.map((g) => g.after / g.play)), endW = endP / avg, mx = Math.max(...G.plain.map((g, j) => G.maxer[j].after / Math.max(1, g.after)));
+  console.log(`     targets (2026-12-05 brief), toll share ${M.TOLL.share}: purse after a gate at most ${T.after} of that world's play: worst ${worst.toFixed(2)} (${worst <= T.after ? 'met' : 'NOT met'}); road end at most ${T.end} worlds' play: ${endW.toFixed(1)} (${endW <= T.end ? 'met' : 'NOT met'}); video maxer at most ${T.maxer}x the plain purse at every gate: worst ${mx.toFixed(2)}x (${mx <= T.maxer ? 'met' : 'NOT met'})`);
 }
 // ---- C11. no video coin past the budget, no free coin past the ceiling, whatever the order of a day
 {
