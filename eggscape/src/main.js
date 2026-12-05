@@ -2786,7 +2786,18 @@ function shopReminder() {
   if (T.keys.length && DR.saleHandDue(save, T.day, true)) {
     DR.noteSaleHand(save, T.day); BR.why(save, 'sale', T.keys[0], `sale day: the hand on ${T.keys[0]} once (${T.keys.join(', ')})`); persist();
     G.storeTab = 'deals'; G.sscroll.want = 'sale:' + T.keys[0]; focusAsk(G.sscroll, 'sale:' + T.keys[0]);
+    return;
   }
+  // 2026-12-05 the hoarder (MINT.HOARD, mykee 00:57 "Users need to come to store to buy things and spend"): a purse over
+  // six wins' worth, the ghost finger once a visit on the first FOR YOU thing (one tried, else one within reach), through
+  // the Brain's gate and its back-off (a visit that spends nothing is a "no": the next waits longer)
+  const SB = shopBrain(), f = SB.hoard && SB.forYou[0];
+  if (!f) return;
+  const now2 = Date.now(), visit = 'shop:' + G.scrSeq, r = BR.spendPick(save, 'hoard', [{ id: 'hoard', key: f.key, taste: spendTaste(f.key) }], { now: now2, visit });
+  if (!r.pick) { BR.why(save, 'hoard', null, 'hoarder in the shop: ' + r.why, now2); return; }
+  BR.spendNote(save, 'show', { id: 'hoard', key: f.key, visit }, now2); BR.why(save, 'hoard', f.key, `a full purse (${save.wallet.coins} over ${MINT.hoardAt()}): the hand on ${f.key} (${f.why})`, now2); persist();
+  G.hoardAsk = { key: f.key, c0: save.wallet.coins };
+  G.storeTab = 'deals'; G.sscroll.want = f.key; focusAsk(G.sscroll, f.key);
 }
 // 0.8.16: every marked way into the shop lands ON the thing: its tab, scrolled to it, a ring round it, the hand on its price
 const openStoreOn = (key) => openStore(null, key, true);
@@ -2847,7 +2858,7 @@ function shopBrain() {
   const P = BR.shopPlan(save, { now: Date.now(), bundles, items, lastLoss: G.lastLoss || null });
   const forYou = (G.forYou || P.forYou).filter((p) => storeItem(p.key, { wallet: w }));
   if (!G.shopPlan || G.shopPlan.pick !== forYou.map((p) => p.key).join()) BR.why(save, 'shop', forYou.map((p) => p.key).join(' ') || null, `lead ${P.hero || 'none'}; for you by taste ${P.model.taste}, purse ${P.model.coins}`);
-  G.shopPlan = { sig, at: G.t, pick: forYou.map((p) => p.key).join(), out: { forYou, hero: P.hero, order: P.order.length ? P.order : null } };
+  G.shopPlan = { sig, at: G.t, pick: forYou.map((p) => p.key).join(), out: { forYou, hero: P.hero, order: P.order.length ? P.order : null, hoard: !!P.model.hoard && !earlyDays() } }; // (2026-12-05 a hoarder: FOR YOU leads the page)
   return G.shopPlan.out;
 }
 // forYou ([{ key, why }], the FOR YOU row), hero (a bundle sku) and order ([sku, ...], the BUNDLES row): the Brain's plan. balHold: the balance shown while a purchase reveal's coins fly.
@@ -4520,6 +4531,7 @@ function spendTake(slot, bought) {
 function spendTick() {
   const e = spendFx.tick(G.screen, G.scrSeq);
   if (e && !e.taken) { BR.spendNote(save, 'no', { id: e.id, key: e.key }, Date.now()); persist(); }
+  if (G.hoardAsk && G.screen !== 'store') { const A = G.hoardAsk; G.hoardAsk = null; BR.spendNote(save, save.wallet.coins < A.c0 ? 'buy' : 'no', { id: 'hoard', key: A.key }, Date.now()); persist(); } // (the hoarder's visit ended: spent something, or a "no")
   if (G.spendQ && G.spendQ.length) { const due = G.spendQ.filter((q) => G.t >= q.at); if (due.length) { G.spendQ = G.spendQ.filter((q) => G.t < q.at); for (const q of due) q.fn(); } }
   if (G.screen === 'title' || G.screen === 'levels') homeSpend();
 }

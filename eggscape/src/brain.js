@@ -17,6 +17,7 @@
 
 import { now as gameNow } from './clock.js'; // 0.8.17: a day that never goes back (moving the phone's date repeats nothing)
 import { earlyDays } from './director.js'; // nothing sold or advertised before level 3 is won
+import { hoarding } from './engine/mint.js'; // 2026-12-05: a full purse (MINT.HOARD) sees the shop's reasons sooner
 const MIN = 60e3, DAY = 864e5;
 export const BRAIN = { gapLevels: 3, gapMin: 10, nudgeLevels: 1, backoffMax: 8, restDays: 1, richCoins: 3000, poorCoins: 200, fanToday: 3, fanAll: 8, shyFrom: 18, flowWins: 3, cruiseWins: 6 };
 const dayKey = (now) => { const d = new Date(gameNow(now)); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -55,7 +56,7 @@ export function model(save, ctx = {}) {
   const looks = Math.max(0, (Array.isArray(w.skins) ? w.skins.length : 1) - 1) + Math.max(0, (Array.isArray(w.henSkins) ? w.henSkins.length : 1) - 1);
   const power = (Array.isArray(w.chicks) ? w.chicks.length : 0) * 2 + Object.values(w.owned || {}).reduce((s, n) => s + num(n), 0) * 0.5 + num(w.charges) * 0.5;
   const taste = looks > power * 1.3 && looks >= 1 ? 'looks' : power > looks * 1.3 && power >= 1 ? 'power' : 'mixed';
-  return { stage, mood, purse, spender, video, taste, coins, unlocked, hot, here, videosToday: today, videosAll: all };
+  return { stage, mood, purse, spender, video, taste, coins, unlocked, hot, here, videosToday: today, videosAll: all, hoard: hoarding(coins) };
 }
 
 // ---- may the player be asked something now? 'money' = a paid offer popup, 'nudge' = a free or coin suggestion,
@@ -141,7 +142,7 @@ export function shopPlan(save, ctx = {}) {
 // 0.8.21 spend821: prompt, the one CARD among them ("you can afford this": director.js promptFor, main.js drawSpendAsk),
 // shown at a calm moment (after a win's celebration, on home or the map). It goes through this same gate: never in play,
 // never early, never twice for the same thing (sameMax), backing off after "Later" as after any untaken moment.
-export const SPEND = { restLevels: 2, backoffMax: 8, sameMax: 1, perDay: 6, rank: { prompt: -1, save: 0, streak: 1, keep: 2, deal: 3, fresh: 4, world: 5, afford: 6, strip: 7, spin: 8, chick: 9 } };
+export const SPEND = { restLevels: 2, backoffMax: 8, sameMax: 1, perDay: 6, rank: { prompt: -1, hoard: -0.5, save: 0, streak: 1, keep: 2, deal: 3, fresh: 4, world: 5, afford: 6, strip: 7, spin: 8, chick: 9 } };
 function fxClean(f) {
   const o = f && typeof f === 'object' ? f : {};
   const last = o.last && typeof o.last.id === 'string' ? { id: o.last.id, key: String(o.last.key || ''), at: Math.floor(num(o.last.at)), t: num(o.last.t), res: o.last.res === 'yes' || o.last.res === 'no' ? o.last.res : '' } : null;
@@ -155,7 +156,8 @@ function spendOk(save, B, now) {
   if (earlyDays(save)) return false; // nothing before level 3 is won
   if (now < B.restUntil) return false;
   if (F.restAt >= 0 && B.done - F.restAt < SPEND.restLevels) return false;
-  if (F.last && F.last.res !== 'yes' && B.done - F.last.at < spendGap(F.noes || (F.last.res === 'no' ? 1 : 0))) return false;
+  const gap = spendGap(F.noes || (F.last && F.last.res === 'no' ? 1 : 0)), hoard = hoarding(save.wallet && save.wallet.coins); // 2026-12-05: a hoarder waits half as long (it still backs off)
+  if (F.last && F.last.res !== 'yes' && B.done - F.last.at < (hoard ? Math.ceil(gap / 2) : gap)) return false;
   if (F.day === dayKey(now) && F.n >= SPEND.perDay) return false;
   return true;
 }

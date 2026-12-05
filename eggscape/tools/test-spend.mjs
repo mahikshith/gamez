@@ -2,6 +2,9 @@
 import * as BR from '../src/brain.js';
 import * as E from '../src/economy.js';
 import * as FX from '../src/ui/spendfx.js';
+import * as MINT from '../src/engine/mint.js';
+import { readFileSync } from 'node:fs';
+const MINT_SRC = readFileSync(new URL('../src/engine/mint.js', import.meta.url), 'utf8');
 import { createPurse } from '../src/ui/purse.js';
 let fails = 0;
 const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
@@ -91,6 +94,21 @@ const pick = (s, m, c, visit, now = T0) => BR.spendPick(s, m, c, { now, visit })
   low = false; fx.play({ id: 'afford', kind: 'peek', slot: 'shop', scr: 'levels', seq: 4 });
   const ended = fx.tick('fail', 9); ok(!fx.on('shop') && ended && ended.id === 'afford', 'the screen changed: the moment ends and says so');
   ok(FX.ease.back(1) === 1 && FX.ease.out(0) === 0, 'easing');
+}
+// ---- 2026-12-05 the hoarder (MINT.HOARD, mykee 00:57 "Users need to come to store to buy things and spend"): over six wins'
+// worth in the purse, the shop's reasons come sooner, still through the gate and its back-off
+{
+  const at = MINT.hoardAt(), rich = mk({ wallet: { coins: at + 50 } }), lean = mk({ wallet: { coins: at - 50 } });
+  ok(at >= 900 && at <= 1000 && BR.model(rich, { now: T0 }).hoard && !BR.model(lean, { now: T0 }).hoard, `a hoarder holds more than ${MINT.HOARD.wins} typical wins (${at} coins)`);
+  const run = (s) => { const out = []; for (let v = 0; v < 12; v++) { const P = pick(s, 'home', [{ id: 'afford', key: 'h' + v }], 'h' + v); out.push(P ? 1 : 0); if (P) { BR.spendNote(s, 'show', { ...P, visit: 'h' + v }, T0); BR.spendNote(s, 'no', {}, T0); } levels(s, 1); } return out; };
+  const R = run(rich), L = run(lean), n = (a) => a.reduce((x, y) => x + y, 0);
+  ok(n(R) > n(L) && n(R) < 12, `four "no"s in a row: a hoarder sees ${n(R)} moments in 12 levels, the others ${n(L)}; both back off`);
+  ok(BR.spendPick(mk({ wallet: { coins: at + 50 } }), 'play', [{ id: 'hoard', key: 'skin:dino' }], { now: T0 }).pick === null && BR.spendPick(mk({ unlocked: 2, stars: { 1: 3 }, wallet: { coins: at + 50 } }), 'hoard', [{ id: 'hoard', key: 'skin:dino' }], { now: T0, visit: 'x' }).pick === null, 'never in play, never early, whatever the purse');
+  ok(BR.SPEND.rank.hoard != null && pick(mk({ wallet: { coins: at + 50 } }), 'hoard', [{ id: 'hoard', key: 'hen:farmer' }], 's1'), 'the shop\'s hand for a hoarder is a spend moment (one a visit, same thing once, the day\'s cap)');
+  const MAIN = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), ST = readFileSync(new URL('../src/ui/store.js', import.meta.url), 'utf8');
+  ok(/BR\.spendPick\(save, 'hoard'/.test(MAIN) && /BR\.why\(save, 'hoard', f\.key/.test(MAIN) && /BR\.spendNote\(save, save\.wallet\.coins < A\.c0 \? 'buy' : 'no', \{ id: 'hoard'/.test(MAIN), 'main.js: the hand once a visit through the gate, logged to the Brain\'s trace; a visit that spends nothing is a "no"');
+  ok(/const fyTop = tab === 'deals' && state\.hoard \?/.test(ST) && /hoard: !!P\.model\.hoard && !earlyDays\(\)/.test(MAIN), 'the shop: for a hoarder FOR YOU leads the Featured page');
+  ok(!/hoard/.test(MINT_SRC.slice(MINT_SRC.indexOf('export const shopPrice'), MINT_SRC.indexOf('export const shopPrice') + 400)) && !/hoard/i.test(readFileSync(new URL('../src/economy.js', import.meta.url), 'utf8')), 'prices never read it');
 }
 // ---- every coin spend counts the purse DOWN (src/ui/purse.js)
 {

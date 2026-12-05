@@ -225,6 +225,15 @@ export const VIDEO_SKIP = { losses: 3, perDay: 1 };
 export const videoSkipOk = (mint, day, losses) => int(losses) >= VIDEO_SKIP.losses && dayOf(mint, day).vs < VIDEO_SKIP.perDay;
 export const videoSkipTake = (mint, day) => { const m = dayOf(mint, day); return { ...m, vs: m.vs + 1 }; };
 
+// ---------------------------------------------------------------- the hoarder (2026-12-05)
+// mykee (2026-12-04 17:07): "at some point the user must and should spend the coins"; (2026-12-05 00:57) "Users need to
+// come to store". A player holding more than `wins` typical wins of coins sees the shop's reasons sooner (brain.js: FOR
+// YOU first in the shop, the ghost finger once a visit at a thing tried or within reach, the spend moments' back-off
+// halved). It reads the purse only to choose WHEN to show the shop; prices, odds and difficulty never move.
+export const HOARD = { wins: 6, step: 50, why: 'a full purse is shown where it can go, sooner; nothing costs more' };
+export const hoardAt = () => Math.round((HOARD.wins * typicalWin()) / HOARD.step) * HOARD.step;
+export const hoarding = (coins) => int(coins) > hoardAt();
+
 // ---------------------------------------------------------------- the coin Rewind (2026-12-05)
 // The fail card's Rewind for coins, priced like the shop (in typical wins, steps of 50) and climbing with each one bought
 // on the same level (Royal Match's continue). It was 300 / 600 / 1000 fixed in director.js: the first was cheaper than the

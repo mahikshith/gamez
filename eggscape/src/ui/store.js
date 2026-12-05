@@ -1943,7 +1943,9 @@ function drawStore1(ui, ctx, W, H, state) {
   // sale price. The order of the tiles is the player's (main.js saleToday, DR.saleOrder: what he tried, then what his
   // coins almost reach); the items and the prices are the calendar's, the same for everyone. Its height is known before
   // the packs' room is painted, so the room starts under it.
-  const saleGroups = tab === 'deals' && state.sale ? saleGroupsOf(state.sale, st) : [];
+  const fyItems = () => (state.forYou || []).slice(0, 3).map((f) => { const it = f && storeItem(f.key, st); return it ? { ...it, why: f.why || '', badge: null, badgeCol: null } : null; }).filter(Boolean);
+  const fyTop = tab === 'deals' && state.hoard ? fyItems() : []; // 2026-12-05 a hoarder (MINT.HOARD): FOR YOU leads the page, above the sale and the packs
+  const saleGroups = [...(fyTop.length ? [{ id: 'foryou', head: 'For you', items: fyTop }] : []), ...(tab === 'deals' && state.sale ? saleGroupsOf(state.sale, st) : [])];
   const tnS = cols === 1 ? 3 : Math.max(4, Math.min(6, Math.floor((cw + gap) / (138 * s + gap))));
   const saleH = saleGroups.reduce((a, G, i) => { const nr = Math.ceil(G.items.length / tnS); return a + (i ? 16 * s : 0) + D.headH * s + 6 * s + nr * tileRowH(G.items, cw, cols, tnS, gap, s) + (nr - 1) * gap; }, 0), saleOff = saleH ? saleH + gap : 0;
   const packRow = tab === 'deals' && money ? PACK_ROW.filter((sku) => iapAvailable(wallet, sku)) : [], packCar = packRow.includes('eggscape_collector'), landP = AW > AH * 1.3;
@@ -2057,7 +2059,8 @@ function drawStore1(ui, ctx, W, H, state) {
   const freeRow = () => { head('Free today', 'free'); tiles(freeTiles(st, { ...state, adReady, adCooldownLeft })); };
   // FOR YOU (the lead's engine fills state.forYou: [{ key, why }], 0 to 3): coin tiles with a "why" ribbon; none, no row
   const forYouRow = () => {
-    const L = (state.forYou || []).slice(0, 3).map((f) => { const it = f && storeItem(f.key, st); return it ? { ...it, why: f.why || '', badge: null, badgeCol: null } : null; }).filter(Boolean);
+    if (fyTop.length) return; // (it leads the page already)
+    const L = fyItems();
     if (L.length) { head('For you', 'foryou'); tiles(L); }
   };
   const dealRow = () => { // TODAY'S DEAL (none when nothing is left to offer)
