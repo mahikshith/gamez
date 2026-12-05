@@ -11464,6 +11464,12 @@ function drawWinPage() {
       B.push({ h: coinH * s, gap: coinH ? D.g * s : 0, right: true, // the coins: the pill, the bursts that join it, the purse they fly into
         at: (x, y, w) => { T.coinY = y + coinH * s / 2; T.coinX = x + w / 2; const top = T.score.y - D.num * 0.56 * s - D.g * s, bot = y + coinH * s; T.meadow = { x: x + w / 2, y: (top + bot) / 2, h: bot - top, w }; }, // (the goals' moments play here, before the score comes)
         draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99 || !coinH) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
+      // 2026-12-05 review: the Comeback (the retry's stake back) has its own line under the win's pay, and it stays: its
+      // chip flies from this line up into the pill (it used to start above the pill, across NEW BEST!), the line remains
+      const cbH = coinH && r.comeback > 0 && winExtras(r).some((q) => q.k === 'comeback') ? (side ? 22 : 26) : 0;
+      if (cbH) B.push({ h: cbH * s, gap: 2 * s, right: true,
+        at: (x, y, w) => { T.cb = { x: x + w / 2, y: y + cbH * s / 2, w, h: cbH * s }; },
+        draw: () => { const cov = whyCover(r, pt, done); if (cov > 0.99) return; if (cov > 0) { ctx.save(); ctx.globalAlpha = ui.aBase = 1 - cov; } winComebackLine(r, S, T.cb, s, pt, done); if (cov > 0) { ctx.restore(); ui.aBase = 1; } } });
       if (tilesOn) B.push({ h: D.tileH * s, gap: D.g * s, right: true, // the last beat: where the new coins can go
         at: (x, y, w) => { T.tiles = { x, y, w, h: D.tileH * s }; const tw = WL ? (w - 10 * s) / 2 : w, R = Math.min(33 * s, D.tileH * s * 0.37); T.shopCoin = { x: x + 14 * s + 2 * R + 22 * s, y: y + (D.tileH * s - Math.min(6 * u, D.tileH * s * 0.13)) / 2 + 16 * s }; T.tw = tw; },
         draw: (x, y, w) => {
@@ -11551,6 +11557,21 @@ function drawWinPage() {
 // the coin row: the pill counts up as the score ends, the small bursts join it, the coins fly into the purse; once the
 // tiles come the purse hands over to the Shop tile (its own count). With a doubling: a big x2 stamps beside the pill and
 // the number rolls to the doubled amount with a burst (the purse then rolls on its own, press 'double')
+// 2026-12-05 review: the Comeback's own line under the win's pay ("Comeback +55", the retry icon in its green coin). It
+// comes in with its chip (S.ex 'comeback') and stays, so the stake given back can still be read once the chip has landed.
+function winComebackLine(r, S, C, s, pt, done) {
+  const q = S.ex.find((e) => e.k === 'comeback');
+  if (!C || !q) return;
+  const a = done ? 9 : pt - q.at + 0.12;
+  if (a <= 0) return;
+  const k = save.calm ? 1 : clamp(a / 0.3, 0, 1), fs = Math.min(17 * s, C.h * 0.72), txt = 'Comeback +' + q.v;
+  const tw = ui.measure(txt, fs), R = fs * 0.62, gap = 6 * s, w0 = 2 * R + gap + tw, x0 = C.x - w0 / 2, cy = C.y + (1 - backK(k)) * 6 * s;
+  C.icon = { x: x0 + R, y: C.y };
+  ctx.save(); ctx.globalAlpha *= Math.min(1, k * 1.6);
+  ctx.beginPath(); ctx.arc(x0 + R, cy, R, 0, 7); ctx.fillStyle = '#3cb043'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); ICON.retry(ctx, x0 + R, cy, R * 1.25);
+  ui.text(txt, x0 + 2 * R + gap, cy + 0.5 * s, { size: fs, color: '#fff', stroke: 'rgba(30,60,14,0.85)', strokeW: 3.5 * s, maxW: C.w - 2 * R - gap, tag: 'win:comeback' });
+  ctx.restore();
+}
 function drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn) {
   const calm = save.calm, h = (D.coinH - 6) * s, ex = S.ex, exSum = ex.reduce((a, b) => a + b.v, 0), base = Math.max(0, (r.coins || 0) - exSum), Db = r.dbl;
   let val;
@@ -11572,8 +11593,8 @@ function drawWinCoinRow(r, S, T, D, s, pt, done, tilesOn) {
   if (!done && !Db) ex.forEach((q) => { // each small burst: its icon and "+N" pop beside the pill, then slide into it
     const a = (pt - q.at) / 0.34;
     if (a <= 0 || a >= 1) return;
-    const fromC = q.k === 'card' && T.card && T.card.chest ? T.card.chest : null; // (the stamp card's coins come out of its chest)
-    const sx = fromC ? fromC.x : R.x1 - 6 * s, sy = fromC ? fromC.y : T.coinY - h * 0.95, k1 = clamp(a / 0.4, 0, 1), k2 = ss01((a - 0.45) / 0.55);
+    const fromC = q.k === 'card' && T.card && T.card.chest ? T.card.chest : q.k === 'comeback' && T.cb ? T.cb.icon : null; // (the stamp card's coins come out of its chest; the Comeback's from its own line; 2026-12-05 review: the others from under the pill, clear of NEW BEST! above it)
+    const sx = fromC ? fromC.x : R.x1 - 6 * s, sy = fromC ? fromC.y : T.coinY + h * 0.95, k1 = clamp(a / 0.4, 0, 1), k2 = ss01((a - 0.45) / 0.55);
     const x = lerp(sx, R.pill.x + 20 * s, k2), y = lerp(sy, T.coinY, k2), sc = backK(k1) * (1 - 0.5 * k2), fs = 17 * s;
     ctx.save(); ctx.globalAlpha = 1 - k2 * k2; ctx.translate(x, y); ctx.scale(sc, sc);
     if (q.k === 'online') for (let i = 0; i < 3; i++) { const bh = (5 + 3.5 * i) * s; ui.roundRect(-30 * s + i * 5 * s, 7 * s - bh, 3.6 * s, bh, 1.4 * s); ctx.fillStyle = '#2d9a3a'; ctx.fill(); }
