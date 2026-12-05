@@ -19,11 +19,12 @@
 //     app's integral features; Apple 4.5.4: no promotions in notifications without an explicit opt-in)
 //   - never for a child profile; a switch in Settings turns them off
 import { slot } from './hub.js';
-import { dayOf } from './pulse.js';
+import { dayOf, weekend } from './pulse.js';
 import { welcomeCoins } from '../director.js';
 
 export const HERALD = {
   quietFrom: 21, quietTo: 9, hour: 18, minAheadH: 16,
+  lead: 10, // minutes: a note lands this long before his free window opens (2026-12-05)
   series: [1, 2, 4, 8, 15, 30], // days after leaving
   week: 3, // notes in any seven days, at most
   sent: 16, // notes remembered
@@ -32,7 +33,7 @@ export const HERALD = {
   backFrom: 3, // the welcome-back gift exists once level 3 is won
   giveUp: 6, // = series.length: six unanswered and the phone stays quiet until he comes back
 };
-const HOUR = 3600000, DAY = 24 * HOUR, num = (v) => Math.max(0, Number(v) || 0), str = (v, n = 12) => String(v || '').slice(0, n);
+const MIN = 60000, HOUR = 3600000, DAY = 24 * HOUR, num = (v) => Math.max(0, Number(v) || 0), str = (v, n = 12) => String(v || '').slice(0, n);
 
 const SAFE = new WeakSet();
 export function herState(save) {
@@ -122,6 +123,38 @@ export function slotAt(from, hour) {
   return d.getTime();
 }
 const addDays = (t, k) => { const d = new Date(t); d.setDate(d.getDate() + k); return d.getTime(); };
+const midnight = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const clock = (D, min) => { const d = new Date(D); d.setHours(0, min, 0, 0); return d.getTime(); };
+const quiet = (t) => { const h = new Date(t).getHours(); return h >= HERALD.quietFrom || h < HERALD.quietTo; };
+// inside a sleep gap: the hour it lands in and the hour it leads into are both hours he has not played in for 14 days
+// (a note ten minutes before a window lands in an empty hour, but it leads into play, so it never wakes a sleeper)
+const asleep = (t, G) => Array.isArray(G) && !!G[new Date(t).getHours()] && !!G[new Date(t + HERALD.lead * MIN).getHours()];
+// 2026-12-05 (mykee: "a dynamic notification strategy ... at a particular point of time"): the moment of the note on
+// day D (any time on that day), or -1 when the day has none. win: Pulse times() { wd, we (windows, best first), gaps,
+// first (clock minute of his first session), days }. A new player (one day of play) is told at the clock time of his
+// first session; then about ten minutes before the best free window of that kind of day (weekday or weekend; the other
+// kind when this one has none yet), never in the quiet hours, never inside a sleep gap; without windows, his usual hour.
+export function slotDay(D, ctx = {}) {
+  D = midnight(D);
+  const W = ctx.win && typeof ctx.win === 'object' ? ctx.win : null;
+  if (W && num(W.days) <= 1 && W.first >= 0) {
+    const t = clock(D, W.first);
+    return !quiet(t) ? t : new Date(t).getHours() < HERALD.quietTo ? clock(D, HERALD.quietTo * 60) : clock(D, HERALD.quietFrom * 60 - HERALD.lead); // an early bird at nine, a night owl ten to nine in the evening
+  }
+  if (W) {
+    const own = weekend(D) ? W.we : W.wd, other = weekend(D) ? W.wd : W.we, list = Array.isArray(own) && own.length ? own : Array.isArray(other) ? other : [];
+    for (const w of list) {
+      if (!w || !(w.len > 0)) continue;
+      const end = clock(D, (w.h + w.len) * 60);
+      let t = clock(D, w.h * 60 + num(w.m)) - HERALD.lead * MIN;
+      if (t < clock(D, HERALD.quietTo * 60)) t = clock(D, HERALD.quietTo * 60); // a window that opens before nine: told at nine, if it is still open then
+      if (t >= end || quiet(t) || asleep(t, W.gaps)) continue; // a window deep in the evening: the next best one
+      return t;
+    }
+  }
+  const t = slotAt(D, ctx.hour == null ? -1 : ctx.hour);
+  return midnight(t) === D && !asleep(t, W && W.gaps) ? t : -1;
+}
 
 // what is true at `at`, best first for this segment. hist: [{ t, id }] already sent or planned before `at`.
 // lead(cands, moment): the Conductor (engine/index.js wires conduct.lead); without it the priorities decide.
@@ -147,11 +180,13 @@ export function plan(save, ctx = {}, now = Date.now()) {
   if (H.ok !== 1 || H.off || ctx.child) return null;
   const seg = ctx.seg && ctx.seg.key ? ctx.seg : segment();
   H.seg = seg.key;
-  const hour = ctx.hour == null ? -1 : ctx.hour, first = slotAt(now + HERALD.minAheadH * HOUR, hour);
+  const soon = now + HERALD.minAheadH * HOUR;
+  let B = midnight(soon); // the day of the first note: the first day whose moment is far enough after leaving
+  for (let i = 0; i < 3 && slotDay(B, ctx) < soon; i++) B = addDays(B, 1);
   const hist = H.sent.map((q) => ({ t: q.t, id: q.id })), out = [];
   for (const d of HERALD.series) {
-    const at = d === 1 ? first : slotAt(addDays(first, d - 1), hour);
-    if (out.length && at <= out[out.length - 1].at) continue;
+    const at = slotDay(addDays(B, d - 1), ctx);
+    if (at < soon || (out.length && at <= out[out.length - 1].at)) continue;
     if (hist.some((q) => dayOf(q.t) === dayOf(at))) continue; // one a day
     if (hist.filter((q) => q.t > at - 7 * DAY && q.t <= at).length >= HERALD.week) continue; // three in any seven days
     let C = candidates(ctx, seg, at, now, hist, ctx.lead);

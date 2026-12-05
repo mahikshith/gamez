@@ -29,7 +29,7 @@ HUB.add('ledger', {
   },
 });
 HUB.add('pulse', {
-  facts: PU.facts, line: PU.line,
+  facts: PU.facts, line: PU.line, times: PU.times,
   away: (save, now) => { const P = PU.pulseState(save); return P.seen ? (now - P.seen) / HOUR : 0; },
   open: PU.open,
   on(type, d) {
@@ -104,7 +104,8 @@ export function close(save, ctx = {}, now = Date.now()) {
   const F = HUB.ask('pulse', 'facts', [save, now], null), P = HUB.ask('oracle', 'predict', [save, { now }], null);
   // the Conductor decides between the engines that want the same day's note (one leads): the spin's, the Director's, the chest's
   const lead = (cands, moment) => { const r = HUB.ask('conduct', 'lead', [save, moment, cands, { now, walked: true, quiet: true, predict: P || undefined }], null); return r && r.order; };
-  return HUB.ask('herald', 'plan', [save, { ...ctx, hour: F ? F.bestHour : -1, seg: segment(save, now), lead }, now], null);
+  const win = HUB.ask('pulse', 'times', [save, now], null); // his free windows and sleep gaps (2026-12-05)
+  return HUB.ask('herald', 'plan', [save, { ...ctx, hour: F ? F.bestHour : -1, win, seg: segment(save, now), lead }, now], null);
 }
 export function levelStart(save, ctx = {}, now = Date.now()) { HUB.emit('levelStart', { save, ctx, now }); }
 // a level ended. r: { id, won, secs, near }; ctx: { hard, videoShown, coinShown, rewound, boosts }
