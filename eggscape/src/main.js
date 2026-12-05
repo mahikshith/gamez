@@ -109,7 +109,7 @@ import { streakFlame } from './ui/flame.js';
 import { pictoCheck, pictoCross, pictoWarn, pictoClock, pictoFlame, pictoGem, pictoTarget, pictoCracked, pictoBroken, pictoGoal, pictoPower, pictoPerk, pictoStarMinus, pictoNoVideo } from './ui/picto.js'; // icon-first cards
 import { drawRogues, drawRogueMarks, rogueEvent, drawRogueMap, drawTowerReach, TOWER_AVOID } from './render/rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
 import { drawRaiderHearts, drawWaveMarks, waveMarksW } from './render/guard.js'; // 0.8.23 Guard the Nest: the raiders' hearts, the wave marks
-import { drawStrikeWorld, strikeEvent, drawStrikeButton, drawStrikeToken, drawStrikeStage, drawStrikeChick, strikeSeat } from './render/strike.js';
+import { drawStrikeWorld, strikeEvent, drawStrikeButton, drawStrikeToken, drawStrikeStage, drawStrikeChick, strikeSeat, heartbeat as beatOf } from './render/strike.js';
 import { drawPremiumBadge } from './render/premium.js'; // the premium chicks' crown // Chick Strike powers
 import { STRIKES, STRIKE, STRIKE_FROM, EGG_STRIKES } from './data/strikes.js';
 import { focusAsk, focusStart, focusEnd, focusY, focusTrip, focusLook, focusDraw, focusUseHand, tabForKey } from './ui/focus.js'; // 0.8.16: scroll to the thing and point at it
@@ -7725,7 +7725,7 @@ const gooseIcon = (c, x, y, s) => { // a white goose head on its neck, orange be
 };
 const allyFree = () => G.sim.mode === 'easy' || !!G.fails[G.level.id];
 const allyIcon = (c, x, y, s) => { // a little rooster head: red comb, orange beak, white face, wattle
-  c.save(); if (allyIconLive) { const b = Math.sin(G.t * 5.7); c.translate(x, y + 0.3 * s); c.rotate(b * 0.06); c.translate(-x, -y - 0.3 * s); y -= Math.abs(b) * 0.03 * s; } c.lineJoin = 'round'; c.lineWidth = Math.max(1.5, s * 0.07); c.strokeStyle = '#4a2a12';
+  c.save(); if (allyIconLive) { const b = Math.sin(G.t * 5.7); c.translate(x, y + 0.3 * s); c.rotate(b * 0.06); c.translate(-x, -y - 0.3 * s); y -= Math.abs(b) * 0.03 * s + allyHop * 0.14 * s; } c.lineJoin = 'round'; c.lineWidth = Math.max(1.5, s * 0.07); c.strokeStyle = '#4a2a12';
   c.fillStyle = '#e8402e';
   for (const [dx, dy, r] of [[-0.2, -0.3, 0.15], [0, -0.38, 0.18], [0.2, -0.3, 0.15]]) { c.beginPath(); c.arc(x + dx * s, y + dy * s, r * s, 0, 7); c.fill(); c.stroke(); }
   c.beginPath(); c.ellipse(x + 0.2 * s, y + 0.3 * s, 0.1 * s, 0.15 * s, 0, 0, 7); c.fill(); c.stroke();
@@ -7747,6 +7747,7 @@ const allyIcon = (c, x, y, s) => { // a little rooster head: red comb, orange be
   c.lineWidth = Math.max(1, s * 0.035); c.beginPath(); c.moveTo(x + 0.27 * s, y + 0.13 * s); c.quadraticCurveTo(x + 0.21 * s, y + 0.14 * s, x + 0.19 * s, y + 0.08 * s); c.stroke(); // the grin at the beak's corner
   c.restore();
 };
+let allyHop = 0; // 2026-12-05: the rooster's hop on his beating button (drawAllyBtn), 0..1
 let allyIconLive = false; // faces3: the ally button is drawn live (not from the still HUD layer): the icon may move
 // a chick that reached the nest with its power unused keeps it: a glowing chick button beside the strike / ally ones
 function drawBankBtn() {
@@ -7783,10 +7784,26 @@ function drawAllyBtn() {
   const x = side ? ui.A.x1 - pad - bs : ui.A.x + pad + (strikeShown() ? bs + gap : 0), y = G.zb.bot; // Chick Strike takes the corner
   const free = allyFree() || G.allyAd, kinds = allyKinds(), can = kinds.some((k) => G.sim.allyCan(k));
   if (!can) G.allyOpen = false;
-  if (can && !G.allyOpen && !save.calm) { // a slow ring says "help is here" without nagging
-    const p = (G.t * 0.55) % 1;
-    ui.roundRect(x - 5 * u * p, y - 5 * u * p, bs + 10 * u * p, bs + 10 * u * p, 15 * u + 5 * u * p);
-    ctx.lineWidth = 2.5 * u; ctx.strokeStyle = `rgba(255,224,120,${0.7 * (1 - p)})`; ctx.stroke();
+  // 2026-12-05 (mykee 11:13, the chick ring "more noticible ... hearbeat"; the brief: the farm friend's button the same):
+  // while a friend can really be called, the button beats like a full chick ring (lub-dub), soft gold rings go out on
+  // each beat and the rooster bounces; Calm: still (no rings, no bounce)
+  const pulse = can && !G.allyOpen && !save.calm;
+  if (!pulse) G.allyCanT = null; else if (G.allyCanT == null) G.allyCanT = G.t;
+  const since = pulse ? G.t - G.allyCanT : -1, beat = pulse ? beatOf(since) : 0;
+  allyHop = pulse ? Math.max(0, Math.sin((((since % 0.525) + 0.525) % 0.525) / 0.525 * Math.PI)) : 0;
+  if (pulse) {
+    const cx = x + bs / 2, cy = y + bs / 2, R = bs * 0.62;
+    ctx.save();
+    const hg = ctx.createRadialGradient(cx, cy, R * 0.7, cx, cy, R * 1.45); // a soft gold halo that breathes with the beat
+    hg.addColorStop(0, `rgba(255,214,70,${0.4 + 1.6 * beat})`); hg.addColorStop(1, 'rgba(255,214,70,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(cx, cy, R * 1.45, 0, 7); ctx.fill();
+    for (const off of [0, 0.22]) {
+      const q = ((since - off) % 1.05) / 0.8;
+      if (since < off || q >= 1) continue;
+      ctx.globalAlpha = (1 - q) * (off ? 0.6 : 0.9); ctx.strokeStyle = off ? '#fff1a8' : '#ffcf3a'; ctx.lineWidth = (7 - 5 * q) * u;
+      ctx.beginPath(); ctx.arc(cx, cy, R * (1 + 0.6 * q), 0, 7); ctx.stroke();
+    }
+    ctx.restore();
   }
   const tk = save.wallet.tickets.ally;
   // 0.8.19: the coach shows for 8 s of a level, not the whole level (a bubble that never leaves is a nag)
@@ -7794,9 +7811,12 @@ function drawAllyBtn() {
   if (coach0 && (!G.roosterCoachAt || G.roosterCoachAt.run !== G.run)) G.roosterCoachAt = { run: G.run, t0: G.t };
   const coach = coach0 && G.t - G.roosterCoachAt.t0 < 8;
   // 0.8.15 speed: the button and its badge stand still (hudLayer) unless it is pressed, coached or open
-  const still = !btnLive('ally') && !coach && !G.allyOpen;
+  const still = !btnLive('ally') && !coach && !G.allyOpen && !pulse; // (a beating button is drawn live)
   const face = () => {
+    const sc = 1 + 1.2 * beat; // (the beat scales the drawing about its centre; the button's rect stays where it is)
+    if (sc !== 1) { ctx.save(); ctx.translate(x + bs / 2, y + bs / 2); ctx.scale(sc, sc); ctx.translate(-x - bs / 2, -y - bs / 2); }
     ui.button('ally', '', x, y, bs, bs, { kind: 'gold', icon: allyIcon, iconS: 1.45, disabled: !can, round: 15 * u });
+    if (sc !== 1) ctx.restore();
     if (!still) return;
     if (!free && can && tk > 0) allyTicket(x, y, bs, tk); else if (!free && can) drawAdBadge(ctx, x + bs - 21 * u, y + bs - 15 * u, 22 * u, 16 * u);
   };
