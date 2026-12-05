@@ -285,7 +285,7 @@ function leafPerch(ctx, k, t, seed) {
 // inner ring can be turned right under a snake crawling the channel above it, or squeezed between two: then it flutters
 // up off its twig, wings beating, to the nearest clear air (it keeps the spot it found while that stays clear), and
 // drops back onto its twig once the bodies have passed. Drawing only: the rules (sim/guard.js) still throw from the perch.
-const DODGE = { chick: 0.4, gap: 0.08, head: 0.3, max: 1.1, step: 0.1, dirs: 16, ease: 6 }; // its own radius (m, the shell cap included); the air left between them; a head is bigger than the body; the farthest it flies; the search's steps; how gently it settles back (1/s)
+const DODGE = { chick: 0.4, egg: 0.27, gap: 0.08, head: 0.3, max: 1.1, step: 0.1, dirs: 16, ease: 6 }; // its own radius (m, the shell cap included); the air left between them; a head is bigger than the body; the farthest it flies; the search's steps; how gently it settles back (1/s); egg: an egg's half length (m)
 // where the hen stands (main.js sets it each frame she is drawn: { x, y (her feet), s (her height, m), gy }): a chick riding
 // the outer ring round the bottom must not land on her head either
 export const TOWER_AVOID = { hen: null };
@@ -301,6 +301,17 @@ function towerDodge(sim, G, P, up, M, t, calm) {
     add(h.x + ((h.x - h1.x) / hl) * 0.6 * sz, h.y + ((h.y - h1.y) / hl) * 0.6 * sz, DODGE.chick + DODGE.gap + 0.08 * sz); // (and its flicking tongue)
     for (let i = 0; i < S.pts.length; i++) add(S.pts[i].x, S.pts[i].y, 0.29 * sz + DODGE.chick + DODGE.gap + DODGE.head * sz * Math.max(0, 1 - i / 4)); // (the head, then the neck narrowing to the body)
   }
+  // 2026-12-05 review: it keeps clear of the eggs and of the other chicks too (where they hang now), not just the hen
+  // and the raiders (house rule: two creatures overlapping is a bug; an egg is not a perch)
+  for (const e of sim.eggs || []) {
+    if (!e.alive || e.saved || !e.body) continue;
+    const p = e.body.getPosition(); if (Math.hypot(cx - p.x, cy - p.y) < DODGE.egg + DODGE.chick + DODGE.gap + DODGE.max) near.push(p.x, p.y, DODGE.egg + DODGE.chick + DODGE.gap);
+  }
+  for (const O of sim.rogues || []) {
+    if (!O.ours || O === G) continue;
+    const Q = sim.towerPerch(O), MO = TW.m[O.id] || {}, x = Q.x + (MO.ox || 0), y = Q.y + up + 0.02 + (MO.oy || 0);
+    if (Math.hypot(cx - x, cy - y) < 2 * DODGE.chick + DODGE.gap + DODGE.max) near.push(x, y, 2 * DODGE.chick + DODGE.gap);
+  }
   const clear = (ox, oy) => { for (let j = 0; j < near.length; j += 3) if (Math.hypot(cx + ox - near[j], cy + oy - near[j + 1]) < near[j + 2]) return false; return true; };
   let ox = 0, oy = 0;
   if (!clear(0, 0)) {
@@ -314,7 +325,7 @@ function towerDodge(sim, G, P, up, M, t, calm) {
           if (clear(x, y)) { ox = x; oy = y; found = true; }
         }
       }
-      if (!found) { ox = Math.cos(a0) * DODGE.max; oy = Math.sin(a0) * DODGE.max; }
+      if (!found) { ox = M.ox || 0; oy = M.oy || 0; } // (2026-12-05 review: no clear air in reach: it stays where it is, never jumps into another body)
     }
   }
   if (calm || M.dt === undefined || ox || oy) { M.ox = ox; M.oy = oy; } // (it gets out of the way at once ...)
