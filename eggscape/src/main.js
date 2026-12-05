@@ -10859,8 +10859,8 @@ function sunburst(cx, cy, R, col, n = 12) {
 }
 // the hen's stage on a result card: a sky window with rays (win: warm noon; fail: a soft evening)
 // frame818: no sky window (the page is the sky now): her own grassy knoll floating on the scene, a soft shadow under it
-function henStage(box, s, win, wide = false) { // wide: room on her knoll for a gift box beside her (failGift)
-  const cx = box.x + box.w / 2, ky = box.y + box.h - box.h * 0.05, kw = wide ? box.w * 0.45 : Math.min(box.w * 0.42, box.h * 0.85), kh = Math.max(10 * s, box.h * 0.06), dh = kh * 2.2;
+function henStage(box, s, win) {
+  const cx = box.x + box.w / 2, ky = box.y + box.h - box.h * 0.05, kw = Math.min(box.w * 0.42, box.h * 0.85), kh = Math.max(10 * s, box.h * 0.06), dh = kh * 2.2;
   ctx.save();
   // a little floating island: earth tapering under the grass, a soft shadow far below
   ctx.beginPath(); ctx.ellipse(cx, ky + dh + kh * 1.6, kw * 0.55, kh * 0.4, 0, 0, TAU); ctx.fillStyle = 'rgba(20,40,70,0.12)'; ctx.fill();
@@ -12426,11 +12426,10 @@ function drawFailPage() {
     if (!sd) B.push({ h: 30 * s, gap: 4 * s, draw: (x, y, w) => failWhy(x + w / 2, y, w, s) }); // (on its side: in the sky over the hen, under the stars)
     if (!sd && stH > 0) B.push({ h: stH * s, gap: 8 * s, draw: (x, y, w) => {
       const box = { x, y, w, h: stH * s };
-      const GB = null, henH = Math.min(0.685 * stH, 150) * s, hb = box; // (2026-12-05: the gift box opens in its own full-screen reveal, not beside her)
-      henStage(box, s, false, false);
-      drawCelebration(ctx, 'encourage', G.screenT, hb, { henH, calm: save.calm, pw: 0.5, clip: box }); // a tall stage gives her air, not a close-up
-      if (GB) { const ga = failGift(GB, box.x + box.w * 0.77, box.y, box.y + box.h - box.h * 0.05, Math.min(box.w * 0.27, 110 * s), s); ui.record({ x: hb.x + hb.w / 2 - henH * 0.62, y: box.y, w: henH * 1.24, h: box.h }, 'fail:hen'); if (ga) ui.record(ga, 'fail:gift'); }
-      else ui.record(box, 'fail:hen');
+      const henH = Math.min(0.685 * stH, 150) * s; // (2026-12-05: the gift box opens in its own full-screen reveal, not beside her)
+      henStage(box, s, false);
+      drawCelebration(ctx, 'encourage', G.screenT, box, { henH, calm: save.calm, pw: 0.5, clip: box }); // a tall stage gives her air, not a close-up
+      ui.record(box, 'fail:hen');
     } });
     // how close: one slot per egg needed, the ones that got home filled in (landscape: the count beside them, one row)
     const EH = sd ? 44 : 62;
@@ -12578,60 +12577,19 @@ function drawFailPage() {
   const card = stackCard(title, build(stH), { ...(sd ? sd.cardO : { full: true }), ribbon: near ? '#e0882a' : '#5a82c8', minS: u, scroll: G.fscroll, grow: 1.2, evening: true });
   if (sd) {
     const { box, henH } = sideStage(sd, { y: card.y, h: ui.A.y1 - card.y }); // (lint819: her stage runs to the screen's foot whatever the card holds, so her size and the sky over her never change)
-    const GB = failGiftOn(), hcx = GB ? box.x + Math.max(henH * 0.66, box.w * 0.3) : box.x + box.w / 2; // (a gift box: she steps aside for it)
+    const hcx = box.x + box.w / 2; // (2026-12-05: the gift box opens in its own reveal: she keeps the middle of her stage)
     drawCelebration(ctx, 'encourage', G.screenT, { ...box, x: hcx - box.w / 2 }, { henH, calm: save.calm, pw: 0.5, clip: box });
     ui.record({ x: hcx - henH * 0.6, y: box.y + box.h - henH * 1.5, w: henH * 1.2, h: henH * 1.5 }, 'fail:hen');
-    if (GB && false) { const bs = Math.min(box.x + box.w - (hcx + henH * 0.62) - 8 * card.s, henH * 0.8), ga = failGift(GB, box.x + box.w - bs * 0.55, box.y + box.h - henH * 1.5, box.y + box.h - henH * 0.05 * 1.16, bs, card.s); if (ga) ui.record(ga, 'fail:gift'); }
     // lint819: the dull stars and why it failed in the sky over her, so the card's rows fit without a scroll
     const cs = card.s, sky = box.h - henH * 1.5, R = clamp((sky - 46 * cs) / 2.85, 17 * cs, 30 * cs), sh = 2.85 * R + 10 * cs, y0 = box.y + Math.max(0, (sky - sh - 32 * cs) * 0.45);
     failStars(box.x + box.w / 2, y0, R, cs);
     failWhy(box.x + box.w / 2, y0 + sh, box.w - 8 * cs, cs);
   }
 }
-// ---- 2026-12-04 the Lucky gift box on the fail page (giftBoxFail, DR.giftBox; the accepted rules' section 2). mykee
-// 16:42: "make sure we are properly animating all those things". A scene, not a line: the box drops in beside the hen,
-// lands with a squash, wobbles, and bursts open (rays, a burst of light, sparks, her cluck); what is inside rises out of
-// it: the booster for the next try (lent, gone if not used), the egg lent for the next 2 levels, or a few coins. A
-// short line under the stage's top says what it is, faded in. Calm motion: the open box and its gift, still.
+// ---- 2026-12-04 the Lucky gift box of this loss (giftBoxFail, DR.giftBox; the accepted rules' section 2): it opens in its
+// own full-screen reveal (startGiftReveal, giftHero), never on the fail page beside her
 const c01g = (x) => clamp(x, 0, 1);
 const failGiftOn = () => (G.giftBox && G.giftBox.lv === (G.level && G.level.id) && G.li >= 0 ? G.giftBox : null);
-// B: the gift; gx: its centre; top / floor: the stage's top and the floor it stands on; bs: the box's width
-// -> the area it used (the line and the box), for the overlap record
-function failGift(B, gx, top, floor, bs, s) {
-  const t = save.calm ? 9 : G.screenT, cap = 22 * s;
-  bs = Math.max(30 * s, Math.min(bs, (floor - top - cap - 6 * s) / 1.45));
-  const cy = floor - 0.4 * bs, T0 = 0.3, LAND = 0.62, OPEN = 1.12;
-  if (t < T0) return null;
-  const cue = (k, at, name, o) => { if (!save.calm && t >= at && !B[k]) { B[k] = 1; audio.play(name, o); } };
-  cue('s0', LAND, 'egg_bump', { vol: 0.7 }); cue('s1', OPEN, 'treasure_open'); cue('s2', OPEN + 0.12, 'cluck', { pitch: 1.15 });
-  const fall = c01g((t - T0) / (LAND - T0)), y = cy - (1 - fall * fall) * (cy - top + bs); // (falling: faster as it comes)
-  const sq = t > LAND && t < LAND + 0.22 ? Math.sin(Math.PI * (t - LAND) / 0.22) : 0, wob = t > LAND + 0.2 && t < OPEN ? 0.1 * Math.sin((t - LAND - 0.2) * 26) * (1 - (t - LAND - 0.2) / (OPEN - LAND - 0.2)) : 0;
-  const op = c01g((t - OPEN) / 0.6), rise = CB.backOut((t - OPEN - 0.08) / 0.45), py = cy - 0.12 * bs - rise * 0.52 * bs + (save.calm ? 0 : Math.sin(t * 2.4) * 2 * s * c01g(t - OPEN - 0.6)), P = bs * 0.78;
-  if (t >= OPEN) { // the light behind what came out: slow rays, and a burst as it opens
-    ctx.save(); ctx.globalAlpha *= 0.55 * CB.smooth(op * 2); CB.rays(ctx, gx, py, bs * 0.85, save.calm ? 0.2 : t * 0.5, 'rgba(255,236,150,0.55)', 10); ctx.restore();
-    CB.glow(ctx, gx, py, bs * 0.6, 0.7 * CB.smooth(op * 2));
-  }
-  ctx.save(); // the box: lands (a squash), wobbles, its lid flies off
-  ctx.translate(gx, y + 0.4 * bs); ctx.rotate(wob); ctx.scale(1 + 0.12 * sq, 1 - 0.1 * sq); ctx.translate(-gx, -(y + 0.4 * bs));
-  CB.giftBox(ctx, gx, y, bs, t < OPEN ? {} : { lidX: bs * 0.55 * CB.easeOut(op), lidY: -bs * 1.1 * CB.easeOut(op), lidRot: 1.3 * op, lidA: 1 - CB.smooth((op - 0.4) / 0.6) });
-  ctx.restore();
-  if (t >= OPEN) { // what was inside: it rises, grows and bobs
-    const k = c01g(rise);
-    if (k > 0.02) {
-      ctx.save(); ctx.translate(gx, py); ctx.scale(k, k); ctx.translate(-gx, -py);
-      if (B.kind === 'boost') drawBoosterIcon(ctx, B.id, gx, py, P, G.t);
-      else if (B.kind === 'loan') drawSkinPreview(ctx, B.id, gx, py, P * 1.1, G.t);
-      else for (const [dx, dy] of [[-0.24, 0.14], [0.24, 0.14], [0, -0.12]]) drawCoin(ctx, gx + dx * P, py + dy * P, P * 0.26, G.t);
-      ctx.restore();
-    }
-    CB.burst(ctx, gx, cy - 0.1 * bs, bs * 0.95, (t - OPEN) / 0.6);
-    CB.sparks(ctx, gx, cy - 0.15 * bs, bs * 0.32, (t - OPEN) / 0.85, 10, 0.4);
-  }
-  const la = CB.smooth((t - OPEN - 0.45) / 0.35), line = B.kind === 'boost' ? 'For your next try' : B.kind === 'loan' ? `Yours ${B.n} levels` : '+' + B.n;
-  if (la > 0.01) { ctx.save(); ctx.globalAlpha *= la; ui.text(line, gx, Math.max(top + cap / 2, cy - 0.64 * bs - P * 0.55 - cap / 2) + (1 - la) * 6 * s, { size: 16 * s, align: 'center', maxW: bs * 1.7, color: '#fff', stroke: 'rgba(30,40,80,0.75)', strokeW: 3.5 * s, tag: 'fail:giftline', group: 'fail:gift' }); ctx.restore(); }
-  const y0 = Math.min(py - P * 0.55, cy - 0.6 * bs), x0 = gx - Math.max(bs * 0.48, P * 0.5); // (the line is recorded on its own)
-  return { x: x0, y: y0, w: 2 * (gx - x0), h: cy + 0.42 * bs - y0 };
-}
 // why it failed: an icon and two or three words, centred on cx (the ribbon says the same); 30 * s tall from y
 function failWhy(cx, y, w, s) {
   const st = G.sim.stats(), near = st.target >= 2 && st.saved === st.target - 1, timeout = !!G.sim.timeLimit && G.sim.timeLeft <= 0;
