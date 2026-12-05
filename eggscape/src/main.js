@@ -3859,6 +3859,48 @@ function gotIap(sku) {
   const rows = P.bank ? [{ art: 'coins', text: 'Bank coins' }] : iapRows(sku, LEVELS.length);
   startGot({ name: P.name, sku, items: gotItems(rows), coins: rows[0] && rows[0].art === 'coins' ? (P.coins || 0) : 0 });
 }
+// 2026-12-05 (mykee 04:47: "Make it proper animated, full screen and loose that cream color ... the design needs to be
+// consistent"): the Lucky gift box on a loss is the game's own full-screen reveal (YOU GOT!), not a small box in the fail
+// card's corner. The hero: the box falls in, lands with a squash, wobbles, its lid flies off in a burst and what was
+// inside rises out of it; the reveal's row then shows it with its count, and a lent booster flies to the next try.
+// Drawn about (0, 0), S its stage's size; t from the reveal's start (calm: the open box and its gift, still).
+function giftHero(R, S, t) {
+  const B = R.gift, bs = S * 0.4, cy = S * 0.2, LAND = 0.3, OPEN = 0.62, calm = save.calm;
+  const cue = (k, at, name, o) => { if (!calm && t >= at && !R[k]) { R[k] = 1; audio.play(name, o); } };
+  cue('g0', LAND, 'egg_bump', { vol: 0.8 }); cue('g1', OPEN, 'treasure_open'); cue('g2', OPEN + 0.1, 'tada'); cue('g3', OPEN + 0.2, 'cluck', { pitch: 1.15 });
+  if (!calm && t >= OPEN && !R.gb) { R.gb = 1; buzz('treasure'); }
+  const fall = clamp(t / LAND, 0, 1), y = cy - (1 - fall * fall) * S * 1.6;
+  const sq = t > LAND && t < LAND + 0.16 ? Math.sin(Math.PI * (t - LAND) / 0.16) : 0, wob = t > LAND + 0.12 && t < OPEN ? 0.12 * Math.sin((t - LAND - 0.12) * 30) * (1 - (t - LAND - 0.12) / (OPEN - LAND - 0.12)) : 0;
+  const op = clamp((t - OPEN) / 0.55, 0, 1), rise = CB.backOut((t - OPEN - 0.05) / 0.45), P = bs * 0.8, py = cy - 0.2 * bs - clamp(rise, 0, 2) * 0.62 * bs + (calm ? 0 : Math.sin(t * 2.4) * 0.012 * S * clamp(t - OPEN - 0.6, 0, 1));
+  if (t >= OPEN) CB.glow(ctx, 0, py, bs * 0.75, 0.8 * CB.smooth(op * 2));
+  if (!calm && t < LAND) { ctx.save(); ctx.globalAlpha *= 0.35 * fall; ctx.fillStyle = '#fff6c8'; for (let q = 0; q < 3; q++) { const qx = (q - 1) * bs * 0.22; ctx.fillRect(qx - 1.5, y - bs * (0.9 + 0.5 * q), 3, bs * 0.55); } ctx.restore(); } // (its fall: speed lines over it)
+  ctx.save(); ctx.globalAlpha *= 0.3 * fall; ctx.fillStyle = '#10142a'; ctx.beginPath(); ctx.ellipse(0, cy + 0.43 * bs, bs * 0.46 * (0.6 + 0.4 * fall) * (1 + 0.15 * sq), bs * 0.07, 0, 0, TAU); ctx.fill(); ctx.restore(); // (its shadow grows as it comes)
+  ctx.save(); ctx.translate(0, y + 0.4 * bs); ctx.rotate(wob); ctx.scale(1 + 0.14 * sq, 1 - 0.12 * sq); ctx.translate(0, -(y + 0.4 * bs));
+  CB.giftBox(ctx, 0, y, bs, t < OPEN ? {} : { lidX: bs * 0.7 * CB.easeOut(op), lidY: -bs * 1.3 * CB.easeOut(op), lidRot: 1.5 * op, lidA: 1 - CB.smooth((op - 0.45) / 0.55) });
+  ctx.restore();
+  if (t >= OPEN) {
+    const k = clamp(rise, 0, 1.2);
+    if (k > 0.02) {
+      ctx.save(); ctx.translate(0, py); ctx.scale(k, k);
+      if (B.kind === 'boost') drawBoosterIcon(ctx, B.id, 0, 0, P, G.t);
+      else if (B.kind === 'loan') drawSkinPreview(ctx, B.id, 0, 0, P * 1.1, G.t);
+      else for (const [dx, dy] of [[-0.24, 0.14], [0.24, 0.14], [0, -0.12]]) drawCoin(ctx, dx * P, dy * P, P * 0.26, G.t);
+      ctx.restore();
+    }
+    CB.burst(ctx, 0, cy - 0.1 * bs, bs * 0.95, (t - OPEN) / 0.5);
+    CB.sparks(ctx, 0, cy - 0.15 * bs, bs * 0.42, (t - OPEN) / 0.85, 14, 0.4);
+    if (!calm) CB.confetti(ctx, 0, py, t - OPEN, { n: 34, speed: S * 1.6, g: S * 1.5, life: 1.9, seed: 7, size: Math.max(6, S * 0.024) });
+  }
+}
+// the reveal for this loss's gift (once, a beat after the fail page comes in, so the loss reads first)
+function startGiftReveal(B) {
+  B.shown = 1;
+  const it = B.kind === 'boost' ? { name: E.BOOSTERS[B.id].name, what: E.BOOSTERS[B.id].line, items: [{ art: 'boost:' + B.id, label: '+1', lent: true }], line: 'Free on your next try' }
+    : B.kind === 'loan' ? { name: ((E.SKINS[B.id] || {}).name || 'Lucky') + ' egg', what: 'A lucky gift for losing twice', items: [{ art: 'egg:' + B.id, label: B.n + ' levels' }], line: `Yours for ${B.n} levels` }
+    : { name: 'Lucky gift', what: 'A lucky gift for losing twice', coins: B.n, coins0: B.c0, items: [{ art: 'coins', label: '+' + B.n }] };
+  startGot({ ...it, gift: B, quiet: true });
+  G.got.end += 0.3; G.got.land += 0.3; // (the box opens first: what was inside lands a beat later)
+}
 function drawGot() {
   const R = G.got, calm = save.calm, A = ui.A, u = ui.u, t = calm ? R.end + 1 : G.t - R.t0, ink = 'rgba(60,28,6,0.9)';
   if (!calm) {
@@ -3905,7 +3947,8 @@ function drawGot() {
   }
   // the prize: the bundle's banner art, or the item itself
   const hw = Math.min(A.w - 30 * u, S * 1.05);
-  pop(0.1, cx, heroY, () => {
+  if (R.gift) { ctx.save(); ctx.translate(cx, heroY); ctx.scale(m, m); giftHero(R, hh * 1.5, calm ? 9 : t); ctx.restore(); } // (2026-12-05 the Lucky gift: it drops, lands, wobbles and bursts open in the reveal's own light)
+  else pop(0.1, cx, heroY, () => {
     ctx.scale(m, m);
     if (R.sku) drawIapBanner(ctx, R.sku, 0, 0, hw, hh, G.t, save.wallet);
     else if (R.art) spinArt(ctx, R.art, 0, 0, hh * 1.5, G.t, R.art === 'chest' && !save.calm ? G.t - R.t0 - 0.45 : undefined); // a wheel prize; a chest (daily, star, bonus) opens on the card: it rattles, then bursts open as its things pop in
@@ -12316,6 +12359,7 @@ function drawFailPage() {
   if (sd) { ctx.save(); ctx.globalAlpha = 0.6; sunburst(sd.x + sd.w / 2, A.y + A.h * 0.62, Math.min(sd.w * 0.62, A.h * 0.6), 'rgba(200,214,255,0.1)'); ctx.restore(); }
   const ways = skipWays(), rew = !G.usedRewind && G.sim.canRewind(), hl = rew && G.li >= 0 ? DR.hotLost(save) : 0;
   const vidR = G.freeRewind || helpOk(), coinR = rew && !G.freeRewind && (!ads.premium || !vidR) && G.li >= 0, price = DR.rewindPrice((G.rewindBuys || {})[G.level.id]); // (2026-12-04 vidR: the video Rewind is free help, inside the day's allowance)
+  { const GR = failGiftOn(); if (GR && !GR.shown && G.screenT > 0.9 && !modalOpen()) startGiftReveal(GR); }
   const GBf = failGiftOn(), Hp0 = G.failHelp && !(GBf && GBf.kind === 'boost' && G.failHelp.id === GBf.id) ? G.failHelp : null, BH = FAIL_BTN, three = stuck3(); // (2026-12-04: the gift box's booster is not offered again beside it)
   // 0.8.15 "So close": one egg short of the goal is the best moment to offer the way back in (research: the near miss is
   // where a continue is worth most to the player). The page says so, the missing slot glows, and Rewind leads; RETRY stays
@@ -12338,8 +12382,8 @@ function drawFailPage() {
     if (!sd) B.push({ h: 30 * s, gap: 4 * s, draw: (x, y, w) => failWhy(x + w / 2, y, w, s) }); // (on its side: in the sky over the hen, under the stars)
     if (!sd && stH > 0) B.push({ h: stH * s, gap: 8 * s, draw: (x, y, w) => {
       const box = { x, y, w, h: stH * s };
-      const GB = failGiftOn(), henH = Math.min(0.685 * stH, 150) * s * (GB ? 0.84 : 1), hb = GB ? { ...box, x: box.x + box.w * 0.3 - box.w * 0.29, w: box.w * 0.58 } : box; // (a gift box: she steps left, a little smaller, so her flapping wing stays off it)
-      henStage(box, s, false, !!GB);
+      const GB = null, henH = Math.min(0.685 * stH, 150) * s, hb = box; // (2026-12-05: the gift box opens in its own full-screen reveal, not beside her)
+      henStage(box, s, false, false);
       drawCelebration(ctx, 'encourage', G.screenT, hb, { henH, calm: save.calm, pw: 0.5, clip: box }); // a tall stage gives her air, not a close-up
       if (GB) { const ga = failGift(GB, box.x + box.w * 0.77, box.y, box.y + box.h - box.h * 0.05, Math.min(box.w * 0.27, 110 * s), s); ui.record({ x: hb.x + hb.w / 2 - henH * 0.62, y: box.y, w: henH * 1.24, h: box.h }, 'fail:hen'); if (ga) ui.record(ga, 'fail:gift'); }
       else ui.record(box, 'fail:hen');
@@ -12347,7 +12391,7 @@ function drawFailPage() {
     // how close: one slot per egg needed, the ones that got home filled in (landscape: the count beside them, one row)
     const EH = sd ? 44 : 62;
     B.push({ h: EH * s, gap: 8 * s, draw: (x, y, w) => {
-      ui.well(x, y, w, EH * s, { s });
+      ui.roundRect(x, y, w, EH * s, (sd ? 22 : 18) * s); ctx.fillStyle = 'rgba(20,28,64,0.34)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.stroke(); // (2026-12-05: dark glass like the HUD's pills, never cream paper)
       const lab = `${st.saved}/${st.target}`, lw = sd ? ui.measure(lab, 17 * s) + 14 * s : 0;
       const n = Math.max(1, st.target), sp = Math.min(30 * s, (w - 20 * s - lw) / n), es = Math.min(26 * s, sp * 0.95), mid = x + (w - lw) / 2;
       for (let i = 0; i < n; i++) {
@@ -12362,8 +12406,8 @@ function drawFailPage() {
         } else drawEggIcon(ctx, ex, ey, es, 'slot');
       }
       ui.record({ x: mid - n * sp / 2, y: y + (sd ? EH / 2 - 13 : 7) * s, w: n * sp, h: 26 * s }, 'fail:eggs');
-      if (sd) ui.text(lab, mid + n * sp / 2 + 10 * s, y + EH / 2 * s, { size: 17 * s, maxW: lw, color: C.ink, tag: 'fail:stat', group: 'fail:eggs' });
-      else ui.text(lab, x + w / 2, y + 47 * s, { size: 17 * s, align: 'center', maxW: w - 16 * s, color: C.ink, tag: 'fail:stat', group: 'fail:eggs' }); // (the count is the eggs' own caption: one group)
+      if (sd) ui.text(lab, mid + n * sp / 2 + 10 * s, y + EH / 2 * s, { size: 17 * s, maxW: lw, color: '#fff', stroke: 'rgba(20,28,64,0.6)', strokeW: 3 * s, tag: 'fail:stat', group: 'fail:eggs' });
+      else ui.text(lab, x + w / 2, y + 47 * s, { size: 17 * s, align: 'center', maxW: w - 16 * s, color: '#fff', stroke: 'rgba(20,28,64,0.6)', strokeW: 3 * s, tag: 'fail:stat', group: 'fail:eggs' }); // (the count is the eggs' own caption: one group)
     } });
     if (SP.banked(save) > 0) B.push(spinRowBlock(s, { cheer, quiet: top !== 'spin' })); // 0.8.15: a spin that waits (the cheer-up spin after three losses lands here)
     else if (prog) B.push({ h: 26 * s, gap: 4 * s, draw: (x, y, w) => leadLine(prog, x + w / 2, y + 13 * s, s, { size: 15, ink: C.info, maxW: w, tag: 'fail:near' }) });
@@ -12408,7 +12452,7 @@ function drawFailPage() {
     const RH = sd ? 62 : 68;
     // lint819: on its side the row C buttons (Skip, Levels) stand beside RETRY as square picture buttons, so nothing
     // scrolls under the screen's edge (RETRY was a 5 px sliver at 853x384)
-    const sqBtns = (x, y, h) => { let bx = x; if (!three && ways.length) { skipSq(ways[0], bx, y, h); bx += (ways[0] === 'coins' ? 1.9 : 1) * h + 10 * s; } ui.button('levels', '', bx, y, h, h, { kind: 'tertiary', icon: ICON.grid, iconS: 1.4 }); return bx + h + 10 * s - x; };
+    const sqBtns = (x, y, h) => { let bx = x; if (!three && ways.length) { skipSq(ways[0], bx, y, h); bx += (ways[0] === 'coins' ? 1.9 : 1) * h + 10 * s; } ui.button('levels', '', bx, y, h, h, { kind: 'secondary', icon: ICON.grid, iconS: 1.4 }); return bx + h + 10 * s - x; };
     // 0.8.21 spend821 "Retry with <booster>": the booster that answers how it was lost, at its coin price, beside RETRY
     // (one tap: the coins fly into it and the retry starts with it armed); not on the stuck row, which has its own help
     const RW = G.retryWith && G.retryWith.run === G.run && !three ? G.retryWith : null, SKf = G.li >= 0 ? stakeNow() : null;
@@ -12460,7 +12504,7 @@ function drawFailPage() {
       else if (way === 'ad') ui.button('skip:ad', 'Skip level', x, y, w, h, ads.premium ? { kind: 'secondary', icon: ICON.next, size: 18 * s } : { kind: 'ad', ad: true, size: 18 * s });
       else ui.button('skip:coins', 'Skip ' + SKIP_COINS, x, y, w, h, { kind: save.wallet.coins >= SKIP_COINS ? 'gold' : 'off', dim: 1, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 18 * s }); // too few coins: the tap opens Get more
     };
-    const lvBtn = (x, y, w, h) => ui.button('levels', 'Levels', x, y, w, h, { kind: 'tertiary', icon: ICON.grid, size: 18 * s });
+    const lvBtn = (x, y, w, h) => ui.button('levels', 'Levels', x, y, w, h, { kind: 'secondary', icon: ICON.grid, size: 18 * s }); // (2026-12-05: the pause page's blue, never cream)
     function skipSq(way, x, y, h) { // the same three ways as a picture button (on its side, beside RETRY)
       if (way === 'ticket') ui.button('skip:ticket', '', x, y, h, h, { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.3 });
       else if (way === 'ad') ui.button('skip:ad', '', x, y, h, h, ads.premium ? { kind: 'secondary', icon: ICON.next, iconS: 1.3 } : { kind: 'ad', ad: true, icon: ICON.next, iconS: 1.1 });
@@ -12487,7 +12531,7 @@ function drawFailPage() {
     const GB = failGiftOn(), hcx = GB ? box.x + Math.max(henH * 0.66, box.w * 0.3) : box.x + box.w / 2; // (a gift box: she steps aside for it)
     drawCelebration(ctx, 'encourage', G.screenT, { ...box, x: hcx - box.w / 2 }, { henH, calm: save.calm, pw: 0.5, clip: box });
     ui.record({ x: hcx - henH * 0.6, y: box.y + box.h - henH * 1.5, w: henH * 1.2, h: henH * 1.5 }, 'fail:hen');
-    if (GB) { const bs = Math.min(box.x + box.w - (hcx + henH * 0.62) - 8 * card.s, henH * 0.8), ga = failGift(GB, box.x + box.w - bs * 0.55, box.y + box.h - henH * 1.5, box.y + box.h - henH * 0.05 * 1.16, bs, card.s); if (ga) ui.record(ga, 'fail:gift'); }
+    if (GB && false) { const bs = Math.min(box.x + box.w - (hcx + henH * 0.62) - 8 * card.s, henH * 0.8), ga = failGift(GB, box.x + box.w - bs * 0.55, box.y + box.h - henH * 1.5, box.y + box.h - henH * 0.05 * 1.16, bs, card.s); if (ga) ui.record(ga, 'fail:gift'); }
     // lint819: the dull stars and why it failed in the sky over her, so the card's rows fit without a scroll
     const cs = card.s, sky = box.h - henH * 1.5, R = clamp((sky - 46 * cs) / 2.85, 17 * cs, 30 * cs), sh = 2.85 * R + 10 * cs, y0 = box.y + Math.max(0, (sky - sh - 32 * cs) * 0.45);
     failStars(box.x + box.w / 2, y0, R, cs);
