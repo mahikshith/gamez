@@ -6026,7 +6026,12 @@ function drawStrikeBtn() {
   const r = strikeBtnRect(), K = G.sim.stk;
   if (G.stkM0 != null && K.m - G.stkM0 > 0.02 && !K.fly) G.stkGainT = G.t; // 2026-12-05: a gain (an egg saved, an orb) pops the ring (the clock's slow fill does not)
   G.stkM0 = K.m;
+  // 2026-12-05: with the farm friend's button beside it, each button's glow stays on its own side of the gap between
+  // them (both beating at once, the halos ran into each other and read as one smudge)
+  const sideBy = !G.zb.side && allyShown() && !allyGone();
+  if (sideBy) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, r.x + r.w + 4 * ui.u, 1e5); ctx.clip(); }
   drawStrikeButton(ctx, r.x, r.y, r.w, { id: K.id, m: K.m, busy: !!(K.fly || K.phx || K.spent), t: G.t, fullT: G.stkFullT, wobT: G.stkWob, gainT: G.stkGainT, pressed: ui.pressedId === 'strike', calm: save.calm });
+  if (sideBy) ctx.restore();
   chgNudgeTick();
   if (G.chgFx && G.chgFx.coins && G.chgPill && G.t < G.chgFx.hold) chgPurse(G.chgPill, 'chg:purse:fly'); // (the coins leave the sheet's purse for the ring)
   if (G.chgFx && G.t - G.chgFx.t0 < 0.9 && !save.calm) { const k = (G.t - G.chgFx.t0) / 0.9; CB.burst(ctx, r.x + r.w / 2, r.y + r.w / 2, r.w * 1.1, k); CB.sparks(ctx, r.x + r.w / 2, r.y + r.w / 2, r.w * 0.7, k, 10, 3); } // a Chick Charge landed: the ring bursts gold
@@ -7914,6 +7919,7 @@ function drawAllyBtn() {
   if (pulse) {
     const cx = x + bs / 2, cy = y + bs / 2, R = bs * 0.62;
     ctx.save();
+    if (!side && strikeShown()) { ctx.beginPath(); ctx.rect(x - 4 * u, 0, 1e5, 1e5); ctx.clip(); } // (its glow stays on its side of the gap: see drawStrikeBtn)
     const hg = ctx.createRadialGradient(cx, cy, R * 0.7, cx, cy, R * 1.45); // a soft gold halo that breathes with the beat
     hg.addColorStop(0, `rgba(255,214,70,${0.4 + 1.6 * beat})`); hg.addColorStop(1, 'rgba(255,214,70,0)');
     ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(cx, cy, R * 1.45, 0, 7); ctx.fill();
