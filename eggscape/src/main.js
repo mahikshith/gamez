@@ -1686,6 +1686,10 @@ function keyboardTurn(dt) {
 // ---------------------------------------------------------------- buttons
 async function press(id) {
   if (DIAG_MARK.test(id)) diag.mark(id); // the speed log: a hitch right after one of these names it
+  // 2026-12-05 review: the fail page's buttons wait for the Lucky gift. Its reveal opens a beat after the page (so the loss
+  // reads first); a tap before that (RETRY at 0.88 s) used to start the try with the gift never seen (its lent booster and
+  // the day's free help spent on nothing). Now such a tap opens the reveal at once and does nothing else.
+  if (G.screen === 'fail' && !G.got && !modalOpen()) { const GR = failGiftOn(); if (GR && !GR.shown) { startGiftReveal(GR); return; } }
   { const k = tallyKey(id); if (k) ENG.tally.took(save, k); }
   ledger(ledWhy); ledWhy = ledWhyOf(id); // what changed before this press is filed under the last reason; what this press changes, under its own
   { const b = ui.buttons.find((q) => q.id === id); if (b && b.w < ui.w * 1.5) G.pressAt = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; } // coins a press brings fly from its button (purse.gain)
