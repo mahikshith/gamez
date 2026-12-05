@@ -1619,7 +1619,7 @@ function backPress() {
     if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.detail) press('dt:close'); // (a pay page opened from an offer, Home or Settings: back to that page)
-    else if (G.offer) press('of:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.leaveAsk) press('leave:stay');
+    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.leaveAsk) press('leave:stay');
     else if (G.treasure) G.treasure = null; else if (G.nudge) press('nudge:no'); else if (G.skipAsk) G.skipAsk = null; else if (G.stuckAsk) press('stuck:no');
     else if (G.chg) press('chg:close');
     return true;
@@ -2029,6 +2029,15 @@ async function press(id) {
       }
       break;
     }
+    case 'af:see': case 'af:no': // the "Go ad-free" card: the shop's Featured page on The Whole Coop, or "Not now" (the gate backs off)
+      if (G.adFree) { BR.adFreeNote(save, id === 'af:see' ? 'yes' : 'no', {}, Date.now()); BR.why(save, 'win', id === 'af:see' ? 'adfree:yes' : null, id === 'af:see' ? 'the ad-free card: See ad-free' : 'the ad-free card: Not now'); persist(); }
+      G.adFree = null;
+      if (id === 'af:see') openAdFree();
+      break;
+    case 'pause:noads': case 'chip:break': // the pause page's "No ads", the chip after a break: the same Featured page
+      if (id === 'chip:break') { BR.chipNote(save, 'yes'); BR.why(save, 'home', 'chip:break', 'the chip after a break was tapped'); persist(); }
+      G.skipChip = null; openAdFree();
+      break;
     case 'of:no': // "No thanks" on an offer
       if (G.offer) { OF.markDismissed(save, G.offer, Date.now(), G.offer.lv); BR.note(save, 'no', { id: G.offer.id }); if (!G.offer.sku) BR.note(save, 'videoNo'); persist(); }
       G.offer = null;
@@ -2683,9 +2692,21 @@ async function breakThen(fn, info = {}) {
   if (G.adBusy) return;
   G.adBusy = true; G.adVis = 0;
   portal.gameplayStop();
-  try { await ads.between({ levelId: G.level && G.li >= 0 ? G.level.id : 0, afterFail: G.screen === 'fail' || (G.li >= 0 && G.level && DR.frustration(save, G.level.id) >= 0.5), ...info }); } catch (_) {} // no ad break on a losing streak
+  let shown = false;
+  try { shown = await ads.between({ levelId: G.level && G.li >= 0 ? G.level.id : 0, afterFail: G.screen === 'fail' || (G.li >= 0 && G.level && DR.frustration(save, G.level.id) >= 0.5), ...info }); } catch (_) {} // no ad break on a losing streak
   G.adBusy = false;
   fn();
+  if (shown === true) breakChip();
+}
+// 2026-12-05 (mykee 13:00: "include these kind of ideas which direct them to shop and ads"): after an ad break closed, a
+// small chip "Skip these breaks forever" for 4 s (drawSkipChip; a tap opens the ad-free Featured page). The Brain's chipOk
+// rules it: once a day, backing off after each one left untapped, never to an ad-free owner or where no money is sold.
+function breakChip() {
+  const now = Date.now(), r = BR.chipOk(save, { now, store: ads.moneyShop });
+  if (!r.ok) { BR.why(save, 'home', null, 'chip:break: ' + r.why, now); return false; }
+  BR.chipNote(save, 'show', now); BR.why(save, 'home', 'chip:break', r.why, now); persist();
+  G.skipChip = { t0: G.t, kind: 'break' };
+  return true;
 }
 
 // keepIt: a reward tied to a moment that will pass ({ kind: 'coins' | 'spin', n, key, kept() }): met with no video to
@@ -2912,7 +2933,7 @@ const storeState = () => ({ wallet: save.wallet, t: G.t, flash: G.storeFlash ? {
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -2929,6 +2950,7 @@ function drawModals() {
     else if (G.chickBuy) drawChickBuy();
     else if (G.detail) drawDetail();
     else if (G.spendAsk) drawSpendAsk();
+    else if (G.adFree) drawAdFree();
     else if (G.offer) drawOffer();
     else if (G.nudge) drawNudge();
     else if (G.ageAsk) drawAgeAsk();
@@ -3179,6 +3201,7 @@ function offerMoments() {
     if (sc === 'title' && OF.needsAge(save, ads.moneyShop) && !G.ageLater) { G.ageAsk = true; return; } // first launch, once the home is up
     if (earlyDays()) return; // nothing sold before L3 is won
     if (spendAskTry('home')) return; // 0.8.21 spend821: "you can get it" (the Brain's gate rules it), first
+    if (adFreeTry('home')) return; // 2026-12-05: a streak of 3 wins: the ad-free card waits for the run to pause at home
     if (BR.gate(save, 'home').nudge && homeNudge(Date.now())) return; // the Director's nudge comes first; the paid offer can wait for another visit
   } else if ((sc === 'win' || sc === 'fail') && G.screenT > 1 && G.li >= 0 && !(sc === 'win' && (revealing(G.result) || winBusy(G.result)))) { G.offerTried = true; if ((sc === 'fail' && G.failHelp) || earlyDays()) return; } // one help on a fail card, never two
   else if (sc === 'intro' && G.screenT > 0.3 && G.li >= 0) { G.offerTried = true; G.introTip = null; if (earlyDays()) return; } // the intro's gentle chick line
@@ -3188,7 +3211,7 @@ function offerMoments() {
     if (remAskOk(mo)) { remAskShow(mo); return; }
   }
   const moment = sc === 'title' || sc === 'levels' ? 'home' : sc;
-  if (moment === 'win' && rateMaybe()) return; // 2026-12-05: the store's rating window takes this happy moment's one ask
+  if (moment === 'win' && (rateMaybe() || adFreeTry('win'))) return; // 2026-12-05: the store's rating window or the ad-free card take this happy moment's one ask
   if (moment === 'win' && spendAskTry('win')) return; // 0.8.21 spend821: after the win's celebration, "you can get it" first
   const ctx2 = offerCtx();
   if (moment === 'intro') {
@@ -3335,6 +3358,51 @@ function rateMaybe() {
   if (!ads.askReview()) { BR.why(save, 'win', null, 'rate: no store window here', now); return false; } // (the web: nothing, nothing counted)
   BR.rateNote(save, ctx2, now); BR.why(save, 'win', 'rate', 'the store\'s rating window: ' + r.why, now); persist();
   return true;
+}
+// "Enjoying Eggscape? Go ad-free and keep every bonus": a full-screen card in the reveal's look (the dark sunburst, The
+// Whole Coop's own banner), "See ad-free" opens the shop's Featured page on The Whole Coop ($4.99, mykee 2026-12-02:
+// optimise for 4.99) with Unlock Everything ($2.99) beside it; "Not now" is a "no" the gate backs off from. The Brain's
+// adFreeOk rules when: once a week, from level 8 won, after a 3-star win or a streak of 3, never to an ad-free owner.
+function adFreeTry(moment) {
+  if (G.adFree || G.li < 0 && moment === 'win') return false;
+  const now = Date.now(), hot = DR.hotCount(save), good = moment === 'win' ? !!(G.result && G.result.stars === 3) : hot >= ADFREE_STREAK;
+  const r = BR.adFreeOk(save, { now, good, moment, store: ads.moneyShop, session: SESSION.id });
+  if (!r.ok) { BR.why(save, moment, null, 'adfree: ' + r.why, now); return false; }
+  BR.adFreeNote(save, 'show', { session: SESSION.id }, now); BR.why(save, moment, 'adfree', 'the ad-free card: ' + r.why, now); persist();
+  G.adFree = { t0: G.t }; G.offerShownV = spendVisit(); audio.play('ui_open');
+  return true;
+}
+const ADFREE_STREAK = 3;
+function openAdFree() { G.settingsOpen = false; openStore('deals', 'iap:eggscape_collector', true); }
+function drawAdFree() {
+  const F = G.adFree, A = ui.A, u = ui.u, calm = save.calm, t = calm ? 9 : G.t - F.t0, ink = 'rgba(40,18,4,0.92)';
+  const wide = A.w > A.h * 1.15, sc = clamp(Math.min(A.w / 450, A.h / 800), 0.8, 1.25);
+  const colX = wide ? A.x + A.w * 0.73 : A.cx, colW = wide ? A.w * 0.46 - 24 * u : A.w - 32 * u, btnW = Math.min(colW, 400 * u);
+  const ts = Math.min(40 * u, colW * 0.1, 40 * sc), ls = Math.min(21 * u, colW * 0.058), BH = 64 * Math.min(sc, 1.1), NH = 54 * Math.min(sc, 1.1), gap = 14 * u;
+  // the words and the buttons: on a phone held upright from the thumb's end up (the prize fills the room above them, no
+  // empty band); on its side in the right column, the prize big on the left
+  const colH = ts * 1.3 + gap * 0.6 + ls * 1.3 + 2 * gap + BH + gap + NH;
+  const cTop = wide ? A.cy - colH / 2 : A.y1 - 18 * u - colH, titleY = cTop + ts * 0.65, lineY = titleY + ts * 0.65 + gap * 0.6 + ls * 0.65, sY = lineY + ls * 0.65 + 2 * gap, nY = sY + BH + gap;
+  const top = A.y + (wide ? 12 * u : 64 * u), room = wide ? A.h - 24 * u : cTop - top - 12 * u; // (upright: the purse's row stays clear)
+  const bw = wide ? Math.min(A.w * 0.5, room * 1.45) : Math.min(A.w - 24 * u, room * 1.45, 640 * u), bh = bw * 0.5;
+  const heroX = wide ? A.x + A.w * 0.27 : A.cx, heroY = wide ? A.cy : Math.max(top + room * 0.5, cTop - 3 * gap - bh * 0.62); // (the prize sits just over the words: one group, no empty band between; the light fills the top)
+  revealBack(heroX, heroY, clamp(t / 0.18, 0, 1));
+  ctx.save(); ctx.globalAlpha = clamp(t / 0.25, 0, 1);
+  sunburst(heroX, heroY, Math.max(bw, A.h * 0.6) * 1.15, 'rgba(255,226,140,0.17)', 14);
+  const g = ctx.createRadialGradient(heroX, heroY, 0, heroX, heroY, bw * 0.75); g.addColorStop(0, 'rgba(255,220,120,0.4)'); g.addColorStop(1, 'rgba(255,220,120,0)');
+  ctx.fillStyle = g; ctx.fillRect(heroX - bw, heroY - bw, 2 * bw, 2 * bw);
+  ctx.restore();
+  { const k = calm ? 1 : backK((t - 0.1) / 0.34); // The Whole Coop's own banner pops in
+    if (k > 0.01) { ctx.save(); ctx.translate(heroX, heroY); ctx.scale(k, k); drawIapBanner(ctx, 'eggscape_collector', 0, 0, bw, bh, G.t, save.wallet); ctx.restore(); } }
+  ui.record({ x: heroX - bw / 2, y: heroY - bh * 0.62, w: bw, h: bh * 1.24 }, 'af:hero');
+  const rise = (t0) => { const p = calm ? 1 : clamp((t - t0) / 0.28, 0, 1); return { a: p, dy: (1 - CB.smooth(p)) * 18 * u }; }; // the words and buttons rise in (never cut off)
+  const w1 = rise(0.3), w2 = rise(0.45), w3 = rise(0.55);
+  if (w1.a > 0) { ctx.save(); ctx.globalAlpha *= w1.a;
+    ui.text('Enjoying Eggscape?', colX, titleY + w1.dy, { size: ts, align: 'center', color: '#fff6c8', stroke: ink, strokeW: 5 * u, maxW: colW - 8 * u, tag: 'af:title' });
+    ui.text('Go ad-free and keep every bonus', colX, lineY + w1.dy, { size: ls, align: 'center', color: '#ffffff', stroke: ink, strokeW: 4 * u, maxW: colW - 8 * u, tag: 'af:line' });
+    ctx.restore(); }
+  if (w2.a > 0) { ctx.save(); ctx.globalAlpha *= w2.a; ui.button('af:see', 'See ad-free', colX - btnW / 2, sY + w2.dy, btnW, BH, { kind: 'gold', shimmer: !calm, size: 24 * Math.min(sc, 1.1), icon: (c, X, Y, S) => pictoNoVideo(c, X, Y, S * 0.9), iconS: 1.4 }); ctx.restore(); }
+  if (w3.a > 0) { ctx.save(); ctx.globalAlpha *= w3.a; ui.button('af:no', 'Not now', colX - btnW / 2, nY + w3.dy, btnW, NH, { kind: 'tertiary', size: 20 * Math.min(sc, 1.1) }); ctx.restore(); }
 }
 // 0.8.21 spend821 the spend prompt ("you can get it"): when the purse first reaches a thing the player looked at in the
 // shop, tried, pinned as his savings goal, or whose kind his taste favours (director.js promptFor), one card at a calm
@@ -8505,23 +8573,23 @@ const CHIP_LIFE = 5;
 function drawSkipChip() {
   const K = G.skipChip;
   if (!K) return;
-  const age = G.t - K.t0;
-  if (age > CHIP_LIFE || G.screen === 'play' || ads.premium) { G.skipChip = null; return; }
+  const age = G.t - K.t0, brk = K.kind === 'break', life = brk ? 4 : CHIP_LIFE, cid = brk ? 'chip:break' : 'chip:skip';
+  if (age > life || G.screen === 'play' || ads.premium) { if (brk && age > life) { BR.chipNote(save, 'no'); persist(); } G.skipChip = null; return; } // (the break chip left untapped: the Brain backs off)
   if (modalOpen() || G.settingsOpen || G.adBusy || G.screen === 'wonder' || (G.screen === 'store' && G.detail)) return;
-  const u = ui.u, A = ui.A, size = 15.5 * u, label = 'Skip videos for good', h = 38 * u, ic = 26 * u;
+  const u = ui.u, A = ui.A, size = 15.5 * u, label = brk ? 'Skip these breaks forever' : 'Skip videos for good', h = 38 * u, ic = 26 * u;
   const w = Math.min(A.w - 24 * u, ui.measure(label, size) + ic + 40 * u), x = A.cx - w / 2;
   let y = null;
   for (let yy = A.y1 - h - 10 * u; yy > A.y1 - 190 * u; yy -= 6 * u) { // up from the bottom edge until nothing recorded is under it
     if (!ui.rects.some((r) => x < r.x + r.w + 4 * u && x + w > r.x - 4 * u && yy < r.y + r.h + 4 * u && yy + h > r.y - 4 * u)) { y = yy; break; }
   }
   if (y == null) { K.made = K.made == null ? G.t : K.made; if (G.t - K.made > 45) G.skipChip = null; else K.t0 = G.t; return; } // no free spot on this screen: it waits for the next one (at most 45 s), its 5 s start when it shows
-  const a = Math.min(1, age * 4, (CHIP_LIFE - age) * 3);
+  const a = Math.min(1, age * 4, (life - age) * 3);
   ctx.save(); ctx.globalAlpha = a; ui.aBase = a;
-  ui.glass(x, y, w, h, { r: h / 2, a: 'rgba(58,36,20,0.94)', b: 'rgba(28,16,8,0.94)', border: 'rgba(255,224,160,0.6)', record: true, tag: 'chip:skip', group: 'chip:skip' });
+  ui.glass(x, y, w, h, { r: h / 2, a: 'rgba(58,36,20,0.94)', b: 'rgba(28,16,8,0.94)', border: 'rgba(255,224,160,0.6)', record: true, tag: cid, group: cid });
   pictoNoVideo(ctx, x + 12 * u + ic / 2, y + h / 2, ic);
-  ui.text(label, x + 12 * u + ic + 6 * u, y + h / 2, { size, color: '#fff8e8', maxW: w - ic - 30 * u, group: 'chip:skip', tag: 'chip:skip:l' });
+  ui.text(label, x + 12 * u + ic + 6 * u, y + h / 2, { size, color: '#fff8e8', maxW: w - ic - 30 * u, group: cid, tag: cid + ':l' });
   ui.aBase = 1; ctx.restore();
-  ui.buttons.push({ id: 'chip:skip', x, y: y - 4 * u, w, h: h + 8 * u });
+  ui.buttons.push({ id: cid, x, y: y - 4 * u, w, h: h + 8 * u });
   if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps();
 }
 function drawToast() {
@@ -10356,6 +10424,8 @@ function pauseHelpApply() {
 //   thumb zone: RETRY, RESUME (the biggest, it shimmers), SHOP in one row; under it HELP and SKIP, two equal pills
 // Nothing scrolls, nothing opens a second page. The room left is shared as even gaps. A phone on its side: the level
 // and the slider on the left, the thumb's buttons on the right. Before level 3 is won: no shop, no help, no skip.
+// the pause page's "Ad-free" pill: where money is sold, from level 3 won (nothing sold before), a road level, not owned yet
+const pauseNoAds = () => !earlyDays() && G.li >= 0 && ads.moneyShop && !save.wallet.noAds;
 function drawPause() {
   ui.calm = save.calm;
   const A = ui.A, sim = G.sim, st = sim.stats(), L = G.level;
@@ -10390,8 +10460,9 @@ function drawPause() {
   const lx = wide ? A.x + (A.w / 2 - iw) / 2 + pad / 4 : A.cx - iw / 2, rx = wide ? A.cx + (A.w / 2 - iw) / 2 - pad / 4 : lx;
   const sold = !earlyDays() && G.li >= 0, play = sim.state === 'play';
   const canHelp = sold && play, sk = sold && skipNow(), HP = G.pauseHelp && G.pauseHelp.run === G.run ? G.pauseHelp : null;
-  const SH = 46 * q, RS = 68 * q, D = 84 * q, RH = 98 * q, PH = 70 * q, pg2 = wide ? clamp((A.y1 - top - T - RS - RH - 70 * q) / 4, 8 * q, 20 * q) : clamp(A.h * 0.026, 16 * q, 26 * q), pills = canHelp || sk; // pg2: the one gap (slider, thumb row, pills, and under them)
-  const blockH = RH + (pills ? pg2 + PH : 0), y0 = top + T, y1 = A.y1 - pg2;
+  const adRow = canHelp && sk && pauseNoAds(); // (the Ad-free pill's own row under a full pill row)
+  const SH = 46 * q, RS = 68 * q, D = 84 * q, RH = 98 * q, PH = 70 * q, pg2 = wide ? clamp((A.y1 - top - T - RS - RH - (adRow ? 140 : 70) * q) / (adRow ? 5 : 4), 8 * q, 20 * q) : clamp(A.h * 0.026, 16 * q, 26 * q), pills = canHelp || sk || pauseNoAds(); // pg2: the one gap (slider, thumb row, pills, and under them)
+  const blockH = RH + (pills ? pg2 + PH : 0) + (adRow ? pg2 + PH : 0), y0 = top + T, y1 = A.y1 - pg2;
   // where the level stands: eggs home, the clock, the three stars (pictures and numbers only)
   const shade = (cx, cy, rw) => { const g2 = ctx.createRadialGradient(cx, cy, 0, cx, cy, rw); g2.addColorStop(0, 'rgba(14,7,3,0.62)'); g2.addColorStop(0.6, 'rgba(14,7,3,0.36)'); g2.addColorStop(1, 'rgba(14,7,3,0)'); ctx.save(); ctx.translate(cx, cy); ctx.scale(1, 0.3); ctx.translate(-cx, -cy); ctx.fillStyle = g2; ctx.fillRect(cx - rw, cy - rw, rw * 2, rw * 2); ctx.restore(); }; // a soft shade under the floating things (no box)
   const status = (x, y, w, right) => { // right: the pill's right end on the column's right edge, if it clears Home (else centred one line lower)
@@ -10418,16 +10489,26 @@ function drawPause() {
       G.ppTiles.shop = { x: bx, y: by, w: D, h: D };
     }
     if (!pills) return;
-    const n = (canHelp ? 1 : 0) + (sk ? 1 : 0), pw = (w - 12 * q) / 2, py = y + RH + pg2, tk = save.wallet.tickets.skip > 0;
+    // 2026-12-05 (mykee 13:05: "properly design that ad free button ... Just simply put ad free"): "Ad-free" with a small
+    // no-ads mark, a peer of the pills (their height, radius, font, gap). It takes the free half of the pill row; when
+    // Help and Skip fill it, it is a full-width row of its own under them. Nothing else changes size.
+    const na = pauseNoAds(), n = (canHelp ? 1 : 0) + (sk ? 1 : 0) + (na && !adRow ? 1 : 0), pw = (w - 12 * q) / 2, py = y + RH + pg2, tk = save.wallet.tickets.skip > 0, ps = 23 * q;
     let px = n === 2 ? x : x + (w - pw) / 2;
     if (canHelp) {
       const id = HP ? HP.id : pauseHelpPick(), art = (c, X, Y, S) => drawBoosterIcon(c, id, X, Y, S, G.t);
       if (HP) { const B = ui.button('pause:help', '', px, py, pw, PH, { kind: 'primary', disabled: true, keepFace: true, icon: art, iconS: 2.2, size: 22 * q, round: PH / 2 }); pictoCheck(ctx, px + pw / 2 + 34 * q, B.cy, 30 * q, '#fff'); }
       else if (!helpOk()) { const pr = E.BOOSTERS[id].price; ui.button('pause:help', String(pr), px, py, pw, PH, { kind: save.wallet.coins >= pr ? 'gold' : 'off', dim: 1, icon: art, iconS: 2.1, size: 23 * q, round: PH / 2 }); } // (2026-12-04: the day's free help is used: the booster for its price)
-      else ui.button('pause:help', 'Help', px, py, pw, PH, { kind: 'ad', ad: !ads.premium, icon: art, iconS: 2.1, size: 23 * q, round: PH / 2 });
+      else ui.button('pause:help', 'Help', px, py, pw, PH, { kind: 'ad', ad: !ads.premium, icon: art, iconS: 2.1, size: ps, round: PH / 2 });
       px += pw + 12 * q;
     }
-    if (sk) ui.button('pause:skip', 'Skip', px, py, pw, PH, { ...(tk ? { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.6 } : { face: ui.faceOf('#5a6ee0'), ad: !ads.premium && skipWays()[0] === 'ad', icon: ICON.next, iconS: 1.5 }), size: 23 * q, round: PH / 2 });
+    if (sk) { ui.button('pause:skip', 'Skip', px, py, pw, PH, { ...(tk ? { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.6 } : { face: ui.faceOf('#5a6ee0'), ad: !ads.premium && skipWays()[0] === 'ad', icon: ICON.next, iconS: 1.5 }), size: ps, round: PH / 2 }); px += pw + 12 * q; }
+    // 2026-12-05 (mykee 13:00: "in the pause add a simple button to go 'ad free'"): "No ads" with the struck video mark,
+    // the last pill of the row; it opens the shop's Featured page on The Whole Coop. Gone once ad-free is owned.
+    if (na) {
+      const ax = adRow ? x : px, ay = adRow ? py + PH + pg2 : py, aw = adRow ? w : pw;
+      ui.button('pause:noads', 'Ad-free', ax, ay, aw, PH, { kind: 'gold', icon: (c, X, Y, S) => pictoNoVideo(c, X, Y, S * 0.85), iconS: 1.5, size: ps, round: PH / 2 });
+      G.ppTiles.noads = { x: ax, y: ay, w: aw, h: PH };
+    }
   };
   // the level's numbers at the top (a phone on its side: in the top row, between Home and the switches); the vault clear
   // in the middle; every control in one cluster at the bottom: the slider, the thumb's row, the pills, one gap between
@@ -15164,7 +15245,7 @@ function doReset() {
   shotDrop(); // (the opening's kept picture shows the old game)
   xsClose(); G.settingsOpen = false; closeAlbum();
   loadSave(fresh); lastCoins = null;
-  G.fails = {}; G.got = null; G.party = null; G.detail = null; G.parent = null; G.offer = null; G.nudge = null; G.toasts = []; G.toast = null;
+  G.fails = {}; G.got = null; G.party = null; G.detail = null; G.parent = null; G.offer = null; G.adFree = null; G.nudge = null; G.toasts = []; G.toast = null;
   G.markC = null; G.shopPlan = null; G.forYou = null; G.stkSel = null; G.trialChick = null;
   for (const L of LEVELS) ads.won(L.id); // the stuck counts of this session
   persist();

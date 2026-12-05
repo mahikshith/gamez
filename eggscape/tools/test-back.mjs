@@ -94,6 +94,12 @@ await side();
 await row('side quest in play', 'its card', () => { __egg.press('wv:go'); F(30); return WHERE(); }, { screen: 'wonder', card: 'pause' });
 await row('side quest pause page', 'side quest in play', () => WHERE(), { screen: 'wonder', card: null });
 await row('side quest end page', 'side quest', () => { __egg.wonder.state.game.end('won'); F(200); return WHERE(); }, { screen: 'levels' });
+// 2026-12-05 the "Go ad-free" card: Back closes it (a "Not now"), the win page stays under it
+await p.evaluate(() => SAVE(20));
+ok(await p.evaluate(() => { const E = __egg; PLAYING(9); E.showResult('win'); F(200); for (let j = 0; j < 6 && E.G.got; j++) { E.press('got:tap'); F(40); } E.G.adFree = { t0: E.G.t }; F(60); const up = E.ui.buttons.some((b) => b.id === 'af:see') && E.ui.buttons.some((b) => b.id === 'af:no'); E.back(); F(5); return up && !E.G.adFree && E.G.screen === 'win'; }), 'ad-free card: its two buttons, and Back closes it (the win page stays)');
+// 2026-12-05 the pause page's "Ad-free" pill (money sold here, ?shop=app): it opens the shop's Featured page; Back returns to the pause page; gone once ad-free is owned
+ok(await p.evaluate(() => { const E = __egg; SAVE(20); PLAYING(10); E.press('pause'); F(30); const b = E.ui.buttons.find((x) => x.id === 'pause:noads'), r = E.ui.buttons.find((x) => x.id === 'resume'); if (!b || !r) return false; E.press('pause:noads'); F(20); const inShop = E.G.screen === 'store' && E.G.storeTab === 'deals'; E.back(); F(20); return inShop && E.G.screen === 'pause'; }), 'pause page: "Ad-free" opens the Featured page; Back comes back to the pause page');
+ok(await p.evaluate(() => { const E = __egg; E.save.wallet.noAds = true; F(5); const gone = !E.ui.buttons.some((x) => x.id === 'pause:noads'); E.save.wallet.noAds = false; E.press('resume'); F(5); return gone; }), 'pause page: no "Ad-free" once ad-free is owned');
 await p.evaluate(() => SAVE(20));
 await row('level card with a chick to buy (sheet)', 'map', () => { const E = __egg; E.press('levels'); F(10); E.press('lv:9'); F(20); E.G.chickBuy = 'bomb'; F(2); return WHERE(); }, { screen: 'intro', modal: false });
 await p.close();
