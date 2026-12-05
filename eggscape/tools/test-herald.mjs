@@ -89,5 +89,48 @@ const C = (s, now, o = {}) => ({ unlocked: 12, chestDay: '2026-11-23', dailyOn: 
   const all = [P, ...P.more]; HE.opened(s, '', all[all.length - 1].at + DAY);
   ok(all.length <= 6 && HE.herState(s).ignored === all.length && HE.cadence(s) === 'weekly', `the whole series unanswered (${all.length}): filed as ignored, and the next series is weekly`);
 }
+{ // 3. tones and variants: the game learns which words this player taps
+  const rich = { unlocked: 3, spins: 2, spinLeft: 1, flame: 3, stuck: 4, stuckBoost: 'Stone Shell', starsToWorld: 2, nextWorld: 'Frost Peak', starsToChest: 1, chestSkin: true, nextBoss: 12, bossKind: 'snake', nextFoe: 'monkey', quest: 'The Lost Egg', chestDay: '2026-11-01', dailyOn: true, videosOn: true, videoDay: '2026-11-01', premium: true, charges: 0, chargeMax: 3, premDay: '2026-11-01', allDone: true, newContent: true, giftOk: true };
+  const G = HE.segment({ stage: 'new' }, {});
+  ok(HE.CATALOGUE.every((e) => e.vars.length >= 3 && e.vars.length <= 5 && ['real', 'cheeky', 'progress'].every((t) => e.vars.some((v) => v.tone === t)) && new Set(e.vars.map((v) => v.k)).size === e.vars.length), 'every note has 3 to 5 variants, all three tones, each its own key');
+  ok(HE.CATALOGUE.every((e) => e.vars.filter((v) => !v.ok).length >= 3), 'and at least three that need nothing more than the note itself');
+  const texts = []; for (const e of HE.CATALOGUE) for (const v of e.vars) for (const c of [rich, { ...rich, spins: 1, flame: 2, starsToWorld: 1, chestSkin: false }]) texts.push(v.t(c, at(5, 18), at(0, 18)).join(' / '));
+  const money = texts.filter((t) => /coin|price|buy|sale|offer|shop|\$|deal|discount|store|premium|limited|hurry/i.test(t));
+  ok(!money.length, `no money words in any of ${texts.length} lines (coin, price, buy, sale, offer, shop, $)` + (money.length ? ': ' + money[0] : ''));
+  ok(texts.every((t) => t.length <= 60 + 3 + 120 && t.split(' / ')[0].length <= 60 && t.split(' / ')[1].length <= 120), 'every title fits 60 letters and every line 120 (Reminders.java clips there)');
+  ok(HE.CATALOGUE.every((e) => e.vars.every((v) => { const p = typeof v.pic === 'function' ? v.pic(rich) : v.pic; return HE.PICS.includes(p); })), 'every variant names a picture that ships: ' + HE.PICS.join(' '));
+  // the cast's lines only when they are true
+  const boss = HE.entry('boss'), ok1 = (c) => boss.vars.filter((v) => !v.ok || v.ok(c, G)).map((v) => v.k);
+  const c1 = boss.vars.find((v) => v.k === 'c1'), w = (c) => c1.t(c).join(' ');
+  ok(/snake/.test(w(rich)) && /Bandit/.test(w({ ...rich, bossKind: 'raccoon' })) && !ok1({ ...rich, bossKind: 'owl' }).includes('c1') && ok1({ ...rich, bossKind: 'owl' }).includes('c2'), 'the boss talks as himself: the snake\'s line only when the boss is the snake, Bandit\'s for Bandit, a boss with no line gets the plain cheeky one');
+  ok(!HE.entry('spin1').vars.find((v) => v.k === 'c2').ok({ ...rich, nextFoe: 'frog' }, G), 'Coco\'s banana line only when the monkey waits in the next level');
+  // the bandit: a new player starts from the defaults; taps teach it; it stays repeatable
+  const s0 = mk({ eng: { her: { ok: 1 } } }), e = HE.entry('flame');
+  const draw = (s, n = 200) => { const T = {}; for (let i = 0; i < n; i++) { const v = HE.pick(s, e, rich, G, at(1, 18) + i * DAY, 0); T[v.tone] = (T[v.tone] || 0) + 1; } return T; };
+  const d0 = draw(s0);
+  ok(d0.cheeky > 130 && d0.real > 10 && d0.progress > 10, `a new player: the default tone (cheeky) about 80%, the others explored: ${JSON.stringify(d0)}`);
+  ok(JSON.stringify(draw(s0)) === JSON.stringify(d0) && HE.pick(s0, e, rich, G, at(3, 18), 0).k === HE.pick(mk({ eng: { her: { ok: 1 } } }), e, rich, G, at(3, 18), 0).k, 'seeded by the note itself: the same draw every time (tests and sim-players are stable)');
+  // he taps the progress lines, never the cheeky ones
+  const s1 = mk({ eng: { her: { ok: 1 } } });
+  for (let i = 0; i < 12; i++) {
+    const P = HE.plan(s1, { ...rich, hour: 18, seg: HE.segment({ stage: 'regular' }, { back: 0.3 }) }, at(i * 3, 20)), q = P;
+    HE.opened(s1, q.tone === 'progress' ? q.tag : '', P.at + HOUR);
+  }
+  const B = HE.herState(s1).ban, d1 = draw(s1);
+  ok(B.t.progress[0] > 0 && (B.t.cheeky || [0])[0] === 0 && d1.progress > 130, `taps teach it: he opens only the progress notes, and now progress leads (${JSON.stringify(d1)}; scores ${JSON.stringify(B.t)})`);
+  const s2 = mk({ eng: { her: { ok: 1 } } }), P2 = HE.plan(s2, { ...rich, hour: 18, seg: G }, at(0, 20));
+  const r = HE.opened(s2, P2.tag, P2.at + HOUR), b2 = HE.herState(s2).ban;
+  ok(r.hit && r.id === P2.id && b2.v[`${P2.id}.${P2.v}`][0] === 1 && /^[a-z0-9]+~[a-z0-9]+~[a-z]+$/.test(P2.tag), `opened from the note's tag (${P2.tag}): that variant is credited with the tap`);
+  const s3 = mk({ eng: { her: { ok: 1 } } }), P3 = HE.plan(s3, { ...rich, hour: 18, seg: G }, at(0, 20)); HE.opened(s3, P3.id, P3.at + HOUR);
+  ok(HE.herState(s3).ban.v[`${P3.id}.${P3.v}`][0] === 1, 'a bare id (an older phone shell) credits the variant planned for it');
+  const back = HE.herState({ eng: { her: JSON.parse(JSON.stringify(HE.herState(s1))) } });
+  ok(JSON.stringify(back.ban) === JSON.stringify(HE.herState(s1).ban) && back.sent.some((q) => q.v), 'the scores and the variants survive being saved and loaded');
+  const bb = HE.herState({ eng: { her: { ban: { t: { real: [5, 2], evil: [1, 1], cheeky: 'x' }, v: { 'spin.r1': [-3, 'y'], 'x y': [1, 1] } } } } }).ban;
+  ok(bb.t.real[0] <= bb.t.real[1] && !bb.t.evil && !bb.t.cheeky && bb.v['spin.r1'][0] === 0 && !bb.v['x y'], 'broken scores are made safe');
+  // a child never gets a note; nothing in the quiet hours, whatever the words
+  ok(HE.plan(mk({ eng: { her: { ok: 1 } } }), { ...rich, child: true, hour: 18, seg: G }, at(0, 20)) === null, 'a child profile: no note at all');
+  const all = []; for (const h of [5, 8, 9, 12, 20, 21, 23]) { const p = HE.plan(mk({ eng: { her: { ok: 1 } } }), { ...rich, hour: h, seg: G }, at(0, 20)); if (p) all.push(p, ...p.more); }
+  ok(all.length > 20 && all.every((q) => new Date(q.at).getHours() >= 9 && new Date(q.at).getHours() < 21), `${all.length} notes over seven usual hours: none between 21:00 and 09:00`);
+}
 console.log(bad ? `${bad} FAILED` : 'all ok');
 process.exit(bad ? 1 : 0);

@@ -421,7 +421,8 @@ function waitingCtx() {
   return { spins, spinLeft: spins ? 0 : left, starsToChest: ch && !ch.ready ? ch.at - total : 0, chestSkin: !!(ch && ch.reward.skin && !E.ownsSkin(w, ch.reward.skin)), daily: true, child: OF.childSafe(save), waiting: spins > 0 || left === 1,
     chestDay: w.daily || '', dailyOn: true, videosOn: !!ads.moneyShop && !ads.premium, videoDay: adDay, premium: !!ads.premium, charges: w.charges || 0, chargeMax: E.MAX_CHARGES, premDay: w.premDay || '',
     starsToWorld: wk > 0 ? Math.max(0, envNeed(wk) - total) : 0, nextWorld: wk > 0 ? WORLDS[wk] : '', nextBoss: nx && nx.boss && !won(nx.id) && playable(nextIdx()) ? nx.id : 0, quest: '', flame: DR.hotCount(save),
-    stuck, stuckBoost: stuck && bag.length ? E.BOOSTERS[bag[0]].name : '', unlocked: save.unlocked || 1, allDone: LEVELS.every((L) => won(L.id)), newContent: false, giftOk: !earlyDays() };
+    stuck, stuckBoost: stuck && bag.length ? E.BOOSTERS[bag[0]].name : '', unlocked: save.unlocked || 1, allDone: LEVELS.every((L) => won(L.id)), newContent: false, giftOk: !earlyDays(),
+    bossKind: nx && nx.boss ? String(nx.boss) : '', nextFoe: nx ? (nx.boss ? String(nx.boss) : ['monkey', 'weasel', 'snake', 'frog', 'raccoon'].find((k) => nx[k]) || '') : '' }; // 2026-12-05: who a cheeky note may talk as (herald.js: only when he is really there)
 }
 // what a skin, an outfit or a chick costs him right now: half while a half-price ticket is held (economy.js COUPON)
 const upPrice = (list) => E.unlockPrice(save.wallet, list).price;
@@ -446,8 +447,8 @@ function engClose(screen = G.screen) {
   try {
     if (P && b && typeof b.notifyAt === 'function') {
       if (typeof b.notifyCancel === 'function') b.notifyCancel(); // a fresh series, never one left over
-      b.notifyAt(String(P.at), P.id, P.title, P.text);
-      if (typeof b.notifyMore === 'function') (P.more || []).forEach((m, i) => b.notifyMore(String(i + 1), String(m.at), m.id, m.title, m.text)); // the rest of the series; all are cancelled on opening
+      b.notifyAt(String(P.at), P.tag || P.id, P.title, P.text); // the tag (id~variant~picture): the phone shows the picture and hands the tag back on a tap
+      if (typeof b.notifyMore === 'function') (P.more || []).forEach((m, i) => b.notifyMore(String(i + 1), String(m.at), m.tag || m.id, m.title, m.text)); // the rest of the series; all are cancelled on opening
     }
   } catch (_) { /* no shell */ }
 }
