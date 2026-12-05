@@ -3895,7 +3895,7 @@ function giftHero(R, S, t) {
 // the reveal for this loss's gift (once, a beat after the fail page comes in, so the loss reads first)
 function startGiftReveal(B) {
   B.shown = 1;
-  const it = B.kind === 'boost' ? { name: E.BOOSTERS[B.id].name, what: E.BOOSTERS[B.id].line, items: [{ art: 'boost:' + B.id, label: '+1', lent: true }], line: 'Free on your next try' }
+  const it = B.kind === 'boost' ? { name: E.BOOSTERS[B.id].name, what: E.BOOSTERS[B.id].line, items: [{ art: 'boost:' + B.id, label: '+1', lent: true }], line: 'For your next try' }
     : B.kind === 'loan' ? { name: ((E.SKINS[B.id] || {}).name || 'Lucky') + ' egg', what: 'A lucky gift for losing twice', items: [{ art: 'egg:' + B.id, label: B.n + ' levels' }], line: `Yours for ${B.n} levels` }
     : { name: 'Lucky gift', what: 'A lucky gift for losing twice', coins: B.n, coins0: B.c0, items: [{ art: 'coins', label: '+' + B.n }] };
   startGot({ ...it, gift: B, quiet: true });
