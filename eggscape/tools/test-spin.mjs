@@ -27,14 +27,14 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   ok(SP.roll.length <= 1 && !/wallet|save|spend|payer/.test(String(SP.roll)), 'roll() takes no player data at all');
   void rich; void poor;
 }
-{ // earning: nothing in the first levels, then one spin per three wins, banked up to three
+{ // earning: nothing in the first levels, then one spin per three wins, banked up to two
   const early = mk({ unlocked: 3 });
   ok(!SP.open(early) && SP.noteWin(early) === false && SP.banked(early) === 0, 'before level 3 is won there is no wheel and no meter');
   const s = mk();
   ok(SP.left(s) === 3 && SP.noteWin(s) === false && SP.left(s) === 2 && SP.noteWin(s) === false && SP.left(s) === 1, 'the meter counts down: 3, 2, 1 levels to the spin');
   ok(SP.noteWin(s) === true && SP.banked(s) === 1 && SP.left(s) === 3, 'the third win earns a spin and the meter starts again');
   for (let i = 0; i < 12; i++) SP.noteWin(s);
-  ok(SP.banked(s) === SP.SPIN.bankMax, 'spins wait in the bank, at most three');
+  ok(SP.banked(s) === SP.SPIN.bankMax && SP.SPIN.bankMax === 2, 'spins wait in the bank, at most two (2026-12-05: was three)');
   const d = mk();
   for (let i = 0; i < 30; i++) SP.noteWin(d, false);
   ok(SP.banked(d) === 0 && SP.left(d) === 3, 'replaying old levels for the same stars earns nothing (spins come from progress only)');
@@ -53,8 +53,10 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const c0 = s.wallet.coins, r2 = SP.spin(s, 'coin', 'd1', seq(0.5, 0));
   ok(r2 && r2.paid === C[0] && SP.ways(s, 'd1').coin === C[1] && C[1] > C[0], 'a coin spin costs the first price, the next one more');
   SP.spin(s, 'coin', 'd1', seq(0)); ok(SP.ways(s, 'd1').coin === C[2] && C[2] > C[1], 'then more again');
-  SP.spin(s, 'coin', 'd1', seq(0)); ok(SP.ways(s, 'd1').coin === null && SP.spin(s, 'coin', 'd1') === null, 'three coin spins a day, then no more (nobody can pour a purse into it)');
-  ok(c0 - C[0] <= s.wallet.coins + C[1] + C[2] + 1, 'the coins left the purse');
+  SP.spin(s, 'coin', 'd1', seq(0)); ok(SP.ways(s, 'd1').coin === C[3] && C[3] > C[2], 'a fourth coin spin, dearer again (2026-12-05: six a day, was three)');
+  for (let k = 3; k < C.length; k++) { ok(SP.ways(s, 'd1').coin === C[k] && (k === 0 || C[k] > C[k - 1]), `coin spin ${k + 1} costs ${C[k]}, more than the one before`); s.wallet.coins += C[k]; SP.spin(s, 'coin', 'd1', seq(0)); }
+  ok(C.length === 6 && SP.ways(s, 'd1').coin === null && SP.spin(s, 'coin', 'd1') === null, 'six coin spins a day, then no more (nobody can pour a whole purse into it)');
+  ok(c0 - C[0] <= s.wallet.coins + C.slice(1).reduce((a, b) => a + b, 0) + 1, 'the coins left the purse');
   for (let i = 0; i < 3; i++) ok(!!SP.spin(s, 'ad', 'd1', seq(0)), `video spin ${i + 1} of 3`);
   ok(SP.spin(s, 'ad', 'd1') === null && !SP.ways(s, 'd1').ad, 'three video spins a day, then none');
   W = SP.ways(s, 'd2'); ok(W.ad && W.coin === C[0], 'a new day: the video spins and the price ladder start again');
@@ -101,13 +103,13 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   ok([5, 13, 36, 54].every((u) => { const sv = mk({ unlocked: u }); return SP.meanWorth(defaultWallet(), SP.coinX(sv)) * SP.hitRate() < SP.ways(sv, 'd9').coin; }), 'at every size the first coin spin costs more than a spin is worth on average');
   ok(SP.ways(mk({ unlocked: 54 }), 'd9').coin === Math.round((C[0] * SP.SPIN.tierX[3]) / 10) * 10 && SP.SPIN.tierX[3] > 1, 'the coin price grows with the wheel (x the last worlds\' tier)');
 }
-{ // the cheer-up spin: the third loss in a row on a level, once per level, two a day
+{ // the cheer-up spin: the third loss in a row on a level, once per level, one a day
   const s = mk();
   ok(SP.noteLoss(s, 7, 1, 'd1') === false && SP.noteLoss(s, 7, 2, 'd1') === false && SP.banked(s) === 0, 'one or two losses: nothing yet');
   ok(SP.noteLoss(s, 7, 3, 'd1') === true && SP.banked(s) === 1, 'the third loss in a row on a level banks a free spin');
   ok(SP.noteLoss(s, 7, 4, 'd1') === false && SP.noteLoss(s, 7, 9, 'd1') === false && SP.banked(s) === 1, 'once per level');
-  ok(SP.noteLoss(s, 8, 3, 'd1') === true && SP.noteLoss(s, 9, 3, 'd1') === false && SP.banked(s) === 2, 'two cheer-up spins a day at most');
-  ok(SP.noteLoss(s, 9, 3, 'd2') === true && SP.banked(s) === 3 && SP.noteLoss(s, 7, 3, 'd3') === false, 'the next day another level can cheer again, a cheered level never twice');
+  ok(SP.noteLoss(s, 8, 3, 'd1') === false && SP.banked(s) === 1, 'one cheer-up spin a day at most (2026-12-05: was two)');
+  ok(SP.noteLoss(s, 9, 3, 'd2') === true && SP.banked(s) === 2 && SP.noteLoss(s, 7, 3, 'd3') === false, 'the next day another level can cheer again, a cheered level never twice');
   ok(SP.noteLoss(mk({ unlocked: 2 }), 2, 5, 'd1') === false, 'never in the first levels');
   const w = SP.ways(s, 'd2'); ok(w.free && !w.ad && w.coin === null, 'it is a plain free spin: no video, no price');
 }
@@ -128,9 +130,9 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const c2 = SP.spin(s, 'coin', 'd1', seq(0.99));
   ok(c2.miss && c2.paid === C[1] && SP.ways(s, 'd1').sure, 'a second villain row can follow; after two in a row the next pull is the sure one');
   const c3 = SP.spin(s, 'coin', 'd1', seq(0.99, 0));
-  ok(!c3.miss && c3.paid === C[2] && SP.ways(s, 'd1').coin === null && !SP.ways(s, 'd1').sure, 'the third pull wins whatever the draw (never three in a row), and the day\'s three coin spins are used');
-  s = fresh(3);
-  ok(SP.spin(s, 'free', 'd1', seq(0.9)).miss && SP.spin(s, 'free', 'd1', seq(0.9)).miss && !SP.spin(s, 'free', 'd1', seq(0.9, 0)).miss, 'banked spins lose the same way: two villain rows, then the sure one');
+  ok(!c3.miss && c3.paid === C[2] && SP.ways(s, 'd1').coin === C[3] && !SP.ways(s, 'd1').sure, 'the third pull wins whatever the draw (never three in a row), and the next coin spin costs more again');
+  s = fresh(2);
+  ok(SP.spin(s, 'free', 'd1', seq(0.9)).miss && SP.spin(s, 'free', 'd1', seq(0.9)).miss && !SP.spin(s, 'ad', 'd1', seq(0.9, 0)).miss, 'banked spins lose the same way: two villain rows, then the sure one');
   s = fresh(0); s.spin = { n: 5, bank: 0, miss: true, again: 2 };
   ok(SP.state(s).miss === 1 && SP.state(s).again === 0 && SP.ways(s, 'd1').retry === null, 'a 0.8.15 save with a Try again open: it is simply gone, one villain row counted');
   s = fresh(0); SP.noteLoss(s, 7, 3, 'd1');
@@ -197,7 +199,7 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 { // unsafe saves
   const s = { unlocked: 9, wallet: defaultWallet(), spin: { wins: 'x', bank: 99, t: null } };
-  ok(SP.banked(s) === 3 && SP.left(s) === 3, 'a broken save is made safe');
+  ok(SP.banked(s) === SP.SPIN.bankMax && SP.left(s) === 3, 'a broken save is made safe');
 }
 { // 0.8.15: the half-price ticket and the Scarecrow
   const cp = SP.TABLE.find((t) => t.kind === 'coupon'), sh = SP.TABLE.find((t) => t.kind === 'scare');

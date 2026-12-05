@@ -135,7 +135,7 @@ export const SINKS = {
   gate: { starsPerLevel: 1.4, get perStar() { return shopPrice('gate', 375); }, get floor() { return shopPrice('gate', 750); }, why: 'a star is worth four to five wins (0.8.23: it was about three, and worlds were bought instead of earned); a world is earned in order' },
   things: { why: 'egg skins, hen outfits and the premium chicks: the coin catalogue (economy.js), counted by tools/test-mint.mjs' },
   boosters: { why: 'boosters, kits, charges and tickets: endless, counted apart' },
-  coinSpin: { why: 'three a day at a climbing price (spin.js SPIN.coin x the wheel size): always more than a pull is worth' },
+  coinSpin: { why: 'six a day at a climbing price (spin.js SPIN.coin x the wheel size): always more than a pull is worth' },
 };
 
 // ---------------------------------------------------------------- the whole day

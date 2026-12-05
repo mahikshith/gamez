@@ -26,8 +26,10 @@
 // FRESH wins: a level passed for the first time, or with more stars than before, or the day's Daily Vault. Replaying
 // an old level for the same stars moves nothing. The meter on the map and the win card counts down ("2 more levels to
 // your spin"). Never before level SPIN.from is won. Spins wait in the bank (at most SPIN.bankMax). With no spin banked, the wheel offers a spin by a chosen video (SPIN.adPerDay a day) and a
-// spin for coins at a price that climbs through the day (SPIN.coin: three a day at most, so nobody can pour a purse
-// into it), the odds beside the price.
+// spin for coins at a price that climbs through the day (SPIN.coin: six a day at most, so nobody can pour a whole purse
+// into it), the odds beside the price. (2026-12-05 mykee: "Rather than 3 free spins, we should provide one or two let
+// them spend more for fun": the bank holds two free spins (was three), one cheer-up spin a day (was two), and the coin
+// ladder runs to six a day (was three), each dearer than the last, the odds the same as ever.)
 //
 // The engine around it (mykee: "the reward should also depend on how much time the user spends on the game, level and
 // a lot of other factors"). What it may change, the same for every player at the same point of the game:
@@ -50,7 +52,7 @@ import { FAUCETS, shopPrice } from './engine/mint.js'; // 0.8.17: the coin prize
 import { BOOSTERS, BOOSTER_ORDER, HEN_SKINS, HEN_SKIN_ORDER, CHICK_IDS, CHICK_PRICES, ITEMS, CHARGE_ITEM, GIFT_MAX, GIFT_FULL, MAX_CHARGES, MAX_TICKETS, COUPON, couponHeld, unlockables, giftBooster, sanitizeWallet, ownedCount, ownsHenSkin, ownsChick, SKINS, SKIN_ORDER, ownsSkin } from './economy.js';
 import { dirState, startLoan } from './director.js'; // 2026-12-04: a skin loan is worn like a free try (the Director's trial)
 
-export const SPIN = { loan: 3, every: 3, from: 3, bankMax: 3, adPerDay: 3, coin: [400, 550, 750].map((c) => shopPrice('item', c)), rareCoins: 1500, playEvery: 4, playMax: 2, tierAt: [firstOf(2), firstOf(5), firstOf(8)], tierX: FAUCETS.spin.tierX.slice(), cheerAt: 3, cheerMax: 2, miss: 45, missRow: 2 };
+export const SPIN = { loan: 3, every: 3, from: 3, bankMax: 2, adPerDay: 3, coin: [400, 550, 750, 1000, 1300, 1700].map((c) => shopPrice('item', c)), rareCoins: 1500, playEvery: 4, playMax: 2, tierAt: [firstOf(2), firstOf(5), firstOf(8)], tierX: FAUCETS.spin.tierX.slice(), cheerAt: 3, cheerMax: 1, miss: 45, missRow: 2 };
 
 // The prizes, stage by stage (2026-12-04, the accepted rules' section 4; mykee 16:41: "the casino also depends upon how
 // the user interacts with the game ... how many levels they have crossed" and "daily at least for the small powers and
