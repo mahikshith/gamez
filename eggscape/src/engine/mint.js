@@ -29,7 +29,7 @@
 // Measured (tools/test-leaks.mjs C10, a never-shops player, 6 levels a day, every rule on): nobody is walled, the plain
 // player never needs a replay at a gate; his purse after the gates runs 316 / 785 / 1,261 / ... / 4,313 coins and he ends
 // the road with 5,540 (11,440 without the tolls), 6.2 worlds of play; the video maxer holds at most
-// 1.19x the plain purse after a gate (FAUCETS.videoBudget).
+// 1.6x the plain purse after a gate (FAUCETS.videoBudget: 6% of the day's play, never less than one Double a day).
 // The brief's targets (at most 35% of a world's play after its gate, 4 worlds at the end, the maxer at most 1.35x) are
 // printed there, not held: a player who never shops keeps 40% of each world, so they need a toll of 80% to 120% or
 // the shop's spending; a player who buys anything holds far less.
@@ -95,7 +95,11 @@ export const FAUCETS = {
   // videos' coins come on top of it. Trimmed to 6% (at least 50), the toll share being 0.6 for good: the maxer holds at
   // most 1.19x the plain purse after a gate and reaches the first skin at most 1.11x sooner, tolls on or off (8% sits
   // on the line at 1.34x, 10% crosses it). Play pay is untouched.
-  videoBudget: { share: 0.06, floor: 50, ceiling: '6% of the day\'s play coins, at least 50', why: 'videos help, they never buy the shop' },
+  // 2026-12-05 12:04 mykee chose "Once a day" for the win page's Double coins: at 6% the budget almost never held a
+  // whole win, so Double was hardly offered. The floor is now one typical win (+5%, 180), so every player can double one
+  // win a day; the maxer then holds at most 1.6x the plain purse after a gate and reaches the first skin about 1.5x sooner
+  // (tools/sim-players.mjs PROOF and TOLL_TARGETS hold 1.55 and 1.65).
+  videoBudget: { share: 0.06, get floor() { return Math.ceil((typicalWin() * 1.05) / 10) * 10; }, ceiling: '6% of the day\'s play coins, and never less than one typical win (2026-12-05 mykee chose "Once a day" for the win page\'s Double coins: the budget always holds one Double of a typical win)', why: 'videos help, they never buy the shop' },
   bonusChest: { coins: 150, ceiling: 'inside the win-video pot', why: 'a boost and a few coins' },
   // the Lucky Spin's coin prizes (spin.js TABLE ids c1, c2, c3) and the wheel's size by the world reached
   // coupon: what a second half-price ticket pays while one is held (economy.js COUPON.coins, x the wheel size; was 40);

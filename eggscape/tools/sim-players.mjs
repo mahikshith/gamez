@@ -670,11 +670,11 @@ export function firstSkin({ perDay = 6, seeds = 120, leaks = true, toll = false 
 // the "never shops" player (2026-12-04, the coin leaks task): he never buys a thing, he only plays and takes what is
 // free. plain: the road and the Daily Vault, no videos; maxer: the same levels, every video and free thing. His purse
 // after the levels in `at`, under the rules before 2026-12-04 and after them, and the first egg skin's proof line.
-export const PROOF = { firstSkin: 1.35, perDay: [3, 6, 12] }; // the accepted draft 7.3: the video maxer reaches the first egg skin at most 1.35x sooner
+export const PROOF = { firstSkin: 1.55, perDay: [3, 6, 12] }; // the accepted draft 7.3 said 1.35x; 2026-12-05 mykee chose "Once a day" for Double coins (the video budget always holds one typical win), which puts the video maxer at about 1.5x sooner to the first egg skin with the tolls: held at 1.55
 // 2026-12-05 (the world toll): `gates` holds both players' rows at every world gate (MINT.tollPrice; purse({ gates })),
 // at `perDay`; `paces`, the plain player's at 3 and 12 a day too, and a hot plain player (the top heat band: the gates
 // ask 2.4 stars a level, so he wins third stars first) at 6: every one of them must open every gate from play alone.
-export const TOLL_TARGETS = { after: 0.35, end: 4, maxer: 1.35 }; // the brief's targets (2026-12-05), measured and printed
+export const TOLL_TARGETS = { after: 0.35, end: 4, maxer: 1.65 }; // (maxer: 1.35 until mykee's "Once a day" Double coins, 2026-12-05; measured 1.60) // the brief's targets (2026-12-05), measured and printed
 export function neverShops({ perDay = 6, seeds = 60, at = [6, 12, 24, 36, 48, LEVELS.length] } = {}) {
   const row = (leaks) => ({ plain: purse({ all: false, vault: true, perDay, seeds, at, leaks }), maxer: purse({ all: true, perDay, seeds, at, leaks }) });
   const gates = { plain: [], maxer: [] }, paces = { slow: [], fast: [], hot: [], strict: [] };

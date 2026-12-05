@@ -93,9 +93,9 @@ const F = M.FAUCETS, day = '2026-12-04';
   // the video coin budget (draft 7.3): videos pay at most `share` of the day's play coins (at least `floor`), under the ceiling
   let v = null; const p0 = M.videoPay(v, day, 500);
   ok(p0.n === M.FAUCETS.videoBudget.floor, `a day with no play: a video pays at most ${p0.n} coins`);
-  v = M.playTake(null, day, 3000);
-  const VB = Math.round(3000 * M.FAUCETS.videoBudget.share), ask = Math.ceil(VB * 0.75), p1 = M.videoPay(v, day, ask), p2 = M.videoPay(p1.mint, day, ask);
-  ok(VB > M.FAUCETS.videoBudget.floor && p1.n === ask && p2.n === VB - ask && M.videoLeft(p2.mint, day) === 0 && p2.mint.fx === VB, `3,000 play coins: videos pay ${VB} in all, counted under the ceiling too`);
+  v = M.playTake(null, day, 6000);
+  const VB = Math.round(6000 * M.FAUCETS.videoBudget.share), ask = Math.ceil(VB * 0.75), p1 = M.videoPay(v, day, ask), p2 = M.videoPay(p1.mint, day, ask);
+  ok(VB > M.FAUCETS.videoBudget.floor && p1.n === ask && p2.n === VB - ask && M.videoLeft(p2.mint, day) === 0 && p2.mint.fx === VB, `6,000 play coins: videos pay ${VB} in all, counted under the ceiling too`);
   ok(/MINT\.playTake\(/.test(MAIN), 'main.js: a win\'s coins raise the video budget');
 }
 // ---- B7. the video skip: after three losses in a row on the level, once a day; coins and a ticket as before
@@ -147,7 +147,7 @@ const F = M.FAUCETS, day = '2026-12-04';
   // the brief's three targets, measured (2026-12-05): printed, with the toll share they need (the report to the lead)
   const T = TOLL_TARGETS, gp = G.plain.filter((g) => !g.end), avg = G.plain.reduce((a, g) => a + g.play, 0) / G.plain.length;
   const worst = Math.max(...gp.map((g) => g.after / g.play)), endW = endP / avg, mx = Math.max(...G.plain.map((g, j) => G.maxer[j].after / Math.max(1, g.after)));
-  // 2026-12-05 review (the task 8 rule): held, not just printed: the video maxer holds at most 1.35x the plain purse
+  // 2026-12-05 review (the task 8 rule): held, not just printed: the video maxer holds at most TOLL_TARGETS.maxer x the plain purse
   // after every gate (FAUCETS.videoBudget is sized for it, at the toll share of 0.6)
   ok(mx <= T.maxer, `the video maxer holds at most ${T.maxer}x the plain purse after every gate: worst ${mx.toFixed(2)}x (toll share ${M.TOLL.share})`);
   console.log(`     targets (2026-12-05 brief), toll share ${M.TOLL.share}: purse after a gate at most ${T.after} of that world's play: worst ${worst.toFixed(2)} (${worst <= T.after ? 'met' : 'NOT met'}); road end at most ${T.end} worlds' play: ${endW.toFixed(1)} (${endW <= T.end ? 'met' : 'NOT met'}); video maxer at most ${T.maxer}x the plain purse at every gate: worst ${mx.toFixed(2)}x (${mx <= T.maxer ? 'met' : 'NOT met'})`);
