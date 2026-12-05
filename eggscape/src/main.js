@@ -1699,7 +1699,7 @@ async function press(id) {
   if (G.screen === 'fail' && !G.got && !modalOpen()) { const GR = failGiftOn(); if (GR && !GR.shown) { startGiftReveal(GR); return; } }
   { const k = tallyKey(id); if (k) ENG.tally.took(save, k); }
   ledger(ledWhy); ledWhy = ledWhyOf(id); // what changed before this press is filed under the last reason; what this press changes, under its own
-  { const b = ui.buttons.find((q) => q.id === id); if (b && b.w < ui.w * 1.5) G.pressAt = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; } // coins a press brings fly from its button (purse.gain)
+  { const b = ui.buttons.find((q) => q.id === id); if (b && b.w < ui.w * 1.5) { G.pressAt = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; G.pressT = G.t; if (G.screen !== 'play' && !save.calm && !PERF.low && b.w < ui.w * 0.95 && b.h < ui.h * 0.4) G.tapFx = { x: b.x, y: b.y, w: b.w, h: b.h, t0: G.t, seed: G.t * 997 }; } } // coins a press brings fly from its button (purse.gain); 2026-12-05 every menu tap answers with a burst (tapFxDraw)
   audio.play(id === 'pause' || id === 'levels' || id === 'practice' ? 'ui_back' : 'ui_tap');
   prizePop.skip(); // a video's little celebration goes on its way at a tap (0.8.17)
   if (G.screen === 'intro' && G.level && G.li >= 0 && /^(boost:|adboost$|shop:boosts$|strip:more$|strip:back$)/.test(id) && !(save.seen || {})['strip:' + G.level.id]) { save.seen = { ...save.seen, ['strip:' + G.level.id]: 1 }; persist(); } // the booster strip was touched: its call for attention rests on this level for good
@@ -7381,16 +7381,39 @@ function xfWatch() { // before the frame is drawn: has the page or its overlay c
     XF.mode = plain || pScr === 'play' || scr === 'play' ? 0 : 1; XF.dir = b >= a ? 1 : -1; XF.dur = 0.22;
     // 0.8.21 the shop's own way in: its violet room wipes up from the pressed button over the page it came from (that
     // page stays whole outside a growing circle); leaving, the shop folds back into the same spot, quicker
-    if (!plain && scr === 'store' && pScr !== 'play') { const P = G.pressAt || { x: W_ / 2, y: H_ * 0.85 }; XF.mode = 3; XF.dur = 0.3; XF.ox = P.x; XF.oy = P.y; }
-    else if (!plain && pScr === 'store' && scr !== 'play' && XF.ox != null) { XF.mode = 4; XF.dur = 0.2; }
+    // 2026-12-05 (mykee: "proper set of animations ... when they click on the buttons ... that's what makes them premium"):
+    // every page a menu button opens (the shop, the map, Extras, Practice, the spin) wipes up from that button the same
+    // way, and going back folds it into the same spot
+    const WIPE = { store: 1, levels: 1, extras: 1, practice: 1, spin: 1 };
+    if (!plain && WIPE[scr] && pScr !== 'play' && (scr === 'store' || (G.pressAt && G.t - (G.pressT ?? -9) < 0.6))) { const P = G.pressAt || { x: W_ / 2, y: H_ * 0.85 }; XF.mode = 3; XF.dur = 0.3; XF.ox = P.x; XF.oy = P.y; XF.wTo = scr; XF.wFrom = pScr; }
+    else if (!plain && pScr === XF.wTo && scr === XF.wFrom && XF.ox != null) { XF.mode = 4; XF.dur = 0.2; XF.wTo = null; }
+    else XF.wTo = null;
   } else if (pMod !== mod && !mod) { // a pop-up closed: it pops down
     XF.mode = plain ? 0 : 2; XF.dur = 0.17;
     if (XF.mw > 0 && XF.mw * XF.mh < W_ * H_ * 0.8) { XF.box = true; XF.bx = XF.mx; XF.by = XF.my; XF.bw = XF.mw; XF.bh = XF.mh; }
-  } else if (pMod === mod && ov < pOv) { XF.mode = plain ? 0 : 2; XF.dur = 0.17; } // Settings, Extras or the album closed: the same pop down, the whole sheet
-  else if (pMod === mod && ov > pOv) { XF.mode = plain ? 0 : 1; XF.dir = 1; XF.dur = 0.2; } // Settings, Extras or the album opened: a page forward
+  } else if (pMod === mod && ov < pOv) { XF.mode = plain ? 0 : 2; XF.dur = pOv === 1 && ov === 0 && G.setFolded ? 0 : 0.17; G.setFolded = false; } // Settings, Extras or the album closed: the same pop down, the whole sheet (Settings folded into its gear: nothing left to fade)
+  else if (pMod === mod && ov > pOv) { XF.mode = plain ? 0 : 1; XF.dir = 1; XF.dur = 0.2; if (ov === 1 && pOv === 0 && G.setOpen && G.setOpen.from) XF.dur = 0; } // Settings, Extras or the album opened: a page forward (Settings opened from its gear grows out of it on its own: drawSettings)
   else { XF.mode = 0; XF.dur = 0.18; } // something opened (its own pop plays), or one sheet gave way to another: the old picture fades off it
   if (save.calm) XF.dur = 0.12;
   XF.t0 = G.t;
+}
+// the menu tap's answer (2026-12-05): a light ring swells off the pressed button's edge and six sparks fly out from it,
+// about a third of a second, over whatever page comes next (it reads as the button setting the change off)
+function tapFxDraw() {
+  const F = G.tapFx;
+  if (!F) return;
+  const p = (G.t - F.t0) / 0.36;
+  if (!(p >= 0 && p < 1)) { if (p >= 1) G.tapFx = null; return; }
+  const u = ui.u, e = 1 - (1 - p) * (1 - p) * (1 - p), cx = F.x + F.w / 2, cy = F.y + F.h / 2, g = 4 * u + 14 * u * e, r = Math.min(F.h / 2, 18 * u) + g;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalAlpha = 0.7 * (1 - p); ctx.lineWidth = 3.5 * u * (1 - p * 0.6); ctx.strokeStyle = '#fff3c4';
+  ui.roundRect(F.x - g, F.y - g, F.w + 2 * g, F.h + 2 * g, r); ctx.stroke();
+  ctx.globalAlpha = 1 - p; ctx.fillStyle = '#ffe28a';
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3 + (F.seed % 1), d = (Math.max(F.w, F.h) * 0.5 + 10 * u) + 26 * u * e, sx = cx + Math.cos(a) * d * Math.min(1, F.w / Math.max(F.h, 1)) * 0.9, sy = cy + Math.sin(a) * (F.h * 0.5 + 8 * u + 22 * u * e), R = 3.2 * u * (1 - p * 0.7);
+    ctx.beginPath(); for (let k = 0; k < 8; k++) { const ak = (k * Math.PI) / 4, rr = k % 2 ? R * 0.4 : R * 1.6; ctx.lineTo(sx + Math.cos(ak) * rr, sy + Math.sin(ak) * rr); } ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
 }
 function xfDraw() { // after the frame is drawn: the leaving picture, easing out over it
   const p = (G.t - XF.t0) / XF.dur;
@@ -7414,7 +7437,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   else ctx.drawImage(c, 0, 0);
   ctx.restore();
 }
-function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
+function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
   drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
@@ -10881,7 +10904,7 @@ function setLinks(s) { // the quiet ones: speed tools, privacy, reset
 function drawSettings() {
   if (G.setSub) { if (G.setSub.seq === G.setSeq) return drawSetSub(); xsClose(); } // 0.8.17: the privacy page and the reset card (drawSetSub)
   const O = G.setOpen && G.setOpen.seq === G.setSeq ? G.setOpen : (G.setOpen = { seq: G.setSeq, t0: G.t - 9, from: null });
-  if (O.out != null && G.t - O.out >= (save.calm ? 0.12 : SET_CLOSE)) { G.settingsOpen = false; G.setOpen = null; G.setSheet = null; return; } // folded back into the gear
+  if (O.out != null && G.t - O.out >= (save.calm ? 0.12 : SET_CLOSE)) { G.settingsOpen = false; G.setOpen = null; G.setSheet = null; G.setFolded = true; return; } // folded back into the gear
   ui.buttons.length = 0; ui.rects.length = 0; ui.calm = save.calm;
   const u = ui.u, A = ui.A, s = u * clamp(A.w / (390 * u), 0.82, 1), pad = 16 * u, land = A.h < 520 * u;
   // the opening: a circle grows out of the gear that was tapped (the gear spins); Done folds it back in
