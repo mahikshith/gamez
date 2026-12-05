@@ -10991,14 +10991,16 @@ function winSpinTile(x, y, w, h, s, leads, shim = leads) {
     const br = 11 * s; markBadge(x + w - br * 0.9, y + br * 0.7, br, G.t, String(n), !leads);
     return;
   }
-  ui.text('Lucky Spin', tx, cy - 22 * s, { size: Math.min(18 * s, (tw * 18) / ui.measure('Lucky Spin', 18)), color: C.ink, maxW: tw, tag: 'win:spint', group: grp }); // shrinks whole, never cut
+  // (2026-12-05 review, 915x412: on a short tile the two lines sat on its edges and were cut: their gap and size follow its height)
+  const off = Math.min(22 * s, h * 0.28), f1 = Math.min(18 * s, h * 0.25), f2 = Math.min(13.5 * s, h * 0.2);
+  ui.text('Lucky Spin', tx, cy - off, { size: Math.min(f1, (tw * f1) / ui.measure('Lucky Spin', f1)), color: C.ink, maxW: tw, tag: 'win:spint', group: grp }); // shrinks whole, never cut
   for (let i = 0; i < M.of; i++) { // the wins that fill it
     const px = tx + 9 * s + i * 21 * s, got = i < M.have;
     ctx.beginPath(); ctx.arc(px, cy + 1 * s, 8 * s, 0, TAU); ctx.fillStyle = got ? '#fff6c8' : 'rgba(122,80,40,0.16)'; ctx.fill(); ctx.lineWidth = 1.8 * s; ctx.strokeStyle = got ? '#3a9a2c' : 'rgba(122,80,40,0.45)'; ctx.stroke();
     if (got) pictoCheck(ctx, px, cy + 1 * s, 14 * s);
   }
   ui.record({ x: tx, y: cy - 8 * s, w: M.of * 21 * s, h: 18 * s }, 'win:spinpips', grp);
-  ui.text(`${M.left} more win${M.left > 1 ? 's' : ''}`, tx, cy + 23 * s, { size: 13.5 * s, color: C.ink2, maxW: tw, tag: 'win:spinc', group: grp });
+  ui.text(`${M.left} more win${M.left > 1 ? 's' : ''}`, tx, cy + off + 1 * s, { size: f2, color: C.ink2, maxW: tw, tag: 'win:spinc', group: grp });
 }
 // ---- 0.8.17 win817: the win page stops being a stats card (mykee 2026-11-26: "most users felt it like a stats card ...
 // highlight things like score, stars and less verbosity"; "remove words like 'how you did' ... rather than [a details
@@ -14074,9 +14076,11 @@ function drawSpin() {
       mx = A.x1 - P.pad - mw * 1.091; my = top + (areaH - mh * 1.04) / 2; floorY = my + mh * 1.02;
       const lx = A.x + P.pad, lW = mx - P.pad - lx;
       cW = Math.min(360 * u, lW); cX = lx + (lW - cW) / 2;
-      hh = clamp(Math.min(mw * 0.56, (floorY - top - ctlH) * 0.7), mw * 0.3, mw * 0.56);
-      const gap = Math.max(4 * u, (floorY - top - ctlH - hh) / 3);
-      cY = top + gap;
+      // (2026-12-05 review, 915x412: the meter and the ways to spin sat in the top half, out of a thumb's reach: now the hen
+      // stands in the upper part and the controls come under her, in the lower half, the room shared as even gaps)
+      hh = clamp(Math.min(mw * 0.56, (areaH - ctlH) * 0.7), mw * 0.3, mw * 0.56);
+      const gap = Math.max(4 * u, (areaH - ctlH - hh) / 3);
+      floorY = top + gap + hh; cY = floorY + gap;
       henX = (hx) => lx + lW / 2 + (hx - 0.5) * lW * 0.42;
     }
   } else {

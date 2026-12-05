@@ -204,7 +204,9 @@ R.backflip = {
 };
 
 // 3 stars on a star streak: her chicks run in and hop with her on every star, then a group hug.
-const CHICKS = [{ side: -1, x: -40, d: 0 }, { side: 1, x: 40, d: 0.06 }, { side: 1, x: 64, d: 0.12 }];
+// hug: where each ends, leaning in for the group hug (2026-12-05 review: they crowded into her and into each other, at
+// 26 / 38 / 50; house rule, two creatures overlapping is a bug: now a chick's width apart and clear of her body and tail)
+const CHICKS = [{ side: -1, x: -44, d: 0, hug: -50 }, { side: 1, x: 47, d: 0.06, hug: 50 }, { side: 1, x: 80, d: 0.12, hug: 85 }];
 R.chicks = {
   len: 2.5, stars: [1.12, 1.46, 1.8], face: -1, hold: 'hug',
   cues: [[0.3, 'cluck', { intensity: 0 }], [0.86, 'hen_hop', { intensity: 0.3 }], [1.2, 'hen_hop', { intensity: 0.3 }], [1.54, 'hen_hop', { intensity: 0.5 }],
@@ -230,7 +232,7 @@ R.chicks = {
     if (!front) return;
     CHICKS.forEach((c, i) => {
       const t = u - c.d, run = ss(0.15, 0.75, t), hug = ss(1.95, 2.25, t);
-      const xHome = c.x, xFar = c.side * 150, x = lerp(lerp(xFar, xHome, run), c.side * (26 + i * 12), hug);
+      const xHome = c.x, xFar = c.side * 150, x = lerp(lerp(xFar, xHome, run), c.hug, hug);
       let y = 0, flap = 0;
       if (run > 0 && run < 1) y -= Math.abs(Math.sin(t * 22)) * 5; // little hopping steps
       for (const b of [0.86, 1.2, 1.54]) { if (t > b && t < b + 0.26) { const a = (t - b) / 0.26; y -= (13 + 3 * pw) * 4 * a * (1 - a); flap = Math.sin(a * Math.PI); } }
