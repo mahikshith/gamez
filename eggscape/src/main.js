@@ -775,7 +775,7 @@ function startLevel(i, opts = {}) {
   if (G.sim.portals.some((pt) => pt.pull || Math.hypot(pt.ax - pt.bx, pt.ay - pt.by) > 0.05) && !save.seen.portalTip) {
     save.seen.portalTip = 1; G.portalTip = 1;
   }
-  G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.henAt = null; TOWER_AVOID.hen = null; G.stkHint = null; G.stkHintN = 0;
+  G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.stkM0 = null; G.stkGainT = -9; G.henAt = null; TOWER_AVOID.hen = null; G.stkHint = null; G.stkHintN = 0;
   G.golden = !!opts.golden || (i === -3 && !!G.boost.golden);
   G.adBoost = opts.adBoost || null;
   G.freeRewind = !!G.boost.rewind;
@@ -5914,7 +5914,9 @@ function strikeBtnRect() {
 function drawStrikeBtn() {
   if (!strikeShown()) return;
   const r = strikeBtnRect(), K = G.sim.stk;
-  drawStrikeButton(ctx, r.x, r.y, r.w, { id: K.id, m: K.m, busy: !!(K.fly || K.phx || K.spent), t: G.t, fullT: G.stkFullT, wobT: G.stkWob, pressed: ui.pressedId === 'strike', calm: save.calm });
+  if (G.stkM0 != null && K.m - G.stkM0 > 0.02 && !K.fly) G.stkGainT = G.t; // 2026-12-05: a gain (an egg saved, an orb) pops the ring (the clock's slow fill does not)
+  G.stkM0 = K.m;
+  drawStrikeButton(ctx, r.x, r.y, r.w, { id: K.id, m: K.m, busy: !!(K.fly || K.phx || K.spent), t: G.t, fullT: G.stkFullT, wobT: G.stkWob, gainT: G.stkGainT, pressed: ui.pressedId === 'strike', calm: save.calm });
   const nb = save.wallet.charges || 0; // the Chick Charge bag: a small count badge on the button's corner
   if (nb > 0 && K.m < 1 && !K.fly && !K.spent) {
     const bx = r.x + r.w * 0.86, by = r.y + r.w * 0.14, br = 11 * ui.u;

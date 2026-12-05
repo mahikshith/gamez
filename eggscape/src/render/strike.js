@@ -725,7 +725,7 @@ export function strikeEvent(ev, fx, api) {
   const { audio, popup, once } = api;
   if (premiumEvent(ev, fx, api)) return true;
   switch (ev.type) {
-    case 'stkReady': audio.play('cluck', { pitch: 2.6, vol: 0.45 }); return true;
+    case 'stkReady': audio.play('decoy_peep', { pitch: 1.25, vol: 0.55 }); return true; // 2026-12-05: a chick's chirp, once, as the ring fills
     case 'stkFire':
       api.slow(0.3, 0.4); audio.play('hen_hop', { pitch: 1.6, vol: 0.6 });
       if (ev.id === 'phoenix') { // it rises from a burst of embers on her back
@@ -782,26 +782,39 @@ export function heartbeat(since) {
   const p = since % BEAT, thump = (c, a) => a * Math.exp(-((p - c) * (p - c)) / 0.0035);
   return thump(0.06, 0.16) + thump(0.28, 0.1);
 }
+// 2026-12-05 (mykee 11:13: "we already have a round or circle around the chicks inside the level right but not
+// noticible, pls make it more noticible and blinking or hearbeat or some kind of effect"): a thick, bright track; the
+// fill glows from three quarters; each gain (an egg saved, an orb: st.gainT, when main.js sees the value jump) pops the
+// button and flashes the ring; full: a strong heartbeat, big gold rings going out, the chick bouncing on its plate.
+// Calm (save.calm): no rings, no bounce, no pop; the ring still shows how full it is.
+export const RING_GLOW = 0.75;
 export function drawStrikeButton(ctx, x, y, d, st) {
   const id = st.id, col = STRIKE[id].col, full = st.m >= 1 && !st.busy, t = st.t, r = d / 2;
+  const gw = t - (st.gainT ?? -9), pop = !st.calm && gw >= 0 && gw < 0.5 ? Math.exp(-7 * gw) : 0; // a gain's pop (0..1)
   let sc = 1, rot = 0;
   if (!st.calm) {
-    if (full) sc = 1 + heartbeat(t - (st.fullT || 0)); // 2026-11-15: a lub-dub heartbeat while the power is ready
+    if (full) sc = 1 + 1.45 * heartbeat(t - (st.fullT || 0)); // 2026-11-15: a lub-dub heartbeat while the power is ready (2026-12-05: stronger)
+    sc += 0.14 * pop * Math.cos(gw * 22);
     const w = t - (st.wobT ?? -9); if (w < 0.55) rot = 0.22 * Math.exp(-7 * w) * Math.sin(w * 34);
     if (st.pressed) sc *= 0.92;
   }
   const cx = x + r, cy = y + r;
-  if (full && !st.calm) { // each beat sends a gold ring out from the button
+  if (full && !st.calm) { // each beat sends a gold ring out from the button (2026-12-05: bigger and brighter)
     const since = t - (st.fullT || 0);
+    ctx.save();
+    const hg = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, r * 1.55); // a soft gold halo that breathes with the beat
+    hg.addColorStop(0, `rgba(255,214,70,${0.42 + 1.6 * heartbeat(since)})`); hg.addColorStop(1, 'rgba(255,214,70,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(cx, cy, r * 1.55, 0, TAU); ctx.fill();
     for (const off of [0, 0.22]) {
-      const q = (((since - off) % BEAT) + BEAT) % BEAT / 0.7;
+      const q = (((since - off) % BEAT) + BEAT) % BEAT / 0.8;
       if (since < off || q >= 1) continue;
-      ctx.save(); ctx.globalAlpha = (1 - q) * (off ? 0.45 : 0.75); ctx.strokeStyle = '#ffcf3a'; ctx.lineWidth = r * 0.14 * (1 - q) + 1;
-      ctx.beginPath(); ctx.arc(cx, cy, r * (1 + 0.55 * q), 0, TAU); ctx.stroke(); ctx.restore();
+      ctx.globalAlpha = (1 - q) * (off ? 0.7 : 1); ctx.strokeStyle = off ? '#fff1a8' : '#ffcf3a'; ctx.lineWidth = r * 0.22 * (1 - q) + 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, r * (1.02 + 0.7 * q), 0, TAU); ctx.stroke();
     }
+    ctx.restore();
   }
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sc, sc);
-  const ri = r * 0.74, rr = r * 0.87, lw = r * 0.17;
+  const ri = r * 0.7, rr = r * 0.86, lw = r * 0.24;
   const plate = (c) => { // drop shadow and the rim, the well the chick sits in, the ring's track (p87: one baked picture)
     c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(0, r * 0.1, r * 0.98, r * 0.98, 0, 0, TAU); c.fill();
     const g = c.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#5a3c26'); g.addColorStop(1, '#2c1a10');
@@ -809,26 +822,37 @@ export function drawStrikeButton(ctx, x, y, d, st) {
     const g2 = c.createRadialGradient(-ri * 0.3, -ri * 0.4, ri * 0.1, 0, 0, ri);
     g2.addColorStop(0, full ? '#fff3c4' : '#e9dcc4'); g2.addColorStop(1, full ? '#f0b54a' : '#a88e70');
     c.fillStyle = g2; c.beginPath(); c.arc(0, 0, ri, 0, TAU); c.fill();
-    c.strokeStyle = 'rgba(20,10,4,0.55)'; c.lineWidth = lw; c.beginPath(); c.arc(0, 0, rr, 0, TAU); c.stroke();
+    // the track: a dark groove with a light floor, so the empty part reads as "to fill" on any backdrop
+    c.strokeStyle = 'rgba(14,8,3,0.85)'; c.lineWidth = lw; c.beginPath(); c.arc(0, 0, rr, 0, TAU); c.stroke();
+    c.strokeStyle = 'rgba(255,238,200,0.4)'; c.lineWidth = lw * 0.58; c.beginPath(); c.arc(0, 0, rr, 0, TAU); c.stroke();
   };
   ctx.lineCap = 'round';
-  if (!bake(ctx, 'stkPlate' + (full ? 1 : 0) + r.toFixed(2), -r, -r, r, r * 1.1, plate)) plate(ctx);
-  // the ring: the charge clockwise from the top (gold when full)
-  const m = clamp(st.m, 0, 1);
+  if (!bake(ctx, 'stkPlate2' + (full ? 1 : 0) + r.toFixed(2), -r, -r, r, r * 1.1, plate)) plate(ctx);
+  // the ring: the charge clockwise from the top (gold when full); from three quarters it glows, brighter as it nears full
+  const m = clamp(st.m, 0, 1), a1 = -Math.PI / 2 + TAU * m;
   if (m > 0.005) {
+    const near = !full && m >= RING_GLOW ? (m - RING_GLOW) / (1 - RING_GLOW) : 0;
+    if (near > 0 && !st.calm) { ctx.shadowColor = col[2]; ctx.shadowBlur = r * (0.25 + 0.35 * near) * (0.75 + 0.25 * Math.sin(t * 9)); }
     ctx.strokeStyle = full ? '#ffcf3a' : col[0]; ctx.lineWidth = lw * 0.78;
-    ctx.beginPath(); ctx.arc(0, 0, rr, -Math.PI / 2, -Math.PI / 2 + TAU * m); ctx.stroke();
-    ctx.strokeStyle = full ? '#fff6c8' : col[2]; ctx.lineWidth = lw * 0.26; ctx.globalAlpha = 0.85;
-    ctx.beginPath(); ctx.arc(0, 0, rr - lw * 0.12, -Math.PI / 2, -Math.PI / 2 + TAU * m); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(0, 0, rr, -Math.PI / 2, a1); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = full ? '#fff6c8' : col[2]; ctx.lineWidth = lw * 0.3; ctx.globalAlpha = 0.95;
+    ctx.beginPath(); ctx.arc(0, 0, rr - lw * 0.1, -Math.PI / 2, a1); ctx.stroke(); ctx.globalAlpha = 1;
+    if (!full) { ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(Math.cos(a1) * rr, Math.sin(a1) * rr, lw * 0.3, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } // the fill's leading bead
+  }
+  if (pop > 0.02) { // a gain: the whole ring flashes bright
+    ctx.globalAlpha = 0.85 * pop; ctx.strokeStyle = '#fffbe6'; ctx.lineWidth = lw * (0.9 + 0.5 * pop);
+    ctx.beginPath(); ctx.arc(0, 0, rr, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
   }
   if (full && !st.calm) { // a glint travels round the gold ring
     const a = -Math.PI / 2 + ((t * 1.4) % 1) * TAU;
-    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, lw * 0.32, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, lw * 0.36, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
   }
-  // the chick
+  // the chick (full: it bounces on its plate, landing on the beat with a little squash)
+  const bp = full && !st.calm ? ((t - (st.fullT || 0)) % (BEAT / 2)) / (BEAT / 2) : -1, hop = bp >= 0 ? Math.sin(bp * Math.PI) : 0;
   ctx.save(); ctx.beginPath(); ctx.arc(0, 0, ri, 0, TAU); ctx.clip();
   if (st.busy) ctx.globalAlpha = 0.35;
-  drawStrikeChick(ctx, id, -ri * 0.22, ri * 0.2 - (full && !st.calm ? Math.abs(Math.sin(t * 6.5)) * ri * 0.07 : 0), ri * 1.62, st.calm ? 0.4 : t, { feet: false, fog: false, mood: full ? 'ready' : 'idle', look: { x: 0.6, y: full ? -0.2 : 0.1 }, wing: 0, trail: full && !st.calm ? Math.sin(t * 6.5) * 0.2 : 0 }); // the face fills the well
+  drawStrikeChick(ctx, id, -ri * 0.22, ri * 0.2 - hop * ri * 0.16, ri * 1.62, st.calm ? 0.4 : t, { feet: false, fog: false, mood: full ? 'ready' : 'idle', look: { x: 0.6, y: full ? -0.2 : 0.1 }, wing: hop > 0.5 ? 0.8 : 0, squash: bp >= 0 && bp < 0.12 ? 0.12 : 0, trail: full && !st.calm ? hop * 0.3 : 0 }); // the face fills the well
   ctx.restore();
   if (!full && !st.busy) { // dim it a touch while it charges
     ctx.fillStyle = `rgba(30,18,8,${0.32 * (1 - m)})`; ctx.beginPath(); ctx.arc(0, 0, ri, 0, TAU); ctx.fill();
