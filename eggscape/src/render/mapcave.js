@@ -103,7 +103,9 @@ const LMS = [
   { kind: 'mouth', name: 'Cave Mouth', pref: 1, x0: -72, x1: 70, top: 140, gap: 6, dy: 2, rows: 1, tap: [-68, -134, 66, 6] },
   { kind: 'bridge', name: 'Crystal Bridge', pref: -1, x0: -86, x1: 86, top: 104, gap: 4, dy: 8, rows: 1, tap: [-82, -96, 82, 6] },
   { kind: 'camp', name: 'Miners’ Camp', pref: -1, x0: -68, x1: 66, top: 132, gap: 6, dy: -2, rows: 1, tap: [-64, -122, 62, 6] },
-  { kind: 'geode', name: 'Great Geode', pref: 1, x0: -64, x1: 66, top: 130, gap: 6, dy: 4, rows: 1, tap: [-60, -124, 62, 6] },
+  // 0.8.24 (mykee 2026-12-07, a circle round it on his screenshot: "remove the rounded circular orb from the world map,
+  // it is distracting"): the Great Geode's round open bowl gave way to the Amethyst Spires, tall crystals on a rock
+  { kind: 'geode', name: 'Amethyst Spires', pref: 1, x0: -64, x1: 66, top: 130, gap: 6, dy: 4, rows: 1, tap: [-60, -124, 62, 6] },
   { kind: 'throne', name: 'Crystal Throne', pref: 1, x0: -74, x1: 80, top: 188, gap: 8, dy: 0, beside: 1, rows: 1, tap: [-70, -156, 74, 6] },
 ];
 export const CAVE_LANDMARKS = LMS;
@@ -628,7 +630,14 @@ function shadowOfBoss(c) {
   freeCanvas(cv); // a scratch picture: back to the phone at once
   cv.width = cv.height = 0;
 }
-const PAINT = { mouth: paintMouth, bridge: paintBridge, camp: paintCamp, geode: paintGeode, throne: paintThrone };
+// the Amethyst Spires (in the geode's place and box): a low rock, a tall cluster of amethyst and a small one beside it
+function paintSpires(c) {
+  softShadow(c, 2, 0, 64, 9, 0.5);
+  blobPath(c, wobble(0, -10, 60, 16, 10, 0.12, 31)); c.fillStyle = lg(c, -50, -26, 50, 6, ['#8a80a0', '#5c5274', '#3a3250']); c.fill(); c.strokeStyle = '#1e1830'; c.lineWidth = 1.3; c.stroke();
+  cluster(c, 22, -14, 58, AM, 41, 5);
+  cluster(c, -12, -16, 112, AM, 23, 7);
+}
+const PAINT = { mouth: paintMouth, bridge: paintBridge, camp: paintCamp, geode: paintSpires, throne: paintThrone };
 
 // ------------------------------------------------------------------ landmarks on the map (called by main.js)
 export function drawCaveLandmark(ctx, L, m, sy, t, calm, p, glow, DPR) {
@@ -637,10 +646,10 @@ export function drawCaveLandmark(ctx, L, m, sy, t, calm, p, glow, DPR) {
   const d = m.d, f = m.flip ? -1 : 1, T = calm ? 0 : t;
   const sq = p && !calm;
   if (sq) { ctx.save(); ctx.translate(m.x, y); ctx.scale(1 + 0.035 * p, 1 - 0.045 * p); ctx.translate(-m.x, -y); }
-  // live bits: lantern light, the geode's glitter, the boss's eyes
+  // live bits: lantern light, the spires' glints, the boss's eyes
   if (m.kind === 'mouth') lampGlow(ctx, m.x + (MOUTH_LAMP[0] - 10) * d * f, y + (MOUTH_LAMP[1] + 7) * d, d, T, calm);
   else if (m.kind === 'camp') lampGlow(ctx, m.x + CAMP_LAMP[0] * d * f, y + (CAMP_LAMP[1] + 4) * d, d * 1.1, T + 1.7, calm);
-  else if (m.kind === 'geode' && !calm) { ctx.fillStyle = '#ffffff'; for (let q = 0; q < 6; q++) { const a = Math.max(0, Math.sin(T * 1.7 + q * 2.1)), r = a * 3.2 * d; if (r < 0.4) continue; const gx = m.x + (-3 + Math.cos(q * 2.4) * 28 * (0.4 + (q % 3) * 0.2)) * d * f, gy = y + (-58 + Math.sin(q * 2.4) * 30 * (0.4 + (q % 3) * 0.2)) * d; ctx.globalAlpha = a; star4(ctx, gx, gy, r); } ctx.globalAlpha = 1; }
+  else if (m.kind === 'geode' && !calm) { ctx.fillStyle = '#ffffff'; for (let q = 0; q < 6; q++) { const a = Math.max(0, Math.sin(T * 1.7 + q * 2.1)), r = a * 3.2 * d; if (r < 0.4) continue; const gx = m.x + (-14 + ((q * 37) % 60) - 22) * d * f, gy = y + (-30 - ((q * 53) % 80)) * d; ctx.globalAlpha = a; star4(ctx, gx, gy, r); } ctx.globalAlpha = 1; }
   else if (m.kind === 'throne') { // the eyes in the shadow: open, glow, blink now and then; narrow when the boss level is next
     const cyc = fract(T / 5.3), bl = calm ? 0 : cyc > 0.93 ? Math.sin(((cyc - 0.93) / 0.07) * Math.PI) : 0, op = 1 - bl, gl = calm ? 0.8 : 0.7 + 0.3 * Math.sin(T * 2.2);
     for (const [ex, ey] of THRONE_EYES) { const x = m.x + ex * d * f, yy = y + ey * d; ctx.fillStyle = `rgba(255,70,120,${0.22 * gl})`; ctx.beginPath(); ctx.ellipse(x, yy, 7 * d, 5 * d * Math.max(0.2, op), 0, 0, TAU); ctx.fill(); ctx.fillStyle = `rgba(255,200,120,${0.95 * gl})`; ctx.beginPath(); ctx.ellipse(x, yy, 3.4 * d, 1.8 * d * Math.max(0.1, op), ex < 0 ? 0.25 : -0.25, 0, TAU); ctx.fill(); }
@@ -734,7 +743,8 @@ function clusterTwinkle(ctx, p, sy, u, t, seed) {
 // the salamander basking on the warm rock: still, eyes half shut, the tail curling lazily; now and then a tongue flick
 function salamander(ctx, wr, sy, u, t, calm) {
   const s = wr.s * u, x = wr.x, y = wr.y - sy - 12 * s, cyc = fract((t + 0.6) / 4.2) * 4.2, fl = calm ? 0 : win(cyc, 2.9, 3.35, 0.08);
-  drawSalamander(ctx, x + 24 * s, y, 30 * s, t, { heading: Math.PI + 0.12, curve: 0.012 / s, pose: 'idle', blend: { tongue: fl, mouth: fl * 0.35 }, glow: 0.6, id: 9401, expr: { k: 'smug', a: 1 - fl }, calm });
+  const sw = calm ? 0 : Math.sin(t * 0.85); // 0.8.24 (mykee: "not all the animals are moving"): it sways its head and curls its tail all the time, not only at the tongue flick
+  drawSalamander(ctx, x + 24 * s, y, 30 * s, t, { heading: Math.PI + 0.12 + 0.1 * sw, curve: (0.012 + 0.01 * Math.sin(t * 1.3 + 1)) / s, pose: 'idle', blend: { tongue: fl, mouth: fl * 0.35 }, glow: 0.6, id: 9401, expr: { k: 'smug', a: 1 - fl }, calm });
 }
 // two rats tugging at one gem: they sit up and heave in turn, the gem rocks between them; now and then one squeaks
 function rats(ctx, ra, sy, u, t, calm) {

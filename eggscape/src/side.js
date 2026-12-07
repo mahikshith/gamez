@@ -26,6 +26,10 @@ export const sideStars = (save, key) => Math.max(0, Math.min(3, Math.floor(+((sa
 export const sideTotal = (save) => SIDE.reduce((a, q) => a + sideStars(save, q.key), 0);
 // what a side-quest win pays: its first win (save.side.paid has no mark for it yet) the Mint's `first`, later wins `replay`
 export const sidePaid = (save, key) => !!(save && save.side && save.side.paid && save.side.paid[key]);
+// 0.8.24 (mykee 2026-12-07: "make them not missable"): a side quest he has walked into at least once; until then the
+// map's invite after each trip points at its door (main.js drawMapInvite), and its door wears a BONUS tag until won
+export const sideTried = (save, key) => !!(save && save.side && save.side.tried && save.side.tried[key]);
+export function markTried(save, key) { save.side = { ...(save.side || {}), tried: { ...((save.side && save.side.tried) || {}), [key]: 1 } }; }
 export function sideCoins(save, key) { const F = FAUCETS.sideQuest; return sidePaid(save, key) ? F.replay : F.first; }
 // file a win: stars (best kept in save.wonder, as the Extras page always did), the first-win mark. -> { coins, fresh, stars, prev }
 export function sideWin(save, key, stars) {

@@ -80,12 +80,16 @@ export function featPlayed(save) { const f = featS(save); save.feat = { n: f.n +
 export function featNote(save, key) { if (!FEAT.keys.includes(key)) return save; const f = featS(save); save.feat = { n: f.n, at: { ...f.at, [key]: f.n } }; return save; }
 export const featIdle = (save, key) => { const f = featS(save); return f.n - Math.min(f.n, Math.max(0, Math.floor(Number(f.at[key]) || 0))); };
 // which feature to point at now, or null. ctx: { screen, busy, on: { key: its button is on the page and may be tapped },
-//   rich (his coins reach something in the shop he does not own) }
+//   rich (his coins reach something in the shop he does not own), fresh (they reach something new since his last visit) }
 export function featPick(save, ctx = {}) {
   if (!save || ctx.busy || !FEAT.screens.includes(ctx.screen) || earlyDays(save)) return null;
   if (!tourSeen(save, 'shop')) return null; // the shop's own first tour comes first
   if (!gate(save, 'home', { ...ctx, tour: true }).nudge) return null;
   const on = ctx.on || {};
-  for (const key of FEAT.keys) if (on[key] && featIdle(save, key) >= (key === 'shop' && ctx.rich ? FEAT.rich : FEAT.idle)) return key;
+  // 0.8.24 (mykee 2026-12-07: "figure out where the coins start increasing and nudge the user into the shop ... if they
+  // don't go, that's fine, but nudge them properly later"): the moment his coins first reach something new in the shop
+  // (ctx.fresh, the shop's red mark), the very next still page; after that every FEAT.rich levels while they reach
+  // something, else every FEAT.idle
+  for (const key of FEAT.keys) if (on[key] && featIdle(save, key) >= (key === 'shop' && ctx.fresh ? 1 : key === 'shop' && ctx.rich ? FEAT.rich : FEAT.idle)) return key;
   return null;
 }

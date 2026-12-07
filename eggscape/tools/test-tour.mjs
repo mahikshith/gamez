@@ -87,6 +87,8 @@ const QUIET = { screen: 'play', levelId: 2, won1: true, quiet: true };
   ok(TR.featPick(s, C()) === null && TR.featPick(play(s, F.idle - 1), C()) === null, 'feature finger: then nothing for a while (once in a while, never every page)');
   ok(TR.featPick(play(s, 1), C()) === 'shop', `feature finger: and again after ${F.idle} more levels`);
   ok(TR.featPick(s, C({ on: { ...all, shop: false } })) === 'spin' && TR.featPick(s, C({ on: {} })) === null, 'feature finger: only a feature whose button is on the page');
+  s = won3(); play(s, 1);
+  ok(TR.featPick(s, C({ rich: true })) === null && TR.featPick(s, C({ rich: true, fresh: true })) === 'shop', 'feature finger: coins that first reach something new in the shop: the shop on the very next still page');
   s = won3(); play(s, F.rich);
   ok(TR.featPick(s, C()) === null && TR.featPick(s, C({ rich: true })) === 'shop' && F.rich < F.idle, `feature finger: with coins that reach something in the shop, after ${F.rich} levels already`);
   const a = won3(), b = won3(); play(a, 6); play(b, 6); b.wallet = { ...b.wallet, noAds: true, coins: 99999 }; b.dir = { ...b.dir, spent: { all: 9999 } };

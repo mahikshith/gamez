@@ -6,6 +6,6 @@
         <item name="android:statusBarColor">@color/egg_bg</item>
         <item name="android:navigationBarColor">@color/egg_bg</item>
     </style>
-    <color name="egg_bg">#428abe</color>
+    <color name="egg_bg">#83c0e9</color>
     <color name="egg_sky_mid">#83c0e9</color>
 </resources>

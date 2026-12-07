@@ -1401,6 +1401,7 @@ function pointerDown(e) {
   e.preventDefault();
   onFirstInput();
   if (G.opening && G.opening.tap()) return; // the opening: a tap sends it straight through to the page
+  G.mapInvite = null; // 0.8.24: any touch: the stop's invitation is over (the tap still does its job)
   const x = e.clientX, y = e.clientY;
   const id = ui.hit(x, y);
   focusEnd(G.sscroll); focusEnd(G.setpage); // any touch: the ring and the hand let go
@@ -4945,19 +4946,55 @@ function mapHeld(key, ok, x0, y0, w, h, draw) {
   if (!C || !C.mv || !ok || typeof document === 'undefined') { if (MAPSPR.size && (!C || G.t - C.mvT > 3)) { for (const e of MAPSPR.values()) freeCanvas(e.cv); MAPSPR.clear(); } return draw(ctx); }
   const d = Math.min(DPR, 2), cw = Math.ceil(w * d), ch = Math.ceil(h * d);
   let E = MAPSPR.get(key);
-  if (!E || E.seq !== C.seq || E.cw !== cw || E.ch !== ch) {
-    E = { cv: (E && E.cv) || document.createElement('canvas'), seq: C.seq, cw, ch }; E.cv.width = cw; E.cv.height = ch;
+  if (!E || E.seq !== C.seq || E.cw !== cw || E.ch !== ch || C.t - E.t >= 1 / 12 || C.t < E.t) { // (0.8.24: alive while the map moves, twelve pictures a second)
+    E = { cv: (E && E.cv) || document.createElement('canvas'), seq: C.seq, cw, ch, t: C.t }; E.cv.width = cw; E.cv.height = ch;
     const c = E.cv.getContext('2d'); c.setTransform(d, 0, 0, d, -x0 * d, -y0 * d); draw(c); MAPSPR.set(key, E);
   }
   ctx.drawImage(E.cv, x0, y0, w, h);
 }
 const FEAT_BTN = { shop: /^(shop|win:shop)$/, spin: /^spin$/, side: /^sq:\d+$/, run: /^lucky$/ };
 function featBtn(key) { const b = key === 'side' ? (G.featSide && G.featSide.t === G.t ? ui.buttons.find((q) => q.id === G.featSide.id) : null) : ui.buttons.find((q) => FEAT_BTN[key].test(q.id) && !q.disabled); return b && b.w > 0 ? b : null; }
+// 0.8.24 the next stop after her trip (G.mapInvite): the map is still and the stop waits for his tap. On the first
+// road levels (MAP_INVITE.hand) the ring and the teaching hand on it after a breath, while nothing else is pointed at
+// (a shop or feature finger goes first); later only PLAY's own shimmer. Any touch ends it.
+const MAP_INVITE = { wait: 1.4, len: 3.6, hand: 6 };
+function drawMapInvite(nx) {
+  const I = G.mapInvite;
+  if (!I) return;
+  if (I.seq !== G.scrSeq || G.screen !== 'levels' || I.lv !== nx) { G.mapInvite = null; return; }
+  if (G.featShow || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.mapTravel || G.sideWalk || G.treasure) { I.t0 = G.t; return; } // (its breath starts again after them)
+  // (0.8.24, mykee: side quests must not be missable: an open bonus door he has never walked into, on this page, takes
+  // the ring and the hand instead of the stop, on every level, after each trip until he goes in once)
+  const S = G.featSide && G.featSide.t === G.t ? G.featSide : null;
+  let sideB = S && !SQ.sideTried(save, S.key) ? ui.buttons.find((q) => q.id === S.id) : null;
+  const TG = G.sideTagR; if (sideB && TG && TG.id === S.id && TG.t === G.t) { const x0 = Math.min(sideB.x, TG.x), y0 = Math.min(sideB.y, TG.y); sideB = { x: x0, y: y0, w: Math.max(sideB.x + sideB.w, TG.x + TG.w) - x0, h: sideB.y + sideB.h - y0 }; }
+  if (!sideB && LEVELS[I.lv].id > MAP_INVITE.hand) return;
+  const B = sideB || ui.buttons.filter((q) => q.id === 'lv:' + I.lv && !q.disabled).sort((a, b) => a.w * a.h - b.w * b.h)[0]; // (the stop itself, not the PLAY bar)
+  const look = B ? focusLook({ t0: I.t0 + MAP_INVITE.wait, dur: MAP_INVITE.len, point: true }, G.t, save.calm) : null;
+  if (!look) { if (G.t - I.t0 > MAP_INVITE.wait + MAP_INVITE.len) I.t0 = G.t + 2.5; return; } // (again after a pause, until he taps)
+  focusDraw(ctx, ui, look, B, 14 * ui.u, ui.u, { x: B.x + B.w * 0.62, y: B.y + B.h * 0.7, size: 44 });
+}
+// 0.8.24 the BONUS tag over an open, unwon side door (mykee 2026-12-07: "not missable on the world map"): a plum pill
+// with a star, bobbing with the door (render/mapside.js drawSideDoor's bob); still when calm. y: the door's centre on screen
+function sideTag(q, y, t, calm, vt) {
+  const u = ui.u, bob = calm ? 0 : -Math.abs(Math.sin(t * 2.4 + q.w)) * 3.5 * u, txt = 'BONUS', ts = 15 * u; // (15: the map's own small size)
+  const tw = ui.measure(txt, ts), ph = 24 * u, pw = tw + 36 * u, cy = y + bob - q.R - 17 * u;
+  if (cy - ph / 2 < vt + 2 * u) return; // (never under the header)
+  const x0 = q.x - pw / 2, k = calm ? 1 : 0.85 + 0.15 * Math.sin(t * 3 + q.w);
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x0, cy - ph / 2, pw, ph, ph / 2); ctx.fillStyle = 'rgba(58,22,92,0.94)'; ctx.fill();
+  ctx.lineWidth = 1.6 * u; ctx.strokeStyle = `rgba(232,200,255,${0.6 + 0.4 * k})`; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(q.x - 5 * u, cy + ph / 2 - 0.5 * u); ctx.lineTo(q.x, cy + ph / 2 + 5 * u); ctx.lineTo(q.x + 5 * u, cy + ph / 2 - 0.5 * u); ctx.closePath(); ctx.fillStyle = 'rgba(58,22,92,0.94)'; ctx.fill(); // (its little point, down to the door)
+  MS.brightStar(ctx, x0 + 13 * u, cy + 0.3 * u, 6.5 * u * (calm ? 1 : 0.9 + 0.1 * k), true);
+  ui.text(txt, x0 + 23 * u, cy, { size: ts, color: '#fff3c4', group: 'btn:sq:' + q.w }); // (part of the door: one thing with it)
+  ctx.restore();
+  G.sideTagR = { id: 'sq:' + q.w, t: G.t, x: x0, y: y - q.R - 17 * u - ph / 2 - 3.5 * u, w: pw, h: ph }; // (the invite's ring takes the tag in too)
+}
 function drawFeatFinger(ready) {
   if (!G.featShow) {
     if (!ready || G.featSeq === G.scrSeq || G.screenT < 1.2 || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen) return;
     const on = {}; for (const k of TR.FEAT.keys) on[k] = !!featBtn(k);
-    const key = TR.featPick(save, { screen: G.screen, levelId: tourLv(), busy: !!(G.mapTravel || G.treasure || G.sideWalk || G.sideReveal), on, rich: !!shopMarkNow().on });
+    const key = TR.featPick(save, { screen: G.screen, levelId: tourLv(), busy: !!(G.mapTravel || G.treasure || G.sideWalk || G.sideReveal), on, rich: shopMarkNow().n > 0, fresh: !!shopMarkNow().on });
     if (!key) return;
     G.featShow = { key, t0: G.t, seq: G.scrSeq }; G.featSeq = G.scrSeq; TR.featNote(save, key); persist(); audio.play('hud_pop', { vol: 0.5 });
   }
@@ -7394,6 +7431,13 @@ function xfWatch() { // before the frame is drawn: has the page or its overlay c
   } else if (pMod === mod && ov < pOv) { XF.mode = plain ? 0 : 2; XF.dur = pOv === 1 && ov === 0 && G.setFolded ? 0 : 0.17; G.setFolded = false; } // Settings, Extras or the album closed: the same pop down, the whole sheet (Settings folded into its gear: nothing left to fade)
   else if (pMod === mod && ov > pOv) { XF.mode = plain ? 0 : 1; XF.dir = 1; XF.dur = 0.2; if (ov === 1 && pOv === 0 && G.setOpen && G.setOpen.from) XF.dur = 0; } // Settings, Extras or the album opened: a page forward (Settings opened from its gear grows out of it on its own: drawSettings)
   else { XF.mode = 0; XF.dur = 0.18; } // something opened (its own pop plays), or one sheet gave way to another: the old picture fades off it
+  // 0.8.24 (mykee 2026-12-07: "the celebration page, streak etc ... cool animations, but the transition from one screen to
+  // another is way fast: let the user sink in what's going on the screen"): after a level, every change between its
+  // pages (the board to the win page, the reveals and the celebration over it, the win page to the map) is slower and
+  // eased both ways, so one page settles before the next takes over
+  const AFTER = { win: 1, fail: 1 };
+  XF.soft = false;
+  if (!plain && (AFTER[scr] || AFTER[pScr]) && (pScr !== scr || pMod !== mod)) { XF.dur = Math.max(XF.dur, pScr === 'play' ? 0.6 : XF.mode === 3 ? 0.6 : 0.5); XF.soft = true; }
   if (save.calm) XF.dur = 0.12;
   XF.t0 = G.t;
 }
@@ -7420,7 +7464,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   if (!(p >= 0 && p < 1) || !XF.cv) return;
   const c = XF.cv, cw = canvas.width, ch = canvas.height;
   if (c.width !== cw || c.height !== ch) { XF.t0 = -9; return; } // the screen turned or the quality stepped: no stale picture
-  const e = 1 - (1 - p) * (1 - p), a = (1 - p) * (1 - p);
+  const e = 1 - (1 - p) * (1 - p), a = XF.soft ? 1 - p * p * (3 - 2 * p) : (1 - p) * (1 - p); // (soft: eased in and out)
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.globalCompositeOperation = 'source-over';
   if (XF.mode === 3 || XF.mode === 4) { // the shop's wipe (CSS px -> device px)
     const ox = XF.ox * DPR, oy = XF.oy * DPR, far = Math.hypot(Math.max(ox, cw - ox), Math.max(oy, ch - oy)), q = XF.mode === 3 ? 1 - (1 - p) * (1 - p) * (1 - p) : 1 - p * p, r = Math.max(0, far * q);
@@ -13047,8 +13091,9 @@ function failStars(mx, y, R, s) {
 // App-start entrance (2026-11-16, mykee: tap the icon -> home right away, the title animating in): each piece of the home
 // pops in on its own beat, ~0.9 s in all. Input is never blocked (hit rects are laid out at their final spot). Calm: instant.
 // 0.8.19 the opening (src/ui/opening.js) plays over the first page: short for a player who has been here before
+const reducedMotion = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
 function startOpening(short = bestTotal() > 0) {
-  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm, short, sound: (n, o) => audio.play(n, o), keep: shotKeep, end: (st) => { diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
+  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm || reducedMotion(), short, sound: (n, o) => audio.play(n, o), canvas, keep: shotKeep, end: (st) => { window.__opState = st; diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
   G.startOpening = startOpening; G.homeIntro = G.opening ? 2 : true; G.screenT = 0;
   if (!G.opening) appBooted();
 }
@@ -13765,7 +13810,10 @@ function drawLevels() {
     camTo((TR.y + b.y) / 2, 0.55, fresh); // both stops in view: the padlock breaking ahead and the hen
     if (TR.unl && !TR.snd && G.screenT - TR.t0 - UNL0 >= 0.32) { TR.snd = 1; audio.play('unlock'); buzz('tap'); }
     if (p >= 1 && !TR.arrived) { TR.arrived = G.screenT; audio.play(TR.unl ? 'hen_land' : 'unlock', TR.unl ? {} : { pitch: 1.15 }); if (!TR.unl) buzz('tap'); }
-    if (TR.arrived && G.screenT - TR.arrived > 0.6) { G.mapTravel = null; if (playable(TR.to) && !TR.stay) press('lv:' + TR.to); }
+    // 0.8.24 (mykee 2026-12-07: "don't let the user move automatically to the next level: let the hen move to the next
+    // level, but let the user click on it to move"): she lands and the map is his; the next stop invites a tap
+    // (drawMapInvite) and the level page opens only when he taps it or PLAY
+    if (TR.arrived && G.screenT - TR.arrived > 0.6) { G.mapTravel = null; if (playable(TR.to) && !TR.stay) G.mapInvite = { lv: TR.to, t0: G.t, seq: G.scrSeq }; }
   }
   const ulS = TR && TR.unl ? (TR.t0 < 0 ? -1 : G.screenT - TR.t0 - UNL0) : null; // the padlock break on the stop she goes to (s)
   // 0.8.18 the hen's walk to a side quest's door (mykee: "the hen will move there and they can see it"): out of her nest,
@@ -13823,7 +13871,7 @@ function drawLevels() {
     C.sy = sy;
     const mv = G.t - C.mvT < 0.12 && G.t >= C.mvT;
     if (mv && !C.mv) C.seq = (C.seq || 0) + 1; C.mv = mv; // (each move makes its pictures anew: the clock ran on in between)
-    if (!mv) C.t += clamp(t - C.last, 0, 0.1); C.last = t;
+    C.t += clamp(t - C.last, 0, 0.1); C.last = t; // 0.8.24 (mykee 2026-12-07: "not all the animals on the world map are moving"): the cast's clock runs on while the map moves too; its pictures are made anew twelve times a second (render/mapscene.js castCached)
     MS.drawCast(ctx, L, sy, VT0, H_, C.t, calm, DPR, { moving: mv, now: G.t });
   }
   const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW && !(G.midOpen && nx >= G.midOpen.g); // (not while its world's gate, or a mid gate before it, opens)
@@ -13932,12 +13980,13 @@ function drawLevels() {
         const cuts = [{ ...D, y1: Math.min(D.y1, ob.y - 1) }, { ...D, y0: Math.max(D.y0, ob.y + ob.h + 1) }, { ...D, x1: Math.min(D.x1, ob.x - 1) }, { ...D, x0: Math.max(D.x0, ob.x + ob.w + 1) }];
         Object.assign(D, cuts.reduce((a2, c) => ((c.x1 - c.x0) * (c.y1 - c.y0) > (a2.x1 - a2.x0) * (a2.y1 - a2.y0) ? c : a2)));
       }
-      if (D.x1 - D.x0 >= 30 * u && D.y1 - D.y0 >= 30 * u && ok(D)) { ui.button(id, '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); if (st === 'open') G.featSide = { id, t: G.t }; p = calm ? 0 : ui.pressAmt(id, ui.pressedId === id); }
+      if (D.x1 - D.x0 >= 30 * u && D.y1 - D.y0 >= 30 * u && ok(D)) { ui.button(id, '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); if (st === 'open') G.featSide = { id, t: G.t, key: q.key }; p = calm ? 0 : ui.pressAmt(id, ui.pressedId === id); }
       for (const r of MSIDE.forkTaps(L, q)) { const R2 = { x0: r.x0, x1: r.x1, y0: r.y0 - sy, y1: r.y1 - sy }; if (ok(R2)) { const rr = { x: R2.x0, y: R2.y0, w: R2.x1 - R2.x0, h: R2.y1 - R2.y0 }; ui.record(rr, 'btn:' + id + ':path', 'btn:' + id); ui.buttons.push({ id: id + ':path', ...rr }); } } // (one group with the door: they are the same thing)
     }
     const bo = (k) => { const q2 = k - 1; return 1 + 2.7 * q2 * q2 * q2 + 1.7 * q2 * q2; }, pop = rv && !calm && srS >= popAt ? 0.8 + 0.2 * bo(clamp((srS - popAt) / 0.4, 0, 1)) : 1;
     MSIDE.drawSideDoor(ctx, L, q, sy, rv ? (srS < popAt ? 'locked' : 'open') : st, { t, calm, stars: SQ.sideStars(save, q.key), DPR, p, pop, glow: rv && calm ? 0.8 : 0 });
     if (rv) MSIDE.drawSideBurst(ctx, L, q, sy, srS - popAt, calm);
+    else if (st === 'open') sideTag(q, y, t, calm, vt); // 0.8.24: an open bonus door wears its BONUS tag until won
   }
   // 0.8.22 the Lucky Run's door: a beanstalk beside the road in every world he has reached, once a run can be dealt to him
   // (render/mapside.js beanSpot). No button: the plant itself is tapped. The day's chest waits on its cloud; today's run
@@ -14133,7 +14182,7 @@ function drawLevels() {
     G.mapHen = { x: P.x, y: gy - hop, side: SW.q.w };
     if (SW.k >= 1 && !SW.done) { SW.done = G.screenT; audio.play('hen_land'); }
     if (SW.done && SW.back) G.sideWalk = null; // home: she sits in her nest again
-    else if (SW.done && G.screenT - SW.done > 0.25) { G.sideWalk = null; wonder.start(SW.q.key, { side: { w: SW.q.w } }); }
+    else if (SW.done && G.screenT - SW.done > 0.25) { G.sideWalk = null; if (!SQ.sideTried(save, SW.q.key)) { SQ.markTried(save, SW.q.key); persist(); } wonder.start(SW.q.key, { side: { w: SW.q.w } }); }
   } else if (curAt) {
     const fy = curAt.y + MS.nestSeat(L, 'cur', curAt.boss, hh); // 0.8.16: sitting IN the nest, her lower half in the straw
     ctx.save(); MS.nestClip(ctx, L, curAt.x, curAt.y, 'cur', curAt.boss);
@@ -14195,6 +14244,7 @@ function drawLevels() {
   drawShopTour(G.shopBtnAny && G.shopBtnAny.t === G.t ? G.shopBtnAny : null); // 0.8.17: once level 3 is won, where the shop is (tour.js)
   drawShopHand(); // 0.8.14: once, the first time the shop mark turns on
   drawFeatFinger(!gmS); // 0.8.23: a feature left alone for a while (tour.js FEAT)
+  drawMapInvite(nx); // 0.8.24: she has landed on the next stop: it waits for his tap
   if (S.max > 0 && !calm) { // a thin scroll thumb
     const th = Math.max(30 * u, vh * vh / L.H), ty2 = vt + clamp(S.y / S.max, 0, 1) * (vh - th - 4 * u);
     ui.roundRect(A.x1 - 5 * u, ty2, 3 * u, th, 1.5 * u); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
@@ -15417,8 +15467,8 @@ function drawSetSub() {
 function askReset() { if (OF.childSafe(save)) G.parent = { reset: true, q: OF.parentQuestion() }; else xsOpen('reset1'); }
 // the wipe: the save starts again with what src/reset.js keeps, the store is asked for the purchases, home
 function doReset() {
-  const fresh = RS.resetSave(save, defaultSave());
   shotDrop(); // (the opening's kept picture shows the old game)
+  const fresh = RS.resetSave(save, defaultSave());
   xsClose(); G.settingsOpen = false; closeAlbum();
   loadSave(fresh); lastCoins = null;
   G.fails = {}; G.got = null; G.party = null; G.detail = null; G.parent = null; G.offer = null; G.adFree = null; G.nudge = null; G.toasts = []; G.toast = null;

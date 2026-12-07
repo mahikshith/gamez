@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
         }
         /** ads and in-app products (src/ads.js): each answers later through window.__eggAd / __eggBuy / __eggGrant */
         /** 0.8.21: the page's opening is over: ads and billing may start now (Monetization.start) */
+        /** 0.8.24: the page's one move starts now (src/ui/opening.js): Android 12+'s own start screen, held until now, goes */
+        @JavascriptInterface public void openingGo() { runOnUiThread(new Runnable() { @Override public void run() { dropSplash(); } }); }
         @JavascriptInterface public void booted() { runOnUiThread(new Runnable() { @Override public void run() { if (money != null) money.start(); } }); }
         @JavascriptInterface public void showRewarded(String tag, String id) { if (money != null) money.showRewarded(tag, id); }
         @JavascriptInterface public void showInterstitial(String id) { if (money != null) money.showInterstitial(id); }
@@ -354,10 +356,36 @@ public class MainActivity extends Activity {
         if (code == REQ_NOTIF) tellNotif(res != null && res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
     }
 
+    // 0.8.24 THE START SCREEN HELD (mykee on 0.8.23: "first the sky blue colour, then the icon image, stutter, icon image,
+    // laggy, stutter and transition"). Android 12+ shows its own start screen (the egg on the flat sky colour,
+    // values-v31/styles.xml) and used to drop it at the app's first frame, while the page was still being read: then the
+    // window's picture, then the page's own first paint took turns. Now the start screen stays until the page is ready
+    // and its circle starts (Bridge.openingGo), and fades in a blink over the same picture underneath. Whatever happens,
+    // it goes after SPLASH_MAX ms.
+    private static final long SPLASH_MAX = 6000;
+    private View heldSplash;
+    private boolean splashGone;
+    private void holdSplash() {
+        if (Build.VERSION.SDK_INT < 31) return;
+        try {
+            getSplashScreen().setOnExitAnimationListener(v -> { heldSplash = v; if (splashGone) { splashGone = false; dropSplash(); } });
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::dropSplash, SPLASH_MAX);
+        } catch (Throwable e) { /* the system drops it by itself */ }
+    }
+    private void dropSplash() {
+        final View v = heldSplash;
+        if (v == null) { splashGone = true; return; } // (the page was quicker than the start screen's hand-over)
+        heldSplash = null; splashGone = true;
+        try {
+            v.animate().alpha(0f).setDuration(160).withEndAction(() -> { try { ((android.window.SplashScreenView) v).remove(); } catch (Throwable e) { /* gone */ } }).start();
+        } catch (Throwable e) { try { ((android.window.SplashScreenView) v).remove(); } catch (Throwable e2) { /* gone */ } }
+    }
+
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        holdSplash();
         noteOpenedFrom(getIntent());
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

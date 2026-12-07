@@ -756,8 +756,8 @@ function drawSummit(ctx, L, sy, t, calm) {
 // is a stutter when we are scrolling down or up"). Measured: the land, the road and the stops are pictures, but the
 // living cast was painted from scratch every frame, 600 to 900 strokes and fills of a frame's 1,100. While the map
 // MOVES (o.moving: a finger on it, a fling, the camera's glide) each band's cast is one picture, painted once at the
-// moment the finger lands and only blitted after; main.js stops the cast's clock for as long, so the picture and the
-// live cast show the same pose where they hand over (nothing jumps). At rest the cast is live again, at full rate.
+// moment the finger lands and remade twelve times a second after (0.8.24, mykee: "not all the animals on the world map
+// are moving": a frozen cast while he scrolled read as dead animals). At rest the cast is live again, at full rate.
 let castHoldAt = -9;
 export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
   L.sy = sy;
@@ -802,7 +802,7 @@ function castCached(ctx, L, w, sy, t, calm, DPR, hold = false) {
   const u = L.u, y0 = L.bandTop(w) - 120 * u, h = L.BH + 160 * u, key = `${L.W}x${h.toFixed(1)}x${DPR}`;
   let E = CASTC.get(w);
   if (!E || E.key !== key) { E = { cv: (E && E.cv) || document.createElement('canvas'), key, t: -1, at: null }; E.cv.width = Math.ceil(L.W * DPR); E.cv.height = Math.ceil(h * DPR); CASTC.set(w, E); }
-  if (hold ? E.at !== t : E.t < 0 || t - E.t >= 1 / 12 || t < E.t) { // (held: once for this stopped clock; else twelve times a second)
+  if (E.t < 0 || t - E.t >= 1 / 12 || t < E.t) { // (twelve times a second, held or not: 0.8.24, the cast lives on while the map moves)
     const c = E.cv.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, E.cv.width, E.cv.height); c.setTransform(DPR, 0, 0, DPR, 0, 0);
     castBand(c, L, w, y0, t, calm);
