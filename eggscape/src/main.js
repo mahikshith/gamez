@@ -1429,6 +1429,8 @@ function pointerDown(e) {
     const px = cx || (G.introPages && !G.stkCard && !save.calm && !G.got && !xfModal() ? introPager() : null); // 0.8.23: anywhere else a sideways drag turns the card's page
     if (px || cy) G.pdrag = { pid: e.pointerId, cand: { x: px, y: cy }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] };
   }
+  if (G.screen === 'coop' && CO.phase === 'setup' && CO.passCard == null && G.carS && G.carS.max > 0 && G.carRect && x >= G.carRect.x && x <= G.carRect.x + G.carRect.w && y >= G.carRect.y && y <= G.carRect.y + G.carRect.h) // 0.8.25 the co-op page's dial
+    G.pdrag = { pid: e.pointerId, cand: { x: G.carS, y: null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] };
   if (G.screen === 'store') { // 0.8.21 the shop's dial and stage: a sideways drag turns the row, an up/down one scrolls the page (the first clear move picks)
     if (!save.calm && G.screenT < 0.45) { G.screenT = 0.45; XF.t0 = -9; } // a tap skips the way in (and still does its job)
     const R = G.scar, inR = (Q) => Q && x >= Q.x && x <= Q.x + Q.w && y >= Q.y && y <= Q.y + Q.h;
@@ -4936,7 +4938,7 @@ function coopDeal(S) {
 // player taps Ready and the 3-2-1 starts the match.
 function coopOpen() {
   portal.gameplayStop(); coopFree();
-  CO.phase = 'setup'; CO.who = 0; CO.passT = null; CO.ready = [false, false]; CO.t0 = G.t; CO.pause = false; CO.cnt = null; CO.shuf = null; CO.auto = false;
+  CO.phase = 'setup'; CO.who = 0; CO.passT = null; CO.passCard = null; CO.ready = [false, false]; CO.t0 = G.t; CO.pause = false; CO.cnt = null; CO.shuf = null; CO.auto = false;
   if (!save.coop || !save.coop.seen) { save.coop = { ...(save.coop || {}), seen: 1 }; persist(); }
   setScreen('coop');
 }
@@ -4984,7 +4986,7 @@ function coopStart() {
 }
 function coopEnd() {
   if (CO.phase !== 'play') return;
-  CO.phase = 'over'; CO.t0 = G.t; portal.gameplayStop(); CO.confDone = null; CO.stf = {}; CO.crown0 = CO.crown1 = 0;
+  CO.phase = 'over'; CO.t0 = G.t; portal.gameplayStop(); CO.confDone = null; CO.stf = {}; CO.crownT = null;
   const C = save.coop || {};
   if (CO.clock) { const e = CO.clock.eggs; CO.res = { eggs: e, stars: CP.clockStars(e), best: e > (C.best || 0), syncs: CO.clock.syncs }; save.coop = { ...C, best: Math.max(C.best || 0, e), plays: (C.plays || 0) + 1 }; }
   else { const P = CO.pest, w = P.winner; CO.res = { winner: w, a: P.p[0].eggs, b: P.p[1].eggs, p: P.p }; save.coop = { ...C, plays: (C.plays || 0) + 1, wins: [(C.wins || [0, 0])[0] + (w === 0 ? 1 : 0), (C.wins || [0, 0])[1] + (w === 1 ? 1 : 0)] }; }
@@ -5003,7 +5005,7 @@ function coopVaultEnd(won) {
 function coopBanner(i, text, col) { CO.ban[i] = { text, col, t0: G.t }; }
 const coopReady = () => CO.ready[0] && CO.ready[1];
 function coopBack() {
-  if (CO.phase === 'setup') { if (CO.who === 1) { CO.who = 0; CO.passT = G.t; CO.passDir = -1; audio.play('ui_back'); } else setScreen('title'); return; }
+  if (CO.phase === 'setup') { if (CO.who === 1) { CO.who = 0; CO.passCard = null; CO.passT = G.t; CO.passDir = -1; audio.play('ui_back'); } else setScreen('title'); return; }
   if (CO.phase === 'face') { coopFree(); CO.phase = 'setup'; CO.who = 1; CO.passT = null; CO.t0 = G.t; return; }
   coopLeave();
 }
@@ -5012,7 +5014,7 @@ function coopPress(id) {
   if (id === 'co:back') { coopBack(); return; }
   if (/^co:done:\d$/.test(id)) { // Player 1: hand the phone over; Player 2: to the seats
     if (CO.phase !== 'setup') return;
-    if (CO.who === 0) { CO.who = 1; CO.passT = G.t; CO.passDir = 1; audio.play('ui_open'); buzz('tap'); }
+    if (CO.who === 0) { CO.who = 1; CO.passCard = G.t; CO.passT = null; CO.passDir = 1; audio.play('ui_open'); buzz('tap'); } // (the hand-over takes the whole screen first)
     else { coopSeat(!save.calm); audio.play('ui_open'); buzz('tap'); }
     return;
   }
@@ -5029,12 +5031,16 @@ function coopPress(id) {
     CO.modeT = G.t; CO.modeDir = id === 'co:next' ? 1 : -1; audio.play('ui_tap');
     return;
   }
+  if (id === 'co:passok') { CO.passCard = null; CO.passT = G.t; CO.passDir = 1; audio.play('hud_pop'); buzz('tap'); return; }
+  if (/^co:face:\d+$/.test(id)) { const k = +id.slice(8), D = CO.dial; if (D && D.step) { if (Math.round((D.tgt != null ? D.tgt : D.y) / D.step) === k) coopTake(); else { D.goto = k; audio.play('ui_tap', { vol: 0.5 }); } } return; }
+  if (id === 'co:take') { coopTake(); return; }
+  if (/^co:mode:[a-z]+$/.test(id)) { const k = CP.MODES.indexOf(id.slice(8)); if (k >= 0 && k !== CO.mode) { CO.modeDir = k > CO.mode ? 1 : -1; CO.mode = k; CO.modeT = G.t; audio.play('ui_tap'); } return; }
   if (id === 'co:shuffle') { if (CO.phase === 'face' && !coopReeling() && CO.cnt == null) { coopShuffle(0); audio.play('ui_tap'); buzz('tap'); } return; }
   if (/^co:pause/.test(id)) { if (CO.phase === 'play') { CO.pause = true; CO.pauseT = G.t; for (const S of CO.s) for (const h of S.g.held.values()) h.ring.held = false; } return; }
   if (/^co:resume/.test(id)) { CO.pause = false; return; }
   if (/^co:again/.test(id)) { if (CO.phase === 'over') { coopSeat(false); CO.auto = true; } return; } // (a rematch: new levels shuffle in, then straight to the 3-2-1)
   if (/^co:home/.test(id)) { coopLeave(); return; }
-  if (/^co:lobby/.test(id)) { coopFree(); CO.phase = 'setup'; CO.who = 0; CO.passT = null; CO.ready = [false, false]; CO.cnt = null; CO.t0 = G.t; return; }
+  if (/^co:lobby/.test(id)) { coopFree(); CO.phase = 'setup'; CO.who = 0; CO.passT = null; CO.passCard = null; CO.ready = [false, false]; CO.cnt = null; CO.t0 = G.t; return; }
   if (/^co:send:\d:[a-z]+$/.test(id)) {
     const i = +id[8], kind = id.slice(10), P = CO.pest;
     if (!P || CO.phase !== 'play' || CO.pause) return;
@@ -5198,11 +5204,10 @@ function drawCoop() {
     return;
   }
   if (CO.phase === 'play') for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => drawCoopCorner(i, w, h));
-  drawCoopFly();
-  drawCoopStrip(geo);
+  if (CO.phase === 'play') { drawCoopFly(); drawCoopStrip(geo); } // (over: the celebration takes the whole screen)
   if (CO.phase === 'play') for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => drawCoopBanner(i, w, h));
   if (CO.phase === 'play' && G.t - CO.t0 < 0.6) for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => coopBig('GO!', w / 2, h * 0.45, G.t - CO.t0, '#ffe27a'));
-  if (CO.phase === 'over') for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => drawCoopResult(i, w, h));
+  if (CO.phase === 'over') drawCoopWin();
   if (CO.pause && CO.phase === 'play') drawCoopPause();
 }
 // draw in a half's own coordinates (0..w, 0..h; Player 2's turned round), and file its buttons where they really are
@@ -5358,13 +5363,15 @@ function drawCoopFly() {
   for (const V of CO.fly) {
     const F = V.F, R0 = CO.geo.r[F.from], R1 = CO.geo.r[F.to];
     const S0 = F.n ? coopScreen(F.from, R0.w / 2, R0.h * 0.42) : coopScreen(F.from, R0.w - 50 * u - R0.safe.r, R0.h - 60 * u - R0.safe.b), S1 = coopScreen(F.to, R1.w / 2, R1.h * 0.42);
-    const q = clamp(F.t / F.dur, 0, 1), e = q * q * (3 - 2 * q);
-    let x = S0.x + (S1.x - S0.x) * e, y = S0.y + (S1.y - S0.y) * e, sz = 48 * u, al = 1;
-    const arc = Math.sin(q * Math.PI) * 46 * u; if (CO.geo.side) y -= arc; else x += arc * (F.to ? 1 : -1);
+    const q = clamp(F.t / F.dur, 0, 1), bend = Math.min(110 * u, CO.geo.r[0].w * 0.28) * ((S0.x + S1.x) / 2 > W_ * 0.55 ? -1 : (S0.x + S1.x) / 2 < W_ * 0.45 ? 1 : F.n % 2 ? -1 : 1); // (it bows toward the middle of the screen, never off its edge)
+    const at = (qq) => { const e = qq * qq * (3 - 2 * qq), arc = Math.sin(qq * Math.PI) * bend; return { x: clamp(S0.x + (S1.x - S0.x) * e + arc, 34 * u, W_ - 34 * u), y: S0.y + (S1.y - S0.y) * e }; }; // (mykee 12:45: the way a power takes is a curve, never a straight line)
+    let { x, y } = at(q), sz = 48 * u, al = 1;
     if (V.land) { const b = G.t - V.land; sz *= 1 + b * 2.4; al = 1 - b / 0.5; }
     if (al <= 0) continue;
     ctx.save(); ctx.globalAlpha = 0.45 * al; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 4 * u; ctx.lineCap = 'round'; ctx.setLineDash([2 * u, 9 * u]);
-    ctx.beginPath(); ctx.moveTo(S0.x, S0.y); ctx.lineTo(x, y); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); for (let j = 0; j <= 24; j++) { const P = at((q * j) / 24); if (j) ctx.lineTo(P.x, P.y); else ctx.moveTo(P.x, P.y); } ctx.stroke(); // (the way it has come, curved)
+    if (!V.land && q < 1) { ctx.globalAlpha = 0.18 * al; ctx.beginPath(); for (let j = 0; j <= 24; j++) { const P = at(q + ((1 - q) * j) / 24); if (j) ctx.lineTo(P.x, P.y); else ctx.moveTo(P.x, P.y); } ctx.stroke(); } // (and, faint, the way it will go)
+    ctx.restore();
     ctx.save(); ctx.globalAlpha = al;
     const hot = !V.land && q > 0.25, ring = hot && !save.calm ? 1 + 0.08 * Math.sin(G.t * 16) : 1;
     ctx.beginPath(); ctx.arc(x, y, sz * 0.64 * ring, 0, 7); ctx.fillStyle = 'rgba(60,20,40,0.55)'; ctx.fill(); ctx.lineWidth = 3 * u; ctx.strokeStyle = hot ? '#ff8fb0' : '#fff'; ctx.stroke();
@@ -5373,7 +5380,7 @@ function drawCoopFly() {
     if (V.bt && G.t - V.bt < 0.3) { ctx.globalAlpha = 1 - (G.t - V.bt) / 0.3; ctx.beginPath(); ctx.arc(x, y, sz * (0.7 + (G.t - V.bt) * 2), 0, 7); ctx.lineWidth = 4 * u; ctx.strokeStyle = '#9cff6a'; ctx.stroke(); }
     ctx.restore();
     // bounce: a tap on it while it is over the half it is heading for
-    if (hot && !CO.pause) ui.button('co:swat:' + F.id, '', x - sz * 0.85, y - sz * 0.85, sz * 1.7, sz * 1.7, { ghost: true });
+    if (hot && !CO.pause) { const bs = sz * 1.7, A0 = ui.A || { x: 0, y: 0, x1: W_, y1: H_ }, bx = clamp(x - bs / 2, A0.x, A0.x1 - bs), by = clamp(y - bs / 2, A0.y, A0.y1 - bs); ui.button('co:swat:' + F.id, '', bx, by, bs, bs, { ghost: true }); }
   }
 }
 function drawCoopPause() { // a card for each player, the right way up
@@ -5424,63 +5431,81 @@ function coopRibbon(text, cx, y, a, gold) {
   }
   ui.record({ x: cx - rw / 2, y: y - rh / 2, w: rw, h: rh }, 'coop:ribbon');
 }
-// the match is over (mykee 11:40: "a proper celebration if one of the players wins ... they will always go for another
-// level"; 11:49: "proper animation with player name in it"): WINNER! lands, the winner's name drops onto a gold ribbon
-// letter by letter, the crown falls onto their dancing hen and confetti goes up three times; the other hen sulks under
-// "So close!" with their own name. Rematch is the big button on both sides and shuffles new levels into a 3-2-1.
-function drawCoopResult(i, w, h) {
-  const u = ui.u, a = G.t - CO.t0, R = CO.res; if (!R) return;
-  const team = !!CO.clock, win = team ? R.stars > 0 : R.winner === i, draw = !team && R.winner < 0, nm = coopPk().names;
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); // (each half's party stays in its half)
-  CO.confDone = CO.confDone || [0, 0];
-  const bursts = win ? 3 : 0;
-  if (CO.confDone[i] < bursts && a > 0.3 + CO.confDone[i] * 1.1 && !save.calm) { coopConfetti(i, w, h, CO.confDone[i] ? 50 : 90); if (!CO.confDone[i]) audio.play('confetti', { vol: 0.8 }); CO.confDone[i]++; }
-  ctx.fillStyle = `rgba(40,6,28,${0.66 * clamp(a / 0.3, 0, 1)})`; ctx.fillRect(0, 0, w, h);
-  const top = 12 * u, bot = h - (CO.geo.r[i].safe.b || 0) - 12 * u, cx = w / 2, bh = 54 * u, bw = Math.min(300 * u, w - 40 * u), by = bot - bh;
-  const wide = w > h * 1.4 && by - top < 300 * u; // (a short, wide half, a tablet on its side: the hen stands beside the words)
-  const hh = wide ? clamp(by - top - 30 * u, 46 * u, 150 * u) : clamp(by - top - 222 * u, 46 * u, 120 * u), hy = wide ? (top + by) / 2 + 6 * u : top + 128 * u + hh / 2, hx = wide ? cx - Math.min(w * 0.3, 260 * u) : cx;
-  if (win) { // a slow sunburst behind the winner's hen
-    ctx.save(); ctx.globalAlpha = 0.2 * clamp(a / 0.5, 0, 1); ctx.translate(hx, hy); ctx.rotate(save.calm ? 0 : G.t * 0.25); ctx.fillStyle = '#ffd34a';
-    for (let k = 0; k < 12; k++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-28 * u, -h); ctx.lineTo(28 * u, -h); ctx.closePath(); ctx.fill(); } ctx.restore();
-  }
-  // the big word: lands with an overshoot, then beats
-  const big = team ? (win ? 'Team win!' : 'Time’s up!') : win ? 'WINNER!' : draw ? 'A draw!' : 'So close!';
-  const wa = clamp(a / 0.4, 0, 1), wk = save.calm ? 1 : (wa < 1 ? 0.3 + 0.7 * CB.smooth(wa) + Math.sin(wa * Math.PI) * 0.25 : 1) * (win ? 1 + coopBeat(CO.t0 + 0.6) * 0.5 : 1);
-  ctx.save(); ctx.translate(cx, top + 26 * u); ctx.scale(wk, wk); if (win && !save.calm) ctx.rotate(Math.sin(G.t * 3) * 0.03);
-  ui.text(big, 0, 0, { size: (win ? 36 : 30) * u, align: 'center', color: win ? '#ffe27a' : '#ffd1de', stroke: '#3a0c2a', strokeW: 7 * u, alpha: wa, maxW: w - 30 * u, noRecord: true });
-  ctx.restore();
-  ui.record({ x: cx - 100 * u, y: top + 8 * u, w: 200 * u, h: 36 * u }, 'coop:big' + i);
-  // the name on its ribbon
-  coopRibbon(team ? nm[0] + ' & ' + nm[1] : nm[i], cx, top + 72 * u, a - 0.2, win);
-  // the hen: dancing (and crowned), or sulking
-  const dance = win && !save.calm ? Math.abs(Math.sin(G.t * 5)) * 10 * u : 0, tilt = win && !save.calm ? Math.sin(G.t * 5) * 0.06 : 0;
-  ctx.save(); ctx.beginPath(); ctx.ellipse(hx, hy + hh * 0.46, hh * 0.34, hh * 0.07, 0, 0, 7); ctx.fillStyle = 'rgba(20,2,12,0.35)'; ctx.fill(); ctx.restore();
-  ctx.save(); ctx.translate(hx, hy + hh / 2); ctx.rotate(tilt); ctx.translate(-hx, -(hy + hh / 2));
-  drawHenAnim(ctx, win || draw ? 'happy' : 'sad', hx, hy - dance, hh, G.t, { key: 'coopr' + i, calm: save.calm, shadow: 0 });
-  if (win && !team) { const ck = save.calm ? 1 : clamp((a - 0.9) / 0.35, 0, 1), cyc = hy - dance - hh * 0.52 - (1 - ck) * 70 * u + (ck < 1 ? 0 : 0); if (ck > 0) { ctx.save(); ctx.globalAlpha = ck; drawCrown(hx + hh * 0.06, cyc, 13 * u); ctx.restore(); } if (ck >= 1 && !CO['crown' + i]) { CO['crown' + i] = 1; audio.play('unlock', { vol: 0.7 }); } }
-  ctx.restore();
-  // the numbers
-  let line, more = '';
-  if (team) { line = R.eggs + (R.eggs === 1 ? ' egg' : ' eggs') + ' together' + (R.best ? ': a new team best!' : ''); more = R.syncs ? R.syncs + (R.syncs === 1 ? ' Together! bonus' : ' Together! bonuses') : 'Team best: ' + ((save.coop && save.coop.best) || R.eggs); }
-  else { const me = i === 0 ? R.a : R.b, them = i === 0 ? R.b : R.a, M = R.p[i]; line = me + (me === 1 ? ' egg' : ' eggs') + ' to ' + them; more = M.sent + ' sent · ' + M.hits + (M.hits === 1 ? ' hit' : ' hits') + ' taken · ' + M.bounces + ' bounced'; }
-  let ly = wide ? top + 112 * u : hy + hh * 0.5 + 20 * u;
-  if (team) { for (let s = 0; s < 3; s++) { const sa = save.calm ? 1 : clamp((a - 0.6 - s * 0.3) / 0.25, 0, 1), sk = sa < 1 ? 0.4 + 0.6 * CB.smooth(sa) + Math.sin(sa * Math.PI) * 0.3 : 1, lit = s < R.stars && sa > 0;
-      if (lit && !(CO.stf = CO.stf || {})[i * 3 + s]) { CO.stf[i * 3 + s] = 1; audio.play('star', { pitch: 1 + s * 0.12 }); }
-      ctx.save(); ctx.translate(cx + (s - 1) * 42 * u, ly); ctx.scale(sk, sk); drawStar(ctx, 0, 0, 15 * u, lit); ctx.restore(); } ly += 32 * u; }
-  const la = clamp((a - 0.7) / 0.3, 0, 1);
-  if (ly < by - 16 * u) ui.text(line, cx, ly, { size: 17 * u, align: 'center', color: '#fff', alpha: la, maxW: w - 30 * u });
-  if (more && ly + 22 * u < by - 14 * u) ui.text(more, cx, ly + 22 * u, { size: 13 * u, align: 'center', color: 'rgba(255,225,235,0.9)', alpha: la, maxW: w - 30 * u });
-  drawCoopConf(i);
-  ctx.restore();
-  // Rematch (big, beating) and Players, rising in from the player's edge
-  const ra = save.calm ? 1 : CB.smooth(clamp((a - 0.9) / 0.35, 0, 1)); if (ra <= 0) return;
-  const pw = Math.min(112 * u, bw * 0.36), gap = 10 * u, rw = bw - pw - gap, b = !save.calm && a > 1.6 ? 1 + coopBeat(CO.t0 + 1.6) * 0.35 : 1, rise = (1 - ra) * 40 * u;
-  ctx.save(); ctx.globalAlpha = ra; ctx.translate(0, rise);
-  ctx.save(); ctx.translate(cx - bw / 2 + rw / 2, by + bh / 2); ctx.scale(b, b); ctx.translate(-(cx - bw / 2 + rw / 2), -(by + bh / 2));
-  ui.button('co:again:' + i, 'Rematch', cx - bw / 2, by, rw, bh, { kind: 'primary', size: 22 * u, shimmer: true, icon: (c, x, y, s) => coopDice(c, x, y, s * 1.05) });
-  ctx.restore();
-  ui.button('co:lobby:' + i, 'Players', cx - bw / 2 + rw + gap, by, pw, bh, { kind: 'coop', size: 17 * u });
-  ctx.restore();
+// ---- the match is over (mykee 12:41: "one celebration screen ... on the winner's side ... entire screen"): the whole
+// screen turns to the winner (Player 2: the page is drawn the other way up) in the reveal page's look: its warm ground,
+// the sunburst, bursts of light and confetti, WINNER! on the gold ribbon, the name dropping in letter by letter, the
+// crowned hen dancing; a short line at the other player's edge, turned to them. Race the Clock: the team's page.
+function coopFull(rot, fn) { // draw the whole screen the right way up for Player 1 (rot 0) or Player 2 (rot 1), and file its buttons where they are
+  const b0 = ui.buttons.length, r0 = ui.rects.length;
+  ctx.save(); if (rot) { ctx.translate(W_, H_); ctx.rotate(Math.PI); }
+  try { fn(); } finally { ctx.restore(); }
+  if (!rot) return;
+  const map = (q) => { if (!q) return; q.x = W_ - (q.x + q.w); q.y = H_ - (q.y + q.h); if (q.x1 != null) { q.x1 = q.x + q.w; q.y1 = q.y + q.h; } };
+  for (let k = b0; k < ui.buttons.length; k++) map(ui.buttons[k]);
+  for (let k = r0; k < ui.rects.length; k++) { map(ui.rects[k]); map(ui.rects[k].r0); }
+}
+function drawCoopWin() {
+  const R = CO.res; if (!R) return;
+  const team = !!CO.clock, w = team ? -1 : R.winner, draw = !team && w < 0, me = w === 1 ? 1 : 0, nm = coopPk().names, u = ui.u, calm = save.calm, a = calm ? 9 : G.t - CO.t0;
+  const won = team ? R.stars > 0 : !draw;
+  coopFull(me, () => {
+    const A = ui.A, safe = ui.safe || { t: 0, b: 0 }, top = (me ? safe.b : safe.t) + 14 * u, bot = H_ - (me ? safe.t : safe.b) - 14 * u, cx = W_ / 2;
+    const loserH = !team && !draw ? 40 * u : 0; // the other player's line at the far edge
+    const y0 = top + loserH, BTN = 62 * u, by = bot - BTN, room = by - y0;
+    const hh = clamp(room * 0.34, 80 * u, 200 * u), hy = y0 + room * 0.5;
+    revealBack(cx, hy, clamp(a / 0.2, 0, 1));
+    ctx.save(); ctx.globalAlpha = clamp(a / 0.2, 0, 1);
+    sunburst(cx, hy, Math.max(W_, H_) * 0.9, won ? 'rgba(255,226,140,0.17)' : 'rgba(255,226,200,0.08)', 14);
+    const gl = ctx.createRadialGradient(cx, hy, 0, cx, hy, hh * 1.6); gl.addColorStop(0, 'rgba(255,220,120,0.42)'); gl.addColorStop(1, 'rgba(255,220,120,0)'); ctx.fillStyle = gl; ctx.fillRect(cx - hh * 1.7, hy - hh * 1.7, hh * 3.4, hh * 3.4);
+    ctx.restore();
+    if (won && !calm) {
+      if (a > 0.2 && a < 0.8) { ctx.save(); ctx.globalAlpha = 0.6; CB.burst(ctx, cx, hy, hh * 1.2, (a - 0.2) / 0.6); ctx.restore(); }
+      for (let b = 0; b < 3; b++) CB.confetti(ctx, cx, hy - hh * 0.2, a - 0.15 - b * 1.2, { n: b ? 34 : 56, speed: hh * 3.2, g: hh * 3.4, life: 2.2, seed: 5 + b * 11, size: Math.max(6, hh * 0.05) });
+      if (!CO.confDone && a > 0.15) { CO.confDone = 1; audio.play('confetti', { vol: 0.8 }); }
+    }
+    // the crowned hen, dancing (a draw or a lost race: she stands)
+    const dance = won && !calm ? Math.abs(Math.sin(G.t * 5)) * 12 * u : 0, tilt = won && !calm ? Math.sin(G.t * 5) * 0.06 : 0, hk = calm ? 1 : backK(clamp((a - 0.1) / 0.4, 0, 1));
+    if (hk > 0.01) {
+      ctx.save(); ctx.translate(cx, hy + hh / 2); ctx.scale(hk, hk); ctx.rotate(tilt); ctx.translate(-cx, -(hy + hh / 2));
+      ctx.beginPath(); ctx.ellipse(cx, hy + hh * 0.47, hh * 0.34, hh * 0.07, 0, 0, TAU); ctx.fillStyle = 'rgba(20,8,2,0.4)'; ctx.fill();
+      drawHenAnim(ctx, won || draw ? 'happy' : 'idle', cx, hy - dance, hh, G.t, { key: 'coopw', calm, shadow: 0 });
+      if (!team && !draw) { const ck = calm ? 1 : clamp((a - 0.9) / 0.35, 0, 1); if (ck > 0) { ctx.save(); ctx.globalAlpha = ck; drawCrown(cx + hh * 0.06, hy - dance - hh * 0.52 - (1 - CB.smooth(ck)) * 80 * u, hh * 0.1); ctx.restore(); } if (ck >= 1 && !CO.crownT) { CO.crownT = G.t; audio.play('unlock', { vol: 0.7 }); } }
+      ctx.restore();
+      ui.record({ x: cx - hh * 0.45, y: hy - hh / 2, w: hh * 0.9, h: hh }, 'coop:winhen');
+    }
+    // over her: the ribbon with the big word, the name dropping in
+    const hs = Math.min(36 * u, W_ * 0.085), ribW = Math.min(W_ - 40 * u, ui.measure(team ? (won ? 'TEAM WIN!' : 'TIME’S UP!') : draw ? 'A DRAW!' : 'WINNER!', hs) + 90 * u);
+    const ribY = y0 + 10 * u, rk = calm ? 1 : backK(clamp(a / 0.32, 0, 1));
+    if (rk > 0.01) { ctx.save(); ctx.translate(cx, ribY + hs * 0.9); ctx.scale(rk * (won ? 1 + coopBeat(CO.t0 + 0.8) * 0.4 : 1), rk); ctx.translate(-cx, -(ribY + hs * 0.9)); ui.ribbon(team ? (won ? 'TEAM WIN!' : 'TIME’S UP!') : draw ? 'A DRAW!' : 'WINNER!', cx, ribY + hs * 0.05, ribW, hs * 1.7, { color: won ? '#d89a1c' : '#b05a7a', size: hs, tag: 'coop:winrib' }); ctx.restore(); }
+    const nameY = ribY + hs * 1.9 + 34 * u;
+    coopRibbon(team ? nm[0] + ' & ' + nm[1] : draw ? nm[0] + ' & ' + nm[1] : nm[w], cx, nameY, a - 0.25, true);
+    // under her: the numbers (Race the Clock: the stars first)
+    let ly = hy + hh * 0.55 + 22 * u;
+    if (team) { for (let s2 = 0; s2 < 3; s2++) { const sa = calm ? 1 : clamp((a - 0.6 - s2 * 0.3) / 0.25, 0, 1), sk = sa < 1 ? 0.4 + 0.6 * CB.smooth(sa) + Math.sin(sa * Math.PI) * 0.3 : 1, lit = s2 < R.stars && sa > 0;
+        if (lit && !(CO.stf = CO.stf || {})[s2]) { CO.stf[s2] = 1; audio.play('star', { pitch: 1 + s2 * 0.12 }); }
+        ctx.save(); ctx.translate(cx + (s2 - 1) * 52 * u, ly + 4 * u); ctx.scale(sk, sk); drawStar(ctx, 0, 0, 20 * u, lit); ctx.restore(); } ly += 40 * u; }
+    const la = calm ? 1 : clamp((a - 0.7) / 0.3, 0, 1), INKc = 'rgba(60,28,6,0.9)';
+    let line, more;
+    if (team) { line = R.eggs + (R.eggs === 1 ? ' egg' : ' eggs') + ' together' + (R.best ? ': a new team best!' : ''); more = R.syncs ? R.syncs + (R.syncs === 1 ? ' Together! bonus' : ' Together! bonuses') : 'Team best: ' + ((save.coop && save.coop.best) || R.eggs); }
+    else { const P = R.p[draw ? 0 : w], mine = draw ? R.a : w === 0 ? R.a : R.b, theirs = draw ? R.b : w === 0 ? R.b : R.a; line = mine + (mine === 1 ? ' egg' : ' eggs') + ' to ' + theirs; more = P.sent + ' sent · ' + P.hits + (P.hits === 1 ? ' hit' : ' hits') + ' taken · ' + P.bounces + ' bounced'; }
+    if (ly < by - 20 * u) ui.text(line, cx, ly, { size: 20 * u, align: 'center', color: '#fff6c8', stroke: INKc, strokeW: 5 * u, alpha: la, maxW: W_ - 40 * u, tag: 'coop:winline' });
+    if (ly + 28 * u < by - 14 * u) ui.text(more, cx, ly + 28 * u, { size: 14 * u, align: 'center', color: '#fff', stroke: INKc, strokeW: 4 * u, alpha: la, maxW: W_ - 40 * u, tag: 'coop:winmore' });
+    // Rematch (big, beating) and Players, at the winner's edge
+    const ra = calm ? 1 : CB.smooth(clamp((a - 1) / 0.35, 0, 1));
+    if (ra > 0) {
+      const bw = Math.min(W_ - 40 * u, 380 * u), pw = Math.min(120 * u, bw * 0.34), gap = 10 * u, rw = bw - pw - gap, b = !calm && a > 1.6 ? 1 + coopBeat(CO.t0 + 1.6) * 0.35 : 1, x0 = cx - bw / 2;
+      ctx.save(); ctx.globalAlpha *= ra; ctx.translate(0, (1 - ra) * 40 * u);
+      ctx.save(); ctx.translate(x0 + rw / 2, by + BTN / 2); ctx.scale(b, b); ctx.translate(-(x0 + rw / 2), -(by + BTN / 2));
+      ui.button('co:again:' + me, 'Rematch', x0, by, rw, BTN, { kind: 'primary', size: 24 * u, shimmer: true, icon: (c, x, y, s) => coopDice(c, x, y, s * 1.05) });
+      ctx.restore();
+      ui.button('co:lobby:' + me, 'Players', x0 + rw + gap, by, pw, BTN, { kind: 'coop', size: 18 * u });
+      ctx.restore();
+    }
+  });
+  if (!team && !draw) coopFull(1 - me, () => { // the other player: one short line at their own edge, the right way up for them
+    const u2 = ui.u, safe = ui.safe || { t: 0, b: 0 }, y = H_ - ((1 - me) ? safe.t : safe.b) - 24 * u2, la = calm ? 1 : clamp((a - 1.2) / 0.4, 0, 1), lo = 1 - me;
+    ui.text('So close, ' + nm[lo] + '!  ' + (lo === 0 ? R.a : R.b) + ' to ' + (lo === 0 ? R.b : R.a), W_ / 2, y, { size: 16 * u2, align: 'center', color: '#ffd1de', stroke: 'rgba(60,28,6,0.9)', strokeW: 4 * u2, alpha: la, maxW: W_ - 40 * u2, tag: 'coop:loser' });
+  });
 }
 // the seats: each half dimmed over its level, the reel (sideways, slowing, landing on the level), then Ready at the player's own edge
 function drawCoopFace(i, w, h) {
@@ -5549,89 +5574,183 @@ function coopDialIcon(x, y, r) {
   ctx.lineWidth = 5 * ui.u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, y, r - 7 * ui.u, -Math.PI / 2, -Math.PI / 2 + (save.calm ? 4.4 : 4.4 - (G.t % 3) * 0.6)); ctx.strokeStyle = '#7fe04a'; ctx.stroke();
   coopEgg(ctx, x, y, r * 0.8, COOP_EGG[0]); ctx.restore();
 }
-// ---- the setup (mykee 11:40, pass the phone): one upright page for the player holding the phone. Player 1 also picks
-// the game; Player 2 sees which game it is and its rules. The page is a stack of blocks spread evenly down the screen
-// (two columns on a wide screen), so there is no empty band.
+// ---- the setup (mykee 11:40 pass the phone; 12:41 "the same carousel ... full screen ... a unified layout"): each
+// player's page is built like the level card. A ribbon with the player on top, their name under it, the game; a stage
+// that PLAYS what the thing in the gold ring does (the chicks' and boosters' own scenes from the level card, howto.js);
+// what they bring, always in view over the big button; the shop's dial along the bottom edge (a swipe turns it, a tap on
+// a face brings it to the ring). The game's rules are the dial's first face.
+function coopItems() {
+  const L = [{ key: 'rules', type: 'rules' }];
+  if (coopMode() === 'pest') for (const k of CP.COOP.pest.kinds) L.push({ key: 'chick:' + k, type: 'chick', id: k });
+  for (const b of CP.COOP.boosts) L.push({ key: 'boost:' + b, type: 'boost', id: b });
+  return L;
+}
+const coopPicked = (it, i) => { const PK = coopPk(); return it.type === 'chick' ? PK.chicks[i].includes(it.id) : it.type === 'boost' ? PK.boost[i] === it.id : false; };
+function coopTake() { // the thing in the ring: a chick comes along (two at most: a third takes the place of the first) or the booster is the one
+  const i = CO.who || 0, D = CO.dial, its = coopItems(), it = D && its[clamp(Math.round((D.tgt != null ? D.tgt : D.y) / Math.max(1, D.step || 1)), 0, its.length - 1)];
+  if (!it || it.type === 'rules') return;
+  if (it.type === 'chick') { const was = coopPicked(it, i); if (was) return; coopKeep((P) => { const q = P.chicks[i]; P.chicks[i] = [q[1], it.id]; }); audio.play('cluck', { pitch: 2.2, vol: 0.5 }); }
+  else { coopKeep((P) => { P.boost[i] = it.id; }); audio.play('hud_pop', { vol: 0.7 }); }
+  CO.pickT = [i, G.t, it.id]; buzz('tap');
+}
+function coopFaceArt(c, it, X, Y, r, t) {
+  if (it.type === 'rules') { if (coopMode() === 'clock') coopDialIcon(X, Y, r * 0.78); else { coopEgg(c, X - r * 0.3, Y + r * 0.2, r * 0.7, COOP_EGG[0]); coopEgg(c, X + r * 0.32, Y + r * 0.1, r * 0.7, COOP_EGG[1]); } }
+  else if (it.type === 'chick') drawStrikeChick(c, it.id, X, Y + r * 0.2, r * 1.45, t, { feet: false, fog: false });
+  else drawBoosterIcon(c, it.id, X, Y, r * 1.2, t);
+}
 function drawCoopSetup() {
-  const u = ui.u, t = G.t, i = CO.who || 0, A = ui.A, PK = coopPk(), m = coopMode(), I = CP.MODE_INFO[m];
-  CO.geo = null;
-  const g = ctx.createLinearGradient(0, 0, 0, H_); g.addColorStop(0, '#b8336a'); g.addColorStop(0.45, '#ee6a6a'); g.addColorStop(1, '#ffb46e');
+  if (CO.passCard != null) { drawCoopPass(); return; }
+  const u = ui.u, s = u, t = G.t, calm = save.calm, i = CO.who || 0, A = ui.A, PK = coopPk(), m = coopMode(), I = CP.MODE_INFO[m], its = coopItems();
+  CO.geo = null; G.carRect = null; G.carS = null;
+  const g = ctx.createLinearGradient(0, 0, 0, H_); g.addColorStop(0, '#9a2a5c'); g.addColorStop(0.5, '#e05a72'); g.addColorStop(1, '#ffae6e');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W_, H_);
-  { const rg = ctx.createRadialGradient(W_ / 2, H_ * 0.3, 0, W_ / 2, H_ * 0.3, Math.max(W_, H_) * 0.6); rg.addColorStop(0, 'rgba(255,236,170,0.35)'); rg.addColorStop(1, 'rgba(255,236,170,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W_, H_); }
-  // the page slides in from the side it is passed to
-  const pa = CO.passT != null && !save.calm ? clamp((t - CO.passT) / 0.45, 0, 1) : 1, sl = (1 - CB.smooth(pa)) * W_ * 0.6 * (CO.passDir || 1);
-  // header: Back, "Player N", the two steps
-  const hb = 40 * u, hy = A.y + 10 * u;
-  ui.button('co:back', '', A.x + 10 * u, hy, hb, hb, { kind: 'hud', icon: ICON.left, round: hb / 2 });
-  for (let k = 0; k < 2; k++) { const ex = A.x1 - 22 * u - (1 - k) * 26 * u, on = k === i, b = on ? 1 + coopBeat(0) * 0.6 : 1; ctx.save(); ctx.translate(ex, hy + hb / 2); ctx.scale(b, b); coopEgg(ctx, 0, 0, (on ? 24 : 18) * u, k <= i ? COOP_EGG[k] : null); ctx.restore(); }
-  ctx.save(); ctx.translate(sl, 0); ctx.globalAlpha = 0.2 + 0.8 * pa;
-  ui.text('Player ' + (i + 1), W_ / 2, hy + hb / 2, { size: 26 * u, align: 'center', color: '#fff', stroke: '#7a1a44', strokeW: 5 * u });
-  const wide = A.w > A.h * 1.1, colW = wide ? Math.min(420 * u, (A.w - 60 * u) / 2) : Math.min(420 * u, A.w - 32 * u);
-  const pop = (key) => (CO[key] && CO[key][0] === i && !save.calm ? 1 + 0.1 * Math.sin(clamp((t - CO[key][1]) / 0.3, 0, 1) * Math.PI) : 1);
-  const lab = (txt, x, y, w) => ui.text(txt, x + w / 2, y + 8 * u, { size: 14 * u, align: 'center', color: '#fff5ee', maxW: w });
-  // the blocks
-  const hen = { flex: true, min: 70 * u, max: 170 * u, draw: (x, y, w, h) => {
-    ctx.save(); ctx.beginPath(); ctx.ellipse(x + w / 2, y + h - 6 * u, h * 0.3, h * 0.06, 0, 0, 7); ctx.fillStyle = 'rgba(90,10,40,0.25)'; ctx.fill(); ctx.restore();
-    drawHenAnim(ctx, CO.nameT && CO.nameT[0] === i && t - CO.nameT[1] < 0.8 ? 'happy' : 'idle', x + w / 2, y + h / 2, h, t, { key: 'coops' + i, calm: save.calm, shadow: 0 });
-    ui.record({ x: x + w / 2 - h * 0.45, y, w: h * 0.9, h }, 'coop:hen' + i); } };
-  const name = { h: 46 * u, draw: (x, y, w) => {
-    const db = 46 * u, nw = Math.min(260 * u, w - db - 10 * u), nx = x + (w - nw - 10 * u - db) / 2, sc = pop('nameT');
-    ctx.save(); ctx.translate(nx + nw / 2, y + 23 * u); ctx.scale(sc, sc); ctx.translate(-nx - nw / 2, -y - 23 * u);
-    ui.button('co:name:' + i, PK.names[i], nx, y, nw, 46 * u, { kind: 'tertiary', size: 19 * u, round: 23 * u }); ctx.restore();
-    ui.button('co:dice:' + i, '', nx + nw + 10 * u, y, db, db, { kind: 'gold', round: 13 * u, icon: (c, X, Y, s) => coopDice(c, X, Y, s) });
-    CO.nameAt = CO.nameAt || []; CO.nameAt[i] = { x: nx + sl, y, w: nw, h: 46 * u }; } };
-  const ruleH = 26 * u, game = { h: (i === 0 ? 62 : 34) * u + I.rules.length * ruleH + 14 * u, draw: (x, y, w, h) => {
-    ctx.save(); ui.roundRect(x, y, w, h, 20 * u); ctx.fillStyle = 'rgba(80,8,44,0.38)'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(255,209,222,0.7)'; ctx.stroke(); ctx.restore();
-    const mt = CO.modeT != null ? clamp((t - CO.modeT) / 0.25, 0, 1) : 1, ms = (1 - CB.smooth(mt)) * 30 * u * (CO.modeDir || 1);
-    let ry = y + 34 * u;
-    if (i === 0) { // the game, with arrows to change it
-      const ab = 42 * u;
-      ui.button('co:prev', '', x + 10 * u, y + 10 * u, ab, ab, { kind: 'coop', round: ab / 2, icon: (c, X, Y, s) => coopChev(c, X, Y, s, -1) });
-      ui.button('co:next', '', x + w - 10 * u - ab, y + 10 * u, ab, ab, { kind: 'coop', round: ab / 2, icon: (c, X, Y, s) => coopChev(c, X, Y, s, 1) });
-      ctx.save(); ctx.translate(ms, 0); ctx.globalAlpha *= 0.3 + 0.7 * mt;
-      const tw = ui.measure(I.name, 22 * u), ix = x + w / 2 - tw / 2 - 20 * u;
-      if (m === 'clock') coopDialIcon(ix, y + 31 * u, 15 * u); else drawStrikeChick(ctx, 'freeze', ix, y + 31 * u, 17 * u, t);
-      ui.text(I.name, ix + 22 * u, y + 31 * u, { size: 22 * u, color: '#fff', maxW: w - 2 * ab - 70 * u });
-      ctx.restore();
-      for (let k = 0; k < CP.MODES.length; k++) { ctx.beginPath(); ctx.arc(x + w / 2 + (k - (CP.MODES.length - 1) / 2) * 13 * u, y + 56 * u, 3.5 * u, 0, 7); ctx.fillStyle = k === CO.mode ? '#ffe27a' : 'rgba(255,255,255,0.4)'; ctx.fill(); }
-      ry = y + 62 * u;
-    } else ui.text('The game: ' + I.name, x + w / 2, y + 20 * u, { size: 18 * u, align: 'center', color: '#fff', maxW: w - 20 * u });
-    I.rules.forEach((r, k) => { const yy = ry + k * ruleH + ruleH / 2; coopEgg(ctx, x + 24 * u, yy, 16 * u, COOP_EGG[k === 2 ? 1 : 0]); ui.text(r, x + 40 * u, yy, { size: 14 * u, color: '#fff5ee', maxW: w - 54 * u }); }); } };
-  const chicks = { h: 22 * u + Math.min(60 * u, (colW - 3 * 10 * u) / 4), draw: (x, y, w) => {
-    lab('Your 2 chicks: ' + PK.chicks[i].map((q) => CP.PEST_INFO[q].name).join(' + '), x, y, w);
-    const cs = Math.min(60 * u, (w - 3 * 10 * u) / 4), row = 4 * cs + 30 * u, y0 = y + 22 * u;
-    CP.COOP.pest.kinds.forEach((kd, q) => { const on = PK.chicks[i].includes(kd), cx0 = x + (w - row) / 2 + q * (cs + 10 * u), sc = CO.pickT && CO.pickT[2] === kd ? pop('pickT') : 1;
-      ctx.save(); ctx.translate(cx0 + cs / 2, y0 + cs / 2); ctx.scale(sc, sc); ctx.translate(-cx0 - cs / 2, -y0 - cs / 2);
-      ui.button(`co:chick:${i}:${kd}`, '', cx0, y0, cs, cs, { kind: on ? 'coop' : 'tertiary', round: 15 * u, icon: (c, ix, iy, sz) => drawStrikeChick(c, kd, ix, iy + sz * 0.04, sz * 0.48, t), iconS: 1.6 });
-      if (on) { ctx.beginPath(); ctx.arc(cx0 + cs - 4 * u, y0 + 4 * u, 9 * u, 0, 7); ctx.fillStyle = '#3eb42d'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.lineWidth = 2.4 * u; ctx.beginPath(); ctx.moveTo(cx0 + cs - 8 * u, y0 + 4 * u); ctx.lineTo(cx0 + cs - 5 * u, y0 + 7 * u); ctx.lineTo(cx0 + cs, y0 + 1 * u); ctx.stroke(); }
-      ctx.restore(); }); } };
-  const boost = { h: 22 * u + Math.min(46 * u, (colW - 5 * 8 * u) / 6), draw: (x, y, w) => {
-    lab('Booster: ' + E.BOOSTERS[PK.boost[i]].name, x, y, w);
-    const bs = Math.min(46 * u, (w - 5 * 8 * u) / 6), row = 6 * bs + 40 * u, y0 = y + 22 * u;
-    CP.COOP.boosts.forEach((b, q) => { const on = PK.boost[i] === b, bx = x + (w - row) / 2 + q * (bs + 8 * u), sc = on ? pop('pickT') : 1;
-      ctx.save(); ctx.translate(bx + bs / 2, y0 + bs / 2); ctx.scale(sc, sc); ctx.translate(-bx - bs / 2, -y0 - bs / 2);
-      const bq = ui.button(`co:boost:${i}:${b}`, '', bx, y0, bs, bs, { kind: on ? 'gold' : 'tertiary', round: 12 * u }); drawBoosterIcon(ctx, b, bx + bs / 2, bq.cy, bs * 0.62, t); ctx.restore(); }); } };
-  const go = { h: 60 * u, draw: (x, y, w) => {
-    const lbl = i === 0 ? 'Next: Player 2' : 'Done! Face to face', bw = Math.min(320 * u, w);
-    ui.button('co:done:' + i, lbl, x + (w - bw) / 2, y, bw, 60 * u, { kind: 'primary', size: 22 * u, shimmer: true, icon: i === 0 ? ICON.right : ICON.play }); } };
-  const cols = wide ? [[hen, name, game], [...(m === 'pest' ? [chicks] : []), boost, go]] : [[hen, name, game, ...(m === 'pest' ? [chicks] : []), boost, go]];
-  const top = hy + hb + 14 * u, bot = A.y1 - 14 * u;
-  cols.forEach((L, c) => {
-    const x = wide ? W_ / 2 + (c ? 10 * u : -10 * u - colW) : (W_ - colW) / 2;
-    const fixed = L.reduce((s, b) => s + (b.flex ? 0 : b.h), 0), nGap = L.length - 1, minGap = 12 * u, maxGap = 48 * u;
-    const F = L.find((b) => b.flex), fh = F ? clamp(bot - top - fixed - nGap * minGap, F.min, F.max) : 0;
-    const gap = nGap ? clamp((bot - top - fixed - fh) / nGap, minGap, maxGap) : 0, used = fixed + fh + nGap * gap;
-    let y = top + Math.max(0, (bot - top - used) / 2);
-    for (const b of L) { const h = b.flex ? fh : b.h; if (!b.flex || h >= b.min) b.draw(x, y, colW, h); y += h + gap; }
-  });
-  ctx.restore();
-  // the hand-over: a note at the top while the page comes in
-  if (CO.passT != null && CO.passDir > 0 && t - CO.passT < 2.2) {
-    const a = t - CO.passT, al = a < 0.2 ? a / 0.2 : a > 1.8 ? 1 - (a - 1.8) / 0.4 : 1, txt = 'Pass the phone to ' + PK.names[1], ts = 16 * u, tw = ui.measure(txt, ts) + 64 * u, py = hy + hb + 4 * u;
-    ctx.save(); ctx.globalAlpha = clamp(al, 0, 1); ui.roundRect(W_ / 2 - tw / 2, py, tw, 36 * u, 18 * u); ctx.fillStyle = 'rgba(60,10,40,0.9)'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffd1de'; ctx.stroke();
-    const ph = W_ / 2 - tw / 2 + 22 * u + (save.calm ? 0 : Math.sin(a * 6) * 4 * u); ctx.save(); ctx.translate(ph, py + 18 * u); ctx.rotate(save.calm ? 0 : Math.sin(a * 6) * 0.15); ui.roundRect(-7 * u, -11 * u, 14 * u, 22 * u, 3 * u); ctx.fillStyle = '#fff'; ctx.fill(); ctx.fillStyle = '#3a0c2a'; ctx.fillRect(-5 * u, -8 * u, 10 * u, 14 * u); ctx.restore();
-    ui.text(txt, W_ / 2 + 14 * u, py + 18 * u, { size: ts, align: 'center', color: '#fff', noRecord: true }); ctx.restore();
+  { const rg = ctx.createRadialGradient(W_ / 2, H_ * 0.42, 0, W_ / 2, H_ * 0.42, Math.max(W_, H_) * 0.6); rg.addColorStop(0, 'rgba(255,236,170,0.32)'); rg.addColorStop(1, 'rgba(255,236,170,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W_, H_); }
+  const st = CO.passT != null ? Math.max(0, t - CO.passT) : t - CO.t0, popK = (a0, d) => (calm ? 1 : backK(clamp((st - a0) / d, 0, 1)));
+  const wide = A.w > A.h * 1.15, HDR = 48 * s, DIALH = (wide ? 92 : 112) * s, BTN = 60 * s, PICKH = 50 * s, gp = 10 * s;
+  // ---- the header: Back, the ribbon with the player, the two steps
+  const hy = A.y + 8 * s;
+  ui.button('co:back', '', A.x + 8 * s, hy, HDR, HDR, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: HDR / 2 });
+  for (let k = 0; k < 2; k++) { const ex = A.x1 - 22 * s - (1 - k) * 28 * s, on = k === i, b = on ? 1 + coopBeat(0) * 0.6 : 1; ctx.save(); ctx.translate(ex, hy + HDR / 2); ctx.scale(b, b); coopEgg(ctx, 0, 0, (on ? 26 : 19) * s, k <= i ? COOP_EGG[k] : null); ctx.restore(); }
+  { const lab = 'Player ' + (i + 1), fs = 24 * s, rw = Math.min(A.w - 2 * HDR - 90 * s, ui.measure(lab, fs) + 70 * s), k = popK(0, 0.35); ctx.save(); ctx.translate(A.cx, hy + 6 * s); ctx.scale(k, k); ctx.translate(-A.cx, -(hy + 6 * s)); ui.ribbon(lab, A.cx, hy + 6 * s, rw, HDR - 12 * s, { s, color: i ? '#3d8fd6' : '#e8a116', size: fs, tag: 'coop:ribbon' + i }); ctx.restore(); }
+  // ---- the dial (bottom edge) and the column over it: the big button, what the player brings
+  const D = CO.dial && CO.dial.who === i && CO.dial.mode === m ? CO.dial : (CO.dial = { who: i, mode: m, y: 0, v: 0, max: 0, t, tgt: null, at: 0, user: false });
+  const dr = Math.max(22, Math.min(30 * s, DIALH * 0.3)), step = 2 * dr + 16 * s, n = its.length;
+  if (D.step && D.step !== step) { D.y = (D.y / D.step) * step; if (D.tgt != null) D.tgt = (D.tgt / D.step) * step; }
+  const held = !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === D);
+  dialStep(D, n, step, t, held, calm);
+  if (D.tick) { D.tick = 0; buzz('tick'); audio.play('ui_tap', { vol: 0.35 }); }
+  const fi = clamp(Math.round(D.y / step), 0, n - 1), it = its[fi];
+  if (CO.focus !== it.key) { CO.focus = it.key; CO.focusT = t; }
+  const dx = A.x, dw = A.w, dy = A.y1 - DIALH;
+  G.carRect = { x: dx, y: dy - 6 * s, w: dw, h: DIALH + 6 * s }; G.carS = D; CO.dialRect = G.carRect;
+  const de = calm ? 1 : ease01(clamp((st - 0.08) / 0.4, 0, 1));
+  shopDial(ui, ctx, its, clamp(D.y / step, 0, n - 1), dx, dw, dy, DIALH, s, t, de, DPR, () => false, { centre: true, tag: 'coop:dial', id: (q, k) => 'co:face:' + k, paint: (c, q, X, Y, rr, k, ad) => {
+    const pk = CO.pickT && CO.pickT[2] === q.id && t - CO.pickT[1] < 0.3 && !calm ? 1 + 0.14 * Math.sin(((t - CO.pickT[1]) / 0.3) * Math.PI) : 1;
+    c.save(); c.translate(X, Y); c.scale(pk, pk);
+    const bg = q.type === 'rules' ? ['#ffb3c6', '#d8386a'] : q.type === 'chick' ? ['#bfe6ff', '#5a9fd8'] : ['#ffe9a8', '#e0a030'];
+    const gr = c.createLinearGradient(0, -rr, 0, rr); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]);
+    c.beginPath(); c.arc(0, 0, rr, 0, TAU); c.fillStyle = gr; c.fill();
+    c.save(); c.beginPath(); c.arc(0, 0, rr - 2 * s, 0, TAU); c.clip(); coopFaceArt(c, q, 0, 0, rr, calm ? 0.4 : t + k * 0.37); c.restore();
+    c.beginPath(); c.arc(0, 0, rr, 0, TAU); c.lineWidth = 2.5 * s; c.strokeStyle = coopPicked(q, i) ? '#b9f29a' : '#fff6dc'; c.stroke();
+    if (coopPicked(q, i)) { const tz = Math.max(8 * s, rr * 0.36), tx = rr * 0.7, ty = -rr * 0.66; c.beginPath(); c.arc(tx, ty, tz, 0, TAU); c.fillStyle = '#3cb043'; c.fill(); c.lineWidth = 1.5 * s; c.strokeStyle = '#fff'; c.stroke(); c.beginPath(); c.moveTo(tx - tz * 0.45, ty); c.lineTo(tx - tz * 0.1, ty + tz * 0.35); c.lineTo(tx + tz * 0.5, ty - tz * 0.35); c.lineWidth = 2 * s; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(); }
+    c.restore();
+  } });
+  // the column: [name][game] on top (under the ribbon), the stage, [what I bring][big button] at the bottom
+  const colX = wide ? A.x + A.w * 0.56 : A.x + 14 * s, colW = wide ? A.w * 0.44 - 24 * s : A.w - 28 * s;
+  let yb = dy - 12 * s - BTN;
+  { // the big button (it breathes)
+    const k = calm ? 1 : 1 + 0.022 * (0.5 - 0.5 * Math.cos((t * Math.PI * 2) / 1.7)), bw = Math.min(colW, 360 * s), bx = colX + (colW - bw) / 2, a = popK(0.15, 0.35);
+    ctx.save(); ctx.globalAlpha *= clamp(a, 0, 1); ctx.translate(bx + bw / 2, yb + BTN / 2); ctx.scale(k, k); ctx.translate(-(bx + bw / 2), -(yb + BTN / 2));
+    ui.button('co:done:' + i, i === 0 ? 'Next: Player 2' : 'Done! Face to face', bx, yb, bw, BTN, { kind: 'primary', shimmer: true, size: 23 * s, icon: i === 0 ? ICON.next : ICON.play });
+    ctx.restore();
   }
+  { // what the player brings: their chicks and their booster, a tap turns the dial to one
+    yb -= gp + PICKH;
+    const bring = [...(m === 'pest' ? PK.chicks[i].map((k) => its.findIndex((q) => q.key === 'chick:' + k)) : []), its.findIndex((q) => q.key === 'boost:' + PK.boost[i])];
+    const lab = 'You bring', fs = 15 * s, cz = PICKH - 8 * s, gap2 = 8 * s, rowW = ui.measure(lab, fs) + 12 * s + bring.length * (cz + gap2) - gap2, x0 = colX + (colW - rowW) / 2;
+    ctx.save(); ui.roundRect(x0 - 12 * s, yb, rowW + 24 * s, PICKH, PICKH / 2); ctx.fillStyle = 'rgba(60,8,36,0.45)'; ctx.fill(); ctx.restore();
+    ui.text(lab, x0, yb + PICKH / 2, { size: fs, color: '#fff3e8', tag: 'coop:bring' });
+    bring.forEach((k, j) => { const q = its[k], X = x0 + ui.measure(lab, fs) + 12 * s + j * (cz + gap2) + cz / 2, Y = yb + PICKH / 2, pk = CO.pickT && CO.pickT[2] === q.id && t - CO.pickT[1] < 0.35 && !calm ? 1 + 0.25 * Math.sin(((t - CO.pickT[1]) / 0.35) * Math.PI) : 1;
+      ctx.save(); ctx.translate(X, Y); ctx.scale(pk, pk); ctx.beginPath(); ctx.arc(0, 0, cz / 2, 0, TAU); ctx.fillStyle = q.type === 'chick' ? '#5a9fd8' : '#e0a030'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.arc(0, 0, cz / 2 - 2 * s, 0, TAU); ctx.clip(); coopFaceArt(ctx, q, 0, 0, cz / 2, calm ? 0.4 : t); ctx.restore(); ctx.restore();
+      ui.buttons.push({ id: 'co:face:' + k, x: X - cz / 2, y: Y - cz / 2, w: cz, h: cz }); });
+  }
+  // the top: the name (a tap types it, the dice picks a fun one) and the game (Player 1 picks it; Player 2 sees it)
+  let yt = hy + HDR + 10 * s;
+  { const nh = 42 * s, db = 42 * s, nw = Math.min(250 * s, colW - db - 10 * s), nx = (wide ? colX + colW / 2 : A.cx) - (nw + 10 * s + db) / 2, sc = CO.nameT && CO.nameT[0] === i && !calm ? 1 + 0.1 * Math.sin(clamp((t - CO.nameT[1]) / 0.3, 0, 1) * Math.PI) : 1, k = popK(0.05, 0.3);
+    ctx.save(); ctx.globalAlpha *= clamp(k, 0, 1); ctx.translate(nx + nw / 2, yt + nh / 2); ctx.scale(sc, sc); ctx.translate(-nx - nw / 2, -yt - nh / 2);
+    ui.button('co:name:' + i, PK.names[i], nx, yt, nw, nh, { kind: 'tertiary', size: 19 * s, round: nh / 2 }); ctx.restore();
+    ui.button('co:dice:' + i, '', nx + nw + 10 * s, yt, db, db, { kind: 'gold', round: 13 * s, icon: (c, X, Y, z) => coopDice(c, X, Y, z) });
+    CO.nameAt = CO.nameAt || []; CO.nameAt[i] = { x: nx, y: yt, w: nw, h: nh };
+    yt += nh + 10 * s; }
+  { const th = 40 * s, tw = Math.min(colW, 380 * s), gx = wide ? colX + colW / 2 : A.cx, tx = gx - tw / 2;
+    if (i === 0) { // two tabs: the game
+      ctx.save(); ui.roundRect(tx, yt, tw, th, th / 2); ctx.fillStyle = 'rgba(60,8,36,0.45)'; ctx.fill(); ctx.restore();
+      CP.MODES.forEach((md, k) => { const on = md === m, bx = tx + 3 * s + k * (tw - 6 * s) / 2, bw = (tw - 6 * s) / 2; if (on) ui.button('co:mode:' + md, CP.MODE_INFO[md].name, bx, yt + 3 * s, bw, th - 6 * s, { kind: 'coop', size: 16 * s, round: (th - 6 * s) / 2 }); else { ui.button('co:mode:' + md, '', bx, yt + 3 * s, bw, th - 6 * s, { ghost: true }); ui.text(CP.MODE_INFO[md].name, bx + bw / 2, yt + th / 2, { size: 16 * s, align: 'center', color: '#ffe0ea', maxW: bw - 10 * s, group: 'btn:co:mode:' + md }); } });
+    } else ui.text('The game: ' + I.name, gx, yt + th / 2, { size: 18 * s, align: 'center', color: '#fff', stroke: '#7a1a44', strokeW: 4 * s, maxW: colW, tag: 'coop:game' });
+    yt += th + 6 * s; }
+  // ---- the stage: what the thing in the ring does
+  const V = wide ? { x: A.x + 10 * s, y: hy + HDR + 8 * s, w: A.w * 0.54 - 20 * s, h: dy - (hy + HDR) - 20 * s } : { x: A.x + 6 * s, y: yt, w: A.w - 12 * s, h: yb - gp - yt };
+  if (wide) { /* (on its side: the name and the game stand in the right column, over what the player brings) */ }
+  coopStage(V, it, i, st, popK);
+}
+// the stage: the scene of the thing in the ring (a chick: its power on a snake; a booster: its own scene; the game: its rules)
+function coopStage(V, it, i, st, popK) {
+  const u = ui.u, s = u, t = G.t, calm = save.calm, th = G.theme && G.theme.palette, I = CP.MODE_INFO[coopMode()];
+  if (V.h < 80 * s) return;
+  ui.record(V, 'panel:coopstage');
+  const fa = calm ? 1 : ease01(clamp((t - CO.focusT) / 0.3, 0, 1)), k = (calm ? 1 : 0.92 + 0.08 * backK(clamp((t - CO.focusT) / 0.45, 0, 1))) * (0.86 + 0.14 * popK(0.05, 0.4));
+  const cx = V.x + V.w / 2, nfs = 22 * s, wfs = 17 * s, INKc = 'rgba(60,8,36,0.9)';
+  let name = '', line = '', line2 = '';
+  if (it.type === 'rules') name = I.name;
+  else if (it.type === 'chick') { const P = CP.PEST_INFO[it.id]; name = P.name; line = 'Sent across: ' + P.line.toLowerCase(); line2 = 'Tap a chick coming at you to bounce it back'; }
+  else { const B = E.BOOSTERS[it.id]; name = B.name; line = B.line; }
+  const capH = nfs + 10 * s + (line ? wfs * 1.6 : 0);
+  // the take button at the stage's foot
+  const TB = it.type === 'rules' ? 0 : 46 * s;
+  const SV = { x: V.x, y: V.y + capH, w: V.w, h: V.h - capH - (TB ? TB + 8 * s : 0) };
+  ctx.save(); ctx.globalAlpha *= fa; ctx.translate(cx, SV.y + SV.h * 0.6); ctx.scale(k, k); ctx.translate(-cx, -(SV.y + SV.h * 0.6));
+  if (it.type === 'rules') { // the game's picture and its three rules
+    const R = Math.min(SV.w * 0.27, SV.h * 0.24, 110 * s), rh0 = 42 * s, bh0 = R * 2.5 + 12 * s + 3 * rh0, iy = SV.y + Math.max(0, (SV.h - bh0) / 2) + R * 1.25; // (the picture and the rules, in the middle of the stage: no empty band)
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, iy, R * 1.25, 0, TAU); ctx.fillStyle = 'rgba(60,8,36,0.35)'; ctx.fill(); ctx.restore();
+    if (coopMode() === 'clock') coopDialIcon(cx, iy, R); else { const a = calm ? 0.5 : (t * 0.6) % 1, X = cx - R * 0.8 + a * R * 1.6, Y = iy - Math.sin(a * Math.PI) * R * 0.5; coopEgg(ctx, cx - R * 0.8, iy + R * 0.45, R * 0.55, COOP_EGG[0]); coopEgg(ctx, cx + R * 0.8, iy + R * 0.45, R * 0.55, COOP_EGG[1]); drawStrikeChick(ctx, 'freeze', X, Y, R * 0.8, t); }
+    const rh = Math.min(rh0, (SV.y + SV.h - (iy + R * 1.4)) / 3);
+    I.rules.forEach((r, q) => { const ra = calm ? 1 : clamp((t - CO.focusT - 0.2 - q * 0.15) / 0.25, 0, 1), yy = iy + R * 1.4 + q * rh + rh / 2, tw = Math.min(SV.w - 30 * s, ui.measure(r, wfs) + 50 * s);
+      ctx.save(); ctx.globalAlpha *= ra; ctx.translate((1 - ra) * 20 * s, 0); ui.roundRect(cx - tw / 2, yy - rh * 0.42, tw, rh * 0.84, rh * 0.42); ctx.fillStyle = 'rgba(60,8,36,0.4)'; ctx.fill();
+      coopEgg(ctx, cx - tw / 2 + 20 * s, yy, 16 * s, COOP_EGG[q === 2 ? 1 : 0]); ui.text(r, cx - tw / 2 + 36 * s, yy, { size: wfs * 0.9, color: '#fff', maxW: tw - 46 * s, tag: 'coop:rule' + q }); ctx.restore(); });
+  } else {
+    const ho = { rooster: allyIcon, world: howWorld(), calm, boost: drawBoosterIcon, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
+    const plan = it.type === 'chick' ? chickPlan(it.id, '', 'snake') : orbPlan('boost:' + it.id);
+    heroDemo(plan, calm ? 0 : t - CO.focusT, SV.x, SV.y, SV.w, SV.h, 1, ho);
+  }
+  ctx.restore();
+  // its name and what it does, over the stage
+  ui.text(name, cx, V.y + nfs * 0.6, { size: nfs, align: 'center', maxW: V.w - 24 * s, color: '#fff', stroke: INKc, strokeW: 5 * s, alpha: fa, tag: 'coop:stagename' });
+  if (line) ui.text(line, cx, V.y + nfs + 8 * s + wfs * 0.6, { size: wfs, align: 'center', maxW: V.w - 24 * s, color: '#fff3cf', stroke: INKc, strokeW: 4.5 * s, alpha: fa, tag: 'coop:stageline' });
+  if (TB) {
+    const on = coopPicked(it, i), lab = on ? (it.type === 'chick' ? 'Coming along' : 'Your booster') : it.type === 'chick' ? 'Take ' + CP.PEST_INFO[it.id].name : 'Bring it', bw = Math.min(V.w - 40 * s, ui.measure(lab, 19 * s) + 90 * s), by = V.y + V.h - TB;
+    const b = !on && !calm ? 1 + coopBeat(CO.focusT + 0.6) * 0.4 : 1;
+    ctx.save(); ctx.translate(cx, by + TB / 2); ctx.scale(b, b); ctx.translate(-cx, -(by + TB / 2));
+    ui.button('co:take', lab, cx - bw / 2, by, bw, TB, { kind: on ? 'primary' : 'coop', size: 19 * s, round: TB / 2, disabled: on, keepFace: true, icon: on ? (c, X, Y, z) => { c.beginPath(); c.moveTo(X - z * 0.22, Y); c.lineTo(X - z * 0.05, Y + z * 0.17); c.lineTo(X + z * 0.24, Y - z * 0.17); c.lineWidth = z * 0.12; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.stroke(); } : undefined });
+    ctx.restore();
+  }
+}
+// ---- the hand-over (mykee 12:42: "a proper kind of animation ... that is an important kind of a notification"): the
+// whole screen. The phone travels from Player 1's hen to Player 2's, over and over; Player 2 taps to begin.
+function drawCoopPass() {
+  const u = ui.u, A = ui.A, t = G.t, a = t - CO.passCard, calm = save.calm, PK = coopPk(), cx = A.cx;
+  const k0 = clamp(a / 0.3, 0, 1);
+  ctx.save(); ctx.globalAlpha *= k0;
+  const g = ctx.createLinearGradient(0, 0, 0, H_); g.addColorStop(0, '#5a1040'); g.addColorStop(1, '#b8336a'); ctx.fillStyle = g; ctx.fillRect(0, 0, W_, H_);
+  sunburst(cx, A.y + A.h * 0.5, Math.max(W_, H_), 'rgba(255,214,180,0.08)', 14);
+  ctx.restore();
+  const pk = calm ? 1 : backK(clamp((a - 0.1) / 0.4, 0, 1));
+  if (pk <= 0.01) return;
+  const S = Math.min(A.w * 0.8, A.h * 0.42, 360 * u), y0 = A.y + A.h * 0.5, hh = S * 0.3, lx = cx - S * 0.36, rx = cx + S * 0.36;
+  ctx.save(); ctx.translate(cx, y0); ctx.scale(pk, pk); ctx.translate(-cx, -y0);
+  // the two players' hens, each on their egg's colour
+  for (let k = 0; k < 2; k++) { const X = k ? rx : lx, on = calm ? k === 1 : ((a % 2.2) / 2.2 > 0.55) === (k === 1);
+    ctx.save(); ctx.beginPath(); ctx.arc(X, y0 + hh * 0.2, hh * 0.62, 0, TAU); ctx.fillStyle = k ? 'rgba(97,189,245,0.35)' : 'rgba(255,211,74,0.35)'; ctx.fill(); ctx.lineWidth = 3 * u; ctx.strokeStyle = k ? '#61bdf5' : '#ffd34a'; ctx.stroke(); ctx.restore();
+    drawHenAnim(ctx, on ? 'happy' : 'idle', X, y0 + hh * 0.2, hh, t, { key: 'cpass' + k, calm, shadow: 0 });
+    ui.text(PK.names[k], X, y0 + hh * 0.95, { size: 17 * u, align: 'center', color: '#fff', stroke: '#3a0c2a', strokeW: 4 * u, maxW: S * 0.45, tag: 'coop:passname' + k }); }
+  // the phone: it leaves Player 1, arcs over, lands with Player 2 (and again)
+  const q = calm ? 1 : clamp(((a % 2.2) - 0.25) / 1.1, 0, 1), e = ease01(q), px = lx + (rx - lx) * e, py = y0 - hh * 1.0 - Math.sin(e * Math.PI) * hh * 0.8, rot = calm ? 0 : Math.sin(e * Math.PI) * 0.5 * (1 - e) + (e - 0.5) * 0.3;
+  ctx.save(); ctx.setLineDash([3 * u, 9 * u]); ctx.lineCap = 'round'; ctx.lineWidth = 3 * u; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); for (let j = 0; j <= 20; j++) { const f = j / 20, X = lx + (rx - lx) * f, Y = y0 - hh * 1.0 - Math.sin(f * Math.PI) * hh * 0.8; if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); } ctx.stroke(); ctx.restore();
+  { const pw = hh * 0.42, ph = hh * 0.76; ctx.save(); ctx.translate(px, py); ctx.rotate(rot);
+    ui.roundRect(-pw / 2, -ph / 2 + 3 * u, pw, ph, pw * 0.18); ctx.fillStyle = 'rgba(20,2,12,0.35)'; ctx.fill();
+    ui.roundRect(-pw / 2, -ph / 2, pw, ph, pw * 0.18); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = '#3a0c2a'; ctx.stroke();
+    ui.roundRect(-pw / 2 + 4 * u, -ph / 2 + 7 * u, pw - 8 * u, ph - 16 * u, 4 * u); const sg = ctx.createLinearGradient(0, -ph / 2, 0, ph / 2); sg.addColorStop(0, '#ff8fae'); sg.addColorStop(1, '#ffb46e'); ctx.fillStyle = sg; ctx.fill();
+    coopMark(ctx, 0, 0, pw * 0.55, calm ? 0 : t);
+    ctx.restore(); }
+  if (!calm && q >= 1 && (a % 2.2) < 1.45) { const b = ((a % 2.2) - 1.35) / 0.1; if (b > 0 && b < 1) { ctx.save(); ctx.globalAlpha = 1 - b; ctx.beginPath(); ctx.arc(rx, y0 - hh * 1.0, hh * 0.3 * (1 + b), 0, TAU); ctx.lineWidth = 4 * u; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore(); } }
+  ctx.restore();
+  // the words and the button
+  const ta = calm ? 1 : clamp((a - 0.3) / 0.3, 0, 1), fs = Math.min(32 * u, A.w * 0.08);
+  ui.text('Pass the phone to', cx, A.y + A.h * 0.19, { size: fs * 0.7, align: 'center', color: '#ffe0ea', alpha: ta, tag: 'coop:pass0' });
+  ui.text(PK.names[1] + '!', cx, A.y + A.h * 0.19 + fs * 1.2, { size: fs * 1.3, align: 'center', color: '#fff', stroke: '#3a0c2a', strokeW: 6 * u, alpha: ta, maxW: A.w - 40 * u, tag: 'coop:pass1' });
+  const bw = Math.min(A.w - 60 * u, 340 * u), bh = 62 * u, by = A.y1 - 40 * u - bh, ba = calm ? 1 : backK(clamp((a - 0.6) / 0.35, 0, 1)), bb = !calm && a > 1 ? 1 + coopBeat(CO.passCard + 1) * 0.35 : 1;
+  if (ba > 0.01) { ctx.save(); ctx.translate(cx, by + bh / 2); ctx.scale(ba * bb, ba * bb); ctx.translate(-cx, -(by + bh / 2)); ui.button('co:passok', 'I’m ' + PK.names[1] + '!', cx - bw / 2, by, bw, bh, { kind: 'primary', shimmer: true, size: 24 * u }); ctx.restore(); }
+  ui.text(PK.names[1] + ': pick your chicks and booster', cx, (y0 + hh * 1.15 + by) / 2, { size: 17 * u, align: 'center', color: '#ffe0ea', alpha: ta, maxW: A.w - 40 * u, tag: 'coop:pass2' });
 }
 function coopDice(c, x, y, s) {
   const r = s * 0.3; c.save(); c.translate(x, y); c.rotate(-0.2);
