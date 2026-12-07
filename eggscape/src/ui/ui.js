@@ -28,6 +28,7 @@ const KIND = {
   gold: { a: '#ffe274', b: '#f6a21b', lip: '#b46b08', line: '#6b3d04', ink: '#fff' },
   ad: { a: '#c7a0ff', b: '#7a48e8', lip: '#4b2aa6', line: '#2b1566', ink: '#fff' },
   orange: { a: '#ffc060', b: '#f3781c', lip: '#ae4a09', line: '#692b04', ink: '#fff' },
+  coop: { a: '#ff8fae', b: '#f0456f', lip: '#b02a52', line: '#5c1029', ink: '#fff' }, // 0.8.25 Co-op: magenta-coral (his word: a colour of its own, not sky blue)
   red: { a: '#ff927c', b: '#e0412d', lip: '#9a2316', line: '#5a110a', ink: '#fff' },
   tertiary: { a: '#f3f7ff', b: '#cfdcf0', lip: '#8597b8', line: '#344462', ink: '#33415f' }, // (2026-12-05 mykee: "loose that cream color": a quiet cool white, never cream)
   hud: { a: 'rgba(86,56,32,0.94)', b: 'rgba(48,29,15,0.94)', lip: 'rgba(22,12,5,0.92)', line: 'rgba(18,9,3,0.9)', ink: '#fff', rim: 'rgba(255,232,190,0.5)' },

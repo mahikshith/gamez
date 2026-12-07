@@ -1,0 +1,135 @@
+// node tools/test-coop.mjs : co-op on one device (0.8.25, mykee 2026-12-07). Part one: the rules in src/coop.js (pure).
+// Part two drives the dev build (dist/dev, `node tools/build.mjs --target web --dev` first) through the real pages: the
+// Co-op button, the lobby (both must tap Ready; a change of game, chick or booster takes a Ready back), the 3-2-1, two
+// vaults that run side by side, an egg = a power, a chick sent, landing and doing its trick, a bounce back, pause, the
+// result card for each player, Again, Lobby and home, Back (Escape on the web, the phone's Back in the app: one press) in play, paused and in the lobby. No page error is allowed.
+import * as CP from '../src/coop.js';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+let fails = 0, n = 0;
+const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+
+// ---------------------------------------------------------------- rules
+{
+  const L = [{ target: 2 }, { target: 2, bossFight: true }, { target: 3 }, { target: 2, twist: 'x' }, { target: 2 }];
+  ok(JSON.stringify(CP.coopPool(L, 5)) === '[0,2,4]', 'the pool leaves out boss fights and twists');
+  ok(JSON.stringify(CP.coopPool(L, 1)) === '[0]', 'the pool keeps to the levels the player opened');
+  const d = CP.deck([0, 2, 4], 7, 12); let rep = false; for (let i = 1; i < d.length; i++) if (d[i] === d[i - 1]) rep = true;
+  ok(d.length === 12 && !rep, 'a deck never deals the same vault twice in a row');
+  ok(JSON.stringify(CP.deck([0, 2, 4], 7)) === JSON.stringify(CP.deck([0, 2, 4], 7)), 'the same seed deals the same deck (Pest Swap: both play the same vaults)');
+}
+{
+  const C = CP.clockNew(), K = CP.COOP.clock;
+  let r = CP.clockEgg(C, 0, 1); ok(r.add === K.add && !r.together && C.left === K.start + K.add, 'an egg adds ' + K.add + ' s');
+  r = CP.clockEgg(C, 1, 2); ok(r.together && r.add === K.together && C.syncs === 1, 'eggs from both within ' + K.sync + ' s: Together! +' + K.together + ' s');
+  r = CP.clockEgg(C, 0, 2.5); ok(!r.together, 'one pair counts once');
+  r = CP.clockEgg(C, 0, 2.6); ok(!r.together, 'two eggs from one player are not together');
+  C.left = K.max - 1; r = CP.clockEgg(C, 1, 50); ok(C.left === K.max && r.add === 1, 'the clock never passes ' + K.max + ' s');
+  CP.clockTick(C, 999); ok(C.over && C.left === 0, 'the clock runs out');
+  ok(CP.clockEgg(C, 0, 99).add === 0, 'no egg counts after the bell');
+  ok(CP.clockStars(7) === 0 && CP.clockStars(8) === 1 && CP.clockStars(20) === 3, 'stars at ' + K.stars.join(', '));
+}
+{
+  const K = CP.COOP.pest, S = CP.pestNew([['freeze', 'tornado'], ['thunder', 'glue']]);
+  ok(CP.pestEgg(S, 0) === 1 && S.p[0].power === 1, 'one egg home: one power at once');
+  ok(CP.pestEgg(S, 1) === K.behind && S.p[1].power === K.behind, 'the one behind gets ' + K.behind);
+  CP.pestEgg(S, 0); ok(S.p[0].power === Math.min(K.hold, 2), 'level: one more');
+  CP.pestEgg(S, 0); ok(S.p[0].power === K.hold, 'powers held: ' + K.hold + ' at most');
+  ok(CP.pestEgg(S, 1) === 0 && S.p[1].power === K.hold, '... the underdog too');
+  ok(CP.pestSend(S, 0, 'glue') === null, 'a chick the player did not bring cannot be sent');
+  const F = CP.pestSend(S, 0, 'freeze'); ok(F && F.to === 1 && S.p[0].power === K.hold - 1, 'a sent chick spends one power and flies at the other');
+  CP.pestBounce(S, F.id); ok(F.to === 0 && F.from === 1 && F.dur < K.fly && S.p[1].bounces === 1, 'a tap bounces it back, quicker');
+  for (let i = 0; i < 9; i++) CP.pestBounce(S, F.id); ok(F.dur >= K.flyMin, 'the rally never gets faster than ' + K.flyMin + ' s');
+  let land = []; for (let t = 0; t < 2 && !land.length; t += 0.05) land = CP.pestTick(S, 0.05);
+  ok(land.length === 1 && !land[0].blocked && S.p[land[0].to].immune > 0, 'it lands, and its target is safe a moment');
+  const G = CP.pestSend(S, 1, 'thunder'); G.to = land[0].to; G.from = 1 - G.to; let l2 = []; for (let t = 0; t < 2 && !l2.length; t += 0.05) l2 = CP.pestTick(S, 0.05);
+  ok(l2.length === 1 && l2[0].blocked, 'a chick on a safe player is blocked');
+}
+{
+  const S = CP.pestNew(); for (let i = 0; i < CP.COOP.pest.goal; i++) CP.pestEgg(S, 1);
+  ok(S.over && S.winner === 1, 'first to ' + CP.COOP.pest.goal + ' eggs wins');
+  const T = CP.pestNew(); CP.pestEgg(T, 0); CP.pestEgg(T, 1); CP.pestTick(T, CP.COOP.pest.len + 1);
+  ok(T.golden && !T.over, 'a tie at the bell: golden egg');
+  CP.pestEgg(T, 1); ok(T.over && T.winner === 1, 'the golden egg wins it');
+  const U = CP.pestNew(); CP.pestEgg(U, 0); CP.pestEgg(U, 0); CP.pestEgg(U, 1); CP.pestTick(U, CP.COOP.pest.len + 1);
+  ok(U.over && U.winner === 0, 'at the bell the most eggs win');
+}
+
+// ---------------------------------------------------------------- the pages
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), page = path.join(root, 'dist/dev/index.html');
+if (!fs.existsSync(page)) { console.log('FAIL no dev build: node tools/build.mjs --target web --dev'); process.exit(1); }
+const srv = http.createServer((q, r) => fs.readFile(page, (e, d) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(d); })).listen(0);
+const b = await chromium.launch();
+for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
+  const p = await b.newPage({ viewport: { width: W, height: H } });
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(`http://localhost:${srv.address().port}/`);
+  await p.waitForFunction(() => window.__egg && ['title', 'levels', 'play'].includes(__egg.G.screen), null, { timeout: 60000 });
+  const ev = (f, a) => p.evaluate(f, a);
+  await ev(() => {
+    const E = __egg; window.requestAnimationFrame = () => 0; window.F = (k) => { for (let i = 0; i < k; i++) E.frame(1 / 60); };
+    const st = {}; for (let i = 1; i < 30; i++) st[i] = 3; E.setSave({ unlocked: 30, stars: st, age: '13+', wallet: { coins: 400 } });
+    E.G.screen = 'title'; E.G.screenT = 5; F(5);
+    window.EGG = (i) => { E.coop().s[i].g.sim.savedLog.push({ test: 1 }); F(2); };
+    window.HAS = (id) => E.ui.buttons.some((q) => q.id === id);
+  });
+  const pre = `${tag}: `;
+  ok(await ev(() => HAS('coop')), pre + 'the Co-op button is on the home page');
+  await ev(() => { __egg.press('coop'); F(30); });
+  ok(await ev(() => __egg.G.screen === 'coop' && __egg.coop().phase === 'lobby'), pre + 'it opens the lobby');
+  ok(await ev(() => HAS('co:ready:0') && HAS('co:ready:1') && HAS('co:back') && HAS('co:next')), pre + 'the lobby: two Ready buttons, Back, the game arrows');
+  await ev(() => { __egg.press('co:ready:0'); F(200); });
+  ok(await ev(() => __egg.coop().phase === 'lobby'), pre + 'one player ready: nothing starts');
+  await ev(() => { __egg.press('co:next'); F(2); });
+  ok(await ev(() => !__egg.coop().ready[0]), pre + 'a change of game takes the Ready back');
+  await ev(() => { __egg.press('co:ready:0'); __egg.press('co:boost:1:golden'); __egg.press('co:ready:1'); F(2); });
+  ok(await ev(() => __egg.coop().ready[0] && __egg.coop().ready[1] && __egg.coop().cnt != null), pre + 'both ready: the 3-2-1');
+  await ev(() => { __egg.press('co:ready:1'); F(2); });
+  ok(await ev(() => __egg.coop().cnt == null), pre + 'one taps again: the count stops');
+  await ev(() => { __egg.press('co:ready:1'); F(60 * 3.2 + 60); });
+  ok(await ev(() => __egg.coop().phase === 'play' && !!__egg.coop().pest && __egg.coop().s.every((S) => S.g.sim && S.g.sim.state === 'play')), pre + 'Pest Swap starts with two live vaults');
+  ok(await ev(() => __egg.coop().s[0].g.level.id === __egg.coop().s[1].g.level.id), pre + 'Pest Swap: both play the same vault');
+  ok(await ev(() => __egg.coop().s[1].g.sim.timeLimit === 0), pre + 'the vaults have no clock of their own');
+  const t0 = await ev(() => [__egg.coop().s[0].g.sim.t || __egg.coop().s[0].g.t, __egg.coop().s[1].g.sim.t || __egg.coop().s[1].g.t]);
+  await ev(() => F(30)); const t1 = await ev(() => [__egg.coop().s[0].g.sim.t || __egg.coop().s[0].g.t, __egg.coop().s[1].g.sim.t || __egg.coop().s[1].g.t]);
+  ok(t1[0] > t0[0] && t1[1] > t0[1], pre + 'both worlds run');
+  await ev(() => EGG(0));
+  ok(await ev(() => __egg.coop().pest.p[0].power === 1 && HAS('co:send:0:' + __egg.coop().pest.p[0].picks[0])), pre + 'an egg home: a power, and the chick card can be tapped');
+  await ev(() => { __egg.press('co:send:0:' + __egg.coop().pest.p[0].picks[0]); F(2); });
+  ok(await ev(() => __egg.coop().fly.length === 1 && !HAS('co:swat:' + __egg.coop().fly[0].F.id)), pre + 'the chick flies (still on its sender\'s side: not yet tappable)');
+  await ev(() => F(28));
+  ok(await ev(() => HAS('co:swat:' + __egg.coop().fly[0].F.id)), pre + 'over the other half: the other player can tap it');
+  await ev(() => F(60));
+  ok(await ev(() => !!__egg.coop().s[1].hit && __egg.coop().pest.p[1].hits === 1), pre + 'it lands on the other vault and does its trick');
+  await ev(() => { F(60 * 3.5); EGG(0); __egg.press('co:send:0:' + __egg.coop().pest.p[0].picks[1]); F(30); __egg.press('co:swat:' + __egg.coop().fly.filter((q) => !q.land).pop().F.id); F(2); });
+  ok(await ev(() => __egg.coop().pest.p[1].bounces === 1 && __egg.coop().fly.filter((q) => !q.land).pop().F.to === 0), pre + 'a tap bounces it back at the sender');
+  await ev(() => { __egg.press('co:pause'); F(10); });
+  const tp = await ev(() => __egg.coop().tt); await ev(() => F(60));
+  ok(await ev((tp) => __egg.coop().pause && __egg.coop().tt === tp && HAS('co:resume'), tp), pre + 'pause stops both vaults');
+  await p.keyboard.press('Escape'); await ev(() => F(5));
+  ok(await ev(() => !__egg.coop().pause), pre + 'Back while paused: play on');
+  await ev(() => { for (let i = 0; i < 6; i++) EGG(1); F(30); });
+  ok(await ev(() => __egg.coop().phase === 'over' && __egg.coop().res.winner === 1 && HAS('co:again:0') && HAS('co:lobby:1')), pre + 'six eggs: the result card for each player');
+  await ev(() => { __egg.press('co:lobby:0'); F(20); __egg.press('co:prev'); __egg.press('co:ready:0'); __egg.press('co:ready:1'); F(60 * 3.2 + 60); });
+  ok(await ev(() => __egg.coop().phase === 'play' && !!__egg.coop().clock), pre + 'Lobby, the other game: Race the Clock starts');
+  await ev(() => { EGG(0); EGG(1); });
+  ok(await ev(() => __egg.coop().clock.eggs === 2 && __egg.coop().clock.syncs === 1), pre + 'Race the Clock: two eggs together');
+  await ev(() => { __egg.coop().clock.left = 0.2; F(40); });
+  ok(await ev(() => __egg.coop().phase === 'over' && __egg.coop().res.eggs === 2 && __egg.save.coop.best >= 2), pre + 'the bell: the team result, the best kept');
+  await ev(() => { __egg.press('co:again:1'); F(30); });
+  ok(await ev(() => __egg.coop().phase === 'play'), pre + 'Again: a new match');
+  await ev(() => { __egg.press('co:home'); F(30); });
+  ok(await ev(() => __egg.G.screen === 'title' && !__egg.coop().s), pre + 'home: the two vaults are let go');
+  await ev(() => { __egg.press('coop'); F(20); }); await p.keyboard.press('Escape'); await ev(() => F(20));
+  ok(await ev(() => __egg.G.screen === 'title'), pre + 'Back in the lobby: home');
+  ok(errs.length === 0, pre + 'no page errors' + (errs.length ? ': ' + errs[0] : ''));
+  await p.close();
+}
+await b.close(); srv.close();
+console.log(`${n - fails}/${n} passed`);
+process.exit(fails ? 1 : 0);
