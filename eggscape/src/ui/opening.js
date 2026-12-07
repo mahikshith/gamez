@@ -137,7 +137,7 @@ export function createOpening(env) {
     }
     clock = anim(ring, hs, { duration: ms });
     anim(cam, zs, { duration: ms });
-    if (ring) anim(ring.querySelector('b'), [{ opacity: 1 }, { opacity: 0.85, offset: 0.55 }, { opacity: 0 }], { duration: ms });
+    if (ring) anim(ring.querySelector('#spRim'), [{ opacity: 1 }, { opacity: 0.85, offset: 0.55 }, { opacity: 0 }], { duration: ms });
     if (clock) clock.onfinish = end; else end();
     try { window.addEventListener('resize', end); } catch (e) { /* no window */ } // (turned on its side mid-way: straight to the page)
     if (env.sound) env.sound('egg_crack', { vol: 0.45 });
@@ -145,7 +145,7 @@ export function createOpening(env) {
   const api = {
     get done() { return done; },
     still,
-    covers() { return !done && (t0 == null || (still && frames < 1) || kNow() < B.show); },
+    covers() { return !done && (t0 == null || (still && frames < 2) || kNow() < B.show); }, // (still: the first two frames are the kept picture's own state, the page's pieces not yet started)
     warming() { return false; },
     word() { return false; },
     tap() {
@@ -165,7 +165,7 @@ export function createOpening(env) {
       lastF = now;
       if (frames === 2 && !calm && env.keep) env.keep(); // the page stands under the cover, its pieces not yet there: kept for the next opening
       if (still) {
-        if (frames === 1) swap();
+        if (frames === 2) swap(); // (0.8.25: the second frame, the one the picture was kept from; the first can still show the home's vault half drawn, grey: mykee's recording)
         if (kNow() >= 1) end(); // (the circle is the whole screen: the canvas goes back, the cover goes)
         else if (now - born > wait + len / (rushed ? 3 : 1) + 1.5) end(); // (the clock has the last word)
         return;

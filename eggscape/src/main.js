@@ -13773,6 +13773,7 @@ const introBack = (p) => { const c = 1.9; p = Math.min(1, Math.max(0, p)); retur
 function drawTitle() {
   const u = ui.u;
   ui.calm = save.calm;
+  if (G.opening && G.opening.covers()) G.screenT = 0; // 0.8.25: under the opening's cover the pieces have not started, in THIS frame too (on a slow phone the first frame's own time used to show the toy vault popping in, faint and grey, inside the circle: mykee's recording)
   const fr = homeBare(); // a brand-new player on the very first opening: the logo's arrival is the moment (slower), one big PLAY, nothing else yet
   const slow = fr && G.homeIntro !== 2; // (after the opening, which is the logo's moment now, the pieces arrive at the normal pace)
   const intro = !!G.homeIntro && !save.calm && G.screenT < (slow ? 2.6 : 1.2), T = slow ? G.screenT * 0.55 : G.screenT;
@@ -13782,7 +13783,7 @@ function drawTitle() {
   const pop = (d, px, py, fn, dur) => {
     const p = ent(d, dur);
     if (p >= 1) { fn(); return; }
-    if (p <= 0) { ctx.save(); ctx.globalAlpha = 0; fn(); ctx.restore(); return; } // unseen yet, but its tap target is already there
+    if (p <= 0) { ctx.save(); ctx.globalAlpha = 0; ctx.beginPath(); ctx.rect(0, 0, 0, 0); ctx.clip(); fn(); ctx.restore(); return; } // unseen yet, but its tap target is already there (0.8.25: clipped to nothing too: a drawing inside that set its own alpha back to 1 showed the toy vault's rings grey under the opening, mykee's recording)
     const k = Math.max(0.02, introBack(p));
     ctx.save(); ctx.globalAlpha = Math.min(1, p * 2.2); ctx.translate(px, py); ctx.scale(k, k); ctx.translate(-px, -py); fn(); ctx.restore();
   };
