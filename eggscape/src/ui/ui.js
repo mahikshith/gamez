@@ -193,7 +193,7 @@ export class UI {
       for (let i = 0; i < n; i++) {
         const ch = str[i];
         if (ch === ' ') continue;
-        const lx = left + (i ? ctx.measureText(str.slice(0, i)).width : 0), ti = age - i * 0.035;
+        const lx = left + ctx.measureText(str.slice(0, i + 1)).width - ctx.measureText(ch).width, ti = age - i * 0.035; // (0.8.25: where the letter sits in the KERNED word: placed after the unkerned pair, "You" lost half its o under the u's outline)
         if (ti <= 0) continue;
         const k = Math.min(1, ti / 0.34), drop = k >= 1 ? 0 : -size * 0.9 * (1 - bounceOut(k));
         const ph = (age % 5.5) - 3 - i * 0.05, rip = ph > 0 && ph < 0.42 ? -size * 0.14 * Math.sin((ph / 0.42) * Math.PI) : 0;

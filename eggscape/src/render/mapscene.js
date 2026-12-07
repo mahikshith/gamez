@@ -16,6 +16,7 @@ import { drawChick } from './characters.js';
 import { drawSnake } from './snake.js';
 import { drawHenAnim } from './hen.js';
 import { drawEggFriend } from './title.js';
+import * as BEY from './mapbeyond.js'; // 0.8.25 the map's end: clouds, more road, half-seen worlds (mapbeyond.js)
 import { drawCrawler } from './crawlers.js';
 import { PLACE as FARM_PLACE, freeLandmarks } from './mapfarm.js'; // 0.8.7: World 1 is one painted farm with landmark stops
 import { PLACE as CAVE_PLACE } from './mapcave.js'; // 0.8.10: World 4, the Crystal Caves, the same way
@@ -62,7 +63,7 @@ export function mapLayout(o) {
   const { A, u } = o, n = o.n || NW * PER;
   const nw = Math.ceil(n / PER);
   const BH = Math.round(A.w > A.h * 1.25 ? clamp(540 * u, 480, 900) : clamp(Math.max(640 * u, (A.h - 200 * u) * 0.95), 560, 1100)); // landscape: shorter worlds, more stops on screen
-  const TOP = 230 * u, BOT = 120 * u; // room above World 10 (the summit) and below World 1 (the start)
+  const TOP = Math.round(Math.max(BH * 1.5, 900 * u)), BOT = 120 * u; // room above World 10 (0.8.25: the beyond, clouds and more worlds; it scrolls) and below World 1 (the start)
   const H = TOP + nw * BH + BOT;
   const cx = A.x + A.w / 2;
   const amp = A.w > A.h * 1.25 ? Math.min(A.w * 0.24, 260 * u) : Math.min(A.w * 0.19, 150 * u), period = BH * 0.7;
@@ -478,9 +479,8 @@ function bandCanvas(L, w, DPR) {
 // the land: sky above the summit, then each band in its look (painted once, blitted), top band first
 export function drawLand(ctx, L, sy, vt, vb, DPR) {
   const W = L.W, u = L.u;
-  // the summit sky
-  const skyB = L.TOP + EDGE * u - sy;
-  if (skyB > vt) { const g = ctx.createLinearGradient(0, -sy, 0, skyB); g.addColorStop(0, '#20305a'); g.addColorStop(1, '#5a7ab0'); ctx.fillStyle = g; ctx.fillRect(0, vt, W, Math.min(vb, skyB) - vt + 1); }
+  // the beyond (0.8.25): a dawn sky over World 10, the far islands half seen in it
+  if (L.TOP + EDGE * u - sy > vt) BEY.drawBeyondLand(ctx, L, sy, vt, vb, L.t || 0, !!L.calm, EDGE * u);
   for (let w = L.nw - 1; w >= 0; w--) {
     const top = L.bandTop(w) - (EDGE + HEAD) * u - sy, bot = L.bandTop(w) + L.BH - sy;
     if (bot < vt - 4 || top > vb + 4) continue;
@@ -501,7 +501,7 @@ export function drawLand(ctx, L, sy, vt, vb, DPR) {
 const FARM_ROAD = ['#d8b07a', '#b3874f', 'rgba(255,255,255,0)'];
 function roadKit(L, ctx) {
   if (L._road) return L._road;
-  const u = L.u, H = L.H, B = L.roadW * 0.6, yEnd = L.TOP * 0.62, yStart = L.stops[0].y + L.BH * 0.12;
+  const u = L.u, H = L.H, B = L.roadW * 0.6, yEnd = L.TOP * 0.03, yStart = L.stops[0].y + L.BH * 0.12; // (0.8.25: the road climbs on into the beyond's clouds)
   const seams = []; for (let w = 0; w < L.nw - 1; w++) seams[w] = seamY(L, w); // seams[w]: between world w and w + 1
   const cols = (w, k) => (w === 0 ? FARM_ROAD : WORLD_LOOK[w].road)[k];
   const mk = (colOf) => { // one colour per world, blended across each join; on the farm side it fades into the painted road
@@ -736,22 +736,6 @@ function snakeOnBranch(ctx, x, y, s, t, face, calm) {
   ctx.clip(); branch(); ctx.restore();
 }
 
-// the summit over World 10: a cloud island with the Golden Nest, where the road ends
-function drawSummit(ctx, L, sy, t, calm) {
-  const u = L.u, x = L.pathX(L.TOP * 0.62), y = L.TOP * 0.62 - sy;
-  // drifting stars in the night sky
-  const R = rng(91);
-  for (let i = 0; i < 26; i++) { const sx = R() * L.W, syy = R() * L.TOP * 0.9 - sy, tw = calm ? 0.8 : 0.5 + 0.5 * Math.sin(t * 2 + i); blobAt(ctx, sx, syy, (1 + R() * 1.5) * u, `rgba(255,250,220,${0.4 + 0.5 * tw})`); }
-  cloud(ctx, x, y + 34 * u, 120 * u, 'rgba(255,255,255,0.95)'); cloud(ctx, x - 70 * u, y + 46 * u, 70 * u, 'rgba(235,242,255,0.95)'); cloud(ctx, x + 74 * u, y + 44 * u, 76 * u, 'rgba(235,242,255,0.95)');
-  const g = ctx.createRadialGradient(x, y - 10 * u, 4 * u, x, y - 10 * u, 90 * u); g.addColorStop(0, `rgba(255,220,110,${calm ? 0.5 : 0.45 + 0.15 * Math.sin(t * 2)})`); g.addColorStop(1, 'rgba(255,220,110,0)');
-  ctx.fillStyle = g; ctx.fillRect(x - 90 * u, y - 100 * u, 180 * u, 180 * u);
-  nest(ctx, x, y + 6 * u, 70 * u);
-  drawEggFriend(ctx, x, y - 2 * u, 46 * u, { kind: 'golden', rot: calm ? 0 : Math.sin(t * 1.5) * 0.06 });
-  // a little pennant
-  ctx.fillStyle = '#6a4424'; ctx.fillRect(x + 34 * u, y - 52 * u, 3 * u, 56 * u);
-  ctx.beginPath(); ctx.moveTo(x + 37 * u, y - 52 * u); ctx.lineTo(x + 37 * u + 26 * u, y - 46 * u + (calm ? 0 : Math.sin(t * 4) * 2 * u)); ctx.lineTo(x + 37 * u, y - 38 * u); ctx.closePath(); ctx.fillStyle = '#e8402e'; ctx.fill();
-}
-
 // 0.8.23 (mykee 2026-12-03 18:16: "make it scroll even more smoother ... for the world map as well. I feel that there
 // is a stutter when we are scrolling down or up"). Measured: the land, the road and the stops are pictures, but the
 // living cast was painted from scratch every frame, 600 to 900 strokes and fills of a frame's 1,100. While the map
@@ -763,7 +747,8 @@ export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
   L.sy = sy;
   const hold = !!o.moving && !PERF.low && typeof document !== 'undefined', now = o.now ?? t;
   if (hold) castHoldAt = now; else if (!PERF.low && CASTC.size && now - castHoldAt > 3) { for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); } } // (still for a while: the pictures go back to the phone)
-  if (L.TOP + 60 * L.u - sy > vt) drawSummit(ctx, L, sy, t, calm);
+  L.t = t; L.calm = calm; // (the beyond's land is drawn before the cast: it takes the cast's clock from here, a frame late)
+  if (L.TOP + 60 * L.u - sy > vt) BEY.drawBeyond(ctx, L, sy, vt, vb, t, calm, o.fin || null);
   for (let w = 0; w < L.nw; w++) {
     const top = L.bandTop(w) - 120 * L.u - sy, bot = L.bandTop(w) + L.BH + 40 * L.u - sy;
     if (bot < vt || top > vb) continue;
@@ -1237,3 +1222,7 @@ export function drawGate(ctx, L, w, sy, o) {
   c.restore();
   return g;
 }
+
+// 0.8.25 the finale at the map's end: where the road ends in the clouds, and its island with the Golden Nest rising (k 0..1)
+export function finaleSpot(L) { const y = L.TOP * BEY.FIN_FY; return { x: L.pathX(y), y }; }
+export function drawFinale(ctx, L, sy, k, t, calm) { const p = finaleSpot(L); BEY.drawFinaleIsle(ctx, L, p.x, p.y - sy, k, t, calm, drawEggFriend, nest); }

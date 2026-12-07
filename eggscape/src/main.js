@@ -1734,6 +1734,8 @@ async function press(id) {
   if (id.startsWith('foe:')) { const k = id.slice(4); G.introFoe = G.introFoe === k ? null : k; return; } // intro: a villain portrait opens its one-line card
   if (id.startsWith('wait:go:')) { await waitClaim(id.slice(8)); return; } // 0.8.17: one waiting reward, one video
   if (id === 'coop' || id.startsWith('co:')) { coopPress(id); return; } // 0.8.25 co-op
+  if (id === 'map:beyond') { if (bestStarsOf(LEVELS[LEVELS.length - 1].id) > 0) mapFinGo(true); else { toast('New worlds wait up here. Keep climbing!', 2.4); audio.play('ui_tap'); } return; } // 0.8.25 the clouds at the map's end
+  if (id === 'fin:skip' || id === 'fin:ok') { const F = G.mapFin; if (!F || F.close != null) return; if (G.t - F.t0 < 3.4) { if (id === 'fin:skip') F.t0 = G.t - 3.4; return; } F.close = G.t; save.finaleSeen = 1; persist(); audio.play('ui_tap'); return; }
   if (id.startsWith('xs:') || (id === 'set:close' && G.setSub) || (id === 'back' && G.album && G.screen === 'extras')) { await xsPress(id); return; } // 0.8.17: the combo album, Settings' privacy / reset / footer (xsPress)
   switch (id) {
     case 'ad:back': ads.cancelWait(); break; // an ad that never said it closed: back to the game (no reward)
@@ -14581,6 +14583,37 @@ function drawPuzzleFx(L, sy, pzAt, PM, NU, vt, vb, b0, r0) {
 }
 const NUDGE_T = 9; // a shut gate tapped: its puzzle is shown big until a tap (or this long), then a ghost finger on the first nest that owes it stars
 const PIECE_T = { feed: 1.35, deal: 3.5, whole: 2.3, open: 2.7 }, P_LAND = 0.75, P_FILL = 0.4; // a puzzle moment on the map (s): how long each lasts, when its stars land, how long the fill takes to rise
+// 0.8.25 the map's end: its finale (see drawLevels). Times in s from its start: the camera climbs (0-1.9), the clouds part
+// (1.3-2.5), the island rises (1.9-3.0), confetti (2.5), the card (3.0); its button closes it all again (0.9 s)
+function mapFinGo(replay) { G.mapFin = { t0: G.t, y0: null, close: null, replay: !!replay, snd: 0 }; audio.play('star', { pitch: 0.8, vol: 0.7 }); }
+function mapFinState(F) {
+  const calm = save.calm, el = G.t - F.t0, out = F.close != null ? (calm ? 1 : ss01((G.t - F.close) / 0.9)) : 0;
+  if (out >= 1) { G.mapFin = null; return null; }
+  if (!calm && el > 1.4 && F.snd < 1) { F.snd = 1; audio.play('unlock', { pitch: 0.8 }); }
+  if (el > 2.1 && F.snd < 2) { F.snd = 2; audio.play('tada'); buzz('win'); }
+  return { el, out, part: (calm ? 1 : ss01((el - 1.3) / 1.2)) * (1 - out), rise: (calm ? 1 : clamp((el - 1.9) / 1.1, 0, 1)) * (1 - out), card: (calm ? 1 : backK(clamp((el - 3.0) / 0.45, 0, 1))) * (1 - (F.close != null ? clamp((G.t - F.close) / 0.25, 0, 1) : 0)) };
+}
+function drawMapFinCard(L, sy, vt, vh) {
+  const F = G.mapFin, fS = F && mapFinState(F); if (!fS) return;
+  const u = ui.u, A = ui.A, k = fS.card, wide = mapWide(), fsx = MS.finaleSpot(L).x, cx = wide ? (fsx < A.cx ? A.x + A.w * 0.7 : A.x + A.w * 0.3) : A.cx; // (on its side: the card beside the island)
+  ui.buttons.length = 0; ui.buttons.push({ id: 'fin:skip', x: 0, y: 0, w: W_, h: H_ }); // (while it plays nothing else on the map is tapped)
+  if (k <= 0.01) return;
+  const fy = MS.finaleSpot(L).y - sy, y0 = wide ? clamp(fy - 60 * u, vt + 20 * u, A.y1 - 250 * u) : Math.min(fy + 120 * u, A.y1 - 250 * u), fs = Math.min(30 * u, A.w * 0.075);
+  const sh = ctx.createLinearGradient(0, y0 - 40 * u, 0, A.y1); sh.addColorStop(0, 'rgba(60,30,90,0)'); sh.addColorStop(0.35, 'rgba(60,30,90,0.55)'); sh.addColorStop(1, 'rgba(40,18,60,0.8)');
+  ctx.save(); ctx.globalAlpha *= clamp(k, 0, 1);
+  if (wide) { const R = A.w * 0.3, rg = ctx.createRadialGradient(cx, y0 + 90 * u, 10 * u, cx, y0 + 90 * u, R); rg.addColorStop(0, 'rgba(50,24,76,0.6)'); rg.addColorStop(1, 'rgba(50,24,76,0)'); ctx.fillStyle = rg; ctx.fillRect(cx - R, y0 + 90 * u - R, 2 * R, 2 * R); } // (on its side: a soft shade behind the words only, the island stays bright)
+  else { ctx.fillStyle = sh; ctx.fillRect(0, y0 - 40 * u, W_, H_ - y0 + 40 * u); }
+  ctx.restore();
+  const cw = wide ? A.w * 0.4 : A.w; // (the words' width)
+  ctx.save(); ctx.translate(cx, y0); ctx.scale(k, k); ctx.translate(-cx, -y0);
+  ui.ribbon(F.replay ? 'The top of the map!' : 'You made it!', cx, y0, Math.min(cw - 40 * u, 320 * u), 48 * u, { color: '#e8a116', size: fs, tag: 'fin:ribbon' });
+  ctx.restore();
+  const ta = clamp((G.t - F.t0 - 3.25) / 0.3, 0, 1) * (F.close != null ? 1 - clamp((G.t - F.close) / 0.25, 0, 1) : 1) * (save.calm ? 0 : 1) + (save.calm ? 1 : 0);
+  ui.text('Every level won: the Golden Nest is yours', cx, y0 + 74 * u, { size: 17 * u, align: 'center', color: '#fff', stroke: 'rgba(40,18,60,0.9)', strokeW: 4 * u, alpha: ta, maxW: cw - 30 * u, tag: 'fin:line1' });
+  ui.text('More levels are coming very soon!', cx, y0 + 106 * u, { size: 21 * u, align: 'center', color: '#ffe07a', stroke: 'rgba(40,18,60,0.9)', strokeW: 5 * u, alpha: ta, maxW: cw - 30 * u, wave: !save.calm, tag: 'fin:line2' });
+  const bw = Math.min(cw - 60 * u, 300 * u), bh = 58 * u, by = Math.min(A.y1 - bh - 24 * u, y0 + 140 * u), bk = save.calm ? 1 : backK(clamp((G.t - F.t0 - 3.5) / 0.35, 0, 1)) * (F.close != null ? 1 - clamp((G.t - F.close) / 0.25, 0, 1) : 1);
+  if (bk > 0.01) { ctx.save(); ctx.translate(cx, by + bh / 2); ctx.scale(bk, bk); ctx.translate(-cx, -(by + bh / 2)); ui.button('fin:ok', 'Can\u2019t wait!', cx - bw / 2, by, bw, bh, { kind: 'primary', shimmer: true, size: 23 * u }); ctx.restore(); }
+}
 function drawLevels() {
   const u = ui.u, A = ui.A, pad = 14 * u, S = G.mscroll;
   ui.calm = save.calm;
@@ -14612,6 +14645,11 @@ function drawLevels() {
   // the trip to the next stop after a win (2026-11-20): the camera follows the hen hopping along, a burst on arrival,
   // then the level page opens by itself
   const TR = G.mapTravel && L.stops[G.mapTravel.from] && L.stops[G.mapTravel.to] ? G.mapTravel : null;
+  // 0.8.25 the map's end (mykee 2026-12-07 12:44/12:56): the last level won, once (again on a tap up in the clouds), the
+  // camera climbs the road into the clouds, they draw aside, the Golden Nest rises with its golden egg: "more levels soon"
+  const allWon = bestStarsOf(LEVELS[LEVELS.length - 1].id) > 0;
+  if (!G.mapFin && allWon && !save.finaleSeen && !TR && !G.mapGate && !G.midOpen && !G.treasure && !G.gateMoment && !G.sideWalk && !G.trailView && !G.pieceMo && !G.sideReveal && G.screenT > 0.8) mapFinGo();
+  const FIN = G.mapFin;
   // 0.8.17 (mykee: "show the user that the lock icon completely breaks away"; "we could have shown it without a pop-up"):
   // what the map has shown open so far this session. A level newer than that breaks its padlock as the hen sets off for
   // it; a world newer than that opens its gate on screen (the padlock breaks, the gate swings open, the fog rolls away,
@@ -14770,6 +14808,8 @@ function drawLevels() {
   }
   // her nest while she climbs out of one and settles into the next (0.8.17: the nest's front is drawn over her then)
   const inA = TR ? 1 - ss01(TR.e / 0.12) : 0, inB = TR ? ss01((TR.e - 0.88) / 0.12) : 0;
+  // (the finale's camera last: no other moment's camera moves it while it plays)
+  if (FIN) { const fs = MS.finaleSpot(L), want = clamp(fs.y - vh * 0.36, 0, S.max), el = G.t - FIN.t0; if (FIN.y0 == null) FIN.y0 = S.y; S.y = FIN.close != null ? S.y : FIN.y0 + (want - FIN.y0) * (save.calm ? 1 : ss01(el / 1.9)); S.v = 0; }
   glideDt(S, dt);
   const sy = snapPx(S.y - vt, DPR); // map y -> screen y is (y - sy); whole device pixels, so the painted land stays crisp
   const VT0 = 0; // the map is drawn from the screen's top (behind the header); taps still start under it (vt)
@@ -14813,9 +14853,14 @@ function drawLevels() {
     const mv = G.t - C.mvT < 0.12 && G.t >= C.mvT;
     if (mv && !C.mv) C.seq = (C.seq || 0) + 1; C.mv = mv; // (each move makes its pictures anew: the clock ran on in between)
     C.t += clamp(t - C.last, 0, 0.1); C.last = t; // 0.8.24 (mykee 2026-12-07: "not all the animals on the world map are moving"): the cast's clock runs on while the map moves too; its pictures are made anew twelve times a second (render/mapscene.js castCached)
-    MS.drawCast(ctx, L, sy, VT0, H_, C.t, calm, DPR, { moving: mv, now: G.t });
+    const fS = FIN ? mapFinState(FIN) : null, fsp = fS ? MS.finaleSpot(L) : null;
+    MS.drawCast(ctx, L, sy, VT0, H_, C.t, calm, DPR, { moving: mv, now: G.t, fin: fS ? { part: fS.part, x: fsp.x, y: fsp.y - sy } : null });
+    if (fS) {
+      MS.drawFinale(ctx, L, sy, fS.rise, t, calm);
+      if (!calm && fS.el > 2.5 && fS.out <= 0) CB.confetti(ctx, fsp.x, fsp.y - sy - 30 * u, fS.el - 2.5, { n: 80, speed: vh * 0.9, g: vh * 0.8, life: 2.8, seed: 23, size: Math.max(6, 8 * u), spread: Math.PI * 1.4, dir: -Math.PI / 2 });
+    } else if (L.TOP - sy > vt) ui.buttons.push({ id: 'map:beyond', x: A.x, y: vt, w: A.w, h: Math.min(vb, L.TOP - sy) - vt }); // (a tap up in the clouds: the finale again, or a word that more is coming)
   }
-  const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW && !(G.midOpen && nx >= G.midOpen.g); // (not while its world's gate, or a mid gate before it, opens)
+  const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = !G.mapFin && playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW && !(G.midOpen && nx >= G.midOpen.g); // (not while its world's gate, or a mid gate before it, opens)
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u; // 0.8.16: on the page column, clear of the bottom edge
   const tapBot = ctaOn && !wide ? ctaY - 6 * u : vb; // stops under the PLAY bar keep no tap target
   const wmY = (ctaOn ? ctaY - 12 * u : vb - 16 * u) - 46 * u, wmX = waitShown() ? A.x1 - pad - waitMarkW(46 * u) : Infinity; // 0.8.17: nor under the gift mark (waitMark below)
@@ -15169,6 +15214,7 @@ function drawLevels() {
   let wv = 0;
   for (let w = L.nw - 1; w >= 0; w--) if (midY >= L.bandTop(w) - L.BH * 0.02) { wv = w; break; }
   for (let w = 0; w < L.nw; w++) if (midY >= L.bandTop(w)) { wv = w; break; }
+  if (midY < L.bandTop(L.nw - 1)) wv = L.nw - 1; // 0.8.25 up in the beyond's clouds: still the last world's name
   const titleL = X0 + HB + remB + 18 * u, titleR = (wide ? mx : chipX) - 18 * u, wname = WORLDS[wv] || 'Levels';
   const rbw = clamp(ui.measure(wname, 20 * u) + 36 * u, Math.min(120 * u, titleR - titleL), titleR - titleL);
   ui.ribbon(wname, (titleL + titleR) / 2, hy - 18 * u, rbw, 36 * u, { color: MS.WORLD_LOOK[wv].accent, size: 20 * u, tag: 'levels:title' });
@@ -15180,12 +15226,13 @@ function drawLevels() {
     const gw = ctaH + 10 * u;
     ui.button('settings', '', ctaX, ctaY, ctaH, ctaH, { face: ui.faceOf('#7a48e8'), icon: (c, x, y, sz) => settingsIcon(c, x, y, sz * 1.1, '#fff4dc'), iconS: 1.5, round: 18 * u });
     ui.button('lv:' + nx, `PLAY  Level ${LEVELS[nx].id}`, ctaX + gw, ctaY, ctaW - gw, ctaH, { kind: 'primary', shimmer: true, icon: ICON.play, size: (wide ? 20 : 23) * u, round: 18 * u });
-  } else if (!TELL_UP) ui.button('settings', '', A.x + pad, A.y1 - pad - 56 * u, 56 * u, 56 * u, { face: ui.faceOf('#7a48e8'), icon: (c, x, y, sz) => settingsIcon(c, x, y, sz * 1.1, '#fff4dc'), iconS: 1.5, round: 18 * u });
+  } else if (!TELL_UP && !G.mapFin) ui.button('settings', '', A.x + pad, A.y1 - pad - 56 * u, 56 * u, 56 * u, { face: ui.faceOf('#7a48e8'), icon: (c, x, y, sz) => settingsIcon(c, x, y, sz * 1.1, '#fff4dc'), iconS: 1.5, round: 18 * u });
   waitMark(X1, wmY, 46 * u); // 0.8.17: rewards that waited for a connection, over PLAY's right end
   drawShopTour(G.shopBtnAny && G.shopBtnAny.t === G.t ? G.shopBtnAny : null); // 0.8.17: once level 3 is won, where the shop is (tour.js)
   drawShopHand(); // 0.8.14: once, the first time the shop mark turns on
   drawFeatFinger(!gmS); // 0.8.23: a feature left alone for a while (tour.js FEAT)
   drawMapInvite(nx); // 0.8.24: she has landed on the next stop: it waits for his tap
+  if (G.mapFin) drawMapFinCard(L, sy, vt, vh);
   if (S.max > 0 && !calm) { // a thin scroll thumb
     const th = Math.max(30 * u, vh * vh / L.H), ty2 = vt + clamp(S.y / S.max, 0, 1) * (vh - th - 4 * u);
     ui.roundRect(A.x1 - 5 * u, ty2, 3 * u, th, 1.5 * u); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
