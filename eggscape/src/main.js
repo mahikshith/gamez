@@ -572,7 +572,7 @@ function tallyFlush() { // the seconds on the screen that was up are filed; the 
 function tallyFrame() {
   if (++talView.n % 20) return;
   if (talView.sc !== G.screen) tallyFlush();
-  const key = `${G.scrSeq}|${G.settingsOpen ? 1 : 0}|${G.offer ? G.offer.id : ''}|${G.detail || ''}|${G.getMore ? 1 : 0}|${G.nudge ? 1 : 0}|${G.remAsk ? 1 : 0}|${G.chickBuy || ''}|${G.skipAsk ? 1 : 0}|${G.treasure ? 1 : 0}`;
+  const key = `${G.scrSeq}|${G.settingsOpen ? 1 : 0}|${G.offer ? G.offer.id : ''}|${G.detail || ''}|${G.getMore ? 1 : 0}|${G.nudge ? 1 : 0}|${G.remAsk ? 1 : 0}|${G.invite ? G.invite.key : ''}|${G.chickBuy || ''}|${G.skipAsk ? 1 : 0}|${G.treasure ? 1 : 0}`;
   if (key !== talView.key) { talView.key = key; talView.seen.clear(); }
   for (const b of ui.buttons) { const k = tallyKey(b.id); if (k && !talView.seen.has(k)) { talView.seen.add(k); ENG.tally.seen(save, k); } }
 }
@@ -1673,7 +1673,7 @@ function backPress() {
     if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.detail) press('dt:close'); // (a pay page opened from an offer, Home or Settings: back to that page)
-    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.leaveAsk) press('leave:stay');
+    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.invite) press('inv:later'); else if (G.leaveAsk) press('leave:stay');
     else if (G.treasure) G.treasure = null; else if (G.nudge) press('nudge:no'); else if (G.skipAsk) G.skipAsk = null; else if (G.stuckAsk) press('stuck:no');
     else if (G.chg) press('chg:close');
     return true;
@@ -2135,6 +2135,8 @@ async function press(id) {
       G.remAsk = null; ENG.herald.answer(save, false); BR.why(save, 'win', 'reminder', 'reminders: not now'); persist();
       break;
     case 'rem:later': G.remAsk = null; break; // the back key: the same as "Not now", without an answer
+    case 'inv:go': { const I = G.invite; G.invite = null; if (!I) break; if (I.key === 'coop') press('coop'); else if (I.look) openStoreOn(I.look.key); else openStore('deals'); break; } // 2026-12-08 the invite card: straight into it
+    case 'inv:later': G.invite = null; break;
     case 'rem:chip': if (remChipOn()) remAskShow('chip'); break; // the bell with a slash: the question, whenever he wants it
     case 'set:remtest': remTest(); break;
     case 'set:remsys': try { appBridge().notifySettings(remSys() ? 'app' : 'battery'); } catch (_) { /* no shell */ } G.remFrom = remSys() ? 'sys' : null; break;
@@ -2928,7 +2930,7 @@ function pagerStep() { // once a frame, before the shop is drawn
   PG.t = G.t;
   return PG.x || PG.tab2 ? { x: PG.x, tab2: PG.tab2, side: PG.side, scroll: PG.o && PG.o.scroll, car: PG.o && PG.o.car } : null;
 }
-function openStore(tab, want = null, point = false) { TR.featNote(save, 'shop'); // point: the thing gets the ring and the tapping hand for ~4 s (openStoreOn)
+function openStore(tab, want = null, point = false) { TR.featNote(save, 'shop'); if (!(save.seen && save.seen.shopOpen)) save.seen = { ...(save.seen || {}), shopOpen: 1 }; // 2026-12-08 the invite card asks only a player who never opened it // point: the thing gets the ring and the tapping hand for ~4 s (openStoreOn)
   if (G.screen !== 'store') { G.storeFrom = G.screen; G.storeFlash = null; setScreen('store'); }
   shopSeen(); // the shop mark goes off: what the coins reach is in front of the player now
   G.storeTab = tab || storeTabFor(want);
@@ -3045,7 +3047,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, wallet: save.wall
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3067,6 +3069,7 @@ function drawModals() {
     else if (G.nudge) drawNudge();
     else if (G.ageAsk) drawAgeAsk();
     else if (G.remAsk) drawRemAsk();
+    else if (G.invite) drawInvite();
     else if (G.leaveAsk) drawLeaveAsk();
     else if (G.treasure) drawTreasure();
     else if (G.skipAsk) drawSkipAsk();
@@ -5031,7 +5034,9 @@ function coopDeal(S) {
 function coopOpen() {
   portal.gameplayStop(); coopFree();
   CO.phase = 'setup'; CO.who = 0; CO.passT = null; CO.passCard = null; CO.ready = [false, false]; CO.t0 = G.t; CO.pause = false; CO.cnt = null; CO.shuf = null; CO.auto = false;
-  if (!save.coop || !save.coop.seen) { save.coop = { ...(save.coop || {}), seen: 1 }; persist(); }
+  TR.featNote(save, 'coop'); // 2026-12-08 the feature finger: he opened co-op (tour.js FEAT)
+  if (!save.coop || !save.coop.seen) { save.coop = { ...(save.coop || {}), seen: 1 }; }
+  persist();
   setScreen('coop');
 }
 function coopFree() {
@@ -5990,7 +5995,7 @@ function mapHeld(key, ok, x0, y0, w, h, draw) {
   }
   ctx.drawImage(E.cv, x0, y0, w, h);
 }
-const FEAT_BTN = { shop: /^(shop|win:shop)$/, spin: /^spin$/, side: /^sq:\d+$/, run: /^lucky$/ };
+const FEAT_BTN = { shop: /^(shop|win:shop)$/, spin: /^spin$/, side: /^sq:\d+$/, run: /^lucky$/, coop: /^coop$/ }; // 2026-12-08 'coop': the home page's Co-op button
 function featBtn(key) { const b = key === 'side' ? (G.featSide && G.featSide.t === G.t ? ui.buttons.find((q) => q.id === G.featSide.id) : null) : ui.buttons.find((q) => FEAT_BTN[key].test(q.id) && !q.disabled); return b && b.w > 0 ? b : null; }
 // 0.8.24 the next stop after her trip (G.mapInvite): the map is still and the stop waits for his tap. On the first
 // road levels (MAP_INVITE.hand) the ring and the teaching hand on it after a breath, while nothing else is pointed at
@@ -6027,6 +6032,67 @@ function sideTag(q, y, t, calm, vt) {
   ui.text(txt, x0 + 23 * u, cy, { size: ts, color: '#fff3c4', group: 'btn:sq:' + q.w }); // (part of the door: one thing with it)
   ctx.restore();
   G.sideTagR = { id: 'sq:' + q.w, t: G.t, x: x0, y: y - q.R - 17 * u - ph / 2 - 3.5 * u, w: pw, h: ph }; // (the invite's ring takes the tag in too)
+}
+// 2026-12-08 (mykee: "if the user hasn't tested the shop or co-op, we should show a pop-up"): the invite card on the map
+// once a level is done. Shop: only while his coins buy a look (the card shows it and its price in coins). Co-op: two hens,
+// one phone. tour.js decides when (INVITE); one a session.
+function inviteLook() { // the outfit (else egg) his coins buy now, the dearest one
+  const w = save.wallet, c = w.coins || 0;
+  const hens = E.HEN_SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsHenSkin(w, k)).map((k) => ({ key: 'hen:' + k, id: k, hen: true, name: E.HEN_SKINS[k].name, price: upPrice(E.HEN_SKINS[k].price) })).filter((q) => q.price > 0 && q.price <= c).sort((a, b) => a.price - b.price);
+  if (hens.length) return hens[hens.length - 1];
+  const eggs = E.SKIN_ORDER.filter((k) => k !== 'classic' && E.SKINS[k] && !E.ownsSkin(w, k)).map((k) => ({ key: 'skin:' + k, id: k, hen: false, name: E.SKINS[k].name + ' Egg', price: upPrice(E.SKINS[k].price) })).filter((q) => q.price > 0 && q.price <= c).sort((a, b) => a.price - b.price);
+  return eggs.length ? eggs[eggs.length - 1] : null;
+}
+function inviteCheck(ready) {
+  if (G.invite || !ready || G.screen !== 'levels' || G.screenT < 1.2 || G.invSess || G.featShow || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.adBusy || G.mapFin) return;
+  if (G.mapTravel || G.treasure || G.sideWalk || G.sideReveal) return;
+  const look = inviteLook(), won = LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
+  const key = TR.invitePick(save, { screen: G.screen, won, rich: !!look, shopOpened: !!(save.seen && save.seen.shopOpen) || (save.dir && save.dir.spent && save.dir.spent.all > 0), coopPlayed: !!(save.coop && save.coop.plays > 0) });
+  if (!key) return;
+  G.invSess = true; G.invite = { key, t0: G.t, look: key === 'shop' ? look : null }; TR.inviteMark(save, key); persist(); audio.play('ui_open');
+}
+function drawInvite() {
+  const I = G.invite, calm = save.calm, el = G.t - I.t0, k = calm ? 1 : clamp(el / 0.5, 0, 1), e = 1 - Math.pow(1 - k, 3);
+  dim(0.55);
+  if (I.key === 'coop') {
+    const two = xmasOn() ? 'santa' : 'farmer';
+    stackCard('Play with a friend!', (s) => [
+      { h: 180 * s, gap: 6 * s, draw: (x, y, w) => {
+        const cx = x + w / 2, gy = y + 168 * s, hh = 118 * s, dx = Math.min(w * 0.27, 110 * s) * (0.6 + 0.4 * e);
+        ctx.save(); ctx.globalAlpha *= 0.3 + 0.7 * e;
+        const g = ctx.createRadialGradient(cx, gy - 50 * s, 10 * s, cx, gy - 50 * s, w * 0.5); g.addColorStop(0, 'rgba(255,170,210,0.55)'); g.addColorStop(1, 'rgba(255,170,210,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, 180 * s);
+        try {
+          setHenSkin(save.wallet.henSkin || 'classic'); drawHenAnim(ctx, 'dance', cx - dx, gy - hh / 2, hh, G.t, { key: 'inv0', face: 1, calm, shadow: 0.2 });
+          setHenSkin(two); drawHenAnim(ctx, 'dance', cx + dx, gy - hh / 2, hh, G.t + 0.4, { key: 'inv1', face: -1, calm, shadow: 0.2 });
+        } finally { setHenSkin(G.henSkinCur || 'classic'); }
+        coopMark(ctx, cx, y + 22 * s, 40 * s, calm ? 0 : G.t);
+        ctx.restore();
+        ui.record({ x: cx - dx - hh * 0.6, y: gy - hh, w: dx * 2 + hh * 1.2, h: hh }, 'inv:stage');
+      } },
+      lineBlock('Two players, one phone.', 20 * s, { color: ui.C.ink, tag: 'inv:line', gap: 6 * s }),
+      lineBlock('Race the clock together, or send pests!', 16 * s, { color: ui.C.ink2, tag: 'inv:line2', gap: 6 * s }),
+      ...(xmasOn() ? [lineBlock('Christmas outfits are free to wear in co-op.', 14.5 * s, { color: ui.C.ink2, tag: 'inv:xmas', gap: 6 * s })] : []),
+      { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:go', 'Try co-op', x, y, w, 58 * s, { kind: 'coop', shimmer: true, size: 22 * s, icon: (c, X, Y, S) => coopMark(c, X, Y, S, calm ? 0 : G.t), iconS: 1.4 }) },
+      { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:later', 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
+    ], { ribbon: '#e0508a', twoCol: true, mid: false });
+    return;
+  }
+  const L = I.look || { name: 'Something new', price: 0, hen: false, id: 'classic' };
+  stackCard('Your coins can buy this!', (s) => [
+    { h: 180 * s, gap: 6 * s, draw: (x, y, w) => {
+      const cx = x + w / 2, cy = y + 92 * s, hh = 136 * s;
+      ctx.save(); ctx.globalAlpha *= 0.3 + 0.7 * e;
+      const g = ctx.createRadialGradient(cx, cy, 10 * s, cx, cy, w * 0.45); g.addColorStop(0, 'rgba(255,226,120,0.6)'); g.addColorStop(1, 'rgba(255,226,120,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, 180 * s);
+      if (L.hen) drawHenSkinPreview(ctx, L.id, cx, cy + 6 * s, hh, G.t); else drawSkinPreview(ctx, L.id, cx, cy, hh * 0.8, G.t);
+      for (let i = 0; i < 4; i++) { const sd = i % 2 ? 1 : -1, ox = sd * (hh * 0.62 + (i > 1 ? 22 : 0) * s), oy = (i > 1 ? 26 : -18) * s + (calm ? 0 : Math.sin(G.t * 2.4 + i) * 4 * s); drawCoin(ctx, cx + ox, cy + oy, 12 * s, G.t + i); } // the coins bob beside her, never over her
+      ctx.restore();
+      ui.record({ x: cx - hh * 0.55, y: cy - hh * 0.5, w: hh * 1.1, h: hh }, 'inv:stage');
+    } },
+    lineBlock(`${L.name}: ${L.price.toLocaleString('en-US')} coins`, 20 * s, { color: ui.C.ink, tag: 'inv:line', gap: 6 * s }),
+    lineBlock(`You have ${(save.wallet.coins || 0).toLocaleString('en-US')}. It can be yours now.`, 16 * s, { color: ui.C.ink2, tag: 'inv:line2', gap: 6 * s }),
+    { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:go', 'See it in the shop', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s }) },
+    { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:later', 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
+  ], { ribbon: '#e8a020', twoCol: true, mid: false });
 }
 function drawFeatFinger(ready) {
   if (!G.featShow) {
@@ -8434,7 +8500,7 @@ const XF = { cv: null, cx: null, scr: null, ov: 0, mod: '', tab: '', mT0: -9, po
 const XF_DEPTH = { title: 0, levels: 1, intro: 2, play: 3, pause: 4, win: 4, fail: 4 };
 function xfModal() {
   if (!modalOpen()) return '';
-  return G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
+  return G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
 }
 function xfModalBox() { // the pop-up just drawn: where its content is (drawModals starts the frame's records afresh, so they are all its own)
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -14367,6 +14433,7 @@ function drawTitle() {
   if (!(save.coop && save.coop.seen)) pop(0.62, cx2 + ew - 4 * U, ey + 4 * U, () => markBadge(Math.min(cx2 + ew - 3 * U, A.x1 - 12 * U), ey + 3 * U, 11 * U, G.t, '!')); // (new: until the Co-op page is first opened)
   if (side) pop(0.6, bx + bw / 2 - ew / 2, ey + 26 * U, () => ui.button(side.id, side.label, bx + bw / 2 - ew, ey, ew, 52 * U, { ...side.o, size: es, round: 17 * U }));
   if (fade) ctx.globalAlpha = 1;
+  drawFeatFinger(!fade && !G.opening && G.screenT > 1.6); // 2026-12-08 (mykee: "redirect them to the co-op and add a ghost finger"): Co-op (or the shop) left alone for a while
 }
 
 // an invisible tap target on the home scene (the hen, the chest)
@@ -15426,6 +15493,7 @@ function drawLevels() {
   waitMark(X1, wmY, 46 * u); // 0.8.17: rewards that waited for a connection, over PLAY's right end
   drawShopTour(G.shopBtnAny && G.shopBtnAny.t === G.t ? G.shopBtnAny : null); // 0.8.17: once level 3 is won, where the shop is (tour.js)
   drawShopHand(); // 0.8.14: once, the first time the shop mark turns on
+  inviteCheck(!gmS); // 2026-12-08: a player who never opened the shop or co-op gets the invite card (tour.js INVITE)
   drawFeatFinger(!gmS); // 0.8.23: a feature left alone for a while (tour.js FEAT)
   drawMapInvite(nx); // 0.8.24: she has landed on the next stop: it waits for his tap
   if (G.mapFin) drawMapFinCard(L, sy, vt, vh);

@@ -72,7 +72,7 @@ export function shopTaste(items) {
 // only by this order; being shown counts as a visit, so it comes back only after FEAT.idle more levels: once in a
 // while, never every page. Never before level 3 is won, never in play, never a price, a word, a clock or an offer:
 // it shows where the thing is, and any tap ends it. The same for every player: nothing here reads what he paid.
-export const FEAT = { idle: 5, rich: 3, len: 4.5, keys: ['shop', 'spin', 'side', 'run'], screens: ['levels', 'win'] };
+export const FEAT = { idle: 5, rich: 3, len: 4.5, keys: ['shop', 'spin', 'side', 'run', 'coop'], screens: ['levels', 'win', 'title'] }; // 2026-12-08: 'coop' (the home page's Co-op button) and the home page itself
 const featS = (save) => { const f = save && save.feat && typeof save.feat === 'object' ? save.feat : {}; return { n: Math.max(0, Math.floor(Number(f.n) || 0)), at: f.at && typeof f.at === 'object' ? { ...f.at } : {} }; };
 // a level was finished (a win or a loss)
 export function featPlayed(save) { const f = featS(save); save.feat = { n: f.n + 1, at: f.at }; return save; }
@@ -93,3 +93,29 @@ export function featPick(save, ctx = {}) {
   for (const key of FEAT.keys) if (on[key] && featIdle(save, key) >= (key === 'shop' && ctx.fresh ? 1 : key === 'shop' && ctx.rich ? FEAT.rich : FEAT.idle)) return key;
   return null;
 }
+
+// ---------------------------------------------------------------- 2026-12-08 THE INVITE CARD
+// mykee 2026-12-08 18:30: "If the user keep on going solo playing and forget about the co-op and the shop, we need to
+// remind them properly ... redirect them to the co-op and add a ghost finger"; 18:50: "after finishing a couple of
+// levels ... somewhere between 7 or 8 ... if the user hasn't tested the shop or co-op, we should show a pop-up".
+// A card on the map after a level, for a player who has NEVER opened that thing: the shop from INVITE.shop.from road
+// levels won (only while his coins really buy a look: the card names it and its price in coins), co-op from
+// INVITE.coop.from. "Later" brings it back after INVITE[k].again more finished levels, INVITE[k].max times in all; one
+// card a session, INVITE.gap finished levels at least between any two. Once he has opened it himself, never again: from
+// then on the feature finger (FEAT, 'coop' on the home page) points at it now and then when he leaves it alone.
+export const INVITE = { shop: { from: 7, again: 5, max: 3 }, coop: { from: 8, again: 5, max: 3 }, gap: 2 };
+const invS = (save) => { const v = save && save.inv && typeof save.inv === 'object' ? save.inv : {}; const one = (o) => ({ n: Math.max(0, Math.floor(Number(o && o.n) || 0)), at: Math.max(0, Math.floor(Number(o && o.at) || 0)) }); return { shop: one(v.shop), coop: one(v.coop), last: Math.max(-1e9, Math.floor(Number(v.last) || -1e9)) }; };
+export const inviteState = invS;
+// which card now, or null. ctx: { screen, busy, sessDone (a card already came this session), won (road levels won),
+//   shopOpened (he has opened the shop himself), rich (his coins buy a look he does not own), coopPlayed (a co-op match played) }
+export function invitePick(save, ctx = {}) {
+  if (!save || ctx.busy || ctx.sessDone || ctx.screen !== 'levels' || earlyDays(save)) return null;
+  const S = invS(save), n = featS(save).n, won = Math.max(0, Number(ctx.won) || 0);
+  if (n - S.last < INVITE.gap) return null;
+  const due = (k) => { const R = INVITE[k], s = S[k]; return won >= R.from && s.n < R.max && (s.n === 0 || n - s.at >= R.again); };
+  if (!ctx.shopOpened && ctx.rich && due('shop')) return 'shop';
+  if (!ctx.coopPlayed && due('coop')) return 'coop';
+  return null;
+}
+// the card showed: counted (its answer does not matter: "Later" and a tap on it both count as shown)
+export function inviteMark(save, key) { if (!INVITE[key]) return save; const S = invS(save), n = featS(save).n; save.inv = { ...S, [key]: { n: S[key].n + 1, at: n }, last: n }; return save; }
