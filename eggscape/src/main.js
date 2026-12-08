@@ -27,7 +27,7 @@ import { createOpening } from './ui/opening.js';
 import { drawSnake } from './render/characters.js';
 import * as MS from './render/mapscene.js'; // the world map: land, road, scenery and cast
 import * as MG from './render/mapgate.js'; // 0.8.21 gates821: the mid gates' star arch and the gate moment's pieces
-import { chestSpot as mfChestSpot, paintFarmTrail } from './render/mapfarm.js'; // 0.8.17: where a boss's treasure chest stands
+import { chestSpot as mfChestSpot, paintFarmTrail, paintWoodsTrail } from './render/mapfarm.js'; // 0.8.17: where a boss's treasure chest stands
 import { drawRoadDress } from './render/mapamb.js'; // the outfit's pack strings its garland along the road
 import { POWER_INFO, drawOrb, drawPowerCard } from './render/powers.js';
 import { drawSprite, drawBossCard, drawHenActor, setSpriteCalm, drawHenLegacy, ANIMATED_HEN } from './render/sprites.js';
@@ -6029,8 +6029,8 @@ function drawMapInvite(nx) {
 function sideTag(q, y, t, calm, vt) {
   const u = ui.u, bob = calm ? 0 : -Math.abs(Math.sin(t * 2.4 + q.w)) * 3.5 * u, txt = 'BONUS', ts = 15 * u; // (15: the map's own small size)
   const tw = ui.measure(txt, ts), ph = 24 * u, pw = tw + 36 * u, cy = y + bob - q.R - 17 * u;
-  if (cy - ph / 2 < vt + 2 * u) return; // (never under the header)
-  const x0 = q.x - pw / 2, k = calm ? 1 : 0.85 + 0.15 * Math.sin(t * 3 + q.w);
+  if (cy - ph / 2 < Math.max(vt, ui.A.y) + 2 * u || cy + ph / 2 + 5 * u > ui.A.y1 - 2 * u) return; // (never under the header, never cut by the screen's foot: 2026-12-08, a map scrolled to a trail's puzzle)
+  const SA = ui.A || { x: 0, x1: ui.w }, x0 = clamp(q.x - pw / 2, SA.x + 4 * u, SA.x1 - pw - 4 * u), k = calm ? 1 : 0.85 + 0.15 * Math.sin(t * 3 + q.w); // (2026-12-08: a door near the screen's edge keeps its tag on the screen; the point stays over the door)
   ctx.save();
   ctx.beginPath(); ctx.roundRect(x0, cy - ph / 2, pw, ph, ph / 2); ctx.fillStyle = 'rgba(58,22,92,0.94)'; ctx.fill();
   ctx.lineWidth = 1.6 * u; ctx.strokeStyle = `rgba(232,200,255,${0.6 + 0.4 * k})`; ctx.stroke();
@@ -14533,7 +14533,7 @@ function headShade(vt) { const g = ctx.createLinearGradient(0, 0, 0, vt * 0.75);
 // page of the map: shut, it lies under cloud and shows what opens it (the world's stars on a board, each level of the
 // world with the stars it has: a tap plays that level again); open, a path with the trail's tougher levels and a mystery
 // chest at its end. Stars only: nothing here reads coins, purchases or ads.
-const TRAIL_PAINT = { 0: paintFarmTrail }; // a world paints its own piece of map
+const TRAIL_PAINT = { 0: paintFarmTrail, 1: paintWoodsTrail }; // a world paints its own piece of map
 function trailLand(w, side, bar) { // the land's plan and its painted picture (kept while the screen keeps its size)
   const A = ui.A, u = ui.u, wide = mapWide(), T = TRL.trailOf(w);
   const key = [w, side, W_, H_, A.x, A.y, A.w, A.h, u, wide, Math.round(bar || 0)].join('|');

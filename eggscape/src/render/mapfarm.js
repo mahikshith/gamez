@@ -501,6 +501,8 @@ function prop(c, p, u) {
     case 'scarecrow': scarecrow(c); break;
     case 'roosterPost': fencePost(c); break;
     case 'barrow': barrow(c); break;
+    case 'stump': stump(c, 0, 0, 1); break; // 2026-12-08 the Wild Woods' trail
+    case 'log': mossLog(c, 0, 0, 1); break;
     default: break;
   }
   c.restore();
@@ -1245,21 +1247,21 @@ function sunflower(c, x, y, s, R) {
   for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * TAU + 0.2; c.beginPath(); c.ellipse(hx + Math.cos(a) * r * 0.74, hy + Math.sin(a) * r * 0.66, r * 0.42, r * 0.19, a, 0, TAU); c.fill(); }
   ell(c, hx, hy, r * 0.52, r * 0.47, '#6b3f16'); ell(c, hx - r * 0.1, hy - r * 0.1, r * 0.3, r * 0.26, '#8a5622');
 }
-export function paintFarmTrail(c, Q) {
+export function paintFarmTrail(c, Q, K = FARM_KIT) {
   const { W, H, u, PL } = Q, R = rng(4711), x0 = PL.x0, w = PL.w, yT = 0, yB = H;
   const life = (Q.life = {}); // where the land's birds can be (render/landlife.js): the fence, the scarecrow, open grass
   c.save();
-  c.fillStyle = lg(c, 0, yT, 0, yB, [P.g0, P.g1, P.g2, P.g3]); c.fillRect(0, yT, W, yB - yT);
+  c.fillStyle = lg(c, 0, yT, 0, yB, [K.g0, K.g1, K.g2, K.g3]); c.fillRect(0, yT, W, yB - yT);
   // rolling fields
   const X = (f) => x0 + f * w, Y = (f) => PL.y0 + f * PL.h;
-  for (const [fx, fy, rx, ry, col, sd] of [[0.2, 0.12, 0.5, 0.13, P.g1, 3], [0.85, 0.3, 0.42, 0.12, P.g0, 7], [0.2, 0.52, 0.46, 0.13, P.g0, 13], [0.8, 0.72, 0.5, 0.13, P.g1, 11], [0.3, 0.95, 0.6, 0.12, P.g1, 17]]) {
+  for (const [fx, fy, rx, ry, col, sd] of [[0.2, 0.12, 0.5, 0.13, K.g1, 3], [0.85, 0.3, 0.42, 0.12, K.g0, 7], [0.2, 0.52, 0.46, 0.13, K.g0, 13], [0.8, 0.72, 0.5, 0.13, K.g1, 11], [0.3, 0.95, 0.6, 0.12, K.g1, 17]]) {
     const pts = wobble(X(fx), Y(fy), w * rx, PL.h * ry, 9, 0.12, sd);
     c.save(); c.translate(0, 6 * u); blobPath(c, pts); c.fillStyle = 'rgba(52,96,30,0.2)'; c.fill(); c.restore();
-    blobPath(c, pts); c.fillStyle = lg(c, X(fx) - w * rx, Y(fy) - PL.h * ry, X(fx) + w * rx * 0.4, Y(fy) + PL.h * ry, [lt(col, 0.18), col, mix(col, P.g2, 0.5)]); c.fill();
+    blobPath(c, pts); c.fillStyle = lg(c, X(fx) - w * rx, Y(fy) - PL.h * ry, X(fx) + w * rx * 0.4, Y(fy) + PL.h * ry, [lt(col, 0.18), col, mix(col, K.g2, 0.5)]); c.fill();
   }
-  c.fillStyle = rg(c, x0 + w * 0.1, PL.y0, 0, Math.max(w, PL.h) * 0.9, ['rgba(255,236,170,0.18)', 'rgba(255,236,170,0)']); c.fillRect(0, yT, W, yB - yT);
+  c.fillStyle = rg(c, x0 + w * 0.1, PL.y0, 0, Math.max(w, PL.h) * 0.9, [K.light, K.light0]); c.fillRect(0, yT, W, yB - yT);
   // worn earth where the path's stops and the chest stand
-  for (const p of [...PL.stops, PL.chest]) { const pts = wobble(p.x, p.y + 6 * u, 46 * u, 17 * u, 10, 0.1, Math.round(p.x)); blobPath(c, pts); c.fillStyle = mixA(P.dirt, P.g1, 0.35, 0.55); c.fill(); }
+  for (const p of [...PL.stops, PL.chest]) { const pts = wobble(p.x, p.y + 6 * u, 46 * u, 17 * u, 10, 0.1, Math.round(p.x)); blobPath(c, pts); c.fillStyle = mixA(P.dirt, K.g1, 0.35, 0.55); c.fill(); }
   farmLane(c, PL, u); // mykee 2026-12-04 18:13: the trail's path looked thin and see-through next to the map's road: it is now painted as the farm road itself (its width, verge, dirt tones, ruts, stones, creeping grass)
   // how far a point is from the path and from what stands on it
   const near = (x, y) => { let m = 1e9; for (let k = 0; k < PL.P.length; k += 2) m = Math.min(m, Math.hypot(PL.P[k].x - x, PL.P[k].y - y)); return m; };
@@ -1272,22 +1274,72 @@ export function paintFarmTrail(c, Q) {
     if (wave(x, y) < 0.18) continue;
     const px = x + (R() - 0.5) * 5 * u, py = y + (R() - 0.5) * 4 * u;
     if (busy(px, py - 8 * u)) continue;
-    things.push({ y: py, f: () => sunflower(c, px, py, (25 + R() * 5) * u, R) });
+    things.push({ y: py, f: () => K.plot(c, px, py, (25 + R() * 5) * u, R) });
   }
   // trees and bushes along the far edges, a scarecrow and a barrow in the open
   const place = (k, fx, fy, s, o) => { const x = X(fx), y = Y(fy); if (busy(x, y - 10 * u, 14 * u)) return; if (k === 'tree' && [45, 85, 125].some((h) => busy(x, y - h * s * u, 34 * u))) return; /* (a tree's crown never hides the road or a stop: 0.8.23, the winding road) */ things.push({ y, f: () => prop(c, { k, x, y, s, o: o || {} }, u) }); (life.props || (life.props = [])).push({ x, y, r: (k === 'tree' ? 50 : 34) * s * u }); };
-  for (const [fx, fy, s] of [[0.06, 0.07, 1.0], [0.93, 0.1, 0.95], [0.5, 0.04, 0.85], [0.04, 0.4, 0.9], [0.97, 0.52, 0.95], [0.08, 0.86, 1.0], [0.52, 0.98, 0.9], [0.05, 0.62, 0.9], [0.72, 0.98, 0.85]]) place('tree', fx, fy, s);
+  for (const [fx, fy, s] of [[0.06, 0.07, 1.0], [0.93, 0.1, 0.95], [0.5, 0.04, 0.85], [0.04, 0.4, 0.9], [0.97, 0.52, 0.95], [0.08, 0.86, 1.0], [0.52, 0.98, 0.9], [0.05, 0.62, 0.9], [0.72, 0.98, 0.85]]) place('tree', fx, fy, s, K.tree);
   for (const [fx, fy] of [[0.22, 0.3], [0.86, 0.9], [0.44, 0.62], [0.7, 0.06]]) place('bush', fx, fy, 1);
+  if (K.farm) {
   place('scarecrow', PL.wide ? 0.53 : 0.12, PL.wide ? 0.93 : 0.47, 1); { const sx = X(PL.wide ? 0.53 : 0.12), sy = Y(PL.wide ? 0.93 : 0.47); if (!busy(sx, sy - 10 * u, 14 * u)) life.scare = { x: sx, y: sy }; } // (the sparrow's perch: landlife.js) // (in open grass clear of the lane and of the stops' guardians)
   place('barrow', PL.wide ? 0.9 : 0.86, PL.wide ? 0.3 : 0.6, 1); { const bx = X(PL.wide ? 0.9 : 0.86), by = Y(PL.wide ? 0.3 : 0.6); if (!busy(bx, by - 10 * u, 14 * u)) life.barrow = { x: bx, y: by }; } // (the crow's haunt: landlife.js)
+  } else K.props(place, PL);
   things.sort((a, b) => a.y - b.y);
   // tufts and small flowers in the open grass
-  for (let k = 0; k < 90; k++) { const x = x0 + R() * w, y = PL.y0 + R() * (H - PL.y0); if (busy(x, y) || wave(x, y) >= 0.1) continue; if (k % 3) tuft(c, x, y, (5 + R() * 4) * u, P.g3, P.g1, R); else flower(c, x, y, (2.4 + R() * 1.2) * u, k % 2 ? '#ffffff' : '#f7a6bd', '#ffd84a'); }
+  for (let k = 0; k < 90; k++) { const x = x0 + R() * w, y = PL.y0 + R() * (H - PL.y0); if (busy(x, y) || wave(x, y) >= 0.1) continue; if (k % 3) tuft(c, x, y, (5 + R() * 4) * u, K.g3, K.g1, R); else flower(c, x, y, (2.4 + R() * 1.2) * u, k % 2 ? '#ffffff' : '#f7a6bd', '#ffd84a'); }
   for (const th of things) { try { th.f(); } catch (_) { /* a prop never breaks the map */ } }
+  if (K.farm) {
   // a fence along the land's far side (under the header)
   const fence = [[x0 - 4 * u, PL.y0 + 16 * u], [x0 + w * 0.36, PL.y0 + 11 * u], [x0 + w * 0.7, PL.y0 + 15 * u], [x0 + w + 4 * u, PL.y0 + 10 * u]];
   fenceRun(c, fence, u); life.fence = fence; // (the crow walks its top rail: landlife.js)
+  }
   life.free = (x, y) => !busy(x, y) && wave(x, y) < 0.05; // open grass: no sunflower, prop or stop there
-  c.fillStyle = lg(c, 0, H * 0.7, 0, H, ['rgba(30,60,20,0)', 'rgba(30,60,20,0.14)']); c.fillRect(0, H * 0.7, W, H * 0.3);
+  c.fillStyle = lg(c, 0, H * 0.7, 0, H, K.foot); c.fillRect(0, H * 0.7, W, H * 0.3);
   c.restore();
 }
+
+// 2026-12-08 the painter's kit: what a trail's own piece of land is made of (the Farm's: sunflowers, a scarecrow, a barrow,
+// a fence; the Wild Woods': a deeper green under tall trees, toadstool rings and ferns, a stump and a mossy log)
+const FARM_KIT = { farm: true, g0: P.g0, g1: P.g1, g2: P.g2, g3: P.g3, light: 'rgba(255,236,170,0.18)', light0: 'rgba(255,236,170,0)', foot: ['rgba(30,60,20,0)', 'rgba(30,60,20,0.14)'], plot: sunflower, tree: undefined };
+// a toadstool on the woods' floor: a cream stalk, a red (or now and then a brown) cap with its white spots
+function toadstool(c, x, y, s, R) {
+  const h = s * (0.42 + R() * 0.2), r = s * (0.24 + R() * 0.06), brown = R() < 0.22, lean = (R() - 0.5) * 0.18;
+  ell(c, x + s * 0.04, y + s * 0.02, r * 0.95, r * 0.3, 'rgba(20,40,14,0.25)');
+  const tx = x + lean * h;
+  c.fillStyle = '#f4e8cc'; c.beginPath(); c.moveTo(x - r * 0.3, y); c.quadraticCurveTo(x - r * 0.36, y - h * 0.6, tx - r * 0.22, y - h); c.lineTo(tx + r * 0.22, y - h); c.quadraticCurveTo(x + r * 0.36, y - h * 0.6, x + r * 0.3, y); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(120,90,50,0.45)'; c.lineWidth = Math.max(0.8, s * 0.03); c.stroke();
+  c.beginPath(); c.moveTo(tx - r, y - h + r * 0.1); c.quadraticCurveTo(tx - r * 0.95, y - h - r * 0.95, tx, y - h - r * 0.98); c.quadraticCurveTo(tx + r * 0.95, y - h - r * 0.95, tx + r, y - h + r * 0.1); c.quadraticCurveTo(tx, y - h + r * 0.32, tx - r, y - h + r * 0.1); c.closePath();
+  c.fillStyle = brown ? '#a8642c' : '#d8402e'; c.fill(); c.strokeStyle = brown ? '#5a3214' : '#7a1a10'; c.lineWidth = Math.max(0.8, s * 0.035); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.28)'; c.beginPath(); c.ellipse(tx - r * 0.35, y - h - r * 0.55, r * 0.3, r * 0.14, -0.5, 0, TAU); c.fill();
+  c.fillStyle = '#fff6e6'; for (const [dx, dy, k] of [[-0.45, -0.4, 0.13], [0.1, -0.72, 0.15], [0.5, -0.35, 0.11], [-0.08, -0.32, 0.09]]) { c.beginPath(); c.arc(tx + dx * r, y - h + dy * r, k * r, 0, TAU); c.fill(); }
+}
+// a fern: fronds fanning from one root
+function fern(c, x, y, s, R) {
+  const n = 5 + Math.floor(R() * 2);
+  c.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i / (n - 1) - 0.5) * 2.1, L = s * (0.55 + 0.25 * Math.cos((i / (n - 1) - 0.5) * 2.4)), ex = x + Math.cos(a) * L, ey = y + Math.sin(a) * L * 0.8;
+    c.strokeStyle = i % 2 ? '#3f7d2e' : '#4f9238'; c.lineWidth = Math.max(1, s * 0.05); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * L * 0.5, y + Math.sin(a) * L * 0.62 - s * 0.08, ex, ey); c.stroke();
+    c.fillStyle = i % 2 ? '#4a8a34' : '#5da040';
+    for (let k = 1; k <= 4; k++) { const q = k / 5, px = x + (ex - x) * q, py = y + (ey - y) * q - s * 0.08 * Math.sin(q * Math.PI), lw = s * 0.11 * (1 - q * 0.6); for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(px + sd * lw * 0.7 * Math.sin(a), py - sd * lw * 0.7 * Math.cos(a), lw, lw * 0.38, a + sd * 0.9, 0, TAU); c.fill(); } }
+  }
+}
+// the woods' plots: a ring of toadstools now and then, ferns between
+function woodsPlot(c, x, y, s, R) { if (R() < 0.42) toadstool(c, x, y, s * 0.9, R); else fern(c, x, y, s * 0.82, R); }
+// a cut stump with its rings, and a mossy log lying in the open (map units: drawn at x, y, scale s)
+function stump(c, x, y, s) {
+  ell(c, x + 4 * s, y + 2 * s, 20 * s, 6 * s, 'rgba(20,40,14,0.28)');
+  c.fillStyle = '#7a4e2a'; c.beginPath(); c.moveTo(x - 15 * s, y); c.lineTo(x - 13 * s, y - 16 * s); c.lineTo(x + 13 * s, y - 16 * s); c.lineTo(x + 15 * s, y); c.quadraticCurveTo(x, y + 4 * s, x - 15 * s, y); c.fill();
+  ell(c, x, y - 16 * s, 13 * s, 5 * s, '#d9b27a'); c.strokeStyle = 'rgba(120,80,40,0.6)'; c.lineWidth = Math.max(0.8, s); for (const k of [0.75, 0.45]) { c.beginPath(); c.ellipse(x, y - 16 * s, 13 * s * k, 5 * s * k, 0, 0, TAU); c.stroke(); }
+  ell(c, x - 9 * s, y - 2 * s, 6 * s, 3 * s, '#5d9a38');
+}
+function mossLog(c, x, y, s) {
+  ell(c, x + 4 * s, y + 3 * s, 40 * s, 7 * s, 'rgba(20,40,14,0.28)');
+  c.fillStyle = lg(c, x, y - 18 * s, x, y, ['#9a6a3e', '#6a4222']); c.beginPath(); c.roundRect ? c.roundRect(x - 36 * s, y - 18 * s, 66 * s, 18 * s, 9 * s) : c.rect(x - 36 * s, y - 18 * s, 66 * s, 18 * s); c.fill();
+  ell(c, x + 30 * s, y - 9 * s, 6 * s, 9 * s, '#d9b27a'); c.strokeStyle = 'rgba(120,80,40,0.6)'; c.lineWidth = Math.max(0.8, s); c.beginPath(); c.ellipse(x + 30 * s, y - 9 * s, 3.4 * s, 5.4 * s, 0, 0, TAU); c.stroke();
+  c.fillStyle = '#5d9a38'; for (const [dx, w2] of [[-26, 12], [-8, 15], [12, 10]]) { c.beginPath(); c.ellipse(x + dx * s, y - 17 * s, w2 * s, 4.5 * s, 0, 0, TAU); c.fill(); }
+}
+const WOODS_KIT = { farm: false, g0: '#7fb85a', g1: '#69a548', g2: '#558f3b', g3: '#427a2f', light: 'rgba(210,255,190,0.12)', light0: 'rgba(210,255,190,0)', foot: ['rgba(14,40,16,0)', 'rgba(14,40,16,0.22)'], plot: woodsPlot,
+  tree: { lo: '#265a26', mid: '#357a33', hi: '#5ea84c' },
+  props: (place, PL) => { place('stump', PL.wide ? 0.53 : 0.12, PL.wide ? 0.93 : 0.47, 1); place('log', PL.wide ? 0.9 : 0.86, PL.wide ? 0.3 : 0.6, 1); } };
+export const paintWoodsTrail = (c, Q) => paintFarmTrail(c, Q, WOODS_KIT);

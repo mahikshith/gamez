@@ -32,7 +32,7 @@ ok(TR.TRAILS.every((T) => E.SKINS[T.skin] && E.SKINS[T.skin].trail === T.w && E.
   let same = true; for (let n = 0; n < 4096; n++) { const st = {}; for (let i = 0; i < 6; i++) st[i + 1] = (n >> (i * 2)) & 3; if (TR.trailOpen({ stars: st }, 0) !== TR.trailPieces({ stars: st }, 0).every((q) => q.whole)) same = false; }
   ok(same, 'the gate is open exactly when every piece is whole (every mix of stars on the six levels)');
   ok(TR.trailPieces({ stars: { 1: 3, 2: 3, 3: 2 } }, 0)[0].whole === false && TR.trailPieces({ stars: { 1: 2, e1: 3, 2: 3, h3: 3 } }, 0)[0].whole, 'two levels at three stars and one at two is not a whole piece; the best stars of any mode count');
-  ok(TR.pieceOf(1).p === 0 && TR.pieceOf(3).p === 0 && TR.pieceOf(4).p === 1 && TR.pieceOf(6).p === 1 && TR.pieceOf(6).w === 0 && TR.pieceOf(7) === null, 'each Farm level feeds its piece; a world without a trail has none');
+  ok(TR.pieceOf(1).p === 0 && TR.pieceOf(3).p === 0 && TR.pieceOf(4).p === 1 && TR.pieceOf(6).p === 1 && TR.pieceOf(6).w === 0 && TR.pieceOf(7).w === 1 && TR.pieceOf(13) === null, 'each Farm level feeds its piece (2026-12-08: the Wild Woods\' too, its forged branch); a world without a trail has none');
   // what the map shows, one thing at a time, each once
   const s = { stars: { 1: 3 } };
   let n = TR.pieceNews(s, 0);

@@ -83,7 +83,7 @@ export function trailKeep(L, w) {
   const q = (L._trail || []).find((p) => p.w === w); if (!q) return [];
   const u = L.u, mm = L.roadW * 0.4 + 10 * u, out = [gateBox(q.gate, u)];
   for (let k = 0; k < q.P.length; k += 3) out.push({ x0: q.P[k].x - mm, x1: q.P[k].x + mm, y0: q.P[k].y - mm, y1: q.P[k].y + mm });
-  if (!q.edge) out.push({ x0: q.end.x - 36 * u, x1: q.end.x + 36 * u, y0: q.end.y - 28 * u, y1: q.end.y + 22 * u });
+  if (!q.edge) out.push({ x0: q.end.x - 40 * u, x1: q.end.x + 40 * u, y0: q.end.y - 46 * u, y1: q.end.y + 24 * u }); // (2026-12-08: the end's cloud stands taller than its foot: the map's creatures keep off all of it)
   return out;
 }
 
@@ -105,7 +105,7 @@ export function cloud(c, x, y, s, a = 1, seed = 0) {
 const PAL = {
   bare: { bg: '#525f77', petal: '#67758e', ink: '#3b465a', seed: '#465068', dot: '#3b465a' },
   off: { bg: '#8d9a86', petal: '#cdbf8c', ink: '#6a6148', seed: '#8c775c', dot: '#6a5a45' },
-  full: [{ bg: '#4fb6ee', petal: '#ffd22e', petal2: '#ff9d0c', ink: '#7a3c00', seed: '#7a4418', dot: '#4a260a' }], // by world (the Farm: a sunflower on a blue sky)
+  full: [{ bg: '#4fb6ee', petal: '#ffd22e', petal2: '#ff9d0c', ink: '#7a3c00', seed: '#7a4418', dot: '#4a260a' }, { bg: '#2f7a46', petal: '#ff6a4e', petal2: '#d8302a', ink: '#5a1410', seed: '#fff1d6', dot: '#c8402e' }], // by world (the Farm: a sunflower on a blue sky; 2026-12-08 the Wild Woods: a red toadstool-flower on the forest's green)
 };
 function flower(c, R, K) {
   c.fillStyle = K.bg; c.fillRect(-R * 1.3, -R * 1.3, R * 2.6, R * 2.6);
@@ -232,6 +232,9 @@ const LANE = {
     [0.925, 0.72, 1], [0.935, 0.46], [0.83, 0.3, 1], [0.735, 0.27, 1], [0.68, 0.48], [0.64, 0.7, 1], [0.585, 0.83],
     [0.53, 0.58, 1], [0.47, 0.3, 1], [0.43, 0.2], [0.37, 0.36, 1], [0.33, 0.61], [0.29, 0.68, 1], [0.2, 0.6, 1]] },
 };
+// 2026-12-08 a ten-stop trail (the Wild Woods' forged branch): the same lanes with one more stop before the chest
+LANE.tall10 = { entry: LANE.tall.entry, chest: [0.14, 0.1], pts: [...LANE.tall.pts.slice(0, -2), [0.72, 0.18], [0.6, 0.15, 1], [0.36, 0.215, 1]] };
+LANE.wide10 = { entry: LANE.wide.entry, chest: [0.075, 0.3], pts: [...LANE.wide.pts.slice(0, -1), [0.2, 0.62, 1], [0.22, 0.37, 1]] };
 const SHORT = { // a trail of three stops or fewer: a short path (fractions of the land's box: entry, the stops, the chest)
   tall: { entry: [1.06, 0.83], stops: [[0.67, 0.74], [0.3, 0.5], [0.68, 0.33]], chest: [0.34, 0.15] },
   wide: { entry: [1.05, 0.7], stops: [[0.76, 0.66], [0.52, 0.36], [0.3, 0.7]], chest: [0.14, 0.4] },
@@ -239,7 +242,7 @@ const SHORT = { // a trail of three stops or fewer: a short path (fractions of t
 // -> { entry, chest, way: [[x, y, stop?]] } the points the lane runs through between the entry and the chest
 function nodesFor(n, wide) {
   if (n <= 3) { const N = wide ? SHORT.wide : SHORT.tall; return { entry: N.entry, way: N.stops.slice(0, n).map((q) => [q[0], q[1], 1]), chest: n < N.stops.length ? N.stops[n] : N.chest, soft: 1 }; }
-  const L = wide ? LANE.wide : LANE.tall, all = L.pts.filter((q) => q[2]).length;
+  const L = n >= 10 ? (wide ? LANE.wide10 : LANE.tall10) : wide ? LANE.wide : LANE.tall, all = L.pts.filter((q) => q[2]).length;
   if (n >= all) return { entry: L.entry, way: L.pts, chest: L.chest };
   // fewer stops than the lane has: its first n, stretched along the land's long side so the last one still ends by the chest
   let cut = 0, seen = 0; while (seen < n) if (L.pts[cut++][2]) seen++;

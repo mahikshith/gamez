@@ -133,6 +133,10 @@ export const FAUCETS = {
   // `first`, every later win `replay`; its 1 to 3 bonus stars count in the map's star total (worlds, star chests).
   // The brief asked for about three normal first clears (69); the commuter's day-30 target (at most 40%) leaves room for
   // less: 18 (0.8 of a first clear). Measured over 8 seeds, the pay moves the commuter by less than the seeds' own spread.
+  // 2026-12-08 the FORGED branch (src/forge.js: a world's generated trail, ten stops). mykee 18:52: "never ever make too
+  // many coins ... always let the user have less number of coins". A stop pays a little over a road first clear (about
+  // 35), once; replays a token; its chest is smaller than the hand-made trail's (150). Ten stops, all won: 540 in all.
+  forged: { first: 45, replay: 8, chest: 90, ceiling: 'first: once per forged stop (ten a branch); replay: per win', why: 'a generated stop is tougher than the road and optional: a fair first clear, no coin farm (the standing low-coins rule)' },
   sideQuest: { first: 200, replay: 20, ceiling: 'first: once per side quest (ten); replay: per win', why: 'a tougher, optional detour pays a bit more than a road win, once (chosen by the owner, 2026-11-26); its bonus stars are the real prize; replays are no farm' },
 };
 

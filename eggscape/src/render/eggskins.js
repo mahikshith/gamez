@@ -114,6 +114,18 @@ export const EGG_ART = {
       for (const sd of [-1, 1]) { ctx.fillStyle = sd < 0 ? '#4f8a33' : '#5d9a38'; ctx.beginPath(); ctx.moveTo(sd * w * 0.02, h * 0.5); ctx.quadraticCurveTo(sd * w * 0.3, h * 0.26, sd * w * 0.5, h * 0.34); ctx.quadraticCurveTo(sd * w * 0.34, h * 0.52, sd * w * 0.02, h * 0.5); ctx.fill(); }
     },
   },
+  toadstool: { // 2026-12-08 the Wild Woods' Toadstool Trail (the forged branch): a red cap with white spots over a cream stalk with its gills, moss at its foot (found in the trail's chest only)
+    base: (ctx, w, h) => rad(ctx, -w * 0.12, -h * 0.28, h * 0.04, h * 0.8, ['#ff8a6a', '#e8402a', '#a8201a']), edge: '#5a1410',
+    art(ctx, w, h) {
+      const capY = h * 0.06; // the cap's rim: the top of the egg is the cap
+      ctx.fillStyle = lin(ctx, 0, capY, 0, h * 0.55, ['#fff4dc', '#f1dfb6', '#d9c08e']); ctx.beginPath(); ctx.moveTo(-w * 0.6, capY); ctx.lineTo(w * 0.6, capY); ctx.lineTo(w * 0.6, h * 0.6); ctx.lineTo(-w * 0.6, h * 0.6); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(150,110,60,0.45)'; ctx.lineWidth = Math.max(0.7, h * 0.011); ctx.beginPath(); for (let i = -6; i <= 6; i++) { ctx.moveTo(i * w * 0.07, capY + h * 0.012); ctx.lineTo(i * w * 0.05, capY + h * 0.09); } ctx.stroke(); // the gills under the rim
+      ctx.fillStyle = 'rgba(120,20,14,0.55)'; ctx.beginPath(); ctx.ellipse(0, capY, w * 0.62, h * 0.035, 0, 0, TAU); ctx.fill(); // the rim's shade
+      ctx.fillStyle = '#fffaf0'; for (const [x, y, r] of [[-0.2, -0.3, 0.075], [0.16, -0.36, 0.06], [0.02, -0.16, 0.085], [-0.33, -0.08, 0.055], [0.32, -0.12, 0.065], [-0.06, -0.42, 0.045], [0.22, -0.02, 0.04]]) { ctx.beginPath(); ctx.ellipse(x * w, y * h, r * w, r * w * 0.86, 0, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.ellipse(-w * 0.17, -h * 0.33, w * 0.03, w * 0.022, -0.4, 0, TAU); ctx.fill();
+      for (const [x, k, col] of [[-0.3, 1, '#4f8a33'], [0.05, 0.8, '#5d9a38'], [0.34, 0.95, '#467d2c']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x * w, h * 0.48, w * 0.2 * k, h * 0.07 * k, 0, 0, TAU); ctx.fill(); } // moss at its foot
+    },
+  },
   robot: { // a lab egg: brushed steel plates, rivets, a glowing panel
     base: (ctx, w, h) => lin(ctx, -w / 2, 0, w / 2, 0, ['#8a96a4', '#e8eef4', '#a8b4c2', '#6a7684']), edge: '#2a323c',
     art(ctx, w, h, t) {

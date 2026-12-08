@@ -297,8 +297,9 @@ export const SKINS = {
   // 0.8.23 a star trail's egg (src/trail.js): found in the chest at the trail's end and nowhere else. No price, no perk,
   // never in SKIN_ORDER: it cannot be bought, tried, won on a spin or given by a pack. The shop lists it once it is his.
   sunflower: { id: 'sunflower', name: 'Sunflower', line: 'Found at the end of the Farm\'s star trail.', price: 0, sku: 'skin_sunflower', trail: 0 },
+  toadstool: { id: 'toadstool', name: 'Toadstool', line: 'Found at the end of the Wild Woods\' Toadstool Trail.', price: 0, sku: 'skin_toadstool', trail: 1 }, // 2026-12-08 the forged branch's egg
 };
-export const TRAIL_SKINS = ['sunflower'];
+export const TRAIL_SKINS = ['sunflower', 'toadstool'];
 // a trail's egg is put in the wallet (and worn at once): new wallet (the same one when it is his already or unknown)
 export function giftTrailSkin(wallet, id) {
   if (!SKINS[id] || SKINS[id].trail == null || ownsSkin(wallet, id)) return wallet;

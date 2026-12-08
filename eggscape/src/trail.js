@@ -10,6 +10,7 @@ import { LEVELS } from './data/levels.js';
 import { mixLevel } from './data/twists.js';
 import { FAUCETS } from './engine/mint.js';
 import { RUN_POWERS } from './run.js';
+import { FORGED } from './data/forged.js';
 
 const PER = 6; // levels a world (road.js PER_ENV)
 // ---- the parts a trail level may add to a vault (data only: the engine has them all)
@@ -102,7 +103,14 @@ const PLAN = [
         [{ delay: 1, speed: 0.8, a: -35, size: 1.35, kind: 'constrictor', brain: 'bruiser', hp: 7 }, { delay: 1, speed: 0.85, a: -90, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 3, speed: 0.85, a: 25, brain: 'greedy' }, { delay: 2.5, speed: 0.85, a: 105, size: 0.8, kind: 'fast', brain: 'sneak' }],
       ] } },
   ] },
+  // THE WILD WOODS' TOADSTOOL TRAIL (2026-12-08, mykee 18:30/18:52: a level generator, "10 dynamic levels first ... put
+  // them in the whole map as a separate kind of a branch"): every stop is FORGED (src/forge.js recipes, proven by
+  // tools/forge.mjs on Easy, Medium and Hard into src/data/forged.js). Its gate, puzzle and chest work as the Farm's; it
+  // pays the Mint's smaller forged row; its chest's egg is found nowhere else.
+  { w: 1, at: 2, name: 'Toadstool Trail', skin: 'toadstool', coins: FAUCETS.forged.chest, pay: 'forged', forged: true, levels: (FORGED[1] || []).map(({ pick, proof, forge, ...s }) => s) },
 ];
+// the Mint row a trail's stops pay: the hand-made trails the sideQuest row, a forged branch its own smaller one
+const payOf = (w) => FAUCETS[(trailOf(w) || {}).pay || 'sideQuest'] || FAUCETS.sideQuest;
 export const TRAIL_ID0 = 700; // a trail level's id: 700 + world * 10 + its place (1-based); never a road id (1..60), a twist (900+) or the Daily
 export const TRAILS = PLAN.map((T) => ({ ...T, i: T.w * PER + T.at, need: PER * 3, levels: T.levels.map((s, k) => dealTrail({ ...s, at: { w: T.w, k } }, TRAIL_ID0 + T.w * 10 + k + 1)) }));
 export const trailOf = (w) => TRAILS.find((T) => T.w === w) || null;
@@ -183,7 +191,7 @@ export function trailMarkSeen(save, w) { put(save, 'seen', w, 1); }
 // file a win: the best stars are kept; its first win pays the side quest's first-win coins, later wins its replay coins
 // (the Mint's sideQuest row: a tougher level off the road). -> { coins, fresh, stars, prev }
 export function trailWin(save, w, k, stars) {
-  const prev = trailStars(save, w, k), fresh = !(save.trail && save.trail.paid && save.trail.paid[key(w, k)]), F = FAUCETS.sideQuest;
+  const prev = trailStars(save, w, k), fresh = !(save.trail && save.trail.paid && save.trail.paid[key(w, k)]), F = payOf(w);
   if (stars > prev) put(save, 'stars', key(w, k), stars);
   put(save, 'paid', key(w, k), 1);
   return { coins: fresh ? F.first : F.replay, fresh, stars, prev };
@@ -191,7 +199,7 @@ export function trailWin(save, w, k, stars) {
 // stop k's first win has been paid: a win of it now is a replay (main.js counts it in the day's FAUCETS.replay.perDay)
 export const trailPaid = (save, w, k) => !!(save && save.trail && save.trail.paid && save.trail.paid[key(w, k)]);
 // what a win of stop k would pay now (trailWin's coins, nothing filed)
-export const trailPay = (save, w, k) => (trailPaid(save, w, k) ? FAUCETS.sideQuest.replay : FAUCETS.sideQuest.first);
+export const trailPay = (save, w, k) => (trailPaid(save, w, k) ? payOf(w).replay : payOf(w).first);
 // ---- THE LUCKY RUN ON THE TRAIL (mykee 2026-12-04 03:19: "integrate bean stack lucky run into the farm star trail but
 // ditch the ladder, but integrate the levels and like I said make them harder"). What the run was (src/run.js: dealt
 // twist vaults in a row, ONE of three powers after each win, a chest that grows) lives on the trail's road now:
