@@ -125,6 +125,12 @@ public class MainActivity extends Activity {
         /** the speed log (src/diag.js): what Android knows about this phone right now, as JSON; full adds the parts that never change */
         @JavascriptInterface public String deviceInfo(boolean full) { return deviceInfoJson(full); }
         /** the speed log as a text file: saved to Downloads/Eggscape (Android 10+) and handed to the share sheet. Nothing is sent by the app itself. */
+        /** 2026-12-08 (mykee: "the share option, where players could share the game"): the phone's own share sheet with a
+         * line, the store link and, when the page drew one, the moment's picture card (a PNG as base64). Nothing is
+         * paid for a share. */
+        @JavascriptInterface public void shareGame(final String text, final String png) {
+            runOnUiThread(new Runnable() { @Override public void run() { shareGameNow(text, png); } });
+        }
         @JavascriptInterface public void shareLog(final String name, final String text) {
             runOnUiThread(new Runnable() { @Override public void run() { shareLogNow(name, text); } });
         }
@@ -309,6 +315,37 @@ public class MainActivity extends Activity {
             try { o.put("err", String.valueOf(e)); } catch (Exception e2) { /* nothing to add */ }
         }
         return o.toString();
+    }
+
+    private void shareGameNow(String text, String png) {
+        try {
+            if (text == null) text = "";
+            if (text.length() > 600) text = text.substring(0, 600);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.putExtra(Intent.EXTRA_TEXT, text);
+            Uri uri = null;
+            if (png != null && png.length() > 100 && png.length() < 12000000) {
+                try {
+                    String b64 = png.startsWith("data:") ? png.substring(png.indexOf(',') + 1) : png;
+                    byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                    java.io.File dir = new java.io.File(getCacheDir(), "share");
+                    if (!dir.exists()) dir.mkdirs();
+                    java.io.File f = new java.io.File(dir, "eggscape.png");
+                    java.io.FileOutputStream os = new java.io.FileOutputStream(f);
+                    try { os.write(bytes); } finally { os.close(); }
+                    uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".share", f);
+                } catch (Throwable e) { uri = null; } // the words and the link alone
+            }
+            if (uri != null) {
+                send.setType("image/png");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(android.content.ClipData.newRawUri("Eggscape", uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } else send.setType("text/plain");
+            startActivity(Intent.createChooser(send, "Share Eggscape"));
+        } catch (Throwable e) {
+            Toast.makeText(this, "Could not open sharing", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void shareLogNow(String name, String text) {

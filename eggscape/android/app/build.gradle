@@ -22,6 +22,7 @@ android {
 
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1' // 2026-12-08 FileProvider: the share card picture
     implementation 'com.google.android.gms:play-services-ads:23.6.0' // AdMob (test ids until the real ones are set)
     implementation 'com.google.android.ump:user-messaging-platform:3.1.0' // 2026-12-08 Google's consent message (EEA/UK), Monetization.start
     implementation 'com.android.billingclient:billing:7.1.1' // in-app products (coins, bundles, Premium)

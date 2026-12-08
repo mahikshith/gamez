@@ -35,7 +35,7 @@ export function brainState(save) {
     videoNo: Math.floor(num(b.videoNo)), // offered videos the player turned down
     log: Array.isArray(b.log) ? b.log.slice(-30) : [],
     fx: fxClean(b.fx), // the spend moments (spendPick below)
-    rate: { at: Array.isArray(b.rate && b.rate.at) ? b.rate.at.map(num).filter((t) => t > 0).slice(-12) : [], sess: String((b.rate && b.rate.sess) || ''), self: num(b.rate && b.rate.self) }, // the store's rating window: when it was asked for, and in which session; self: when the player tapped Settings > Rate Eggscape
+    rate: { at: Array.isArray(b.rate && b.rate.at) ? b.rate.at.map(num).filter((t) => t > 0).slice(-12) : [], sess: String((b.rate && b.rate.sess) || ''), self: num(b.rate && b.rate.self), used: Array.isArray(b.rate && b.rate.used) ? b.rate.used.filter((k) => typeof k === 'string').slice(0, 8) : [] }, // the store's rating window: when it was asked for, and in which session; self: when the player tapped Settings > Rate Eggscape
     adfree: { at: num(b.adfree && b.adfree.at), n: Math.floor(num(b.adfree && b.adfree.n)), sess: String((b.adfree && b.adfree.sess) || '') }, // the "Go ad-free" card
     chip: { day: String((b.chip && b.chip.day) || ''), next: num(b.chip && b.chip.next), noes: Math.min(4, Math.floor(num(b.chip && b.chip.noes))) }, // the chip after a break
   };
@@ -236,7 +236,22 @@ export const trace = (save) => brainState(save).log.slice();
 // never after 2+ losses in the last 5 tries, never right after a purchase that failed or a video that did not load;
 // once a session, once in 30 days, 3 a year, and after 3 in all never again (the stores never say whether a rating was
 // given, and skip the window themselves for someone who already rated). No reward for it.
-export const RATE = { fromLevel: 5, gapDays: 30, perYear: 3, lifetime: 3, sessMin: 10, days: 3, streak: 3, lossesOf5: 2 };
+export const RATE = { fromLevel: 5, gapDays: 30, perYear: 3, lifetime: 4, sessMin: 10, days: 3, streak: 3, lossesOf5: 2, fast: 0.55, hotAgain: 5 };
+// 2026-12-08 (mykee 19:12: "show the rate pop-up when the user is in a high celebratory moment ... a streak, or when
+// they cleared levels fast ... if the user ignored it, wait for a chance where they feel really good, after the first
+// purchase, or when skins get unlocked ... dynamic ... once they have rated, don't show it"). The rating window now has
+// moments ('win' as before, plus the PEAKS below). The FIRST ask takes any happy moment: a 3-star win in a streak, a
+// long session, 3 play days, or a FAST clear (the level won in at most 55% of its clock), or any peak. Once asked (the
+// stores never say whether the player rated or closed it, so an ask is treated as ignored), the next one waits for a
+// real high: a peak, or a 3-star win in a hot streak of 5+. A peak is used once where it says so (the first purchase,
+// the finale). Still once a session, 30 days apart (Play's own quota), 3 a year (Apple's limit), 4 in all; Settings >
+// Rate Eggscape stops it for good; a player who already rated never sees the window (the stores skip it themselves).
+export const RATE_PEAKS = {
+  buy: { why: 'their first purchase just landed', once: true },
+  unlock: { why: 'a new look just unlocked' },
+  boss: { why: 'a boss beaten with 3 stars' },
+  finale: { why: 'every level won', once: true },
+};
 // The "Enjoying Eggscape? Go ad-free" card: a money ask (the gate's back-off after a "no", the rest after a purchase, a
 // winning run left alone), at most once a week, from level 8 won, after a good moment (a 3-star win, or a streak of 3
 // wins, shown when the run pauses at home), never to a player who owns ad-free, never where no money is sold (the web),
@@ -246,33 +261,43 @@ export const ADFREE = { fromLevel: 8, gapDays: 7, streak: 3 };
 // before the next (1, 2, 4, 8).
 export const CHIP = { backoffMax: 8 };
 const wonLevel = (save, id) => { const st = (save && save.stars) || {}; return ['', 'e', 'h'].some((m) => (st[m + id] || 0) > 0); };
-// ctx: { now, won (this result was a win), stars, session (this app session's id), sessMin (minutes played this
-// session), sad (a purchase failed or a video did not load a moment ago) } -> { ok, why }
+// ctx: { now, moment ('win' | a RATE_PEAKS key; default 'win'), won (this result was a win), stars, fast (the level was
+// won in at most RATE.fast of its clock), session (this app session's id), sessMin (minutes played this session), sad
+// (a purchase failed or a video did not load a moment ago) } -> { ok, why }
 export function rateOk(save, ctx = {}) {
   const now = ctx.now || Date.now(), B = brainState(save), R = B.rate, D = save.dir || {}, days = ((save.offers && save.offers.days) || []).length;
   const no = (why) => ({ ok: false, why });
-  if (!ctx.won) return no('never on a fail');
+  const mo = RATE_PEAKS[ctx.moment] ? ctx.moment : 'win', P = RATE_PEAKS[mo];
+  if (mo === 'win' && !ctx.won) return no('never on a fail');
   if (!wonLevel(save, RATE.fromLevel)) return no('before level 5 is won');
   if (R.self) return no('rated from Settings: never again'); // (2026-12-05: the player rated, or chose to: the game never asks again)
-  if (R.at.length >= RATE.lifetime) return no('asked 3 times in all: never again');
+  if (R.at.length >= RATE.lifetime) return no(`asked ${RATE.lifetime} times in all: never again`);
+  if (P && P.once && R.used.includes(mo)) return no(`${mo}: a once-only moment, used`);
   if (ctx.session && R.sess === ctx.session) return no('once a session');
   if (ctx.session && B.adfree.sess === ctx.session) return no('the ad-free card had this session');
   const last = R.at[R.at.length - 1] || 0;
   if (last && now - last < RATE.gapDays * DAY) return no('within 30 days of the last');
   if (R.at.filter((t) => now - t < 365 * DAY).length >= RATE.perYear) return no('3 this year');
-  if (ctx.stars !== 3) return no('not a 3-star win');
-  const hot = num(D.hot), happy = hot >= RATE.streak ? `a streak of ${hot}` : num(ctx.sessMin) >= RATE.sessMin ? `${Math.floor(ctx.sessMin)} minutes this session` : days >= RATE.days ? `${days} play days` : '';
-  if (!happy) return no('a 3-star win, but no streak, long session or 3 play days');
+  const hot = num(D.hot);
+  let happy = '';
+  if (P) happy = P.why;
+  else {
+    if (ctx.stars !== 3) return no('not a 3-star win');
+    if (R.at.length) { // asked before and (as far as the game can know) ignored: only a real high now
+      if (hot < RATE.hotAgain) return no(`asked before: waits for a peak or a streak of ${RATE.hotAgain}`);
+      happy = `a streak of ${hot}`;
+    } else happy = hot >= RATE.streak ? `a streak of ${hot}` : ctx.fast ? 'a fast clear' : num(ctx.sessMin) >= RATE.sessMin ? `${Math.floor(ctx.sessMin)} minutes this session` : days >= RATE.days ? `${days} play days` : '';
+    if (!happy) return no('a 3-star win, but no streak, fast clear, long session or 3 play days');
+  }
   const lost = (Array.isArray(D.recent) ? D.recent : []).slice(-5).filter((x) => x === 'f').length;
   if (lost >= RATE.lossesOf5) return no(`${lost} losses in the last 5 tries`);
   if (ctx.sad) return no('right after a failed purchase or a video that did not load');
-  const g = gate(save, 'win', ctx);
-  if (!g.nudge) return no(g.why);
-  return { ok: true, why: 'a 3-star win and ' + happy };
+  if (mo !== 'buy' && mo !== 'unlock') { const g = gate(save, 'win', ctx); if (!g.nudge) return no(g.why); } // (a shop moment: the player walked in, nothing else to wait for)
+  return { ok: true, why: (P ? '' : 'a 3-star win and ') + happy };
 }
 export function rateNote(save, ctx = {}, now = Date.now()) {
   const B = brainState(save);
-  B.rate.at = [...B.rate.at, now].slice(-12); B.rate.sess = String(ctx.session || '');
+  B.rate.at = [...B.rate.at, now].slice(-12); B.rate.sess = String(ctx.session || ''); if (RATE_PEAKS[ctx.moment] && !B.rate.used.includes(ctx.moment)) B.rate.used = [...B.rate.used, ctx.moment];
   note(save, 'ask', { id: 'rate', kind: 'rate' }, now);
 }
 // 2026-12-05 (mykee 13:54, where do users rate): Settings > "Rate Eggscape" opened the store's page by the player's own

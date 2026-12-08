@@ -130,10 +130,20 @@ const levels = (s, n) => { for (let i = 0; i < n; i++) BR.note(s, 'level'); };
   const s = happy(); BR.rateNote(s, c(), T0); levels(s, 5); // (levels played since: the gate's one ask at a time)
   ok(!BR.rateOk(s, c({ now: T0 + 2 * DAY, session: 'a' })).ok, 'once a session');
   ok(!BR.rateOk(s, c({ now: T0 + 20 * DAY, session: 'b' })).ok, 'once in 30 days');
-  ok(BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).ok, 'again after 30 days');
-  BR.rateNote(s, c({ session: 'b' }), T0 + 31 * DAY); BR.rateNote(s, c({ session: 'c' }), T0 + 62 * DAY);
-  ok(!BR.rateOk(s, c({ now: T0 + 100 * DAY, session: 'd' })).ok, '3 a year');
-  ok(!BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e' })).ok, '3 in all: never again (' + BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e' })).why + ')');
+  // 2026-12-08 (mykee 19:12): once asked (and, as far as the game knows, ignored), a plain happy win no longer asks
+  ok(!BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).ok && BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).why.includes('peak'), 'asked before: a 3-star win in a streak of 3 waits for a peak');
+  ok(BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b', moment: 'unlock' })).ok, 'again after 30 days at a peak: a new look unlocked');
+  { const h5 = happy({ dir: { recent: ['w', 'w', 'w', 'w', 'w'], att: {}, spent: { all: 0 }, hot: 5 } }); BR.rateNote(h5, c(), T0); levels(h5, 5); ok(BR.rateOk(h5, c({ now: T0 + 31 * DAY, session: 'b' })).ok, 'asked before: a hot streak of 5 is a high too'); }
+  BR.rateNote(s, c({ session: 'b', moment: 'unlock' }), T0 + 31 * DAY); BR.rateNote(s, c({ session: 'c', moment: 'buy' }), T0 + 62 * DAY);
+  ok(!BR.rateOk(s, c({ now: T0 + 100 * DAY, session: 'd', moment: 'unlock' })).ok, '3 a year');
+  ok(!BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e', moment: 'buy' })).ok, 'the first purchase is a once-only peak (' + BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e', moment: 'buy' })).why + ')');
+  levels(s, 5); ok(BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e', moment: 'finale' })).ok, 'a 4th ask a year later, at the finale');
+  BR.rateNote(s, c({ session: 'e', moment: 'finale' }), T0 + 800 * DAY);
+  ok(!BR.rateOk(s, c({ now: T0 + 1300 * DAY, session: 'f', moment: 'unlock' })).ok, '4 in all: never again (' + BR.rateOk(s, c({ now: T0 + 1300 * DAY, session: 'f', moment: 'unlock' })).why + ')');
+  { const f = happy({ dir: { recent: ['w'], att: {}, spent: { all: 0 }, hot: 1 } }); ok(!BR.rateOk(f, c()).ok && BR.rateOk(f, c({ fast: true })).ok, 'a fast clear (3 stars, little of the clock used) is a happy first moment'); }
+  { const f = happy({ dir: { recent: ['w'], att: {}, spent: { all: 0 }, hot: 1 } }); ok(BR.rateOk(f, c({ moment: 'boss', stars: 3 })).ok && BR.rateOk(f, c({ moment: 'buy', won: false })).ok, 'peaks: a boss beaten, a first purchase'); }
+  { const p = happy(); ok(!BR.rateOk(p, c({ moment: 'unlock', sad: true })).ok && !BR.rateOk(happy({ stars: { 1: 3 } }), c({ moment: 'buy' })).ok, 'peaks keep the rules: never early, never after a failed purchase or video'); }
+  { const p = happy(); BR.rateSelf(p, T0); ok(!BR.rateOk(p, c({ now: T0 + 400 * DAY, moment: 'finale' })).ok, 'rated from Settings: no peak asks either'); }
   ok(BR.trace(s).length >= 0 && s.brain.asks.some((a) => a.id === 'rate'), 'each ask is in the Brain\'s asks');
   const x = happy(); BR.adFreeNote(x, 'show', { session: 'a' }, T0);
   ok(!BR.rateOk(x, c()).ok, 'not in the session the ad-free card had');

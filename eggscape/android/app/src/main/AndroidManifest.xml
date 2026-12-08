@@ -48,5 +48,13 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@style/Theme.Eggscape" />
+        <!-- 2026-12-08 share: the share card picture is handed to the chosen app through this provider (cache/share only) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
+        </provider>
     </application>
 </manifest>

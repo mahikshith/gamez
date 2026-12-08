@@ -1761,7 +1761,7 @@ async function press(id) {
   if (id.startsWith('wait:go:')) { await waitClaim(id.slice(8)); return; } // 0.8.17: one waiting reward, one video
   if (id === 'coop' || id.startsWith('co:')) { coopPress(id); return; } // 0.8.25 co-op
   if (id === 'map:beyond') { if (bestStarsOf(LEVELS[LEVELS.length - 1].id) > 0) mapFinGo(true); else { toast('New worlds wait up here. Keep climbing!', 2.4); audio.play('ui_tap'); } return; } // 0.8.25 the clouds at the map's end
-  if (id === 'fin:skip' || id === 'fin:ok') { const F = G.mapFin; if (!F || F.close != null) return; if (G.t - F.t0 < 4.6) { if (id === 'fin:skip') F.t0 = G.t - 4.6; return; } F.close = G.t; save.finaleSeen = 1; persist(); audio.play('ui_tap'); return; }
+  if (id === 'fin:skip' || id === 'fin:ok') { const F = G.mapFin; if (!F || F.close != null) return; if (G.t - F.t0 < 4.6) { if (id === 'fin:skip') F.t0 = G.t - 4.6; return; } F.close = G.t; save.finaleSeen = 1; persist(); audio.play('ui_tap'); if (id === 'fin:ok') rateMaybe('finale'); return; }
   if (id.startsWith('xs:') || (id === 'set:close' && G.setSub) || (id === 'back' && G.album && G.screen === 'extras')) { await xsPress(id); return; } // 0.8.17: the combo album, Settings' privacy / reset / footer (xsPress)
   switch (id) {
     case 'ad:back': ads.cancelWait(); break; // an ad that never said it closed: back to the game (no reward)
@@ -2476,6 +2476,9 @@ async function press(id) {
       G.payRet = id === 'set:novideo' && G.settingsOpen ? { settings: 1 } : null;
       G.skipChip = null; G.settingsOpen = false; openStore('deals', 'iap:' + PREMIUM_SKU); G.detail = 'iap:' + PREMIUM_SKU; G.payBack = true;
       break;
+    case 'set:share': shareNow('friend'); break; // 2026-12-08 Tell a friend
+    case 'fin:share': shareNow('finale'); break;
+    case 'win:share': { const R = G.result || {}, L = G.level || {}; shareNow('boss', { boss: L.boss, name: bossNameOf(L), stars: R.stars || 0 }); break; }
     case 'set:adprivacy': { const b = appBridge(); if (b && typeof b.privacyOptions === 'function') { try { b.privacyOptions(); } catch (_) { /* optional */ } } break; }
     case 'set:rate': { const url = rateUrl(); // the player chose to rate: noted, and the automatic ask stops for good
       if (url && openLink(url)) { const now = Date.now(); BR.rateSelf(save, now); BR.why(save, 'settings', 'rate:self', 'Settings: Rate Eggscape', now); persist(); }
@@ -2620,7 +2623,7 @@ async function press(id) {
         ipagerTab(id.slice(5)); // 0.8.23: the page slides in from its side
       } else if (id === 'party:tap') { // the unlock party: a tap skips to the coins
         const R = G.party; if (R && R.phase === 'show') { R.t0 = G.t - partyEnd(R.sku === PREMIUM_SKU ? E.bundleParts(R.sku).chicks.length : 0); R.cues = 99; R.arrived = true; }
-      } else if (id === 'party:close') { G.party = null;
+      } else if (id === 'party:close') { G.party = null; rateMaybe('buy');
       } else if (id === 'party:play') { // PLAY: the map, the hen at the next level (home's PLAY)
         G.party = null; G.detail = null; G.getMore = null; await press('play');
       } else if (id && id.startsWith('pay:tip:')) { // a perk tile on a pay page: its one-line detail in place (a second tap puts the words back)
@@ -2686,7 +2689,7 @@ async function press(id) {
         const R = G.got, busy = land.busy();
         if (busy) land.finish();
         if (R && !save.calm && G.t - R.t0 < R.end) { R.t0 = G.t - R.end; R.popped = R.items.length; if (R.coins0 != null) R.landed = true; }
-        else if (!busy) { G.got = null; land.clear(); }
+        else if (!busy) { const pk = R && (R.sku ? 'buy' : /^(hen|skin|set):/.test(R.key || '') ? 'unlock' : null); G.got = null; land.clear(); if (pk) rateMaybe(pk); } // (2026-12-08: a purchase or a new look, the rating window's peak)
       } else if (id === 'deal:buy') { // TODAY'S DEAL (coins, once a day)
         const D = E.dailyDeal(save.wallet, today()), w = D && !D.done ? E.buyDeal(save.wallet, today()) : null;
         if (w) {
@@ -3465,13 +3468,15 @@ const SESSION = { id: 's' + Date.now().toString(36), t0: Date.now() };
 // (Google forbids asking "Do you like the app?" first) and nothing given for it. The Brain's rateOk rules when: a 3-star
 // win with a streak, a long session or 3 play days; never early, never after losses or a failed purchase or video; once a
 // session, a month, 3 a year, 3 in all. Asked once the win page has settled. A web page has no store window: nothing.
-function rateMaybe() {
-  if (G.li < 0 || !G.result || G.screen !== 'win') return false;
-  const now = Date.now(), ctx2 = { now, won: true, stars: G.result.stars, session: SESSION.id, sessMin: (now - SESSION.t0) / 60e3, sad: now - ads.sadAt < 10 * 60e3 };
-  const r = BR.rateOk(save, ctx2);
-  if (!r.ok) { BR.why(save, 'win', null, 'rate: ' + r.why, now); return false; }
-  if (!ads.askReview()) { BR.why(save, 'win', null, 'rate: no store window here', now); return false; } // (the web: nothing, nothing counted)
-  BR.rateNote(save, ctx2, now); BR.why(save, 'win', 'rate', 'the store\'s rating window: ' + r.why, now); persist();
+// 2026-12-08 (mykee 19:12) its moments: 'win' (a boss beaten with 3 stars is the 'boss' peak), and the peaks 'buy' (a
+// purchase's reveal closed), 'unlock' (a new look's reveal closed) and 'finale' (the end page closed). brain.js rateOk.
+function rateMaybe(mo = 'win') {
+  if (mo === 'win') { if (G.li < 0 || !G.result || G.screen !== 'win') return false; if (G.level && G.level.boss && G.result.stars === 3) mo = 'boss'; }
+  const R0 = G.result || {}, now = Date.now(), ctx2 = { now, moment: mo, won: mo === 'win' || mo === 'boss', stars: R0.stars, fast: !!R0.fast, session: SESSION.id, sessMin: (now - SESSION.t0) / 60e3, sad: now - ads.sadAt < 10 * 60e3 };
+  const r = BR.rateOk(save, ctx2), m = mo === 'boss' ? 'win' : mo;
+  if (!r.ok) { BR.why(save, m, null, 'rate: ' + r.why, now); return false; }
+  if (!ads.askReview()) { BR.why(save, m, null, 'rate: no store window here', now); return false; } // (the web: nothing, nothing counted)
+  BR.rateNote(save, ctx2, now); BR.why(save, m, 'rate', 'the store\'s rating window: ' + r.why, now); persist();
   return true;
 }
 // "Enjoying Eggscape? Go ad-free and keep every bonus": a full-screen card in the reveal's look (the dark sunburst, The
@@ -5113,6 +5118,7 @@ function coopBack() {
 function coopPress(id) {
   if (id === 'coop') { coopOpen(); return; }
   if (id === 'co:back') { coopBack(); return; }
+  if (/^co:share:\d$/.test(id)) { const R = CO.res || {}, nm = (coopPk().names || [])[R.winner] || ''; shareNow('coop', { line: R.eggs != null ? `We saved ${R.eggs} eggs together!` : R.winner === 0 || R.winner === 1 ? `${nm || 'Player ' + (R.winner + 1)} won ${Math.max(R.a, R.b)} to ${Math.min(R.a, R.b)}!` : 'What a match!' }); return; } // 2026-12-08 share the match
   if (/^co:done:\d$/.test(id)) { // Player 1: hand the phone over; Player 2: to the seats
     if (CO.phase !== 'setup') return;
     if (CO.who === 0) { CO.who = 1; CO.passCard = G.t; CO.passT = null; CO.passDir = 1; audio.play('ui_open'); buzz('tap'); } // (the hand-over takes the whole screen first)
@@ -5597,12 +5603,13 @@ function drawCoopWin() {
     const bt = CO.brk || CO.brkOn ? -9 : CO.btnT != null ? G.t - CO.btnT + 1 : a; // (a co-op ad break: the buttons wait for it, then arrive)
     const ra = CO.brk || CO.brkOn ? 0 : calm ? 1 : CB.smooth(clamp((bt - 1) / 0.35, 0, 1));
     if (ra > 0) {
-      const bw = Math.min(W_ - 40 * u, 380 * u), pw = Math.min(120 * u, bw * 0.34), gap = 10 * u, rw = bw - pw - gap, b = !calm && a > 1.6 ? 1 + coopBeat(CO.t0 + 1.6) * 0.35 : 1, x0 = cx - bw / 2;
+      const sh = shareCan(), bw = Math.min(W_ - 40 * u, 380 * u), pw = Math.min(120 * u, bw * 0.34), gap = 10 * u, sw = sh ? BTN + gap : 0, rw = bw - pw - gap - sw, b = !calm && a > 1.6 ? 1 + coopBeat(CO.t0 + 1.6) * 0.35 : 1, x0 = cx - bw / 2 + sw;
       ctx.save(); ctx.globalAlpha *= ra; ctx.translate(0, (1 - ra) * 40 * u);
       ctx.save(); ctx.translate(x0 + rw / 2, by + BTN / 2); ctx.scale(b, b); ctx.translate(-(x0 + rw / 2), -(by + BTN / 2));
       ui.button('co:again:' + me, 'Rematch', x0, by, rw, BTN, { kind: 'primary', size: 24 * u, shimmer: true, icon: (c, x, y, s) => coopDice(c, x, y, s * 1.05) });
       ctx.restore();
       ui.button('co:lobby:' + me, 'Players', x0 + rw + gap, by, pw, BTN, { kind: 'coop', size: 18 * u });
+      if (sh) ui.button('co:share:' + me, '', x0 - sw, by, BTN, BTN, { kind: 'coop', round: BTN / 2, icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 1.2), iconS: 1.3 }); // 2026-12-08 share the match
       ctx.restore();
     }
   });
@@ -8083,7 +8090,7 @@ function computeResult() {
   else if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // (0.8.23 a star trail's level pays the side quest's first-win coins once, then its replay coins)
   // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
-  return { replay, rpOff, trRp: trRe && !trOff, broken: st.broken, cracked, used, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
+  return { replay, rpOff, trRp: trRe && !trOff, broken: st.broken, cracked, used, fast: !!sim.timeLimit && stars === 3 && used <= sim.timeLimit * BR.RATE.fast, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
     goals: goals.map((g, i) => ({ long: g.long, kind: g.kind, bk: g.b && g.b.kind, ok: sc.met[i], res: GL.outcome(g, F, sc.met[i]) })) }; // (kind: the win page's badge icon)
 }
 
@@ -11962,11 +11969,62 @@ const setRise = (b, i) => ({ ...b, draw: (x, y, w) => {
   if (k <= 0) return;
   ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, (1 - CB.smooth(k)) * 26 * ui.u); b.draw(x, y, w); ctx.restore();
 } });
+// 2026-12-08 (mykee: "the share option, where players could share the game ... the play link can be shareable"): the
+// phone's own share sheet (MainActivity.shareGame) with a line, the store link (live once the listing is) and a picture
+// card of the moment, drawn here from the game's own art. App only (the web portals allow no outside links), never for a
+// child profile, and nothing is ever paid for a share. Where: Settings (Tell a friend), the co-op winner's page, the map's
+// finale, a boss win.
+const STORE_LINK = 'https://play.google.com/store/apps/details?id=com.eggscape.game';
+const shareCan = () => { const b = appBridge(); return !!(b && typeof b.shareGame === 'function') && !OF.childSafe(save); };
+function shareIcon(c, x, y, s, col = '#fff') { // three linked dots
+  const p = [[x + s * 0.28, y - s * 0.3], [x - s * 0.3, y], [x + s * 0.28, y + s * 0.3]];
+  c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = Math.max(1.5, s * 0.1); c.lineCap = 'round';
+  c.beginPath(); c.moveTo(...p[0]); c.lineTo(...p[1]); c.lineTo(...p[2]); c.stroke();
+  for (const [px, py] of p) { c.beginPath(); c.arc(px, py, s * 0.15, 0, 7); c.fill(); }
+  c.restore();
+}
+// the picture: 1080 x 1080, the logo, the moment (the hen in her outfit, the stars, a villain, two hens), one line, the store
+function shareCard(kind, o = {}) {
+  const N = 1080, cv = document.createElement('canvas'); cv.width = N; cv.height = N;
+  const c = cv.getContext('2d'), cx = N / 2;
+  const g = c.createLinearGradient(0, 0, 0, N); g.addColorStop(0, kind === 'coop' ? '#ff7aa0' : '#4aa8f0'); g.addColorStop(0.62, kind === 'coop' ? '#b86ad8' : '#ffd79a'); g.addColorStop(1, '#7fc456'); c.fillStyle = g; c.fillRect(0, 0, N, N);
+  c.save(); c.translate(cx, 560); for (let i = 0; i < 20; i++) { c.rotate(Math.PI / 10); c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.moveTo(0, 0); c.lineTo(-90, -900); c.lineTo(90, -900); c.closePath(); c.fill(); } c.restore();
+  const gl = c.createRadialGradient(cx, 600, 20, cx, 600, 420); gl.addColorStop(0, 'rgba(255,246,200,0.85)'); gl.addColorStop(1, 'rgba(255,246,200,0)'); c.fillStyle = gl; c.fillRect(0, 0, N, N);
+  c.fillStyle = '#6fae44'; c.beginPath(); c.ellipse(cx, 1010, 760, 190, 0, Math.PI, 0); c.lineTo(N, N); c.lineTo(0, N); c.fill();
+  try { drawLogo(c, 'EGGSCAPE', cx, 120, 120, 9, 9, FONT, null); } catch (_) { /* the words alone */ }
+  const hen = (skin, x, y, h, face, key) => { setHenSkin(skin || 'classic'); try { for (let t = 0; t < 1.2; t += 1 / 30) drawHenAnim(document.createElement('canvas').getContext('2d'), 'dance', x, y, h, t, { key, face }); drawHenAnim(c, 'dance', x, y, h, 1.2, { key, face, shadow: 0.25 }); } finally { setHenSkin(G.henSkinCur || 'classic'); } };
+  const mine = save.wallet.henSkin || 'classic';
+  if (kind === 'coop') { hen((CO.hens && CO.hens[0]) || mine, cx - 200, 690, 320, 1, 'shr0'); hen((CO.hens && CO.hens[1]) || 'santa', cx + 200, 690, 320, -1, 'shr1'); }
+  else if (kind === 'boss' && o.boss) { c.save(); c.beginPath(); c.arc(cx - 220, 560, 170, 0, 7); c.fillStyle = 'rgba(255,255,255,0.35)'; c.fill(); c.clip(); try { drawVillainPortrait(c, 'boss:' + o.boss, cx - 220, 560, 330, 0.6); } catch (_) { /* no portrait */ } c.restore(); hen(mine, cx + 180, 680, 340, -1, 'shrb'); }
+  else if (kind === 'finale') { try { MS.drawGoldenNest(c, cx + 200, 700, 150, 0.4, true); } catch (_) { /* the hen alone */ } hen(mine, cx - 150, 680, 360, 1, 'shrf'); }
+  else hen(mine, cx, 690, 400, 1, 'shrh');
+  if (o.stars > 0) for (let i = 0; i < 3; i++) { c.fillStyle = i < o.stars ? '#ffd23f' : 'rgba(255,255,255,0.4)'; SI.star(c, cx + (i - 1) * 110, 300 - (i === 1 ? 24 : 0), 120); }
+  const line = String(o.line || 'Can you save the eggs?');
+  c.font = `600 64px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  let fs = 64; while (c.measureText(line).width > N - 120 && fs > 30) { fs -= 4; c.font = `600 ${fs}px ${FONT}`; }
+  c.lineWidth = fs * 0.22; c.strokeStyle = 'rgba(60,28,6,0.9)'; c.strokeText(line, cx, 905); c.fillStyle = '#fff6c8'; c.fillText(line, cx, 905);
+  c.font = `600 40px ${FONT}`; c.fillStyle = 'rgba(30,60,20,0.92)'; c.beginPath(); c.roundRect(cx - 250, 975, 500, 70, 35); c.fill(); c.fillStyle = '#fff'; c.fillText('Free on Google Play', cx, 1011);
+  return cv.toDataURL('image/png');
+}
+const SHARE_LINES = {
+  friend: () => ['Can you save the eggs?', `I'm playing Eggscape: spin the rings, save the eggs, beat the villains. Try it: ${STORE_LINK}`],
+  boss: (o) => { const nm = o.name ? o.name.replace(/^The /, 'the ') : 'the boss'; return [`I beat ${nm}!`, `I just beat ${nm} in Eggscape${o.stars ? ` with ${o.stars} star${o.stars > 1 ? 's' : ''}` : ''}. Can you? ${STORE_LINK}`]; },
+  coop: (o) => [o.line || 'We won together!', `We just played Eggscape co-op on one phone: ${o.line || 'what a match'}! Grab a friend: ${STORE_LINK}`],
+  finale: () => [`All ${LEVELS.length} levels won!`, `I won all ${LEVELS.length} levels of Eggscape! Can you? ${STORE_LINK}`],
+};
+function shareNow(kind, o = {}) {
+  if (!shareCan()) return;
+  const [card, text] = (SHARE_LINES[kind] || SHARE_LINES.friend)(o);
+  let png = ''; try { png = shareCard(kind, { ...o, line: card }); } catch (_) { png = ''; }
+  try { appBridge().shareGame(text, png); } catch (_) { /* no shell */ }
+  audio.play('ui_open'); diag.note({ share: kind });
+}
 // 2026-12-08 Settings > Ad privacy: the Android shell says whether the player's region needs the choice (UMP); asked once a second at most
 const adPrivacyOn = (() => { let t = -9, v = false; return () => { if (G.t - t > 1) { t = G.t; const b = appBridge(); try { v = !!(b && typeof b.privacyRequired === 'function' && b.privacyRequired()); } catch (_) { v = false; } } return v; }; })();
 function setTopGrid(s) { // Rate | No videos, Restore | Reminders (what is offered on this phone; an odd last one takes the row)
   const T = [];
-  if (rateUrl()) T.push({ id: 'set:rate', label: 'Rate us', col: '#f5a815', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; for (const [dx, k] of [[-0.62, 0.72], [0, 1], [0.62, 0.72]]) SI.star(c, X + dx * S, Y - (k < 1 ? 0 : S * 0.06), S * k); c.restore(); }, iw: 2.1 });
+  if (rateUrl()) T.push({ id: 'set:rate', label: 'Rate us', col: '#f5a815', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; const q = S * 0.64; for (const [dx, k] of [[-0.6, 0.7], [0, 0.98], [0.6, 0.7]]) SI.star(c, X + dx * q, Y - (k < 0.9 ? 0 : q * 0.06), q * k); c.restore(); }, iw: 2.3 }); // (the three stars inside the icon's own width: they no longer touch the words)
+  if (shareCan()) T.push({ id: 'set:share', label: 'Tell a friend', col: '#e0508a', icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 1.1) }); // 2026-12-08 (beside Rate us: the two ways to tell others)
   if (ads.moneyShop && !ads.premium && !OF.childSafe(save)) T.push({ id: 'set:novideo', label: 'No videos', col: '#8a55ee', icon: (c, X, Y, S) => SI.novideo(c, X, Y, S) });
   if (adPrivacyOn()) T.push({ id: 'set:adprivacy', label: 'Ad privacy', col: '#4f7d5a', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(X, Y - S * 0.5); c.lineTo(X + S * 0.42, Y - S * 0.32); c.quadraticCurveTo(X + S * 0.4, Y + S * 0.3, X, Y + S * 0.52); c.quadraticCurveTo(X - S * 0.4, Y + S * 0.3, X - S * 0.42, Y - S * 0.32); c.closePath(); c.fill(); c.restore(); } }); // 2026-12-08 the consent choice, where the law asks for one (Google's form)
   if (ads.canBuyPremium || ads.premium) T.push({ id: 'set:restore', label: 'Restore', col: '#24a39a', icon: (c, X, Y, S) => { c.save(); c.fillStyle = c.strokeStyle = '#fff'; SI.ring(c, X, Y, S * 1.1); c.restore(); } });
@@ -13110,11 +13168,13 @@ function drawWinPage() {
     }
     B.push({ h: D.btnH * s, gap: (D.g + 2) * s, right: true, draw: (x, y, w) => { // NEXT, big and thick, in the thumb zone; Retry small beside it
       if (!inCard) return;
-      const bh = D.btnH * s;
-      if (first || G.li === -3) { ui.button('next', 'NEXT', x, y, w, bh, { kind: 'primary', shimmer: true, icon: ICON.next, size: 30 * s }); return; } // (a Lucky Run's vault has one try: no Retry beside it)
-      const rw = w * 0.3;
-      ui.button('restart', 'Retry', x, y, rw, bh, { kind: 'secondary', icon: ICON.retry, size: 18 * s });
-      ui.button('next', last ? 'ALL LEVELS' : 'NEXT', x + rw + 10 * s, y, w - rw - 10 * s, bh, { kind: 'primary', icon: ICON.next, size: 30 * s });
+      const bh = D.btnH * s, sh = G.li >= 0 && !!(G.level && G.level.boss) && shareCan(), sw = sh ? bh + 10 * s : 0; // 2026-12-08 a boss beaten: a round share button at the row's end
+      if (sh) ui.button('win:share', '', x + w - bh, y, bh, bh, { kind: 'coop', round: bh / 2, icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 1.2), iconS: 1.3 });
+      if (first || G.li === -3) { ui.button('next', 'NEXT', x, y, w - sw, bh, { kind: 'primary', shimmer: true, icon: ICON.next, size: 30 * s }); return; } // (a Lucky Run's vault has one try: no Retry beside it)
+      let rw = (w - sw) * 0.3; const rl = !sw || rw >= ui.measure('Retry', 18 * s) + 60 * s; // (too narrow beside the share button: Retry as its icon alone)
+      if (!rl) rw = bh;
+      ui.button('restart', rl ? 'Retry' : '', x, y, rw, bh, { kind: 'secondary', icon: ICON.retry, size: 18 * s, ...(rl ? {} : { iconS: 1.3 }) });
+      ui.button('next', last ? 'ALL LEVELS' : 'NEXT', x + rw + 10 * s, y, w - sw - rw - 10 * s, bh, { kind: 'primary', icon: ICON.next, size: 30 * s });
     } });
     return B;
   };
@@ -14875,7 +14935,7 @@ function drawMapFinPage(F, k) {
   const l2 = wide ? l1 + 48 * u : l1 + 12 * u + gp + 10 * u, lb = calm ? 1 : clamp((a - 1.1) / 0.35, 0, 1);
   ui.text('New levels are coming very soon', tx, l2, { size: 20 * u, align: 'center', color: '#ffe0a8', stroke: INK, strokeW: 4 * u, alpha: lb, maxW: tw, tag: 'fin:line2' });
   const bw = Math.min(tw, 320 * u), bxx = wide ? tx : cx, byy = wide ? Math.min(by, l2 + 50 * u) : l2 + 10 * u + gp, bk = calm ? 1 : backK(clamp((a - 1.4) / 0.35, 0, 1)) * (F.close != null ? 1 - clamp((t - F.close) / 0.25, 0, 1) : 1), beat = !calm && a > 2 ? 1 + 0.03 * Math.sin((a - 2) * 5) : 1;
-  if (bk > 0.01) { ctx.save(); ctx.translate(bxx, byy + BTN / 2); ctx.scale(bk * beat, bk * beat); ctx.translate(-bxx, -(byy + BTN / 2)); ui.button('fin:ok', 'Can\u2019t wait!', bxx - bw / 2, byy, bw, BTN, { kind: 'primary', shimmer: true, size: 24 * u }); ctx.restore(); }
+  if (bk > 0.01) { ctx.save(); ctx.translate(bxx, byy + BTN / 2); ctx.scale(bk * beat, bk * beat); ctx.translate(-bxx, -(byy + BTN / 2)); const sh = shareCan(), sg = 10 * u, mw = sh ? bw - BTN - sg : bw, mx = bxx - bw / 2; ui.button('fin:ok', 'Can\u2019t wait!', mx, byy, mw, BTN, { kind: 'primary', shimmer: true, size: 24 * u }); if (sh) ui.button('fin:share', '', mx + mw + sg, byy, BTN, BTN, { kind: 'coop', round: BTN / 2, icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 1.2), iconS: 1.3 }); ctx.restore(); }
 }
 function drawLevels() {
   const u = ui.u, A = ui.A, pad = 14 * u, S = G.mscroll;
