@@ -685,7 +685,7 @@ export function drawHenAnim(ctx, mood, cx, cy, h, t = 0, o = {}) {
     P.hx += (dx / l) * 2.2 * g; P.hy += (dy / l) * 1.6 * g; P.hr += (dy / l) * 0.08 * g;
   }
   return drawHenPose(ctx, P, cx, cy, h, { face: st.face, x: st.x, blink, tt, shadow: o.shadow, enter: o.enter, calm, breath, world,
-    burst: burst >= 0 ? { u: burst, k: st.cheerK } : null, loose: st.w.worry > 0.3 && P.tufts > 0.3 ? st.w.worry : 0, notes: wD, heart });
+    burst: burst >= 0 ? { u: burst, k: st.cheerK } : null, loose: st.w.worry > 0.3 && P.tufts > 0.3 ? st.w.worry : 0, notes: wD, heart, hat: o.hat }); // (0.8.25 o.hat: a crown worn ON her head, in the head's frame)
 }
 
 // Draw the hen in a given pose P (see KEYS), centred on (cx, cy), h px tall. The win-screen routines (render/cheer.js)

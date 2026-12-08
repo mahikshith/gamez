@@ -63,7 +63,7 @@ export function mapLayout(o) {
   const { A, u } = o, n = o.n || NW * PER;
   const nw = Math.ceil(n / PER);
   const BH = Math.round(A.w > A.h * 1.25 ? clamp(540 * u, 480, 900) : clamp(Math.max(640 * u, (A.h - 200 * u) * 0.95), 560, 1100)); // landscape: shorter worlds, more stops on screen
-  const TOP = Math.round(Math.max(BH * 1.5, 900 * u)), BOT = 120 * u; // room above World 10 (0.8.25: the beyond, clouds and more worlds; it scrolls) and below World 1 (the start)
+  const TOP = Math.round(Math.max(BH * 2.6, 1500 * u)), BOT = 120 * u; // room above World 10 (0.8.25: the beyond, clouds and more worlds; it scrolls) and below World 1 (the start)
   const H = TOP + nw * BH + BOT;
   const cx = A.x + A.w / 2;
   const amp = A.w > A.h * 1.25 ? Math.min(A.w * 0.24, 260 * u) : Math.min(A.w * 0.19, 150 * u), period = BH * 0.7;

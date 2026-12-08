@@ -523,7 +523,7 @@ if (typeof window !== 'undefined') window.__eggNotif = (ok) => {
 };
 // ---- the Tally (engine/tally.js): which buttons and offers were on a page he saw, which he tapped, seconds per screen.
 // Looked at three times a second, never per frame; one count per visit of a page.
-const TAL_IDS = new Set(['double', 'bonus', 'sample', 'chest', 'daily', 'rewind', 'rewind:coins', 'skip:ad', 'skip:ticket', 'skip:coins', 'sk:go', 'sk:coins', 'fail:easy', 'ad:coins', 'adboost', 'shop', 'store', 'win:shop', 'gm:shop', 'gm:ad', 'tr:shop', 'tr:open',
+const TAL_IDS = new Set(['double', 'bonus', 'sample', 'chest', 'daily', 'rewind', 'rewind:coins', 'skip:ad', 'skip:ticket', 'skip:coins', 'sk:go', 'sk:coins', 'fail:easy', 'ad:coins', 'adboost', 'shop', 'store', 'win:shop', 'win:dress', 'gm:shop', 'gm:ad', 'tr:shop', 'tr:open',
   'home:chest', 'home:bank', 'home:premium', 'home:charge', 'home:hen', 'premium', 'set:novideo', 'chip:skip', 'strike', 'ally', 'settings', 'practice', 'extras', 'info', 'retry', 'next', 'restart', 'pause:help', 'cb:buy', 'pause:skip', 'store:coins', 'set:remind', 'rem:yes', 'calm', 'spin', 'leave:stay', 'leave:go', 'spin:retry']);
 const TAL_PRE = /^(buy|charge|chick|hen|skin|kit|item|iap|gm:iap|try|boost|hset|spin|stk:buy|stk:pick|tr:boss|lv|tab):/;
 const talCache = new Map();
@@ -1906,6 +1906,9 @@ async function press(id) {
       else if (M.pick && (M.on || G.screen === 'pause')) openStoreOn(M.pick.key); else openStore('deals'); // (the pause page's banner names the pick: it opens on it)
       break;
     }
+    case 'win:dress': // 2026-12-08 the dress-up win's tag: the shop, on the outfit she celebrated in
+      if (G.result && G.result.dress) openStoreOn('hen:' + G.result.dress.id);
+      break;
     case 'win:shop': // the win card's "New in shop" chip: the shop, on the thing this win's coins reach
       if (G.result && (G.result.shopKey || G.result.mark)) openStoreOn(G.result.shopKey || G.result.mark); // 0.8.21: the thing it shows, centred in the carousel
       break;
@@ -5470,8 +5473,9 @@ function drawCoopWin() {
     if (hk > 0.01) {
       ctx.save(); ctx.translate(cx, hy + hh / 2); ctx.scale(hk, hk); ctx.rotate(tilt); ctx.translate(-cx, -(hy + hh / 2));
       ctx.beginPath(); ctx.ellipse(cx, hy + hh * 0.47, hh * 0.34, hh * 0.07, 0, 0, TAU); ctx.fillStyle = 'rgba(20,8,2,0.4)'; ctx.fill();
-      drawHenAnim(ctx, won || draw ? 'happy' : 'idle', cx, hy - dance, hh, G.t, { key: 'coopw', calm, shadow: 0 });
-      if (!team && !draw) { const ck = calm ? 1 : clamp((a - 0.9) / 0.35, 0, 1); if (ck > 0) { ctx.save(); ctx.globalAlpha = ck; drawCrown(cx + hh * 0.06, hy - dance - hh * 0.52 - (1 - CB.smooth(ck)) * 80 * u, hh * 0.1); ctx.restore(); } if (ck >= 1 && !CO.crownT) { CO.crownT = G.t; audio.play('unlock', { vol: 0.7 }); } }
+      const ck = !team && !draw ? (calm ? 1 : clamp((a - 0.9) / 0.35, 0, 1)) : 0;
+      drawHenAnim(ctx, won || draw ? 'happy' : 'idle', cx, hy - dance, hh, G.t, { key: 'coopw', calm, shadow: 0, hat: ck > 0 ? henCrown(ck) : null });
+      if (ck >= 1 && !CO.crownT) { CO.crownT = G.t; audio.play('unlock', { vol: 0.7 }); }
       ctx.restore();
       ui.record({ x: cx - hh * 0.45, y: hy - hh / 2, w: hh * 0.9, h: hh }, 'coop:winhen');
     }
@@ -8028,6 +8032,12 @@ function onWin() {
     G.result.run = pr;
     if (pr.hit) { const c = PZ.claimPrize(save, { lend: true }); if (c) { save.wallet = c.wallet; G.result.prize = c.prize; if (c.prize.kind !== 'look') for (const b of c.prize.boosts) lend(b); ledger('gift'); } } // (2026-12-04: its boosters are lent for the next try)
     if (pr.counted) persist();
+  }
+  if (G.li >= 0) { // 2026-12-08 dress-up wins (director.js DRESS): now and then she celebrates in an outfit not owned yet; the card then points at it in the shop
+    const r = G.result, C = DR.dressWin(save, { levelId: L.id, boss: !!L.boss, hot: r.hot | 0, day: today(), month: new Date().getMonth(), world: envOf(G.li) + 1, coins: save.wallet.coins,
+      busy: !!(r.gift || r.prize || r.treasure) || earlyDays(), owned: save.wallet.henSkins });
+    if (C) { r.dress = C; r.mark = 'hen:' + C.id; BR.why(save, 'dress', 'hen:' + C.id, `dress-up win: ${C.why}`); }
+    persist();
   }
   G.result.hotB = G.li >= 0 && G.result.hot >= 2 ? DR.hotBoosts(save) : []; // what the next level's start will give (the same call it uses)
   { const r = G.result, list = [];
@@ -12851,10 +12861,11 @@ function drawWinPage() {
       draw: () => {
         const RX = inCard ? winReact(r, S, pt, done) : null, ft = sceneAt(T.box, T.henH); // (each goal's moment: she leans, or hops)
         if (RX) { ctx.save(); ctx.translate(ft.cx, ft.gy + RX.dy * T.henH); ctx.rotate(RX.rot); ctx.scale(1 + (1 - RX.sy) * 0.6, RX.sy); ctx.translate(-ft.cx, -ft.gy); }
-        if (inCard) drawCelebration(ctx, r.cheer, r.t, T.box, { pw, calm, henH: T.henH, seed, clip: T.clip, fxBig });
+        if (inCard) dressed(r, () => drawCelebration(ctx, r.cheer, r.t, T.box, { pw, calm, henH: T.henH, seed, clip: T.clip, fxBig }));
         if (RX) ctx.restore();
         ui.record(T.box, 'win:hen');
         if (inCard) winFlame(r, S, T, s, pt, done);
+        if (inCard) winDressTag(r, S, T, s, pt, done);
       } });
     B.push({ h: chipH() * s, gap: 2 * s, // the goals: three picture chips on the meadow under her (a reached one flew up into its star and is ticked; a missed one is grey: a tap tells why)
       at: (x, y, w) => { const br = D.br * s, mx = x + w / 2; T.chips = [0, 1, 2].map((g) => ({ x: mx + (g - 1) * D.sp * s, y: y + br + 2 * s + (g === 1 ? 0.4 * br : 0) })); },
@@ -12970,7 +12981,7 @@ function drawWinPage() {
     ctx.restore();
   }
   const henH = L(BIG.henH, T.henH);
-  drawCelebration(ctx, r.cheer, r.t, box, { pw, calm, henH, seed, clip: BIG.full, fxBig });
+  dressed(r, () => drawCelebration(ctx, r.cheer, r.t, box, { pw, calm, henH, seed, clip: BIG.full, fxBig }));
   // the stars: big over her in the show; small at the top of the page through the reward reveals; then onto the page
   const rvOn = revealing(r) && r.t >= SH, MINI = rvOn || r.rvDone != null ? miniStars() : null;
   const m = !MINI ? 0 : rvOn && !calm && r.rv.i === 0 ? ss01(r.rv.t / 0.4) : 1;
@@ -13155,6 +13166,37 @@ function winChips(r, P, rest, bl) {
 // on the left-hand side, and on the side make it a bit bigger"): from a streak of 2 one big flame lights in the middle
 // of her stage with its number (the count ticks up to it with a pop), burns for a beat, gathers itself, and flies in an
 // arc to her top left, where it settles with a pop as the badge (1.5x the old one). Calm or skipped: the badge.
+// 2026-12-08 a dress-up win (director.js DRESS): she celebrates in the outfit, then the player's own look comes back
+function dressed(r, fn) {
+  if (!r || !r.dress) return fn();
+  setHenSkin(r.dress.id);
+  try { return fn(); } finally { setHenSkin(G.henSkinCur || 'classic'); }
+}
+// the dress-up win's tag (top right of her place, the streak flame keeps the left): once the celebration has settled
+// (the coins are in the purse) a glass tag pops in with the outfit's picture, its name and "Unlock in Shop"; a tap opens
+// the shop on it. Gone once she owns it.
+function winDressTag(r, S, T, s, pt, done) {
+  const C = r.dress;
+  if (!C || !T.box || E.ownsHenSkin(save.wallet, C.id)) return;
+  const a = done ? 9 : pt - S.done - 0.2, cov = T.meadow ? 0 : whyCover(r, pt, done);
+  if (a <= 0 || cov > 0.99) return;
+  const calm = save.calm, h = 60 * s, R = h * 0.36, l1 = C.name, l2 = 'Unlock in Shop', f1 = 15 * s, f2 = 13 * s;
+  const tw = Math.max(ui.measure(l1, f1), ui.measure(l2, f2)), w = Math.min(T.box.w * 0.46, 12 * s + 2 * R + 10 * s + tw + 14 * s), side = ui.A.w > ui.A.h * 1.15, x = side ? T.box.x + 2 * s : T.box.x + T.box.w - w - 2 * s, y = T.box.y + 4 * s + (side && r.hot >= 2 ? 82 * s : 0); // (on its side she is wide and faces right: the tag stands on the left, under the streak flame)
+  const k = calm ? 1 : backK(clamp(a / 0.4, 0, 1)), bob = calm ? 0 : Math.sin(G.t * 2.2) * 2 * s, mx = x + w / 2, my = y + h / 2;
+  ctx.save(); if (cov > 0) ctx.globalAlpha = ui.aBase = 1 - cov;
+  ctx.translate(mx, my + bob); ctx.scale(0.5 + 0.5 * k, 0.5 + 0.5 * k); ctx.translate(-mx, -my);
+  ctx.globalAlpha *= Math.min(1, k * 2);
+  ui.buttons.push({ id: 'win:dress', x, y, w, h });
+  ui.glass(x, y, w, h, { border: 'rgba(255,214,120,0.9)' });
+  const dx = x + 12 * s + R, cy = y + h / 2;
+  ctx.beginPath(); ctx.arc(dx, cy, R, 0, TAU); ctx.fillStyle = 'rgba(255,246,214,0.8)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(122,62,4,0.45)'; ctx.stroke();
+  markArt('hen:' + C.id, dx, cy + 1 * s, R * 1.62);
+  const tx = dx + R + 10 * s, mw = x + w - 10 * s - tx;
+  ui.text(l1, tx, cy - 10 * s, { size: f1, color: '#fff', stroke: 'rgba(40,16,4,0.9)', strokeW: 3 * s, maxW: mw, tag: 'win:dressn', group: 'win:hen' });
+  ui.text(l2, tx, cy + 11 * s, { size: f2, color: '#ffe27a', stroke: 'rgba(40,16,4,0.9)', strokeW: 3 * s, maxW: mw, tag: 'win:dressl', group: 'win:hen' });
+  ctx.restore(); if (cov > 0) ui.aBase = 1;
+  if (!calm && a < 0.5) CB.landFlash(ctx, dx, cy, h, a / 0.5, '#ffe9a0');
+}
 function winFlame(r, S, T, s, pt, done) {
   if (!(r.hot >= 2) || !T.box) return;
   const cov = T.meadow ? 0 : whyCover(r, pt, done); // (no meadow: a goal's moment plays up here, winSky)
@@ -14223,6 +14265,9 @@ function drawTitle() {
 function homeHit(id, x, y, w, h) { ui.buttons.push({ id, x, y, w, h }); }
 
 // a small gold crown (boss tiles)
+// 0.8.25 (mykee 2026-12-08: "the crown ... doesn't show up on the hen's head"): a crown WORN, drawn in her head's frame
+// (drawHenAnim o.hat: (0, -16) is the top of her head, under the comb); k 0..1 drops it from above onto her head
+function henCrown(k) { return () => { const e = CB.smooth(k); ctx.save(); ctx.globalAlpha *= Math.min(1, k * 3); ctx.translate(1, -23 - (1 - e) * 40); ctx.rotate(-0.1); drawCrown(0, 0, 10); ctx.restore(); }; }
 function drawCrown(cx, cy, s) {
   ctx.save();
   ctx.translate(cx, cy);
@@ -14621,19 +14666,29 @@ function drawMapFinPage(F, k) {
     for (let f = 0; f < 6; f++) { const ft = (a - 1.4 - f * 0.75) % 4.5; if (a < 1.4 + f * 0.75 || ft > 0.9) continue; const Rr = (f * 37 % 11) / 11, fx = A.x + A.w * (0.15 + 0.7 * Rr), fy = A.y + A.h * (0.12 + 0.22 * ((f * 53 % 7) / 7)); const fe = ft / 0.9, col = ['#ffe27a', '#ff8ab0', '#8ae0ff', '#b6ff8a'][f % 4]; ctx.save(); ctx.globalAlpha *= (1 - fe) * 0.8; ctx.strokeStyle = col; ctx.lineWidth = 3 * u * (1 - fe); ctx.beginPath(); ctx.arc(fx, fy, hh * 0.55 * Math.sqrt(fe), 0, TAU); ctx.stroke(); ctx.restore(); CB.sparks(ctx, fx, fy, hh * 0.6, fe, 14, f); }
     if (!F.cf && a > 0.1) { F.cf = 1; audio.play('confetti', { vol: 0.85 }); }
   }
-  // the Golden Nest, its egg, and the hen dancing beside it (on the floor, never over it)
+  // the crowned hen dancing in the middle, the golden egg and the egg skins circling her like the shop's Golden Hen
+  // (mykee 2026-12-08: "rotate the golden egg around the hen, infact u could use all the eggs"): a tilted ring round her
+  // middle, the near half in front of her, the far half behind, larger and brighter when near; the eggs fly out into it
   const nk = calm ? 1 : backK(clamp((a - 0.05) / 0.45, 0, 1));
   if (nk > 0.01) {
     ctx.save(); ctx.translate(sx, syc + hh * 0.5); ctx.scale(nk, nk); ctx.translate(-sx, -(syc + hh * 0.5));
-    const ex = sx + hh * 0.52, hx = sx - hh * 0.62, dance = calm ? 0 : Math.abs(Math.sin(t * 5)) * 10 * u;
-    ctx.beginPath(); ctx.ellipse(sx, syc + hh * 0.55, hh * 1.1, hh * 0.12, 0, 0, TAU); ctx.fillStyle = 'rgba(20,8,2,0.35)'; ctx.fill();
-    MS.drawGoldenNest(ctx, ex, syc + hh * 0.05, hh * 0.72, t, calm);
-    ctx.save(); ctx.translate(hx, syc + hh * 0.5); ctx.rotate(calm ? 0 : Math.sin(t * 5) * 0.06); ctx.translate(-hx, -(syc + hh * 0.5));
-    drawHenAnim(ctx, 'happy', hx, syc - dance, hh * 0.92, t, { key: 'mapfin', calm, shadow: 0 });
-    const ck = calm ? 1 : clamp((a - 0.8) / 0.35, 0, 1); if (ck > 0) { ctx.save(); ctx.globalAlpha = ck; drawCrown(hx + hh * 0.05, syc - dance - hh * 0.5 - (1 - CB.smooth(ck)) * 70 * u, hh * 0.09); ctx.restore(); }
+    const dance = calm ? 0 : Math.abs(Math.sin(t * 5)) * 10 * u, ids = ['golden', 'galaxy', 'thunder', 'lava', 'pearl', 'robot', 'candy'], m = ids.length;
+    const eH = hh * 0.3, rx = Math.min(hh * 1.15, (wide ? A.w * 0.18 : A.w * 0.46) - eH * 0.6), ry = hh * 0.26, oy = syc + hh * 0.22, spin = calm ? 0.4 : t * (TAU / 6);
+    const eggs = ids.map((id, i) => { const an = spin + (i / m) * TAU, z = Math.sin(an), fly = calm ? 1 : clamp((a - 0.5 - i * 0.08) / 0.5, 0, 1), fk = 1 - Math.pow(1 - fly, 3);
+      return { id, z, fly, x: sx + rx * Math.cos(an) * fk, y: oy - hh * 0.3 * (1 - fk) + ry * z * fk, sz: eH * (i ? 1 : 1.35) * (0.76 + 0.24 * (z + 1) / 2) * (0.4 + 0.6 * fk) }; });
+    const egg = (e) => { if (e.fly <= 0) return; ctx.save(); ctx.globalAlpha *= Math.min(1, e.fly * 3) * (0.6 + 0.4 * (e.z + 1) / 2);
+      ctx.fillStyle = 'rgba(30,14,2,0.25)'; ctx.beginPath(); ctx.ellipse(e.x, e.y + e.sz * 0.52, e.sz * 0.3, e.sz * 0.06, 0, 0, TAU); ctx.fill();
+      drawSkinPreview(ctx, e.id, e.x, e.y, e.sz, t); ctx.restore();
+      if (!calm && e.z > 0.8 && e.fly >= 1) { ctx.save(); ctx.globalAlpha *= Math.sin(((e.z - 0.8) / 0.2) * Math.PI); ctx.fillStyle = '#fffbe0'; const gx = e.x + e.sz * 0.22, gy = e.y - e.sz * 0.3, gr = e.sz * 0.2; ctx.beginPath(); ctx.ellipse(gx, gy, gr, gr * 0.2, 0, 0, TAU); ctx.ellipse(gx, gy, gr * 0.2, gr, 0, 0, TAU); ctx.fill(); ctx.restore(); } };
+    ctx.beginPath(); ctx.ellipse(sx, syc + hh * 0.5, hh * 0.9, hh * 0.1, 0, 0, TAU); ctx.fillStyle = 'rgba(20,8,2,0.35)'; ctx.fill();
+    eggs.filter((e) => e.z < 0).sort((p, q) => p.z - q.z).forEach(egg);
+    const ck = calm ? 1 : clamp((a - 0.8) / 0.35, 0, 1);
+    ctx.save(); ctx.translate(sx, syc + hh * 0.5); ctx.rotate(calm ? 0 : Math.sin(t * 5) * 0.06); ctx.translate(-sx, -(syc + hh * 0.5));
+    drawHenAnim(ctx, 'happy', sx, syc - dance, hh, t, { key: 'mapfin', calm, shadow: 0, face: 1, hat: ck > 0 ? henCrown(ck) : null });
     ctx.restore();
+    eggs.filter((e) => e.z >= 0).sort((p, q) => p.z - q.z).forEach(egg);
     ctx.restore();
-    ui.record({ x: sx - hh * 1.05, y: syc - hh * 0.55, w: hh * 2.1, h: hh * 1.1 }, 'fin:stage');
+    ui.record({ x: sx - rx - eH * 0.5, y: syc - hh * 0.55, w: 2 * (rx + eH * 0.5), h: hh * 1.1 }, 'fin:stage');
   }
   // the words: one big title, one line, one promise; room between them
   const ribW = Math.min(tw, ui.measure('YOU MADE IT!', hs) + 100 * u);
@@ -16863,6 +16918,7 @@ if (DEV) window.__egg = {
   G, LEVELS, LAB, ui, art: { drawEagle: devEagle, drawOctopus: devOcto, octoAnim: devOctoAnim, drawJelly: devJelly }, drawVillainPortrait, PORTRAIT_BG, HEN_SKIN_ORDER: E.HEN_SKIN_ORDER, SKIN_ORDER: E.SKIN_ORDER, setEggSkin: (k) => W.setSkin(k),
   get sim() { return G.sim; },
   coop: () => CO, // 0.8.25 co-op state (tests and shots)
+  DR, // 2026-12-08 the Director (test-dress)
   pfx: (id, x, y, o) => powerFx(id, x, y, o, audio, G.fx), // fx821 proof strips
   start: (i, o) => startLevel(i, o),
   chg: () => ({ price: chgPrice(), sell: chgSellOk(), vid: chgVidOk(), open: !!G.chg, day: today() }), // 2026-12-05 the in-level Chick Charge (tests)

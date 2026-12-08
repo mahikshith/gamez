@@ -29,7 +29,7 @@
 // Fun guards: never anything on a first loss unless it was a near miss; no popup and no interstitial on a losing
 // streak (main.js asks frustration() before an interstitial); every level stays free to beat; one price for everyone;
 // no timers. A payer is never shown ads-for-help first (coins and owned boosts first).
-import { BOOSTERS, SKINS, SKIN_ORDER, CHICK_PRICES, HEN_SKINS } from './economy.js';
+import { BOOSTERS, SKINS, SKIN_ORDER, CHICK_PRICES, HEN_SKINS, HEN_SKIN_ORDER } from './economy.js';
 import * as MINT from './engine/mint.js';
 import { now as gameNow } from './clock.js'; // 0.8.17: a day that never goes back (moving the phone's date repeats nothing)
 
@@ -64,6 +64,7 @@ export function dirState(save) {
     ended: Array.isArray(d.ended) ? d.ended.filter((e) => e && typeof e.key === 'string' && /^(skin|hen|chick):/.test(e.key)).map((e) => ({ key: e.key, won: Math.max(0, Math.floor(Number(e.won) || 0)), at: Number(e.at) || 0 })).slice(-30) : [],
     missAt: obj(d.missAt),
     saleHand: typeof d.saleHand === 'string' ? d.saleHand : '',
+    dress: dressClean(d.dress),
   };
   return save.dir;
 }
@@ -514,4 +515,51 @@ export function saleOrder(save, keys, price = () => 0) {
   const tried = [...D.ended.map((e) => e.key).reverse(), ...D.trials.skins.map((q) => 'skin:' + q), ...D.trials.hens.map((q) => 'hen:' + q), ...D.trials.chicks.map((q) => 'chick:' + q), ...D.trials.boosts.map((q) => 'boost:' + q)];
   const ti = (k) => { const i = tried.indexOf(k); return i < 0 ? 1e9 : i; }, gap = (k) => Math.max(0, (Number(price(k)) || 0) - coins);
   return keys.map((k, i) => ({ k, i })).sort((a, b) => ti(a.k) - ti(b.k) || gap(a.k) - gap(b.k) || a.i - b.i).map((x) => x.k);
+}
+
+// ---- 2026-12-08 DRESS-UP WINS (mykee: "show the hen in different costumes during different level celebrations, not
+// repetitively but after a special interval ... right after the celebrations ... unlock the skin in shop ... if the user
+// already unlocks the costume then we don't have to show it"). Now and then a win is celebrated by the hen in an outfit
+// the player does not own, and the win card then points at it in the shop. The moments (any one of them):
+//   'back'   today's first win, on a day the player came back (the daily check-in);
+//   'streak' a win streak reaching 3, 5, 8 or 12 in a row;
+//   'boss'   a boss beaten;
+//   'every'  otherwise every DRESS.every-th win, so a calm player still sees one now and then.
+// Never closer than DRESS.gap wins, at most DRESS.perDay a day, never before level DRESS.from, never while an outfit is on
+// a free try, never beside a free try, a prize or a treasure given by the same win (one present per win). The pick: an
+// outfit not owned and not shown in the last DRESS.recent; in December the Christmas looks first, then this world's own
+// outfit, then the one the purse is nearest (the dearest it reaches, else the cheapest beyond it). Nothing is lent or
+// sold here: it is her look for this one celebration. Reads progress and the purse's size only (no spending history).
+export const DRESS = { from: 6, gap: 5, every: 8, perDay: 2, recent: 5, streaks: [3, 5, 8, 12] };
+const XMAS = ['santa', 'reindeer', 'elf', 'snowy', 'cocoa'];
+function dressClean(d) {
+  d = d && typeof d === 'object' ? d : {};
+  const n0 = (v) => Math.max(0, Math.floor(Number(v) || 0));
+  return { wins: n0(d.wins), last: Number.isFinite(d.last) ? Math.floor(d.last) : 0, day: typeof d.day === 'string' ? d.day : '', n: n0(d.n),
+    winDay: typeof d.winDay === 'string' ? d.winDay : '', days: n0(d.days), seen: Array.isArray(d.seen) ? d.seen.filter((id) => HEN_SKINS[id]).slice(-12) : [] };
+}
+// what this win's dress-up would be, if any: pure (dressWin files it). ctx: { levelId, boss, hot, day, month (0..11),
+// world (1..10), coins, busy (the win gives a present already), owned (the hen outfits owned) }
+export function dressPick(save, ctx = {}) {
+  const D = dirState(save), d = D.dress, wins = d.wins + 1;
+  const back = d.winDay !== ctx.day && d.days >= 1; // today's first win, and not the player's first day
+  const why = back ? 'back' : ctx.boss ? 'boss' : DRESS.streaks.includes(ctx.hot | 0) ? 'streak' : wins - d.last >= DRESS.every ? 'every' : null;
+  if (!why || ctx.busy || (ctx.levelId | 0) < DRESS.from || D.henTrial || D.keepAskHen) return null;
+  if (wins - d.last < DRESS.gap || (d.day === ctx.day && d.n >= DRESS.perDay)) return null;
+  const own = new Set(Array.isArray(ctx.owned) ? ctx.owned : ['classic']);
+  const all = HEN_SKIN_ORDER.filter((id) => id !== 'classic' && HEN_SKINS[id] && !HEN_SKINS[id].premium && HEN_SKINS[id].price > 0 && !own.has(id));
+  if (!all.length) return null; // she owns every look: nothing to show
+  const fresh = all.filter((id) => !d.seen.slice(-DRESS.recent).includes(id)), pool = fresh.length ? fresh : all;
+  const coins = Math.max(0, Number(ctx.coins) || 0), P = (id) => HEN_SKINS[id].price;
+  const near = [...pool.filter((id) => P(id) <= coins).sort((a, b) => P(b) - P(a)), ...pool.filter((id) => P(id) > coins).sort((a, b) => P(a) - P(b))];
+  const pick = (ctx.month === 11 && XMAS.find((id) => pool.includes(id))) || pool.find((id) => HEN_SKINS[id].world === ctx.world) || near[0];
+  return pick ? { id: pick, why, name: HEN_SKINS[pick].name, price: P(pick) } : null;
+}
+// count this win, and file the dress-up when there is one (call once per level win)
+export function dressWin(save, ctx = {}) {
+  const C = dressPick(save, ctx), d = dirState(save).dress;
+  d.wins++;
+  if (d.winDay !== ctx.day) { d.winDay = ctx.day || ''; d.days++; }
+  if (C) { d.last = d.wins; if (d.day !== ctx.day) { d.day = ctx.day || ''; d.n = 0; } d.n++; d.seen = [...d.seen.filter((q) => q !== C.id), C.id].slice(-12); }
+  return C;
 }

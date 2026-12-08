@@ -10,7 +10,7 @@ const ss = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 function rng(seed) { let s = (seed * 9301 + 49297) % 233280 || 1; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
 
 // the stops still to come along the road (fractions of T), shown as the map's own locked stones, fading into the mist
-export const NEXT_FY = [0.88, 0.7, 0.52];
+export const NEXT_FY = [0.9, 0.79, 0.68, 0.57, 0.47, 0.38, 0.3]; // (2026-12-08 the beyond is longer: more stones fading on)
 export const FIN_FY = 0.17; // where the road ends, under the top cloud bank: the finale's nest rises there
 
 // ---- the land (painted once into a picture by mapscene.js): a misty highland in the map's own painted kit, its meadow,
@@ -25,6 +25,8 @@ export function paintBeyond(c, L, K, E) {
   for (let i = 0; i < 26; i++) { const y = (0.25 + R() * 0.75) * T, x = R() * W; c.beginPath(); c.ellipse(x, y, (30 + R() * 60) * u, (7 + R() * 9) * u, 0, 0, TAU); c.fillStyle = `rgba(40,90,40,${0.08 + R() * 0.08})`; c.fill(); }
   // far peaks, high up
   for (const [fx, fy, sz] of [[0.12, 0.1, 170], [0.42, 0.06, 210], [0.78, 0.09, 180], [1.02, 0.12, 150]]) K.peak(c, fx * W, fy * T + sz * u * 0.2, sz * u, '#7a8ca6', true);
+  // a nearer range half-way up, behind the trees: the land keeps going, it is not a wall of cloud
+  for (const [fx, fy, sz] of [[-0.04, 0.42, 150], [0.3, 0.38, 120], [0.7, 0.44, 160], [1.0, 0.4, 130]]) K.peak(c, fx * W, fy * T + sz * u * 0.2, sz * u, '#6f8a8a', true);
   // trees and rocks beside the road, far (high) to near (low), smaller and greyer the higher they stand
   const clear = L.roadW * 0.5 + 26 * u, items = [];
   for (let y = T * 0.26; y < T * 1.02; y += 40 * u) for (const sd of [-1, 1]) {
@@ -57,7 +59,7 @@ export function drawBeyond(ctx, L, sy, vt, vb, t, calm, fin = null, stopFn = nul
     for (let y = Math.max(y0, vt + sy - 20 * u), k = 0; y <= Math.min(y1, vb + sy + 20 * u); y += 8, k++) { const x = L.pathX(y); if (k) ctx.lineTo(x, y - sy); else ctx.moveTo(x, y - sy); }
     ctx.stroke(); ctx.restore(); }
   // the stops to come: the map's own locked stones, fading into the mist
-  if (stopFn) NEXT_FY.forEach((fy, i) => { const y = fy * T; if (y - sy < vt - 80 * u || y - sy > vb + 80 * u) return; ctx.save(); ctx.globalAlpha *= 0.85 - i * 0.25; stopFn(L.pathX(y), y - sy, L.n + 1 + i); ctx.restore(); });
+  if (stopFn) NEXT_FY.forEach((fy, i) => { const y = fy * T; if (y - sy < vt - 80 * u || y - sy > vb + 80 * u) return; ctx.save(); ctx.globalAlpha *= 0.85 - i * 0.1; stopFn(L.pathX(y), y - sy, L.n + 1 + i); ctx.restore(); });
   const part = fin ? fin.part : 0, fx = fin ? fin.x : 0, fy = fin ? fin.y : 0;
   const R = rng(5);
   const shove = (x, y, s) => { // the finale: clouds near the spot draw aside and thin out
@@ -67,7 +69,7 @@ export function drawBeyond(ctx, L, sy, vt, vb, t, calm, fin = null, stopFn = nul
   };
   const glowY = T * 0.08 - sy;
   if (glowY > vt - 300 * u) { const gl = ctx.createRadialGradient(L.pathX(T * 0.1), glowY, 10 * u, L.pathX(T * 0.1), glowY, 260 * u); gl.addColorStop(0, `rgba(255,226,140,${calm ? 0.45 : 0.4 + 0.1 * Math.sin(t * 1.4)})`); gl.addColorStop(1, 'rgba(255,226,140,0)'); ctx.fillStyle = gl; ctx.fillRect(0, Math.max(vt, glowY - 260 * u), W, 520 * u); }
-  for (let i = 0; i < 7; i++) { // mist drifting slowly across the highland
+  for (let i = 0, nM = Math.round(7 * T / (900 * u)); i < nM; i++) { // mist drifting slowly across the highland
     const y = (0.3 + R() * 0.55) * T, s = (110 + R() * 90) * u, sp = 3 + R() * 4, span = W + 400 * u, x = (((R() * W + (calm ? 0 : t * sp * u)) % span) + span) % span - 200 * u, a = 0.22 + R() * 0.18;
     if (y - sy < vt - s || y - sy > vb + s) continue;
     const [X, k] = shove(x, y - sy, s); puff(ctx, X, y - sy, s, `rgba(246,248,252,${a * k})`);
