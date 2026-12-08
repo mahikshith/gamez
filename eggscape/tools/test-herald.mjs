@@ -4,6 +4,7 @@
 import * as PU from '../src/engine/pulse.js';
 import * as HE from '../src/engine/herald.js';
 import { defaultWallet } from '../src/economy.js';
+import fs from 'node:fs';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const mk = (o = {}) => ({ unlocked: 12, wallet: { ...defaultWallet(), coins: 100 }, ...o });
@@ -20,43 +21,42 @@ const C = (s, now, o = {}) => ({ unlocked: 12, chestDay: '2026-11-23', dailyOn: 
   const W = PU.windows(s, at(4, 21), 'wd');
   ok(W.length === 2 && W[0].h === 19 && W[0].m === 40 && W[1].h === 13 && W[0].min > W[1].min, 'two windows on one weekday, the evening one first (it holds more minutes): ' + W.map((w) => `${w.h}:${w.m} ${w.min} min`).join(', '));
   ok(PU.windows(s, at(4, 21), 'we').length === 0, 'weekends are learned apart: none yet');
-  const P = HE.plan(s, C(s, at(0, 20, 10)), at(0, 20, 10));
-  ok(P && hm(P.at) === '19:30' && new Date(P.at).getDate() === 24, 'the next note: about ten minutes before the evening window, the next day: ' + (P && new Date(P.at).toString().slice(0, 21)));
-  ok([P, ...P.more].every((q) => { const d = new Date(q.at).getDay(); return d === 0 || d === 6 || hm(q.at) === '19:30'; }), 'every weekday note of the series at 19:30');
-  const F = HE.plan(s, C(s, at(4, 21)), at(4, 21)), wk = [F, ...F.more].filter((q) => [0, 6].includes(new Date(q.at).getDay()));
-  ok(wk.length >= 2 && wk.every((q) => hm(q.at) === '19:30'), 'a weekend with no weekend play yet uses the weekday windows: ' + wk.map((q) => hm(q.at)).join(' '));
-  // same day, he came back: the window he played LONGEST in leads
-  const t = mk({ eng: { her: { ok: 1 } } });
-  for (let d = 0; d < 5; d++) { play(t, at(d, 13, 10), 30); play(t, at(d, 19, 40), 6); }
-  const Q = HE.plan(t, C(t, at(4, 21)), at(4, 21));
-  ok(hm(Q.at) === '13:00', 'a long lunch game and a short evening one: the note goes ten minutes before lunch: ' + hm(Q.at));
+  // 2026-12-08 (mykee: "at least send 2 to 3 notifications per day ... breakfast ... lunchtime ... evening ... record the
+  // time"): each part of the day lands ten minutes before the window he plays in then
+  const all = (P) => (P ? [P, ...P.more] : []);
+  const P = HE.plan(s, C(s, at(0, 20, 10)), at(0, 20, 10)), wkd = all(P).filter((q) => ![0, 6].includes(new Date(q.at).getDay()));
+  ok(P && hm(P.at) === '13:00' && new Date(P.at).getDate() === 24 && all(P).some((q) => hm(q.at) === '19:30' && new Date(q.at).getDate() === 24), 'the next day: one note ten minutes before his lunch window, one before his evening one: ' + all(P).slice(0, 2).map((q) => hm(q.at)).join(' and '));
+  ok(wkd.every((q) => (q.p === 'lunch' && hm(q.at) === '13:00') || (q.p === 'evening' && hm(q.at) === '19:30')), 'every weekday note of the series at 13:00 (lunch) or 19:30 (evening): ' + wkd.map((q) => hm(q.at)).join(' '));
+  const F = HE.plan(s, C(s, at(4, 21)), at(4, 21)), wk = all(F).filter((q) => [0, 6].includes(new Date(q.at).getDay()));
+  ok(wk.length >= 2 && wk.every((q) => ['13:00', '19:30'].includes(hm(q.at))), 'a weekend with no weekend play yet uses the weekday windows: ' + wk.map((q) => hm(q.at)).join(' '));
   // weekends their own
   const u = mk({ eng: { her: { ok: 1 } } });
   for (let d = 0; d < 7; d++) if (d < 5) play(u, at(d, 18, 30), 20); else play(u, at(d, 10, 0), 40);
-  const U = HE.plan(u, C(u, at(10, 21)), at(10, 21)), byDay = [U, ...U.more].map((q) => `${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(q.at).getDay()]} ${hm(q.at)}`);
-  ok([U, ...U.more].some((q) => [0, 6].includes(new Date(q.at).getDay())) && [U, ...U.more].every((q) => hm(q.at) === ([0, 6].includes(new Date(q.at).getDay()) ? '9:50' : '18:20')), 'weekdays at 18:20, weekends at 9:50: ' + byDay.join(', '));
+  const U = HE.plan(u, C(u, at(10, 21)), at(10, 21)), byDay = all(U).map((q) => `${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(q.at).getDay()]} ${hm(q.at)}`);
+  const isWe = (q) => [0, 6].includes(new Date(q.at).getDay());
+  ok(all(U).some((q) => isWe(q) && hm(q.at) === '9:50') && all(U).every((q) => (isWe(q) ? q.p !== 'morning' || hm(q.at) === '9:50' : q.p !== 'evening' || hm(q.at) === '18:20')), 'weekday evenings at 18:20, weekend mornings at 9:50: ' + byDay.join(', '));
   // a window in the quiet hours is skipped for the next best; nothing is ever in the quiet hours
   const v = mk({ eng: { her: { ok: 1 } } });
   for (let d = 0; d < 5; d++) { play(v, at(d, 22, 0), 40); play(v, at(d, 17, 0), 10); }
   const V = HE.plan(v, C(v, at(4, 23)), at(4, 23));
-  ok([V, ...V.more].every((q) => hm(q.at) === '16:50'), 'his best window is at 22:00, in the quiet hours: told before the 17:00 one instead: ' + hm(V.at));
+  ok(all(V).filter((q) => q.p === 'evening').every((q) => hm(q.at) === '16:50') && all(V).every((q) => !HE.quietAt(q.at)), 'his best window is at 22:00, in the quiet hours: the evening note goes before the 17:00 one: ' + all(V).map((q) => hm(q.at)).join(' '));
   const x = mk({ eng: { her: { ok: 1 } } });
   for (let d = 0; d < 5; d++) play(x, at(d, 7, 0), 30);
   const X = HE.plan(x, C(x, at(4, 8)), at(4, 8));
-  ok(X === null || [X, ...X.more].every((q) => new Date(q.at).getHours() >= 9 && new Date(q.at).getHours() < 21), 'an early bird whose window has closed by nine: never told before nine' + (X ? ' (' + hm(X.at) + ', his usual hour)' : ''));
+  ok(all(X).every((q) => new Date(q.at).getHours() * 60 + new Date(q.at).getMinutes() >= 7 * 60 + 30 && new Date(q.at).getHours() < 21) && all(X).some((q) => q.p === 'morning' && hm(q.at) === '7:30'), 'an early bird who plays at 7:00: told at 7:30 at the earliest: ' + all(X).map((q) => hm(q.at)).join(' '));
   // sleep gaps: hours with no play in 14 days
   const G = PU.gaps(s, at(4, 21));
   ok(G[3] && G[10] && !G[13] && !G[19], 'sleep gaps: 3:00 and 10:00 are empty hours, 13 and 19 are not');
   ok(HE.slotDay(at(6, 0), { win: { days: 5, wd: [], we: [], gaps: G }, hour: 10 }) === -1 && HE.slotDay(at(6, 0), { win: { days: 5, wd: [], we: [], gaps: G }, hour: 19 }) > 0, 'his usual hour (no windows) that is now a sleep gap: no note that day; an hour he plays in: a note');
   ok(PU.gaps(mk(), at(0, 9)).every((g) => !g), 'a new player has no sleep gaps yet (nothing is known)');
-  // a new player: the clock time of his first session, the next day
+  // a new player: the clock time of his first session, in the part of the day it falls nearest
   const n = mk({ eng: { her: { ok: 1 } } });
-  play(n, at(2, 15, 20), 12);
-  const N = HE.plan(n, C(n, at(2, 15, 40)), at(2, 15, 40));
-  ok(N && hm(N.at) === '15:20' && new Date(N.at).getDate() === 26, 'a new player who first played Wednesday 15:20: the first note Thursday 15:20: ' + new Date(N.at).toString().slice(0, 21));
+  play(n, at(2, 13, 20), 12);
+  const N = HE.plan(n, C(n, at(2, 13, 40)), at(2, 13, 40));
+  ok(all(N).filter((q) => q.p === 'lunch').every((q) => hm(q.at) === '13:20') && all(N).some((q) => q.p === 'lunch'), 'a new player who first played Wednesday 13:20: his lunch notes at 13:20: ' + all(N).map((q) => q.p + ' ' + hm(q.at)).slice(0, 4).join(', '));
   const o = mk({ eng: { her: { ok: 1 } } });
   play(o, at(2, 23, 5), 12);
-  ok(hm(HE.plan(o, C(o, at(2, 23, 30)), at(2, 23, 30)).at) === '20:50', 'a new night owl: told at 20:50, never in the quiet hours');
+  ok(all(HE.plan(o, C(o, at(2, 23, 30)), at(2, 23, 30))).filter((q) => q.p === 'evening').every((q) => hm(q.at) === '20:50'), 'a new night owl: his evening notes at 20:50, never in the quiet hours');
   // the record survives a save and a broken one is made safe
   const back = PU.pulseState({ eng: { pulse: JSON.parse(JSON.stringify(PU.pulseState(s))) } });
   ok(JSON.stringify(back.mins) === JSON.stringify(PU.pulseState(s).mins) && back.st.wd[19] === 40, 'the minutes per hour survive being saved and loaded');
@@ -66,28 +66,27 @@ const C = (s, now, o = {}) => ({ unlocked: 12, chestDay: '2026-11-23', dailyOn: 
   const e = mk(); play(e, at(0, 12, 0), 20); const m0 = PU.pulseState(e).mins.wd[12]; PU.open(e, at(14, 12, 0));
   ok(Math.abs(PU.pulseState(e).mins.wd[12] - m0 / 2) < 0.05, `two weeks on, an old window counts half (${m0} > ${PU.pulseState(e).mins.wd[12]} minutes)`);
 }
-{ // 2. how many: earned by his taps over the last six notes
-  const W = { days: 9, wd: [{ h: 18, m: 0, len: 1, min: 60 }], we: [], gaps: new Array(24).fill(false), first: 18 * 60, weekend: false };
-  const who = (taps, n = 6) => { const s = mk({ eng: { her: { ok: 1, sent: Array.from({ length: n }, (_, i) => ({ t: at(-40 + i * 3, 18), id: 'spin', open: i < taps ? 1 : 0 })) } } }); return s; };
-  const run = (s, o = {}) => { const p = HE.plan(s, { unlocked: 12, chestDay: '2026-11-23', dailyOn: true, giftOk: true, spins: 1, flame: 3, starsToChest: 1, hour: -1, win: { ...W, ...o }, seg: HE.segment({ stage: 'regular' }, { back: 0.3 }) }, at(0, 20)); return p ? [p, ...p.more].map((q) => q.at) : []; };
-  const span = (ats) => { const d = ats.map((t) => Math.round((t - at(0, 18)) / DAY)); return d; };
-  const maxIn7 = (ats) => Math.max(0, ...ats.map((t) => ats.filter((u) => u <= t && u > t - 6.5 * DAY).length));
-  const gapMin = (ats) => Math.min(99, ...ats.slice(1).map((t, i) => Math.round((t - ats[i]) / DAY)));
+{ // 2. how many (2026-12-08): his taps over the last six notes set two or three a day for three days, then fewer
+  const W = { days: 9, wd: [{ h: 8, m: 0, len: 1, min: 20 }, { h: 12, m: 40, len: 1, min: 20 }, { h: 18, m: 0, len: 1, min: 60 }], we: [], gaps: new Array(24).fill(false), first: 18 * 60, weekend: false };
+  const who = (taps, n = 6) => mk({ eng: { her: { ok: 1, sent: Array.from({ length: n }, (_, i) => ({ t: at(-40 + i * 3, 18), id: 'spin', open: i < taps ? 1 : 0 })) } } });
+  const ctx = { unlocked: 12, chestDay: '2026-11-23', dailyOn: true, giftOk: true, spins: 1, flame: 3, starsToChest: 1, hour: -1, seg: HE.segment({ stage: 'regular' }, { back: 0.3 }) };
+  const run = (s, o = {}) => { const p = HE.plan(s, { ...ctx, win: { ...W, ...o } }, at(0, 7)); return p ? [p, ...p.more] : []; };
+  const days = (L) => L.map((q) => Math.round((q.at - at(0, 12)) / DAY));
+  const most = (L) => Math.max(...[0, 1, 2, 3].map((d) => days(L).filter((x) => x === d).length));
+  const apart = (L) => L.slice(1).every((q, i) => q.at - L[i].at >= 3 * HOUR);
   const hi = run(who(3)), mid = run(who(1)), lo = run(who(0)), fr = run(who(0, 2));
-  ok(HE.cadence(who(3)) === 'daily' && HE.cadence(who(1)) === 'other' && HE.cadence(who(0)) === 'weekly' && HE.cadence(who(0, 2)) === 'fresh', 'cadence from the tap rate: 3/6 daily, 1/6 every other day, 0/6 weekly, two notes only: too few to judge');
-  ok(gapMin(hi) === 1 && maxIn7(hi) === 4, `40% or more tapped: one a day, four in a week at most (days ${span(hi).join(', ')})`);
-  ok(gapMin(mid) >= 2 && maxIn7(mid) <= 3, `10% to 40%: every other day at most (days ${span(mid).join(', ')})`);
-  ok(gapMin(lo) >= 7 && maxIn7(lo) === 1, `under 10%: weekly (days ${span(lo).join(', ')})`);
-  ok(fr.length === 6 && span(fr).join() === '1,2,4,8,15,30', `too few notes to judge: the series as before (days ${span(fr).join(', ')})`);
-  // a weekend player: one extra note on a weekend day, beyond his cadence
-  const wl = run(who(0), { weekend: true, we: [{ h: 10, m: 0, len: 2, min: 50 }] }), wd = wl.filter((t) => [0, 6].includes(new Date(t).getDay()));
-  ok(wl.length === lo.length + 1 && wd.length >= 1 && new Date(wd[0]).getHours() === 9, `a weekend player under 10%: one extra note on the weekend, at 9:50 (days ${span(wl).join(', ')})`);
-  const wh = run(who(3), { weekend: true, we: [{ h: 10, m: 0, len: 2, min: 50 }] });
-  ok(wh.length <= 6 && maxIn7(wh) <= 5, `the extra weekend note never makes more than six in a series, nor more than one over the cap (days ${span(wh).join(', ')})`);
-  // six unanswered: the series ends; nothing more until he comes back
-  const s = who(3); const P = HE.plan(s, { unlocked: 12, chestDay: '2026-11-23', dailyOn: true, giftOk: true, spins: 1, flame: 3, starsToChest: 1, hour: -1, win: W, seg: HE.segment({ stage: 'regular' }, { back: 0.3 }) }, at(0, 20));
-  const all = [P, ...P.more]; HE.opened(s, '', all[all.length - 1].at + DAY);
-  ok(all.length <= 6 && HE.herState(s).ignored === all.length && HE.cadence(s) === 'weekly', `the whole series unanswered (${all.length}): filed as ignored, and the next series is weekly`);
+  ok(HE.cadence(who(3)) === 'daily' && HE.cadence(who(1)) === 'other' && HE.cadence(who(0)) === 'weekly' && HE.cadence(who(0, 2)) === 'fresh', 'cadence from the tap rate: 3/6 taps, 1/6, 0/6, two notes only: too few to judge');
+  ok(most(hi) === 3 && apart(hi) && hi.length <= HE.HERALD.slots && ['morning', 'lunch', 'evening'].every((k) => hi.some((q) => q.p === k)), `a player who taps: three a day (breakfast, lunch, evening), three hours apart (days ${days(hi).join(', ')})`);
+  ok(most(mid) === 2 && apart(mid), `a player who taps now and then: two a day (days ${days(mid).join(', ')})`);
+  ok(most(fr) === 2 && apart(fr), `a new player: two a day (days ${days(fr).join(', ')})`);
+  ok(most(lo) === 1, `a player who never taps: one a day at most (days ${days(lo).join(', ')})`);
+  ok([hi, mid, lo, fr].every((L) => days(L).slice(-2).join() === '15,30' && L.every((q) => !HE.quietAt(q.at))), 'every series backs off to day 15 and day 30, and nothing lands in the quiet hours');
+  // a part of the day he never answers is dropped for him
+  const pd = mk({ eng: { her: { ok: 1, part: { morning: [0, 6], evening: [3, 6] } } } });
+  ok(!run(pd).some((q) => q.p === 'morning') && run(pd).some((q) => q.p === 'evening'), 'six breakfast notes never opened while his evening ones are: no more breakfast notes for him');
+  // the whole series unanswered: filed, and the next series is one a day
+  const s = who(3), L = run(s); HE.opened(s, '', L[L.length - 1].at + DAY);
+  ok(HE.herState(s).ignored === L.length && HE.cadence(s) === 'weekly', `the whole series unanswered (${L.length}): filed as ignored, and the next series is one a day`);
 }
 { // 3. tones and variants: the game learns which words this player taps
   const rich = { unlocked: 3, spins: 2, spinLeft: 1, flame: 3, stuck: 4, stuckBoost: 'Stone Shell', starsToWorld: 2, nextWorld: 'Frost Peak', starsToChest: 1, chestSkin: true, nextBoss: 12, bossKind: 'snake', nextFoe: 'monkey', quest: 'The Lost Egg', chestDay: '2026-11-01', dailyOn: true, videosOn: true, videoDay: '2026-11-01', premium: true, charges: 0, chargeMax: 3, premDay: '2026-11-01', allDone: true, newContent: true, giftOk: true };
@@ -95,10 +94,11 @@ const C = (s, now, o = {}) => ({ unlocked: 12, chestDay: '2026-11-23', dailyOn: 
   ok(HE.CATALOGUE.every((e) => e.vars.length >= 3 && e.vars.length <= 5 && ['real', 'cheeky', 'progress'].every((t) => e.vars.some((v) => v.tone === t)) && new Set(e.vars.map((v) => v.k)).size === e.vars.length), 'every note has 3 to 5 variants, all three tones, each its own key');
   ok(HE.CATALOGUE.every((e) => e.vars.filter((v) => !v.ok).length >= 3), 'and at least three that need nothing more than the note itself');
   const texts = []; for (const e of HE.CATALOGUE) for (const v of e.vars) for (const c of [rich, { ...rich, spins: 1, flame: 2, starsToWorld: 1, chestSkin: false }]) texts.push(v.t(c, at(5, 18), at(0, 18)).join(' / '));
-  const money = texts.filter((t) => /coin|price|buy|sale|offer|shop|\$|deal|discount|store|premium|limited|hurry/i.test(t));
-  ok(!money.length, `no money words in any of ${texts.length} lines (coin, price, buy, sale, offer, shop, $)` + (money.length ? ': ' + money[0] : ''));
+  const money = texts.filter((t) => /\$|€|£|usd|dollar|\bpacks?\b|premium|hurry|last chance|buy now/i.test(t));
+  ok(!money.length, `2026-12-08: in-game coins and looks only: no real money, packs, Premium or pressure in any of ${texts.length} lines` + (money.length ? ': ' + money[0] : ''));
   ok(texts.every((t) => t.length <= 60 + 3 + 120 && t.split(' / ')[0].length <= 60 && t.split(' / ')[1].length <= 120), 'every title fits 60 letters and every line 120 (Reminders.java clips there)');
-  ok(HE.CATALOGUE.every((e) => e.vars.every((v) => { const p = typeof v.pic === 'function' ? v.pic(rich) : v.pic; return HE.PICS.includes(p); })), 'every variant names a picture that ships: ' + HE.PICS.join(' '));
+  const shipped = fs.readdirSync(new URL('../android/app/src/main/res/drawable-nodpi/', import.meta.url)).filter((f) => /^note_.*\.jpg$/.test(f)).map((f) => f.slice(5, -4));
+  ok(HE.PICS.every((k) => shipped.includes(k)) && HE.CATALOGUE.every((e) => e.vars.every((v) => { let p = v.pic || e.pic || 'hen'; if (typeof p === 'function') p = p(rich, at(5, 18)); return HE.PICS.includes(p) || p === 'eggs'; })), `every note names a picture card that ships (${shipped.length} cards in drawable-nodpi)`);
   // the cast's lines only when they are true
   const boss = HE.entry('boss'), ok1 = (c) => boss.vars.filter((v) => !v.ok || v.ok(c, G)).map((v) => v.k);
   const c1 = boss.vars.find((v) => v.k === 'c1'), w = (c) => c1.t(c).join(' ');
@@ -136,6 +136,25 @@ const C = (s, now, o = {}) => ({ unlocked: 12, chestDay: '2026-11-23', dailyOn: 
   ok(HE.plan(mk({ eng: { her: { ok: 1 } } }), { ...rich, child: true, hour: 18, seg: G }, at(0, 20)) === null, 'a child profile: no note at all');
   const all = []; for (const h of [5, 8, 9, 12, 20, 21, 23]) { const p = HE.plan(mk({ eng: { her: { ok: 1 } } }), { ...rich, hour: h, seg: G }, at(0, 20)); if (p) all.push(p, ...p.more); }
   ok(all.length > 20 && all.every((q) => new Date(q.at).getHours() >= 9 && new Date(q.at).getHours() < 21), `${all.length} notes over seven usual hours: none between 21:00 and 09:00`);
+}
+{ // 4. personal notes (2026-12-08): his coins, his own deal of the day, the looks, the sale, Christmas, co-op; each tap lands on the thing
+  const now = at(15, 21, 30), D = (k) => PU.dayOf(at(15 + k, 12));
+  const deals = {}; for (let k = 0; k < 8; k++) deals[D(k)] = { key: 'hen:pirate', name: 'Pirate Captain', price: 2630, was: 3750 };
+  const c = { unlocked: 23, levels: 60, coins: 2600, looks: [{ key: 'skin:speckled', name: 'Speckled Egg', price: 1500 }, { key: 'hen:skier', name: 'Ski Champ', price: 2450 }, { key: 'hen:santa', name: 'Santa Hen', price: 2700 }], deals,
+    sales: { [D(2)]: { name: 'Christmas outfits', keys: ['hen:santa', 'hen:elf', 'hen:reindeer'], list: 'Santa Hen, Little Elf and Reindeer', ends: 'Sunday' } }, xmasLeft: [{ key: 'hen:elf', name: 'Little Elf' }], coopDays: -1, chestDay: PU.dayOf(now), dailyOn: true, giftOk: true, hour: -1, seg: HE.segment({ stage: 'regular' }, { back: 0.3 }) };
+  const s = mk({ eng: { her: { ok: 1, sent: Array.from({ length: 6 }, (_, i) => ({ t: at(i, 12), id: 'spin', open: i < 3 ? 1 : 0 })) } } }), P = HE.plan(s, c, now), L = [P, ...P.more], ids = L.map((q) => q.id);
+  ok(['deal', 'xmas', 'coop', 'next', 'sale'].every((i) => ids.includes(i)), 'a week of notes speaks of his deal of the day, the sale, Christmas, co-op and his next level: ' + ids.join(' '));
+  const dl = L.find((q) => q.id === 'deal'), sl = L.find((q) => q.id === 'sale');
+  ok(dl.key === 'hen:pirate' && dl.pic === 'look_pirate' && /2,630|3,750|Pirate Captain/.test(dl.title + dl.text) && dl.land === 'deal', `today's deal: his own item, its card and its price in coins: "${dl.title} / ${dl.text}"`);
+  ok(sl && new Date(sl.at).toDateString() === new Date(at(17, 12)).toDateString() && sl.key === 'hen:santa', 'the sale note only on the sale day itself');
+  ok(L.filter((q) => q.id === 'coop').every((q) => q.p === 'evening' || [0, 6].includes(new Date(q.at).getDay())), 'co-op is suggested in the evening or at the weekend (a friend is around)');
+  ok(HE.candidates({ ...c, coins: 2500 }, c.seg, at(16, 19), now, [], null, 'evening').some((q) => q.id === 'afford') && !HE.candidates({ ...c, coins: 1000 }, c.seg, at(16, 19), now, [], null, 'evening').some((q) => q.id === 'afford'), 'a look his coins buy is told only when his coins really buy it');
+  const nr = HE.entry('near'), nc = { ...c, coins: 2400, perWin: 40 };
+  ok(nr.when(nc) && /50 coins to Santa Hen|Ski Champ/.test(nr.vars[0].t(nc).join(' ')) && !nr.when({ ...c, coins: 1000, looks: [{ key: 'hen:santa', name: 'Santa Hen', price: 2700 }] }), 'a look a few wins away is told; one far away is not: ' + nr.vars[0].t(nc).join(' / '));
+  const r = HE.opened(s, dl.tag, dl.at + HOUR);
+  ok(r.hit && r.land === 'deal' && r.key === 'hen:pirate', 'a tap on the deal note opens the shop on that very item');
+  ok(!HE.candidates({ ...c, xmasLeft: [] }, c.seg, at(16, 19), now, [], null, 'evening').some((q) => q.id === 'xmas') && !HE.entry('xmas').when(c, new Date(2027, 0, 9, 19).getTime()), 'the Christmas note only while he lacks a Christmas look, and only until January 6');
+  ok(L.filter((q) => ['chest', 'gift', 'coins', 'level', 'spin'].includes(q.pic.replace('_x', ''))).every((q) => q.pic.endsWith('_x') === HE.xmasDay(q.at)), 'in the season the chest, gift, coins, level and spin cards come in snow');
 }
 console.log(bad ? `${bad} FAILED` : 'all ok');
 process.exit(bad ? 1 : 0);

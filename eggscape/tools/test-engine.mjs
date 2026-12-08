@@ -178,9 +178,9 @@ const HOUR = 3600000, DAY = 24 * HOUR, T0 = new Date(2026, 10, 24, 18, 0, 0).get
   ok(HE.askNow(s, { moment: 'spin', won3: true, won5: true, sess: 99, days: ['2026-12-20', '2026-12-21', '2026-12-22'] }, T0) && HE.herState(s).asks === 7, 'no cap in total: it keeps coming back at that pace');
   HE.answer(s, true, T0);
   const P = HE.plan(s, C({ spins: 1 }), T0), at = new Date(P.at);
-  ok(P.id === 'spin' && P.land === 'spin' && at.getHours() === 18 && P.at - T0 >= HE.HERALD.minAheadH * HOUR && P.at - T0 <= 48 * HOUR, 'a banked spin, tomorrow at the hour he plays: ' + P.title);
-  const night = HE.plan(s, C({ spins: 1, hour: 23 }), T0), early = HE.plan(s, C({ spins: 1, hour: 5 }), T0);
-  ok([night, ...night.more].every((q) => new Date(q.at).getHours() === 20) && [early, ...early.more].every((q) => new Date(q.at).getHours() === 9), 'a night owl is told at 20:00, an early bird at 09:00: never in the quiet hours');
+  ok([P, ...P.more].some((q) => q.id === 'spin' && q.land === 'spin') && P.at - T0 >= HE.HERALD.minAheadH * HOUR && P.at - T0 <= 30 * HOUR, 'a banked spin is told in the first day of the series: ' + [P, ...P.more].find((q) => q.id === 'spin').title);
+  const night = HE.plan(s, C({ spins: 1, hour: 23 }), T0);
+  ok([night, ...night.more].every((q) => !HE.quietAt(q.at) && new Date(q.at).getHours() >= 7 && new Date(q.at).getHours() < 21), '2026-12-08: never in the quiet hours (21:00 to 07:30), whatever his hour');
   // truthfulness: every note's thing is true at the moment it shows; nothing true, nothing sent
   const all = [];
   const states = [C({ spins: 1 }), C({ spinLeft: 1 }), C({ starsToChest: 1, chestSkin: true }), C({ chestDay: '2026-11-24' }), C({ flame: 4 }), C({ stuck: 14, stuckBoost: 'Stone Shell', seg: SEG({ m: { mood: 'stuck' } }) }), C({ starsToWorld: 2, nextWorld: 'Frost Peak' }), C({ nextBoss: 15 }), C({ quest: 'The Lost Egg' }),
@@ -189,20 +189,22 @@ const HOUR = 3600000, DAY = 24 * HOUR, T0 = new Date(2026, 10, 24, 18, 0, 0).get
   const lie = all.filter(({ q, c }) => !HE.entry(q.id).when(c, q.at, T0) || (HE.entry(q.id).who && !HE.entry(q.id).who(c.seg)));
   const ids = new Set(all.map(({ q }) => q.id));
   ok(!lie.length && ['spin', 'spin1', 'chest1', 'daily', 'flame', 'helper', 'world', 'boss', 'quest', 'charge', 'videos', 'newbie', 'fresh', 'back3', 'back7', 'back14', 'back30'].every((i) => ids.has(i)), `${all.length} notes over ${states.length} players, every catalogue entry used, none untrue at its moment` + (lie.length ? ': ' + lie[0].q.id : ''));
-  const bare = HE.plan(mk({ eng: { her: { ok: 1 } } }), { hour: 18, chestDay: '', dailyOn: false, unlocked: 2, giftOk: false, seg: SEG() }, T0);
-  ok(bare === null, 'nothing real waiting (no chest, no spin, no gift yet): no note at all');
-  ok(HE.plan(mk({ eng: { her: { ok: 1 } } }), C({ chestDay: '2026-11-25' }), new Date(2026, 10, 25, 7).getTime()).at > new Date(2026, 10, 26, 0).getTime(), 'the daily chest already opened today: its note is for a day when it is really back');
-  ok(!HE.CATALOGUE.some((e) => { const t = e.vars.map((v) => JSON.stringify(v.t(C({ spins: 1, flame: 3, stuck: 4, stuckBoost: 'x', starsToWorld: 2, nextWorld: 'W', nextBoss: 5, quest: 'Q', unlocked: 3 }), T0 + 5 * DAY, T0))).join() + JSON.stringify(e.text(C({ spins: 1, flame: 3, stuck: 4, stuckBoost: 'x', starsToWorld: 2, nextWorld: 'W', nextBoss: 5, quest: 'Q', unlocked: 3 }), T0 + 5 * DAY, T0)) + JSON.stringify(e.voice || {}); return /buy|sale|offer|deal|price|\$|discount|shop|store|premium|unlock everything|limited|hurry|last chance/i.test(t); }), 'no note speaks of money, prices, the shop or pressure');
+  const bare = HE.plan(mk({ eng: { her: { ok: 1 } } }), { hour: 18, chestDay: '', dailyOn: false, unlocked: 2, allDone: true, giftOk: false, seg: SEG() }, T0);
+  ok(bare === null, 'nothing real waiting (no chest, no spin, no level left, no gift yet): no note at all');
+  const ch = HE.plan(mk({ eng: { her: { ok: 1 } } }), C({ chestDay: '2026-11-25' }), new Date(2026, 10, 25, 7).getTime()), chd = [ch, ...ch.more].filter((q) => q.id === 'daily');
+  ok(chd.length && chd.every((q) => q.at > new Date(2026, 10, 26, 0).getTime()), 'the daily chest already opened today: its note is for a day when it is really back');
+  ok(!HE.CATALOGUE.some((e) => { const t = e.vars.map((v) => JSON.stringify(v.t(C({ spins: 1, flame: 3, stuck: 4, stuckBoost: 'x', starsToWorld: 2, nextWorld: 'W', nextBoss: 5, quest: 'Q', unlocked: 3 }), T0 + 5 * DAY, T0))).join() + JSON.stringify(e.text(C({ spins: 1, flame: 3, stuck: 4, stuckBoost: 'x', starsToWorld: 2, nextWorld: 'W', nextBoss: 5, quest: 'Q', unlocked: 3 }), T0 + 5 * DAY, T0)) + JSON.stringify(e.voice || {}); return /\$|€|£|usd|dollar|\bpacks?\b|premium|unlock everything|hurry|last chance|buy now/i.test(t); }), '2026-12-08: notes may speak of in-game coins and looks, never of real money, packs, Premium or pressure');
   // timing and restraint: one a day, three a week, the series backs off, six unanswered and it stops
   const w = mk({ eng: { her: { ok: 1 } } }), W = HE.plan(w, C({ spins: 1, flame: 3, starsToChest: 1 }), T0), ats = [W.at, ...W.more.map((m) => m.at)], dd = ats.map((t) => Math.round((t - T0) / DAY));
   const week = Math.max(...ats.map((t) => ats.filter((u) => u > t - 7 * DAY && u <= t).length)), gaps = dd.slice(1).map((d, i) => d - dd[i]);
-  ok(ats.length === 6 && new Set(ats.map((t) => new Date(t).toDateString())).size === 6 && week <= HE.HERALD.week && gaps[2] >= 2 && gaps[4] >= 7, `a series of ${ats.length} on days ${dd.join(', ')}: one a day, at most ${week} in any seven, every other day after two, weekly after four, then nothing`);
+  const perDay = (d) => ats.filter((t) => new Date(t).toDateString() === new Date(T0 + d * DAY).toDateString()).length;
+  ok(ats.length <= HE.HERALD.slots && [0, 1, 2, 3, 4, 5, 6, 7].every((d) => perDay(d) <= 3) && ats.slice(1).every((t, i) => t - ats[i] >= 3 * HOUR) && dd.slice(-2).join() === '15,30', `a series of ${ats.length} on days ${dd.join(', ')}: three a day at most, three hours apart, then backing off to days 8, 15 and 30`);
   // 2026-12-05: the gift is told without its amount (a note never counts money; test-herald.mjs scans every variant)
-  ok(W.more.slice(-4).map((m) => m.id).join() === 'back3,back7,back14,back30' && W.more.slice(-4).every((m) => !/coin|\d{3}/i.test(m.title + m.text)), 'away 3, 7, 14, 30 days: the welcome-back gift, growing (director.js gives it on return), never with its amount: ' + W.more.slice(-4).map((m) => m.title).join(' > '));
+  ok(W.more.slice(-3).map((m) => m.id).join() === 'back7,back14,back30' && W.more.some((m) => m.id === 'back3') && W.more.filter((m) => m.id.startsWith('back')).every((m) => !/coin|\d{3}/i.test(m.title + m.text)), 'away 3, 7, 14, 30 days: the welcome-back gift, growing (director.js gives it on return), never with its amount: ' + W.more.slice(-4).map((m) => m.title).join(' > '));
   HE.opened(w, '', W.more[1].at + HOUR);
-  ok(HE.herState(w).n === 3 && HE.herState(w).ignored === 3, 'he came back by himself after three: three filed as sent, unanswered');
+  ok(HE.herState(w).n === 3 && HE.herState(w).ignored === 3 && HE.herState(w).sent.every((q) => ['morning', 'lunch', 'evening'].includes(q.p)), 'he came back by himself after three: three filed as sent, unanswered, each with its part of the day');
   const W2 = HE.plan(w, C({ spins: 1 }), W.more[1].at + 2 * HOUR), w2 = [W2.at, ...W2.more.map((m) => m.at)], sent = HE.herState(w).sent.map((q) => q.t);
-  ok(w2.every((t) => sent.filter((u) => u > t - 7 * DAY && u <= t).length + w2.filter((u) => u > t - 7 * DAY && u <= t).length <= HE.HERALD.week), 'the weekly cap counts the notes that already fired');
+  ok(w2.every((t) => !sent.some((u) => Math.abs(u - t) < 3 * HOUR)), 'the next series keeps three hours from the notes that already fired');
   ok(HE.opened(w, '', W2.at - HOUR).fired === false && HE.herState(w).n === 3, 'he opened the game before the next was due: all cancelled, not counted');
   const r = (HE.plan(w, C({ spins: 1 }), T0 + 40 * DAY), HE.opened(w, 'spin', HE.herState(w).plan.at + HOUR));
   ok(r.hit && r.land === 'spin' && HE.herState(w).opened === 1 && HE.herState(w).ignored === 0, 'opened from a note: counted, and the tap lands on the spin page');
@@ -215,8 +217,7 @@ const HOUR = 3600000, DAY = 24 * HOUR, T0 = new Date(2026, 10, 24, 18, 0, 0).get
   const plain = { ...rich, flame: 0, stuck: 0 };
   const stuck = one(SEG({ m: { mood: 'stuck' } }), rich), cruise = one(SEG({ m: { mood: 'cruising' } }), rich), fan = one(SEG({ m: { video: 'fan' } }), plain), shy = one(SEG({ m: { video: 'shy' } }), plain), payer = one(SEG({ m: { spender: 'payer' } }), plain);
   ok(stuck[0] === 'helper' && cruise[0] !== 'helper' && fan.includes('videos') && !shy.includes('videos') && !payer.includes('videos') && payer.includes('charge') && !shy.includes('charge'), `segments get their own order: stuck ${stuck[0]}, cruising ${cruise[0]}; videos for the fan only (${fan.join(' ')}); the free charge for the payer (${payer.join(' ')})`);
-  const day1 = (b) => { const p = HE.plan(mk({ eng: { her: { ok: 1 } } }), C({ seg: SEG({ back: b }), starsToWorld: 2, nextWorld: 'W', dailyOn: false }), T0); return Math.round((p.at - T0) / DAY); };
-  ok(day1(0.9) > 1 && day1(0.1) === 1, `likely to come back anyway: no day-one note about progress (first note on day ${day1(0.9)}, against day ${day1(0.1)})`);
+  // 2026-12-08 (mykee: "at least send 2 to 3 notifications per day"): the old day-one restraint for a player likely to come back is gone
   ok(HE.segment({ stage: 'veteran', mood: 'flow', spender: 'payer', video: 'none' }, { back: 0.7 }).key === 'veteran/cruising/payer/likely', 'a segment from the Brain and the Oracle: ' + HE.segment({ stage: 'veteran', mood: 'flow', spender: 'payer', video: 'none' }, { back: 0.7 }).key);
   let led = null; HE.plan(mk({ eng: { her: { ok: 1 } } }), C({ spins: 1, flame: 3, lead: (c, m) => { led = m; return [...c].reverse(); } }), T0);
   ok(led === 'note', 'the Conductor is asked which engine\'s note leads');

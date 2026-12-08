@@ -168,7 +168,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   ENG.boot(save);
   const RB = rng(seed * WORLD.spendDice + 11), yb = (p) => RB() < p, looks = {}; // 0.8.21 spend821: the new spending's own dice; things he looked at in the shop
   const sideWant = {}, sideAtt = {}, RS = rng(seed * 31 + 7), ys = (p) => RS() < p; // 0.8.17 side quests: which he takes, his tries at each (their own dice, so the road's draws stay as they were)
-  let alive = true, lastEnd = '', cheered = false, plan = null, lastNoteDay = '', premium = false, cardsNow = 0, pending = { id: 0, n: 0 }, online = true, bonusWins = 0, bonusAt = 0, dayIn = { day: '', n: 0 };
+  let alive = true, lastEnd = '', cheered = false, plan = null, lastNoteDay = '', dayNotes = 0, premium = false, cardsNow = 0, pending = { id: 0, n: 0 }, online = true, bonusWins = 0, bonusAt = 0, dayIn = { day: '', n: 0 };
   // coins from videos, video spins and daily gifts in one day (the Mint's DAY ceiling). Banked free spins are counted
   // apart (freeSpins): most come from fresh wins, one for every three new levels, so they are paid by progress, not by the day
   const dayAdd = (now, n, why) => { const k = dayKey(now); if (dayIn.day !== k) dayIn = { day: k, n: 0, by: {} }; dayIn.by[why] = (dayIn.by[why] || 0) + Math.max(0, n); if (why !== 'freeSpins') dayIn.n += Math.max(0, n); if (dayIn.n > S.dayMax) { S.dayMax = dayIn.n; S.dayTop = { ...dayIn.by }; } S.freeSpinMax = Math.max(S.freeSpinMax || 0, dayIn.by.freeSpins || 0); };
@@ -288,8 +288,8 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
       for (const q of plan ? [plan, ...(plan.more || [])] : []) if (now >= q.at) {
         S.notes++; S.noteIds[q.id] = (S.noteIds[q.id] || 0) + 1; const nd = dayKey(q.at), hr = new Date(q.at).getHours();
         if (opt.check && !opt.before) { const e = HE.entry(q.id); if (!e) fail('a note not in the catalogue: ' + q.id); }
-        if (nd === lastNoteDay) { S.notesSameDay++; fail('two reminders on ' + nd); } lastNoteDay = nd;
-        if (hr >= HE.HERALD.quietFrom || hr < HE.HERALD.quietTo) fail('a reminder in the quiet hours: ' + hr);
+        if (nd === lastNoteDay) { S.notesSameDay++; if (++dayNotes > 3) fail('more than three reminders on ' + nd); } else dayNotes = 1; lastNoteDay = nd; // 2026-12-08: up to three a day (breakfast, lunch, evening)
+        if (HE.quietAt(q.at)) fail('a reminder in the quiet hours: ' + hr);
         if (!from && (pulled ? q === pulled : yes(P.tap))) { from = q.id; S.notesTapped++; }
       }
       plan = null;

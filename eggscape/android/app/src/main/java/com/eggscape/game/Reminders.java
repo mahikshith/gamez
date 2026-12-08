@@ -42,28 +42,22 @@ public class Reminders extends BroadcastReceiver {
     static final int NOTE_ID = 7101;
     static final int TEST_NOTE_ID = 7105;
     static final int REQ = 7102;
-    static final int SLOTS = 6; // the series of herald.js (HERALD.series)
+    static final int SLOTS = 16; // the series of herald.js (HERALD.slots: up to three a day for three days, then fewer)
     static final int TEST = SLOTS; // the Settings test note: its own alarm, never cancelled by opening the game
 
     /**
-     * 2026-12-05 (the strategy: "On Android, each note shows the villain or chick it talks about (the game's own art) and
-     * a Play button"). herald.js hands each note a tag "id~variant~picture"; the picture is one of these, drawn from the
-     * game's own art (res/drawable-nodpi/note_*.png, 512x256). The whole tag comes back to the game on a tap, so the
-     * Herald can learn which words this player taps.
+     * 2026-12-08 (mykee: "a notification with nothing but the frog in it ... prepare a certain set of imagery for
+     * notification cards"): herald.js hands each note a tag "id~variant~picture"; the picture names a card drawn from the
+     * game's own art by tools/note-cards.cjs (res/drawable-nodpi/note_<picture>.jpg, 960x480: a scene, never a lone
+     * creature). Looked up by name, so a new card needs no change here; an unknown name falls back to the hen's card.
+     * The whole tag comes back to the game on a tap, so the Herald can learn which words and times this player taps.
      */
-    static int picture(String tag) {
+    static int picture(Context c, String tag) {
         String[] p = tag == null ? new String[0] : tag.split("~");
         String k = p.length > 2 ? p[2] : "";
-        switch (k) {
-            case "hen": return R.drawable.note_hen;
-            case "chick": return R.drawable.note_chick;
-            case "frog": return R.drawable.note_frog;
-            case "snake": return R.drawable.note_snake;
-            case "raccoon": return R.drawable.note_raccoon;
-            case "weasel": return R.drawable.note_weasel;
-            case "monkey": return R.drawable.note_monkey;
-            default: return 0;
-        }
+        if (!k.matches("[a-z0-9_]{1,40}")) k = "hen";
+        int id = c.getResources().getIdentifier("note_" + k, "drawable", c.getPackageName());
+        return id != 0 ? id : c.getResources().getIdentifier("note_hen", "drawable", c.getPackageName());
     }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
@@ -97,7 +91,7 @@ public class Reminders extends BroadcastReceiver {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null || nm.getNotificationChannel(CHANNEL) != null) return;
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_DEFAULT);
-            ch.setDescription("A note when a spin, a chest or a gift is waiting. One a day at most, never at night.");
+            ch.setDescription("A note when a chest, a spin, a gift or a new look is waiting. A few a day at most, never at night.");
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         } catch (Throwable t) { /* optional */ }
@@ -238,11 +232,15 @@ public class Reminders extends BroadcastReceiver {
             channel(c);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
             b.setSmallIcon(R.drawable.ic_stat_egg).setContentTitle(title).setContentText(text == null ? "" : text).setContentIntent(tap).setAutoCancel(true).setOnlyAlertOnce(true).setColor(0xFFE8A020);
-            int pic = test ? R.drawable.note_hen : picture(id);
+            int pic = picture(c, test ? "test~r1~hen" : id);
             if (pic != 0) {
                 try { // the villain or chick of the note, large when the note is opened out; a missing picture leaves the plain note
                     Bitmap bmp = BitmapFactory.decodeResource(c.getResources(), pic);
-                    if (bmp != null) b.setLargeIcon(bmp).setStyle(new Notification.BigPictureStyle().bigPicture(bmp).bigLargeIcon((Icon) null).setSummaryText(text == null ? "" : text));
+                    if (bmp != null) { // the collapsed note: the card's middle square (every card keeps its star there); opened out: the whole card
+                        int sq = Math.min(bmp.getWidth(), bmp.getHeight());
+                        Bitmap mid = Bitmap.createBitmap(bmp, (bmp.getWidth() - sq) / 2, (bmp.getHeight() - sq) / 2, sq, sq);
+                        b.setLargeIcon(mid).setStyle(new Notification.BigPictureStyle().bigPicture(bmp).bigLargeIcon((Icon) null).setSummaryText(text == null ? "" : text));
+                    }
                 } catch (Throwable t) { /* the plain note */ }
             }
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_egg), "Play", tap).build()); // opens the game exactly like a tap on the note

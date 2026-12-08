@@ -50,6 +50,7 @@ import { createPurse } from './ui/purse.js'; // 2026-11-23: one coin-gain effect
 import { createLanding, createPrizePop } from './ui/landing.js'; // 0.8.17: every reward lands on its page (the purse and the bag), every video says what it gave
 import * as DR from './director.js'; // 2026-11-20: the Director (help ladder, freebies, trials, home nudges)
 import * as OF from './offers.js'; // 2026-11-16: the offer engine, the age question and child-safe mode
+import { dayOf as dayKeyOf } from './engine/pulse.js'; // 2026-12-08 the Herald's day keys (the personal notes, noteDeals)
 import * as ENG from './engine/index.js'; // 0.8.15: the background subsystems (Ledger, Pulse, Oracle, Conductor, Herald) behind one safe face
 import * as SP from './spin.js'; // 0.8.15: the Lucky Spin's rules
 import * as PZ from './prize.js'; // 0.8.21: the perfect run (six first-try three-star wins in a row open a chest)
@@ -423,7 +424,29 @@ function waitingCtx() {
     chestDay: w.daily || '', dailyOn: true, videosOn: !!ads.moneyShop && !ads.premium, videoDay: adDay, premium: !!ads.premium, charges: w.charges || 0, chargeMax: E.MAX_CHARGES, premDay: w.premDay || '',
     starsToWorld: wk > 0 ? Math.max(0, envNeed(wk) - total) : 0, nextWorld: wk > 0 ? WORLDS[wk] : '', nextBoss: nx && nx.boss && !won(nx.id) && playable(nextIdx()) ? nx.id : 0, quest: '', flame: DR.hotCount(save),
     stuck, stuckBoost: stuck && bag.length ? E.BOOSTERS[bag[0]].name : '', unlocked: save.unlocked || 1, allDone: LEVELS.every((L) => won(L.id)), newContent: false, giftOk: !earlyDays(),
-    bossKind: nx && nx.boss ? String(nx.boss) : '', nextFoe: nx ? (nx.boss ? String(nx.boss) : ['monkey', 'weasel', 'snake', 'frog', 'raccoon'].find((k) => nx[k]) || '') : '' }; // 2026-12-05: who a cheeky note may talk as (herald.js: only when he is really there)
+    bossKind: nx && nx.boss ? String(nx.boss) : '', nextFoe: nx ? (nx.boss ? String(nx.boss) : ['monkey', 'weasel', 'snake', 'frog', 'raccoon'].find((k) => nx[k]) || '') : '', // 2026-12-05: who a cheeky note may talk as (herald.js: only when he is really there)
+    ...noteDeals() };
+}
+// 2026-12-08 (mykee: "look into the coins that they have ... exclusive deal for you ... You can unlock the skin right now,
+// today"): what the personal notes need, all in in-game coins: his purse, the looks he does not own yet with the price he
+// would pay (cheapest first), his own Today's Deal and the shop's sale for each of the next eight days, the Christmas
+// looks he does not own, how long since he played co-op.
+const itemName = (key) => { const [k, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]; return k === 'hen' ? (E.HEN_SKINS[id] || {}).name : k === 'skin' ? `${(E.SKINS[id] || {}).name || ''} Egg` : k === 'kit' ? (E.KITS[id] || {}).name : k === 'set' ? `${(E.SETS[id] || {}).name || ''} set` : k.startsWith('boost') ? (E.BOOSTERS[id] || {}).name : ''; };
+function noteDeals() {
+  const w = save.wallet, out = { coins: w.coins || 0, levels: LEVELS.filter((L) => L.id > 0).length || 60, deals: {}, sales: {}, xmasLeft: [], coopDays: -1 };
+  try {
+    out.looks = [...E.HEN_SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsHenSkin(w, k)).map((k) => ({ key: 'hen:' + k, name: E.HEN_SKINS[k].name, price: upPrice(E.HEN_SKINS[k].price) })),
+      ...E.SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsSkin(w, k) && E.SKINS[k] && E.SKINS[k].price > 0).map((k) => ({ key: 'skin:' + k, name: E.SKINS[k].name + ' Egg', price: upPrice(E.SKINS[k].price) }))].filter((q) => q.price > 0).sort((a, b) => a.price - b.price);
+    for (let i = 0; i < 8; i++) {
+      const day = dayKeyOf(Date.now() + i * 864e5), D = E.dailyDeal(w, day);
+      if (D && !D.done && D.price > 0) out.deals[day] = { key: D.key, name: itemName(D.key) || "Today's deal", price: D.price, was: D.was };
+      const S = SALE.salesOn(day).find((q) => q.kind === 'set' || q.kind === 'power');
+      if (S) { const names = S.keys.map((k) => itemName(k.replace(/^chick:/, 'boost:')) || '').filter(Boolean); out.sales[day] = { name: S.name, keys: S.keys, list: names.join(', ').replace(/, ([^,]*)$/, ' and $1'), ends: S.ends }; }
+    }
+    out.xmasLeft = XMAS_KEYS.filter((k) => k.startsWith('hen:') && !E.ownsHenSkin(w, k.slice(4))).map((k) => ({ key: k, name: itemName(k) }));
+    const C = save.coop || {}; out.coopDays = C.last ? Math.floor((Date.now() - C.last) / 864e5) : C.plays ? 7 : -1;
+  } catch (_) { /* the plain notes still work */ }
+  return out;
 }
 // what a skin, an outfit or a chick costs him right now: half while a half-price ticket is held (economy.js COUPON)
 const upPrice = (list) => E.unlockPrice(save.wallet, list).price;
@@ -438,8 +461,8 @@ function engOpen() {
   if (R && R.reminder && R.reminder.fired) diag.note({ reminder: R.reminder });
   if (R && R.awayH >= 20) G.offerTried = false; // a day or more away: the home's one card (the welcome-back gift) may show again
   if (from === 'test') { G.remLand = null; toast('The test note arrived. Reminders work on this phone!', 3.2); audio.play('unlock'); }
-  else if (R && R.reminder && R.reminder.hit && R.reminder.land) G.remLand = { to: R.reminder.land, t: G.t }; // the tap lands on what the note spoke of
-  if (G.remFrom === 'sys' && remPhone() === 'granted') { ENG.herald.answer(save, true); G.remFrom = null; G.remAsk = null; persist(); audio.play('unlock'); toast('Reminders are on. One a day at most.', 2.8); } // back from the phone's settings with them allowed
+  else if (R && R.reminder && R.reminder.hit && R.reminder.land) G.remLand = { to: R.reminder.land, key: R.reminder.key || '', t: G.t }; // the tap lands on what the note spoke of
+  if (G.remFrom === 'sys' && remPhone() === 'granted') { ENG.herald.answer(save, true); G.remFrom = null; G.remAsk = null; persist(); audio.play('unlock'); toast('Reminders are on. Never at night.', 2.8); } // back from the phone's settings with them allowed
 }
 // the game went to the background: the Oracle notes its guess for "comes back", the Herald plans its series (app only)
 function engClose(screen = G.screen) {
@@ -461,6 +484,9 @@ function remLanding() {
   if (L.to === 'spin' && SP.open(save)) openSpin();
   else if ((L.to === 'level' || L.to === 'map' || L.to === 'chest' || L.to === 'quest') && G.screen !== 'levels') press('levels');
   else if ((L.to === 'daily' || L.to === 'charge' || L.to === 'home' || L.to === 'coins') && G.screen !== 'title') setScreen('title');
+  // 2026-12-08 the personal notes: the shop on the very item the note named, the Christmas looks, co-op
+  else if (L.to === 'deal' || L.to === 'shop' || L.to === 'xmas') { const k = L.key && /^(hen|skin|kit|set):/.test(L.key) ? L.key : ''; if (L.to === 'shop' && k) openStoreOn(k); else openStore('deals'); }
+  else if (L.to === 'coop') press('coop');
 }
 // ---- reminders (app only): the Herald (engine/herald.js) decides; this is the question, the bell chip and the switch.
 // 0.8.17 (mykee: "even if the user skips or says not now, when they come back we should always show it"): while they are
@@ -516,7 +542,7 @@ if (typeof window !== 'undefined') window.__eggNotif = (ok) => {
     BR.why(save, 'home', 'reminder', ok ? 'reminders allowed' : 'reminders not allowed on the phone (the bell stays)');
     persist();
     if (ok && from === 'test') remTest();
-    else if (ok) { audio.play('unlock'); toast('Reminders are on. One a day at most.', 2.8); }
+    else if (ok) { audio.play('unlock'); toast('Reminders are on. Never at night.', 2.8); }
     else if (from === 'set' || from === 'test') toast('Allow notifications for Eggscape in your phone settings.', 3.4);
   } catch (_) { /* optional */ }
   G.remFrom = null;
@@ -2115,7 +2141,7 @@ async function press(id) {
     case 'set:remind':
       setPop('set:remind');
       if (remOn()) { ENG.herald.setOff(save, true); try { appBridge().notifyCancel(); } catch (_) { /* no shell */ } persist(); }
-      else if (remPhone() === 'granted') { ENG.herald.answer(save, true); ENG.herald.setOff(save, false); persist(); audio.play('unlock'); toast('Reminders are on. One a day at most.', 2.8); }
+      else if (remPhone() === 'granted') { ENG.herald.answer(save, true); ENG.herald.setOff(save, false); persist(); audio.play('unlock'); toast('Reminders are on. Never at night.', 2.8); }
       else remRequest('set');
       break;
     case 'pc:0': case 'pc:1': case 'pc:2': {
@@ -3606,7 +3632,7 @@ function drawRemAsk() {
       ui.text(text, tx, by + bh / 2 + 9 * s, { size: ts, color: ui.C.ink, maxW: tw, tag: 'rem:text' });
       ui.record({ x: bx + 14 * s, y: by + (bh - d) / 2, w: d, h: d }, 'rem:icon');
     } },
-    { ...lineBlock(sys ? 'Notifications are off for Eggscape on this phone.' : 'One a day at most. Never at night.', 15 * s, { color: ui.C.ink2, tag: 'rem:why', gap: 8 * s }), right: true },
+    { ...lineBlock(sys ? 'Notifications are off for Eggscape on this phone.' : 'A few a day. Never at night.', 15 * s, { color: ui.C.ink2, tag: 'rem:why', gap: 8 * s }), right: true },
     { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('rem:yes', yes, x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: Math.min(22 * s, (w - 28 * s) * 22 / Math.max(1, ui.measure(yes, 22))) }) },
     { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('rem:no', 'Not now', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
   ], { ribbon: '#e8a020', twoCol: true, mid: false }); // 0.8.17 (mykee: landscape "too much empty UI space"): on its side the note left, the words and the buttons right
@@ -5058,8 +5084,8 @@ function coopEnd() {
   // break is due, it comes 2.6 s into the winner's celebration, before Rematch and Players arrive (never after a tap on them)
   CO.btnT = null; CO.brkOn = 0; CO.brk = ads.breakDue({ coop: true, afterFail: false, levelId: 0 }) ? G.t + 2.6 : null;
   const C = save.coop || {};
-  if (CO.clock) { const e = CO.clock.eggs; CO.res = { eggs: e, stars: CP.clockStars(e), best: e > (C.best || 0), syncs: CO.clock.syncs }; save.coop = { ...C, best: Math.max(C.best || 0, e), plays: (C.plays || 0) + 1 }; }
-  else { const P = CO.pest, w = P.winner; CO.res = { winner: w, a: P.p[0].eggs, b: P.p[1].eggs, p: P.p }; save.coop = { ...C, plays: (C.plays || 0) + 1, wins: [(C.wins || [0, 0])[0] + (w === 0 ? 1 : 0), (C.wins || [0, 0])[1] + (w === 1 ? 1 : 0)] }; }
+  if (CO.clock) { const e = CO.clock.eggs; CO.res = { eggs: e, stars: CP.clockStars(e), best: e > (C.best || 0), syncs: CO.clock.syncs }; save.coop = { ...C, best: Math.max(C.best || 0, e), plays: (C.plays || 0) + 1, last: Date.now() }; }
+  else { const P = CO.pest, w = P.winner; CO.res = { winner: w, a: P.p[0].eggs, b: P.p[1].eggs, p: P.p }; save.coop = { ...C, plays: (C.plays || 0) + 1, last: Date.now(), wins: [(C.wins || [0, 0])[0] + (w === 0 ? 1 : 0), (C.wins || [0, 0])[1] + (w === 1 ? 1 : 0)] }; }
   persist();
   audio.play('tada'); buzz('win');
 }
@@ -17001,6 +17027,8 @@ if (DEV) window.__egg = {
   get sim() { return G.sim; },
   coop: () => CO, // 0.8.25 co-op state (tests and shots)
   DR, // 2026-12-08 the Director (test-dress)
+  noteCtx: () => waitingCtx(), // 2026-12-08 the personal notes' context (tools/test-notes.mjs)
+  noteArt: { chest: drawChest, coin: drawCoin, gift: drawGift, crown: drawCrown, hen: drawHenAnim, henSkin: setHenSkin, henPreview: drawHenSkinPreview, item: drawItemArt, egg: drawSkinPreview, coopHero: drawCoopHero, coopHeroOf, nest: MS.drawGoldenNest, villain: drawVillainPortrait, glassEgg: drawGlassEgg, ctx: () => ctx }, // 2026-12-08 tools/note-cards.cjs: the notification picture cards are drawn from the game's own art
   pfx: (id, x, y, o) => powerFx(id, x, y, o, audio, G.fx), // fx821 proof strips
   start: (i, o) => startLevel(i, o),
   chg: () => ({ price: chgPrice(), sell: chgSellOk(), vid: chgVidOk(), open: !!G.chg, day: today() }), // 2026-12-05 the in-level Chick Charge (tests)
