@@ -26,6 +26,9 @@ import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.ump.ConsentInformation;
+import com.google.android.ump.ConsentRequestParameters;
+import com.google.android.ump.UserMessagingPlatform;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -115,13 +118,18 @@ public class Monetization {
         if (started) return;
         started = true;
         final boolean child = act.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getBoolean(PREF_CHILD, false);
-        new Thread(() -> {
-            try {
-                // a child-safe player (the game's age question) keeps child-directed ad requests from the very first ad
-                applyChildSafe(child);
-                MobileAds.initialize(act, status -> act.runOnUiThread(() -> { adsUp = true; loadRewarded(); loadInterstitial(); }));
-            } catch (Throwable t) { /* ads are optional: the game still runs */ }
-        }, "egg-ads-init").start();
+        // 2026-12-08 (the ads plan: consent): Google's consent message (UMP) first, where the law asks for one (the EEA, the
+        // UK, Switzerland). Its text and look are set in the AdMob console (Privacy & messaging). Ads start once consent
+        // allows them, or at once where no message is needed; a failed check never blocks the game (ads start anyway in
+        // the non-personalised way the SDK picks). A child-safe player is tagged under the age of consent.
+        try {
+            consent = UserMessagingPlatform.getConsentInformation(act);
+            ConsentRequestParameters params = new ConsentRequestParameters.Builder().setTagForUnderAgeOfConsent(child).build();
+            consent.requestConsentInfoUpdate(act, params,
+                    () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(act, err -> initAds(child)),
+                    err -> initAds(child));
+            if (consent.canRequestAds()) initAds(child); // (consent given on an earlier day: no wait)
+        } catch (Throwable t) { initAds(child); }
         try {
             billing = BillingClient.newBuilder(act)
                     .setListener(this::onPurchases)
@@ -129,6 +137,27 @@ public class Monetization {
                     .build();
             connectBilling();
         } catch (Throwable t) { billing = null; }
+    }
+
+    private ConsentInformation consent;
+    private boolean adsInit;
+    private synchronized void initAds(final boolean child) {
+        if (adsInit) return;
+        adsInit = true;
+        new Thread(() -> {
+            try {
+                // a child-safe player (the game's age question) keeps child-directed ad requests from the very first ad
+                applyChildSafe(child);
+                MobileAds.initialize(act, status -> act.runOnUiThread(() -> { adsUp = true; loadRewarded(); loadInterstitial(); }));
+            } catch (Throwable t) { /* ads are optional: the game still runs */ }
+        }, "egg-ads-init").start();
+    }
+    /** the player may change their ad consent (Settings > Ad privacy) where the law asks for that choice */
+    boolean privacyRequired() {
+        try { return consent != null && consent.getPrivacyOptionsRequirementStatus() == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED; } catch (Throwable t) { return false; }
+    }
+    void privacyOptions() {
+        act.runOnUiThread(() -> { try { UserMessagingPlatform.showPrivacyOptionsForm(act, err -> { }); } catch (Throwable t) { /* optional */ } });
     }
 
     static boolean known(String sku) { return CONSUMABLE.contains(sku) || ONE_TIME.contains(sku); }

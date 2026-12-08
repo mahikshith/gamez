@@ -116,6 +116,8 @@ public class MainActivity extends Activity {
         /** 0.8.17: a rewarded ad is loaded (the page shows video buttons offline-style while not) */
         @JavascriptInterface public boolean adReady() { return money != null && money.adReady(); }
         @JavascriptInterface public boolean interReady() { return money != null && money.interReady(); }
+        @JavascriptInterface public boolean privacyRequired() { return money != null && money.privacyRequired(); }
+        @JavascriptInterface public void privacyOptions() { if (money != null) money.privacyOptions(); }
         /** 0.8.17: ms since the phone started (the date setting cannot change it): src/clock.js checks long date jumps */
         @JavascriptInterface public String uptime() { return String.valueOf(android.os.SystemClock.elapsedRealtime()); }
         /** the age question answered "Under 13": child-directed ad requests (remembered by the shell) */

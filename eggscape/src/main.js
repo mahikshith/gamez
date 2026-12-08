@@ -2448,6 +2448,7 @@ async function press(id) {
       G.payRet = id === 'set:novideo' && G.settingsOpen ? { settings: 1 } : null;
       G.skipChip = null; G.settingsOpen = false; openStore('deals', 'iap:' + PREMIUM_SKU); G.detail = 'iap:' + PREMIUM_SKU; G.payBack = true;
       break;
+    case 'set:adprivacy': { const b = appBridge(); if (b && typeof b.privacyOptions === 'function') { try { b.privacyOptions(); } catch (_) { /* optional */ } } break; }
     case 'set:rate': { const url = rateUrl(); // the player chose to rate: noted, and the automatic ask stops for good
       if (url && openLink(url)) { const now = Date.now(); BR.rateSelf(save, now); BR.why(save, 'settings', 'rate:self', 'Settings: Rate Eggscape', now); persist(); }
       break; }
@@ -11843,10 +11844,13 @@ const setRise = (b, i) => ({ ...b, draw: (x, y, w) => {
   if (k <= 0) return;
   ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, (1 - CB.smooth(k)) * 26 * ui.u); b.draw(x, y, w); ctx.restore();
 } });
+// 2026-12-08 Settings > Ad privacy: the Android shell says whether the player's region needs the choice (UMP); asked once a second at most
+const adPrivacyOn = (() => { let t = -9, v = false; return () => { if (G.t - t > 1) { t = G.t; const b = appBridge(); try { v = !!(b && typeof b.privacyRequired === 'function' && b.privacyRequired()); } catch (_) { v = false; } } return v; }; })();
 function setTopGrid(s) { // Rate | No videos, Restore | Reminders (what is offered on this phone; an odd last one takes the row)
   const T = [];
   if (rateUrl()) T.push({ id: 'set:rate', label: 'Rate us', col: '#f5a815', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; for (const [dx, k] of [[-0.62, 0.72], [0, 1], [0.62, 0.72]]) SI.star(c, X + dx * S, Y - (k < 1 ? 0 : S * 0.06), S * k); c.restore(); }, iw: 2.1 });
   if (ads.moneyShop && !ads.premium && !OF.childSafe(save)) T.push({ id: 'set:novideo', label: 'No videos', col: '#8a55ee', icon: (c, X, Y, S) => SI.novideo(c, X, Y, S) });
+  if (adPrivacyOn()) T.push({ id: 'set:adprivacy', label: 'Ad privacy', col: '#4f7d5a', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(X, Y - S * 0.5); c.lineTo(X + S * 0.42, Y - S * 0.32); c.quadraticCurveTo(X + S * 0.4, Y + S * 0.3, X, Y + S * 0.52); c.quadraticCurveTo(X - S * 0.4, Y + S * 0.3, X - S * 0.42, Y - S * 0.32); c.closePath(); c.fill(); c.restore(); } }); // 2026-12-08 the consent choice, where the law asks for one (Google's form)
   if (ads.canBuyPremium || ads.premium) T.push({ id: 'set:restore', label: 'Restore', col: '#24a39a', icon: (c, X, Y, S) => { c.save(); c.fillStyle = c.strokeStyle = '#fff'; SI.ring(c, X, Y, S * 1.1); c.restore(); } });
   if (remCan()) { const on = remOn(), sys = remSys(); T.push({ id: sys ? 'set:remsys' : 'set:remind', label: 'Reminders', sub: sys ? 'Blocked' : on ? 'On' : 'Off', col: on && !sys ? '#3a80ea' : '#6a6188', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; SI.bell(c, X, Y, S * 1.05); if (!on || sys) { c.strokeStyle = '#ff5a44'; c.lineWidth = S * 0.13; c.lineCap = 'round'; c.beginPath(); c.moveTo(X - S * 0.38, Y - S * 0.38); c.lineTo(X + S * 0.38, Y + S * 0.38); c.stroke(); } c.restore(); } }); }
   if (!T.length) return null;
