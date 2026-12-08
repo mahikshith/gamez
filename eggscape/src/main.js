@@ -1735,7 +1735,7 @@ async function press(id) {
   if (id.startsWith('wait:go:')) { await waitClaim(id.slice(8)); return; } // 0.8.17: one waiting reward, one video
   if (id === 'coop' || id.startsWith('co:')) { coopPress(id); return; } // 0.8.25 co-op
   if (id === 'map:beyond') { if (bestStarsOf(LEVELS[LEVELS.length - 1].id) > 0) mapFinGo(true); else { toast('New worlds wait up here. Keep climbing!', 2.4); audio.play('ui_tap'); } return; } // 0.8.25 the clouds at the map's end
-  if (id === 'fin:skip' || id === 'fin:ok') { const F = G.mapFin; if (!F || F.close != null) return; if (G.t - F.t0 < 3.4) { if (id === 'fin:skip') F.t0 = G.t - 3.4; return; } F.close = G.t; save.finaleSeen = 1; persist(); audio.play('ui_tap'); return; }
+  if (id === 'fin:skip' || id === 'fin:ok') { const F = G.mapFin; if (!F || F.close != null) return; if (G.t - F.t0 < 4.6) { if (id === 'fin:skip') F.t0 = G.t - 4.6; return; } F.close = G.t; save.finaleSeen = 1; persist(); audio.play('ui_tap'); return; }
   if (id.startsWith('xs:') || (id === 'set:close' && G.setSub) || (id === 'back' && G.album && G.screen === 'extras')) { await xsPress(id); return; } // 0.8.17: the combo album, Settings' privacy / reset / footer (xsPress)
   switch (id) {
     case 'ad:back': ads.cancelWait(); break; // an ad that never said it closed: back to the game (no reward)
@@ -14593,26 +14593,59 @@ function mapFinState(F) {
   if (el > 2.1 && F.snd < 2) { F.snd = 2; audio.play('tada'); buzz('win'); }
   return { el, out, part: (calm ? 1 : ss01((el - 1.3) / 1.2)) * (1 - out), rise: (calm ? 1 : clamp((el - 1.9) / 1.1, 0, 1)) * (1 - out), card: (calm ? 1 : backK(clamp((el - 3.0) / 0.45, 0, 1))) * (1 - (F.close != null ? clamp((G.t - F.close) / 0.25, 0, 1) : 0)) };
 }
-function drawMapFinCard(L, sy, vt, vh) {
+function drawMapFinCard(L, sy, vt, vh) { // (2026-12-08, mykee: "the font and words looks too congested ... people should feel celebrated in the end"): a page of its own
   const F = G.mapFin, fS = F && mapFinState(F); if (!fS) return;
-  const u = ui.u, A = ui.A, k = fS.card, wide = mapWide(), fsx = MS.finaleSpot(L).x, cx = wide ? (fsx < A.cx ? A.x + A.w * 0.7 : A.x + A.w * 0.3) : A.cx; // (on its side: the card beside the island)
   ui.buttons.length = 0; ui.buttons.push({ id: 'fin:skip', x: 0, y: 0, w: W_, h: H_ }); // (while it plays nothing else on the map is tapped)
-  if (k <= 0.01) return;
-  const fy = MS.finaleSpot(L).y - sy, y0 = wide ? clamp(fy - 60 * u, vt + 20 * u, A.y1 - 250 * u) : Math.min(fy + 120 * u, A.y1 - 250 * u), fs = Math.min(30 * u, A.w * 0.075);
-  const sh = ctx.createLinearGradient(0, y0 - 40 * u, 0, A.y1); sh.addColorStop(0, 'rgba(60,30,90,0)'); sh.addColorStop(0.35, 'rgba(60,30,90,0.55)'); sh.addColorStop(1, 'rgba(40,18,60,0.8)');
-  ctx.save(); ctx.globalAlpha *= clamp(k, 0, 1);
-  if (wide) { const R = A.w * 0.3, rg = ctx.createRadialGradient(cx, y0 + 90 * u, 10 * u, cx, y0 + 90 * u, R); rg.addColorStop(0, 'rgba(50,24,76,0.6)'); rg.addColorStop(1, 'rgba(50,24,76,0)'); ctx.fillStyle = rg; ctx.fillRect(cx - R, y0 + 90 * u - R, 2 * R, 2 * R); } // (on its side: a soft shade behind the words only, the island stays bright)
-  else { ctx.fillStyle = sh; ctx.fillRect(0, y0 - 40 * u, W_, H_ - y0 + 40 * u); }
+  const k = fS.card; if (k <= 0.01) return;
+  const ab = ui.aBase; ui.aBase = clamp(k, 0, 1); ctx.globalAlpha = ui.aBase; // (the whole page fades in and out as one)
+  if (k > 0.9) ui.rects.length = 0; // (the page covers the whole map and its header)
+  try { drawMapFinPage(F, k); } finally { ui.aBase = ab; ctx.globalAlpha = ab; }
+}
+function drawMapFinPage(F, k) {
+  const u = ui.u, A = ui.A, calm = save.calm, t = G.t, a = calm ? 9 : t - F.t0 - 3.0, wide = mapWide(), cx = A.cx;
+  // the stage: the nest and the hen on the left in landscape, in the middle on a phone
+  const BTN = 62 * u, by = A.y1 - BTN - 26 * u, top = A.y + 24 * u, hs = Math.min((wide ? 34 : 38) * u, (wide ? A.w * 0.4 : A.w - 40 * u) * 0.1);
+  const hh = wide ? Math.min(A.h * 0.3, A.w * 0.16) : clamp(Math.min((A.y1 - top) * 0.25, A.w * 0.36), 70 * u, 210 * u);
+  // a phone: one column [title][stage][line][promise][button], the free height shared as even gaps (none pinned to an edge)
+  const colH = hs * 1.7 + hh * 1.35 + 27 * u + 20 * u + BTN, gp = wide ? 0 : clamp((A.y1 - top - 14 * u - colH) / 6, 14 * u, 64 * u), c0 = wide ? 0 : top + Math.max(0, (A.y1 - top - 14 * u - colH - gp * 4) / 2);
+  const sx = wide ? A.x + A.w * 0.3 : cx, syc = wide ? A.y + A.h * 0.52 : c0 + hs * 1.7 + gp + hh * 0.75;
+  const tx = wide ? A.x + A.w * 0.7 : cx, tw = wide ? A.w * 0.4 : A.w - 40 * u;
+  ctx.save();
+  revealBack(sx, syc, 1);
+  sunburst(sx, syc, Math.max(W_, H_) * 0.95, 'rgba(255,226,140,0.16)', 16);
+  { const gl = ctx.createRadialGradient(sx, syc, 0, sx, syc, hh * 2.2); gl.addColorStop(0, 'rgba(255,220,120,0.5)'); gl.addColorStop(1, 'rgba(255,220,120,0)'); ctx.fillStyle = gl; ctx.fillRect(sx - hh * 2.3, syc - hh * 2.3, hh * 4.6, hh * 4.6); }
   ctx.restore();
-  const cw = wide ? A.w * 0.4 : A.w; // (the words' width)
-  ctx.save(); ctx.translate(cx, y0); ctx.scale(k, k); ctx.translate(-cx, -y0);
-  ui.ribbon(F.replay ? 'The top of the map!' : 'You made it!', cx, y0, Math.min(cw - 40 * u, 320 * u), 48 * u, { color: '#e8a116', size: fs, tag: 'fin:ribbon' });
-  ctx.restore();
-  const ta = clamp((G.t - F.t0 - 3.25) / 0.3, 0, 1) * (F.close != null ? 1 - clamp((G.t - F.close) / 0.25, 0, 1) : 1) * (save.calm ? 0 : 1) + (save.calm ? 1 : 0);
-  ui.text('Every level won: the Golden Nest is yours', cx, y0 + 74 * u, { size: 17 * u, align: 'center', color: '#fff', stroke: 'rgba(40,18,60,0.9)', strokeW: 4 * u, alpha: ta, maxW: cw - 30 * u, tag: 'fin:line1' });
-  ui.text('More levels are coming very soon!', cx, y0 + 106 * u, { size: 21 * u, align: 'center', color: '#ffe07a', stroke: 'rgba(40,18,60,0.9)', strokeW: 5 * u, alpha: ta, maxW: cw - 30 * u, wave: !save.calm, tag: 'fin:line2' });
-  const bw = Math.min(cw - 60 * u, 300 * u), bh = 58 * u, by = Math.min(A.y1 - bh - 24 * u, y0 + 140 * u), bk = save.calm ? 1 : backK(clamp((G.t - F.t0 - 3.5) / 0.35, 0, 1)) * (F.close != null ? 1 - clamp((G.t - F.close) / 0.25, 0, 1) : 1);
-  if (bk > 0.01) { ctx.save(); ctx.translate(cx, by + bh / 2); ctx.scale(bk, bk); ctx.translate(-cx, -(by + bh / 2)); ui.button('fin:ok', 'Can\u2019t wait!', cx - bw / 2, by, bw, bh, { kind: 'primary', shimmer: true, size: 23 * u }); ctx.restore(); }
+  if (!calm) { // a big burst, three waves of confetti, then fireworks now and then
+    if (a > 0 && a < 0.7) { ctx.save(); ctx.globalAlpha = 0.7; CB.burst(ctx, sx, syc, hh * 1.6, a / 0.7); ctx.restore(); }
+    for (let b = 0; b < 3; b++) CB.confetti(ctx, sx, syc - hh * 0.3, a - 0.1 - b * 1.1, { n: b ? 40 : 70, speed: hh * 3.4, g: hh * 3.2, life: 2.4, seed: 9 + b * 13, size: Math.max(6, hh * 0.05) });
+    for (let f = 0; f < 6; f++) { const ft = (a - 1.4 - f * 0.75) % 4.5; if (a < 1.4 + f * 0.75 || ft > 0.9) continue; const Rr = (f * 37 % 11) / 11, fx = A.x + A.w * (0.15 + 0.7 * Rr), fy = A.y + A.h * (0.12 + 0.22 * ((f * 53 % 7) / 7)); const fe = ft / 0.9, col = ['#ffe27a', '#ff8ab0', '#8ae0ff', '#b6ff8a'][f % 4]; ctx.save(); ctx.globalAlpha *= (1 - fe) * 0.8; ctx.strokeStyle = col; ctx.lineWidth = 3 * u * (1 - fe); ctx.beginPath(); ctx.arc(fx, fy, hh * 0.55 * Math.sqrt(fe), 0, TAU); ctx.stroke(); ctx.restore(); CB.sparks(ctx, fx, fy, hh * 0.6, fe, 14, f); }
+    if (!F.cf && a > 0.1) { F.cf = 1; audio.play('confetti', { vol: 0.85 }); }
+  }
+  // the Golden Nest, its egg, and the hen dancing beside it (on the floor, never over it)
+  const nk = calm ? 1 : backK(clamp((a - 0.05) / 0.45, 0, 1));
+  if (nk > 0.01) {
+    ctx.save(); ctx.translate(sx, syc + hh * 0.5); ctx.scale(nk, nk); ctx.translate(-sx, -(syc + hh * 0.5));
+    const ex = sx + hh * 0.52, hx = sx - hh * 0.62, dance = calm ? 0 : Math.abs(Math.sin(t * 5)) * 10 * u;
+    ctx.beginPath(); ctx.ellipse(sx, syc + hh * 0.55, hh * 1.1, hh * 0.12, 0, 0, TAU); ctx.fillStyle = 'rgba(20,8,2,0.35)'; ctx.fill();
+    MS.drawGoldenNest(ctx, ex, syc + hh * 0.05, hh * 0.72, t, calm);
+    ctx.save(); ctx.translate(hx, syc + hh * 0.5); ctx.rotate(calm ? 0 : Math.sin(t * 5) * 0.06); ctx.translate(-hx, -(syc + hh * 0.5));
+    drawHenAnim(ctx, 'happy', hx, syc - dance, hh * 0.92, t, { key: 'mapfin', calm, shadow: 0 });
+    const ck = calm ? 1 : clamp((a - 0.8) / 0.35, 0, 1); if (ck > 0) { ctx.save(); ctx.globalAlpha = ck; drawCrown(hx + hh * 0.05, syc - dance - hh * 0.5 - (1 - CB.smooth(ck)) * 70 * u, hh * 0.09); ctx.restore(); }
+    ctx.restore();
+    ctx.restore();
+    ui.record({ x: sx - hh * 1.05, y: syc - hh * 0.55, w: hh * 2.1, h: hh * 1.1 }, 'fin:stage');
+  }
+  // the words: one big title, one line, one promise; room between them
+  const ribW = Math.min(tw, ui.measure('YOU MADE IT!', hs) + 100 * u);
+  const titleY = wide ? A.y + Math.max(16 * u, (A.h - (hs * 1.7 + 142 * u + BTN)) / 2) : c0, rk = calm ? 1 : backK(clamp((a - 0.15) / 0.4, 0, 1));
+  if (rk > 0.01) { ctx.save(); ctx.translate(tx, titleY + hs * 0.85); ctx.scale(rk, rk); ctx.translate(-tx, -(titleY + hs * 0.85)); ui.ribbon('YOU MADE IT!', tx, titleY, ribW, hs * 1.7, { color: '#d89a1c', size: hs, tag: 'fin:ribbon' }); ctx.restore(); }
+  const la = calm ? 1 : clamp((a - 0.7) / 0.35, 0, 1), INK = 'rgba(60,28,6,0.9)';
+  const l1 = wide ? titleY + hs * 1.7 + 44 * u : syc + hh * 0.6 + gp + 12 * u;
+  ui.text('All ' + LEVELS.length + ' levels won!', tx, l1, { size: 27 * u, align: 'center', color: '#fff6c8', stroke: INK, strokeW: 5 * u, alpha: la, maxW: tw, tag: 'fin:line1' });
+  const l2 = wide ? l1 + 48 * u : l1 + 12 * u + gp + 10 * u, lb = calm ? 1 : clamp((a - 1.1) / 0.35, 0, 1);
+  ui.text('New levels are coming very soon', tx, l2, { size: 20 * u, align: 'center', color: '#ffe0a8', stroke: INK, strokeW: 4 * u, alpha: lb, maxW: tw, tag: 'fin:line2' });
+  const bw = Math.min(tw, 320 * u), bxx = wide ? tx : cx, byy = wide ? Math.min(by, l2 + 50 * u) : l2 + 10 * u + gp, bk = calm ? 1 : backK(clamp((a - 1.4) / 0.35, 0, 1)) * (F.close != null ? 1 - clamp((t - F.close) / 0.25, 0, 1) : 1), beat = !calm && a > 2 ? 1 + 0.03 * Math.sin((a - 2) * 5) : 1;
+  if (bk > 0.01) { ctx.save(); ctx.translate(bxx, byy + BTN / 2); ctx.scale(bk * beat, bk * beat); ctx.translate(-bxx, -(byy + BTN / 2)); ui.button('fin:ok', 'Can\u2019t wait!', bxx - bw / 2, byy, bw, BTN, { kind: 'primary', shimmer: true, size: 24 * u }); ctx.restore(); }
 }
 function drawLevels() {
   const u = ui.u, A = ui.A, pad = 14 * u, S = G.mscroll;

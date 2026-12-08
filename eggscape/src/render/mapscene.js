@@ -480,7 +480,8 @@ function bandCanvas(L, w, DPR) {
 export function drawLand(ctx, L, sy, vt, vb, DPR) {
   const W = L.W, u = L.u;
   // the beyond (0.8.25): a dawn sky over World 10, the far islands half seen in it
-  if (L.TOP + EDGE * u - sy > vt) BEY.drawBeyondLand(ctx, L, sy, vt, vb, L.t || 0, !!L.calm, EDGE * u);
+  if (-sy > vt) { ctx.fillStyle = '#dfe7ef'; ctx.fillRect(0, vt, W, -sy - vt + 1); } // (over the map's very top: the mist goes on)
+  if (L.TOP + EDGE * u - sy > vt) { const bc = beyondCanvas(L, DPR); if (bc) ctx.drawImage(bc, 0, -sy, W, L.TOP + EDGE * u); }
   for (let w = L.nw - 1; w >= 0; w--) {
     const top = L.bandTop(w) - (EDGE + HEAD) * u - sy, bot = L.bandTop(w) + L.BH - sy;
     if (bot < vt - 4 || top > vb + 4) continue;
@@ -748,7 +749,7 @@ export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
   const hold = !!o.moving && !PERF.low && typeof document !== 'undefined', now = o.now ?? t;
   if (hold) castHoldAt = now; else if (!PERF.low && CASTC.size && now - castHoldAt > 3) { for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); } } // (still for a while: the pictures go back to the phone)
   L.t = t; L.calm = calm; // (the beyond's land is drawn before the cast: it takes the cast's clock from here, a frame late)
-  if (L.TOP + 60 * L.u - sy > vt) BEY.drawBeyond(ctx, L, sy, vt, vb, t, calm, o.fin || null);
+  if (L.TOP + 60 * L.u - sy > vt) BEY.drawBeyond(ctx, L, sy, vt, vb, t, calm, o.fin || null, (x, y, num) => drawStop(ctx, L, x, y, 'far', { w: L.nw - 1, num, stars: 0, boss: false, DPR }));
   for (let w = 0; w < L.nw; w++) {
     const top = L.bandTop(w) - 120 * L.u - sy, bot = L.bandTop(w) + L.BH + 40 * L.u - sy;
     if (bot < vt || top > vb) continue;
@@ -775,6 +776,7 @@ function castBand(ctx, L, w, sy, t, calm, vt = -Infinity, vb = Infinity) {
 // 0.8.10: a level is starting, the map is off screen: every band picture but the played world's, every creature
 // layer and every other world's landmarks go back to the phone (up to ~80 MB on a sharp screen were held through play)
 export function mapRelease(keepWorld = -1) {
+  if (BEYC.cv) { freeCanvas(BEYC.cv); BEYC.cv = null; BEYC.key = ''; }
   for (const [w, e] of cache) if (w !== keepWorld) { freeCanvas(e.canvas); cache.delete(w); }
   for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); }
   freeLandmarks(keepWorld, PER);
@@ -1226,3 +1228,18 @@ export function drawGate(ctx, L, w, sy, o) {
 // 0.8.25 the finale at the map's end: where the road ends in the clouds, and its island with the Golden Nest rising (k 0..1)
 export function finaleSpot(L) { const y = L.TOP * BEY.FIN_FY; return { x: L.pathX(y), y }; }
 export function drawFinale(ctx, L, sy, k, t, calm) { const p = finaleSpot(L); BEY.drawFinaleIsle(ctx, L, p.x, p.y - sy, k, t, calm, drawEggFriend, nest); }
+
+// 0.8.25 the beyond's land, painted once (mapbeyond.js paintBeyond) at a modest resolution: it lies under mist
+const BEYC = { cv: null, key: '' };
+function beyondCanvas(L, DPR) {
+  if (typeof document === 'undefined') return null;
+  const E = EDGE * L.u, h = L.TOP + E, d = Math.min(DPR, 1.5, Math.sqrt(6e6 / Math.max(1, L.W * h))), key = `${L.W}x${h}x${L.u.toFixed(3)}x${d.toFixed(2)}`;
+  if (BEYC.cv && BEYC.key === key) return BEYC.cv;
+  if (BEYC.cv) freeCanvas(BEYC.cv);
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(L.W * d); cv.height = Math.ceil(h * d);
+  const c = cv.getContext('2d'); c.scale(d, d);
+  try { BEY.paintBeyond(c, L, { pine, tree, rock, peak, bush }, E); } catch (_) { /* the map never breaks */ }
+  BEYC.cv = cv; BEYC.key = key; return cv;
+}
+// the Golden Nest alone (the finale's celebration page): the nest, the golden egg in it, s = the egg's height
+export function drawGoldenNest(ctx, x, y, s, t, calm) { nest(ctx, x, y + s * 0.2, s * 1.5); drawEggFriend(ctx, x, y + s * 0.15, s, { kind: 'golden', rot: calm ? 0 : Math.sin(t * 1.5) * 0.06 }); }
