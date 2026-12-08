@@ -1965,7 +1965,7 @@ async function press(id) {
       if (G.screen === 'store') G.storeFlash = { id: 'free:daily', t0: G.t }; // the shop's FREE TODAY tile
       // 0.8.17: a YOU GOT! of its own (it was a toast while the coins flew to a purse at the bottom of home): the open
       // chest, the coins landing in the purse chip on the page, the charges in the bag chip
-      startGot({ name: 'Daily chest', art: 'chest', quiet: true, coins: R.coins, dbl: R.coins > 0 && !ads.premium && ads.moneyShop && !earlyDays() ? { coins: R.coins } : null, items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, R.charges > 0 && { art: 'charge', label: `+${R.charges} Chick Charge${R.charges > 1 ? 's' : ''}` }].filter(Boolean) });
+      startGot({ name: 'Daily chest', art: 'chest', quiet: true, coins: R.coins, dbl: R.coins > 0 && !ads.premium && ads.moneyShop && !earlyDays() && MINT.videoLeft(save.mint, today()) >= R.coins ? { coins: R.coins } : null, // (2026-12-08 mykee: never too many coins: offered only while the day's video budget can pay it in full) items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, R.charges > 0 && { art: 'charge', label: `+${R.charges} Chick Charge${R.charges > 1 ? 's' : ''}` }].filter(Boolean) });
       break;
     }
     case 'home:premium': // 0.8.17: straight onto the Unlock Everything page (it was the shop, then its card, then the page)
