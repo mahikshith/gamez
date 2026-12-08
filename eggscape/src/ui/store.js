@@ -2039,7 +2039,10 @@ function drawStore1(ui, ctx, W, H, state) {
   // the packs' room is painted, so the room starts under it.
   const fyItems = () => (state.forYou || []).slice(0, 3).map((f) => { const it = f && storeItem(f.key, st); return it ? { ...it, why: f.why || '', badge: null, badgeCol: null } : null; }).filter(Boolean);
   const fyTop = tab === 'deals' && state.hoard ? fyItems() : []; // 2026-12-05 a hoarder (MINT.HOARD): FOR YOU leads the page, above the sale and the packs
-  const saleGroups = [...(fyTop.length ? [{ id: 'foryou', head: 'For you', items: fyTop }] : []), ...(tab === 'deals' && state.sale ? saleGroupsOf(state.sale, st) : [])];
+  // 2026-12-08 (mykee 18:15: "push hard for Christmas"): in the Christmas season (state.xmas: the keys, main.js) the
+  // Featured page opens on the Christmas looks not owned yet, before the sale and the packs
+  const xmasIts = tab === 'deals' && state.xmas ? state.xmas.map((k) => storeItem(k, st)).filter((it) => it && !it.owned).slice(0, 6) : [];
+  const saleGroups = [...(xmasIts.length ? [{ id: 'xmas', head: 'Christmas looks', items: xmasIts }] : []), ...(fyTop.length ? [{ id: 'foryou', head: 'For you', items: fyTop }] : []), ...(tab === 'deals' && state.sale ? saleGroupsOf(state.sale, st) : [])];
   const tnS = cols === 1 ? 3 : Math.max(4, Math.min(6, Math.floor((cw + gap) / (138 * s + gap))));
   const saleH = saleGroups.reduce((a, G, i) => { const nr = Math.ceil(G.items.length / tnS); return a + (i ? 16 * s : 0) + D.headH * s + 6 * s + nr * tileRowH(G.items, cw, cols, tnS, gap, s) + (nr - 1) * gap; }, 0), saleOff = saleH ? saleH + gap : 0;
   const packRow = tab === 'deals' && money ? PACK_ROW.filter((sku) => iapAvailable(wallet, sku)) : [], packCar = packRow.includes('eggscape_collector'), landP = AW > AH * 1.3;

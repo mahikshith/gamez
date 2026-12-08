@@ -3012,7 +3012,8 @@ function shopBrain() {
   return G.shopPlan.out;
 }
 // forYou ([{ key, why }], the FOR YOU row), hero (a bundle sku) and order ([sku, ...], the BUNDLES row): the Brain's plan. balHold: the balance shown while a purchase reveal's coins fly.
-const storeState = () => ({ wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) }, sale: earlyDays() ? null : saleToday(), missed: earlyDays() ? [] : DR.endedKeys(save), // (2026-12-04: the day's sale leads Featured; a try he let end glows in its slot)
+const XMAS_KEYS = ['set:winter', 'hen:santa', 'hen:reindeer', 'hen:elf', 'skin:bauble', 'skin:candy', 'skin:frosty', 'hen:snowy', 'hen:cocoa'];
+const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) }, sale: earlyDays() ? null : saleToday(), missed: earlyDays() ? [] : DR.endedKeys(save), // (2026-12-04: the day's sale leads Featured; a try he let end glows in its slot)
  
   ...shopBrain(), goal: (goalNow() || {}).key || null, goalFrac: goalNow() ? purse.shown() / goalNow().price : null, goals: !earlyDays(), balHold: purse.held() ?? (G.got && G.got.coins0 != null && !G.got.flown ? G.got.coins0 : null) });
 // popups and sheets over any screen; while one shows only its own buttons take taps
@@ -4936,9 +4937,19 @@ function coopPk() {
   const names = [0, 1].map((i) => String((C.names || [])[i] || 'Player ' + (i + 1)).slice(0, 12));
   const chicks = [0, 1].map((i) => { const q = ((C.chicks || [])[i] || []).filter((k) => K.pest.kinds.includes(k)); return q.length === 2 ? q : i ? ['thunder', 'glue'] : ['freeze', 'tornado']; });
   const boost = [0, 1].map((i) => (K.boosts.includes((C.boost || [])[i]) ? C.boost[i] : i ? 'sponge' : 'stone'));
-  return { names, chicks, boost };
+  const looks = coopLooks(), hen = [0, 1].map((i) => { const h = (C.hen || [])[i]; return looks.includes(h) ? h : i ? (xmasOn() ? 'elf' : 'classic') : save.wallet.henSkin || 'classic'; });
+  return { names, chicks, boost, hen };
 }
-function coopKeep(fn) { const P = coopPk(); fn(P); save.coop = { ...(save.coop || {}), names: P.names, chicks: P.chicks, boost: P.boost }; persist(); }
+function coopKeep(fn) { const P = coopPk(); fn(P); save.coop = { ...(save.coop || {}), names: P.names, chicks: P.chicks, boost: P.boost, hen: P.hen }; persist(); }
+// 2026-12-08 (mykee 18:15: "push all these skins into the co-op ... players wanted to test out the skins in co-op"): the hen
+// outfits a co-op player may wear: the ones owned, and in the Christmas season every Christmas outfit, free in co-op
+const XMAS_HENS = ['santa', 'reindeer', 'elf', 'snowy', 'cocoa'];
+function coopLooks() {
+  const own = E.HEN_SKIN_ORDER.filter((id) => E.ownsHenSkin(save.wallet, id));
+  return [...own, ...(xmasOn() ? XMAS_HENS.filter((id) => !own.includes(id)) : [])];
+}
+// the Christmas season: 1 December to 6 January (the game's own clock)
+function xmasOn() { const d = new Date(CK.now ? CK.now() : Date.now()), m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); }
 function coopOwn(o) { CO.own.push(o); }
 // the rings of the other half too: a new vault's start keeps both halves' ring pictures
 function coopRings(sim) { const r = sim.rings.slice(); if (CO.s) for (const S of CO.s) { const q = S.g.sim; if (q && q !== sim) r.push(...q.rings); } return r; }
@@ -4951,11 +4962,13 @@ function coopGeo() { // (mykee 11:40: phone and tablet alike, the two players fa
 function swapG(g) { for (const k of new Set([...Object.keys(G), ...Object.keys(g)])) { const a = G[k]; G[k] = g[k]; g[k] = a; } }
 function inSlot(S, fn) {
   swapG(S.g);
+  const hs = CO.hens && CO.hens[S.i]; if (hs) setHenSkin(hs); // 2026-12-08 each half's hen in her player's outfit
   const sv = { W_, H_, ctx, w: ui.w, h: ui.h, A: ui.A, u: ui.u, safe: ui.safe, rects: ui.rects, buttons: ui.buttons, texts: ui.texts, halo: ui.halo, fr: ui.fr, lifeN: ui.lifeN, clock: ui.clock, dpr: DPR };
   DPR = S.dpr || DPR; W_ = S.w; H_ = S.h; ctx = S.c; ui.ctx = S.c; ui.rects = S.rects; ui.buttons = S.buttons; if (sv.texts) ui.texts = S.texts; ui.resize(S.w, S.h, S.safe);
   try { return fn(); } finally {
     DPR = sv.dpr; W_ = sv.W_; H_ = sv.H_; ctx = sv.ctx; ui.ctx = sv.ctx; ui.w = sv.w; ui.h = sv.h; ui.A = sv.A; ui.u = sv.u; ui.safe = sv.safe; ui.rects = sv.rects; ui.buttons = sv.buttons; if (sv.texts) ui.texts = sv.texts; ui.halo = sv.halo; ui.fr = sv.fr; ui.lifeN = sv.lifeN; ui.clock = sv.clock; // (a half's frame is not a frame of the page: the words' entrances count the page's frames)
     swapG(S.g);
+    if (hs) setHenSkin(G.henSkinCur || 'classic');
   }
 }
 function coopSlot(i, R) {
@@ -5005,6 +5018,7 @@ function coopFree() {
 function coopSeat(anim) {
   coopFree();
   CO.geo = coopGeo();
+  CO.hens = coopPk().hen.slice(); // (2026-12-08 each player's outfit for this match)
   CO.s = [0, 1].map((i) => coopSlot(i, CO.geo.r[i]));
   for (const S of CO.s) coopSize(S, CO.geo.r[S.i]);
   CO.phase = 'face'; CO.t0 = G.t; CO.tt = 0; CO.seatT = anim ? G.t : null; CO.ready = [false, false]; CO.cnt = null; CO.res = null; CO.pause = false;
@@ -5526,7 +5540,7 @@ function drawCoopWin() {
       ctx.save(); ctx.translate(cx, hy + hh / 2); ctx.scale(hk, hk); ctx.rotate(tilt); ctx.translate(-cx, -(hy + hh / 2));
       ctx.beginPath(); ctx.ellipse(cx, hy + hh * 0.47, hh * 0.34, hh * 0.07, 0, 0, TAU); ctx.fillStyle = 'rgba(20,8,2,0.4)'; ctx.fill();
       const ck = !team && !draw ? (calm ? 1 : clamp((a - 0.9) / 0.35, 0, 1)) : 0;
-      drawHenAnim(ctx, won || draw ? 'happy' : 'idle', cx, hy - dance, hh, G.t, { key: 'coopw', calm, shadow: 0, hat: ck > 0 ? henCrown(ck) : null });
+      { const wl = CO.hens && CO.hens[team || draw ? 0 : w]; if (wl) setHenSkin(wl); try { drawHenAnim(ctx, won || draw ? 'happy' : 'idle', cx, hy - dance, hh, G.t, { key: 'coopw', calm, shadow: 0, hat: ck > 0 ? henCrown(ck) : null }); } finally { if (wl) setHenSkin(G.henSkinCur || 'classic'); } }
       if (ck >= 1 && !CO.crownT) { CO.crownT = G.t; audio.play('unlock', { vol: 0.7 }); }
       ctx.restore();
       ui.record({ x: cx - hh * 0.45, y: hy - hh / 2, w: hh * 0.9, h: hh }, 'coop:winhen');
@@ -5642,19 +5656,22 @@ function coopItems() {
   const L = [{ key: 'rules', type: 'rules' }];
   if (coopMode() === 'pest') for (const k of CP.COOP.pest.kinds) L.push({ key: 'chick:' + k, type: 'chick', id: k });
   for (const b of CP.COOP.boosts) L.push({ key: 'boost:' + b, type: 'boost', id: b });
+  for (const h of coopLooks()) L.push({ key: 'hen:' + h, type: 'hen', id: h }); // (2026-12-08 the outfits, the Christmas ones first in the season)
   return L;
 }
-const coopPicked = (it, i) => { const PK = coopPk(); return it.type === 'chick' ? PK.chicks[i].includes(it.id) : it.type === 'boost' ? PK.boost[i] === it.id : false; };
+const coopPicked = (it, i) => { const PK = coopPk(); return it.type === 'chick' ? PK.chicks[i].includes(it.id) : it.type === 'boost' ? PK.boost[i] === it.id : it.type === 'hen' ? PK.hen[i] === it.id : false; };
 function coopTake() { // the thing in the ring: a chick comes along (two at most: a third takes the place of the first) or the booster is the one
   const i = CO.who || 0, D = CO.dial, its = coopItems(), it = D && its[clamp(Math.round((D.tgt != null ? D.tgt : D.y) / Math.max(1, D.step || 1)), 0, its.length - 1)];
   if (!it || it.type === 'rules') return;
   if (it.type === 'chick') { const was = coopPicked(it, i); if (was) return; coopKeep((P) => { const q = P.chicks[i]; P.chicks[i] = [q[1], it.id]; }); audio.play('cluck', { pitch: 2.2, vol: 0.5 }); }
+  else if (it.type === 'hen') { coopKeep((P) => { P.hen[i] = it.id; }); audio.play('unlock', { vol: 0.6 }); }
   else { coopKeep((P) => { P.boost[i] = it.id; }); audio.play('hud_pop', { vol: 0.7 }); }
   CO.pickT = [i, G.t, it.id]; buzz('tap');
 }
 function coopFaceArt(c, it, X, Y, r, t) {
   if (it.type === 'rules') { if (coopMode() === 'clock') coopDialIcon(X, Y, r * 0.78); else { coopEgg(c, X - r * 0.3, Y + r * 0.2, r * 0.7, COOP_EGG[0]); coopEgg(c, X + r * 0.32, Y + r * 0.1, r * 0.7, COOP_EGG[1]); } }
   else if (it.type === 'chick') drawStrikeChick(c, it.id, X, Y + r * 0.2, r * 1.45, t, { feet: false, fog: false });
+  else if (it.type === 'hen') markArt('hen:' + it.id, X, Y + r * 0.08, r * 1.7);
   else drawBoosterIcon(c, it.id, X, Y, r * 1.2, t);
 }
 function drawCoopSetup() {
@@ -5664,6 +5681,7 @@ function drawCoopSetup() {
   const g = ctx.createLinearGradient(0, 0, 0, H_); g.addColorStop(0, '#9a2a5c'); g.addColorStop(0.5, '#e05a72'); g.addColorStop(1, '#ffae6e');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W_, H_);
   { const rg = ctx.createRadialGradient(W_ / 2, H_ * 0.42, 0, W_ / 2, H_ * 0.42, Math.max(W_, H_) * 0.6); rg.addColorStop(0, 'rgba(255,236,170,0.32)'); rg.addColorStop(1, 'rgba(255,236,170,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W_, H_); }
+  if (xmasOn()) menuFxBack(ctx, fxSkin(), save, W_, H_, ui.u, DPR, G.t); // (the season's snow over the co-op setup too)
   const st = CO.passT != null ? Math.max(0, t - CO.passT) : t - CO.t0, popK = (a0, d) => (calm ? 1 : backK(clamp((st - a0) / d, 0, 1)));
   const wide = A.w > A.h * 1.15, HDR = 48 * s, DIALH = (wide ? 92 : 112) * s, BTN = 60 * s, PICKH = 50 * s, gp = 10 * s;
   // ---- the header: Back, the ribbon with the player, the two steps
@@ -5743,6 +5761,7 @@ function coopStage(V, it, i, st, popK) {
   let name = '', line = '', line2 = '';
   if (it.type === 'rules') name = I.name;
   else if (it.type === 'chick') { const P = CP.PEST_INFO[it.id]; name = P.name; line = 'Sent across: ' + P.line.toLowerCase(); line2 = 'Tap a chick coming at you to bounce it back'; }
+  else if (it.type === 'hen') { const H = E.HEN_SKINS[it.id]; name = H.name; line = E.ownsHenSkin(save.wallet, it.id) ? H.line : 'Free to wear in co-op this Christmas'; }
   else { const B = E.BOOSTERS[it.id]; name = B.name; line = B.line; }
   const capH = nfs + 10 * s + (line ? wfs * 1.6 : 0);
   // the take button at the stage's foot
@@ -5757,6 +5776,10 @@ function coopStage(V, it, i, st, popK) {
     I.rules.forEach((r, q) => { const ra = calm ? 1 : clamp((t - CO.focusT - 0.2 - q * 0.15) / 0.25, 0, 1), yy = iy + R * 1.4 + q * rh + rh / 2, tw = Math.min(SV.w - 30 * s, ui.measure(r, wfs) + 50 * s);
       ctx.save(); ctx.globalAlpha *= ra; ctx.translate((1 - ra) * 20 * s, 0); ui.roundRect(cx - tw / 2, yy - rh * 0.42, tw, rh * 0.84, rh * 0.42); ctx.fillStyle = 'rgba(60,8,36,0.4)'; ctx.fill();
       coopEgg(ctx, cx - tw / 2 + 20 * s, yy, 16 * s, COOP_EGG[q === 2 ? 1 : 0]); ui.text(r, cx - tw / 2 + 36 * s, yy, { size: wfs * 0.9, color: '#fff', maxW: tw - 46 * s, tag: 'coop:rule' + q }); ctx.restore(); });
+  } else if (it.type === 'hen') { // her, dancing in the outfit, on a snowy knoll in the season
+    const hh = Math.min(SV.h * 0.78, SV.w * 0.55, 230 * s), gy = SV.y + SV.h * 0.5 + hh * 0.45;
+    ctx.save(); ctx.beginPath(); ctx.ellipse(cx, gy, hh * 0.55, hh * 0.1, 0, 0, TAU); ctx.fillStyle = xmasOn() ? 'rgba(255,255,255,0.6)' : 'rgba(60,8,36,0.35)'; ctx.fill(); ctx.restore();
+    henAs(it.id, 'happy', cx, gy - (calm ? 0 : Math.abs(Math.sin(t * 4)) * 8 * s), hh, { key: 'cooplook', face: 1 });
   } else {
     const ho = { rooster: allyIcon, world: howWorld(), calm, boost: drawBoosterIcon, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
     const plan = it.type === 'chick' ? chickPlan(it.id, '', 'snake') : orbPlan('boost:' + it.id);
@@ -5767,7 +5790,7 @@ function coopStage(V, it, i, st, popK) {
   ui.text(name, cx, V.y + nfs * 0.6, { size: nfs, align: 'center', maxW: V.w - 24 * s, color: '#fff', stroke: INKc, strokeW: 5 * s, alpha: fa, tag: 'coop:stagename' });
   if (line) ui.text(line, cx, V.y + nfs + 8 * s + wfs * 0.6, { size: wfs, align: 'center', maxW: V.w - 24 * s, color: '#fff3cf', stroke: INKc, strokeW: 4.5 * s, alpha: fa, tag: 'coop:stageline' });
   if (TB) {
-    const on = coopPicked(it, i), lab = on ? (it.type === 'chick' ? 'Coming along' : 'Your booster') : it.type === 'chick' ? 'Take ' + CP.PEST_INFO[it.id].name : 'Bring it', bw = Math.min(V.w - 40 * s, ui.measure(lab, 19 * s) + 90 * s), by = V.y + V.h - TB;
+    const on = coopPicked(it, i), lab = on ? (it.type === 'chick' ? 'Coming along' : it.type === 'hen' ? 'Wearing it' : 'Your booster') : it.type === 'chick' ? 'Take ' + CP.PEST_INFO[it.id].name : it.type === 'hen' ? 'Wear it' : 'Bring it', bw = Math.min(V.w - 40 * s, ui.measure(lab, 19 * s) + 90 * s), by = V.y + V.h - TB;
     const b = !on && !calm ? 1 + coopBeat(CO.focusT + 0.6) * 0.4 : 1;
     ctx.save(); ctx.translate(cx, by + TB / 2); ctx.scale(b, b); ctx.translate(-cx, -(by + TB / 2));
     ui.button('co:take', lab, cx - bw / 2, by, bw, TB, { kind: on ? 'primary' : 'coop', size: 19 * s, round: TB / 2, disabled: on, keepFace: true, icon: on ? (c, X, Y, z) => { c.beginPath(); c.moveTo(X - z * 0.22, Y); c.lineTo(X - z * 0.05, Y + z * 0.17); c.lineTo(X + z * 0.24, Y - z * 0.17); c.lineWidth = z * 0.12; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.stroke(); } : undefined });
@@ -8368,7 +8391,10 @@ function lastEggMoment(sim) {
 // ---------------------------------------------------------------- render
 const MENU_FX = { title: 1, levels: 1, store: 1, extras: 1, practice: 1, info: 1, intro: 1, pause: 1, win: 1, fail: 1, spin: 1 };
 const SCENE_SCREENS = { title: 1, store: 1, practice: 1, levels: 1, spin: 1 }; // these paint a full themed scene (0.8.10: the map paints its own whole picture too, and the wash, drawn after it, dimmed its header and PLAY); the others keep the game behind and get a wash
-function menuFx() { if (MENU_FX[G.screen] && !SCENE_SCREENS[G.screen]) themeWash(ctx, ui.skin, W_, H_); if (MENU_FX[G.screen]) menuFxBack(ctx, ui.skin, save, W_, H_, ui.u, DPR, G.t); }
+function menuFx() { if (MENU_FX[G.screen] && !SCENE_SCREENS[G.screen]) themeWash(ctx, ui.skin, W_, H_); if (MENU_FX[G.screen]) menuFxBack(ctx, fxSkin(), save, W_, H_, ui.u, DPR, G.t); }
+// 2026-12-08 (mykee 18:15: "push the Christmas skins, the snowy effects and everything"): in the Christmas season every
+// menu snows, whatever she wears (an outfit with its own effect keeps it)
+function fxSkin() { const k = ui.skin; if ((k && k.fx) || !xmasOn()) return k; if (fxSkin.b !== k || !fxSkin.c) { fxSkin.b = k; fxSkin.c = { ...(k || {}), fx: 'snow' }; } return fxSkin.c; }
 // ---- 0.8.19 transitions (mykee, 2026-11-27: "proper smoother animations during the UI or during the transitions ... pop-ups,
 // pop-downs, we should make it happen everywhere"). ONE mechanism for every page, sheet and pop-up: when the page or the
 // overlay on it changes, the frame that is still on the canvas (the leaving page's last picture) is copied once into one
@@ -8480,7 +8506,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   else ctx.drawImage(c, 0, 0);
   ctx.restore();
 }
-function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
+function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
   drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
