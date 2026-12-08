@@ -1965,7 +1965,7 @@ async function press(id) {
       if (G.screen === 'store') G.storeFlash = { id: 'free:daily', t0: G.t }; // the shop's FREE TODAY tile
       // 0.8.17: a YOU GOT! of its own (it was a toast while the coins flew to a purse at the bottom of home): the open
       // chest, the coins landing in the purse chip on the page, the charges in the bag chip
-      startGot({ name: 'Daily chest', art: 'chest', quiet: true, coins: R.coins, dbl: R.coins > 0 && !ads.premium && ads.moneyShop && !earlyDays() && MINT.videoLeft(save.mint, today()) >= R.coins ? { coins: R.coins } : null, // (2026-12-08 mykee: never too many coins: offered only while the day's video budget can pay it in full) items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, R.charges > 0 && { art: 'charge', label: `+${R.charges} Chick Charge${R.charges > 1 ? 's' : ''}` }].filter(Boolean) });
+      startGot({ name: 'Daily chest', art: 'chest', quiet: true, coins: R.coins, dbl: R.coins > 0 && !ads.premium && ads.moneyShop && !earlyDays() && MINT.videoLeft(save.mint, today()) >= R.coins ? { coins: R.coins } : null, /* 2026-12-08: only while the day's video coin budget can pay it in full */ items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, R.charges > 0 && { art: 'charge', label: `+${R.charges} Chick Charge${R.charges > 1 ? 's' : ''}` }].filter(Boolean) });
       break;
     }
     case 'home:premium': // 0.8.17: straight onto the Unlock Everything page (it was the shop, then its card, then the page)
@@ -4519,7 +4519,7 @@ const pacerWhy = (moment, pick, why) => { if (why) BR.why(save, moment, pick, 'p
 // after a loss (onFail, the Director's help already picked): the pop-up, a free hint, a free Scarecrow at a boss
 function pacerFail() {
   const L = G.level, id = L.id;
-  TR.featPlayed(save); // 0.8.23 the feature finger counts finished levels (tour.js)
+  TR.featPlayed(save); G.sessLevels = (G.sessLevels || 0) + 1; // 0.8.23 the feature finger counts finished levels (tour.js)
   ENG.pacer.result(save, { id, won: false }); gateSync(); // (0.8.21 gates821: three losses in a row ease the gate he stands at)
   const P = ENG.pacer.failPlan(save, { levelId: id, boss: !!L.boss, early: earlyDays(), canSkip: SK.canSkip(save, skipLv()), now: Date.now() });
   G.stuckAsk = null;
@@ -4697,7 +4697,7 @@ function pacerWin() {
     G.dare = null;
     pacerWhy('win', 'dare:' + d.kind, `dare ${d.short} on level ${L.id} ${met ? `met: +${add} coins` : 'missed: the win pays as usual'}`);
   }
-  TR.featPlayed(save);
+  TR.featPlayed(save); G.sessLevels = (G.sessLevels || 0) + 1;
   ENG.pacer.result(save, { id: L.id, won: true, stars: r.stars, first: !(a.tries > 0), mode: sim.mode, dare: d ? { kind: d.kind, met } : null });
 }
 // the chip on the level card's perks row: a flame-edged pill, the dare and what it pays; a tap lights it (taken)
@@ -6044,7 +6044,7 @@ function inviteLook() { // the outfit (else egg) his coins buy now, the dearest 
   return eggs.length ? eggs[eggs.length - 1] : null;
 }
 function inviteCheck(ready) {
-  if (G.invite || !ready || G.screen !== 'levels' || G.screenT < 1.2 || G.invSess || G.featShow || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.adBusy || G.mapFin) return;
+  if (G.invite || !ready || !G.sessLevels || G.screen !== "levels" || G.screenT < 1.2 || G.invSess || G.featShow || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.adBusy || G.mapFin) return;
   if (G.mapTravel || G.treasure || G.sideWalk || G.sideReveal) return;
   const look = inviteLook(), won = LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
   const key = TR.invitePick(save, { screen: G.screen, won, rich: !!look, shopOpened: !!(save.seen && save.seen.shopOpen) || (save.dir && save.dir.spent && save.dir.spent.all > 0), coopPlayed: !!(save.coop && save.coop.plays > 0) });

@@ -67,7 +67,7 @@ const s2 = { wallet: { ...E.defaultWallet(), noInter: true } };
 ads.rebind(s2);
 ok(!ads.interstitialAllowed({ levelId: 30 }), 'old No Ads owners still get no interstitials');
 const { INTER } = await import('../src/ads.js');
-ok(INTER.on === false, 'the app shows no interstitials at all (INTER.on false)');
+ok(INTER.on === true && INTER.from === 5, '2026-12-08 (mykee 18:12: "short break ads as well ... after level 5"): short ad breaks are on, from level 5 (tools/test-breaks.mjs holds their rules)');
 ads.rebind({ wallet: E.defaultWallet() });
 
 const tok = E.sanitizeWallet({ tokens: Array.from({ length: E.MAX_TOKENS + 50 }, (_, i) => 't' + i) });

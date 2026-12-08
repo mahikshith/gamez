@@ -102,7 +102,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   ok(w.coins === 155 && E.ownedCount(w, a.booster) === 1, 'opened: coins and the boost paid');
   globalThis.location = { search: '?shop=app' }; globalThis.__DEV__ = true; // the dev build's app-shop preview: real money shown
   const { ads, INTER } = await import('../src/ads.js');
-  ok(ads.moneyShop && INTER.on === false, 'no interstitials in the app');
+  ok(ads.moneyShop && INTER.on === true && INTER.from === 5, '2026-12-08 (his decision): short ad breaks in the app from level 5 (test-breaks.mjs)');
   ok(!ads.bonusDue({ levelId: 20 }), 'not before INTER.levels levels went by');
   for (let i = 0; i < INTER.levels; i++) await ads.between({ levelId: 20 });
   ok(!ads.bonusDue({ levelId: INTER.from - 1 }), 'never before level INTER.from');

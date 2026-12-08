@@ -757,7 +757,7 @@ export function clickers({ n = 200, steps = 400, seed = 1 } = {}) {
         plan = ENG.close(save, { spins: SP.banked(save), spinLeft: SP.left(save), starsToChest: Math.floor(R() * 3), daily: true, unlocked: save.unlocked, screen: 'levels' }, now);
         if (plan) { const H = HE.herState(save); if (H.ok !== 1 || H.off) note('a reminder planned without permission or while switched off'); const ats = [plan.at, ...(plan.more || []).map((m) => m.at)];
           if (plan.at - now < HE.HERALD.minAheadH * HOUR) note('a reminder sooner than ' + HE.HERALD.minAheadH + ' h after leaving');
-          for (let k = 0; k < ats.length; k++) { const hr = new Date(ats[k]).getHours(); if (hr >= HE.HERALD.quietFrom || hr < HE.HERALD.quietTo) note('a reminder in the quiet hours'); if (k && dayKey(ats[k]) === dayKey(ats[k - 1])) note('two reminders on one day'); } }
+          for (let k = 0; k < ats.length; k++) { if (HE.quietAt(ats[k])) note('a reminder in the quiet hours'); if (k > 2 && dayKey(ats[k]) === dayKey(ats[k - 3])) note('more than three reminders on one day'); if (k && ats[k] - ats[k - 1] < 3 * 3600000) note('two reminders under three hours apart'); } } // 2026-12-08: up to three a day (breakfast, lunch, evening)
         now += pick([60000, 20 * 60000, 3 * HOUR, 26 * HOUR, 4 * DAY, 12 * DAY]);
         const text = JSON.stringify(save); if (/NaN|Infinity|undefined/.test(text.replace(/"[^"]*"/g, ''))) note('the save holds a number that cannot be written');
         save = JSON.parse(text); ENG.boot(save); ENG.open(save, now, plan && now >= plan.at && R() < 0.4 ? plan.id : ''); },
