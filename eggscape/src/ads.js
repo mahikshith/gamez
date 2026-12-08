@@ -34,12 +34,19 @@ export const PREMIUM_SKU = 'eggscape_premium';
 export const PREMIUM_PRICE_HINT = usdHint(PREMIUM_SKU); // shown until the store returns the real localized price
 export const STUCK_FAILS = 3;
 export const SKIP_COINS = SKIP_PRICE; // 0.8.19: economy.js decides it (near a mid booster)
-// 2026-11-20 shop 2.0 (mykee: "every ad should be beneficial, for the player and for us"): the app shows no
-// interstitials (on: false). The same cadence now decides when the win card offers the Bonus chest video instead of
-// "Double coins" (bonusDue). Web portals keep their own commercialBreak exactly as before: portals require it.
-export const INTER = { on: false, from: 9, /* 0.8.17: 8 on the 50-level road */ gapS: 240, levels: 3 };
+// 2026-11-20 shop 2.0 (mykee: "every ad should be beneficial, for the player and for us"): the app showed no
+// interstitials. 2026-12-08 (mykee 18:12, after the ads plan: "let's go with short break ads as well ... start with after
+// level 5"): AD BREAKS are on in the app, for players who have never paid, at natural ends only (the win page closing,
+// a co-op match over), never as a level begins, never between a tap and what it starts, never during play:
+//   from     the first break follows the win of level `from` (any mode once the road is past it)
+//   levels   finished levels since the last break        gapS   seconds since the last break (or since the game opened)
+//   perDay   breaks a day                                whale  videos watched today that spare a player the breaks
+//   coopGapS a co-op match's break: seconds since the last break (no level count: a match is one)
+// Never after a loss, nor on a losing streak (frustration), never for a payer or an ad-free owner. Web portals keep their
+// own commercialBreak exactly as before. The win card's Bonus chest video keeps its own cadence (bonus).
+export const INTER = { on: true, from: 5, gapS: 180, levels: 3, perDay: 8, whale: 3, coopGapS: 150, bonus: { gapS: 240, levels: 3 } };
 
-const st = { busy: false, lastInter: 0, sinceInter: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
+const st = { busy: false, lastInter: Date.now(), sinceInter: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};
 
 // the Android shell answers through these globals: window.__eggAd(id, ok), window.__eggBuy(id, ok, state),
@@ -78,6 +85,12 @@ if (typeof window !== 'undefined') {
     if (r.revoked.length) { try { onRevoke(r.revoked); } catch (_) { /* the game's line is cosmetic */ } }
     return true;
   };
+}
+const devBreaks = () => DEV && typeof location !== 'undefined' && /[?&]breaks=1\b/.test(location.search || '');
+// today's ad breaks, from the save ({ day, n, all })
+function breakDay() {
+  const day = new Date().toISOString().slice(0, 10), a = (save && save.adb) || {};
+  return a.day === day ? { day, n: a.n | 0 } : { day, n: 0 };
 }
 const online = () => { try { return typeof navigator === 'undefined' || navigator.onLine !== false; } catch (_) { return true; } };
 // 0.8.17 the iPhone shell (window.EGG_APP, no __APP__) has no ad SDK yet: its videos are unavailable, never free
@@ -169,30 +182,50 @@ export const ads = {
   },
 
   // between levels. App: an interstitial when the policy allows it. Web: the portal's own break (it paces itself).
+  // info: { levelId (the road's progress for a level outside the road), afterFail, coop, videosToday }
   async between(info = {}) {
-    st.sinceInter++;
+    st.sinceInter++; st.sinceBonus++;
     const b = bridge();
+    if (!b && devBreaks() && this.breakDue(info)) { await new Promise((r) => setTimeout(r, 600)); this.noteBreak(); st.devShown = (st.devShown | 0) + 1; return true; } // (dev ?breaks=1: a stand-in break, for tests and shots)
     if (!b) { try { await portal.commercialBreak(); } catch (_) { /* fail open */ } return; }
-    if (!INTER.on || !this.interstitialAllowed(info)) return;
+    if (!this.breakDue(info)) return;
     st.busy = true;
     let shown = false;
-    try { if (await callNative('showInterstitial')) { st.lastInter = Date.now(); st.sinceInter = 0; shown = true; } } catch (_) { /* fail open */ }
+    try { if (await callNative('showInterstitial')) { this.noteBreak(); shown = true; } } catch (_) { /* fail open */ }
     st.busy = false;
     return shown; // (2026-12-05: the chip after a break, main.js breakChip)
   },
-  interstitialAllowed({ levelId = 0, afterFail = false } = {}) {
-    if (this.premium || this.payer || afterFail || levelId < INTER.from) return false;
-    return this.cadence();
+  // is an ad break due now (the app; a loaded one where the shell can tell)? info as between's, counted BEFORE between()
+  breakDue(info = {}) { return this.breakWhy(info) === 'due'; },
+  breakWhy({ levelId = 0, afterFail = false, coop = false, videosToday = 0, pending = 0 } = {}) {
+    if (!INTER.on) return 'off';
+    if (!APP && !devBreaks()) return 'web';
+    if (this.premium || this.payer) return 'payer';
+    if (afterFail) return 'after a loss';
+    if (!coop && levelId < INTER.from) return 'before level ' + INTER.from;
+    if (!coop && videosToday >= INTER.whale) return 'watched ' + videosToday + ' videos today';
+    const d = breakDay(), now = Date.now();
+    if (d.n >= INTER.perDay) return 'day cap';
+    if (coop) { if (now - st.lastInter < INTER.coopGapS * 1000) return 'co-op gap'; }
+    else if (st.sinceInter + pending < INTER.levels || now - st.lastInter < INTER.gapS * 1000) return 'cadence';
+    const b = bridge();
+    if (b && typeof b.interReady === 'function') { try { if (!b.interReady()) return 'none loaded'; } catch (_) { return 'none loaded'; } }
+    return 'due';
   },
+  noteBreak() { st.lastInter = Date.now(); st.sinceInter = 0; const d = breakDay(); d.n++; if (save) { save.adb = { ...d, all: ((save.adb && save.adb.all) | 0) + 1 }; persist(); } },
+  get devShown() { return st.devShown | 0; },
+  get breaksAll() { return (save && save.adb && save.adb.all) | 0; },
+  interstitialAllowed(info = {}) { return this.breakDue(info); },
   cadence() { return st.sinceInter >= INTER.levels && Date.now() - st.lastInter >= INTER.gapS * 1000; },
-  // the win card's Bonus chest (app only): when an ad break would have been due by the old cadence, never on a losing
-  // streak (main.js passes frustrated: DR.frustration >= 0.5). Payers and Premium get it too (Premium: no video).
-  // The caller reports it shown (noteBonus) so the cadence restarts, as a shown interstitial did.
+  // the win card's Bonus chest (app only), on its own cadence (it was the ad break's before 2026-12-08), never on a
+  // losing streak (main.js passes frustrated: DR.frustration >= 0.5). Payers and Premium get it too (Premium: no video).
   bonusDue({ levelId = 0, frustrated = false } = {}) {
     if (!MONEY || frustrated || levelId < INTER.from) return false;
-    return this.cadence();
+    return st.sinceBonus >= INTER.bonus.levels && Date.now() - st.lastBonus >= INTER.bonus.gapS * 1000;
   },
-  noteBonus() { st.lastInter = Date.now(); st.sinceInter = 0; },
+  noteBonus() { st.lastBonus = Date.now(); st.sinceBonus = 0; },
+  // tests: the break clock as if the game had been open long enough
+  _breakClock(lastAgoS = 1e4, since = 99) { st.lastInter = Date.now() - lastAgoS * 1000; st.sinceInter = since; },
 
   // stuck detection: the fail card asks how many times in a row this level was lost
   fail(levelId) { st.fails[levelId] = (st.fails[levelId] || 0) + 1; return st.fails[levelId]; },

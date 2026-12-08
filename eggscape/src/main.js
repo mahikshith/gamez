@@ -677,7 +677,7 @@ const wonder = createWonder({ ctx, ui, audio, size: () => ({ W: W_, H: H_, DPR }
   sideWin: (key, stars) => { const before = save.wallet.coins, r = SQ.sideWin(save, key, stars); save.wallet = E.addCoins(save.wallet, r.coins); ledger('win'); persist(); purse.hold(before); return { ...r, before }; },
   sideCoins: (key) => SQ.sideCoins(save, key), sideStars: () => ({ have: SQ.sideTotal(save), max: SQ.SIDE_MAX }), drawCoin: (c, x, y, r, t) => drawCoin(c, x, y, r, t),
   coinsFly: (P, at, dur) => { purse.gain({ from: P.before, src: at, dur }); },
-  leave: (side) => { if (G.theme) audio.music(G.theme.music); audio.setMaterial((G.level && G.level.material) || 'wood'); if (side) { G.world = side.w; G.sideFocus = side.w; G.sideHome = side.w; G.mapTravel = null; setScreen('levels'); } else setScreen('extras'); },
+  leave: (side, won) => { if (won && !G.adBusy) { breakThen(() => wonderLeave(side), { afterFail: false }); return; } wonderLeave(side); },
   // 0.8.17 polish: a side quest's card, pause, win and fail pages are laid out with the road's own page kit (the win and
   // fail pages' full page and side stage, her stage, the art stage, the pause tiles, the purse), never a copy of it
   kit: { head: () => CARD_HEAD, page: (title, build, o = {}) => { const hb = G.hudBottom; G.hudBottom = ui.A.y; try { return stackCard(title, build, o); } finally { G.hudBottom = hb; } },
@@ -1939,7 +1939,7 @@ async function press(id) {
       if (G.screen === 'store') G.storeFlash = { id: 'free:daily', t0: G.t }; // the shop's FREE TODAY tile
       // 0.8.17: a YOU GOT! of its own (it was a toast while the coins flew to a purse at the bottom of home): the open
       // chest, the coins landing in the purse chip on the page, the charges in the bag chip
-      startGot({ name: 'Daily chest', art: 'chest', quiet: true, coins: R.coins, items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, R.charges > 0 && { art: 'charge', label: `+${R.charges} Chick Charge${R.charges > 1 ? 's' : ''}` }].filter(Boolean) });
+      startGot({ name: 'Daily chest', art: 'chest', quiet: true, coins: R.coins, dbl: R.coins > 0 && !ads.premium && ads.moneyShop && !earlyDays() ? { coins: R.coins } : null, items: [R.coins > 0 && { art: 'coins', label: '+' + R.coins }, R.charges > 0 && { art: 'charge', label: `+${R.charges} Chick Charge${R.charges > 1 ? 's' : ''}` }].filter(Boolean) });
       break;
     }
     case 'home:premium': // 0.8.17: straight onto the Unlock Everything page (it was the shop, then its card, then the page)
@@ -2338,9 +2338,12 @@ async function press(id) {
     case 'rewind': {
       // a Free rewind booster pays for it; otherwise it is a rewarded ad
       const free = G.freeRewind;
-      if (!free && !helpOk()) break; // (2026-12-04: the day's free help is used: Rewind for coins stands in its place)
+      // (2026-12-08, mykee 18:12: "utilize retry rewind properly with the ads ... for all the levels"): the video Rewind is
+      // always there once a try, in every mode with a fail page, and no longer spends the day's free help. Unlock
+      // Everything owners (no video to watch) still draw on the day's free help: Rewind for coins stands in after it
+      if (!free && ads.premium && !helpOk()) break;
       const ok = free || await rewarded('rewind');
-      if (free) G.freeRewind = false; else if (ok) helpUse('rewind');
+      if (free) G.freeRewind = false; else if (ok && ads.premium) helpUse('rewind');
       const back = ok && G.sim.rewind(REWIND_S);
       if (back) rewound(back);
       break;
@@ -2642,6 +2645,14 @@ async function press(id) {
         const had = E.ownsSkin(save.wallet, k), w = had ? E.equipSkin(save.wallet, k) : E.buySkin(save.wallet, k);
         if (w) { save.wallet = w; DR.endTrial(save, 'skin'); persist(); W.setSkin(w.skin); G.storeFlash = { id, t0: G.t }; if (!had && G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); if (had) audio.play('unlock'); else startGot({ name: E.SKINS[k].name + ' egg', key: id, items: [], line: 'On your eggs now' }); } // 0.8.17: a new egg gets the reveal, worn
         else if (E.SKINS[k] && save.wallet.coins < upPrice(E.SKINS[k].price)) needCoins(upPrice(E.SKINS[k].price));
+      } else if (id === 'got:dbl') { // 2026-12-08 the daily chest doubled for a video (its coins under the video budget of the day)
+        const R = G.got; if (!R || !R.dbl || R.dblDone) return;
+        const ok = await rewarded('chest2');
+        if (ok && G.got === R) {
+          const VP = MINT.videoPay(save.mint, today(), R.dbl.coins), c0 = save.wallet.coins;
+          save.mint = VP.mint; save.wallet = { ...save.wallet, coins: c0 + VP.n }; R.dblDone = true; persist();
+          if (VP.n > 0) { purse.gain({ from: c0, src: G.pressAt || { x: ui.A.cx, y: ui.A.cy }, dur: 0.6 }); audio.play('tada', { vol: 0.7 }); toast('+' + VP.n + ' coins: doubled!', 2); }
+        }
       } else if (id === 'got:tap') { // the purchase reveal: a tap skips to its end (every coin landed at once), the next closes it
         const R = G.got, busy = land.busy();
         if (busy) land.finish();
@@ -2732,15 +2743,44 @@ function rewound(back) {
   popPrize(`Back ${REWIND_S} seconds`, (c, x, y, S) => rewindArt(c, x, y, S), 'hud:clock', 0.7); // 0.8.17: it flies onto the clock
 }
 
+function wonderLeave(side) { if (G.theme) audio.music(G.theme.music); audio.setMaterial((G.level && G.level.material) || 'wood'); if (side) { G.world = side.w; G.sideFocus = side.w; G.sideHome = side.w; G.mapTravel = null; setScreen('levels'); } else setScreen('extras'); }
 async function breakThen(fn, info = {}) {
   if (G.adBusy) return;
+  const I = breakInfo(info);
+  BR.why(save, 'break', null, 'ad break: ' + ads.breakWhy({ ...I, pending: 1 }));
+  // 2026-12-08 ad breaks are on (ads.js INTER): when one is due, a short "Ad break" card first (BREAK_LEAD s), so it
+  // never jumps at the player; then the ad; then what the tap was for
+  if (ads.breakDue({ ...I, pending: 1 })) { G.breakCard = { t0: G.t }; audio.play('hud_pop', { vol: 0.6 }); await new Promise((r) => setTimeout(r, BREAK_LEAD * 1000)); }
   G.adBusy = true; G.adVis = 0;
   portal.gameplayStop();
   let shown = false;
-  try { shown = await ads.between({ levelId: G.level && G.li >= 0 ? G.level.id : 0, afterFail: G.screen === 'fail' || (G.li >= 0 && G.level && DR.frustration(save, G.level.id) >= 0.5), ...info }); } catch (_) {} // no ad break on a losing streak
-  G.adBusy = false;
+  try { shown = await ads.between(I); } catch (_) {}
+  G.adBusy = false; G.breakCard = null;
   fn();
   if (shown === true) breakChip();
+}
+const BREAK_LEAD = 1.1;
+// what the break rules read: the road's progress (a level outside the road counts the road's), a loss or a losing streak, the videos watched today
+function breakInfo(info = {}) {
+  const prog = Math.max(0, (save.unlocked || 1) - 1), lid = G.level && G.li >= 0 ? G.level.id : prog;
+  return { levelId: lid, afterFail: G.screen === 'fail' || (G.li >= 0 && G.level && DR.frustration(save, G.level.id) >= 0.5), videosToday: OF.adsToday(save), ...info };
+}
+// the card before a break: the board dims, a glass card pops with the hen and "Ad break", a ring fills as it counts in
+function drawBreakCard() {
+  const B = G.breakCard; if (!B) return;
+  const u = ui.u, A = ui.A, a = G.t - B.t0, k = save.calm ? 1 : backK(clamp(a / 0.3, 0, 1)), sh = clamp(a / 0.25, 0, 1);
+  ctx.save(); ctx.fillStyle = `rgba(20,10,2,${0.62 * sh})`; ctx.fillRect(0, 0, W_, H_); ctx.restore();
+  ui.buttons.length = 0; ui.rects.length = 0;
+  const w = Math.min(300 * u, A.w - 40 * u), h = 210 * u, x = A.cx - w / 2, y = A.y + (A.h - h) / 2, cx = A.cx;
+  ctx.save(); ctx.globalAlpha = Math.min(1, k * 2); ctx.translate(cx, y + h / 2); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k); ctx.translate(-cx, -(y + h / 2));
+  ui.glass(x, y, w, h, { border: 'rgba(255,214,120,0.9)', r: 24 * u });
+  const R = 40 * u, ry = y + 22 * u + R, f = clamp(a / BREAK_LEAD, 0, 1);
+  ctx.beginPath(); ctx.arc(cx, ry, R, 0, TAU); ctx.fillStyle = 'rgba(255,246,214,0.18)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, ry, R, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.lineWidth = 5 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, ry, R - 3 * u, 0, TAU); ctx.clip(); drawHenAnim(ctx, 'happy', cx, ry + R * 0.8, R * 1.9, G.t, { key: 'brk', calm: save.calm, shadow: 0, face: 1 }); ctx.restore();
+  ui.text('Short ad break', cx, ry + R + 30 * u, { size: 25 * u, align: 'center', color: '#fff', stroke: 'rgba(40,16,4,0.9)', strokeW: 4 * u, maxW: w - 30 * u, noRecord: true });
+  ui.text('Thanks for keeping Eggscape free', cx, ry + R + 60 * u, { size: 14.5 * u, align: 'center', color: '#ffe0a8', stroke: 'rgba(40,16,4,0.9)', strokeW: 3 * u, maxW: w - 30 * u, noRecord: true });
+  ctx.restore();
 }
 // 2026-12-05 (mykee 13:00: "include these kind of ideas which direct them to shop and ads"): after an ad break closed, a
 // small chip "Skip these breaks forever" for 4 s (drawSkipChip; a tap opens the ad-free Featured page). The Brain's chipOk
@@ -4140,7 +4180,7 @@ function drawGot() {
   const cellOf = (m) => Math.min(S * 0.27 * Math.min(wide ? 2 : 1.3, m), colW / per), rowHOf = (c) => c * 0.78 + Math.max(13 * u, Math.min(18 * u, c * 0.16)) * 2.6;
   const y0 = A.y + top + (wide ? 52 * u : 6 * u), y1 = A.y1 - 12 * u, room = y1 - y0;
   // the blocks under the prize (portrait) or in the right column (on its side), in order
-  const blocksFor = (m) => { const c = cellOf(m); return [['rib', hs * 1.9], ...(wide ? [] : [['hero', 0.62 * S * m]]), ['name', nameS * 1.3 + whatH], ...(n ? [['items', rowsN * rowHOf(c)]] : []), ...(lineOn ? [['line', 30 * u]] : [])]; };
+  const blocksFor = (m) => { const c = cellOf(m); return [['rib', hs * 1.9], ...(wide ? [] : [['hero', 0.62 * S * m]]), ['name', nameS * 1.3 + whatH], ...(n ? [['items', rowsN * rowHOf(c)]] : []), ...(lineOn ? [['line', 30 * u]] : []), ...(R.dbl ? [['dbl', 58 * u]] : [])]; };
   const sumOf = (B) => B.reduce((a, b) => a + b[1], 0);
   let m = 1;
   if (wide) m = clamp((A.h * 0.7) / ((R.sku ? 0.5 : 0.42) * S), 1, mMax); // (the drawn prize stands about 0.42 S tall at 1x)
@@ -4198,6 +4238,13 @@ function drawGot() {
   pop(0.06, colX, ribY, () => { const w = Math.min(colW - 6 * u, ui.measure('YOU GOT!', hs) + 80 * u); ui.ribbon('YOU GOT!', 0, -hs * 0.85, w, hs * 1.7, { color: '#d89a1c', size: hs, noRecord: true }); });
   landDraw(); // over everything on the page: the purse, the bag and what flies into them
   ui.buttons.push({ id: 'got:tap', x: -1e4, y: -1e4, w: 3e4, h: 3e4 }); // a tap anywhere
+  // 2026-12-08 (the ads plan: "Double today's chest"): the daily chest's coins once more for a video, under the row
+  if (R.dbl && at0.dbl && !R.dblDone && (calm || t > R.end)) {
+    const k = calm ? 1 : backK(clamp((t - R.end) / 0.35, 0, 1)), bw = Math.min(colW - 20 * u, 300 * u), by = at0.dbl.y + 2 * u, bh = 54 * u;
+    ctx.save(); ctx.translate(colX, by + bh / 2); ctx.scale(k, k); ctx.translate(-colX, -(by + bh / 2));
+    ui.button('got:dbl', 'Double it: +' + R.dbl.coins, colX - bw / 2, by, bw, bh, { kind: 'ad', ad: true, shimmer: true, size: 21 * u });
+    ctx.restore();
+  }
 }
 
 // the cheapest coin pack that covers a gap, as one row: the pile, the amount, its price (one tap to the store's sheet)
@@ -4992,6 +5039,9 @@ function coopStart() {
 function coopEnd() {
   if (CO.phase !== 'play') return;
   CO.phase = 'over'; CO.t0 = G.t; portal.gameplayStop(); CO.confDone = null; CO.stf = {}; CO.crownT = null;
+  // 2026-12-08 (mykee 18:12: "right after player win, we could add a very short ad slot right between the co-op"): when a
+  // break is due, it comes 2.6 s into the winner's celebration, before Rematch and Players arrive (never after a tap on them)
+  CO.btnT = null; CO.brkOn = 0; CO.brk = ads.breakDue({ coop: true, afterFail: false, levelId: 0 }) ? G.t + 2.6 : null;
   const C = save.coop || {};
   if (CO.clock) { const e = CO.clock.eggs; CO.res = { eggs: e, stars: CP.clockStars(e), best: e > (C.best || 0), syncs: CO.clock.syncs }; save.coop = { ...C, best: Math.max(C.best || 0, e), plays: (C.plays || 0) + 1 }; }
   else { const P = CO.pest, w = P.winner; CO.res = { winner: w, a: P.p[0].eggs, b: P.p[1].eggs, p: P.p }; save.coop = { ...C, plays: (C.plays || 0) + 1, wins: [(C.wins || [0, 0])[0] + (w === 0 ? 1 : 0), (C.wins || [0, 0])[1] + (w === 1 ? 1 : 0)] }; }
@@ -5109,6 +5159,7 @@ function coopScreen(i, x, y) { const R = CO.geo.r[i]; return R.rot ? { x: R.x + 
 // ---- the clock: lobby count, the halves, the rules
 function coopUpdate(dt) {
   coopConfTick(dt);
+  if (CO.phase === 'over' && CO.brk && G.t >= CO.brk && !G.adBusy && !G.breakCard) { CO.brk = null; CO.brkOn = 1; breakThen(() => { CO.brkOn = 0; CO.btnT = G.t; }, { coop: true, afterFail: false, levelId: 0 }); }
   if (CO.phase === 'setup' || !CO.s) return;
   const g = coopGeo();
   if (!CO.geo || g.r[0].w !== CO.geo.r[0].w || g.r[0].h !== CO.geo.r[0].h) { CO.geo = g; for (const S of CO.s) { coopSize(S, g.r[S.i]); if (CO.phase !== 'play') inSlot(S, () => update(0)); } } // (the phone turned)
@@ -5497,7 +5548,8 @@ function drawCoopWin() {
     if (ly < by - 20 * u) ui.text(line, cx, ly, { size: 20 * u, align: 'center', color: '#fff6c8', stroke: INKc, strokeW: 5 * u, alpha: la, maxW: W_ - 40 * u, tag: 'coop:winline' });
     if (ly + 28 * u < by - 14 * u) ui.text(more, cx, ly + 28 * u, { size: 14 * u, align: 'center', color: '#fff', stroke: INKc, strokeW: 4 * u, alpha: la, maxW: W_ - 40 * u, tag: 'coop:winmore' });
     // Rematch (big, beating) and Players, at the winner's edge
-    const ra = calm ? 1 : CB.smooth(clamp((a - 1) / 0.35, 0, 1));
+    const bt = CO.brk || CO.brkOn ? -9 : CO.btnT != null ? G.t - CO.btnT + 1 : a; // (a co-op ad break: the buttons wait for it, then arrive)
+    const ra = CO.brk || CO.brkOn ? 0 : calm ? 1 : CB.smooth(clamp((bt - 1) / 0.35, 0, 1));
     if (ra > 0) {
       const bw = Math.min(W_ - 40 * u, 380 * u), pw = Math.min(120 * u, bw * 0.34), gap = 10 * u, rw = bw - pw - gap, b = !calm && a > 1.6 ? 1 + coopBeat(CO.t0 + 1.6) * 0.35 : 1, x0 = cx - bw / 2;
       ctx.save(); ctx.globalAlpha *= ra; ctx.translate(0, (1 - ra) * 40 * u);
@@ -8427,7 +8479,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   else ctx.drawImage(c, 0, 0);
   ctx.restore();
 }
-function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
+function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, ui.skin, save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
   drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
@@ -13864,7 +13916,7 @@ function drawFailPage() {
   dim(sd ? 0.74 : 0.6);
   if (sd) { ctx.save(); ctx.globalAlpha = 0.6; sunburst(sd.x + sd.w / 2, A.y + A.h * 0.62, Math.min(sd.w * 0.62, A.h * 0.6), 'rgba(200,214,255,0.1)'); ctx.restore(); }
   const ways = skipWays(), rew = !G.usedRewind && G.sim.canRewind(), hl = rew && G.li >= 0 ? DR.hotLost(save) : 0;
-  const vidR = G.freeRewind || helpOk(), coinR = rew && !G.freeRewind && (!ads.premium || !vidR) && G.li >= 0, price = DR.rewindPrice((G.rewindBuys || {})[G.level.id]); // (2026-12-04 vidR: the video Rewind is free help, inside the day's allowance)
+  const vidR = G.freeRewind || !ads.premium || helpOk(), coinR = rew && !G.freeRewind && (!ads.premium || !vidR) && G.li >= 0, price = DR.rewindPrice((G.rewindBuys || {})[G.level.id]); // (2026-12-04 vidR: the video Rewind is free help, inside the day's allowance)
   { const GR = failGiftOn(); if (GR && !GR.shown && G.screenT > 0.9 && !modalOpen()) startGiftReveal(GR); }
   const GBf = failGiftOn(), Hp0 = G.failHelp && !(GBf && GBf.kind === 'boost' && G.failHelp.id === GBf.id) ? G.failHelp : null, BH = FAIL_BTN, three = stuck3(); // (2026-12-04: the gift box's booster is not offered again beside it)
   // 0.8.15 "So close": one egg short of the goal is the best moment to offer the way back in (research: the near miss is

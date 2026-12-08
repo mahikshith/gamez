@@ -50,7 +50,7 @@ export function createWonder(env) {
     for (const h of S.held.values()) if (h.ring) h.ring.held = false;
     S.held.clear();
     audio.setRingTurn(0);
-    env.leave(S.side);
+    env.leave(S.side, S.card === 'win'); // (2026-12-08: leaving a won vault is a natural end: main.js may put an ad break there)
   }
   // the phone's Back (main.js): the card -> the map; play -> the pause page; the pause page -> play; an end page -> the map
   function back() {

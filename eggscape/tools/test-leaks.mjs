@@ -82,7 +82,7 @@ const F = M.FAUCETS, day = '2026-12-04';
     ['the fail card\'s free or video booster', /function fitHelp\(H\) \{\n  if \(!H \|\| helpOk\(\)/, /helpUse\('video booster'\)/],
     ['the free chick try', /'trialChick'\]\.includes\(H\.kind\)\) return H;/, /helpUse\('chick try'\)/],
     ['the video ally', /const allyGone = \(\) => [^\n]*!helpOk\(\)/, /helpUse\('ally'\)/],
-    ['the video Rewind', /if \(!free && !helpOk\(\)\) break;/, /helpUse\('rewind'\)/],
+    ['the no-video Rewind of an Unlock Everything owner (2026-12-08, mykee: the VIDEO Rewind is open in every level, outside the allowance)', /if \(!free && ads\.premium && !helpOk\(\)\) break;/, /else if \(ok && ads\.premium\) helpUse\('rewind'\)/],
     ['"Keep trying"', /if \(!id \|\| !helpOk\(\) \|\| !ENG\.pacer\.retryGift/, /helpUse\('keep trying'\)/],
     ['the cheer-up spin', /const cheer = helpOk\(\) && SP\.noteLoss\(/, /helpUse\('cheer-up spin'\)/],
   ];

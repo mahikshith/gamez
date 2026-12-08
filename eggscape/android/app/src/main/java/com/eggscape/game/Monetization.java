@@ -182,6 +182,13 @@ public class Monetization {
         return rewarded != null;
     }
 
+    /** 2026-12-08 an ad break is loaded (the game shows its short "Ad break" card only when one is) */
+    boolean interReady() {
+        if (!adsUp) return false;
+        if (interstitial == null && !loadingInterstitial) loadInterstitial();
+        return interstitial != null;
+    }
+
     private void loadRewarded() {
         if (!adsUp || rewarded != null || loadingRewarded) return;
         loadingRewarded = true;
