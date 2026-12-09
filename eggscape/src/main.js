@@ -6765,6 +6765,44 @@ function dbonusCheck(ready) {
   G.invite = { key: 'bonus', t0: G.t, bonus: pick }; audio.play('ui_open'); diag.note({ dbonus: pick.kind + ':' + pick.w });
   return true;
 }
+// 2026-12-09 THE PULL BACK (mykee 18:34: players who skip an open special level never come back, "pull them back at any
+// cost"; decisions page 1.3). After a road win, once a special level (a trail's next stop, a bonus door) has stood open
+// and unplayed for 3 road wins, the camera glides to it as the hen lands, a ghost finger presses it a few times, and the
+// camera glides home. At most once every 3 road wins, 3 times for any one special level; a touch ends it at once.
+const PULL = { every: 3, open: 3, times: 3, hold: 3.4, wait: 1.3 };
+const roadWins = () => LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
+function pullSpot(b) { // where the special level stands on the map (map space) -> { x, y } or null
+  const L = mapLayoutNow();
+  if (b.kind === 'trail') { const q = MT.trailSpot(L, b.w); return q && q.gate ? { x: q.gate.x, y: q.gate.y } : null; }
+  const q = MSIDE.sidePlan(L).find((p) => p.key === b.key); return q ? { x: q.x, y: q.y } : null;
+}
+function pullArm() {
+  if (TEST) return;
+  const P = save.pull || (save.pull = { last: -99, open: {}, n: {} }), wins = roadWins();
+  const list = dbonusList();
+  for (const b of list) { const k = b.kind + ':' + (b.kind === 'trail' ? b.w + ':' + b.k : b.key); if (P.open[k] == null) P.open[k] = wins; b.pk = k; }
+  if (wins - P.last < PULL.every) return;
+  const b = list.find((q) => wins - P.open[q.pk] >= PULL.open && (P.n[q.pk] | 0) < PULL.times && pullSpot(q));
+  if (!b) return;
+  G.pull = { b, at: G.t + PULL.wait, t0: null, back: null };
+}
+function drawPull() {
+  const Q = G.pull; if (!Q || G.screen !== 'levels') { if (Q && G.screen !== 'levels') G.pull = null; return; }
+  const S = G.mscroll, vt = levelPageTop(), vh = ui.A.y1 - vt;
+  if (Q.t0 == null) {
+    if (G.t < Q.at) return;
+    if ((G.touchAt ?? -99) > Q.at - PULL.wait || G.trailView || G.t > Q.at + 8) { G.pull = null; return; } // (he is already moving the map, or it waited too long: another time)
+    if (G.invite || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.adBusy || G.mapFin || G.mapTravel || G.treasure || G.sideWalk || G.sideReveal) return; // (a card or a walk has the screen: it waits its turn)
+    G.featShow = null; // (the pull takes the moment from a feature's finger)
+    const P = save.pull, sp = pullSpot(Q.b); if (!sp) { G.pull = null; return; }
+    Q.t0 = G.t; Q.back = S.y; Q.sp = sp; S.v = 0; S.to = clamp(sp.y - vh * 0.5, 0, S.max);
+    P.last = roadWins(); P.n[Q.b.pk] = (P.n[Q.b.pk] | 0) + 1; persist(); audio.play('ui_open', { vol: 0.6 }); diag.note({ pull: Q.b.pk });
+    return;
+  }
+  const el = G.t - Q.t0, done = el > PULL.hold + 0.6 || (G.touchAt ?? -99) > Q.t0;
+  if (done) { if (!((G.touchAt ?? -99) > Q.t0) && Q.back != null) S.to = clamp(Q.back, 0, S.max); G.pull = null; return; } // (his touch: the map stays where he has it)
+  if (el > 0.6) { const x = Q.sp.x, y = Q.sp.y - S.y + vt; if (y > vt && y < ui.A.y1) tapHand(x + 6 * ui.u, y + 4 * ui.u, 48 * ui.u, 0, Q.t0 + 0.6); }
+}
 function inviteCheck(ready) {
   if (dbonusCheck(ready)) return;
   if (G.invite || !ready || !G.sessLevels || G.screen !== "levels" || G.screenT < 1.2 || G.invSess || G.featShow || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.adBusy || G.mapFin) return;
@@ -15881,7 +15919,7 @@ function drawLevels() {
     // 0.8.24 (mykee 2026-12-07: "don't let the user move automatically to the next level: let the hen move to the next
     // level, but let the user click on it to move"): she lands and the map is his; the next stop invites a tap
     // (drawMapInvite) and the level page opens only when he taps it or PLAY
-    if (TR.arrived && G.screenT - TR.arrived > 0.6) { G.mapTravel = null; if (playable(TR.to) && !TR.stay) G.mapInvite = { lv: TR.to, t0: G.t, seq: G.scrSeq }; }
+    if (TR.arrived && G.screenT - TR.arrived > 0.6) { G.mapTravel = null; if (playable(TR.to) && !TR.stay) G.mapInvite = { lv: TR.to, t0: G.t, seq: G.scrSeq }; pullArm(); }
   }
   const ulS = TR && TR.unl ? (TR.t0 < 0 ? -1 : G.screenT - TR.t0 - UNL0) : null; // the padlock break on the stop she goes to (s)
   // 0.8.18 the hen's walk to a side quest's door (mykee: "the hen will move there and they can see it"): out of her nest,
@@ -16322,6 +16360,7 @@ function drawLevels() {
   inviteCheck(!gmS); // 2026-12-08: a player who never opened the shop or co-op gets the invite card (tour.js INVITE)
   drawFeatFinger(!gmS); // 0.8.23: a feature left alone for a while (tour.js FEAT)
   drawMapInvite(nx); // 0.8.24: she has landed on the next stop: it waits for his tap
+  drawPull(); // 2026-12-09 the pull back to a special level left open
   if (G.mapFin) drawMapFinCard(L, sy, vt, vh);
   if (S.max > 0 && !calm) { // a thin scroll thumb
     const th = Math.max(30 * u, vh * vh / L.H), ty2 = vt + clamp(S.y / S.max, 0, 1) * (vh - th - 4 * u);
@@ -17924,6 +17963,7 @@ if (DEV) window.__egg = {
   G, LEVELS, LAB, ui, art: { drawEagle: devEagle, drawOctopus: devOcto, octoAnim: devOctoAnim, drawJelly: devJelly }, drawVillainPortrait, PORTRAIT_BG, HEN_SKIN_ORDER: E.HEN_SKIN_ORDER, SKIN_ORDER: E.SKIN_ORDER, setEggSkin: (k) => W.setSkin(k),
   get sim() { return G.sim; },
   coop: () => CO, // 0.8.25 co-op state (tests and shots)
+  pullArm: () => { pullArm(); return G.pull && { b: G.pull.b.pk }; }, // 2026-12-09 the pull back (shots)
   perfNow: () => ({ step: PERF.step, tier: PERF.tier, dpr: DPR, cap: PERF.fpsCap, why: PERF.why, half: CO.s ? CO.s[0].dpr : null }), // 2026-12-09 Auto graphics during a co-op match (tests)
   shelf: (tab) => (SHELF[tab] || []).slice(), // 2026-12-09 test-season: what a shop page's dial holds
   paid: () => ({ chicks: strikesOpen().map((S) => S.id), allOpen: allOpen(), breaks: !!(save.wallet && (save.wallet.noAds || save.wallet.payer)) }), // 2026-12-09 test-paid: what a purchase opens in play
