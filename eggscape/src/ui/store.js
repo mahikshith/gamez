@@ -1406,7 +1406,7 @@ const outCubic = (p) => 1 - Math.pow(1 - clamp01(p), 3);
 const PICS = new Map();
 let picFrame = -1;
 function paintRoom(c, w, h) {
-  const bg = c.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#4a3190'); bg.addColorStop(0.6, '#2f1f66'); bg.addColorStop(1, '#1c1240');
+  const bg = c.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#2c64cf'); bg.addColorStop(0.6, '#1a3f99'); bg.addColorStop(1, '#0e2460');
   c.fillStyle = bg; c.fillRect(0, 0, w, h);
   const gl = c.createRadialGradient(w / 2, h * 0.62, 0, w / 2, h * 0.62, Math.max(w, h) * 0.55); gl.addColorStop(0, 'rgba(255,214,120,0.32)'); gl.addColorStop(1, 'rgba(255,214,120,0)');
   c.fillStyle = gl; c.fillRect(0, 0, w, h);
@@ -1675,7 +1675,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
     ctx.fill(); ctx.restore();
   }
   const fy0 = feetY - 6 * s, fl = ctx.createLinearGradient(0, fy0, 0, bh);
-  fl.addColorStop(0, 'rgba(28,18,64,0)'); fl.addColorStop(1, '#1c1240');
+  fl.addColorStop(0, 'rgba(14,36,96,0)'); fl.addColorStop(1, '#0e2460');
   ctx.fillStyle = fl; ctx.fillRect(0, fy0, W, H - fy0);
   // a soft shade under the header so the tabs read on a bright sky
   const hg = ctx.createLinearGradient(0, 0, 0, top + 20 * s); hg.addColorStop(0, 'rgba(20,10,50,0.45)'); hg.addColorStop(1, 'rgba(20,10,50,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, top + 20 * s);
@@ -1757,9 +1757,9 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   ctx.save(); ctx.globalAlpha *= ta;
   const P2 = it.perk, line = P2 ? P2.line : it.stLine || it.line || '', icW = P2 ? lineS * 1.5 : 0, lw = Math.min(ui.measure(line, lineS), col.w - 16 * s - icW);
   const LW = row2 ? wrapLines(ui, line, lineS, col.w - 16 * s).slice(0, 2) : [line], up = row2 && LW.length < 2 ? row2 : 0; // (one row: the name comes down to it, so the gap is always the same)
-  ui.text(it.name, ccx, col.nameY + up, { size: nameS, align: 'center', maxW: col.w - 8 * s, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
+  ui.text(it.name, ccx, col.nameY + up, { size: nameS, align: 'center', maxW: col.w - 8 * s, color: '#fff', stroke: '#0e2460', strokeW: 4 * s, shadow: '#0e2460', shadowD: 2 * s, tag: 'store:stname' });
   if (P2) pictoPerk(ctx, P2.icon, ccx - (lw + icW) / 2 + lineS * 0.6, col.lineY, lineS * 1.2, t);
-  LW.forEach((l, i) => ui.text(l, ccx + icW / 2, col.lineY - (LW.length - 1 - i) * lineS * 1.25, { size: lineS, align: 'center', maxW: col.w - 16 * s - icW, color: '#fff4e0', stroke: '#2a1450', strokeW: 3.5 * s, tag: 'store:stline' + (i || '') }));
+  LW.forEach((l, i) => ui.text(l, ccx + icW / 2, col.lineY - (LW.length - 1 - i) * lineS * 1.25, { size: lineS, align: 'center', maxW: col.w - 16 * s - icW, color: '#fff4e0', stroke: '#0e2460', strokeW: 3.5 * s, tag: 'store:stline' + (i || '') }));
   ctx.restore();
   const bw = Math.min(col.w - 2 * s, 340 * s), bx = ccx - bw / 2;
   const bb = bigButton(ui, ctx, it, bx, col.btnY, bw, btnH, s, t, st);
@@ -2015,8 +2015,8 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
   if (ci < n - 1) ui.button('dial:next', '', col.x + col.w - 2 * s - az, ay, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
   const nameW = col.w - 2 * (az + 10 * s);
   ctx.save(); ctx.globalAlpha *= Math.max(0.2, ta);
-  ui.text(IAP[sku].name, ccx, col.nameY, { size: nameS, align: 'center', maxW: nameW, color: '#fff', stroke: '#2a1450', strokeW: 4 * s, shadow: '#2a1450', shadowD: 2 * s, tag: 'store:stname' });
-  ui.text('Worth ' + fmtNum(bundleValue(sku)) + ' coins', ccx, col.lineY, { size: lineS, align: 'center', maxW: nameW, color: '#fff', stroke: '#2a1450', strokeW: 3.5 * s, tag: 'store:stline' });
+  ui.text(IAP[sku].name, ccx, col.nameY, { size: nameS, align: 'center', maxW: nameW, color: '#fff', stroke: '#0e2460', strokeW: 4 * s, shadow: '#0e2460', shadowD: 2 * s, tag: 'store:stname' });
+  ui.text('Worth ' + fmtNum(bundleValue(sku)) + ' coins', ccx, col.lineY, { size: lineS, align: 'center', maxW: nameW, color: '#fff', stroke: '#0e2460', strokeW: 3.5 * s, tag: 'store:stline' });
   ctx.restore();
   const it = iapItem(sku, st, { big: true }), bwid = Math.min(col.w - 2 * s, 340 * s);
   ui.button(it.btn.id, it.btn.label, ccx - bwid / 2, col.btnY, bwid, btnH, { kind: sku === 'eggscape_collector' ? 'gold' : 'primary', size: 26 * s, shimmer: true });
@@ -2096,23 +2096,32 @@ function featLay(skus, w, s, wide) {
   L.h = L.heroH + L.upH + (small.length ? (L.cols > 1 ? L.smallH : acc - 12 * s) + (hero ? 4 * s : 0) : 0);
   return L;
 }
-// a card's own body (not the wooden frame: mykee, no cream): the Coop gold, the others the shop's violet glass
-function featCard(ui, ctx, x, y, w, h, s, gold, t, glowA) {
-  const r = 22 * s, lip = 5 * s;
+// a card's own body (not the wooden frame: mykee, no cream). 2026-12-09 (mykee: "why violet? ... a colour that makes
+// them pay"): the Coop rich gold (the warmest thing on the page), the Golden Pass sky blue, the Starter coral; the buy
+// buttons stay green everywhere
+const FEAT_TONE = {
+  gold: { lip: '#9a5a06', top: '#ffe682', mid: '#ffc93c', bot: '#f39b1d', edge: '#fff3b8', ink: '#7a3a00', glow: ['rgba(255,255,235,0.85)', 'rgba(255,240,180,0)'] },
+  sky: { lip: '#16508f', top: '#8fd8ff', mid: '#4fb2f5', bot: '#2a86dc', edge: 'rgba(255,255,255,0.8)', ink: '#0d3a73', glow: ['rgba(255,255,255,0.7)', 'rgba(220,240,255,0)'] },
+  coral: { lip: '#a33a1c', top: '#ffb08a', mid: '#ff8a5c', bot: '#f0603a', edge: 'rgba(255,240,225,0.85)', ink: '#7a2410', glow: ['rgba(255,250,235,0.7)', 'rgba(255,220,200,0)'] },
+};
+const toneOf = (sku) => (sku === 'eggscape_collector' ? 'gold' : sku === 'starter_nest' ? 'coral' : 'sky');
+function featCard(ui, ctx, x, y, w, h, s, tone, t, glowA) {
+  const r = 22 * s, lip = 5 * s, K = FEAT_TONE[tone] || FEAT_TONE.sky;
   ctx.save();
-  ctx.fillStyle = 'rgba(10,4,30,0.35)'; ui.roundRect(x, y + lip + 3 * s, w, h - lip, r); ctx.fill();
-  ui.roundRect(x, y, w, h, r); ctx.fillStyle = gold ? '#9a5a06' : '#22125a'; ctx.fill(); // the lip
+  ctx.fillStyle = 'rgba(4,14,40,0.35)'; ui.roundRect(x, y + lip + 3 * s, w, h - lip, r); ctx.fill();
+  ui.roundRect(x, y, w, h, r); ctx.fillStyle = K.lip; ctx.fill(); // the lip
   const g = ctx.createLinearGradient(0, y, 0, y + h - lip);
-  if (gold) { g.addColorStop(0, '#ffe682'); g.addColorStop(0.5, '#ffc93c'); g.addColorStop(1, '#f39b1d'); } else { g.addColorStop(0, '#6a45c2'); g.addColorStop(1, '#3f2591'); }
+  g.addColorStop(0, K.top); g.addColorStop(0.5, K.mid); g.addColorStop(1, K.bot);
   ui.roundRect(x, y, w, h - lip, r); ctx.fillStyle = g; ctx.fill();
-  ctx.lineWidth = 2.5 * s; ctx.strokeStyle = gold ? '#fff3b8' : 'rgba(255,214,120,0.55)'; ui.roundRect(x + 1.5 * s, y + 1.5 * s, w - 3 * s, h - lip - 3 * s, r - 1.5 * s); ctx.stroke();
+  ctx.lineWidth = 2.5 * s; ctx.strokeStyle = K.edge; ui.roundRect(x + 1.5 * s, y + 1.5 * s, w - 3 * s, h - lip - 3 * s, r - 1.5 * s); ctx.stroke();
   if (glowA > 0.01) { ctx.globalAlpha *= glowA; ctx.lineWidth = 5 * s; ctx.strokeStyle = '#fff6c0'; ui.roundRect(x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s, r + 2 * s); ctx.stroke(); }
   ctx.restore();
 }
 // the light the hens stand in
-function featGlow(ctx, cx, cy, rw, rh, gold) {
+function featGlow(ctx, cx, cy, rw, rh, tone) {
+  const K = FEAT_TONE[tone === true ? 'gold' : tone] || FEAT_TONE.sky;
   ctx.save(); ctx.translate(cx, cy); ctx.scale(1, rh / rw);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rw); g.addColorStop(0, gold ? 'rgba(255,255,235,0.85)' : 'rgba(190,160,255,0.5)'); g.addColorStop(1, gold ? 'rgba(255,240,180,0)' : 'rgba(120,90,220,0)');
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rw); g.addColorStop(0, K.glow[0]); g.addColorStop(1, K.glow[1]);
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rw, 0, Math.PI * 2); ctx.fill(); ctx.restore();
 }
 function featTag(ui, ctx, str, cx, y, s, col, tag) {
@@ -2127,7 +2136,7 @@ function drawFeatA(ui, ctx, skus, x, y, w, s, t, st, T, mark, wide) {
   if (L.hero) {
     const sku = 'eggscape_collector', hy = yy + L.tagH / 2, hh = L.heroH - L.tagH / 2, k = pop(0.05), fl = flashOf(st, 'iap:' + sku);
     ctx.save(); ctx.globalAlpha *= fade(0.05); ctx.translate(x + w / 2, hy + hh / 2); ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); ctx.translate(-(x + w / 2), -(hy + hh / 2));
-    featCard(ui, ctx, x, hy, w, hh, s, true, t, fl < 0.9 ? 1 - fl / 0.9 : calm ? 0 : 0.25 + 0.2 * Math.sin(t * 2.2));
+    featCard(ui, ctx, x, hy, w, hh, s, 'gold', t, fl < 0.9 ? 1 - fl / 0.9 : calm ? 0 : 0.25 + 0.2 * Math.sin(t * 2.2));
     ui.record({ x, y: hy, w, h: hh }, 'panel:card:' + sku);
     ui.buttons.push({ id: 'tile:iap:' + sku, x, y: hy, w, h: hh - 5 * s });
     const p = L.pad, ax = x + p, ay = hy + L.tagH / 2 + p - 4 * s, aw = L.side ? w * 0.46 : w - 2 * p, ah = L.artH;
@@ -2157,7 +2166,7 @@ function drawFeatA(ui, ctx, skus, x, y, w, s, t, st, T, mark, wide) {
     // the honest strike-through: what it all costs bought one by one in the shop's coins, beside the real price
     const sw = Math.min(ww * 0.36, 150 * s), bx = wx + sw + 8 * s, bw = wx + ww - bx;
     const val = fmtNum(bundleValue(sku)), vs = 17 * s, vw = ui.measure(val, vs), cr = 8 * s, tot = cr * 2 + 5 * s + vw, vx = wx + sw / 2 - tot / 2, vy = wy + L.btnH * 0.62;
-    ui.text('Separately', wx + sw / 2, wy + L.btnH * 0.26, { size: 13 * s, align: 'center', maxW: sw, color: '#7a4300', tag: 'store:onebyone' });
+    ui.text('Bought one at a time', wx + sw / 2, wy + L.btnH * 0.26, { size: 12.5 * s, align: 'center', maxW: sw, color: '#7a4300', tag: 'store:onebyone' });
     drawCoin(ctx, vx + cr, vy, cr, t);
     ui.text(val, vx + cr * 2 + 5 * s, vy, { size: vs, color: 'rgba(110,50,0,0.85)', tag: 'store:was:' + sku });
     ctx.save(); ctx.strokeStyle = '#e0301e'; ctx.lineWidth = 2.6 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(vx - 2 * s, vy + 5 * s); ctx.lineTo(vx + tot + 3 * s, vy - 5 * s); ctx.stroke(); ctx.restore();
@@ -2171,7 +2180,7 @@ function drawFeatA(ui, ctx, skus, x, y, w, s, t, st, T, mark, wide) {
     ctx.save(); ctx.globalAlpha *= fade(0.3);
     const ul = featUpLine(st, own), us = 14.5 * s;
     const wrap = ui.measure(ul, us) > w - 30 * s ? splitHalf(ul) : [ul];
-    wrap.forEach((ln, i) => ui.text((i ? '' : '▲ ') + ln, x + w / 2, yy + L.upH / 2 + (i - (wrap.length - 1) / 2) * 19 * s + 1 * s, { size: us, align: 'center', maxW: w - 16 * s, color: '#ffe9a8', stroke: 'rgba(30,10,60,0.8)', strokeW: 3 * s, tag: 'store:upline' + i }));
+    wrap.forEach((ln, i) => ui.text((i ? '' : '▲ ') + ln, x + w / 2, yy + L.upH / 2 + (i - (wrap.length - 1) / 2) * 19 * s + 1 * s, { size: us, align: 'center', maxW: w - 16 * s, color: '#ffe9a8', stroke: 'rgba(8,24,70,0.8)', strokeW: 3 * s, tag: 'store:upline' + i }));
     ctx.restore();
     yy += L.upH;
     if (L.rows) yy += 4 * s;
@@ -2180,22 +2189,22 @@ function drawFeatA(ui, ctx, skus, x, y, w, s, t, st, T, mark, wide) {
     const c = L.cols > 1 ? i : 0, r = L.cols > 1 ? 0 : i, cx0 = x + c * (L.cw + 12 * s), cy0 = yy + L.ys[i] + L.tagH / 2, ch = L.hs[i] - L.tagH / 2, d = 0.2 + i * 0.1; void r;
     const k = pop(d), fl = flashOf(st, 'iap:' + sku);
     ctx.save(); ctx.globalAlpha *= fade(d); ctx.translate(0, (1 - Math.min(1, k)) * 40 * s);
-    featCard(ui, ctx, cx0, cy0, L.cw, ch, s, false, t, fl < 0.9 ? 1 - fl / 0.9 : 0);
+    featCard(ui, ctx, cx0, cy0, L.cw, ch, s, toneOf(sku), t, fl < 0.9 ? 1 - fl / 0.9 : 0);
     ui.record({ x: cx0, y: cy0, w: L.cw, h: ch }, 'panel:card:' + sku);
     ui.buttons.push({ id: 'tile:iap:' + sku, x: cx0, y: cy0, w: L.cw, h: ch - 5 * s });
     const p = 12 * s, ax = cx0 + p, ay = cy0 + L.tagH / 2 + p - 4 * s, aw = L.horiz ? L.sArt * 1.25 : L.cw - 2 * p, ah = L.sArt;
-    featGlow(ctx, ax + aw / 2, ay + ah * 0.62, aw * 0.55, ah * 0.48, false);
+    featGlow(ctx, ax + aw / 2, ay + ah * 0.62, aw * 0.55, ah * 0.48, toneOf(sku));
     const r1 = drawCoopHero(ctx, FEAT_ART[sku], ax + aw / 2, ay + ah / 2, aw, ah, t + i * 2, age - d, calm, 'featA' + i);
     ui.record({ x: Math.max(ax, r1.x), y: Math.max(ay - 4 * s, r1.y), w: Math.min(aw, r1.w), h: Math.min(ah + 4 * s, r1.h) }, 'store:art:' + sku);
     const wx = L.horiz ? ax + aw + 12 * s : ax, ww = L.horiz ? cx0 + L.cw - p - wx : aw, lines = featLines(sku);
     let wy = L.horiz ? ay : ay + ah + 6 * s;
     if (L.cols > 1 && !bundleParts(sku).chicks.length) wy += Math.max(0, ...L.small.map((k) => (bundleParts(k).chicks.length ? 17 * s : 0))); // (side by side: a card with no chick row sits its words lower, no band above its button)
-    ui.text(IAP[sku].name, wx + ww / 2, wy + 13 * s, { size: 21 * s, align: 'center', maxW: ww, color: '#fff', stroke: '#24105a', strokeW: 4 * s, tag: 'store:name:' + sku });
+    ui.text(IAP[sku].name, wx + ww / 2, wy + 13 * s, { size: 21 * s, align: 'center', maxW: ww, color: '#fff', stroke: FEAT_TONE[toneOf(sku)].ink, strokeW: 4 * s, tag: 'store:name:' + sku });
     wy += 26 * s + 6 * s;
     lines.forEach((ln, j) => {
       const ly = wy + j * L.lineH + L.lineH / 2;
       featCheck(ctx, wx + 9 * s, ly, 8 * s);
-      ui.text(ln, wx + 22 * s, ly + 0.5 * s, { size: 13.5 * s, maxW: ww - 24 * s, color: '#fff', tag: 'store:perk:' + sku + ':' + j, group: 'panel:card:' + sku });
+      ui.text(ln, wx + 22 * s, ly + 0.5 * s, { size: 13.5 * s, maxW: ww - 24 * s, color: '#fff', stroke: FEAT_TONE[toneOf(sku)].ink, strokeW: 2.5 * s, tag: 'store:perk:' + sku + ':' + j, group: 'panel:card:' + sku });
     });
     const chs = bundleParts(sku).chicks;
     if (chs.length) { const cy1 = wy + lines.length * L.lineH + 2 * s; featChicks(ctx, chs, wx, cy1, ww, 32 * s, s, t, T, calm, 0.6 + d); ui.record({ x: wx, y: cy1, w: ww, h: 32 * s }, 'store:chicks:' + sku); }
@@ -2203,8 +2212,8 @@ function drawFeatA(ui, ctx, skus, x, y, w, s, t, st, T, mark, wide) {
     ui.button('iap:' + sku, st.price(sku), bx, by, bw, L.sBtn, { kind: 'primary', size: 22 * s });
     mark('iap:' + sku, bx, by, bw, L.sBtn, { x: bx, y: by, w: bw, h: L.sBtn });
     ctx.restore();
-    if (sku === 'starter_nest') featTag(ui, ctx, 'ONLY ONCE', cx0 + L.cw / 2, cy0, s * 0.85, '#2f8f2a', 'store:tag:' + sku);
-    else featTag(ui, ctx, 'POPULAR', cx0 + L.cw / 2, cy0, s * 0.85, '#7b52d6', 'store:tag:' + sku);
+    if (sku === 'starter_nest') featTag(ui, ctx, 'ONLY ONCE', cx0 + L.cw / 2, cy0, s * 0.85, '#c0301c', 'store:tag:' + sku);
+    else featTag(ui, ctx, 'POPULAR', cx0 + L.cw / 2, cy0, s * 0.85, '#1d5fc4', 'store:tag:' + sku);
   });
   return L;
 }
@@ -2232,7 +2241,7 @@ export function drawCompareFab(ui, ctx, A, s, t, T) {
   const k = ui.calm ? 1 : backOut((T - 0.9) / 0.4); if (k <= 0.01) return null;
   const h = Math.max(44, 50 * s), w = 150 * s, x = A.x + A.w - w - 14 * s, y = A.y + A.h - h - 18 * s - (ui.calm ? 0 : Math.sin(t * 2.2) * 2 * s);
   ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + h / 2));
-  ctx.fillStyle = 'rgba(10,4,30,0.4)'; ui.roundRect(x + 2 * s, y + 6 * s, w, h, h / 2); ctx.fill();
+  ctx.fillStyle = 'rgba(4,14,40,0.4)'; ui.roundRect(x + 2 * s, y + 6 * s, w, h, h / 2); ctx.fill();
   ui.button('cmp:open', 'Compare', x, y, w, h, { kind: 'gold', size: 19 * s, round: h / 2, icon: (c, X, Y, Z) => cmpIcon(c, X, Y, Z * 0.5, s) });
   ctx.restore();
   return { x, y, w, h };
@@ -2250,23 +2259,23 @@ function cmpCell(sku) {
     coins: B.coins ? fmtNum(B.coins) : '', noads: !!B.premium, levels: !!B.premium, value: bundleValue(sku),
   };
 }
-const CMP_ROWS = [['outfits', 'Outfits'], ['eggs', 'Eggs'], ['chicks', 'Power chicks'], ['boosts', 'Boosts'], ['charges', 'Chick Charges'], ['coins', 'Coins'], ['noads', 'No ad breaks'], ['levels', 'All levels'], ['value', 'Separately']];
+const CMP_ROWS = [['outfits', 'Outfits'], ['eggs', 'Eggs'], ['chicks', 'Power chicks'], ['boosts', 'Boosts'], ['charges', 'Chick Charges'], ['coins', 'Coins'], ['noads', 'No ad breaks'], ['levels', 'All levels'], ['value', 'One at a time']];
 export function drawCompare(ui, ctx, W, H, state) {
   const { wallet, t = 0 } = state, A = state.area || { x: 0, y: 0, w: W, h: H }, calm = ui.calm, T = calm ? 9 : state.enterT ?? 9;
-  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#4a3190'); bg.addColorStop(0.55, '#2f1f66'); bg.addColorStop(1, '#1c1240');
+  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2c64cf'); bg.addColorStop(0.55, '#1a3f99'); bg.addColorStop(1, '#0e2460');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   const P = ui.pageBox(Math.min(A.w - 2 * 16 * ui.u, 760 * ui.u), A), s = P.s;
-  ui.pageHeader(P, { back: 'cmp:back', title: 'Compare packs', color: '#7a48e8', tag: 'cmp:title' });
+  ui.pageHeader(P, { back: 'cmp:back', title: 'Compare packs', color: '#e8a020', tag: 'cmp:title' });
   const x = P.x, w = P.w, bottom = A.y + A.h - 14 * s;
   const labW = Math.min(124 * s, w * 0.3), colW = (w - labW) / 3, btnH = Math.max(44, 54 * s), avail = bottom - (P.bottom + 22 * s) - btnH - 14 * s;
   // the rows take what they need (up to 60), the heads (the packs' hens) the rest, up to 220; what is still left goes above and below
-  const rowH = Math.max(22 * s, Math.min(62 * s, (avail - Math.min(110 * s, avail * 0.2)) / CMP_ROWS.length)), headH = Math.max(64 * s, Math.min(colW * 1.3 + 40 * s, avail - rowH * CMP_ROWS.length));
+  const rowH = Math.max(22 * s, Math.min(62 * s, (avail - Math.min(150 * s, avail * 0.3)) / CMP_ROWS.length)), headH = Math.max(64 * s, Math.min(colW * 1.3 + 40 * s, avail - rowH * CMP_ROWS.length));
   const top = P.bottom + 22 * s + Math.max(0, (avail - headH - rowH * CMP_ROWS.length) / 2);
   const bodyY = top + headH, tableH = headH + rowH * CMP_ROWS.length, cells = CMP_SKUS.map(cmpCell);
   const ci = 2, cx0 = (i) => x + labW + i * colW, fade = (d) => (calm ? 1 : clamp01((T - d) / 0.25));
   // the Coop's column, lit gold from its tag to its button
   { const gx = cx0(ci) + 3 * s, gy = top - 4 * s, gw = colW - 6 * s, gh = tableH + 16 * s + btnH + 8 * s, k = fade(0.15);
-    ctx.save(); ctx.globalAlpha *= k; ui.roundRect(gx, gy, gw, gh, 18 * s); const gg = ctx.createLinearGradient(0, gy, 0, gy + gh); gg.addColorStop(0, 'rgba(150,120,255,0.42)'); gg.addColorStop(1, 'rgba(110,80,220,0.3)'); ctx.fillStyle = gg; ctx.fill();
+    ctx.save(); ctx.globalAlpha *= k; ui.roundRect(gx, gy, gw, gh, 18 * s); const gg = ctx.createLinearGradient(0, gy, 0, gy + gh); gg.addColorStop(0, '#ffd85e'); gg.addColorStop(0.5, '#ffc23a'); gg.addColorStop(1, '#f39b1d'); ctx.fillStyle = gg; ctx.fill();
     ctx.lineWidth = 3 * s; ctx.strokeStyle = '#ffd34a'; ctx.stroke(); ctx.restore(); }
   // the stripes behind the rows
   CMP_ROWS.forEach((r, j) => { if (j % 2) return; ctx.save(); ctx.globalAlpha *= fade(0.1); ctx.fillStyle = 'rgba(255,255,255,0.06)'; ui.roundRect(x, bodyY + j * rowH, w, rowH, 8 * s); ctx.fill(); ctx.restore(); });
@@ -2277,7 +2286,7 @@ export function drawCompare(ui, ctx, W, H, state) {
     const art = sku === 'eggscape_collector' ? COOP_HERO[sku] : FEAT_ART[sku], ah = headH - 40 * s, one = { starter_nest: 'cocoa', eggscape_premium: 'golden', eggscape_collector: 'royal' }[sku];
     drawCoopHero(ctx, { hens: [one], eggs: art.eggs.slice(0, 3), chicks: [] }, cx, top + 10 * s + ah / 2, colW * 1.6, ah, t + i, T - d, calm, 'cmp' + i); // (one hen a column, large, her eggs circling)
     const nz = Math.min(16 * s, ...CMP_SKUS.map((k2) => (16 * s * (colW - 10 * s)) / Math.max(1, ui.measure(IAP[k2].name, 16 * s)))); // (one size for the three names)
-    ui.text(IAP[sku].name, cx, top + headH - 16 * s, { size: nz, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: '#24105a', strokeW: 3.5 * s, tag: 'cmp:name:' + sku });
+    ui.text(IAP[sku].name, cx, top + headH - 16 * s, { size: nz, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: '#0e2460', strokeW: 3.5 * s, tag: 'cmp:name:' + sku });
     ctx.restore();
   });
   featTag(ui, ctx, 'BEST VALUE', cx0(ci) + colW / 2, top - 4 * s, s * 0.8, '#e8402e', 'cmp:best');
@@ -2290,8 +2299,8 @@ export function drawCompare(ui, ctx, W, H, state) {
       const cx = cx0(i) + colW / 2, v = C[key], gold = i === ci, fs = Math.min(19 * s, rowH * 0.42);
       if (key === 'outfits' || key === 'eggs' || key === 'chicks') {
         const all = v.n >= v.of, str = !v.n ? '—' : all ? 'ALL ' + v.n : String(v.n), bw = colW * 0.62, bh = 6 * s, by = cy + rowH * 0.22;
-        ui.text(str, cx, cy - (v.n ? rowH * 0.1 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: all ? '#ffe27a' : '#fff', stroke: all ? '#6b3000' : null, strokeW: all ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
-        if (v.n) { ctx.save(); ui.roundRect(cx - bw / 2, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill(); const f = calm ? v.n / v.of : (v.n / v.of) * outCubic((T - 0.4 - j * 0.04) / 0.6); if (f > 0) { ui.roundRect(cx - bw / 2, by, Math.max(bh, bw * f), bh, bh / 2); ctx.fillStyle = all ? '#ffcf3a' : '#9b7bf0'; ctx.fill(); } ctx.restore(); }
+        ui.text(str, cx, cy - (v.n ? rowH * 0.1 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: all || gold ? '#7a3a00' : null, strokeW: all || gold ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
+        if (v.n) { ctx.save(); ui.roundRect(cx - bw / 2, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill(); const f = calm ? v.n / v.of : (v.n / v.of) * outCubic((T - 0.4 - j * 0.04) / 0.6); if (f > 0) { ui.roundRect(cx - bw / 2, by, Math.max(bh, bw * f), bh, bh / 2); ctx.fillStyle = gold ? '#fff' : all ? '#ffcf3a' : '#6fc0ff'; ctx.fill(); } ctx.restore(); }
       } else if (key === 'noads' || key === 'levels') {
         if (v) featCheck(ctx, cx, cy, Math.min(11 * s, rowH * 0.28));
         else { ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round'; const r = Math.min(7 * s, rowH * 0.18); ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke(); ctx.restore(); }
@@ -2299,14 +2308,14 @@ export function drawCompare(ui, ctx, W, H, state) {
       } else if (key === 'value') { // what it all costs bought one by one, struck: the real price is under it
         const str = fmtNum(v), vs = Math.min(14 * s, rowH * 0.34), vw = ui.measure(str, vs), cr = vs * 0.42, tot = cr * 2 + 4 * s + vw, vx = cx - tot / 2;
         drawCoin(ctx, vx + cr, cy, cr, t);
-        ui.text(str, vx + cr * 2 + 4 * s, cy, { size: vs, color: 'rgba(255,235,200,0.8)', tag: 'cmp:value:' + i });
+        ui.text(str, vx + cr * 2 + 4 * s, cy, { size: vs, color: gold ? 'rgba(100,45,0,0.9)' : 'rgba(255,235,200,0.8)', tag: 'cmp:value:' + i });
         ctx.save(); ctx.strokeStyle = '#ff5a40'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(vx - 2 * s, cy + 4 * s); ctx.lineTo(vx + tot + 2 * s, cy - 4 * s); ctx.stroke(); ctx.restore();
       } else if (key === 'charges') {
         const two = !!C.daily && !!v;
-        if (v || C.daily) ui.text(v || C.daily, cx, cy - (two ? rowH * 0.14 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: gold ? '#ffe27a' : '#fff', tag: 'cmp:' + key + ':' + i });
-        if (two) ui.text(C.daily, cx, cy + rowH * 0.24, { size: fs * 0.72, align: 'center', maxW: colW - 8 * s, color: '#d9ccff', tag: 'cmp:daily:' + i });
+        if (v || C.daily) ui.text(v || C.daily, cx, cy - (two ? rowH * 0.14 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: gold ? '#7a3a00' : null, strokeW: gold ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
+        if (two) ui.text(C.daily, cx, cy + rowH * 0.24, { size: fs * 0.72, align: 'center', maxW: colW - 8 * s, color: gold ? '#6b3000' : '#cfe4ff', tag: 'cmp:daily:' + i });
         if (!v && !C.daily) ui.text('—', cx, cy, { size: fs, align: 'center', color: 'rgba(255,255,255,0.5)', tag: 'cmp:' + key + ':' + i });
-      } else ui.text(v || '—', cx, cy, { size: fs, align: 'center', maxW: colW - 8 * s, color: !v ? 'rgba(255,255,255,0.5)' : gold ? '#ffe27a' : '#fff', tag: 'cmp:' + key + ':' + i });
+      } else ui.text(v || '—', cx, cy, { size: fs, align: 'center', maxW: colW - 8 * s, color: !v ? 'rgba(255,255,255,0.5)' : '#fff', stroke: v && gold ? '#7a3a00' : null, strokeW: v && gold ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
     });
     ctx.restore();
   });
@@ -2360,7 +2369,7 @@ function saleGroupsOf(sale, st) {
 export function drawStore(ui, ctx, W, H, state) {
   const pg = state.pager;
   if (!pg || (!pg.x && !pg.tab2)) return drawStore1(ui, ctx, W, H, state);
-  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#4a3190'); bg.addColorStop(0.55, '#2f1f66'); bg.addColorStop(1, '#1c1240');
+  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2c64cf'); bg.addColorStop(0.55, '#1a3f99'); bg.addColorStop(1, '#0e2460');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   const nb = ui.buttons.length, nr = ui.rects.length, px = snapPx(pg.x, state.dpr || 1);
   const page = (st2, x) => { if (x <= -W || x >= W) return; ctx.save(); ctx.translate(x, 0); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); drawStore1(ui, ctx, W, H, { ...st2, part: 'page', pager: null }); ctx.restore(); };
@@ -2385,16 +2394,16 @@ function drawStore1(ui, ctx, W, H, state) {
   const cw = cols === 1 ? Math.min(AW - 2 * pad, 520 * s) : Math.min(AW - 2 * pad, 2 * 440 * s + gap);
   const P = ui.pageBox(cw, AR);
 
-  // the shop's own room: deep violet, a soft light from above, slow rays (still when reduced motion is on)
+  // the shop's own room: royal blue (2026-12-09, mykee: why violet? gold pops on blue, as in the big earners), a soft light from above, slow rays (still when reduced motion is on)
   const stageTab = STAGE_TABS.includes(tab), tabH0 = Math.max((D.tabH + 2) * s, 44); // 0.8.23: Power-ups too (mykee: he loves the centre carousel; that tab did not have it)
   let stg = null;
   if (part === 'head') { /* the pages are drawn already */ }
   else if (stageTab) stg = drawStage(ui, ctx, W, H, AR, P, P.bottom + 8 * s + tabH0 + 8 * s, tab, st, state, t); // 0.8.21: Hens and Eggs: the stage paints the whole page (its own worlds), the header over it
   else if (!themeBack(ctx, ui.skin, W, H, H * 0.8, true)) { // a skin pack paints its own room (ui/theme.js)
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#4a3190');
-  bg.addColorStop(0.55, '#2f1f66');
-  bg.addColorStop(1, '#1c1240');
+  bg.addColorStop(0, '#2c64cf');
+  bg.addColorStop(0.55, '#1a3f99');
+  bg.addColorStop(1, '#0e2460');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   ctx.save();

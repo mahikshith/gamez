@@ -34,7 +34,7 @@ export const SALE_SETS = [
 // Charge are not on it). Two a sale day, so never all of them.
 export const POWER_POOL = ['boost:stone', 'boost:golden', 'boost:time', 'boost:rewind', 'boost:sponge', 'boost:nest', 'boost:snips', 'boost:scare', 'chick:freeze', 'chick:thunder', 'chick:bomb', 'chick:decoy', 'chick:tornado', 'chick:glue'];
 // the money sale: the product on sale and the sale product it would need in the stores (half its dollar price)
-export const MONEY_SKUS = { coins_850: 'coins_850_half', coins_1500: 'coins_1500_half', coins_3300: 'coins_3300_half', bundle_helper: 'bundle_helper_half' };
+export const MONEY_SKUS = { coins_850: 'coins_850_half', coins_3300: 'coins_3300_half', bundle_helper: 'bundle_helper_half' };
 
 // ---- the day
 // a day key ('2026-12-04' or '2026-12-4', the game's own) -> days since 1970-01-01 (UTC), or NaN
