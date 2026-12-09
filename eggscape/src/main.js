@@ -12141,6 +12141,7 @@ function drawSettings() {
   const bg = ctx.createLinearGradient(0, 0, 0, H_); bg.addColorStop(0, '#45297a'); bg.addColorStop(0.5, '#33205e'); bg.addColorStop(1, '#1c1233');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W_, H_); // a full page: nothing of the game shows behind it
   sunburst(A.cx, A.y + A.h * 0.16, Math.hypot(W_, H_), 'rgba(255,255,255,0.035)', 18); // soft rays, like the game's other pages
+  menuFxBack(ctx, fxSkin(), save, W_, H_, u, DPR, G.t, true); // 2026-12-09: the screen's own snow goes on falling over the page (it was hidden behind it, leaving only the button piles)
   // 0.8.17 (mykee: landscape "too much empty UI space"): a phone on its side lays the page in two columns that scroll together
   const two = A.w > A.h * 1.15 && A.w - 2 * pad >= 700 * s, W2 = Math.min(A.w - 2 * pad, 1100 * s), cgap = 24 * s;
   const cw = two ? (W2 - cgap) / 2 : Math.min(A.w - 2 * pad, 560 * s), x0 = two ? A.cx - W2 / 2 : A.cx - cw / 2;

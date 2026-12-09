@@ -3,7 +3,7 @@
 // Cheap on purpose (phones lagged): ONE pooled particle system (max 48 particles, no allocation per frame), every
 // particle is a drawImage of a small cached sprite (no gradients or shadowBlur while drawing), nothing at all with
 // Battery saver, and a few still particles with reduced motion (calm). back() runs behind the panels; front() runs
-// after the whole screen is drawn and adds what must sit ON the UI: snow piles on button tops, a light sweep on gold.
+// after the whole screen is drawn and adds what must sit ON the UI: snow settling on button tops, a light sweep on gold.
 
 import { PERF } from '../perf.js'; // 2026-11-19: off on Low graphics (was: off with Battery saver)
 const TAU = Math.PI * 2, MAXP = 72;
@@ -44,7 +44,7 @@ const FX = {
 const P = []; // the pool, built once
 for (let i = 0; i < MAXP; i++) P.push({ x: 0, y: 0, vx: 0, vy: 0, s: 1, r: 0, vr: 0, ph: 0, a: 1, spr: 0, age: 0, life: 1 });
 const rnd = (a, b) => a + Math.random() * (b - a);
-const S = { id: null, cfg: null, spr: null, n: 0, W: 0, H: 0, t: 0, calmed: null, piles: [], pileT: 0, sweep: { t: -9, id: null, k: 0 }, ms: 0, frames: 0, sweepSpr: null };
+const S = { id: null, cfg: null, spr: null, n: 0, W: 0, H: 0, t: 0, ft: 0, calmed: null, pileT: 0, sweep: { t: -9, id: null, k: 0 }, ms: 0, frames: 0, sweepSpr: null };
 
 function respawn(p, c, u, fresh) {
   const W = S.W, H = S.H, tw = !!c.tw;
@@ -66,28 +66,15 @@ function setup(id, cfgId, W, H, u, calm) {
   S.n = Math.min(MAXP, calm ? 8 : Math.round(S.cfg.n * Math.min(1.3, (W * H) / (412 * 915 * 0.9)) )); // a bigger screen gets a few more
   if (calm) S.n = Math.min(S.n, 8);
   for (let i = 0; i < S.n; i++) respawn(P[i], S.cfg, u, true);
-  S.piles.length = 0;
+  CAPS.clear(); for (const f of LAND) f.on = 0;
 }
 
-// behind the panels. skin: ui.skin; t: seconds (game clock)
-export function menuFxBack(ctx, skin, save, W, H, u, DPR, t) {
-  if (!skin || !skin.fx || !FX[skin.fx] || PERF.low) { S.id = null; return; }
-  const t0 = performance.now(), calm = !!save.calm;
-  if (S.id !== skin.fx || S.W !== W || S.H !== H || S.calmed !== calm) setup(skin.fx, skin.fx, W, H, u, calm);
-  const dt = S.t ? Math.min(0.05, Math.max(0, t - S.t)) : 0.016; S.t = t;
+function drawP(ctx, DPR, H, calm, k) { // k < 1: over a page's content (Settings): fainter, and no big out-of-focus flakes
   const c = S.cfg, spr = S.spr;
-  // (0.8.10, mykee: "the screen is turning whitish"): the snow's frosty corners, a pale veil at half strength over the
-  // whole screen and its buttons, are gone; the falling snow alone carries the look
   for (let i = 0; i < S.n; i++) {
     const p = P[i];
-    if (!calm) {
-      p.ph += dt * 1.3;
-      p.r += p.vr * dt; p.y += p.vy * dt;
-      p.x += (p.vx + (c.sway ? Math.sin(p.ph) * c.sway * u : 0)) * dt;
-      if (c.tw) { if ((p.age += dt) > p.life) respawn(p, c, u, false); }
-      else if (p.y > H + p.s * 3 || p.y < -p.s * 3 || p.x < -p.s * 4 || p.x > W + p.s * 4) respawn(p, c, u, false);
-    }
-    let a = p.a;
+    if (k < 1 && c.depth && p.spr === 2 && p.a < 0.45) continue;
+    let a = p.a * k;
     if (c.tw) a *= calm ? 0.6 : Math.sin(Math.PI * p.age / p.life);
     else if (c.fade) a *= Math.max(0, Math.min(1, p.y / (H * 0.35))); // embers die out as they rise
     else if (c.top && !calm) a *= Math.min(1, (p.y + p.s) / (H * 0.08) + 0.0);
@@ -98,34 +85,98 @@ export function menuFxBack(ctx, skin, save, W, H, u, DPR, t) {
     ctx.drawImage(spr[p.spr], -d / 2, -d / 2 * st, d, d * st);
   }
   ctx.globalAlpha = 1; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+
+// behind the panels. skin: ui.skin; t: seconds (game clock)
+export function menuFxBack(ctx, skin, save, W, H, u, DPR, t, only) { // only: draw where they are, no step (a full page over the screen: the same snow on it)
+  if (only) { if (S.id && skin && S.id === skin.fx && !PERF.low) drawP(ctx, DPR, H, !!save.calm, 0.75); return; }
+  if (!skin || !skin.fx || !FX[skin.fx] || PERF.low) { S.id = null; return; }
+  const t0 = performance.now(), calm = !!save.calm;
+  if (S.id !== skin.fx || S.W !== W || S.H !== H || S.calmed !== calm) setup(skin.fx, skin.fx, W, H, u, calm);
+  const dt = S.t ? Math.min(0.05, Math.max(0, t - S.t)) : 0.016; S.t = t;
+  const c = S.cfg;
+  // (0.8.10, mykee: "the screen is turning whitish"): the snow's frosty corners, a pale veil at half strength over the
+  // whole screen and its buttons, are gone; the falling snow alone carries the look
+  for (let i = 0; i < S.n; i++) {
+    const p = P[i];
+    if (calm) continue;
+    p.ph += dt * 1.3;
+    p.r += p.vr * dt; p.y += p.vy * dt;
+    p.x += (p.vx + (c.sway ? Math.sin(p.ph) * c.sway * u : 0)) * dt;
+    if (c.tw) { if ((p.age += dt) > p.life) respawn(p, c, u, false); }
+    else if (p.y > H + p.s * 3 || p.y < -p.s * 3 || p.x < -p.s * 4 || p.x > W + p.s * 4) respawn(p, c, u, false);
+  }
+  drawP(ctx, DPR, H, calm, 1);
   S.ms += performance.now() - t0; S.frames++;
 }
 
-// after the whole screen: snow piles on button tops (they grow, sit a while, melt), a light sweep over gold buttons
+
+// 2026-12-09 (mykee: "a white solid arc on the menu bars ... is this snowy effect? fix it with proper animation"): the
+// old piles were white humps that popped up on any tap box, rows and dividers included, with no snow to explain them.
+// Now snow SETTLES: a flake falls in front of the screen onto the drawn top edge of a wide button (ui.button's cap) and
+// joins a thin, soft layer that hugs that edge and tapers at the corners; a layer that is full stops taking flakes,
+// rests, then melts away. Calm motion: a few still, thin layers.
+const NB = 14, CAPMAX = 4.6; // bins across a button; the thickest a layer gets (u)
+const LAND = []; for (let i = 0; i < 16; i++) LAND.push({ on: 0, id: null, k: 0, x: 0, y: 0, vy: 0, ph: 0, s: 1, a: 1 });
+const CAPS = new Map(); // id -> { h: Float32Array(NB), last: t, full: 0 }
+function capOf(id) { let c = CAPS.get(id); if (!c) { c = { h: new Float32Array(NB), last: 0, full: 0 }; CAPS.set(id, c); } return c; }
+function snowCaps(ctx, buttons, H, u, t, calm) {
+  const dt = S.ft ? Math.min(0.05, Math.max(0, t - S.ft)) : 0.016; S.ft = t;
+  const ok = (b) => b.cap && b.cap.y > H * 0.08 && b.cap.y < H * 0.97;
+  if (calm) { // a few still layers, no motion
+    if (!CAPS.size) { let n = 0; for (const b of buttons) if (ok(b) && n++ < 3) { const c = capOf(b.id); for (let i = 0; i < NB; i++) c.h[i] = CAPMAX * 0.55 * (0.8 + 0.2 * Math.sin(i * 1.7 + n)); c.full = 1; c.last = 1e9; } }
+  } else {
+    if (t - S.pileT > 0.18) { // a new flake heads for a button: mostly one already gathering snow, so a layer builds up
+      S.pileT = t;
+      const free = LAND.find((f) => !f.on), live = buttons.filter(ok);
+      if (free && live.length) {
+        const gathering = live.filter((b) => { const c = CAPS.get(b.id); return c && !c.full && t - c.last < 3; });
+        const pool = gathering.length && (Math.random() < 0.8 || gathering.length >= 2) ? gathering : live.filter((b) => { const c = CAPS.get(b.id); return !c || !c.full; });
+        const b = pool[(Math.random() * pool.length) | 0];
+        if (b) { const k = 0.08 + Math.random() * 0.84, cp = b.cap; free.on = 1; free.id = b.id; free.k = k; free.x = cp.x + cp.w * k; free.y = cp.y - rnd(40, 110) * u; free.vy = rnd(38, 58) * u; free.ph = Math.random() * TAU; free.s = rnd(7, 11) * u; free.a = 0; capOf(b.id).last = t; }
+      }
+    }
+    for (const f of LAND) { // the flakes on their way down, in front of everything
+      if (!f.on) continue;
+      const b = buttons.find((e) => e.id === f.id);
+      if (!b || !b.cap) { f.on = 0; continue; }
+      f.ph += dt * 2.2; f.y += f.vy * dt; f.a = Math.min(1, f.a + dt * 3);
+      const cp = b.cap, x = cp.x + cp.w * f.k + Math.sin(f.ph) * 6 * u;
+      if (f.y >= cp.y - capH(CAPS.get(f.id), f.k) * u) { // it lands: the layer grows under it, most at the spot, a little beside
+        const c = capOf(f.id), i0 = f.k * (NB - 1);
+        for (let i = 0; i < NB; i++) { const d = i - i0; c.h[i] = Math.min(CAPMAX, c.h[i] + 0.7 * Math.exp(-d * d / 4)); }
+        c.last = t; let m = 0; for (let i = 0; i < NB; i++) m += c.h[i]; if (m / NB > CAPMAX * 0.62) { c.full = 1; c.fullT = t; }
+        f.on = 0; continue;
+      }
+      if (S.spr) { ctx.globalAlpha = f.a; ctx.drawImage(S.spr[1], x - f.s / 2, f.y - f.s / 2, f.s, f.s); ctx.globalAlpha = 1; }
+    }
+    for (const [id, c] of CAPS) { // a full layer rests ~5 s, then melts; one nobody adds to for 4 s melts too
+      if ((c.full && t - c.fullT > 5) || (!c.full && t - c.last > 4)) { let m = 0; const k = Math.exp(-dt / 1.6); for (let i = 0; i < NB; i++) { c.h[i] *= k; m += c.h[i]; } if (m < 0.2) CAPS.delete(id); }
+    }
+  }
+  for (const b of buttons) { // draw each layer along its button's top edge
+    const c = b.cap && CAPS.get(b.id); if (!c) continue;
+    const cp = b.cap, x0 = cp.x + cp.rad * 0.55, x1 = cp.x + cp.w - cp.rad * 0.55, span = x1 - x0, y = cp.y + 1.2 * u;
+    const hy = (i) => y - 1.2 * u - c.h[i] * u * Math.pow(Math.sin(Math.PI * (i + 0.5) / NB), 0.6); // tapers into the corners
+    ctx.beginPath(); ctx.moveTo(x0 - 2 * u, y);
+    let px = x0, py = hy(0); ctx.lineTo(px, py);
+    for (let i = 1; i < NB; i++) { const nx = x0 + span * i / (NB - 1), ny = hy(i); ctx.quadraticCurveTo(px, py, (px + nx) / 2, (py + ny) / 2); px = nx; py = ny; }
+    ctx.lineTo(x1, py); ctx.lineTo(x1 + 2 * u, y);
+    ctx.quadraticCurveTo(x0 + span / 2, y + 1.6 * u, x0 - 2 * u, y); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.97)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(150,185,225,0.55)'; ctx.lineWidth = 0.9 * u; ctx.stroke();
+  }
+  for (const id of CAPS.keys()) if (!buttons.some((e) => e.id === id)) CAPS.delete(id); // another screen: its snow goes with it
+}
+const capH = (c, k) => { if (!c) return 0; const i = Math.max(0, Math.min(NB - 1, Math.round(k * (NB - 1)))); return c.h[i]; };
+
+// after the whole screen: snow settling on button tops, a light sweep over gold buttons
 export function menuFxFront(ctx, skin, save, buttons, H, u, t) {
   if (!skin || !skin.fx || PERF.low || S.id !== skin.fx) return;
   const t0 = performance.now(), calm = !!save.calm;
   const usable = (b) => b.w > 60 * u && b.h > 26 * u && b.y > H * 0.1 && b.y + b.h < H * 0.98;
-  if (skin.fx === 'snow') {
-    const piles = S.piles;
-    if (calm && !piles.length && buttons.length) { for (const b of buttons) if (usable(b) && piles.length < 3) piles.push({ id: b.id, k: rnd(0.2, 0.8), age: 1.2, life: 1e9 }); }
-    if (!calm && t - S.pileT > 0.45 && piles.length < 7) {
-      S.pileT = t;
-      const b = buttons[(Math.random() * buttons.length) | 0];
-      if (b && usable(b)) piles.push({ id: b.id, k: rnd(0.12, 0.88), age: 0, life: rnd(6, 10) });
-    }
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(80,120,170,0.35)'; ctx.lineWidth = 1 * u;
-    for (let i = piles.length - 1; i >= 0; i--) {
-      const q = piles[i]; if (!calm) q.age += 1 / 60;
-      const b = buttons.find((e) => e.id === q.id);
-      if (!b || q.age > q.life) { piles.splice(i, 1); continue; }
-      const grow = Math.min(1, q.age / 1.6), melt = Math.min(1, (q.life - q.age) / 2.2), k = grow * melt; // slow build-up, then it melts away
-      if (k <= 0.03) continue;
-      const x = b.x + 14 * u + (b.w - 28 * u) * q.k, y = b.y + 1.5 * u, w = 15 * u * k, h = 9 * u * k;
-      ctx.beginPath(); ctx.moveTo(x - w, y); ctx.bezierCurveTo(x - w * 0.9, y - h * 1.1, x - w * 0.2, y - h * 1.35, x + w * 0.1, y - h * 1.1); ctx.bezierCurveTo(x + w * 0.5, y - h * 1.25, x + w * 0.95, y - h * 0.7, x + w, y); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-    }
-  } else if (skin.fx === 'glitter' && !calm) {
+  if (skin.fx === 'snow') snowCaps(ctx, buttons, H, u, t, calm);
+  if (skin.fx === 'glitter' && !calm) {
     const sw = S.sweep;
     if (t - sw.t > 3.2 && buttons.length) { const b = buttons[(Math.random() * buttons.length) | 0]; if (b && usable(b)) { sw.t = t; sw.id = b.id; } }
     const k = (t - sw.t) / 0.7, b = k >= 0 && k < 1 ? buttons.find((e) => e.id === sw.id) : null;
@@ -140,4 +191,4 @@ export function menuFxFront(ctx, skin, save, buttons, H, u, t) {
   }
   S.ms += performance.now() - t0;
 }
-export const menuFxStats = () => { const r = { ms: S.frames ? S.ms / S.frames : 0, frames: S.frames, n: S.n }; S.ms = 0; S.frames = 0; return r; };
+export const menuFxStats = () => { const r = { ms: S.frames ? S.ms / S.frames : 0, frames: S.frames, n: S.n, caps: [...CAPS].map(([id, c]) => [id, +(c.h.reduce((a, b) => a + b, 0) / NB).toFixed(2), c.full]), land: LAND.filter((f) => f.on).length }; S.ms = 0; S.frames = 0; return r; };
