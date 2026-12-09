@@ -73,7 +73,7 @@ function forkOf(L, S, N, E) {
   const nA = Math.max(10, Math.round(la / (5 * L.u))), nB = Math.max(10, Math.round(lb / (5 * L.u)));
   // 2026-12-09 (mykee: "make it curvy ... not wedgy or edgy"): each leg is a lazy S, not a ruler line: its middle handles
   // lean to either side of the straight way (the way out one way, the way back the other), so the loop reads as a lane
-  const nrm = (d) => ({ x: -d.y, y: d.x }), na = nrm(toN), nb = nrm(fromN), ba = la * 0.2, bb = lb * 0.2;
+  const nrm = (d) => ({ x: -d.y, y: d.x }), na = nrm(toN), nb = nrm(fromN), ba = la * 0.16, bb = lb * 0.16;
   const A = cubic(S, { x: S.x + s1.x * la * 0.5 + na.x * ba, y: S.y + s1.y * la * 0.5 + na.y * ba }, { x: N.x - T.x * la * 0.42 - na.x * ba, y: N.y - T.y * la * 0.42 - na.y * ba }, N, nA);
   const B = cubic(N, { x: N.x + T.x * lb * 0.42 - nb.x * bb, y: N.y + T.y * lb * 0.42 - nb.y * bb }, { x: E.x - e1.x * lb * 0.5 + nb.x * bb, y: E.y - e1.y * lb * 0.5 + nb.y * bb }, E, nB);
   return { S, E, A, B, la: plen(A), lb: plen(B) };
@@ -183,7 +183,8 @@ export function forkTaps(L, q) {
   const u = L.u, P = forkPts(q.fork), s = Math.max(30 * u, 44), out = [];
   let last = null;
   for (const p of P) {
-    if (Math.hypot(p.x - q.fork.S.x, p.y - q.fork.S.y) < L.stopR * 1.6 || Math.hypot(p.x - q.fork.E.x, p.y - q.fork.E.y) < L.stopR * 1.6) continue;
+    if (Math.hypot(p.x - q.fork.S.x, p.y - q.fork.S.y) < L.stopR * 1.8 || Math.hypot(p.x - q.fork.E.x, p.y - q.fork.E.y) < L.stopR * 1.8) continue;
+    if ((L.stops || []).some((st) => Math.abs(st.x - p.x) < L.stopR * 1.3 + s * 0.5 + 6 * u && Math.abs(st.y - p.y) < L.stopR * 1.3 + s * 0.5 + 6 * u)) continue; // (2026-12-09 the curved lanes pass nearer the road's nests: a nest's own tap wins there)
     const b = { x0: p.x - s / 2, x1: p.x + s / 2, y0: p.y - s / 2, y1: p.y + s / 2 };
     if (Math.hypot(p.x - q.x, p.y - q.y) < q.R + s * 0.35 || (last && hit(b, last))) continue; // (it may share a corner with the door's box: the same tap)
     out.push(b); last = b;

@@ -6815,6 +6815,7 @@ function inviteCheck(ready) {
 function drawInvite() {
   const I = G.invite, calm = save.calm, el = G.t - I.t0, k = calm ? 1 : clamp(el / 0.5, 0, 1), e = 1 - Math.pow(1 - k, 3);
   dim(0.55);
+  if (I.key === 'bonus' && G.screen !== 'levels') { G.invite = null; return; } // (the day's bonus belongs to the map: a page change behind it, a back press or a deep link, closes it; it is shown again tomorrow)
   if (I.key === 'bonus') { // the daily bonus: the special level, its name, double coins today
     const B = I.bonus || {};
     stackCard("Today's bonus", (s) => [
@@ -6825,16 +6826,16 @@ function drawInvite() {
         if (!calm) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(G.t * 0.25); ctx.fillStyle = 'rgba(255,240,180,0.18)'; for (let k = 0; k < 10; k++) { ctx.rotate(TAU / 10); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-R * 0.22, -R * 1.6); ctx.lineTo(R * 0.22, -R * 1.6); ctx.closePath(); ctx.fill(); } ctx.restore(); }
         const bob = calm ? 0 : Math.sin(G.t * 2.2) * 4 * s;
         MS.brightStar(ctx, cx, cy + bob, R * 0.9, true);
-        ui.text('x2', cx, cy + bob + 4 * s, { size: 34 * s, align: 'center', color: '#fff', stroke: '#7a3c00', strokeW: 6 * s, noRecord: true });
+        { ctx.save(); ctx.font = ui.font(34 * s); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 6 * s; ctx.strokeStyle = '#7a3c00'; ctx.strokeText('x2', cx, cy + bob + 5 * s); ctx.fillStyle = '#fff'; ctx.fillText('x2', cx, cy + bob + 5 * s); ctx.restore(); } // (the x2 is part of the picture, not a line of the card)
         for (let i = 0; i < 4; i++) { const sd = i % 2 ? 1 : -1, ox = sd * (R * 1.35 + (i > 1 ? 20 : 0) * s), oy = (i > 1 ? 30 : -22) * s + (calm ? 0 : Math.sin(G.t * 2.4 + i) * 4 * s); drawCoin(ctx, cx + ox, cy + oy, 12 * s, G.t + i); }
         ctx.restore();
         ui.record({ x: cx - R, y: cy - R, w: 2 * R, h: 2 * R }, 'inv:stage');
       } },
-      lineBlock(B.name || 'A special level', 21 * s, { color: ui.C.ink, tag: 'inv:line', gap: 6 * s }),
-      lineBlock(`${B.sub ? B.sub + ': ' : ''}double coins if you win it today.`, 16 * s, { color: ui.C.ink2, tag: 'inv:line2', gap: 6 * s }),
-      { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:go', 'Play now', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s, icon: ICON.play }) },
+      lineBlock(B.name || 'A special level', 20 * s, { color: ui.C.ink, tag: 'inv:line', gap: 6 * s }),
+      lineBlock('Double coins today', 20 * s, { color: ui.C.ink2, tag: 'inv:line2', gap: 4 * s }), // (few words: the picture says x2)
+      { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:go', 'Play now', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 20 * s, icon: ICON.play }) },
       { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:later', 'Later today', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
-    ], { ribbon: '#8a55ee', twoCol: true, mid: false });
+    ], { ribbon: '#8a55ee', twoCol: true, mid: true });
     return;
   }
   if (I.key === 'coop') {
@@ -15671,7 +15672,7 @@ function drawPuzzleFx(L, sy, pzAt, PM, NU, vt, vb, b0, r0) {
         ctx.restore();
         if (pop > 0.9 && kb > 0.9) ui.text(String(row.id), bx, by + br * 0.04, { size: br * 1.15, align: 'center', color: '#fff', stroke: done ? '#7a3c00' : '#2a3344', strokeW: br * 0.24, tag: 'trail:tell:lv' + row.id, group: 'trail:tell', noRecord: true });
       }));
-      if (kb > 0.6) ui.text(`3 stars on every level, or win level ${TRL.trailKeyId(NU.w)}`, cx, cy + tellY, { size: (mapWide() ? 20 : 23) * u, align: 'center', color: '#fff', stroke: 'rgba(40,20,4,0.9)', strokeW: 4 * u, maxW: A.w - 28 * u, wave: true, tag: 'trail:tell', group: 'btn:trail:tellok' }); // (its group: the tap catcher's, which lies over the whole view)
+      if (kb > 0.6) ui.text(`3 stars each, or win level ${TRL.trailKeyId(NU.w)}`, cx, cy + tellY, { size: (mapWide() ? 20 : 23) * u, align: 'center', color: '#fff', stroke: 'rgba(40,20,4,0.9)', strokeW: 4 * u, maxW: A.w - 28 * u, wave: true, tag: 'trail:tell', group: 'btn:trail:tellok' }); // (its group: the tap catcher's, which lies over the whole view)
     }
   }
 }
