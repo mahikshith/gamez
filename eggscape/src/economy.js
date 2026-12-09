@@ -670,6 +670,15 @@ export function bundleValue(sku) {
 // how many times more than the same money buys in plain coins (at the smallest pack's rate), rounded DOWN: the card's
 // "6x value" is never a typed-in number and never overclaims. 0 for a product that is not a bundle.
 export const COIN_RATE = IAP.coins_250.coins / IAP.coins_250.usd;
+// 2026-12-09 (mykee: "one at a time ... what exactly is it?"): a pack's saving in plain words. What its contents cost in
+// the shop's coins, turned into dollars at the BEST coin pack's rate (the cheapest way to buy those coins), against the
+// pack's real price. Honest by construction: the player could really buy it all that way, only dearer.
+export const BEST_COIN_RATE = Math.max(...['coins_250', 'coins_850', 'coins_3300'].map((k) => IAP[k].coins / IAP[k].usd));
+export function bundleSave(sku) {
+  const P = IAP[sku], v = bundleValue(sku);
+  if (!P || !v) return 0;
+  return Math.max(0, Math.floor(100 * (1 - P.usd / (v / BEST_COIN_RATE))));
+}
 export function bundleTimes(sku) {
   const P = IAP[sku];
   if (!P || P.bank || COIN_PACKS.includes(sku)) return 0;

@@ -1140,7 +1140,7 @@ export function gateSpot(L, w) {
     if (cx - cr < A.x + 4 * u || cx + cr > A.x1 - 4 * u) cx = s1.x - sd * (r + cr * 1.25);
     const cy = s1.y - r * 0.15; keep.push({ x0: cx - cr * 1.1, x1: cx + cr * 1.1, y0: cy - cr * 1.1, y1: cy + cr * 1.3 });
   }
-  const gate = { x0: x - half - pw - 6 * u, x1: x + half + pw + 6 * u, y0: y - 56 * u, y1: y + 12 * u }; // (with a little air round it)
+  const gate = { x0: x - half - pw - 14 * u, x1: x + half + pw + 14 * u, y0: y - 60 * u, y1: y + 30 * u }; // (with a little air round it)
   const make = (side, dy) => {
     const postX = x + side * (half + pw / 2), bx = clamp(side > 0 ? postX + 16 * u : postX - 16 * u - bw, A.x + 6 * u, A.x1 - 6 * u - bw);
     const board = { x: bx, y: y - 44 * u + dy, w: bw, h: bh }, btn = { x: bx + 6 * u, y: board.y + bh + 12 * u, w: bw - 12 * u, h: 38 * u };
@@ -1195,7 +1195,11 @@ export function drawGate(ctx, L, w, sy, o) {
   if (bA > 0.01) {
     c.save(); c.globalAlpha *= bA;
     const armY = B.y - 9 * u, ax = g.postX, bx0 = B.x + B.w * 0.18, bx1 = B.x + B.w * 0.82;
-    woodRect(c, Math.min(ax, B.x + 6 * u) - 2 * u, armY - 3.5 * u, Math.abs(Math.max(ax, B.x + B.w - 6 * u) - Math.min(ax, B.x + 6 * u)) + 4 * u, 7 * u, 2 * u, u, '#b98a4e', '#7a5226');
+    // 2026-12-09 (mykee: "the wooden log still runs under the gate"): the board stands on its own two legs with its own
+    // crossbar, nothing reaching back to the gate's post (the board's spot keeps clear of the gate: gateSpot)
+    void ax;
+    for (const lx of [B.x + 12 * u, B.x + B.w - 12 * u - 6 * u]) woodRect(c, lx, armY - 6 * u, 6 * u, B.h + 24 * u, 2 * u, u, '#b98a4e', '#7a5226');
+    woodRect(c, B.x + 4 * u, armY - 3.5 * u, B.w - 8 * u, 7 * u, 2 * u, u, '#b98a4e', '#7a5226');
     const drop = bs > 0 && !calm ? bs * bs * 260 * u : 0, rot = bs > 0 && !calm ? bs * 0.9 * g.side : 0;
     if (drop === 0) { c.strokeStyle = '#5a3a1a'; c.lineWidth = 1.6 * u; for (const rx of [bx0, bx1]) { c.beginPath(); c.moveTo(rx, armY + 2 * u); c.lineTo(rx, B.y + 3 * u); c.stroke(); } }
     c.translate(B.x + B.w / 2, B.y + B.h / 2 + drop); c.rotate(rot);

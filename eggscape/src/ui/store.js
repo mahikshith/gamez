@@ -19,7 +19,7 @@ import { themeBack } from './theme.js';
 import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDER, TRAIL_SKINS, AD_REWARDS, MAX_OWNED, canAfford, canAffordSkin, ownedCount, ownsSkin, equippedSkin,
   CHARGE_PACKS, MAX_CHARGES, HEN_SKINS, HEN_SKIN_ORDER, ownsHenSkin, ITEMS, ITEM_ORDER, itemCount, CHICK_PRICES, ownsChick, skinPerk,
   IAP, COIN_PACKS, iapAvailable, usdHint, BANK_OPEN, BANK_CAP, BUNDLES, bundleParts, bundleTimes, CHICK_IDS,
-  KITS, KIT_ORDER, kitPrice, kitSave, kitFull, offSeason, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, dailyDeal, DEAL_OFF, unlockPrice, couponHeld, salePriceOf } from '../economy.js';
+  KITS, KIT_ORDER, kitPrice, kitSave, kitFull, offSeason, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, bundleSave, dailyDeal, DEAL_OFF, unlockPrice, couponHeld, salePriceOf } from '../economy.js';
 import { salesOn } from '../sales.js'; // 2026-12-04: the sale calendar (the same for everyone, from the date)
 import { drawStrikeToken, STRIKES } from '../render/strike.js';
 import { drawHenPose, henPose, setHenSkin, drawHenAnim } from '../render/hen.js';
@@ -1092,8 +1092,8 @@ export function iapRows(sku, levels = ROAD_N) {
 }
 // the honest value line under the list: what the parts cost in coins, against what the same money buys as plain coins
 export function iapValueLine(sku, price) {
-  const k = bundleTimes(sku);
-  return k >= 2 ? `Worth ${fmtNum(bundleValue(sku))} coins: ${k}x what ${price} buys as plain coins` : '';
+  const sv = bundleSave(sku); void price; // (2026-12-09: one plain saving everywhere, mykee could not read the coin sums)
+  return sv >= 10 ? `You save ${sv}% against buying it all with coins` : '';
 }
 export const drawIapBanner = (ctx, sku, cx, cy, bw, bh, t, wallet) => drawBanner(ctx, sku, cx, cy, bw, bh, t, wallet);
 
@@ -2163,13 +2163,15 @@ function drawFeatA(ui, ctx, skus, x, y, w, s, t, st, T, mark, wide) {
     featChicks(ctx, bundleParts(sku).chicks, wx, wy, ww, L.chickH, s, t, T, calm, 0.7);
     ui.record({ x: wx, y: wy, w: ww, h: L.chickH }, 'store:chicks:' + sku);
     wy += L.chickH + 8 * s;
-    // the honest strike-through: what it all costs bought one by one in the shop's coins, beside the real price
-    const sw = Math.min(ww * 0.36, 150 * s), bx = wx + sw + 8 * s, bw = wx + ww - bx;
-    const val = fmtNum(bundleValue(sku)), vs = 17 * s, vw = ui.measure(val, vs), cr = 8 * s, tot = cr * 2 + 5 * s + vw, vx = wx + sw / 2 - tot / 2, vy = wy + L.btnH * 0.62;
-    ui.text('Bought one at a time', wx + sw / 2, wy + L.btnH * 0.26, { size: 12.5 * s, align: 'center', maxW: sw, color: '#7a4300', tag: 'store:onebyone' });
-    drawCoin(ctx, vx + cr, vy, cr, t);
-    ui.text(val, vx + cr * 2 + 5 * s, vy, { size: vs, color: 'rgba(110,50,0,0.85)', tag: 'store:was:' + sku });
-    ctx.save(); ctx.strokeStyle = '#e0301e'; ctx.lineWidth = 2.6 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(vx - 2 * s, vy + 5 * s); ctx.lineTo(vx + tot + 3 * s, vy - 5 * s); ctx.stroke(); ctx.restore();
+    // 2026-12-09 (mykee: "one at a time ... what is it?"): the saving in plain words beside the price: what its contents
+    // cost bought with coins (at the best coin pack's rate) against what the pack costs (economy.js bundleSave)
+    const sw = Math.min(ww * 0.36, 150 * s), bx = wx + sw + 8 * s, bw = wx + ww - bx, sv = bundleSave(sku);
+    if (sv > 0) {
+      const ts = 21 * s, txt = `SAVE ${sv}%`, pw = Math.min(sw, ui.measure(txt, ts) + 22 * s), ph = 34 * s, px = wx + sw / 2 - pw / 2, py = wy + L.btnH * 0.42 - ph / 2;
+      ctx.save(); ui.roundRect(px, py, pw, ph, ph / 2); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
+      ui.text(txt, px + pw / 2, py + ph / 2 + 0.5 * s, { size: ts, align: 'center', maxW: pw - 10 * s, color: '#fff', stroke: 'rgba(90,0,0,0.6)', strokeW: 3 * s, tag: 'store:save:' + sku });
+      ui.text('vs. buying with coins', wx + sw / 2, py + ph + 10 * s, { size: 11.5 * s, align: 'center', maxW: sw, color: '#7a3a00', tag: 'store:savewhy' });
+    }
     ui.button('iap:' + sku, st.price(sku), bx, wy, bw, L.btnH, { kind: 'primary', size: 28 * s, shimmer: true });
     mark('iap:' + sku, bx, wy, bw, L.btnH, { x: bx, y: wy, w: bw, h: L.btnH });
     ctx.restore();
@@ -2259,7 +2261,7 @@ function cmpCell(sku) {
     coins: B.coins ? fmtNum(B.coins) : '', noads: !!B.premium, levels: !!B.premium, value: bundleValue(sku),
   };
 }
-const CMP_ROWS = [['outfits', 'Outfits'], ['eggs', 'Eggs'], ['chicks', 'Power chicks'], ['boosts', 'Boosts'], ['charges', 'Chick Charges'], ['coins', 'Coins'], ['noads', 'No ad breaks'], ['levels', 'All levels'], ['value', 'One at a time']];
+const CMP_ROWS = [['outfits', 'Outfits'], ['eggs', 'Eggs'], ['chicks', 'Power chicks'], ['boosts', 'Boosts'], ['charges', 'Chick Charges'], ['coins', 'Coins'], ['noads', 'No ad breaks'], ['levels', 'All levels'], ['value', 'You save']];
 export function drawCompare(ui, ctx, W, H, state) {
   const { wallet, t = 0 } = state, A = state.area || { x: 0, y: 0, w: W, h: H }, calm = ui.calm, T = calm ? 9 : state.enterT ?? 9;
   const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2c64cf'); bg.addColorStop(0.55, '#1a3f99'); bg.addColorStop(1, '#0e2460');
@@ -2305,11 +2307,9 @@ export function drawCompare(ui, ctx, W, H, state) {
         if (v) featCheck(ctx, cx, cy, Math.min(11 * s, rowH * 0.28));
         else { ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round'; const r = Math.min(7 * s, rowH * 0.18); ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke(); ctx.restore(); }
         ui.record({ x: cx - 10 * s, y: cy - 10 * s, w: 20 * s, h: 20 * s }, 'cmp:' + key + ':' + i);
-      } else if (key === 'value') { // what it all costs bought one by one, struck: the real price is under it
-        const str = fmtNum(v), vs = Math.min(14 * s, rowH * 0.34), vw = ui.measure(str, vs), cr = vs * 0.42, tot = cr * 2 + 4 * s + vw, vx = cx - tot / 2;
-        drawCoin(ctx, vx + cr, cy, cr, t);
-        ui.text(str, vx + cr * 2 + 4 * s, cy, { size: vs, color: gold ? 'rgba(100,45,0,0.9)' : 'rgba(255,235,200,0.8)', tag: 'cmp:value:' + i });
-        ctx.save(); ctx.strokeStyle = '#ff5a40'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(vx - 2 * s, cy + 4 * s); ctx.lineTo(vx + tot + 2 * s, cy - 4 * s); ctx.stroke(); ctx.restore();
+      } else if (key === 'value') { // the saving against buying it all with coins (economy.js bundleSave)
+        const sv = bundleSave(CMP_SKUS[i]);
+        ui.text(sv > 0 ? sv + '%' : '—', cx, cy, { size: fs, align: 'center', maxW: colW - 8 * s, color: gold ? '#fff' : '#9cf27a', stroke: gold ? '#7a3a00' : 'rgba(0,30,0,0.5)', strokeW: 3 * s, tag: 'cmp:value:' + i });
       } else if (key === 'charges') {
         const two = !!C.daily && !!v;
         if (v || C.daily) ui.text(v || C.daily, cx, cy - (two ? rowH * 0.14 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: gold ? '#7a3a00' : null, strokeW: gold ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
