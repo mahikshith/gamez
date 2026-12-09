@@ -9,7 +9,7 @@
 import { freeCanvas } from './cvfree.js';
 import { drawExtraIcon } from './extras.js';
 import { FONT } from '../ui/ui.js';
-import { chestSpot, chestsOf, lmArt } from './mapfarm.js';
+import { chestSpot, chestsOf, lmArt, farmPlan } from './mapfarm.js';
 import { gateSpot, signSpot, brightStar, roadCols, PLACES, WORLD_LOOK } from './mapscene.js';
 import { SIDE } from '../side.js';
 import { bossOf } from '../road.js';
@@ -38,10 +38,11 @@ export function blockers(L, w) {
     const sp = signSpot(L, k); out.push({ x0: sp.x - 90 * u, x1: sp.x + 90 * u, y0: sp.y - 38 * u, y1: sp.y + 24 * u }); // the world's sign
     const g = gateSpot(L, k); out.push({ ...g.box }, { x0: g.x - g.half - g.pw - 4 * u, x1: g.x + g.half + g.pw + 4 * u, y0: g.y - 58 * u, y1: g.y + 8 * u }); // its gate, board and coin button
   }
+  if (w === 0) for (const p of farmPlan(L).props || []) out.push({ ...p.box }); // 2026-12-09: the Farm's own props (the farmhouse, the rooster's post)
   for (const bi of chestsOf(L, w)) { const c = chestSpot(L, bi, L.A, u); out.push({ x0: c.x - c.cr * 1.2, x1: c.x + c.cr * 1.2, y0: c.y - c.cr * 1.5, y1: c.y + c.cr * 2.1 }); } // the boss's treasure chest (as drawn, with its OPEN! tag)
   const P = PLACES[w];
   if (P) { // a world painted as one place: its landmarks are hard, its small props soft
-    for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m); out.push({ x0: r.x0 + 6 * u, x1: r.x1 - 6 * u, y0: r.y0 + 8 * u, y1: r.y1, lm: 1 }); } } // (lm: may be covered a little where nothing else fits)
+    for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m); out.push({ x0: r.x0 - 2 * u, x1: r.x1 + 2 * u, y0: r.y0 + 8 * u, y1: r.y1, lm: 1 }); } } // (lm: may be covered a little where nothing else fits; 2026-12-09: the full width and a hair of air, so a door beside a barn never touches its wall)
     const plan = L[PLAN_KEY[w]];
     for (const p of (plan && plan.props) || []) if (p.box) soft.push(p.box);
   }
@@ -133,8 +134,8 @@ export function sidePlan(L) {
               }
               if (bad) continue;
               const bal = Math.abs(f.la - f.lb);
-              const sc = Math.abs(off - (L.roadW * 0.5 + R + 66 * u)) * 1.5 + bal * 0.25 + Math.abs(fy - 0.5) * 40 * u + (j === i + 1 ? 60 * u : 0) + softA / (4 * u) + lmA / (2 * u) + pen / (u * u);
-              if (!best || sc < best.sc) best = { sc, x, y, f, b, j };
+              const sc = Math.abs(off - (L.roadW * 0.5 + R + 66 * u)) * 1.5 + bal * 0.25 + Math.abs(fy - 0.5) * 40 * u + (j === i + 1 ? 60 * u : 0) + softA / (4 * u) + lmA / ((strict < 0 ? 0.1 : 2) * u) + pen / (u * u);
+              if (!best || sc < best.sc) best = { sc, x, y, f, b, j, strict };
             }
           }
         }
@@ -391,6 +392,7 @@ export function mapAudit(L, w) {
   const u = L.u, B = [];
   for (let j = 0; j < L.stops.length; j++) { const st = L.stops[j]; if (st.w !== w) continue; const rx = 30 * u; B.push({ n: 'stop' + (j + 1), x0: st.x - rx, x1: st.x + rx, y0: st.y - L.stopR * 1.9, y1: st.y + 34 * u }); }
   const g = gateSpot(L, w); if (g && g.box) B.push({ n: 'gateBoard', ...g.box });
+  if (w === 0) for (const p of farmPlan(L).props || []) B.push({ n: 'prop:' + p.k, ...p.box });
   for (const bi of chestsOf(L, w)) { const c = chestSpot(L, bi, L.A, u); B.push({ n: 'chest' + (bi + 1), x0: c.x - c.cr * 1.1, x1: c.x + c.cr * 1.1, y0: c.y - c.cr * 1.4, y1: c.y + c.cr * 1.9 }); }
   const P = PLACES[w];
   if (P) for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m), t = 12 * u; B.push({ n: 'lm:' + m.kind, x0: r.x0 + t, x1: r.x1 - t, y0: r.y0 + t, y1: r.y1 - 4 * u }); } }

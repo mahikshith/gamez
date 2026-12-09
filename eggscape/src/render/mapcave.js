@@ -105,7 +105,7 @@ const LMS = [
   { kind: 'camp', name: 'Miners’ Camp', pref: -1, x0: -68, x1: 66, top: 132, gap: 6, dy: -2, rows: 1, tap: [-64, -122, 62, 6] },
   // 0.8.24 (mykee 2026-12-07, a circle round it on his screenshot: "remove the rounded circular orb from the world map,
   // it is distracting"): the Great Geode's round open bowl gave way to the Amethyst Spires, tall crystals on a rock
-  { kind: 'geode', name: 'Amethyst Spires', pref: 1, x0: -64, x1: 66, top: 130, gap: 6, dy: 4, rows: 1, tap: [-60, -124, 62, 6] },
+  { kind: 'geode', name: 'Amethyst Spires', sc0: 0.84, pref: 1, x0: -64, x1: 66, top: 130, gap: 6, dy: -12, rows: 1, tap: [-60, -124, 62, 6] },
   { kind: 'throne', name: 'Crystal Throne', pref: 1, x0: -74, x1: 80, top: 188, gap: 8, dy: 0, beside: 1, rows: 1, tap: [-70, -156, 74, 6] },
 ];
 export const CAVE_LANDMARKS = LMS;

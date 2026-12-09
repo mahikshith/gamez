@@ -102,7 +102,7 @@ const LMS = [
   { kind: 'gate', name: 'Ash Gate', pref: -1, x0: -72, x1: 72, top: 150, gap: 6, dy: 2, rows: 1, tap: [-68, -146, 68, 6] },
   { kind: 'melt', name: 'Melt-Through', pref: 1, x0: -82, x1: 82, top: 96, gap: 4, dy: 8, rows: 1, tap: [-80, -90, 80, 6] },
   { kind: 'vents', name: 'Honey Vents', pref: 1, x0: -72, x1: 72, top: 128, gap: 6, dy: 0, rows: 1, tap: [-68, -118, 68, 6] },
-  { kind: 'forge', name: 'Spike Forge', pref: -1, x0: -74, x1: 72, top: 156, gap: 6, dy: 4, rows: 1, tap: [-70, -146, 68, 6] },
+  { kind: 'forge', name: 'Spike Forge', sc0: 0.84, pref: -1, x0: -74, x1: 72, top: 156, gap: 6, dy: 4, rows: 1, tap: [-70, -146, 68, 6] },
   { kind: 'crater', name: 'The Eruption', pref: -1, x0: -86, x1: 86, top: 214, gap: 6, dy: 0, beside: 1, rows: 1, tap: [-82, -186, 82, 6] },
 ];
 export const VOLCANO_LANDMARKS = LMS;

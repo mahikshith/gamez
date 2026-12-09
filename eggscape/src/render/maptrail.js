@@ -47,12 +47,12 @@ export function trailPlan(L) {
         };
         for (const sd of st.x - A.x <= A.x1 - st.x ? [-1, 1] : [1, -1]) {
           const toEdge = sd < 0 ? st.x - A.x : A.x1 - st.x, edge = toEdge <= 180 * u;
-          for (const len of edge ? [toEdge + 16 * u] : [150 * u, 128 * u]) for (const dy of [26, 12, 40, 0, 54, -12, 68, -26, -40].map((v) => v * u)) {
+          for (const len of edge ? [toEdge + 16 * u] : strict ? [150 * u, 128 * u] : [150 * u, 128 * u, 110 * u, 96 * u]) for (const dy of [26, 12, 40, 0, 54, -12, 68, -26, -40].map((v) => v * u)) for (const gf of strict ? [0.56] : [0.56, 0.7, 0.44]) { // (2026-12-09: with the gate kept off landmarks, the last pass also tries shorter trails and the gate further along)
             if (best) break;
             const S = { x: st.x, y: st.y }, E = { x: st.x + sd * len, y: st.y + dy };
             const P = cubic(S, { x: S.x + sd * len * 0.4, y: S.y + dy * 0.15 }, { x: E.x - sd * len * 0.4, y: E.y }, E, 22), tot = plen(P);
             // the gate: past the stop's own box, before the end's cloud
-            const s0 = Math.max(37 * u * 1.0, 30) + 6 * u + (GATE.plankW / 2) * u + 3 * u, g = along(P, clamp(tot * 0.56, s0, tot - 30 * u));
+            const s0 = Math.max(37 * u * 1.0, 30) + 6 * u + (GATE.plankW / 2) * u + 3 * u, g = along(P, clamp(tot * gf, s0, tot - 30 * u));
             if (Math.abs(g.x - st.x) < s0 - 1) continue;
             let ok = free(gateBox(g, u), true, true); // (2026-12-09: the gate itself never stands on a landmark)
             for (let q = 0; ok && q < P.length; q++) {

@@ -148,7 +148,7 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
     let best = null;
     for (const s of [S.pref, -S.pref]) {
       for (const [sc, ddy] of [...(S.tries || [[1, 0], [1, 14], [0.92, 14], [0.92, 28], [0.85, 30], [0.85, 44]]), [0.76, 20], [0.7, 36], [0.76, -16], [0.64, 50], [0.64, -28]]) { // (2026-12-09: a smaller one before the blind fallback, never cut or over its neighbour) // S.tries: a landmark's own list of sizes and drops
-        const d = u * sc * (S.sc0 || 1) * (w === 0 ? 1 : 0.86), fy =  /* 2026-12-09: every place world's landmarks a little smaller (room for doors, beans, chests) */ st.y + (S.dy + ddy) * u, y0 = fy - S.top * S.rows * d, sl = (S.x1 - S.x0) * d * 0.03; // (2026-12-09: a landmark never cut by the screen edge)
+        const d = u * sc * (S.sc0 || 1) * (w === 0 ? 1 : 0.86) * (A.y1 != null && A.w > (A.y1 - A.y) * 0.95 ? 0.86 : 1), /* 2026-12-09: on a square screen or one on its side the landmarks stand a little smaller (the doors need room) */ fy =  /* 2026-12-09: every place world's landmarks a little smaller (room for doors, beans, chests) */ st.y + (S.dy + ddy) * u, y0 = fy - S.top * S.rows * d, sl = (S.x1 - S.x0) * d * 0.03; // (2026-12-09: a landmark never cut by the screen edge)
         // start against the road and walk outward until it is clear of the road and the other plaques
         for (let k = 0; k < 80 && !best; k++) {
           const base = S.beside ? (s > 0 ? plq[i].board.x + plq[i].board.w - 12 * u : plq[i].board.x + 12 * u) : L.pathX(st.y) + s * L.roadW * 0.5; // beside: its front stays clear of its own plaque
@@ -220,7 +220,9 @@ function planProps(L, plan) {
         if (b.x0 < A.x - hw * 0.5 || b.x1 > A.x1 + hw * 0.5) continue;
         if (b.y0 < top - 30 * u || b.y1 > top + BH) continue;
         if (roadHit(b.x0, b.x1, b.y0, b.y1)) continue;
-        if (boxes.some((q, j) => !(k === 'scarecrow' && kinds[j] === 'wheat') && b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0)) continue;
+        const gap = 16 * u; // (2026-12-09: a little grass between a prop and a landmark, never shoulder to shoulder)
+        if (boxes.some((q, j) => !(k === 'scarecrow' && kinds[j] === 'wheat') && b.x0 < q.x1 + gap && b.x1 > q.x0 - gap && b.y0 < q.y1 && b.y1 > q.y0)) continue;
+        if (chestsOf(L, 0).some((i) => { const c = chestSpot(L, i, A, u); return b.x0 < c.x + c.cr * 1.3 && b.x1 > c.x - c.cr * 1.3 && b.y0 < c.y + c.cr * 2.1 && b.y1 > c.y - c.cr * 1.6; })) continue;
         if (b.x0 < sign.x1 && b.x1 > sign.x0 && b.y0 < sign.y1 && b.y1 > sign.y0) continue;
         got = { k, x, y, s: sz, o: o || {}, box: b }; break;
       }
