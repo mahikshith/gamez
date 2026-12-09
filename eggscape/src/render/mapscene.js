@@ -19,7 +19,7 @@ import { drawHenAnim } from './hen.js';
 import { drawEggFriend } from './title.js';
 import * as BEY from './mapbeyond.js'; // 0.8.25 the map's end: clouds, more road, half-seen worlds (mapbeyond.js)
 import { drawCrawler } from './crawlers.js';
-import { PLACE as FARM_PLACE, freeLandmarks, farmProp, chestSpot, chestsOf } from './mapfarm.js'; // 0.8.7: World 1 is one painted farm with landmark stops
+import { PLACE as FARM_PLACE, freeLandmarks, farmProp, chestSpot, chestsOf, lmArt as lmArtOf } from './mapfarm.js'; // 0.8.7: World 1 is one painted farm with landmark stops
 import { PLACE as CAVE_PLACE } from './mapcave.js'; // 0.8.10: World 4, the Crystal Caves, the same way
 import { PLACE as VOLCANO_PLACE, freeSalamanders } from './mapvolcano.js'; // 0.8.12: World 5, the Volcano
 import { PLACE as THIEVES_PLACE, freeThieves } from './mapthieves.js'; // 0.8.12: World 7, the Thieves' Vault
@@ -310,10 +310,18 @@ const CAST = [
 // props; each tries its height and the roomier side of the road, then the other side, then a little up or down, and
 // is left out rather than drawn over something else. Boxes: x +- half, foot y, height h.
 const TALL = { boat: 0.6, reeds: 0.9, fireflies: 1.2, shapes: 0.6, board: 1.02, conveyor: 0.5, coil: 1.2, barrow: 0.5, log: 0.32, stump: 0.5, barn: 0.8, tree: 1.05, pine: 1.25, hay: 0.7, windmill: 1.2, fence: 0.75, mushroom: 0.9, bush: 0.45, lake: 0.75, snowman: 1.05, crystal: 1, stalag: 1, volcano: 0.95, rock: 0.55, lava: 0.6, peak: 1, vault: 0.95, coins: 0.35, crate: 0.6, coral: 1, weed: 0.95, cypress: 1.25, swamp: 0.55, beaker: 0.75, gearS: 1,
-  henNest: 1.15, rooster: 1.05, goose: 0.8, weaselHay: 0.75, chicks: 0.4, snakeBranch: 1.75, snake: 0.4, butterflies: 0.8, gecko: 0.9, skater: 0.5, snowfall: 1.6, rats: 0.6, spike: 0.75, sparkle: 0.9, salamander: 0.85, embers: 1.2, smoke: 1.8, eagle: 1.3, chameleon: 0.85, bolt: 1.9, weasel: 0.75, puffer: 1, fish: 0.9, hermit: 0.75, jelly: 1.1, bubbles: 1.6, gator: 0.75, turtle: 0.65, frog: 0.75, mosquito: 1, spider: 1.45, beetle: 0.6, jack: 0.85, gearLive: 0.85 };
+  henNest: 1.15, rooster: 1.05, goose: 0.8, weaselHay: 0.75, chicks: 0.66, snakeBranch: 1.75, snake: 0.4, butterflies: 0.8, gecko: 0.9, skater: 0.5, snowfall: 1.6, rats: 0.6, spike: 0.75, sparkle: 0.9, salamander: 0.85, embers: 1.2, smoke: 1.8, eagle: 1.3, chameleon: 0.85, bolt: 1.9, weasel: 0.75, puffer: 1, fish: 0.9, hermit: 0.75, jelly: 1.1, bubbles: 1.6, gator: 0.75, turtle: 0.65, frog: 0.75, mosquito: 1, spider: 1.45, beetle: 0.6, jack: 0.85, gearLive: 0.85 };
 const WIDE = { boat: 0.8, reeds: 0.35, shapes: 0.55, board: 0.46, conveyor: 0.88, coil: 0.5, barrow: 0.52, log: 0.58, stump: 0.42, spider: 0.55, barn: 0.55, windmill: 0.6, fence: 0.62, lake: 1.15, lava: 0.95, volcano: 0.78, peak: 0.62, swamp: 1.05, snakeBranch: 0.85, chicks: 0.7, henNest: 0.55, rats: 0.55, weasel: 0.6, fish: 0.6, gator: 0.8, eagle: 0.8, snake: 0.7 };
 const AIRY = { fireflies: 1, eagle: 1, snowfall: 1, sparkle: 1, embers: 1, smoke: 1, butterflies: 1, bubbles: 1, bolt: 1 }; // effects: may sit over other things
 const EDGE_SAFE = { boat: 1, board: 1, shapes: 1, reeds: 1 }; // 2026-12-09: still props that read wrong when the screen edge cuts them
+// 2026-12-09: the audit's view of a band's still props and cast (mapside.js mapAudit)
+export function bandBoxes(L, w) {
+  if (PLACES[w]) return [];
+  const bl = bandLayout(L, w), out = [];
+  (STILL[w] || []).forEach((e, i) => { const g = bl.still[i]; if (g && !AIRY[e[0]]) out.push({ n: 'still:' + e[0], ...g.box }); });
+  (CAST[w] || []).forEach((e, i) => { const g = bl.cast[i]; if (g && !AIRY[e[0]]) out.push({ n: 'cast:' + e[0], ...g.box }); });
+  return out;
+}
 function bandLayout(L, w) {
   L._bl = L._bl || {};
   if (L._bl[w]) return L._bl[w];
@@ -321,6 +329,8 @@ function bandLayout(L, w) {
   const sign = MS_SIGN(L, w);
   boxes.push(sign);
   if (L.sideKeep) boxes.push(...L.sideKeep(w)); // 0.8.17: the side quest's door and trail (render/mapside.js) keep their room
+  for (const k of [w, w + 1]) if (k < L.nw && k > 0) { const g = gateSpot(L, k); if (g && g.box) boxes.push({ ...g.box }, { x0: g.x - g.half - g.pw - 6 * u, x1: g.x + g.half + g.pw + 6 * u, y0: g.y - 60 * u, y1: g.y + 10 * u }); } // 2026-12-09 18:34 (mykee: the Frozen Lake board sat on the rooster): the world gates, their boards and coin buttons
+  { const hr = (st) => ({ x0: st.x - 46 * u, x1: st.x + 46 * u, y0: st.y - 104 * u, y1: st.y + 40 * u }); for (const st of L.stops) if (st.w === w || st.w === w - 1 || st.w === w + 1) boxes.push(hr(st)); } // every nest with room for the hen standing in it
   for (const i of chestsOf(L, w)) { const c = chestSpot(L, i, L.A, u); boxes.push({ x0: c.x - c.cr * 1.25, x1: c.x + c.cr * 1.25, y0: c.y - c.cr * 1.6, y1: c.y + c.cr * 2.1 }); } // 2026-12-09: and the treasure chests with their OPEN! tags
   const BIG = { barn: 1, windmill: 1, volcano: 1, peak: 1, vault: 1, cypress: 1, lake: 1, lava: 1, swamp: 1 };
   const still = (STILL[w] || []).map((e, i) => ['still', e, i]);
@@ -338,7 +348,7 @@ function bandLayout(L, w) {
           const b = { x0: p.x - half, x1: p.x + half, y0: p.y - h, y1: p.y };
           if (b.y0 < L.bandTop(w) - 40 * u) continue;
           if (!airy && (kind2 === 'cast' || EDGE_SAFE[k]) && (b.x0 < L.A.x - 2 * u || b.x1 > L.A.x1 + 2 * u)) continue; // 0.8.17: a creature whole on the screen, never cut by its edge
-          if (!airy && boxes.some((q) => b.x0 < q.x1 + 4 * u && b.x1 > q.x0 - 4 * u && b.y0 < q.y1 + 2 * u && b.y1 > q.y0 - 2 * u)) continue;
+          if (!airy && boxes.some((q) => b.x0 < q.x1 + 9 * u && b.x1 > q.x0 - 9 * u && b.y0 < q.y1 + 7 * u && b.y1 > q.y0 - 7 * u)) continue; // (2026-12-09 18:34, mykee: 'make it spacious': real grass between things)
           got = { x: p.x, y: p.y, s, side: p.side, box: b }; break;
         }
         if (got) break;
@@ -1279,25 +1289,31 @@ export function gateSpot(L, w) {
   // keep the board and its button clear of the world's first stop, the stop below the gate (the hen may sit there) and
   // that stop's boss chest: the roomier side first, then the other, then a little lower
   const st = L.stops, s0 = st.find((q) => q.w === w), s1 = [...st].reverse().find((q) => q.w === w - 1), keep = [];
-  if (s0) { const r = (DISC_R * BOSS_K + 4) * u; keep.push({ x0: s0.x - r, x1: s0.x + r, y0: s0.y - r - 10 * u, y1: s0.y + r + 4 * u }); }
+  if (s0) { const r = (DISC_R * BOSS_K + 4) * u; keep.push({ x0: s0.x - r - 16 * u, x1: s0.x + r + 16 * u, y0: s0.y - r - 14 * u, y1: s0.y + r + 8 * u }); } // (2026-12-09 18:34: with air round it, not touching)
   if (s1) {
-    keep.push({ x0: s1.x - 44 * u, x1: s1.x + 44 * u, y0: s1.y - 64 * u, y1: s1.y + 46 * u });
+    keep.push({ x0: s1.x - 50 * u, x1: s1.x + 50 * u, y0: s1.y - 108 * u, y1: s1.y + 46 * u }); // (2026-12-09 18:34: with room for the hen standing in that nest and its crown)
     const c = chestSpot(L, st.indexOf(s1), A, u), cr = c.cr; // 2026-12-09 the chest where it is really drawn (mapfarm.js chestSpot), with its tag
     keep.push({ x0: c.x - cr * 1.3, x1: c.x + cr * 1.3, y0: c.y - cr * 1.6, y1: c.y + cr * 2.1 });
   }
+  const soft = []; // 2026-12-09 18:34 (mykee: a board on a nest, a board on a landmark): the landmarks of the two bands it stands between, and every nest near it with its hen
+  for (const k of [w, w - 1]) { const P = PLACES[k]; if (!P || !P.stop) continue; for (let i = 0; i < (P.landmarks || []).length; i++) { const m = P.stop(L, i); if (m) { const r = lmArtOf(m); soft.push({ x0: r.x0 + 6 * u, x1: r.x1 - 6 * u, y0: r.y0 + 8 * u, y1: r.y1 }); } } }
+  for (const q of st) if ((q.w === w || q.w === w - 1) && q !== s1 && q !== s0) keep.push({ x0: q.x - 46 * u, x1: q.x + 46 * u, y0: q.y - 104 * u, y1: q.y + 42 * u });
   const gate = { x0: x - half - pw - 14 * u, x1: x + half + pw + 14 * u, y0: y - 60 * u, y1: y + 30 * u }; // (with a little air round it)
-  const make = (side, dy) => {
-    const postX = x + side * (half + pw / 2), bx = clamp(side > 0 ? postX + 16 * u : postX - 16 * u - bw, A.x + 6 * u, A.x1 - 6 * u - bw);
+  const make = (side, dy, dx = 16) => {
+    const postX = x + side * (half + pw / 2), bx = clamp(side > 0 ? postX + dx * u : postX - dx * u - bw, A.x + 6 * u, A.x1 - 6 * u - bw);
     const board = { x: bx, y: y - 44 * u + dy, w: bw, h: bh }, btn = { x: bx + 6 * u, y: board.y + bh + 12 * u, w: bw - 12 * u, h: 38 * u };
-    const box = { x0: Math.min(postX, bx) - 3 * u, x1: Math.max(postX, bx + bw) + 3 * u, y0: board.y - 14 * u, y1: btn.y + btn.h + 3 * u };
+    const box = { x0: bx - 3 * u, x1: bx + bw + 3 * u, y0: board.y - 14 * u, y1: btn.y + btn.h + 3 * u }; // (the board stands on its own legs now: nothing reaches back to the post)
     let hit = 0;
-    for (const k of keep) hit += Math.max(0, Math.min(box.x1, k.x1) - Math.max(box.x0, k.x0)) * Math.max(0, Math.min(box.y1, k.y1) - Math.max(box.y0, k.y0));
+    for (const k of keep) hit += 10 * Math.max(0, Math.min(box.x1, k.x1) - Math.max(box.x0, k.x0)) * Math.max(0, Math.min(box.y1, k.y1) - Math.max(box.y0, k.y0));
+    for (const k of soft) hit += 10 * Math.max(0, Math.min(box.x1, k.x1) - Math.max(box.x0, k.x0)) * Math.max(0, Math.min(box.y1, k.y1) - Math.max(box.y0, k.y0));
+    if (box.y0 < L.bandTop(w) - L.BH * 0.25 || box.y1 > L.bandTop(w) + L.BH * 1.25) hit += 1e9; // (it stays by its gate)
     for (const r of [board, btn]) hit += 60 * Math.max(0, Math.min(r.x + r.w, gate.x1) - Math.max(r.x, gate.x0)) * Math.max(0, Math.min(r.y + r.h, gate.y1) - Math.max(r.y, gate.y0)); // never over the gate itself // (2026-12-09, mykee: the board sat over the posts and the padlock: covering the gate costs far more than anything else)
     return { x, y, half, side, pw, postX, board, btn, box, hit };
   };
   let g = null, best = null;
-  for (const [sd, dy] of [[pref, 0], [pref, 12], [-pref, 0], [-pref, 12], [pref, 24], [-pref, 24], [pref, 36], [-pref, 36], [pref, -12], [-pref, -12], [pref, 48], [-pref, 48], [pref, 62], [-pref, 62], [pref, 76], [-pref, 76], [pref, -26], [-pref, -26], [pref, -40], [-pref, -40], [pref, 90], [-pref, 90]]) {
-    const c = make(sd, dy * u);
+  const tries = []; for (const dx of [16, 44, 76, 110]) for (const [sd, dy] of [[pref, 0], [pref, 12], [-pref, 0], [-pref, 12], [pref, 24], [-pref, 24], [pref, 36], [-pref, 36], [pref, -12], [-pref, -12], [pref, 48], [-pref, 48], [pref, 62], [-pref, 62], [pref, 76], [-pref, 76], [pref, -26], [-pref, -26], [pref, -40], [-pref, -40], [pref, 90], [-pref, 90], [pref, -56], [-pref, -56], [pref, -72], [-pref, -72], [pref, 106], [-pref, 106], [pref, -90], [-pref, -90], [pref, 122], [-pref, 122], [pref, -108], [-pref, -108], [pref, 140], [-pref, 140]]) tries.push([sd, dy, dx]); // (2026-12-09: further out to the side, higher and lower too)
+  for (const [sd, dy, dx] of tries) {
+    const c = make(sd, dy * u, dx);
     if (!c.hit) { g = c; break; }
     if (!best || c.hit < best.hit) best = c;
   }

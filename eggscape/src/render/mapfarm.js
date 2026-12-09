@@ -143,6 +143,8 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
   // the boss's chest (main.js drawMap draws it where chestSpot says)
   const chs = chestsOf(L, w).map((i) => chestSpot(L, i, A, u)); // (2026-12-09: every chest in the band: the Farm holds two, levels 5 and 6)
   const hitsChest = (x0, x1, y0, y1) => chs.some((ch) => x0 < ch.x + ch.cr * 1.2 && x1 > ch.x - ch.cr * 1.2 && y0 < ch.y + ch.cr * 2.1 && y1 > ch.y - ch.cr * 1.5); // (2026-12-09: the chest as drawn, its bob and the OPEN! tag under it)
+  // 2026-12-09 18:34 (mykee: 'make it spacious'): a landmark keeps off every OTHER nest near it and the hen standing in it
+  const hitsHen = (own, x0, x1, y0, y1) => L.stops.some((q) => q !== own && Math.abs(q.w - w) <= 1 && x0 < q.x + 30 * u && x1 > q.x - 30 * u && y0 < q.y + 30 * u && y1 > q.y - 100 * u);
   for (let i = 0; i < n; i++) {
     const S = LMSw[i], st = L.stops[i0 + slots[i]];
     let best = null;
@@ -158,7 +160,7 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
           if (hitsRoad(bx0 - S.gap * d * 0.5, bx1 + S.gap * d * 0.5, y0, fy + 4 * u)) continue;
           if (hitsPlaque(i, bx0, bx1, fy - S.top * d, fy + 6 * d)) continue;
           if (sign2 && bx0 < sign2.x1 && bx1 > sign2.x0 && fy - S.top * d * 0.86 < sign2.y1) continue; // the next world's sign stands just above
-          if (hitsLm(bx0, bx1, fy - S.top * d * 0.86, fy) || hitsChest(bx0, bx1, fy - S.top * d, fy)) continue; // 0.8.17: six stops a band sit closer; keep clear of the landmarks placed below
+          if (hitsLm(bx0, bx1, fy - S.top * d * 0.86, fy) || hitsChest(bx0, bx1, fy - S.top * d, fy) || hitsHen(st, bx0 + 8 * d, bx1 - 8 * d, fy - S.top * d * 0.86, fy)) continue; // 0.8.17: six stops a band sit closer; keep clear of the landmarks placed below
           best = { x, y: fy, d, sc, side: s, flip: s !== S.pref };
         }
         if (best) break;
@@ -198,7 +200,7 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
 // life stays (the hen at her stop, the rooster crowing, the goose on the pond, the weasel peeking from the hay).
 const PROPS = [
   // kind, fx, fy, size (units), extra
-  ['farmhouse', 0.17, 0.36, 1],
+  // (2026-12-09 18:34, mykee: 'too cluttered': the farmhouse is gone for good; it crowded the barn or a bonus door at every size)
   ['roosterPost', 0.9, 0.79, 1],
 ];
 const PBOX = { // half width, height (units) of each prop's box

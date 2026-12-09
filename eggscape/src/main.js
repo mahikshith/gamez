@@ -17826,7 +17826,7 @@ if (DEV) window.__egg = {
   spendFx, // 0.8.17 the spend moments (QA strips: spendFx.cur)
   land, prizePop, // 0.8.17 the reward landing and the prize pop (QA strips: land.state, prizePop.state)
   overlaps: () => G.overlaps,
-  mapAudit: (w) => { const L = mapLayoutNow(); return MSIDE.mapAudit(L, w); }, // 2026-12-09 map overlap sweep
+  mapAudit: (w) => { const L = mapLayoutNow(), r = MSIDE.mapAudit(L, w); r.sy = G.mscroll.y - levelPageTop(); return r; }, // 2026-12-09 map overlap sweep
   // the "i" panel (tools/info-check.cjs, qa-overlap): the table, the kind finder, the portraits, and an opener for any screen
   VILLAIN_INFO, villainKinds, bossAttacks, villainArt: drawVillainPortrait,
   openInfo() {

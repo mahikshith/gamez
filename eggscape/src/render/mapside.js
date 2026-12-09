@@ -10,7 +10,7 @@ import { freeCanvas } from './cvfree.js';
 import { drawExtraIcon } from './extras.js';
 import { FONT } from '../ui/ui.js';
 import { chestSpot, chestsOf, lmArt, farmPlan } from './mapfarm.js';
-import { gateSpot, signSpot, brightStar, roadCols, PLACES, WORLD_LOOK } from './mapscene.js';
+import { gateSpot, signSpot, brightStar, roadCols, PLACES, WORLD_LOOK, bandBoxes } from './mapscene.js';
 import { SIDE } from '../side.js';
 import { bossOf } from '../road.js';
 
@@ -31,7 +31,7 @@ export function blockers(L, w) {
   for (let j = 0; j < L.stops.length; j++) {
     const st = L.stops[j]; if (Math.abs(st.w - w) > 1) continue;
     const b = (j + 1) % 6 === 0 ? 1.22 : 1, rx = Math.max(37 * u * b, 30) + 6 * u; // (a stop's touch box is at least 48 px wide)
-    out.push({ x0: st.x - rx, x1: st.x + rx, y0: st.y - L.stopR * 2.2, y1: st.y + Math.max(44 * u * b, 30), stop: j }); // the nest, its badge and plate, the hen in it
+    out.push({ x0: st.x - rx, x1: st.x + rx, y0: Math.min(st.y - L.stopR * 2.2, st.y - 100 * u), y1: st.y + Math.max(44 * u * b, 30), stop: j }); // the nest, its badge and plate, the hen in it
   }
   for (const k of [w, w + 1]) {
     if (k >= L.nw) continue;
@@ -337,7 +337,7 @@ export function beanSpot(L, w) {
   const FY = []; for (let k = 0; k <= 14; k++) FY.push(0.52 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.06); // from the band's middle outwards
   for (let k = 0; k <= 13; k++) FY.push(0.55 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.06); // then the heights between those (a chest or a landmark can leave only a narrow gap)
   for (const strict of [2, 1, 0]) { // (2: clear of the world's small props too; 0: it may cover a landmark's corner where nothing else fits)
-   for (const sz of [1, 0.82]) { // (a crowded world: a smaller plant before a covered landmark)
+   for (const sz of [1, 0.82, 0.68]) { // (a crowded world: a smaller plant before a covered landmark)
     if (best) break;
     const h = beanH(L) * sz, hw = 40 * u * sz;
     for (const fy of FY) {
@@ -390,8 +390,9 @@ export function drawBean(ctx, x, y, h, t, o = {}) {
 // and the pairs that cross. Landmarks are trimmed a little (their soft edges and shadows may touch).
 export function mapAudit(L, w) {
   const u = L.u, B = [];
-  for (let j = 0; j < L.stops.length; j++) { const st = L.stops[j]; if (st.w !== w) continue; const rx = 30 * u; B.push({ n: 'stop' + (j + 1), x0: st.x - rx, x1: st.x + rx, y0: st.y - L.stopR * 1.9, y1: st.y + 34 * u }); }
-  const g = gateSpot(L, w); if (g && g.box) B.push({ n: 'gateBoard', ...g.box });
+  for (let j = 0; j < L.stops.length; j++) { const st = L.stops[j]; if (st.w !== w && st.w !== w - 1) continue; if (st.w === w - 1 && L.stops[j + 1] && L.stops[j + 1].w === w - 1) continue; const rx = 30 * u; B.push({ n: 'stop' + (j + 1), x0: st.x - rx, x1: st.x + rx, y0: st.y - L.stopR * 1.9, y1: st.y + 34 * u }); B.push({ n: 'hen' + (j + 1), x0: st.x - 24 * u, x1: st.x + 24 * u, y0: st.y - 96 * u, y1: st.y - L.stopR }); } // (and the last stop below the band, with the hen that may stand there)
+  for (const k of [w, w + 1]) { if (k <= 0 || k >= L.nw) continue; const g = gateSpot(L, k); if (g && g.box) B.push({ n: 'gateBoard' + k, ...g.box }); }
+  for (const b of bandBoxes(L, w)) B.push(b);
   if (w === 0) for (const p of farmPlan(L).props || []) B.push({ n: 'prop:' + p.k, ...p.box });
   for (const bi of chestsOf(L, w)) { const c = chestSpot(L, bi, L.A, u); B.push({ n: 'chest' + (bi + 1), x0: c.x - c.cr * 1.1, x1: c.x + c.cr * 1.1, y0: c.y - c.cr * 1.4, y1: c.y + c.cr * 1.9 }); }
   const P = PLACES[w];
@@ -401,8 +402,8 @@ export function mapAudit(L, w) {
   const bs = beanSpot(L, w); if (bs && bs.box) B.push({ n: 'bean', ...bs.box });
   const hit = [], A = L.A;
   for (let i = 0; i < B.length; i++) {
-    const a = B[i]; if (a.x0 < A.x - 2 * u || a.x1 > A.x1 + 2 * u) hit.push([a.n, 'screenEdge']);
-    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
+    const a = B[i]; if ((a.x0 < A.x - 2 * u || a.x1 > A.x1 + 2 * u) && !/^still:(tree|pine|peak|rock|coral|weed|cypress|swamp|lake|crystal|stalag)/.test(a.n)) hit.push([a.n, 'screenEdge']); // (big scenery may frame the screen's edge)
+    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (/^hen/.test(a.n) && b.n === 'stop' + a.n.slice(3) || /^hen/.test(b.n) && a.n === 'stop' + b.n.slice(3)) continue; if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
   }
   return { boxes: B, hit };
 }
