@@ -24,8 +24,13 @@ export const COOP = {
 };
 export const MODES = ['clock', 'pest'];
 export const MODE_INFO = {
-  clock: { name: 'Race the Clock', line: 'Together: every egg adds 3\u00a0s', team: true, rules: ['Each egg saved: +3\u00a0s for both', 'Both save within 2\u00a0s: +5\u00a0s', 'Stars at 8, 14 and 20\u00a0eggs'] }, // (\u00a0: a number keeps its unit on its line)
-  pest: { name: 'Pest Swap', line: 'Save eggs, earn chicks, sabotage!', team: false, rules: ['Each egg saved: one chick to send', 'Tap a chick coming at you: back it goes', 'First to 6\u00a0eggs wins'] },
+  // 2026-12-09 (mykee: "the instructions should be easy ... crystal clear"): plain words, one idea a line, the goal last
+  clock: { name: 'Race the Clock', line: 'Work together: every egg buys more time', team: true,
+    rules: ['Turn your rings to roll eggs into your nest', 'Every egg adds 3 seconds to the shared clock', 'Both save an egg together: 5 seconds more'],
+    goal: 'Save 20 eggs together for 3 stars' }, // (\u00a0 kept out: the lines wrap on their own)
+  pest: { name: 'Pest Swap', line: 'Save eggs and send chicks to mess up your friend', team: false,
+    rules: ['Turn your rings to roll eggs into your nest', 'Each egg you save earns a chick: tap it to send it at your friend', 'A chick coming at you? Tap it to send it back'],
+    goal: 'First to save 6 eggs wins' },
 };
 export const PEST_INFO = {
   freeze: { name: 'Frost', line: 'A ring freezes' },

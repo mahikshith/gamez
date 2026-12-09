@@ -5882,9 +5882,11 @@ function drawCoopFace(i, w, h) {
     ui.text(PK.names[i], cx - 40 * u + hh * 0.5, hy, { size: 20 * u, color: '#fff', stroke: '#3a0c2a', strokeW: 4 * u, maxW: A.x1 - (cx - 40 * u + hh * 0.5) });
     ui.record({ x: cx - 40 * u - hh * 0.45, y: hy - hh / 2, w: hh * 0.9, h: hh }, 'coop:hen' + i);
   }
-  if (!reel && CO.cnt == null) {
-    const other = CO.ready[1 - i], st = rd ? (other ? '' : 'Waiting for ' + PK.names[1 - i] + '…') : other ? PK.names[1 - i] + ' is ready!' : I.name + ': ' + I.line;
-    if (st) ui.text(st, cx, cy + ch * 0.5 + 14 * u, { size: 14 * u, align: 'center', color: '#ffd1de', maxW: A.x1 - A.x, noRecord: true });
+  if (!reel && CO.cnt == null) { // 2026-12-09 (mykee: "the pre-level instruction card ... should be easy"): HOW TO WIN, each player's own card
+    const top0 = 52 * u, bot0 = (hh > 34 * u ? by - 10 * u - hh : by) - 30 * u;
+    coopHowCard(I, cx, top0, Math.min(370 * u, A.x1 - A.x), bot0 - top0, land, i);
+    const other = CO.ready[1 - i], st = rd ? (other ? '' : 'Waiting for ' + PK.names[1 - i] + '…') : other ? PK.names[1 - i] + ' is ready!' : '';
+    if (st) ui.text(st, cx, bot0 + 14 * u, { size: 15 * u, align: 'center', color: '#ffe27a', stroke: '#3a0c2a', strokeW: 3 * u, maxW: A.x1 - A.x, noRecord: true });
   }
   const b = rd ? 1 + coopBeat(CO.readyT ? CO.readyT[1] : 0) * 0.5 : 1;
   ctx.save(); ctx.translate(cx, by + bh / 2); ctx.scale(b, b); ctx.translate(-cx, -(by + bh / 2));
@@ -5892,6 +5894,35 @@ function drawCoopFace(i, w, h) {
   ctx.restore();
   ctx.restore();
 }
+// the pre-match card: the game's name, three plain lines (numbered) and the goal in gold; it pops in as the reel lands
+function coopHowCard(I, cx, y, w, room, k, i) {
+  const u = ui.u, calm = save.calm, a = calm ? 1 : clamp(k * 1.4 - 0.2, 0, 1); if (a <= 0.01 || room < 90 * u) return;
+  let fs = 15 * u, lines, H;
+  const lay = () => { lines = I.rules.map((q) => wrapText(q, fs, w - 58 * u).slice(0, 2)); H = 50 * u + lines.reduce((n, L) => n + L.length * fs * 1.2 + 6 * u, 0) + 38 * u; };
+  lay(); if (H > room) { fs = 14 * u; lay(); }
+  const sc = Math.min(1, room / H), x = cx - w / 2, yy = y + Math.max(0, (room - H * sc) / 2), pop = calm ? 1 : 0.9 + 0.1 * CB.backOut(a);
+  ctx.save(); ctx.globalAlpha *= a; ctx.translate(cx, yy); ctx.scale(sc * pop, sc * pop); ctx.translate(-cx, -yy);
+  ui.roundRect(x, yy + 4 * u, w, H, 20 * u); ctx.fillStyle = 'rgba(20,2,14,0.4)'; ctx.fill();
+  ui.roundRect(x, yy, w, H, 20 * u); const g = ctx.createLinearGradient(0, yy, 0, yy + H); g.addColorStop(0, '#7a1f5c'); g.addColorStop(1, '#4a0f3a'); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 2.5 * u; ctx.strokeStyle = I.team ? '#7fe08a' : '#ffb35a'; ctx.stroke();
+  ui.text('HOW TO WIN', cx, yy + 16 * u, { size: 12 * u, align: 'center', color: I.team ? '#9cf2a6' : '#ffcf8a', noRecord: true });
+  ui.text(I.name, cx, yy + 34 * u, { size: 21 * u, align: 'center', maxW: w - 20 * u, color: '#fff', stroke: '#2a0620', strokeW: 4 * u, noRecord: true });
+  let ly = yy + 52 * u;
+  lines.forEach((L, q) => {
+    const bx = x + 26 * u, r = 11 * u, lh = fs * 1.2, mid = ly + (L.length * lh) / 2;
+    ctx.beginPath(); ctx.arc(bx, mid, r, 0, TAU); ctx.fillStyle = I.team ? '#3fae4a' : '#e8802e'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ui.text(String(q + 1), bx, mid + 0.5 * u, { size: 13 * u, align: 'center', color: '#fff', noRecord: true });
+    L.forEach((ln, j) => ui.text(ln, bx + r + 10 * u, ly + lh * (j + 0.5), { size: fs, color: '#fff', noRecord: true }));
+    ly += L.length * lh + 6 * u;
+  });
+  const gy = yy + H - 22 * u, gs = 16 * u, gw = Math.min(w - 24 * u, ui.measure(I.goal, gs) + 44 * u);
+  ui.roundRect(cx - gw / 2, gy - 14 * u, gw, 28 * u, 14 * u); ctx.fillStyle = 'rgba(255,210,80,0.18)'; ctx.fill();
+  brightStarAt(cx - gw / 2 + 16 * u, gy, 8 * u);
+  ui.text(I.goal, cx + 8 * u, gy + 0.5 * u, { size: gs, align: 'center', maxW: gw - 40 * u, color: '#ffe27a', stroke: '#2a0620', strokeW: 3 * u, noRecord: true });
+  ctx.restore();
+  ui.record({ x, y: yy, w, h: H * sc }, 'coop:how' + i);
+}
+function brightStarAt(x, y, r) { ctx.save(); ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#8a5a00'; ctx.stroke(); ctx.restore(); }
 // one card of the reel: the world's colours, its name and the level
 function coopLevelCard(li, x, y, w, h, alt) {
   const u = ui.u, L = LEVELS[li], th = L ? themeFor(L) : null, pal = (th && th.palette) || {};
@@ -6133,7 +6164,7 @@ function drawCoopSetup() {
     CO.nameAt = CO.nameAt || []; CO.nameAt[i] = { x: nx, y: yt, w: nw, h: nh };
     yt += nh + 10 * s; }
   { const th = 40 * s, gx = wide ? colX + colW / 2 : A.cx;
-    ui.text('The game: ' + I.name, gx, yt + th / 2, { size: 18 * s, align: 'center', color: '#fff', stroke: '#7a1a44', strokeW: 4 * s, maxW: colW, tag: 'coop:game' }); // (2026-12-09: the game is picked on the menu now; both players see it here)
+    ui.text(i === 0 || !CO.s ? 'Pick a chick and a boost to bring' : 'Your turn: pick a chick and a boost', gx, yt + th / 2, { size: 17 * s, align: 'center', color: '#fff', stroke: '#7a1a44', strokeW: 4 * s, maxW: colW, tag: 'coop:game' }); // (2026-12-09: the game is picked on the menu now; both players see it here)
     yt += th + 6 * s; }
   // ---- the stage: what the thing in the ring does
   const V = wide ? { x: A.x + 10 * s, y: hy + HDR + 8 * s, w: A.w * 0.54 - 20 * s, h: dy - (hy + HDR) - 20 * s } : { x: A.x + 6 * s, y: yt, w: A.w - 12 * s, h: yb - gp - yt };
