@@ -702,7 +702,7 @@ const G = {
 const wonder = createWonder({ ctx, ui, audio, size: () => ({ W: W_, H: H_, DPR }), save: () => save, persist: () => persist(), time: () => G.t, escroll: () => G.escroll, album: () => xsAlbumRow(), albumIcon: (c, x, y, S, t) => albumRowIcon(c, x, y, S, t), albumMark: (xr, y, h) => markBadge(xr - 4 * ui.u, y + 4 * ui.u, Math.min(11 * ui.u, h * 0.14), G.t, '!'), albumLead: (S, off, R, vh) => albumLead(S, off, R, vh), glide: (S, dt) => glideDt(S, dt), setScreen: (s) => setScreen(s),
   // 0.8.17 side quests: a win pays (the Mint's sideQuest row) and files its stars; the coins fly to the purse on its page;
   // leaving goes back to the map at the vault's door
-  sideWin: (key, stars) => { const before = save.wallet.coins, r = SQ.sideWin(save, key, stars); save.wallet = E.addCoins(save.wallet, r.coins); ledger('win'); persist(); purse.hold(before); return { ...r, before }; },
+  sideWin: (key, stars) => { const before = save.wallet.coins, r = SQ.sideWin(save, key, stars), q = SQ.sideByKey(key); if (stars > 0 && r.coins > 0 && q && dbonusHit('side', q.w, key)) r.coins *= 2; save.wallet = E.addCoins(save.wallet, r.coins); ledger('win'); persist(); purse.hold(before); return { ...r, before }; },
   sideCoins: (key) => SQ.sideCoins(save, key), sideStars: () => ({ have: SQ.sideTotal(save), max: SQ.SIDE_MAX }), drawCoin: (c, x, y, r, t) => drawCoin(c, x, y, r, t),
   coinsFly: (P, at, dur) => { purse.gain({ from: P.before, src: at, dur }); },
   leave: (side, won) => { if (won && !G.adBusy) { breakThen(() => wonderLeave(side), { afterFail: false }); return; } wonderLeave(side); },
@@ -2140,7 +2140,7 @@ async function press(id) {
       G.remAsk = null; ENG.herald.answer(save, false); BR.why(save, 'win', 'reminder', 'reminders: not now'); persist();
       break;
     case 'rem:later': G.remAsk = null; break; // the back key: the same as "Not now", without an answer
-    case 'inv:go': { const I = G.invite; G.invite = null; if (!I) break; if (I.key === 'coop') press('coop'); else if (I.look) openStoreOn(I.look.key); else openStore('deals'); break; } // 2026-12-08 the invite card: straight into it
+    case 'inv:go': { const I = G.invite; G.invite = null; if (!I) break; if (I.key === 'bonus') { const B = I.bonus; if (B) { G.world = B.w; if (B.kind === 'side') { G.sideFocus = B.w; press('sq:' + B.w); } else press('trail:' + B.w); } break; } if (I.key === 'coop') press('coop'); else if (I.look) openStoreOn(I.look.key); else openStore('deals'); break; } // 2026-12-08 the invite card: straight into it
     case 'inv:later': G.invite = null; break;
     case 'rem:chip': if (remChipOn()) remAskShow('chip'); break; // the bell with a slash: the question, whenever he wants it
     case 'set:remtest': remTest(); break;
@@ -6667,7 +6667,32 @@ function inviteLook() { // the outfit (else egg) his coins buy now, the dearest 
   const eggs = E.SKIN_ORDER.filter((k) => k !== 'classic' && E.SKINS[k] && !E.ownsSkin(w, k)).map((k) => ({ key: 'skin:' + k, id: k, hen: false, name: E.SKINS[k].name + ' Egg', price: upPrice(E.SKINS[k].price) })).filter((q) => q.price > 0 && q.price <= c).sort((a, b) => a.price - b.price);
   return eggs.length ? eggs[eggs.length - 1] : null;
 }
+// 2026-12-09 THE DAILY BONUS (mykee 18:34: "players who skip special levels never come back: pull them back at any cost";
+// 18:47: "a daily game when the user first opens the app, for bonus ... so even if they skip it we still let them play
+// those games, it looks unskippable"): once a day, the first time the map is calm, a card offers ONE special level he has
+// open but has not won (a star-trail stop, else a bonus door), a different one each day, at double coins today. Play now
+// goes straight to it; Later keeps the double coins for the rest of the day. From 7 road levels won; never on the first days.
+function dbonusList() {
+  const out = [], all = allOpen();
+  for (const T of TRL.TRAILS) { if (!TRL.trailOpen(save, T.w, all)) continue; const k = TRL.trailNext(save, T.w); if (k >= 0 && TRL.trailPlayable(save, T.w, k, all)) out.push({ kind: 'trail', w: T.w, k, name: T.name, sub: `Stop ${k + 1} of ${T.levels.length}` }); }
+  for (const q of SQ.SIDE) if (SQ.sideOpen(save, q, all) && SQ.sideStars(save, q.key) === 0) out.push({ kind: 'side', w: q.w, key: q.key, name: (q.level && q.level.name) || 'Bonus vault', sub: 'Bonus vault' });
+  return out;
+}
+const dbonusToday = () => (save.dbonus && save.dbonus.day === today() ? save.dbonus : null);
+function dbonusHit(kind, w, kk) { const B = dbonusToday(); if (!B || B.used || B.kind !== kind || B.w !== w || (kind === 'trail' ? B.k !== kk : B.key !== kk)) return false; save.dbonus = { ...B, used: 1 }; return true; }
+function dbonusCheck(ready) {
+  if (G.invite || !ready || G.screen !== 'levels' || G.screenT < 1.2 || G.opening || G.featShow || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.adBusy || G.mapFin || G.mapTravel || G.treasure || G.sideWalk || G.sideReveal) return false;
+  if (dbonusToday() || TEST) return false;
+  const won = LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
+  if (won < 7) return false;
+  const L = dbonusList(); if (!L.length) return false;
+  const d = Math.floor(Date.now() / 86400000), pick = L[d % L.length];
+  save.dbonus = { day: today(), kind: pick.kind, w: pick.w, k: pick.k, key: pick.key, used: 0 }; persist();
+  G.invite = { key: 'bonus', t0: G.t, bonus: pick }; audio.play('ui_open'); diag.note({ dbonus: pick.kind + ':' + pick.w });
+  return true;
+}
 function inviteCheck(ready) {
+  if (dbonusCheck(ready)) return;
   if (G.invite || !ready || !G.sessLevels || G.screen !== "levels" || G.screenT < 1.2 || G.invSess || G.featShow || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.adBusy || G.mapFin) return;
   if (G.mapTravel || G.treasure || G.sideWalk || G.sideReveal) return;
   const look = inviteLook(), won = LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
@@ -6678,6 +6703,28 @@ function inviteCheck(ready) {
 function drawInvite() {
   const I = G.invite, calm = save.calm, el = G.t - I.t0, k = calm ? 1 : clamp(el / 0.5, 0, 1), e = 1 - Math.pow(1 - k, 3);
   dim(0.55);
+  if (I.key === 'bonus') { // the daily bonus: the special level, its name, double coins today
+    const B = I.bonus || {};
+    stackCard("Today's bonus", (s) => [
+      { h: 170 * s, gap: 6 * s, draw: (x, y, w) => {
+        const cx = x + w / 2, cy = y + 88 * s, R = 62 * s;
+        ctx.save(); ctx.globalAlpha *= 0.3 + 0.7 * e;
+        const g = ctx.createRadialGradient(cx, cy, 8 * s, cx, cy, w * 0.45); g.addColorStop(0, 'rgba(190,140,255,0.6)'); g.addColorStop(1, 'rgba(190,140,255,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, 170 * s);
+        if (!calm) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(G.t * 0.25); ctx.fillStyle = 'rgba(255,240,180,0.18)'; for (let k = 0; k < 10; k++) { ctx.rotate(TAU / 10); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-R * 0.22, -R * 1.6); ctx.lineTo(R * 0.22, -R * 1.6); ctx.closePath(); ctx.fill(); } ctx.restore(); }
+        const bob = calm ? 0 : Math.sin(G.t * 2.2) * 4 * s;
+        MS.brightStar(ctx, cx, cy + bob, R * 0.9, true);
+        ui.text('x2', cx, cy + bob + 4 * s, { size: 34 * s, align: 'center', color: '#fff', stroke: '#7a3c00', strokeW: 6 * s, noRecord: true });
+        for (let i = 0; i < 4; i++) { const sd = i % 2 ? 1 : -1, ox = sd * (R * 1.35 + (i > 1 ? 20 : 0) * s), oy = (i > 1 ? 30 : -22) * s + (calm ? 0 : Math.sin(G.t * 2.4 + i) * 4 * s); drawCoin(ctx, cx + ox, cy + oy, 12 * s, G.t + i); }
+        ctx.restore();
+        ui.record({ x: cx - R, y: cy - R, w: 2 * R, h: 2 * R }, 'inv:stage');
+      } },
+      lineBlock(B.name || 'A special level', 21 * s, { color: ui.C.ink, tag: 'inv:line', gap: 6 * s }),
+      lineBlock(`${B.sub ? B.sub + ': ' : ''}double coins if you win it today.`, 16 * s, { color: ui.C.ink2, tag: 'inv:line2', gap: 6 * s }),
+      { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:go', 'Play now', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s, icon: ICON.play }) },
+      { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:later', 'Later today', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
+    ], { ribbon: '#8a55ee', twoCol: true, mid: false });
+    return;
+  }
   if (I.key === 'coop') {
     const two = xmasOn() ? 'santa' : 'farmer';
     stackCard('Play with a friend!', (s) => [
@@ -8704,6 +8751,7 @@ function computeResult() {
   // (the same count), then nothing (trRp: a paid one, counted when the win is filed)
   const trRe = G.li === -4 && stars > 0 && TRL.trailPaid(save, G.trailAt.w, G.trailAt.k), trOff = trRe && !MINT.replayPays(save.mint, today());
   if (G.li === -4) coins = stars && !trOff ? TRL.trailPay(save, G.trailAt.w, G.trailAt.k) : 0;
+  if (G.li === -4 && coins > 0 && dbonusHit('trail', G.trailAt.w, G.trailAt.k)) coins *= 2; // 2026-12-09 the daily bonus: double coins today
   else if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // (0.8.23 a star trail's level pays the side quest's first-win coins once, then its replay coins)
   // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
