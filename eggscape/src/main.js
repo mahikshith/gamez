@@ -2703,7 +2703,7 @@ async function press(id) {
         const R = G.got, busy = land.busy();
         if (busy) land.finish();
         if (R && !save.calm && G.t - R.t0 < R.end) { R.t0 = G.t - R.end; R.popped = R.items.length; if (R.coins0 != null) R.landed = true; }
-        else if (!busy) { const pk = R && (R.sku ? 'buy' : /^(hen|skin|set):/.test(R.key || '') ? 'unlock' : null); G.got = null; land.clear(); if (pk) rateMaybe(pk); } // (2026-12-08: a purchase or a new look, the rating window's peak)
+        else if (!busy) { const pk = R && (R.sku ? 'buy' : /^(hen|skin|set):/.test(R.key || '') ? 'unlock' : null); G.got = null; land.clear(); if (pk) rateMaybe(pk); else if (R && !R.sku && R.art === 'coins') shopPushTry('video'); } // (2026-12-08: a purchase or a new look, the rating window's peak)
       } else if (id === 'deal:buy') { // TODAY'S DEAL (coins, once a day)
         const D = E.dailyDeal(save.wallet, today()), w = D && !D.done ? E.buyDeal(save.wallet, today()) : null;
         if (w) {
@@ -3013,7 +3013,7 @@ function pagerStep() { // once a frame, before the shop is drawn
   PG.t = G.t;
   return PG.x || PG.tab2 ? { x: PG.x, tab2: PG.tab2, side: PG.side, scroll: PG.o && PG.o.scroll, car: PG.o && PG.o.car } : null;
 }
-function openStore(tab, want = null, point = false) { TR.featNote(save, 'shop'); if (!(save.seen && save.seen.shopOpen)) save.seen = { ...(save.seen || {}), shopOpen: 1 }; // 2026-12-08 the invite card asks only a player who never opened it // point: the thing gets the ring and the tapping hand for ~4 s (openStoreOn)
+function openStore(tab, want = null, point = false) { TR.featNote(save, 'shop'); if (save.shopNag && save.shopNag.ign) save.shopNag = { ...save.shopNag, ign: 0 }; if (!(save.seen && save.seen.shopOpen)) save.seen = { ...(save.seen || {}), shopOpen: 1 }; // 2026-12-08 the invite card asks only a player who never opened it // point: the thing gets the ring and the tapping hand for ~4 s (openStoreOn)
   if (G.screen !== 'store') { G.storeFrom = G.screen; G.storeFlash = null; setScreen('store'); }
   shopSeen(); // the shop mark goes off: what the coins reach is in front of the player now
   G.storeTab = tab || storeTabFor(want);
@@ -3397,6 +3397,21 @@ function homeNudge(now) {
   G.nudge = n;
   return true;
 }
+// 2026-12-09 (mykee 18:43: "once they have enough coins, show the shop ... if after 2 to 3 times they ignore it, even
+// with the ghost fingers, show the shop directly right after a celebration or a rewarded ad"): every time a shop card or
+// the shop's ghost finger is shown and he does not go in, it counts; from SHOP_NAG.after such ignored pointers, while his
+// coins buy a look he does not own, the shop opens by itself on that look right after a win's celebration or a video's
+// reward, once a day at most, never in play, never in the first days. Going into the shop himself starts the count again.
+const SHOP_NAG = { after: 2 };
+function shopNagBump() { const N = save.shopNag || {}; save.shopNag = { ...N, ign: (N.ign || 0) + 1 }; }
+function shopPushTry(moment) {
+  const N = save.shopNag || {};
+  if ((N.ign || 0) < SHOP_NAG.after || N.day === today() || earlyDays() || modalOpen() || G.settingsOpen || G.adBusy || G.screen === 'play' || OF.childSafe(save)) return false;
+  const look = inviteLook(); if (!look) return false;
+  save.shopNag = { ...N, day: today(), pushes: (N.pushes || 0) + 1 }; persist(); diag.note({ shopPush: moment, look: look.key });
+  openStoreOn(look.key);
+  return true;
+}
 function offerMoments() {
   remLanding(); // a note was tapped: open what it spoke of
   if (G.remWelcome && !modalOpen() && !G.settingsOpen && !G.adBusy && G.t > G.remWelcome) { G.remWelcome = 0; if (['title', 'levels'].includes(G.screen) && remAskOk('welcome')) { remAskShow('welcome'); return; } } // after the welcome-back gift
@@ -3419,6 +3434,7 @@ function offerMoments() {
   const moment = sc === 'title' || sc === 'levels' ? 'home' : sc;
   if (moment === 'win' && (rateMaybe() || adFreeTry('win'))) return; // 2026-12-05: the store's rating window or the ad-free card take this happy moment's one ask
   if (moment === 'win' && spendAskTry('win')) return; // 0.8.21 spend821: after the win's celebration, "you can get it" first
+  if (moment === 'win' && shopPushTry('win')) return; // 2026-12-09: a shop he kept leaving alone opens itself after the celebration
   const ctx2 = offerCtx();
   if (moment === 'intro') {
     const c = lockedChicks()[0];
@@ -6698,7 +6714,7 @@ function inviteCheck(ready) {
   const look = inviteLook(), won = LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
   const key = TR.invitePick(save, { screen: G.screen, won, rich: !!look, shopOpened: !!(save.seen && save.seen.shopOpen) || (save.dir && save.dir.spent && save.dir.spent.all > 0), coopPlayed: !!(save.coop && save.coop.plays > 0) });
   if (!key) return;
-  G.invSess = true; G.invite = { key, t0: G.t, look: key === 'shop' ? look : null }; TR.inviteMark(save, key); persist(); audio.play('ui_open');
+  G.invSess = true; G.invite = { key, t0: G.t, look: key === 'shop' ? look : null }; TR.inviteMark(save, key); if (key === 'shop') shopNagBump(); persist(); audio.play('ui_open');
 }
 function drawInvite() {
   const I = G.invite, calm = save.calm, el = G.t - I.t0, k = calm ? 1 : clamp(el / 0.5, 0, 1), e = 1 - Math.pow(1 - k, 3);
@@ -6771,7 +6787,7 @@ function drawFeatFinger(ready) {
     const on = {}; for (const k of TR.FEAT.keys) on[k] = !!featBtn(k);
     const key = TR.featPick(save, { screen: G.screen, levelId: tourLv(), busy: !!(G.mapTravel || G.treasure || G.sideWalk || G.sideReveal), on, rich: shopMarkNow().n > 0, fresh: !!shopMarkNow().on });
     if (!key) return;
-    G.featShow = { key, t0: G.t, seq: G.scrSeq }; G.featSeq = G.scrSeq; TR.featNote(save, key); persist(); audio.play('hud_pop', { vol: 0.5 });
+    G.featShow = { key, t0: G.t, seq: G.scrSeq }; G.featSeq = G.scrSeq; TR.featNote(save, key); if (key === 'shop') shopNagBump(); persist(); audio.play('hud_pop', { vol: 0.5 });
   }
   const T = G.featShow, B = T.seq === G.scrSeq && !modalOpen() ? featBtn(T.key) : null, look = B ? focusLook({ t0: T.t0, dur: TR.FEAT.len, point: true }, G.t, save.calm) : null;
   if (!look) { G.featShow = null; return; }
