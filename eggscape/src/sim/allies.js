@@ -101,7 +101,7 @@ export function allyPlace(act, R, groundY) {
   if (ph === 'hiss') return { x: sd * E, y: groundY, tilt: 0, face, anim: 'hiss', k: u, fly: 0, tt };
   if (ph === 'charge') {
     const p = goosePoint(P, act.d);
-    return { x: p.x, y: p.y, tilt: p.tilt, face, anim: act.hs > 0 ? 'hit' : 'charge', k: act.hs > 0 ? 1 - act.hs / ALLY.goose.hitStop : act.u, fly: 1, tt, ta: p.ta };
+    return { x: p.x, y: p.y, tilt: p.tilt, face, anim: act.hs > 0 ? 'hit' : 'charge', k: act.hs > 0 ? 1 - act.hs / ALLY.goose.hitStop : act.u, fly: 1, tt, ta: p.ta, walk: act.d }; // walk: the metres run (the stride follows them)
   }
   const x = -sd * (E + 4.6 * sstep(u)); // off: waddles away on the far side
   return { x, y: groundY, tilt: 0, face: -sd, anim: 'waddle', k: u, fly: 0, tt, walk: u * 7.5 };

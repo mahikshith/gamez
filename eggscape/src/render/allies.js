@@ -427,8 +427,13 @@ export function goosePose(anim, k = 0, tt = 0, walk = tt * 6) {
     const r = sstep(k * 3.2), e = Math.sin(tt * 30) * 0.15;
     P.hx = 34 * r; P.hy = 30 * r; P.kink = 0.25 * (1 - r) + 0.12; P.beak = (0.9 + e) * r; P.eye = 'glare'; P.wa = lerp(-3.33, -2.7, r); P.sp = 0.85 * r; P.dy = 3 * r; P.lean = 0.12 * r; P.legs = 'bent'; P.sqy = 1 - 0.05 * r;
   } else if (anim === 'charge') {
-    const f = Math.sin(tt * 17);
-    P.hx = 40; P.hy = 36; P.kink = 0.05; P.beak = 0.55 + 0.4 * Math.max(0, Math.sin(tt * 22)); P.eye = 'glare'; P.wa = -2.9 + f * 0.5; P.sp = 1; P.lean = 0.2; P.legs = 'trail'; P.dy = -4;
+    // 2026-12-09 (mykee: "a proper animated walk with physics as it circles outside the rings"): it RUNS round the rim.
+    // The stride is driven by the distance run (walk, metres: one full stride per 2 m at its dash), so the feet plant and never
+    // skate; the body drops on each footfall and rocks side to side, the neck pumps forward with the stride, and the
+    // wings beat once a step to keep its balance. Speed leans it forward (k: 0..1 of the charge).
+    const ph = walk * 3.2, foot = Math.abs(Math.sin(ph));
+    P.ph = ph; P.legs = 'run'; P.hx = 40 + Math.sin(ph * 2) * 3; P.hy = 36 - foot * 2; P.kink = 0.05; P.beak = 0.55 + 0.4 * Math.max(0, Math.sin(tt * 22)); P.eye = 'glare';
+    P.wa = -2.9 + Math.sin(ph * 2 + 0.6) * 0.6; P.sp = 1; P.lean = 0.22 + 0.06 * Math.sin(ph * 2); P.dy = -3 - foot * 4; P.roll = Math.sin(ph) * 0.07; P.sqy = 1 - (1 - foot) * 0.05; P.sqx = 1 + (1 - foot) * 0.04;
   } else if (anim === 'hit') {
     const rb = sstep(k);
     P.hx = lerp(46, 30, rb); P.hy = lerp(40, 22, rb); P.kink = 0.05; P.beak = 1; P.eye = 'glare'; P.wa = lerp(-1.5, -2.6, rb); P.sp = 1; P.lean = lerp(0.35, 0.05, rb); P.legs = 'trail'; P.dy = -2; P.sqx = lerp(0.94, 1, rb); P.sqy = lerp(1.06, 1, rb);
@@ -447,6 +452,7 @@ export function drawGoose(ctx, cx, cy, s, P) {
     const dy = P.dy - 5, bodyY = 14 + dy, hip = 34 + dy;
     let L;
     if (P.legs === 'walk') L = strideLegs(P.ph, [-2, 12], 48, 7, 6);
+    else if (P.legs === 'run') L = strideLegs(P.ph, [-2, 12], 48, 13, 12); // a long reach and a high knee: running, feet on the rim
     else if (P.legs === 'trail') L = [{ x: -4, fx: -30, fy: 36 + dy, kx: -16, ky: 42 + dy }, { x: 8, fx: -20, fy: 40 + dy, kx: -6, ky: 44 + dy }];
     else if (P.legs === 'bent') L = [{ x: -2, fx: -4, fy: 48, kx: 6, ky: 41 }, { x: 12, fx: 10, fy: 48, kx: 20, ky: 41 }];
     else L = [{ x: -2, fx: -3, fy: 48 }, { x: 12, fx: 11, fy: 48 }];
