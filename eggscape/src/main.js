@@ -2653,11 +2653,11 @@ async function press(id) {
         } else if (P) needCoins(P.price);
       } else if (id && id.startsWith('buy:')) {
         const k = id.slice(4), w = E.buy(save.wallet, k);
-        if (w) { save.wallet = w; persist(); G.storeFlash = { id: k, t0: G.t }; audio.play('unlock'); }
+        if (w) { save.wallet = w; persist(); G.storeFlash = { id: k, t0: G.t }; audio.play('unlock'); if (G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); }
         else if (E.BOOSTERS[k] && E.ownedCount(save.wallet, k) < E.MAX_OWNED) needCoins(E.BOOSTERS[k].price);
       } else if (id && id.startsWith('item:')) {
         const k = id.slice(5), w = E.buyItem(save.wallet, k);
-        if (w) { save.wallet = w; persist(); G.storeFlash = { id, t0: G.t }; audio.play('unlock'); }
+        if (w) { save.wallet = w; persist(); G.storeFlash = { id, t0: G.t }; audio.play('unlock'); if (G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); }
         else if (E.ITEMS[k] && save.wallet.coins < E.ITEMS[k].price) needCoins(E.ITEMS[k].price);
       } else if (id && id.startsWith('chick:')) {
         const k = id.slice(6), w = E.buyChick(save.wallet, k);
@@ -2665,7 +2665,7 @@ async function press(id) {
         else if (E.CHICK_PRICES[k] && save.wallet.coins < upPrice(E.CHICK_PRICES[k])) needCoins(upPrice(E.CHICK_PRICES[k]));
       } else if (id && id.startsWith('charge:')) {
         const w = E.buyCharges(save.wallet, id.slice(7)), P = E.CHARGE_PACKS.find((q) => q.id === id.slice(7));
-        if (w) { save.wallet = w; persist(); G.storeFlash = { id, t0: G.t }; audio.play('unlock'); }
+        if (w) { save.wallet = w; persist(); G.storeFlash = { id, t0: G.t }; audio.play('unlock'); if (G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); }
         else if (P && save.wallet.coins < P.price) needCoins(P.price);
       } else if (id && id.startsWith('goal:')) { // 0.8.21 spend821 "Save for it": pin this look as the savings goal (one at a time); the purse's ring fills toward it
         if (!earlyDays() && DR.setGoal(save, id.slice(5))) { persist(); G.goalPop = G.t; audio.play('hud_pop'); buzz('settle'); }

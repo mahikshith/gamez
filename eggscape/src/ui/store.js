@@ -26,6 +26,7 @@ import { drawHenPose, henPose, setHenSkin, drawHenAnim } from '../render/hen.js'
 import { skinId } from '../render/skins.js';
 import { createBackdrop } from '../themes.js'; // 0.8.21: the stage's world behind a hen or an egg
 import { freeCanvas } from '../render/cvfree.js';
+import { bag } from '../render/celebrate.js'; // 2026-12-09 the bag a bought power-up flies into
 
 // ---------------------------------------------------------------- icons
 
@@ -601,7 +602,7 @@ function boosterItem(id, st) {
   const ok = canAfford(st.wallet, id);
   const maxed = owned >= MAX_OWNED;
   const it = {
-    key: id, name: b.name, line: b.line, owned: owned > 0, count: owned,
+    key: id, name: b.name, line: b.line, owned: owned > 0, count: owned, bag: owned, bagAdd: 1,
     flash: flashOf(st, id),
     icon: (ctx, cx, cy, it, t, bounce) => drawBoosterIcon(ctx, id, cx, cy, it * 0.78 * bounce, t),
     btn: { id: 'buy:' + id, label: maxed ? 'Max' : String(b.price), disabled: maxed, coin: !maxed, ...(ok ? GREEN : GREY) },
@@ -636,7 +637,7 @@ function chargeItem(P, st) {
   const w = st.wallet, n = P.n || 1;
   const full = (w.charges || 0) + n > MAX_CHARGES, ok = !full && w.coins >= P.price;
   return {
-    key: 'charge:' + P.id, name: P.name, short: n > 1 ? `${n} Charges` : P.name, line: P.line, owned: (w.charges || 0) > 0,
+    key: 'charge:' + P.id, name: P.name, short: n > 1 ? `${n} Charges` : P.name, line: P.line, owned: (w.charges || 0) > 0, bag: w.charges || 0, bagAdd: n,
     flash: flashOf(st, 'charge:' + P.id),
     icon: (ctx, cx, cy, it, t, bounce) => {
       if (n === 1) drawStrikeToken(ctx, 'freeze', cx, cy, it * 0.36 * bounce, t, true);
@@ -651,7 +652,7 @@ function chargeItem(P, st) {
 function coinItemCard(id, st) {
   const I = ITEMS[id], w = st.wallet, n = itemCount(w, id), ok = w.coins >= I.price;
   return {
-    key: 'item:' + id, name: I.name, line: I.line, owned: n > 0, count: n,
+    key: 'item:' + id, name: I.name, line: I.line, owned: n > 0, count: n, ...(id === 'goldhour' ? {} : { bag: n, bagAdd: 1 }),
     flash: flashOf(st, 'item:' + id),
     icon: (ctx, cx, cy, it, t, bounce) => drawItemArt(ctx, id, cx, cy, it * bounce, t),
     btn: { id: 'item:' + id, label: String(I.price), coin: true, ...(ok ? GREEN : GREY) },
@@ -1683,10 +1684,38 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   }
   ctx.restore();
   const artH = stage.h * 0.72, artW = Math.min(stage.w - 2 * (P.pad * 0.6 + 64 * s), artH * 0.9);
-  if (it.power && it.count > 0 && Math.abs(f - ci) < 0.08) { // 0.8.23: how many are in the bag, on a small green badge by the picture
-    const bs = 19 * s, str = '\u00d7' + it.count, bw2 = Math.max(46 * s, ui.measure(str, bs) + 22 * s), bh2 = 34 * s, bx2 = scx + artW * 0.28, by2 = feetY - artH * 0.2;
-    ui.roundRect(bx2, by2, bw2, bh2, bh2 / 2); ctx.fillStyle = '#2f8f2a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ui.text(str, bx2 + bw2 / 2, by2 + bh2 / 2, { size: bs, align: 'center', color: '#fff', tag: 'store:stcount' });
+  // 2026-12-09 (mykee: "buying something should show the item flying into the bag"): a thing that goes in the bag (a
+  // power-up, Chick Charges, a ward) shows the bag at the stage's top left with how many are in it now; a buy lifts a copy
+  // off the stage and arcs it into the bag, which squashes as it lands while its count ticks up and a "+1" rises
+  // (this replaces 0.8.23's green count badge by the picture: one count, on the bag). Calm: no flight, the count changes.
+  const bagOn = tab === 'boosters' && it.power && it.bag != null && Math.abs(f - ci) < 0.3;
+  if (bagOn) {
+    const fl = it.flash ?? 99, F0 = 0.1, FD = 0.62, fk = calm ? 1 : clamp01((fl - F0) / FD), flying = fk > 0 && fk < 1, before = !calm && fl < F0 + FD;
+    const n1 = it.bag, nShow = before ? Math.max(0, n1 - (it.bagAdd || 1)) : n1, str = '\u00d7' + nShow, aL = scx - artW / 2, aT = feetY - artH;
+    let bs, ts, chH, cw, cy0, kz = 1; const cx0 = stage.x + P.pad;
+    for (let tries = 0; tries < 4; tries++, kz *= 0.85) { // (it keeps clear of the picture: up first, then a little smaller)
+      bs = 34 * s * kz; ts = 19 * s * kz; chH = 44 * s * kz; cw = 12 * s * kz + bs + 6 * s * kz + ui.measure('\u00d7' + n1, ts) + 14 * s * kz; cy0 = stage.y + 26 * s;
+      if (cx0 + cw <= aL - 4 * s || cy0 + chH <= aT - 4 * s) break;
+      cy0 = Math.max(stage.y + 24 * s, aT - 4 * s - chH); if (cy0 + chH <= aT - 4 * s) break;
+    }
+    const lz = (fl - F0 - FD) / 0.32, bump = !calm && lz >= 0 && lz < 1 ? Math.sin(lz * Math.PI) : 0;
+    ui.text('IN YOUR BAG', cx0, cy0 - 9 * s, { size: 11 * s, color: '#ffe9a0', still: true, tag: 'store:bagcap' });
+    ctx.save(); ctx.translate(cx0 + cw / 2, cy0 + chH / 2); ctx.scale(1 + 0.08 * bump, 1 + 0.08 * bump); ctx.translate(-(cx0 + cw / 2), -(cy0 + chH / 2));
+    ui.roundRect(cx0, cy0, cw, chH, chH / 2); ctx.fillStyle = 'rgba(30,14,60,0.82)'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = bump > 0 ? `rgba(255,226,110,${0.6 + 0.4 * bump})` : 'rgba(255,214,120,0.6)'; ctx.stroke();
+    const bx = cx0 + 12 * s + bs / 2, by = cy0 + chH / 2 - 1 * s;
+    bag(ctx, bx, by, bs, bump);
+    ui.text(str, cx0 + 12 * s + bs + 6 * s, cy0 + chH / 2, { size: ts, color: nShow > 0 ? '#ffe27a' : 'rgba(255,240,214,0.7)', noRecord: true, still: true });
+    ctx.restore();
+    ui.record({ x: cx0, y: cy0, w: cw, h: chH }, 'store:bag');
+    if (flying) { // the copy's flight: up off the stage, over, and down into the sack's mouth, shrinking
+      const e = fk * fk * (3 - 2 * fk), sx = scx, sy = feetY - artH * 0.5, dx = bx, dy = by - bs * 0.2, arc = Math.max(60 * s, Math.abs(sx - dx) * 0.35);
+      const tc = thumb(it, Math.round(artH * 0.5), state.dpr || 2);
+      for (let g = 3; g >= 0; g--) { // (a short trail of fading copies behind it)
+        const ge = Math.max(0, e - g * 0.05), gx = sx + (dx - sx) * ge, gy = sy + (dy - sy) * ge - arc * Math.sin(Math.PI * ge), gz = artH * 0.5 + (bs * 0.45 - artH * 0.5) * ge;
+        ctx.save(); ctx.globalAlpha *= (g ? 0.18 * (4 - g) / 3 : 1) * clamp01((1 - fk) / 0.12 + 0.35); if (tc) ctx.drawImage(tc, gx - gz / 2, gy - gz / 2, gz, gz); ctx.restore();
+      }
+    }
+    if (!calm && lz >= 0 && lz < 2.6) { const q = lz / 2.6, a = q < 0.15 ? q / 0.15 : 1 - Math.max(0, (q - 0.6) / 0.4); ctx.save(); ctx.globalAlpha *= a; ui.text('+' + (it.bagAdd || 1), cx0 + cw + 8 * s, cy0 + chH / 2 - 10 * s * q, { size: 20 * s, color: '#9be07a', stroke: 'rgba(10,40,10,0.9)', strokeW: 4 * s, noRecord: true }); ctx.restore(); }
   }
   ui.record({ x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }, 'store:stage:' + it.key);
   ui.buttons.push({ id: 'tile:' + it.key, x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }); // the item itself: its sheet (what it is, in a few words)
