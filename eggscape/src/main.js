@@ -2538,6 +2538,10 @@ async function press(id) {
     case 'spin:skip': spinSkip(); break;
     case 'spin:odds': if (G.spin && G.spin.st === 'idle') G.spin.sheet = true; break;
     case 'spin:odds:x': case 'spin:odds:ok': if (G.spin) G.spin.sheet = false; break;
+    case 'gm:coop': G.getMore = null; await buyIap('eggscape_collector'); break; // the close call on the Get more sheet
+    case 'su:coop': G.stepUp = null; await buyIap('eggscape_collector'); break; // the step-up sheet: the Coop
+    case 'su:pass': G.stepUp = null; await buyIap(PREMIUM_SKU, true); break; // "Just the Golden Pass"
+    case 'su:close': G.stepUp = null; break;
     case 'cmp:open': if (G.screen === 'store' && !G.cmp) { G.cmp = { t0: G.t }; audio.play('ui_tap'); } break; // 2026-12-09 the packs side by side
     case 'cmp:back': if (G.cmp && G.cmp.out == null) { G.cmp.out = G.t; audio.play('ui_tap'); } break;
     case 'back':
@@ -2667,7 +2671,7 @@ async function press(id) {
       } else if (id && id.startsWith('chick:')) {
         const k = id.slice(6), w = E.buyChick(save.wallet, k);
         if (w) { save.wallet = w; persist(); G.storeFlash = { id, t0: G.t }; const S = STRIKE[k] || {}; startGot({ name: S.name || 'Power chick', key: id, items: [], what: S.up, line: 'Yours for every level' }); } // 0.8.17: the reveal, not a toast
-        else if (E.CHICK_PRICES[k] && save.wallet.coins < upPrice(E.CHICK_PRICES[k])) needCoins(upPrice(E.CHICK_PRICES[k]));
+        else if (E.CHICK_PRICES[k] && save.wallet.coins < upPrice(E.CHICK_PRICES[k])) needCoins(upPrice(E.CHICK_PRICES[k]), 'chick:' + k);
       } else if (id && id.startsWith('charge:')) {
         const w = E.buyCharges(save.wallet, id.slice(7)), P = E.CHARGE_PACKS.find((q) => q.id === id.slice(7));
         if (w) { save.wallet = w; persist(); G.storeFlash = { id, t0: G.t }; audio.play('unlock'); if (G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); }
@@ -2678,12 +2682,12 @@ async function press(id) {
         const k = id.slice(4);
         const had = E.ownsHenSkin(save.wallet, k), w = had ? E.equipHenSkin(save.wallet, k) : E.buyHenSkin(save.wallet, k);
         if (w) { save.wallet = w; DR.endTrial(save, 'hen'); persist(); G.storeFlash = { id, t0: G.t }; if (!had && G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); if (had) audio.play('unlock'); else startGot({ name: E.HEN_SKINS[k].name, key: id, items: [], line: 'Your hen wears it now' }); } // a chosen look ends a trial; 0.8.17: a new outfit gets the reveal, worn
-        else if (E.HEN_SKINS[k] && save.wallet.coins < upPrice(E.HEN_SKINS[k].price)) needCoins(upPrice(E.HEN_SKINS[k].price));
+        else if (E.HEN_SKINS[k] && save.wallet.coins < upPrice(E.HEN_SKINS[k].price)) needCoins(upPrice(E.HEN_SKINS[k].price), 'hen:' + k);
       } else if (id && id.startsWith('skin:')) {
         const k = id.slice(5);
         const had = E.ownsSkin(save.wallet, k), w = had ? E.equipSkin(save.wallet, k) : E.buySkin(save.wallet, k);
         if (w) { save.wallet = w; DR.endTrial(save, 'skin'); persist(); W.setSkin(w.skin); G.storeFlash = { id, t0: G.t }; if (!had && G.screen === 'store' && G.pressAt) purse.spend({ dst: G.pressAt }); if (had) audio.play('unlock'); else startGot({ name: E.SKINS[k].name + ' egg', key: id, items: [], line: 'On your eggs now' }); } // 0.8.17: a new egg gets the reveal, worn
-        else if (E.SKINS[k] && save.wallet.coins < upPrice(E.SKINS[k].price)) needCoins(upPrice(E.SKINS[k].price));
+        else if (E.SKINS[k] && save.wallet.coins < upPrice(E.SKINS[k].price)) needCoins(upPrice(E.SKINS[k].price), 'skin:' + k);
       } else if (id === 'got:dbl') { // 2026-12-08 the daily chest doubled for a video (its coins under the video budget of the day)
         const R = G.got; if (!R || !R.dbl || R.dblDone) return;
         const ok = await rewarded('chest2');
@@ -2712,7 +2716,7 @@ async function press(id) {
       } else if (id && id.startsWith('hset:')) { // a hen outfit and its egg, both put on ('set:' is the settings card's)
         const k = id.slice(5), S = E.SETS[k], w = E.buySet(save.wallet, k);
         if (w) { save.wallet = w; DR.endTrial(save, 'hen'); DR.endTrial(save, 'skin'); persist(); W.setSkin(w.skin); G.storeFlash = { id: 'set:' + k, t0: G.t }; startGot({ name: S.name + ' set', key: 'set:' + k, items: [{ art: 'hen:' + S.hen, label: E.HEN_SKINS[S.hen].name }, { art: 'egg:' + S.egg, label: E.SKINS[S.egg].name + ' egg' }] }); }
-        else if (S && E.setAvailable(save.wallet, k)) needCoins(E.setPrice(save.wallet, k));
+        else if (S && E.setAvailable(save.wallet, k)) needCoins(E.setPrice(save.wallet, k), 'set:' + k);
       } else if (id && id.startsWith('try:')) { // "Try it free": wear it for the next few levels (the Director's trial machinery)
         const [kind, k] = [id.slice(4, id.indexOf(':', 4)), id.slice(id.indexOf(':', 4) + 1)];
         const owned = kind === 'hen' ? E.ownsHenSkin(save.wallet, k) : E.ownsSkin(save.wallet, k);
@@ -3062,16 +3066,23 @@ function goHome() {
   setScreen('title');
 }
 // too few coins for something: the small "Get more" sheet (the cheapest pack that covers it, a free-coins ad, the shop)
-function needCoins(price) {
+function needCoins(price, key = null) {
   G.lastPrice = price; // the offer engine: the player came up short of this
   const short = Math.max(1, price - save.wallet.coins);
-  G.getMore = { price, short, sku: E.packFor(short), t0: G.t };
+  G.getMore = { price, short, sku: E.packFor(short), t0: G.t, key }; // key: the look he wanted (the close call: the Coop holds it)
   audio.play('ui_back');
 }
 // a real-money product. Web and dev builds have no store: a toast says so. The grant itself arrives through
 // ads.js (window.__eggGrant) and thanks the player in onGrant below; this only reports a purchase that did not finish.
 async function buyIap(sku, checked = false) {
   if (!E.IAP[sku] || !E.iapAvailable(save.wallet, sku) || !ads.moneyShop) return;
+  // 2026-12-09 THE STEP UP (mykee 11:05/11:12, the close call; careful buyers): the first time a player goes to buy the
+  // Golden Pass while the Coop is for sale, one sheet puts the two side by side: what the Coop adds for the difference.
+  // Once only (save.seen.stepUp); "Just the Golden Pass" buys what he chose, no second ask.
+  if (sku === PREMIUM_SKU && !checked && E.iapAvailable(save.wallet, 'eggscape_collector') && !(save.seen || {}).stepUp) {
+    save.seen = { ...(save.seen || {}), stepUp: 1 }; persist();
+    G.stepUp = { t0: G.t }; audio.play('hud_pop', { vol: 0.6 }); return;
+  }
   if (OF.childSafe(save) && !checked) { G.parent = { sku, q: OF.parentQuestion() }; return; } // child-safe: a grown-up first
   if (!ads.canBuy) { toast('Purchases work in the app', 2.4); return; }
   const r = await ads.purchase(sku);
@@ -3123,7 +3134,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3136,6 +3147,7 @@ function drawModals() {
     else if (G.party) drawParty();
     else if (G.parent) drawParentCheck();
     else if (G.waitList) drawWaitList();
+    else if (G.stepUp) drawStepUp();
     else if (G.getMore) drawGetMore();
     else if (G.chickBuy) drawChickBuy();
     else if (G.detail) drawDetail();
@@ -4496,6 +4508,43 @@ function gmReplay(RP, x, y, w, h, s) {
   drawCoin(ctx, tx - cr - 6 * s, cy, cr, G.t);
   ui.text(t, tx, cy + 0.5 * s, { size: ts, color: '#fff', stroke: 'rgba(20,30,70,0.7)', strokeW: 3 * s, maxW: tw + 2, tag: 'gm:rcoins', group: 'btn:gm:replay' });
 }
+// the step-up sheet (buyIap): the Golden Pass and The Whole Coop side by side, what the difference buys, two buttons
+function drawStepUp() {
+  dim(0.55);
+  const A = E.bundleParts(PREMIUM_SKU), B = E.bundleParts('eggscape_collector');
+  const dh = B.hens.length - A.hens.length, de = B.eggs.length - A.eggs.length, dc = B.chicks.length - A.chicks.length, dco = B.coins - A.coins;
+  const pa = ads.price(PREMIUM_SKU), pb = ads.price('eggscape_collector'), usd = String(pa).startsWith('$') && String(pb).startsWith('$');
+  const diff = usd ? '$' + Math.round((E.IAP.eggscape_collector.usd - E.IAP[PREMIUM_SKU].usd) * 100) / 100 : 'a little';
+  stackCard('One step more?', (s, iw) => [
+    { h: 200 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 200 * s) => { // the two packs, each with its name and price under it
+      const age = save.calm ? 9 : G.t - G.stepUp.t0;
+      if (h > w * 0.95) { // a tall phone: the Pass on its own row (hen left, name right), the Coop's trio under it the full width
+        const r1 = h * 0.4, lab2 = 52 * s, r2 = h - r1 - lab2, hx = x + w * 0.27, nx = x + w * 0.7;
+        drawCoopHero(ctx, { hens: ['golden'], eggs: ['golden', 'galaxy'], chicks: [] }, hx, y + r1 / 2, w * 0.5, r1 * 0.95, G.t, age, save.calm, 'su0');
+        ui.text('Golden Pass', nx, y + r1 / 2 - 12 * s, { size: 17 * s, align: 'center', maxW: w * 0.5, color: ui.C.ink, tag: 'su:n0' });
+        ui.text(pa, nx, y + r1 / 2 + 12 * s, { size: 16 * s, align: 'center', color: ui.C.ink2, tag: 'su:p0' });
+        ui.text('+', x + w * 0.08, y + r1 + (r2 - 20 * s) * 0.5, { size: 30 * s, align: 'center', color: '#c98a10', stroke: '#fff', strokeW: 3 * s, noRecord: true });
+        drawCoopHero(ctx, { hens: ['pirate', 'royal', 'santa'], eggs: ['galaxy', 'thunder', 'lava', 'pearl'], chicks: [] }, x + w / 2, y + r1 + r2 / 2 + 6 * s, w * 1.0, r2 * 0.95, G.t, age - 0.2, save.calm, 'su1');
+        const ly = y + r1 + r2 - 2 * s;
+        ui.text('The Whole Coop', x + w / 2, ly, { size: 17 * s, align: 'center', maxW: w, color: ui.C.ink, tag: 'su:n1' }); ui.text(pb, x + w / 2, ly + 22 * s, { size: 16 * s, align: 'center', color: '#2a7a2a', tag: 'su:p1' });
+        ui.record({ x, y, w, h }, 'su:art');
+        return;
+      }
+      const lw = w * 0.34, rx = x + w * 0.4, rw = w * 0.6, lab = 52 * s, ah = Math.min(h - lab, w * 0.4), ay = y + (h - lab - ah) / 2; // (the hens are as tall as the width lets them: the group sits in the middle of the room)
+      drawCoopHero(ctx, { hens: ['golden'], eggs: ['golden', 'galaxy'], chicks: [] }, x + lw / 2, ay + ah / 2, lw * 1.25, ah, G.t, age, save.calm, 'su0');
+      drawCoopHero(ctx, { hens: ['pirate', 'royal', 'santa'], eggs: ['galaxy', 'thunder', 'lava', 'pearl'], chicks: [] }, rx + rw / 2, ay + ah / 2, rw * 1.15, ah, G.t, age - 0.2, save.calm, 'su1');
+      ui.text('+', x + w * 0.37, ay + ah * 0.45, { size: 30 * s, align: 'center', color: '#c98a10', stroke: '#fff', strokeW: 3 * s, noRecord: true });
+      const ly = ay + ah + 14 * s;
+      ui.text('Golden Pass', x + lw / 2, ly, { size: 16 * s, align: 'center', maxW: lw, color: ui.C.ink, tag: 'su:n0' }); ui.text(pa, x + lw / 2, ly + 22 * s, { size: 15 * s, align: 'center', color: ui.C.ink2, tag: 'su:p0' });
+      ui.text('The Whole Coop', rx + rw / 2, ly, { size: 16 * s, align: 'center', maxW: rw, color: ui.C.ink, tag: 'su:n1' }); ui.text(pb, rx + rw / 2, ly + 22 * s, { size: 15 * s, align: 'center', color: '#2a7a2a', tag: 'su:p1' });
+      ui.record({ x, y, w, h }, 'su:art');
+    } },
+    lineBlock(`For ${diff} more, The Whole Coop adds:`, 19 * s, { color: ui.C.ink, tag: 'su:head', gap: 10 * s }),
+    ...[dh > 0 && `${dh} more outfits`, de > 0 && `${de} more eggs`, dc > 0 && `${dc} rare power chicks`, dco > 0 && `${dco.toLocaleString('en-US')} more coins`, B.boosts > A.boosts && `${B.boosts - A.boosts} more of every boost`].filter(Boolean).map((l, i) => lineBlock('\u2714 ' + l, 17.5 * s, { color: '#2a7a2a', tag: 'su:l' + i, gap: i ? 5 * s : 10 * s })),
+    { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('su:coop', `The Whole Coop  ${pb}`, x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 21 * s }) },
+    { h: 50 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('su:pass', `Just the Golden Pass  ${pa}`, x, y, w, 50 * s, { kind: 'tertiary', size: 17 * s }) },
+  ], { ribbon: '#e8a020', mid: false });
+}
 function drawGetMore() {
   const M = G.getMore, RP = (M.rp !== undefined ? M.rp : (M.rp = replayPick())); // (worked out once a sheet)
   dim(0.55);
@@ -4509,6 +4558,18 @@ function drawGetMore() {
       RP && { h: (wide ? 60 : 70) * s, gap: 12 * s, thumb: true, right: true, draw: (x, y, w) => gmReplay(RP, x, y, w, (wide ? 60 : 70) * s, s) },
       { h: (wide ? 60 : 70) * s, gap: 12 * s, thumb: true, right: true, draw: (x, y, w) => ui.button('gm:ad', adL, x, y, w, (wide ? 60 : 70) * s, { kind: 'ad', ad: cd <= 0, disabled: cd > 0, shimmer: cd <= 0, size: Math.min(21 * s, (w - 80 * s) * 21 / Math.max(1, ui.measure(adL, 21))) }) },
       ads.moneyShop && { ...packBig(M.sku, s, wide ? 64 : 78), right: true }, // the cheapest pack that covers it
+      // 2026-12-09 THE CLOSE CALL (mykee 11:05: "apply that decoy everywhere"): short of coins for a look or a chick the
+      // Coop holds, beside the coin pack: the Coop has it, and everything else, for a little more
+      ads.moneyShop && M.key && E.iapAvailable(save.wallet, 'eggscape_collector') && (wide || ui.A.h / ui.u >= 820) && { h: 60 * s, gap: 10 * s, thumb: true, right: true, draw: (x, y, w) => { // (a short phone keeps the sheet's own rows readable: no room, no row)
+        const h = 60 * s; ui.button('gm:coop', '', x, y, w, h, { kind: 'gold' });
+        const pr = ads.price('eggscape_collector'), ps = 19 * s, pw = ui.measure(pr, ps) + 22 * s, px = x + w - pw - 10 * s, cy = y + (h - 6 * s) / 2;
+        ui.roundRect(px, cy - 17 * s, pw, 34 * s, 12 * s); ctx.fillStyle = 'rgba(120,60,0,0.35)'; ctx.fill();
+        ui.text(pr, px + pw / 2, cy, { size: ps, align: 'center', color: '#fff', stroke: 'rgba(90,40,0,0.8)', strokeW: 3 * s, tag: 'gm:coopprice' });
+        drawHenSkinPreview(ctx, 'royal', x + 30 * s, cy + 2 * s, 40 * s, G.t);
+        const tx = x + 58 * s, tw = px - tx - 8 * s;
+        ui.text('The Whole Coop', tx, cy - 9 * s, { size: 17 * s, maxW: tw, color: '#fff', stroke: 'rgba(90,40,0,0.8)', strokeW: 3 * s, tag: 'gm:coopname' });
+        ui.text('has it, and every other look', tx, cy + 12 * s, { size: 12.5 * s, maxW: tw, color: '#5a2a00', tag: 'gm:coopline' });
+      } },
       // the web has no coin packs: the second way to coins there is the Free tab (the daily gift, the free sample), and wins
       !ads.moneyShop && { ...lineBlock('Every win pays coins too.', 15 * s, { color: C.ink2, tag: 'gm:win', gap: 8 * s }), thumb: true, right: true },
       { h: 56 * s, gap: 12 * s, thumb: true, right: true, draw: (x, y, w) => {
