@@ -2208,6 +2208,106 @@ function featChicks(ctx, ids, x, y, w, h, s, t, T, calm, d0) {
     ctx.restore();
   });
 }
+// ---- 2026-12-09 COMPARE (mykee 10:53: "a compare kind of a button ... floating ... only for that menu. If they click
+// on that, we should show option B ... a back button ... directly purchase from there"). The three packs side by side,
+// one row per thing inside, so the step from one to the next is plain: the Coop's column lit in gold (BEST VALUE).
+// Counts come from the tables (bundleParts); the bars fill toward ALL; a pack already owned says so in its column.
+export const CMP_SKUS = ['starter_nest', 'eggscape_premium', 'eggscape_collector'];
+export function compareOk(wallet) { return iapAvailable(wallet, 'eggscape_collector') && CMP_SKUS.filter((k) => iapAvailable(wallet, k)).length >= 2; }
+// the floating button on Featured (bottom right, over the list): its rect
+export function drawCompareFab(ui, ctx, A, s, t, T) {
+  const k = ui.calm ? 1 : backOut((T - 0.9) / 0.4); if (k <= 0.01) return null;
+  const h = Math.max(44, 50 * s), w = 150 * s, x = A.x + A.w - w - 14 * s, y = A.y + A.h - h - 18 * s - (ui.calm ? 0 : Math.sin(t * 2.2) * 2 * s);
+  ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + h / 2));
+  ctx.fillStyle = 'rgba(10,4,30,0.4)'; ui.roundRect(x + 2 * s, y + 6 * s, w, h, h / 2); ctx.fill();
+  ui.button('cmp:open', 'Compare', x, y, w, h, { kind: 'gold', size: 19 * s, round: h / 2, icon: (c, X, Y, Z) => cmpIcon(c, X, Y, Z * 0.5, s) });
+  ctx.restore();
+  return { x, y, w, h };
+}
+function cmpIcon(ctx, x, y, r, s) { // three bars of rising height: a comparison
+  ctx.save(); ctx.fillStyle = '#5a2a00';
+  [0.45, 0.7, 1].forEach((f, i) => { const bw = r * 0.42, bh = r * 1.5 * f; ctx.beginPath(); ctx.rect(x - r * 0.75 + i * r * 0.56, y + r * 0.75 - bh, bw, bh); ctx.fill(); });
+  ctx.restore();
+}
+function cmpCell(sku) {
+  const B = bundleParts(sku), nH = HEN_SKIN_ORDER.length - 1, nE = SKIN_ORDER.length - 1, nC = Object.keys(CHICK_PRICES).length;
+  return {
+    outfits: { n: B.hens.length, of: nH }, eggs: { n: B.eggs.length, of: nE }, chicks: { n: B.chicks.length, of: nC },
+    boosts: B.boosts ? B.boosts + ' each' : '', charges: B.charges ? String(B.charges) : '', daily: B.daily ? '+1 a day' : '',
+    coins: B.coins ? fmtNum(B.coins) : '', noads: !!B.premium, levels: !!B.premium, value: bundleValue(sku),
+  };
+}
+const CMP_ROWS = [['outfits', 'Outfits'], ['eggs', 'Eggs'], ['chicks', 'Power chicks'], ['boosts', 'Boosts'], ['charges', 'Chick Charges'], ['coins', 'Coins'], ['noads', 'No ad breaks'], ['levels', 'All levels'], ['value', 'Separately']];
+export function drawCompare(ui, ctx, W, H, state) {
+  const { wallet, t = 0 } = state, A = state.area || { x: 0, y: 0, w: W, h: H }, calm = ui.calm, T = calm ? 9 : state.enterT ?? 9;
+  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#4a3190'); bg.addColorStop(0.55, '#2f1f66'); bg.addColorStop(1, '#1c1240');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const P = ui.pageBox(Math.min(A.w - 2 * 16 * ui.u, 760 * ui.u), A), s = P.s;
+  ui.pageHeader(P, { back: 'cmp:back', title: 'Compare packs', color: '#7a48e8', tag: 'cmp:title' });
+  const x = P.x, w = P.w, bottom = A.y + A.h - 14 * s;
+  const labW = Math.min(124 * s, w * 0.3), colW = (w - labW) / 3, btnH = Math.max(44, 54 * s), avail = bottom - (P.bottom + 22 * s) - btnH - 14 * s;
+  // the rows take what they need (up to 60), the heads (the packs' hens) the rest, up to 220; what is still left goes above and below
+  const rowH = Math.max(22 * s, Math.min(62 * s, (avail - Math.min(110 * s, avail * 0.2)) / CMP_ROWS.length)), headH = Math.max(64 * s, Math.min(colW * 1.3 + 40 * s, avail - rowH * CMP_ROWS.length));
+  const top = P.bottom + 22 * s + Math.max(0, (avail - headH - rowH * CMP_ROWS.length) / 2);
+  const bodyY = top + headH, tableH = headH + rowH * CMP_ROWS.length, cells = CMP_SKUS.map(cmpCell);
+  const ci = 2, cx0 = (i) => x + labW + i * colW, fade = (d) => (calm ? 1 : clamp01((T - d) / 0.25));
+  // the Coop's column, lit gold from its tag to its button
+  { const gx = cx0(ci) + 3 * s, gy = top - 4 * s, gw = colW - 6 * s, gh = tableH + 16 * s + btnH + 8 * s, k = fade(0.15);
+    ctx.save(); ctx.globalAlpha *= k; ui.roundRect(gx, gy, gw, gh, 18 * s); const gg = ctx.createLinearGradient(0, gy, 0, gy + gh); gg.addColorStop(0, 'rgba(150,120,255,0.42)'); gg.addColorStop(1, 'rgba(110,80,220,0.3)'); ctx.fillStyle = gg; ctx.fill();
+    ctx.lineWidth = 3 * s; ctx.strokeStyle = '#ffd34a'; ctx.stroke(); ctx.restore(); }
+  // the stripes behind the rows
+  CMP_ROWS.forEach((r, j) => { if (j % 2) return; ctx.save(); ctx.globalAlpha *= fade(0.1); ctx.fillStyle = 'rgba(255,255,255,0.06)'; ui.roundRect(x, bodyY + j * rowH, w, rowH, 8 * s); ctx.fill(); ctx.restore(); });
+  // the heads: each pack's hens (the Coop's eggs orbit) and its name
+  CMP_SKUS.forEach((sku, i) => {
+    const cx = cx0(i) + colW / 2, d = 0.1 + i * 0.08, k = calm ? 1 : backOut((T - d) / 0.4); if (k <= 0) return;
+    ctx.save(); ctx.globalAlpha *= clamp01(k * 2); ctx.translate(cx, top + headH / 2); ctx.scale(k, k); ctx.translate(-cx, -(top + headH / 2));
+    const art = sku === 'eggscape_collector' ? COOP_HERO[sku] : FEAT_ART[sku], ah = headH - 40 * s, one = { starter_nest: 'cocoa', eggscape_premium: 'golden', eggscape_collector: 'royal' }[sku];
+    drawCoopHero(ctx, { hens: [one], eggs: art.eggs.slice(0, 3), chicks: [] }, cx, top + 10 * s + ah / 2, colW * 1.6, ah, t + i, T - d, calm, 'cmp' + i); // (one hen a column, large, her eggs circling)
+    const nz = Math.min(16 * s, ...CMP_SKUS.map((k2) => (16 * s * (colW - 10 * s)) / Math.max(1, ui.measure(IAP[k2].name, 16 * s)))); // (one size for the three names)
+    ui.text(IAP[sku].name, cx, top + headH - 16 * s, { size: nz, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: '#24105a', strokeW: 3.5 * s, tag: 'cmp:name:' + sku });
+    ctx.restore();
+  });
+  featTag(ui, ctx, 'BEST VALUE', cx0(ci) + colW / 2, top - 4 * s, s * 0.8, '#e8402e', 'cmp:best');
+  // the rows
+  CMP_ROWS.forEach(([key, label], j) => {
+    const ry = bodyY + j * rowH, cy = ry + rowH / 2, q = fade(0.25 + j * 0.04); if (q <= 0) return;
+    ctx.save(); ctx.globalAlpha *= q;
+    ui.text(label, x + 8 * s, cy, { size: Math.min(15.5 * s, rowH * 0.36), maxW: labW - 12 * s, color: '#ffe9c0', tag: 'cmp:lab:' + key });
+    cells.forEach((C, i) => {
+      const cx = cx0(i) + colW / 2, v = C[key], gold = i === ci, fs = Math.min(19 * s, rowH * 0.42);
+      if (key === 'outfits' || key === 'eggs' || key === 'chicks') {
+        const all = v.n >= v.of, str = !v.n ? '—' : all ? 'ALL ' + v.n : String(v.n), bw = colW * 0.62, bh = 6 * s, by = cy + rowH * 0.22;
+        ui.text(str, cx, cy - (v.n ? rowH * 0.1 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: all ? '#ffe27a' : '#fff', stroke: all ? '#6b3000' : null, strokeW: all ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
+        if (v.n) { ctx.save(); ui.roundRect(cx - bw / 2, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill(); const f = calm ? v.n / v.of : (v.n / v.of) * outCubic((T - 0.4 - j * 0.04) / 0.6); if (f > 0) { ui.roundRect(cx - bw / 2, by, Math.max(bh, bw * f), bh, bh / 2); ctx.fillStyle = all ? '#ffcf3a' : '#9b7bf0'; ctx.fill(); } ctx.restore(); }
+      } else if (key === 'noads' || key === 'levels') {
+        if (v) featCheck(ctx, cx, cy, Math.min(11 * s, rowH * 0.28));
+        else { ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round'; const r = Math.min(7 * s, rowH * 0.18); ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke(); ctx.restore(); }
+        ui.record({ x: cx - 10 * s, y: cy - 10 * s, w: 20 * s, h: 20 * s }, 'cmp:' + key + ':' + i);
+      } else if (key === 'value') { // what it all costs bought one by one, struck: the real price is under it
+        const str = fmtNum(v), vs = Math.min(14 * s, rowH * 0.34), vw = ui.measure(str, vs), cr = vs * 0.42, tot = cr * 2 + 4 * s + vw, vx = cx - tot / 2;
+        drawCoin(ctx, vx + cr, cy, cr, t);
+        ui.text(str, vx + cr * 2 + 4 * s, cy, { size: vs, color: 'rgba(255,235,200,0.8)', tag: 'cmp:value:' + i });
+        ctx.save(); ctx.strokeStyle = '#ff5a40'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(vx - 2 * s, cy + 4 * s); ctx.lineTo(vx + tot + 2 * s, cy - 4 * s); ctx.stroke(); ctx.restore();
+      } else if (key === 'charges') {
+        const two = !!C.daily && !!v;
+        if (v || C.daily) ui.text(v || C.daily, cx, cy - (two ? rowH * 0.14 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: gold ? '#ffe27a' : '#fff', tag: 'cmp:' + key + ':' + i });
+        if (two) ui.text(C.daily, cx, cy + rowH * 0.24, { size: fs * 0.72, align: 'center', maxW: colW - 8 * s, color: '#d9ccff', tag: 'cmp:daily:' + i });
+        if (!v && !C.daily) ui.text('—', cx, cy, { size: fs, align: 'center', color: 'rgba(255,255,255,0.5)', tag: 'cmp:' + key + ':' + i });
+      } else ui.text(v || '—', cx, cy, { size: fs, align: 'center', maxW: colW - 8 * s, color: !v ? 'rgba(255,255,255,0.5)' : gold ? '#ffe27a' : '#fff', tag: 'cmp:' + key + ':' + i });
+    });
+    ctx.restore();
+  });
+  // the price under each column: buy right here (an owned pack says so)
+  const by = bodyY + rowH * CMP_ROWS.length + 12 * s;
+  CMP_SKUS.forEach((sku, i) => {
+    const bx = cx0(i) + 6 * s, bw = colW - 12 * s, q = calm ? 1 : backOut((T - 0.5 - i * 0.06) / 0.4); if (q <= 0) return;
+    ctx.save(); ctx.translate(bx + bw / 2, by + btnH / 2); ctx.scale(q, q); ctx.translate(-(bx + bw / 2), -(by + btnH / 2));
+    if (iapAvailable(wallet, sku)) ui.button('iap:' + sku, state.price(sku), bx, by, bw, btnH, { kind: 'primary', size: Math.min(20 * s, bw * 0.2), shimmer: i === ci });
+    else ui.button('owned:' + sku, 'Owned', bx, by, bw, btnH, { kind: 'tertiary', disabled: true, keepFace: true, icon: ICON.check, size: 14 * s });
+    ctx.restore();
+  });
+}
+
 // a line too long for one: split at the space nearest its middle
 function splitHalf(str) {
   const m = str.length / 2; let best = -1;

@@ -160,7 +160,7 @@ E.setPlatform(false);
     look: Object.values(E.SKINS).filter((x) => x.price > 0).map((x) => [x.id, x.price]), hen: Object.values(E.HEN_SKINS).filter((x) => x.price > 0 && !x.premium).map((x) => [x.id, x.price]),
     chick: Object.entries(E.CHICK_PRICES).filter(([id]) => !prem.includes(id)), premiumChick: Object.entries(E.PREMIUM_CHICKS) };
   for (const [k, list] of Object.entries(sets)) { const out = inBand(k, list); ok(list.length > 0 && !out.length, `${k}: ${list.length} prices, ${Math.min(...list.map((q) => q[1]))} to ${Math.max(...list.map((q) => q[1]))} coins = ${S.wins[k][0]} to ${S.wins[k][1]} typical wins` + (out.length ? ' | outside: ' + out.join(', ') : '')); }
-  ok(E.BOOSTERS.stone.price === 300 && E.SKINS.speckled.price === 1500 && E.HEN_SKINS.farmer.price === 2000 && E.CHICK_PRICES.freeze === 4000 && E.IAP.coins_250.coins === 2500, 'the first of each shelf: a booster 300, an egg look 1,500, a hen 2,000, a chick 4,000; the smallest coin pack 2,500');
+  ok(E.BOOSTERS.stone.price === 300 && E.SKINS.speckled.price === 1500 && E.HEN_SKINS.farmer.price === 2000 && E.CHICK_PRICES.freeze === 4000 && E.IAP.coins_250.coins === 5000, 'the first of each shelf: a booster 300, an egg look 1,500, a hen 2,000, a chick 4,000; the smallest coin pack 5,000 (2026-12-09, mykee 11:15: $0.99 buys more than one look)');
   ok(E.HEN_SKINS.farmer.price / W >= 12, `the first hen is ${(E.HEN_SKINS.farmer.price / W).toFixed(1)} perfect wins away (it was 4.9: a hen after five levels)`);
   ok(M.shopPrice('hen', 800) === 2000 && M.shopPrice('hen', 0) === 0, 'a price is its base x the raise of its kind, in steps of 50; a free thing stays free');
   ok(Object.values(M.SHOP.x).every((x) => x >= 1), 'no kind was made cheaper');
