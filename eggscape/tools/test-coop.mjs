@@ -106,7 +106,9 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   ok(await ev(() => __egg.coop().who === 1 && HAS('co:done:1') && HAS('co:face:1') && !HAS('co:mode:clock')), pre + 'Player 2\'s own setup (the game is not theirs to change)');
   await p.keyboard.press('Escape'); await ev(() => F(30));
   ok(await ev(() => __egg.coop().phase === 'setup' && __egg.coop().who === 0), pre + 'Back from Player 2: Player 1 again');
-  await ev(() => { __egg.press('co:done:0'); F(30); __egg.press('co:passok'); F(10); __egg.press('co:boost:1:golden'); __egg.press('co:done:1'); F(30); });
+  await ev(() => { __egg.press('co:done:0'); F(30); __egg.press('co:passok'); F(10); __egg.press('co:boost:1:golden'); __egg.press('co:done:1'); F(120); });
+  ok(await ev(() => __egg.coop().phase === 'how' && HAS('co:howok') && !HAS('co:ready:0')), pre + 'Done: the rules page, upright and full screen, before the seats (mykee 2026-12-09)');
+  await ev(() => { __egg.press('co:howok'); F(30); });
   ok(await ev(() => __egg.coop().phase === 'face' && __egg.coop().s.every((S) => S.g.sim) && !!__egg.coop().shuf), pre + 'Done: the two seats, both halves dealt, the shuffle spinning');
   await ev(() => { __egg.press('co:ready:0'); F(2); });
   ok(await ev(() => !__egg.coop().ready[0]), pre + 'no Ready while the levels still spin');
@@ -152,7 +154,7 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   ok(await ev(() => __egg.coop().res.winner === 1 && __egg.ui.rects.some((q) => /^coop:ribbon/.test(q.tag)) && __egg.ui.rects.some((q) => q.tag === 'coop:loser')), pre + 'the winner\'s name on its ribbon, a word for the other player');
   await ev(() => { __egg.press('co:lobby:1'); F(20); });
   ok(await ev(() => __egg.coop().phase === 'menu' && !__egg.coop().s), pre + 'Players: back to the menu, the vaults let go');
-  await ev(() => { __egg.press('co:play:clock'); F(40); __egg.press('co:done:0'); F(30); __egg.press('co:passok'); F(10); __egg.press('co:done:1'); F(60 * 3); __egg.press('co:ready:0'); __egg.press('co:ready:1'); F(60 * 3.2 + 60); });
+  await ev(() => { __egg.press('co:play:clock'); F(40); __egg.press('co:done:0'); F(30); __egg.press('co:passok'); F(10); __egg.press('co:done:1'); F(120); __egg.press('co:howok'); F(60 * 3); __egg.press('co:ready:0'); __egg.press('co:ready:1'); F(60 * 3.2 + 60); });
   ok(await ev(() => __egg.coop().phase === 'play' && !!__egg.coop().clock), pre + 'the other game: Race the Clock starts');
   await ev(() => { EGG(0); EGG(1); });
   ok(await ev(() => __egg.coop().clock.eggs === 2 && __egg.coop().clock.syncs === 1), pre + 'Race the Clock: two eggs together');

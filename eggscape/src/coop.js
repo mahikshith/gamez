@@ -52,6 +52,16 @@ export function coopPool(levels, unlocked) {
   if (!out.length) out.push(0);
   return out;
 }
+// 2026-12-09 (mykee 09:44: "use the generator's concepts and gameplay in co-op", "more than two rings"): the generator's
+// remixes join the deck (their villains and hurdles, never their rule or their guard chicks), and once the deck has a
+// few vaults of three rings or more, the small two-ring ones leave it. A forged entry is FORGE0 + its stop.
+export const FORGE0 = 5000;
+export function coopPoolAll(levels, unlocked, forged) {
+  const base = coopPool(levels, unlocked), big = base.filter((i) => (levels[i].rings || []).length >= 3);
+  const out = big.length >= 4 ? big : base;
+  (forged || []).forEach((L, k) => { if (L && !L.rule && !(L.twist && L.twist.rule)) out.push(FORGE0 + k); });
+  return out;
+}
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 // a deck of n vault indexes from the pool, shuffled; it runs through the pool before any vault repeats
 export function deck(pool, seed, n = 24) {
