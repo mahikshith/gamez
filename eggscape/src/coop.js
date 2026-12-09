@@ -29,7 +29,7 @@ export const MODE_INFO = {
     rules: ['Turn your rings to roll eggs into your nest', 'Every egg adds 3 seconds to the shared clock', 'Both save an egg together: 5 seconds more'],
     goal: 'Save 20 eggs together for 3 stars' }, // (\u00a0 kept out: the lines wrap on their own)
   pest: { name: 'Pest Swap', line: 'Save eggs and send chicks to mess up your friend', team: false,
-    rules: ['Turn your rings to roll eggs into your nest', 'Each egg you save earns a chick: tap it to send it at your friend', 'A chick coming at you? Tap it to send it back'],
+    rules: ['Turn your rings to roll eggs into your nest', 'Each egg earns a chick: send it at your friend', 'A chick coming at you? Tap it to send it back'],
     goal: 'First to save 6 eggs wins' },
 };
 export const PEST_INFO = {

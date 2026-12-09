@@ -8876,6 +8876,9 @@ const SCENE_SCREENS = { title: 1, store: 1, practice: 1, levels: 1, spin: 1 }; /
 function menuFx() { if (MENU_FX[G.screen] && !SCENE_SCREENS[G.screen]) themeWash(ctx, ui.skin, W_, H_); if (MENU_FX[G.screen]) menuFxBack(ctx, fxSkin(), save, W_, H_, ui.u, DPR, G.t); }
 // 2026-12-08 (mykee 18:15: "push the Christmas skins, the snowy effects and everything"): in the Christmas season every
 // menu snows, whatever she wears (an outfit with its own effect keeps it)
+// 2026-12-09 (mykee: the snow and the outfits' effects "everywhere ... they are paying"): co-op's menu, setup and win
+// page get them too (never over a match: the halves face each other, and nothing may fall across a vault in play)
+function coopFxOn() { return G.screen === 'coop' && (CO.phase === 'menu' || CO.phase === 'setup' || CO.phase === 'over'); }
 function fxSkin() { const k = ui.skin; if ((k && k.fx) || !xmasOn()) return k; if (fxSkin.b !== k || !fxSkin.c) { fxSkin.b = k; fxSkin.c = { ...(k || {}), fx: 'snow' }; } return fxSkin.c; }
 // ---- 0.8.19 transitions (mykee, 2026-11-27: "proper smoother animations during the UI or during the transitions ... pop-ups,
 // pop-downs, we should make it happen everywhere"). ONE mechanism for every page, sheet and pop-up: when the page or the
@@ -8988,7 +8991,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   else ctx.drawImage(c, 0, 0);
   ctx.restore();
 }
-function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.vidCard) drawVidCard(); else if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
+function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if ((MENU_FX[G.screen] || coopFxOn()) && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.vidCard) drawVidCard(); else if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 // 2026-12-09 COMPARE (mykee 10:53): the packs side by side, over the shop; it slides in from the right and out again.
 const cmpEase = (p) => 1 - Math.pow(1 - p, 3);
 // Returns true while the shop under it still has to be drawn (the slide), false when the page covers it.
@@ -9016,7 +9019,7 @@ function render() {
   ui.clock = t; ui.calm = !!save.calm; // (text life, 0.8.23: the words' entrances run on the game's clock)
   ui.begin();
   setAdOff(!ads.videoOk); // 0.8.17: offline (or no video loaded): every video button shows its offline state
-  if (G.screen === 'coop' && !G.coopSlot) { drawCoop(); drawModals(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // 0.8.25 co-op: two halves and the strip
+  if (G.screen === 'coop' && !G.coopSlot) { drawCoop(); if (coopFxOn()) menuFxBack(ctx, fxSkin(), save, W_, H_, ui.u, DPR, G.t); drawModals(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // 0.8.25 co-op: two halves and the strip
   if (G.screen === 'wonder' || (G.screen === 'info' && G.infoFrom === 'wonder')) { wonder.render(); if (G.screen === 'info') drawInfo(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // WONDER (the "i" panel can sit over a Wonder Vault)
   if (!G.sim) {
     ctx.fillStyle = '#1b1410';
