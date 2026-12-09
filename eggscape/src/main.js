@@ -789,7 +789,7 @@ function startLevel(i, opts = {}) {
   if (DEV && BG_FORCE) G.theme = THEMES.find((th) => th.id === BG_FORCE) || G.theme; // dev: ?bg=coop forces a level's backdrop theme
   G.boost = i === -3 ? { ...RUN.runBoost(luckyS()), ...(opts.boost || {}) } : i === -4 && trailLentNow() ? { [trailLentNow()]: true, ...(opts.boost || {}) } : opts.boost || {}; // (a run's lent powers start every vault of it; a trail's stop starts with the power taken for it: trail.js trailLent)
   if (!CS) introAutoPick(G.level, i);
-  G.heat = i >= 0 && !CS ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: save.mode }) : { tier: 1, k: 1, why: 'not a road level' };
+  G.heat = i >= 0 && !CS ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: opts.mode || save.mode }) : { tier: 1, k: 1, why: 'not a road level' };
   if (i >= 0 && !CS) G.level = ENG.pacer.dealLevel(G.level, G.heat); // 0.8.23 the level as dealt at his heat: the same vault, the nest may ask for one more egg (a copy; LEVELS[i] is never changed) // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
   puzzleReset(G);
   // 0.8.23 the Lucky Spin's head start (spin.js WARD): a road level where a villain he holds one against lives uses one
@@ -799,7 +799,7 @@ function startLevel(i, opts = {}) {
     const who = villainKinds(G.level).find((k) => SP.wardsHeld(save.wallet, k) > 0);
     if (who) { const w = E.sanitizeWallet(save.wallet); w.wards = { ...w.wards, [who]: w.wards[who] - 1 }; save.wallet = E.sanitizeWallet(w); G.ward = { who, secs: SP.WARD.secs }; persist(); }
   }
-  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: save.mode, aggro: G.heat.k, ward: G.ward ? G.ward.secs : 0, ...G.boost, rogueSide: camWide(), strike: CS ? null : strikeFor(G.level, i), stkFast: CS ? false : stkFast(strikeFor(G.level, i)), perk: i === -2 ? null : eggPerkId() });
+  G.sim = new Sim(G.level, { golden: !!opts.golden, mode: opts.mode || save.mode, aggro: G.heat.k, ward: G.ward ? G.ward.secs : 0, ...G.boost, rogueSide: camWide(), strike: CS ? null : strikeFor(G.level, i), stkFast: CS ? false : stkFast(strikeFor(G.level, i)), perk: i === -2 ? null : eggPerkId() });
   releaseRings(CS ? coopRings(G.sim) : G.sim.rings); stampSweep(); // 0.8.10: the last level's ring and prop pictures go back to the phone now (render/cvfree.js)
   MS.mapRelease(i >= 0 ? envOf(i) : -1); // and the map's pictures: only the played world's band waits for the way back
   G.sim.ringSpeed = ringSpeed();
@@ -5203,7 +5203,7 @@ function coopDeal(S) {
   inSlot(S, () => {
     const lock = coopMode() === 'clock', base = li >= CP.FORGE0 ? coopForged(li) : LEVELS[li];
     if (li >= CP.FORGE0 || lock) G.coopLv = lock ? coopDoors(base) : base; // (a generator remix: played as itself, without its guard chicks; Lockdown: a door on every gap)
-    startLevel(li >= CP.FORGE0 || lock ? -5 : li, { direct: true, boost: { [coopPk().boost[S.i]]: true } }); // (the booster the player brought: on every vault)
+    startLevel(li >= CP.FORGE0 || lock ? -5 : li, { direct: true, mode: 'easy', boost: { [coopPk().boost[S.i]]: true } }); // 2026-12-09 (mykee: "make co-op super easy"): every co-op vault plays on Easy, whatever the road is set to // (the booster the player brought: on every vault)
     G.sim.timeLimit = 0; G.sim.timeLeft = 0; // (the strip's clock is the only clock)
     G.slow = null;
   });
@@ -5255,7 +5255,7 @@ function coopSeat(anim) {
 }
 // random levels: new decks for both halves (Pest Swap: the same vaults for both, fair), dealt now under the reel
 function coopShuffle(wait) {
-  const m = coopMode(), pool = CP.coopPoolAll(LEVELS, allOpen() ? LEVELS.length : save.unlocked || 1, (TRL.trailOf(1) || {}).levels), seed = ((Date.now() ^ (Math.random() * 0xffffff)) & 0xffffff) | 1;
+  const m = coopMode(), pool = CP.coopPoolAll(LEVELS, allOpen() ? LEVELS.length : Math.max(COOP_OPEN, save.unlocked || 1), coopForgedAll()), seed = ((Date.now() ^ (Math.random() * 0xffffff)) & 0xffffff) | 1;
   CO.s[0].deck = CP.deck(pool, seed); CO.s[1].deck = m === 'pest' ? CO.s[0].deck.slice() : CP.deck(pool, seed * 7 + 3);
   for (const S of CO.s) { S.k = 0; S.n = 0; coopDeal(S); inSlot(S, () => update(0)); } // (one still step: the camera frames the new vault)
   CO.shuf = { t0: G.t + wait, dur: 1.6, pool, seed, n: -1 }; CO.landT = null;
@@ -5266,9 +5266,13 @@ const coopReeling = () => !!CO.shuf;
 const REEL_N = 12;
 function coopReelPos(a) { const q = clamp(a / CO.shuf.dur, 0, 1); return REEL_N * (1 - Math.pow(1 - q, 3)); }
 // a generator remix for a co-op half: the stop's vault, villains and hurdles; no guard chicks, no lent chick, no trail
-function coopForged(li) { const L = (TRL.trailOf(1) || { levels: [] }).levels[li - CP.FORGE0]; if (!L) return LEVELS[0]; const { rogue, lend, trail, ...rest } = L; void rogue; void lend; void trail; return { ...rest }; }
+// 2026-12-09 (mykee: "more co-op levels"): the deck draws on the first four worlds' road levels whoever has opened
+// them (a co-op match changes nothing on the road), and on every special trail's vaults that have no rule of their own
+const COOP_OPEN = 20;
+const coopForgedAll = () => TRL.TRAILS.flatMap((T) => T.levels);
+function coopForged(li) { const L = coopForgedAll()[li - CP.FORGE0]; if (!L) return LEVELS[0]; const { rogue, lend, trail, ...rest } = L; void rogue; void lend; void trail; return { ...rest }; }
 // what a deck entry is called on the reel and over the vault: a road level's world and number, a remix's own name
-function coopLvName(li) { if (li >= CP.FORGE0) { const L = (TRL.trailOf(1) || { levels: [] }).levels[li - CP.FORGE0]; return { top: 'Remix', big: (L && L.name) || 'Remix' }; } return { top: WORLDS[envOf(li)] || '', big: 'Level ' + (li + 1) }; }
+function coopLvName(li) { if (li >= CP.FORGE0) { const L = coopForgedAll()[li - CP.FORGE0]; return { top: 'Remix', big: (L && L.name) || 'Remix' }; } return { top: WORLDS[envOf(li)] || '', big: 'Level ' + (li + 1) }; }
 function coopReelCard(i, k) {
   const S = CO.s[i]; if (k >= REEL_N) return S.deck[0];
   const P = CO.shuf.pool, h = (Math.imul((k + 1) * 2654435761 ^ (CO.shuf.seed + i * 977), 2246822519) >>> 0); return P[h % P.length];

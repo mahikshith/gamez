@@ -65,7 +65,7 @@ export const FORGE0 = 5000;
 export function coopPoolAll(levels, unlocked, forged) {
   const base = coopPool(levels, unlocked), big = base.filter((i) => (levels[i].rings || []).length >= 3);
   const out = big.length >= 4 ? big : base;
-  (forged || []).forEach((L, k) => { if (L && !L.rule && !(L.twist && L.twist.rule)) out.push(FORGE0 + k); });
+  (forged || []).forEach((L, k) => { if (L && !L.rule && !(L.twist && L.twist.rule) && !L.boss && !L.bossFight && !L.water) out.push(FORGE0 + k); });
   return out;
 }
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
