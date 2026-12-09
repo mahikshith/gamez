@@ -18,7 +18,7 @@ import { drawHenAnim } from './hen.js';
 import { drawEggFriend } from './title.js';
 import * as BEY from './mapbeyond.js'; // 0.8.25 the map's end: clouds, more road, half-seen worlds (mapbeyond.js)
 import { drawCrawler } from './crawlers.js';
-import { PLACE as FARM_PLACE, freeLandmarks } from './mapfarm.js'; // 0.8.7: World 1 is one painted farm with landmark stops
+import { PLACE as FARM_PLACE, freeLandmarks, farmProp } from './mapfarm.js'; // 0.8.7: World 1 is one painted farm with landmark stops
 import { PLACE as CAVE_PLACE } from './mapcave.js'; // 0.8.10: World 4, the Crystal Caves, the same way
 import { PLACE as VOLCANO_PLACE, freeSalamanders } from './mapvolcano.js'; // 0.8.12: World 5, the Volcano
 import { PLACE as THIEVES_PLACE, freeThieves } from './mapthieves.js'; // 0.8.12: World 7, the Thieves' Vault
@@ -233,7 +233,7 @@ function nest(c, x, y, s) {
 // still: painted once; live: creatures and moving bits, drawn every frame for bands on screen.
 const STILL = [
   [['barn', 0.93, 'A', 0.5, 120], ['tree', 0.76, 'A', 0.35, 110, { fruit: '#e8402e' }], ['hay', 0.58, 'A', 0.6, 62], ['windmill', 0.41, 'A', 0.5, 120], ['tree', 0.24, 'A', 0.6, 100, { fruit: '#ffb02a' }], ['fence', 0.1, 'A', 0.5, 40]],
-  [['tree', 0.95, 'A', 0.4, 120, { lo: '#2e6e2c', mid: '#3f8a34', hi: '#6ab04a' }], ['pine', 0.78, 'A', 0.55, 120], ['mushroom', 0.6, 'A', 0.5, 56], ['pine', 0.43, 'A', 0.3, 110], ['bush', 0.3, 'A', 0.7, 60], ['mushroom', 0.12, 'A', 0.5, 46, '#e8a02a']],
+  [['tree', 0.95, 'A', 0.4, 120, { lo: '#2e6e2c', mid: '#3f8a34', hi: '#6ab04a' }], ['pine', 0.78, 'A', 0.55, 120], ['barrow', 0.68, 'A', 0.3, 62], ['mushroom', 0.6, 'A', 0.5, 56], ['log', 0.52, 'A', 0.7, 64], ['pine', 0.43, 'A', 0.3, 110], ['bush', 0.3, 'A', 0.7, 60], ['stump', 0.22, 'A', 0.4, 40], ['mushroom', 0.12, 'A', 0.5, 46, '#e8a02a']], // 2026-12-09: the barrow moved here from the Farm
   [['pine', 0.95, 'A', 0.5, 120, { snow: 1, hi: '#5a9a8a', lo: '#2a5a54' }], ['lake', 0.72, 'A', 0.5, 70], ['snowman', 0.48, 'A', 0.55, 70], ['pine', 0.3, 'A', 0.35, 100, { snow: 1, hi: '#5a9a8a', lo: '#2a5a54' }], ['pine', 0.12, 'A', 0.6, 90, { snow: 1, hi: '#5a9a8a', lo: '#2a5a54' }]],
   [['crystal', 0.94, 'A', 0.5, 90], ['stalag', 0.76, 'A', 0.4, 80], ['crystal', 0.56, 'A', 0.6, 70, '#5ad0e0', '#d8fbff'], ['crystal', 0.36, 'A', 0.45, 100, '#f07ad0', '#ffe0f6'], ['stalag', 0.15, 'A', 0.6, 90]],
   [['volcano', 0.94, 'A', 0.5, 170], ['rock', 0.72, 'A', 0.5, 60, '#3a2420', '#6a4034'], ['lava', 0.5, 'A', 0.5, 70], ['rock', 0.3, 'A', 0.6, 70, '#3a2420', '#6a4034'], ['rock', 0.12, 'A', 0.4, 50, '#3a2420', '#6a4034']],
@@ -261,9 +261,9 @@ const CAST = [
 // Where everything in a band goes, worked out once per layout: the cast first (they are the stars), then the still
 // props; each tries its height and the roomier side of the road, then the other side, then a little up or down, and
 // is left out rather than drawn over something else. Boxes: x +- half, foot y, height h.
-const TALL = { barn: 0.8, tree: 1.05, pine: 1.25, hay: 0.7, windmill: 1.2, fence: 0.75, mushroom: 0.9, bush: 0.45, lake: 0.75, snowman: 1.05, crystal: 1, stalag: 1, volcano: 0.95, rock: 0.55, lava: 0.6, peak: 1, vault: 0.95, coins: 0.35, crate: 0.6, coral: 1, weed: 0.95, cypress: 1.25, swamp: 0.55, beaker: 0.75, gearS: 1,
+const TALL = { barrow: 0.5, log: 0.32, stump: 0.5, barn: 0.8, tree: 1.05, pine: 1.25, hay: 0.7, windmill: 1.2, fence: 0.75, mushroom: 0.9, bush: 0.45, lake: 0.75, snowman: 1.05, crystal: 1, stalag: 1, volcano: 0.95, rock: 0.55, lava: 0.6, peak: 1, vault: 0.95, coins: 0.35, crate: 0.6, coral: 1, weed: 0.95, cypress: 1.25, swamp: 0.55, beaker: 0.75, gearS: 1,
   henNest: 1.15, rooster: 1.05, goose: 0.8, weaselHay: 0.75, chicks: 0.4, snakeBranch: 1.75, snake: 0.4, butterflies: 0.8, gecko: 0.9, skater: 0.5, snowfall: 1.6, rats: 0.6, spike: 0.75, sparkle: 0.9, salamander: 0.85, embers: 1.2, smoke: 1.8, eagle: 1.3, chameleon: 0.85, bolt: 1.9, weasel: 0.75, puffer: 1, fish: 0.9, hermit: 0.75, jelly: 1.1, bubbles: 1.6, gator: 0.75, turtle: 0.65, frog: 0.75, mosquito: 1, spider: 1.45, beetle: 0.6, jack: 0.85, gearLive: 0.85 };
-const WIDE = { spider: 0.55, barn: 0.55, windmill: 0.6, fence: 0.62, lake: 1.15, lava: 0.95, volcano: 0.78, peak: 0.62, swamp: 1.05, snakeBranch: 0.85, chicks: 0.7, henNest: 0.55, rats: 0.55, weasel: 0.6, fish: 0.6, gator: 0.8, eagle: 0.8, snake: 0.7 };
+const WIDE = { barrow: 0.52, log: 0.58, stump: 0.42, spider: 0.55, barn: 0.55, windmill: 0.6, fence: 0.62, lake: 1.15, lava: 0.95, volcano: 0.78, peak: 0.62, swamp: 1.05, snakeBranch: 0.85, chicks: 0.7, henNest: 0.55, rats: 0.55, weasel: 0.6, fish: 0.6, gator: 0.8, eagle: 0.8, snake: 0.7 };
 const AIRY = { eagle: 1, snowfall: 1, sparkle: 1, embers: 1, smoke: 1, butterflies: 1, bubbles: 1, bolt: 1 }; // effects: may sit over other things
 function bandLayout(L, w) {
   L._bl = L._bl || {};
@@ -317,6 +317,9 @@ function drawStill(c, L, w, e, i) {
     case 'fence': fence(c, x - s * 0.6, y, s * 1.2, s * 0.6); break;
     case 'mushroom': mushroom(c, x, y, s, o || '#d8402e'); break;
     case 'bush': bush(c, x, y, s); break;
+    case 'barrow': farmProp(c, 'barrow', x, y, s / 48); break; // (from the Farm, 2026-12-09)
+    case 'log': farmProp(c, 'log', x, y, s / 70); break;
+    case 'stump': farmProp(c, 'stump', x, y, s / 32); break;
     case 'lake': pond(c, x, y - s * 0.3, s * 1.1, s * 0.42, ['#e8f8ff', '#9fd2ef', 'rgba(90,150,200,0.5)']); c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - s * 0.5, y - s * 0.4); c.lineTo(x - s * 0.1, y - s * 0.46); c.moveTo(x + s * 0.1, y - s * 0.2); c.lineTo(x + s * 0.5, y - s * 0.26); c.stroke(); break;
     case 'snowman': snowman(c, x, y, s); break;
     case 'crystal': crystal(c, x, y, s, o || '#b07af0', e[6] || '#f0d8ff'); break;

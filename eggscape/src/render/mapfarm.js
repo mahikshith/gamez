@@ -187,18 +187,17 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
 
 // the still props and the cast's homes. Positions are designed on a phone (420 units wide, the band ~670 tall) and
 // given as fractions of the safe width and the band height; each is nudged off the road and the landmarks, or left out.
+// 2026-12-09 (mykee: "First world: too much is going on. Move some background assets to the Wild Woods"): the
+// washing line, the vegetable patch, the plough furrows and the pumpkin barrow are gone from the Farm; the barrow now
+// stands in the Wild Woods (with the Woods' own stump and mossy log), see mapscene.js STILL[1] and farmProp below.
+// The chick trio is left to the Woods (it already has one), and the grass drifts are fewer and sparser.
 const PROPS = [
   // kind, fx, fy, size (units), extra
   ['farmhouse', 0.17, 0.36, 1],
-  ['washing', 0.46, 0.355, 1],
   ['wheat', 0.88, 0.62, 1],
   ['scarecrow', 0.9, 0.57, 1],
-  ['veg', 0.84, 0.95, 1],
-  ['plough', 0.12, 0.08, 1],
   ['tree', 0.95, 0.66, 0.9, {}],
   ['bush', 0.36, 0.06, 0.8],
-  ['barrow', 0.5, 0.6, 1],
-  ['chicks', 0.12, 0.84, 1],
   ['roosterPost', 0.9, 0.79, 1],
 ];
 const PBOX = { // half width, height (units) of each prop's box
@@ -480,16 +479,18 @@ function farmLane(c, PL, u) { // (19:19 "smoother like world map": clean edges, 
 function drifts(c, L, plan) {
   const u = L.u, A = L.A, top = plan.top, BH = L.BH, R = rng(71);
   const occupied = (x, y) => { const r = L.pathX(y); if (Math.abs(x - r) < L.roadW * 0.5 + 6 * u) return true; for (const m of plan.lms) { const b = lmArt(m); if (x > b.x0 && x < b.x1 && y > b.y0 + (b.y1 - b.y0) * 0.3 && y < b.y1) return true; } return false; };
-  const spots = [[0.05, 0.45], [0.42, 0.18], [0.58, 0.48], [0.95, 0.38], [0.3, 0.6], [0.66, 0.84], [0.02, 0.9], [0.92, 0.82], [0.4, 0.95], [0.75, 0.05], [0.25, 0.02]];
+  const spots = [[0.05, 0.45], [0.58, 0.48], [0.95, 0.38], [0.66, 0.84], [0.4, 0.95], [0.25, 0.02]]; // (2026-12-09: 11 drifts made the farm busy)
   for (const [fx, fy] of spots) {
     const cx = A.x + fx * A.w, cy = top + fy * BH, n = 7 + Math.floor(R() * 6);
     for (let k = 0; k < n; k++) { const x = cx + (R() - 0.5) * 70 * u, y = cy + (R() - 0.5) * 30 * u; if (!occupied(x, y)) tuft(c, x, y, (5 + R() * 5) * u, P.g3, P.g1, R); }
-    const cols = R() < 0.5 ? ['#ffffff', '#fff4c0'] : ['#ffd84a', '#ffffff', '#f7a6bd'], nf = 5 + Math.floor(R() * 7);
+    const cols = R() < 0.5 ? ['#ffffff', '#fff4c0'] : ['#ffd84a', '#ffffff', '#f7a6bd'], nf = 3 + Math.floor(R() * 4);
     for (let k = 0; k < nf; k++) { const x = cx + (R() - 0.5) * 60 * u, y = cy + (R() - 0.5) * 24 * u; if (!occupied(x, y)) { c.strokeStyle = 'rgba(60,110,40,0.7)'; c.lineWidth = 0.8 * u; c.beginPath(); c.moveTo(x, y + 4 * u); c.lineTo(x, y); c.stroke(); flower(c, x, y, (2.4 + R() * 1.2) * u, cols[k % cols.length], '#f2b52a'); } }
   }
 }
 
 // ------------------------------------------------------------------ props (painted into the band)
+// one of the Farm's painted props, stamped elsewhere on the map (the Wild Woods' barrow, stump and log): x, y its foot, s px per design unit
+export function farmProp(c, k, x, y, s) { prop(c, { k, x, y, s, o: {} }, 1); }
 function prop(c, p, u) {
   const s = p.s * u;
   c.save(); c.translate(p.x, p.y); c.scale(s, s);
