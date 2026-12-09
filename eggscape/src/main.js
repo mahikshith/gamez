@@ -2905,6 +2905,40 @@ const storeTabFor = (k) => tabForKey(k, (b) => !!E.BOOSTERS[b]);
 // and its own scroller and row; PG.side: which side of this page it sits. Calm motion: no slide, the page changes.
 const SHOP_PAGES = ['deals', 'boosters', 'hens', 'skins'];
 const freshScroll = () => ({ y: 0, v: 0, max: 0, t: G.t });
+// 2026-12-09 (mykee: "add a ghost finger wherever a side swipe goes to the next screen"): THE SWIPE HAND. Where a
+// sideways swipe turns to the next page (the shop's pages, the level card's two pages, the co-op dial), a ghost finger
+// now and then presses and slides across while the player is idle, a soft trail behind it. It stops for good once the
+// player has swiped there twice; three passes a visit at most, 5 s apart; never over a pop-up, a tour or another hand.
+// Calm: a still hand with an arrow, once a visit. x0 -> x1: where the finger presses and where it lets go.
+const SWIPE_DONE = 2;
+function swipeDid(key) { const k = 'swipe:' + key, n = (save.seen[k] | 0) + 1; if (n <= SWIPE_DONE) { save.seen[k] = n; persist(); } }
+function swipeHand(key, x0, x1, y, size) {
+  if ((save.seen['swipe:' + key] | 0) >= SWIPE_DONE || G.typing || G.got || G.invite || G.settingsOpen || G.tourShop || G.shopHand || G.tourPause || xfModal()) { if (G.swH && G.swH.key === key) G.swH.t0 = null; return; }
+  const calm = !!save.calm, visit = Math.round((G.t - G.screenT) * 4), H = G.swH && G.swH.key === key && G.swH.visit === visit ? G.swH : (G.swH = { key, visit, n: 0, t0: null, next: 0 });
+  const touched = Math.max(G.touchAt ?? -99, G.t - G.screenT), CYC = calm ? 2.2 : 1.9;
+  if (H.t0 != null && touched > H.t0) { H.t0 = null; H.next = G.t + 5; } // a touch ends it (and the next pass waits)
+  if (H.t0 == null) { if (G.t - touched < 1.5 || G.t < H.next || H.n >= (calm ? 1 : 3)) return; H.t0 = G.t; H.n++; }
+  const el = G.t - H.t0;
+  if (el > CYC) { H.t0 = null; H.next = G.t + 5; return; }
+  const a = clamp(el / 0.22, 0, 1) * clamp((CYC - el) / 0.3, 0, 1), dir = Math.sign(x1 - x0) || -1;
+  if (calm) { // a still hand, and an arrow the way to swipe
+    ctx.save(); ctx.globalAlpha *= a * 0.9; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(3, size * 0.09); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const ax = (x0 + x1) / 2, ay = y - size * 0.55, aw = size * 0.9; ctx.beginPath(); ctx.moveTo(ax - dir * aw / 2, ay); ctx.lineTo(ax + dir * aw / 2, ay); ctx.moveTo(ax + dir * (aw / 2 - size * 0.22), ay - size * 0.2); ctx.lineTo(ax + dir * aw / 2, ay); ctx.lineTo(ax + dir * (aw / 2 - size * 0.22), ay + size * 0.2); ctx.stroke(); ctx.restore();
+    teachHand(ctx, ax, y, size, false, a * 0.92); return;
+  }
+  const k = clamp((el - 0.42) / 0.85, 0, 1), e = k * k * (3 - 2 * k), down = el > 0.3 && el < 1.42, x = x0 + (x1 - x0) * e;
+  if (k > 0) { // the trail: a soft streak from where it pressed, fading toward its start
+    const tl = Math.min(Math.abs(x - x0), size * 2.4), tx = x - dir * tl, g = ctx.createLinearGradient(tx, 0, x, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, `rgba(255,255,255,${(0.55 * a * clamp((1.6 - el) / 0.3, 0, 1)).toFixed(3)})`);
+    ctx.save(); ctx.strokeStyle = g; ctx.lineCap = 'round'; ctx.lineWidth = size * 0.16; ctx.beginPath(); ctx.moveTo(tx, y); ctx.lineTo(x, y); ctx.stroke(); ctx.restore();
+  }
+  const hy = y + (down ? 0 : size * 0.08);
+  { // a soft dark shade behind it, so a white hand reads on a light card too
+    ctx.save(); ctx.globalAlpha *= a * 0.85; ctx.translate(x, hy); ctx.rotate(-0.35); const sg = ctx.createRadialGradient(0, size * 0.5, 0, 0, size * 0.5, size * 0.75);
+    sg.addColorStop(0, 'rgba(25,8,50,0.8)'); sg.addColorStop(0.6, 'rgba(25,8,50,0.5)'); sg.addColorStop(1, 'rgba(25,8,50,0)'); ctx.fillStyle = sg; ctx.beginPath(); ctx.ellipse(0, size * 0.5, size * 0.6, size * 0.75, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  teachHand(ctx, x, hy, size, down, a * 0.95);
+}
 function shopPager() { return G.spg || (G.spg = { pager: true, x: 0, v: 0, y: 0, max: 0, tab2: null, side: 1, o: null, t: G.t }); }
 function pagerRest() { const PG = G.spg; if (PG) { PG.x = 0; PG.tab2 = null; PG.o = null; } }
 function pagerDrag(x) { // under a finger: x < 0 pulls the next page in from the right
@@ -2921,7 +2955,7 @@ function pagerSwap(dir) { // the other page becomes THE page; the one that leave
 }
 function pagerRelease(v) { // the finger lets go: past a third of the way, or a clear flick, and the page turns; else it comes back
   const PG = shopPager(); if (!PG.tab2 || !PG.o) return;
-  if (Math.abs(PG.x) > W_ * 0.3 || (v * PG.side > 500 && Math.abs(PG.x) > 14 * ui.u)) { pagerSwap(PG.side); buzz('settle'); }
+  if (Math.abs(PG.x) > W_ * 0.3 || (v * PG.side > 500 && Math.abs(PG.x) > 14 * ui.u)) { pagerSwap(PG.side); buzz('settle'); swipeDid('shop'); }
 }
 function pagerTab(tab) { // a tab pressed: its page slides in from its own side
   const PG = shopPager(), dir = SHOP_PAGES.indexOf(tab) > SHOP_PAGES.indexOf(G.storeTab) ? 1 : -1, old = G.storeTab, mine = { scroll: G.sscroll, car: G.scar || freshScroll() };
@@ -5794,6 +5828,7 @@ function drawCoopSetup() {
   const dr = Math.max(22, Math.min(30 * s, DIALH * 0.3)), step = 2 * dr + 16 * s, n = its.length;
   if (D.step && D.step !== step) { D.y = (D.y / D.step) * step; if (D.tgt != null) D.tgt = (D.tgt / D.step) * step; }
   const held = !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === D);
+  if (held && !D.swiped) { D.swiped = 1; swipeDid('coop'); } // (the swipe hand's count: once a dial)
   dialStep(D, n, step, t, held, calm);
   if (D.tick) { D.tick = 0; buzz('tick'); audio.play('ui_tap', { vol: 0.35 }); }
   const fi = clamp(Math.round(D.y / step), 0, n - 1), it = its[fi];
@@ -5850,6 +5885,7 @@ function drawCoopSetup() {
   const V = wide ? { x: A.x + 10 * s, y: hy + HDR + 8 * s, w: A.w * 0.54 - 20 * s, h: dy - (hy + HDR) - 20 * s } : { x: A.x + 6 * s, y: yt, w: A.w - 12 * s, h: yb - gp - yt };
   if (wide) { /* (on its side: the name and the game stand in the right column, over what the player brings) */ }
   coopStage(V, it, i, st, popK);
+  if (n > 1 && st > 1.2 && !CO.passCard) { const hs = Math.min(52 * s, DIALH * 0.62), dir = fi < n - 1 ? -1 : 1; swipeHand('coop', A.cx - dir * A.w * 0.2, A.cx + dir * A.w * 0.2, dy + DIALH * 0.42, hs); } // 2026-12-09 the swipe hand on the dial
 }
 // the stage: the scene of the thing in the ring (a chick: its power on a snake; a booster: its own scene; the game: its rules)
 function coopStage(V, it, i, st, popK) {
@@ -8669,7 +8705,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
 }
 function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
-  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
+  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ { const PG = shopPager(), pi = SHOP_PAGES.indexOf(G.storeTab); if (!G.detail && G.screenT > 1.2 && !PG.tab2 && !PG.x && pi >= 0 && SHOP_PAGES.length > 1) { const A = ui.A, sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), dir = pi < SHOP_PAGES.length - 1 ? -1 : 1, hs = Math.min(56 * ui.u, A.w * 0.13); swipeHand('shop', A.cx - dir * A.w * 0.22, A.cx + dir * A.w * 0.22, sr ? sr.y + sr.h * 0.42 : A.y + A.h * 0.45, hs); } } /* 2026-12-09 the swipe hand: the next page is a swipe away */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
 function render() {
   const t = G.t;
@@ -10464,6 +10500,7 @@ function drawIntro() {
     return;
   }
   drawLevelIntro(L, acc);
+  if (G.introPages && (G.itab || 'level') === 'level' && !G.stkCard && G.screenT > 1.2) { const PG = introPager(), B = ui.buttons.find((q) => q.id === 'inext'), strip = G.li >= 0 && !(save.seen || {})['strip:' + L.id] && G.stripVisits <= 3; if (B && !PG.tab2 && !PG.x && !strip) { const hs = Math.min(56 * ui.u, B.h * 0.9); swipeHand('card', B.x + B.w * 0.78, B.x + B.w * 0.22, B.y + B.h * 0.42, hs); } } // 2026-12-09 the swipe hand: the chicks' page is a swipe away; it slides along NEXT (the same way there), clear of the level's own how-to hand, and waits while the booster strip's pointer is up
 }
 // The scenes a level's "new thing" card plays (0.8.14): each villain or hazard first met on this level, then a toy or a
 // ring floor that is new here. A chick's or a clockwork creature's own card keeps its own art.
@@ -11059,7 +11096,7 @@ function ipagerDrag(x) {
   PG.tab2 = nb; PG.side = dir; PG.x = x;
 }
 function ipagerSwap(dir) { const PG = introPager(), old = G.itab || 'level'; G.itab = PG.tab2; PG.tab2 = old; PG.x += dir * W_; PG.side = -dir; if (G.ipage) { G.ipage.y = 0; G.ipage.v = 0; G.ipage.to = null; } if (save.calm) ipagerRest(); }
-function ipagerRelease(v) { const PG = introPager(); if (!PG.tab2) return; if (Math.abs(PG.x) > W_ * 0.3 || (v * PG.side > 500 && Math.abs(PG.x) > 14 * ui.u)) { ipagerSwap(PG.side); buzz('settle'); } }
+function ipagerRelease(v) { const PG = introPager(); if (!PG.tab2) return; if (Math.abs(PG.x) > W_ * 0.3 || (v * PG.side > 500 && Math.abs(PG.x) > 14 * ui.u)) { ipagerSwap(PG.side); buzz('settle'); swipeDid('card'); } }
 function ipagerTab(tab) { // NEXT, Back, the chick's face: the page slides in from its own side
   const PG = introPager(), old = G.itab || 'level'; if (old === tab) return;
   const dir = IPAGES.indexOf(tab) > IPAGES.indexOf(old) ? 1 : -1;
