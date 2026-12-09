@@ -48,6 +48,11 @@
   @keyframes spTurnBack { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
   @keyframes spBreathe { from { transform: scale(0.92); opacity: 0.8; } to { transform: scale(1.08); opacity: 1; } }
   @keyframes spTwinkle { 0%, 100% { opacity: 0; transform: scale(0.3); } 45% { opacity: 1; transform: scale(1); } 70% { opacity: 0.2; transform: scale(0.6); } }
+  /* 2026-12-09 18:34: while the game is read NOTHING moves (mykee: "stuck halfway"; a phone reading the game cannot keep
+     even the compositor's turns smooth): the sun stands still and whole, as on the app's own start screen */
+  #spSun { animation: none; opacity: 1; }
+  #spBeams, #spThin, #spGlow { animation: none; }
+  #spSun i { display: none; }
   html.calm #spBeams, html.calm #spThin, html.calm #spGlow, html.calm #spSun i { animation: none; }
   @media (prefers-reduced-motion: reduce) { #spBeams, #spThin, #spGlow, #spSun i { animation: none; } }
   #splashEgg { position: absolute; left: 50%; top: 50%; width: var(--s); height: var(--s); margin: calc(var(--s) * -0.5) 0 0 calc(var(--s) * -0.5); }
@@ -83,51 +88,17 @@
     [[0.1, 0.9, '#874f25'], [0.2, 0.64, '#b87440'], [0.35, 0.47, '#eac18a'], [0.62, 0.66, '#a36434']].forEach(function (B) { ring(t / 2 - (B[0] + B[1]) / 2 * t, (B[1] - B[0]) * t, B[2]); });
   })();
 })(); } catch (e) {}</script>
-<script>try { (function () { // THE CIRCLE's curve (src/ui/opening.js CURVE, window.__op) and, from the second opening on, its start
-  var C = { rx: 1.08, ry: 1.24, dy: 0.02, win: 0.25, pace: 2, push: 0.06, reach: 0.62, h0: 0.012, len: 2000, wait: 120, step: 1.03 };
+<script>try { (function () { // THE CIRCLE's curve (src/ui/opening.js CURVE, window.__op)
+  var C = { rx: 1.08, ry: 1.24, dy: 0.02, win: 0.25, pace: 2, push: 0.06, reach: 0.62, h0: 0.012 };
   function at(k, g) { k = k < 0 ? 0 : k > 1 ? 1 : k; return { z: 1 + C.push * k, s: g.h0 + (C.win * g.zr - g.h0) * Math.pow(k, C.pace) }; }
-  function keys(g) { var ks = [0], s0 = at(0, g).s, k, s; for (k = 0.0005; k < 1; k += 0.0005) { s = at(k, g).s; if (s / s0 >= C.step) { ks.push(k); s0 = s; } } ks.push(1); return ks; }
-  var op = window.__op = { c: C, at: at, keys: keys }, doc = document;
-  // 0.8.24: from the second opening on the circle starts at once, on the compositor, with the picture of the home page
-  // this phone kept at its last opening (main.js shotKeep) inside it, while the game is still being read. opening.js
-  // puts the live canvas in the picture's place at the game's first frame (the same page in the same state, the same
-  // place and scale: nothing is seen to change). No mask, no main-thread work per frame.
-  if (!doc.body.animate || doc.documentElement.className === 'calm' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { op.noShot = 1; return; }
-  var raw = localStorage.getItem('eggscape_open_shot'), bar = raw ? raw.indexOf('|') : -1, tries = 0; if (bar < 3) { op.noShot = 1; return; }
-  (function start() {
-    if (op.taken) return; // (the game is up and has started the move itself)
-    var W = window.innerWidth, H = window.innerHeight, S = Math.min(242, Math.min(W, H) * 0.8), wh = raw.slice(0, bar).split('x');
-    if (!(W > 0 && H > 0)) { if (++tries < 40 && window.requestAnimationFrame) window.requestAnimationFrame(start); return; } // (a shell that has not laid the page out yet)
-    if (Math.abs(+wh[0] - W) > 2 || Math.abs(+wh[1] - H) > 2) { // (kept at another size, or the shell has not given the page its final size yet: 2026-12-09, give it a few frames before the picture is given up)
-      if (++tries < 24 && window.requestAnimationFrame) { window.requestAnimationFrame(start); return; }
-      if (Math.abs(+wh[0] / +wh[1] - W / H) > 0.04) { op.noShot = 1; if (window.__loadGame) window.__loadGame(); return; } // (the other way up: no picture this time)
-    }
-    var hole = doc.getElementById('spHole'), win = doc.getElementById('spWin'), cam = doc.getElementById('spCam'), cy = H / 2 + S * C.dy, img = new Image(), shot = doc.createElement('canvas'), went = false;
-    // 0.8.25: the kept picture is decoded off the main thread FIRST and copied into a canvas, and only then does the move
-    // start. On 0.8.24 it was an <img> decoded while the phone painted the circle's first frame (with the game's script
-    // being read at the same time): the circle froze for half a second as it began (mykee's recording, 2026-12-07). A
-    // canvas is a finished picture the compositor only scales. The Android start screen waits for openingGo meanwhile.
-    shot.id = 'spShot';
-    shot.style.cssText = 'position:absolute;width:' + W + 'px;height:' + H + 'px;left:' + (S * C.rx - W / 2) + 'px;top:' + (S * C.ry - cy) + 'px;transform-origin:' + W / 2 + 'px ' + cy + 'px;will-change:transform';
-    function go() { // (as soon as the picture is ready: the game's script soon holds the main thread for a second or more; the delay is the animations' own)
-      if (went || op.taken) return; went = true; op.goT = performance.now();
-      try { shot.width = img.naturalWidth || 2; shot.height = img.naturalHeight || 2; shot.getContext('2d', { alpha: false }).drawImage(img, 0, 0); } catch (e) { return; }
-      var img0 = shot;
-      var g = { h0: C.h0, zr: Math.sqrt(W * W + H * H) * C.reach / (S * C.rx * C.win) }, ks = keys(g), a = [], b = [], c = [], i, q, o = { duration: C.len, delay: C.wait, fill: 'both', easing: 'linear' };
-      for (i = 0; i < ks.length; i++) { q = at(ks[i], g); a.push({ transform: 'scale(' + q.s.toFixed(5) + ')', offset: ks[i] }); b.push({ transform: 'scale(' + (1 / q.s).toFixed(5) + ')', offset: ks[i] }); c.push({ transform: 'scale(' + q.z.toFixed(4) + ')', offset: ks[i] }); }
-      win.appendChild(img0);
-      op.all = [hole.animate(a, o), img0.animate(b, o), cam.animate(c, o), hole.lastChild.animate([{ opacity: 1 }, { opacity: 0.85, offset: 0.55 }, { opacity: 0 }], o)];
-      op.cv = b; op.wait = C.wait; op.g = g; op.W = W; op.H = H; op.S = S; op.still = true;
-      try { if (window.EggApp && window.EggApp.openingGo) window.EggApp.openingGo(); } catch (e) {} // (Android 12+: its start screen goes now)
-      // 2026-12-09 (mykee: "stuck for 2 seconds and then circle arises"): the game's script was read the moment the page
-      // began, so it held the main thread before the picture's onload could even run, and the circle waited ~2 s for
-      // it. Now the game is read only once the circle's animations are handed to the compositor (two frames on).
-      if (window.requestAnimationFrame) window.requestAnimationFrame(function () { window.requestAnimationFrame(function () { if (window.__loadGame) window.__loadGame(); }); }); else if (window.__loadGame) window.__loadGame();
-    }
-    img.onload = function () { if (img.decode) img.decode().then(go, go); else go(); };
-    img.onerror = function () { went = true; op.noShot = 1; if (window.__loadGame) window.__loadGame(); }; // (no picture: the game opens the circle itself, as on a first opening)
-    img.src = raw.slice(bar + 1);
-  })();
+  // 2026-12-09 18:34 (mykee on 0.8.27: "the transition still gets stuck halfway and restarts, on launch and on coming
+  // back"): the circle no longer starts while the game is being read. From 0.8.24 it started at once with a kept picture
+  // of the home page inside it; on a phone the reading of the game held everything up half way, and the picture was the
+  // home page while a returning player opens on the map (the live page then jumped in), and a watchdog refresh after
+  // play started it again and cut it off. Now: ONE still picture (the egg on the sky) while the game is read, then ONE
+  // short move once the game's page is drawn and its frames are calm (src/ui/opening.js).
+  window.__op = { c: C, at: at, noShot: 1 };
+  try { localStorage.removeItem('eggscape_open_shot'); } catch (e) {} // (the old kept picture: room back in storage)
 })(); } catch (e) {}</script>
 <!--GAME_SCRIPT-->
 </body>

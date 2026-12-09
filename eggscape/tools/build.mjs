@@ -112,7 +112,7 @@ const LOADER = `<link rel="preload" href="game.js" as="script">
 <script>(function () { var d = document, w = window;
   w.__loadGame = function () { if (w.__gl) return; w.__gl = 1; var s = d.createElement('script'); s.src = 'game.js'; d.body.appendChild(s); };
   var op = w.__op || {}, raf = w.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
-  if (op.noShot) raf(function () { raf(function () { try { if (w.EggApp && w.EggApp.openingGo) w.EggApp.openingGo(); } catch (e) {} w.__loadGame(); }); }); // (no picture: the start picture shows, its sun turning, while the game is read)
+  if (op.noShot) raf(function () { raf(function () { try { if (w.EggApp && w.EggApp.openingGo) w.EggApp.openingGo(); } catch (e) {} w.__loadGame(); }); }); // (the start picture stands still while the game is read: src/index.template.html)
   setTimeout(w.__loadGame, 900);
 })();</script>`;
 async function buildOne(label, portal, { minify, sourcemap, zip }) {

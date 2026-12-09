@@ -14932,35 +14932,12 @@ function failStars(mx, y, R, s) {
 // 0.8.19 the opening (src/ui/opening.js) plays over the first page: short for a player who has been here before
 const reducedMotion = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
 function startOpening(short = bestTotal() > 0) {
-  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm || reducedMotion(), short, sound: (n, o) => audio.play(n, o), canvas, keep: shotKeep, end: (st) => { window.__opState = st; diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
+  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm || reducedMotion(), short, sound: (n, o) => audio.play(n, o), canvas, end: (st) => { window.__opState = st; diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
   G.startOpening = startOpening; G.homeIntro = G.opening ? 2 : true; G.screenT = 0;
   if (!G.opening) appBooted();
 }
-// 0.8.22 THE OPENING'S PICTURE (mykee: "let the circle and transition do its thing rather than occupying the logo first").
-// The circle can only open at once if it has a page to show, and the game needs seconds before it can draw one. So at
-// every opening the home page, as it stands under the layer before its pieces arrive (its world: sky, farm, ground), is
-// kept as a small picture on this phone (localStorage, never sent anywhere). At the next opening the template's script
-// shows it through the circle while the game is read, and src/ui/opening.js changes it for the live page, whose pieces
-// then arrive as always. Taken while the layer still covers the page and only compositor animations move: a hitch here
-// is not seen.
-const SHOT = { key: 'eggscape_open_shot', cv: null };
-function shotKeep() {
-  if (G.screen !== 'title' || save.calm) return;
-  const W = window.innerWidth, H = window.innerHeight;
-  if (!(W > 0 && H > 0) || !canvas.width || Math.abs(canvas.clientWidth - W) > 1 || Math.abs(canvas.clientHeight - H) > 1) return;
-  try {
-    const k = Math.min(1, (W * 1.5) / canvas.width), cv = SHOT.cv || (SHOT.cv = document.createElement('canvas'));
-    cv.width = Math.round(canvas.width * k); cv.height = Math.round(canvas.height * k);
-    cv.getContext('2d').drawImage(canvas, 0, 0, cv.width, cv.height);
-    cv.toBlob((blob) => {
-      if (!blob) return;
-      const rd = new FileReader();
-      rd.onload = () => { try { localStorage.setItem(SHOT.key, `${W}x${H}|${rd.result}`); } catch (e) { shotDrop(); } };
-      rd.readAsDataURL(blob);
-    }, 'image/jpeg', 0.84);
-  } catch (e) { /* no picture: the next opening waits for the page, as the first one did */ }
-}
-function shotDrop() { try { localStorage.removeItem(SHOT.key); } catch (e) { /* no storage */ } }
+// 0.8.22-0.8.27 kept a picture of the home page for the next opening's circle; 2026-12-09 that is gone (src/index.template.html)
+function shotDrop() { try { localStorage.removeItem('eggscape_open_shot'); } catch (e) { /* no storage */ } }
 // 0.8.21: the opening is the page's own first picture (src/index.template.html #splash), sent through into the page by
 // src/ui/opening.js. Nothing of it is drawn on the canvas: the canvas only tells it each frame that the page is painted.
 function drawOpening() {
@@ -17759,7 +17736,11 @@ async function boot() {
   // 0.8.19: the opening. The page's first paint (the egg on the sky) goes once the canvas has painted the same picture, and
   // the canvas plays on from it into the page (src/ui/opening.js). Not for a watchdog cure, nor for a driven browser (the QA tools).
   const sp = document.getElementById('splash'), auto = DEV && navigator.webdriver && !/[?&]opening=1/.test(location.search);
-  if (!back && !auto) startOpening(); else { if (sp) sp.remove(); appBooted(); }
+  if (!back && !auto) startOpening();
+  else if (back && !auto && sp) { // 2026-12-09 (mykee: "restarts on coming back"): a watchdog refresh shows the still picture, then one soft fade to where the player was (no circle, no entrance)
+    G.opening = createOpening({ root: sp, calm: true, short: true, canvas, end: () => appBooted() });
+    if (!G.opening) { sp.remove(); appBooted(); }
+  } else { if (sp) sp.remove(); appBooted(); }
   portal.loadingDone();
   last = performance.now();
   requestAnimationFrame(frame);

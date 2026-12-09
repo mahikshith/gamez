@@ -37,14 +37,18 @@
 // the beats (s). len: the way through; show: the part of it after which the page's own entrance starts (the hole is
 // then about as wide as an upright screen); settle: a frame this fast (ms) counts as settled; wait: the most the still
 // waits for settled frames after the game's first frame
+// 2026-12-09 18:34 (mykee on 0.8.27: "stuck halfway and restarts"; 18:58: "make sure the initial transition is super
+// simple and smooth, no matter what"): the move waits until the page's frames are calm (three in a row under 34 ms:
+// the phone is no longer busy starting the game), up to 0.8 s after its first frame, and is shorter.
 export const BEATS = {
-  first: { len: 2.0, show: 0.6 },
-  short: { len: 1.6, show: 0.58 },
+  first: { len: 1.35, show: 0.6 },
+  short: { len: 1.1, show: 0.58 },
   calm: { len: 0.5, show: 0.3 },
-  tap: 0.7, // a tap before the move: through in this long
-  frames: 2, // the page has drawn this many frames under the cover before it may show
+  tap: 0.6, // a tap before the move: through in this long
+  frames: 3, // the page has drawn this many frames under the cover before it may show
   settle: 34,
-  wait: 0.15,
+  calmN: 3, // this many settled frames in a row
+  wait: 0.8,
 };
 // the circle: drawn at 4x the egg's window (rx, ry of the egg's box S), dy below the middle; grows as k ** pace from a
 // dot (h0) until its edge is past the screen's corners (reach of the diagonal); the egg is pushed in by `push`
@@ -163,14 +167,13 @@ export function createOpening(env) {
       if (f1 == null) f1 = now;
       if (lastF != null) calmN = (now - lastF) * 1000 < BEATS.settle ? calmN + 1 : 0;
       lastF = now;
-      if (frames === 2 && !calm && env.keep) env.keep(); // the page stands under the cover, its pieces not yet there: kept for the next opening
       if (still) {
         if (frames === 2) swap(); // (0.8.25: the second frame, the one the picture was kept from; the first can still show the home's vault half drawn, grey: mykee's recording)
         if (kNow() >= 1 && frames >= 2) end(); // (the circle is the whole screen: the canvas goes back, the cover goes; 2026-12-09: never on the first frame, which can be half drawn: a slow boot can reach here then)
         else if (frames >= 2 && now - (OP.goT ? OP.goT / 1000 : born) > wait + len / (rushed ? 3 : 1) + 1.5) end(); // (the clock has the last word; 2026-12-09: counted from when the circle started, not from the page's birth: a slow boot cut the circle off half way, a jump)
         return;
       }
-      if (t0 == null) { if (frames >= BEATS.frames && (calmN >= 2 || now - f1 >= BEATS.wait)) go(false); return; }
+      if (t0 == null) { if (frames >= BEATS.frames && (calmN >= BEATS.calmN || now - f1 >= BEATS.wait)) go(false); return; }
       const k = kNow();
       if (!heard && k > 0.4 && !calm) { heard = true; if (env.sound) env.sound('wind_gust', { vol: 0.4 }); }
       if (now - t0 >= len / (rushed ? 3 : 1) + 0.6) end(); // (the clock has the last word: a page hidden mid-way)
