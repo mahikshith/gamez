@@ -17219,7 +17219,7 @@ if (DEV) window.__egg = {
   coop: () => CO, // 0.8.25 co-op state (tests and shots)
   DR, // 2026-12-08 the Director (test-dress)
   noteCtx: () => waitingCtx(), // 2026-12-08 the personal notes' context (tools/test-notes.mjs)
-  noteArt: { chest: drawChest, coin: drawCoin, gift: drawGift, crown: drawCrown, hen: drawHenAnim, henSkin: setHenSkin, henPreview: drawHenSkinPreview, item: drawItemArt, egg: drawSkinPreview, coopHero: drawCoopHero, coopHeroOf, nest: MS.drawGoldenNest, villain: drawVillainPortrait, glassEgg: drawGlassEgg, ctx: () => ctx }, // 2026-12-08 tools/note-cards.cjs: the notification picture cards are drawn from the game's own art
+  noteArt: { boost: drawBoosterIcon, chest: drawChest, coin: drawCoin, gift: drawGift, crown: drawCrown, hen: drawHenAnim, henSkin: setHenSkin, henPreview: drawHenSkinPreview, item: drawItemArt, egg: drawSkinPreview, coopHero: drawCoopHero, coopHeroOf, nest: MS.drawGoldenNest, villain: drawVillainPortrait, glassEgg: drawGlassEgg, ctx: () => ctx }, // 2026-12-08 tools/note-cards.cjs: the notification picture cards are drawn from the game's own art
   pfx: (id, x, y, o) => powerFx(id, x, y, o, audio, G.fx), // fx821 proof strips
   start: (i, o) => startLevel(i, o),
   chg: () => ({ price: chgPrice(), sell: chgSellOk(), vid: chgVidOk(), open: !!G.chg, day: today() }), // 2026-12-05 the in-level Chick Charge (tests)

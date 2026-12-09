@@ -1480,6 +1480,27 @@ const tickMark = (ctx, x, y, r, s) => {
 // the dial: an arc that bulges upward along the bottom edge. f: the row's position; e: the entrance (0..1: it slides up
 // from the bottom edge and its thumbnails fan out from the centre)
 // o (the level card's dial, main.js): { paint(ctx, item, X, Y, rr, i, ad): its own thumbnail; id: (item, i) => the tap's id; tag }
+// a small coin price on a dark pill (the dial's thumbnails): n coins, centred at x, its top at y; or a real-money label
+function pricePill(ui, ctx, n, x, y, fs, s) {
+  const usd = typeof n === 'string', str = usd ? n : Number(n).toLocaleString('en-US'), cr = fs * 0.5, tw = ui.measure(str, fs) + (usd ? 0 : cr * 2 + 3 * s), pw = tw + 10 * s, ph = fs + 6 * s;
+  ui.roundRect(x - pw / 2, y, pw, ph, ph / 2); ctx.fillStyle = usd ? 'rgba(40,110,40,0.92)' : 'rgba(30,14,60,0.9)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = usd ? '#9be07a' : 'rgba(255,214,120,0.75)'; ctx.stroke();
+  let lx = x - tw / 2;
+  if (!usd) { drawCoin(ctx, lx + cr, y + ph / 2, cr, 0.4); lx += cr * 2 + 3 * s; }
+  ui.text(str, lx, y + ph / 2, { size: fs, color: usd ? '#fff' : '#ffe27a', noRecord: true, still: true });
+}
+// the packs a look comes in: its coin set (while it can be bought), and the real-money packs that hold it
+function packsOf(key, st) {
+  const [kind, id] = key.split(':'), out = [], w = st.wallet;
+  if (kind !== 'hen' && kind !== 'skin') return out;
+  for (const sid of SET_ORDER) { const S = SETS[sid]; if ((kind === 'hen' ? S.hen : S.egg) === id && setAvailable(w, sid)) out.push({ key: 'set:' + sid, name: S.name + ' set' }); }
+  if (st.money && !st.early && st.price) {
+    const P = (sku, name) => { if (iapAvailable(w, sku)) out.push({ key: 'iap:' + sku, name, usd: st.price(sku) }); };
+    if (kind === 'hen' && id === 'cocoa') P('starter_nest', 'Starter Nest');
+    if (id === 'golden') P(PREMIUM, 'Unlock Everything');
+    if (id !== 'classic') P('eggscape_collector', 'The Whole Coop');
+  }
+  return out.slice(0, 3);
+}
 export function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine, o = {}) {
   const r = Math.max(22, Math.min(30 * s, h * 0.3)), ring = r + 7 * s, cx = x0 + w / 2, step = 2 * r + 16 * s, cy = y + ring + 3 * s + (1 - e) * (h + 30 * s);
   const drop = (d) => Math.min(d * d, 12) * Math.min(4.6 * s, h * 0.045), edgeL = x0 + 2 * s, edgeR = x0 + w - 2 * s;
@@ -1491,6 +1512,7 @@ export function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine, o =
   ctx.lineWidth = 2 * s; ctx.strokeStyle = fade('255,236,200', (0.16 * e).toFixed(3)); ctx.translate(0, -r - 7 * s); ctx.stroke();
   ctx.restore();
   const order = items.map((_, i) => i).sort((a, b) => Math.abs(b - f) - Math.abs(a - f)); // the far ones first
+  let late = null; // the centre look's price: drawn after the gold ring, just under it, so the ring never covers it
   for (const i of order) {
     const d = (i - f) * e, ad = Math.abs(d);
     if (ad > 4.5) continue;
@@ -1506,6 +1528,7 @@ export function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine, o =
       const tc = thumb(items[i], 2 * r * 0.98, dpr);
       if (tc) ctx.drawImage(tc, X - rr * 0.98, Y - rr * 0.98, 2 * rr * 0.98, 2 * rr * 0.98);
       if (mine(items[i])) tickMark(ctx, X + rr * 0.72, Y + rr * 0.68, 8.5 * s * k, s);
+      else if (o.price) { const pc = o.price(items[i]); if (pc && Y + rr + 1 * s + Math.max(9.5 * s, 11.5 * s * k) + 6 * s <= (o.floor ?? 1e9)) { const py = Y + rr + 1 * s + Math.max(0, ring + 2 * s - rr) * clamp01(1 - ad * 1.6), fz = Math.max(9.5 * s, 11.5 * s * k); if (ad < 0.6) late = () => { ctx.save(); ctx.globalAlpha *= a; pricePill(ui, ctx, pc, X, py, fz, s); ctx.restore(); }; else pricePill(ui, ctx, pc, X, py, fz, s); } } // 2026-12-09 (mykee: "when scrolling we are not showing how many coins needed"): every look's price under it
       if (o.glow && o.glow(items[i])) { const p = ui.calm ? 0.7 : 0.5 + 0.5 * Math.sin(t * 2.6); ctx.save(); ctx.shadowColor = 'rgba(255,214,74,0.95)'; ctx.shadowBlur = (8 + 6 * p) * s; ctx.beginPath(); ctx.arc(X, Y, rr + 2 * s, 0, Math.PI * 2); ctx.lineWidth = (2.5 + 1.2 * p) * s; ctx.strokeStyle = `rgba(255,226,110,${0.7 + 0.3 * p})`; ctx.stroke(); ctx.restore(); } // 2026-12-04 a try he let end: its glowing outline
     }
     ctx.restore();
@@ -1518,6 +1541,7 @@ export function drawDial(ui, ctx, items, f, x0, w, y, h, s, t, e, dpr, mine, o =
   ctx.beginPath(); ctx.arc(cx, cy, ring, 0, Math.PI * 2); ctx.lineWidth = 6 * s; ctx.strokeStyle = '#8a5200'; ctx.stroke();
   ctx.lineWidth = 3.6 * s; const rg = ctx.createLinearGradient(cx, cy - ring, cx, cy + ring); rg.addColorStop(0, '#fff1a8'); rg.addColorStop(1, '#e8a116'); ctx.strokeStyle = rg; ctx.stroke();
   ctx.restore();
+  if (late) late();
   if (e > 0.99) ui.record({ x: x0 + 4 * s, y: cy - ring - 2 * s, w: w - 8 * s, h: Math.min(y + h - (cy - ring - 2 * s), 2 * ring + 4 * s + drop(2)) }, o.tag || 'store:dial'); // the dial, for the layout checker (its thumbnails are tap areas only)
   return { cx, cy, r, ring, step };
 }
@@ -1599,6 +1623,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   if (tab === 'hens') items = [...HEN_SKIN_ORDER.filter((id) => st.money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)), ...SET_ORDER.filter((id) => setAvailable(wallet, id)).map((id) => setItem(id, st))];
   else if (tab === 'boosters') items = powerItems(st);
   else items = [...SKIN_ORDER, ...TRAIL_SKINS.filter((id) => ownsSkin(wallet, id))].map((id) => skinItem(id, st));
+  items = items.map((it) => ({ ...it, cost: it.owned ? null : it.btn && it.btn.coin ? +String(it.btn.label).replace(/[^0-9]/g, '') || null : it.btn && /^tile:iap:/.test(it.btn.id || '') && (st.money ?? state.money) && (st.price || state.price) ? (st.price || state.price)(it.btn.id.slice(9)) || null : null })); // (the price each thumbnail shows)
   // 0.8.21 spend821: a look the purse does not reach yet can be pinned as the savings goal ("Save for it"); the one pinned
   // keeps its price on the button (a tap opens Get more coins, as before) and the purse's ring fills toward it
   if (state.goals !== false) items = items.map((it) => (it.owned || !it.btn || !it.btn.coin || it.btn.disabled || !/^(skin|hen):/.test(it.key) || !((+it.btn.label || 0) > (wallet.coins || 0)) || state.goal === it.key ? it
@@ -1665,6 +1690,21 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   }
   ui.record({ x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }, 'store:stage:' + it.key);
   ui.buttons.push({ id: 'tile:' + it.key, x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }); // the item itself: its sheet (what it is, in a few words)
+  // 2026-12-09 (mykee: "if some hens and eggs are included in packs even those were not shown"): the packs this look
+  // comes in, as chips at the top of its stage; a tap opens that pack
+  if (!it.owned && Math.abs(f - ci) < 0.3) {
+    const ch = 30 * s, fs = 13.5 * s, room = (stage.y + stage.h * 0.5 - 28 * s - 6 * s) - (stage.y + 10 * s + 16 * s); // (they stay above the side arrows; a short screen shows fewer, or none)
+    const packs = packsOf(it.key, { ...st, price: st.price || state.price, money: st.money ?? state.money, early: st.early ?? state.early }).slice(0, Math.max(0, Math.floor((room + 6 * s) / (ch + 6 * s)))); let py = stage.y + 10 * s;
+    if (packs.length) ui.text('ALSO IN', stage.x + P.pad, py + 7 * s, { size: 11 * s, color: '#ffe9a0', still: true, tag: 'store:packs' });
+    py += 16 * s;
+    for (const pk of packs) {
+      const cw = ui.measure(pk.name, fs, { stroke: 1 }) + (pk.usd ? ui.measure(pk.usd, fs) + 14 * s : 0) + 30 * s;
+      ui.button('tile:' + pk.key, '', stage.x + P.pad, py, cw, ch, { kind: pk.usd ? 'primary' : 'gold', round: ch / 2 });
+      ui.text(pk.name, stage.x + P.pad + 14 * s, py + ch * 0.44, { size: fs, color: '#fff', stroke: 'rgba(40,20,4,0.85)', strokeW: 3 * s, noRecord: true });
+      if (pk.usd) ui.text(pk.usd, stage.x + P.pad + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(10,50,10,0.9)', strokeW: 3 * s, noRecord: true });
+      py += ch + 6 * s;
+    }
+  }
   // the arrows at the stage's sides (the row turns one step)
   const az = 56 * s, ay = stage.y + stage.h * 0.5 - az / 2;
   if (ci > 0) ui.button('dial:prev', '', stage.x + P.pad * 0.6, ay, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
@@ -1684,7 +1724,7 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   // the dial, along the bottom edge
   const de = T < 0.7 ? outCubic((T - 0.14) / 0.3) : 1;
   const mine = (q) => !!q.owned;
-  const D = drawDial(ui, ctx, items, Math.max(0, Math.min(n - 1, f)), OX + P.pad * 0.5, AW - P.pad, dialY, dialH, s, t, de, state.dpr || 2, mine, { glow: (it) => st.missed.includes(it.key) });
+  const D = drawDial(ui, ctx, items, Math.max(0, Math.min(n - 1, f)), OX + P.pad * 0.5, AW - P.pad, dialY, dialH, s, t, de, state.dpr || 2, mine, { glow: (it) => st.missed.includes(it.key), price: tab === 'boosters' ? null : (q) => q.cost, floor: H - 3 * s });
   R.gainDial = step / D.step; // a drag on the dial moves its thumbnails with the finger
   R.rect = { x: OX, y: stage.y, w: AW, h: bottom - stage.y }; R.rectX = [{ x: stage.x, y: stage.y, w: stage.w, h: stage.h }, { x: OX, y: dialY, w: AW, h: dialH + 8 * s }]; // where a sideways drag turns the row
   return { R, btn: { x: bx, y: col.btnY, w: bw, h: btnH }, item: it, dial: D };
