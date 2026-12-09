@@ -70,7 +70,7 @@ import { galeNow, BOSS_TITLE, ATTACK_NAME, BOSS_MODE, bossProgress } from './sim
 import { magnetEvent, magnetLean } from './render/magnet.js'; // 2026-11-20: the magnet's look
 import { puzzleLive, puzzleTick, drawPuzzle, puzzleReset } from './puzzle.js'; // 0.8.21 twists: Freeze Frame, Lights Out (level.rule; Mama Catch dropped 2026-12-04)
 import { powerFx, drawPowerFx, pfxWants } from './render/powerfx.js'; // 0.8.21 fx821: every power its own effect and sound
-import { drawChickEgg, drawChickFX, drawHardIce, chickEvent, chickLabel, drawKindChick, drawReady, drawRoars, roarOn } from './render/chicks.js'; // v3.2 chick kinds
+import { drawChickEgg, drawChickFX, drawHardIce, chickEvent, chickLabel, drawKindChick, drawReady, drawRoars, drawRoar, roarOn } from './render/chicks.js'; // v3.2 chick kinds
 import { drawP2Back, drawP2Front, p2Event, drawLiveRing } from './render/powers2.js'; // v3.4 powers and combos
 import { warpXfBegin, warpXfEnd } from './render/warp.js'; // v3.4 warp gate: a creature drawn going through it
 import { POWER_DEMOS } from './data/power-demos.js'; // v3.4 studio vaults
@@ -17751,7 +17751,7 @@ if (DEV) window.__egg = {
   press,
   strike(id) { if (!G.sim || !G.sim.stk) return null; if (id) G.sim.stkEquip(id); return fireStrike(true); }, // Chick Strike: fill the meter and fire
   strikeArt: { drawStrikeButton, drawStrikeToken, drawStrikeStage, drawStrikeChick },
-  chickArt: { drawKindChick, drawChickEgg }, // chick kinds pose sheets (QA strips)
+  chickArt: { drawKindChick, drawChickEgg, drawRoar }, // chick kinds pose sheets (QA strips); the sun roar (12-09)
   step(seconds) { const n = Math.round(seconds / DT); for (let i = 0; i < n; i++) G.sim.step(); handleEvents(); },
   castOf, SHOTS, // 0.8.19 QA: the camera director's cast and rules
   lessonAsk, lessonLevel, // 0.8.18 QA: lessonAsk(key, null, {x, y}) asks for a teaching moment; lessonLevel() the level's opening demo

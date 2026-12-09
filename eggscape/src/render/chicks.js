@@ -1783,20 +1783,30 @@ export function drawRoar(ctx, W, t, px, Rmax) {
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(x, y, rL * 1.04, 0, TAU); ctx.fill();
   }
-  for (let i = 2; i >= 0; i--) { // the three fronts, the first the heaviest: a wide soft glow, a dark edge, gold, a white-hot core
-    const u = clamp((T - i * 0.13) / 0.9, 0, 1);
+  // 2026-12-09 (mykee: "the Sunflame chick's power shows concentric circles: replace them with its own effect, a sun
+  // burst roar, like the rooster's"): no more plain rings. The wave is the SUN's own edge: a corona of flame spikes that
+  // rolls out from the chick, turning as it goes, a second fainter corona behind it, and the chick's roar marks.
+  const corona = (R, a, k, spin, lw) => { // a sun outline at radius R: n flame tongues, each a sharp spike with a soft dip between
+    const n = 26, sp = 0.13 + 0.05 * k; ctx.beginPath();
+    for (let j = 0; j <= n * 2; j++) { const an = (j / (n * 2)) * TAU + spin, out = j % 2 ? 1 + sp : 1 - sp * 0.25, wob = 1 + 0.03 * Math.sin(j * 1.7 + T * 9); const rr = R * out * wob; if (j) ctx.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); else ctx.moveTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); }
+    ctx.closePath();
+    ctx.strokeStyle = `rgba(255,214,90,${0.32 * a})`; ctx.lineWidth = lw * 3; ctx.stroke(); // its heat
+    ctx.strokeStyle = `rgba(110,40,0,${0.85 * a})`; ctx.lineWidth = Math.max(6 * px, lw + 0.06); ctx.stroke(); // the dark edge (reads on any sky)
+    ctx.strokeStyle = `rgba(255,${k ? 176 : 196},${k ? 24 : 40},${Math.min(1, a * 1.2)})`; ctx.lineWidth = Math.max(4 * px, lw); ctx.stroke(); // gold
+    ctx.strokeStyle = `rgba(255,253,232,${Math.min(1, a * 1.1)})`; ctx.lineWidth = Math.max(1.6 * px, lw * 0.35); ctx.stroke(); // white-hot core
+  };
+  for (let i = 1; i >= 0; i--) {
+    const u = clamp((T - i * 0.16) / 0.9, 0, 1);
     if (u <= 0 || u >= 1) continue;
-    const r = Rmax * (1 - Math.pow(1 - u, 2.2)), a = Math.pow(1 - u, 0.7), w = (i ? 0.13 : 0.24) * (1 - 0.35 * u);
-    ctx.strokeStyle = `rgba(255,214,90,${0.3 * a})`; ctx.lineWidth = w * 3.4;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = `rgba(86,44,0,${0.8 * a})`; ctx.lineWidth = Math.max(7 * px, w + 0.07);
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,${i ? 186 : 204},${i ? 30 : 50},${Math.min(1, a * 1.2)})`; ctx.lineWidth = Math.max(5 * px, w);
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,253,232,${Math.min(1, a * 1.15)})`; ctx.lineWidth = Math.max(2 * px, w * 0.38);
-    ctx.beginPath(); ctx.arc(x, y, r - w * 0.1, 0, TAU); ctx.stroke();
+    const r = Rmax * (1 - Math.pow(1 - u, 2.2)), a = Math.pow(1 - u, 0.7) * (i ? 0.6 : 1), w = (i ? 0.1 : 0.2) * (1 - 0.35 * u);
+    corona(r, a, i, (i ? -1 : 1) * T * 0.9 + i * 0.12, w);
   }
-  if (lead > 0.02 && lead < 1) { // gold lightning along the first front: it jumps to a new place a dozen times a second
+  { const m = clamp(T / 0.55, 0, 1); if (m > 0 && m < 1) { // the roar itself: shout marks thrown out of the chick, like the rooster's crow
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) { const an = (i / 8) * TAU + 0.2, r0 = 0.45 + 0.9 * m, al = 1 - m;
+      for (const [col, lw] of [[`rgba(90,34,0,${0.9 * al})`, 0.09], [`rgba(255,246,190,${al})`, 0.045]]) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(lw * 30 * px, lw);
+        ctx.beginPath(); ctx.arc(x, y, r0, an - 0.16, an + 0.16); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, r0 + 0.2, an - 0.1, an + 0.1); ctx.stroke(); } } } }
+  if (lead > 0.02 && lead < 0.4) { // gold lightning along the first front (only as it leaves: the corona carries the rest): it jumps to a new place a dozen times a second
     const fr = Math.floor(T * 14);
     for (let i = 0; i < 10; i++) {
       const a0 = rnd(fr * 13 + i) * TAU, span = (0.5 + 0.5 * rnd(fr * 7 + i * 3)) / Math.max(0.6, rL), n = 6;
