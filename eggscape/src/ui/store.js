@@ -1230,7 +1230,8 @@ function kitItem(id, st) {
     badge: 'Save ' + kitSave(id), badgeCol: '#2f8f2a',
     icon: (ctx, cx, cy, it, t, bounce) => kitArt(ctx, K.parts, cx, cy, it * bounce, t),
     btn: { id: 'kit:' + id, label: full ? 'Full' : String(price), disabled: full, coin: !full, ...(ok ? GREEN : GREY) },
-    sub: { text: `${K.parts.length} boosts, ${Math.round(K.off * 100)}% off`, color: C.good },
+    // 2026-12-09 (mykee: struck prices everywhere, but honest): what the boosts cost one by one, struck, beside the kit's price
+    sub: full ? { text: `${K.parts.length} boosts, ${Math.round(K.off * 100)}% off`, color: C.good } : { text: String(price + kitSave(id)), color: 'rgba(110,70,30,0.8)', strike: true },
   }, st);
 }
 function kitArt(ctx, parts, cx, cy, it, t) {
@@ -1245,7 +1246,7 @@ function setItem(id, st) {
     badge: 'Save ' + setSave(w, id), badgeCol: '#2f8f2a',
     icon: (ctx, cx, cy, it, t, bounce) => { drawHenSkinPreview(ctx, S.hen, cx - it * 0.1, cy + it * 0.02, it * 0.8 * bounce, t); drawSkinPreview(ctx, S.egg, cx + it * 0.26, cy + it * 0.2, it * 0.36 * bounce, t); },
     btn: { id: 'hset:' + id, label: String(price), coin: true, ...(ok ? GREEN : GREY) },
-    sub: { text: 'Hen + egg, 25% off', color: C.good },
+    sub: { text: String(price + setSave(w, id)), color: 'rgba(110,70,30,0.8)', strike: true }, // the hen and the egg bought one by one, struck
   }, st);
 }
 
@@ -1493,7 +1494,7 @@ function pricePill(ui, ctx, n, x, y, fs, s) {
 function packsOf(key, st) {
   const [kind, id] = key.split(':'), out = [], w = st.wallet;
   if (kind !== 'hen' && kind !== 'skin') return out;
-  for (const sid of SET_ORDER) { const S = SETS[sid]; if ((kind === 'hen' ? S.hen : S.egg) === id && setAvailable(w, sid)) out.push({ key: 'set:' + sid, name: S.name + ' set' }); }
+  for (const sid of SET_ORDER) { const S = SETS[sid]; if ((kind === 'hen' ? S.hen : S.egg) === id && setAvailable(w, sid)) out.push({ key: 'set:' + sid, name: S.name + ' set', coins: setPrice(w, sid) }); }
   if (st.money && !st.early && st.price) {
     const P = (sku, name) => { if (iapAvailable(w, sku)) out.push({ key: 'iap:' + sku, name, usd: st.price(sku) }); };
     if ((kind === 'hen' && (id === 'cocoa' || IAP.starter_nest.hens.includes(id))) || (kind === 'skin' && IAP.starter_nest.eggs.includes(id))) P('starter_nest', 'Starter Nest');
@@ -1613,8 +1614,16 @@ const WEAR = { Equipped: 'Wearing', Equip: 'Wear' };
 // the one big button for the centred item: its own id and state (a price with a coin, Wear, Wearing, Unlock all)
 function bigButton(ui, ctx, it, x, y, w, h, s, t, st) {
   const B = it.btn, label = WEAR[B.label] || B.label;
-  return ui.button(B.id, label, x, y, w, h, { kind: B.keepFace ? 'tertiary' : B.kind || 'primary', disabled: B.disabled, keepFace: B.keepFace, dim: B.keepFace ? 1 : undefined, size: 24 * s, shimmer: !B.disabled && (B.kind === 'primary' || B.kind === 'gold'),
+  const r = ui.button(B.id, label, x, y, w, h, { kind: B.keepFace ? 'tertiary' : B.kind || 'primary', disabled: B.disabled, keepFace: B.keepFace, dim: B.keepFace ? 1 : undefined, size: 24 * s, shimmer: !B.disabled && (B.kind === 'primary' || B.kind === 'gold'),
     icon: B.coin ? (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, t) : B.keepFace ? ICON.check : null });
+  // 2026-12-09: the old price (a sale's list price, a set's hen and egg one by one), struck, at the button's right end
+  if (it.sub && it.sub.strike && B.coin && !B.disabled && /^[0-9]+$/.test(it.sub.text) && w >= 220 * s) {
+    const ws = 17 * s, wx = x + w - 22 * s, wy = y + h * 0.48, pw = ui.measure(it.sub.text, ws) + 16 * s;
+    ui.roundRect(wx - pw + 8 * s, wy - 13 * s, pw, 26 * s, 13 * s); ctx.fillStyle = 'rgba(30,20,50,0.32)'; ctx.fill(); // (a dark pill: it reads on the green and on the grey)
+    ui.text(it.sub.text, wx, wy, { size: ws, align: 'right', color: 'rgba(255,255,255,0.88)', stroke: 'rgba(30,40,30,0.55)', strokeW: 3 * s, tag: 'store:was:' + it.key });
+    strikeSub(ui, ctx, it.sub, wx, wy, ws, s, true);
+  }
+  return r;
 }
 
 export const SHELF = {}; // the keys each stage page's dial held when last drawn
@@ -1730,9 +1739,10 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
     if (packs.length) ui.text('ALSO IN', stage.x + P.pad, py + 7 * s, { size: 11 * s, color: '#ffe9a0', still: true, tag: 'store:packs' });
     py += 16 * s;
     for (const pk of packs) {
-      const cw = ui.measure(pk.name, fs, { stroke: 1 }) + (pk.usd ? ui.measure(pk.usd, fs) + 14 * s : 0) + 30 * s;
+      const cs = pk.coins ? fmtNum(pk.coins) : '', cw = ui.measure(pk.name, fs, { stroke: 1 }) + (pk.usd ? ui.measure(pk.usd, fs) + 14 * s : 0) + (cs ? ui.measure(cs, fs) + fs + 18 * s : 0) + 30 * s; // (a set's chip: its coin price, a pack's: its money price)
       ui.button('tile:' + pk.key, '', stage.x + P.pad, py, cw, ch, { kind: pk.usd ? 'primary' : 'gold', round: ch / 2 });
       ui.text(pk.name, stage.x + P.pad + 14 * s, py + ch * 0.44, { size: fs, color: '#fff', stroke: 'rgba(40,20,4,0.85)', strokeW: 3 * s, noRecord: true });
+      if (cs) { ui.text(cs, stage.x + P.pad + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(80,40,0,0.9)', strokeW: 3 * s, noRecord: true }); drawCoin(ctx, stage.x + P.pad + cw - 14 * s - ui.measure(cs, fs) - fs * 0.62, py + ch * 0.47, fs * 0.5, t); }
       if (pk.usd) ui.text(pk.usd, stage.x + P.pad + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(10,50,10,0.9)', strokeW: 3 * s, noRecord: true });
       py += ch + 6 * s;
     }
