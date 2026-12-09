@@ -37,7 +37,7 @@ ok(!r.wallet.noAds && r.revoked.join() === 'eggscape_premium', 'two checks an ho
 ok(r.wallet.coins === 0, 'coins taken back only as far as the purse goes (never below zero)');
 ok(r.wallet.henSkins.includes('farmer') && r.wallet.henSkin === 'classic' && r.wallet.skin === 'classic' && !E.ownsHenSkin(r.wallet, 'golden') && !E.ownsSkin(r.wallet, 'golden'), 'golden hen and egg un-owned and un-equipped; the outfit he bought with coins stays');
 ok(r.wallet.chicks.length === 0 && E.iapAvailable(r.wallet, 'eggscape_premium'), 'the bundle\'s chicks go; the shop offers it again');
-ok(GD.takeNote(r.guard).line === 'Your Unlock Everything purchase was refunded, so it has been removed.' && GD.takeNote(GD.takeNote(r.guard).guard).line === '', 'one calm line, once');
+ok(GD.takeNote(r.guard).line === 'Your Golden Pass purchase was refunded, so it has been removed.' && GD.takeNote(GD.takeNote(r.guard).guard).line === '', 'one calm line, once');
 const rv = r;
 r = chk(r, [], T0 + 9 * H);
 ok(r.wallet.coins === 0 && !r.revoked.length, 'a revoked purchase is not revoked twice');

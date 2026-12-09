@@ -11,11 +11,12 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 // ---- bundle value: computed from the tables, never typed in
 {
   const boosts = sum(E.BOOSTER_ORDER.map((id) => E.BOOSTERS[id].price));
-  ok(E.bundleValue('starter_nest') === E.IAP.starter_nest.coins + 2 * boosts + 3 * E.CHARGE_ITEM.price + E.HEN_SKINS.cocoa.price, 'starter value = coins + 2 of each boost + 3 charges + Cocoa Hen');
-  ok(E.bundleValue('eggscape_premium') === E.IAP.eggscape_premium.coins + sum(E.CHICK_IDS.map((id) => E.CHICK_PRICES[id])) + E.SKINS.golden.price + 30 * E.CHARGE_ITEM.price, 'premium value = coins + six chicks + Golden egg + a month of the daily charge (the Golden Hen has no coin price)');
-  ok(E.bundleValue('bundle_helper') === E.IAP.bundle_helper.coins + 2 * boosts + 5 * E.CHARGE_ITEM.price + 3 * E.ITEMS.ally.price, 'helper value = coins + boosts + charges + tickets');
-  const coop = E.IAP.eggscape_collector.coins + 30 * E.CHARGE_ITEM.price + sum(Object.values(E.CHICK_PRICES)) + sum(E.HEN_SKIN_ORDER.map((id) => E.HEN_SKINS[id].price)) + sum(E.SKIN_ORDER.map((id) => E.SKINS[id].price));
-  ok(E.bundleValue('eggscape_collector') === coop, 'coop value = coins + every chick, outfit and egg + a month of the daily charge');
+  const looks = (P) => sum([...new Set([P.hen, ...(P.hens || [])].filter(Boolean))].map((id) => E.HEN_SKINS[id].price)) + sum([...new Set([P.egg, ...(P.eggs || [])].filter(Boolean))].map((id) => E.SKINS[id].price)); // (2026-12-09: the packs carry looks)
+  ok(E.bundleValue('starter_nest') === E.IAP.starter_nest.coins + 2 * boosts + 3 * E.CHARGE_ITEM.price + looks(E.IAP.starter_nest), 'starter value = coins + 2 of each boost + 3 charges + the Cocoa Hen, 4 more outfits and 5 eggs');
+  ok(E.bundleValue('eggscape_premium') === E.IAP.eggscape_premium.coins + sum(E.CHICK_IDS.map((id) => E.CHICK_PRICES[id])) + looks(E.IAP.eggscape_premium) + 3 * boosts + (5 + 30) * E.CHARGE_ITEM.price, 'Golden Pass value = coins + six chicks + its outfits and eggs + 3 of each boost + 5 charges + a month of the daily charge (the Golden Hen has no coin price)');
+  ok(E.bundleValue('bundle_helper') === E.IAP.bundle_helper.coins + 3 * boosts + 5 * E.CHARGE_ITEM.price + 3 * E.ITEMS.ally.price, 'helper value = coins + boosts + charges + tickets');
+  const coop = E.IAP.eggscape_collector.coins + 5 * boosts + (10 + 30) * E.CHARGE_ITEM.price + sum(Object.values(E.CHICK_PRICES)) + sum(E.HEN_SKIN_ORDER.map((id) => E.HEN_SKINS[id].price)) + sum(E.SKIN_ORDER.map((id) => E.SKINS[id].price));
+  ok(E.bundleValue('eggscape_collector') === coop, 'coop value = coins + 5 of each boost + 10 charges + every chick, outfit and egg + a month of the daily charge');
   const rate = E.IAP.coins_250.coins / E.IAP.coins_250.usd;
   for (const sku of [...E.BUNDLES, 'bundle_helper']) ok(E.bundleTimes(sku) === Math.floor(E.bundleValue(sku) / (E.IAP[sku].usd * rate)) && E.bundleTimes(sku) >= 2, `${sku}: ${E.bundleTimes(sku)}x value (rounded down)`);
   ok(E.bundleTimes('coins_3300') === 0 && E.bundleTimes('egg_bank') === 0, 'coin packs and the bank carry no value badge');
@@ -26,16 +27,16 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 {
   let r = E.grantIap(W(), 'eggscape_collector', 'tC1', 10);
   const c = r.wallet;
-  ok(r.granted && c.coins === 30000 && c.coins === E.IAP.eggscape_collector.coins && c.collector && c.noAds, 'coop: 30,000 coins (0.8.23: 15,000 x2 with every coin pack), Premium included');
+  ok(r.granted && c.coins === 15000 && c.coins === E.IAP.eggscape_collector.coins && c.collector && c.noAds, 'coop: 15,000 coins (mykee 2026-12-09), the Golden Pass included');
   ok(E.HEN_SKIN_ORDER.every((id) => E.ownsHenSkin(c, id)) && E.SKIN_ORDER.every((id) => E.ownsSkin(c, id)), 'coop: every hen outfit and every egg');
   ok(Object.keys(E.CHICK_PRICES).every((id) => E.ownsChick(c, id)), 'coop: all nine chicks, the premium three too');
   ok(!E.iapAvailable(c, 'eggscape_collector') && !E.iapAvailable(c, 'eggscape_premium'), 'coop owned: neither is for sale');
   r = E.grantIap(c, 'eggscape_collector', 'tC1', 11);
-  ok(!r.granted && r.wallet.coins === 30000, 'coop token again: no second payout');
+  ok(!r.granted && r.wallet.coins === 15000, 'coop token again: no second payout');
   const p = E.grantIap(W(), 'eggscape_premium', 'tP', 1).wallet;
   ok(E.iapAvailable(p, 'eggscape_collector'), 'premium owners can still buy the coop');
   r = E.grantIap(p, 'eggscape_collector', 'tC2', 2);
-  ok(r.granted && r.wallet.coins === 15000 + 30000 && r.wallet.collector && E.ownsChick(r.wallet, 'phoenix'), 'coop over Premium: its own 30,000 coins, the rest unlocked');
+  ok(r.granted && r.wallet.coins === E.IAP.eggscape_premium.coins + 15000 && r.wallet.collector && E.ownsChick(r.wallet, 'phoenix'), 'coop over the Golden Pass: its own 15,000 coins, the rest unlocked');
   const re = E.grantIap(W(), 'eggscape_collector', '', 3);
   ok(!re.granted && re.wallet.collector && re.wallet.coins === 0 && E.ownsSkin(re.wallet, 'robot'), 'restore without a new token: everything unlocked, no coins');
   const loaded = E.sanitizeWallet({ collector: true, skins: ['classic'], henSkins: ['classic'] });

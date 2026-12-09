@@ -45,12 +45,12 @@ ok(b.coins === 3500 && b.bank === 0, 'bank pays its coins and empties');
 ok(E.grantIap(b, 'egg_bank', 'tokB', 2).wallet.coins === 3500, 'bank token not paid twice');
 
 const f = E.grantIap({ ...E.defaultWallet(), charges: 27 }, 'bundle_helper', 'tokF', 1).wallet;
-ok(f.charges === E.MAX_CHARGES && f.coins === E.IAP.bundle_helper.coins + 2 * E.CHARGE_ITEM.price && f.tickets.ally === 3 && E.ownedCount(f, 'snips') === 2, 'helper bundle: charges over the cap paid as coins');
+ok(f.charges === E.MAX_CHARGES && f.coins === E.IAP.bundle_helper.coins + 2 * E.CHARGE_ITEM.price && f.tickets.ally === 3 && E.ownedCount(f, 'snips') === 3, 'helper bundle: charges over the cap paid as coins');
 ok(E.iapAvailable(f, 'bundle_helper') && E.IAP.bundle_helper.usd === 1.99, 'helper bundle is repeatable, $1.99');
 
 // the catalogue (2026-11-20 shop 2.0): exactly these products, nothing removed left behind
 ok(Object.keys(E.IAP).sort().join() === ['bundle_helper', 'coins_1500', 'coins_250', 'coins_3300', 'coins_850', 'eggscape_collector', 'eggscape_premium', 'egg_bank', 'starter_nest'].sort().join(), 'catalogue: 9 products');
-ok(E.COIN_PACKS.join() === 'coins_250,coins_850,coins_1500,coins_3300' && E.IAP.starter_nest.usd === 0.99 && E.IAP.eggscape_collector.usd === 4.99, 'prices: starter $0.99, coop $4.99, four coin packs');
+ok(E.COIN_PACKS.join() === 'coins_250,coins_850,coins_3300' && E.IAP.starter_nest.usd === 0.99 && E.IAP.eggscape_premium.usd === 2.99 && E.IAP.eggscape_collector.usd === 3.99 && Math.max(...Object.values(E.IAP).filter((P) => !P.off).map((P) => P.usd)) <= 3.99, 'prices (mykee 2026-12-09): starter $0.99, Golden Pass $2.99, coop $3.99, three coin packs, nothing on sale above $3.99');
 const old = E.sanitizeWallet({ noInter: true, season: 'skier', henSkins: ['classic', 'skier'], coins: 5 });
 ok(old.noInter && old.season === 'skier' && old.henSkins.includes('skier') && old.coins === 5, 'old saves keep their old flags harmlessly');
 

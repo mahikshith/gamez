@@ -67,7 +67,10 @@ export function revoke(guard, wallet, sku, now = 0) {
   const took = Math.min(w.coins, rec.coins);
   w.coins -= took;
   // whatever another one-time purchase still held gives stays (its entitlement, no coins)
-  for (const s of ONCE) if (s !== sku && g.ents[s] && !g.ents[s].off) w = grantIap(w, s, '').wallet;
+  for (const s of ONCE) if (s !== sku && g.ents[s] && !g.ents[s].off) { // (what the other one gives back is now its own: a later refund of it takes it)
+    const b4 = w; w = grantIap(w, s, '').wallet; const E2 = g.ents[s];
+    g.ents[s] = { ...E2, add: { hens: union(E2.add.hens, minus(w.henSkins, b4.henSkins)), eggs: union(E2.add.eggs, minus(w.skins, b4.skins)), chicks: union(E2.add.chicks, minus(w.chicks, b4.chicks)) } };
+  }
   w = sanitizeWallet(w); // equipped things no longer owned fall back to the defaults
   g.ents[sku] = { ...rec, off: now || 1, took };
   delete g.miss[sku];

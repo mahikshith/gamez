@@ -37,11 +37,11 @@ const dayKey = (now) => { const d = new Date(gameNow(now)); return `${d.getFullY
 
 const TEXT = {
   starter_nest: { title: 'Starter Nest', line: `A small start: ${IAP.starter_nest.coins.toLocaleString('en-US')} coins, 3 Chick Charges, 2 of every boost and the Cocoa Hen. Only once.` },
-  bundle_helper: { title: 'Helper Bundle', line: `Stuck here? ${IAP.bundle_helper.coins.toLocaleString('en-US')} coins, 5 Chick Charges, 3 Ally Tickets and 2 of every boost.` },
+  bundle_helper: { title: 'Booster Kit', line: `Stuck here? 3 of every boost, 5 Chick Charges, 3 Ally Tickets and ${IAP.bundle_helper.coins.toLocaleString('en-US')} coins.` },
   egg_bank: { title: 'Your Golden Egg Bank is full', line: 'Crack it open and take every coin inside.' },
-  skip_videos: { title: 'Rewards without waiting', line: 'Unlock Everything gives every reward at once. One payment, yours for good.' }, // 0.8.17: the benefit first
-  eggscape_premium: { title: 'Unlock Everything', line: 'One payment and the game is yours: every bonus at once, every level open, all six power chicks and the Golden Hen.' },
-  eggscape_collector: { title: 'The Whole Coop', line: `Every hen outfit, every egg, the three premium chicks and ${IAP.eggscape_collector.coins.toLocaleString('en-US')} coins. Forever.` },
+  skip_videos: { title: 'Rewards without waiting', line: 'The Golden Pass gives every reward at once. One payment, yours for good.' }, // 0.8.17: the benefit first
+  eggscape_premium: { title: 'Golden Pass', line: 'No ad breaks, every level open, six power chicks, the Golden Hen and 19 looks. One payment, yours for good.' },
+  eggscape_collector: { title: 'The Whole Coop', line: `Everything: every hen outfit, every egg in the shop, all nine power chicks and ${IAP.eggscape_collector.coins.toLocaleString('en-US')} coins. Forever.` },
   charge_ad: { title: 'A free Chick Charge', line: 'Watch a short video and your power chick is ready at once next try.' },
   coins_ad: { title: 'Free coins', line: 'Watch a short video for free coins.' },
 };

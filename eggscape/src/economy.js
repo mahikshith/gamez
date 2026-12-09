@@ -627,17 +627,23 @@ export const MAX_TOKENS = 400;
 // Season Pack, All Chicks and No Ads (each sat beside a bundle that already held it). Old saves keep their old flags
 // (noInter, season) harmlessly; nothing was ever sold live, so nothing needs migrating.
 export const IAP = {
-  coins_250: { sku: 'coins_250', usd: 0.99, type: 'consumable', name: 'Pouch of coins', coins: shopPrice('coins', 1250) },
-  coins_850: { sku: 'coins_850', usd: 2.99, type: 'consumable', name: 'Bag of coins', coins: shopPrice('coins', 4250) },
-  coins_1500: { sku: 'coins_1500', usd: 4.99, type: 'consumable', name: 'Sack of coins', coins: shopPrice('coins', 7500), tag: 'Recommended' },
-  coins_3300: { sku: 'coins_3300', usd: 9.99, type: 'consumable', name: 'Chest of coins', coins: shopPrice('coins', 16500) },
-  starter_nest: { sku: 'starter_nest', usd: 0.99, type: 'once', name: 'Starter Nest', line: `${shopPrice('coins', 3000).toLocaleString('en-US')} coins, 3 Chick Charges, 2 of every boost and the Cocoa Hen. Only once.`, coins: shopPrice('coins', 3000), charges: 3, boosts: 2, hen: 'cocoa' },
-  eggscape_premium: { sku: 'eggscape_premium', usd: 2.99, type: 'once', name: 'Unlock Everything', line: `Every bonus at once, every level open, the six power chicks, the Golden Hen and egg, ${shopPrice('coins', 7500).toLocaleString('en-US')} coins and a free Chick Charge every day.`, coins: shopPrice('coins', 7500), chicks: true, premium: true, egg: 'golden', daily: 1 },
-  eggscape_collector: { sku: 'eggscape_collector', usd: 4.99, type: 'once', name: 'The Whole Coop', line: `All of Unlock Everything, every hen outfit, every egg, the three premium chicks and ${shopPrice('coins', 15000).toLocaleString('en-US')} coins. Forever.`, coins: shopPrice('coins', 15000), chicks: true, premium: true, egg: 'golden', daily: 1, collector: true },
-  bundle_helper: { sku: 'bundle_helper', usd: 1.99, type: 'consumable', name: 'Helper Bundle', line: `${shopPrice('coins', 4000).toLocaleString('en-US')} coins, 5 Chick Charges, 3 Ally Tickets and 2 of every boost.`, coins: shopPrice('coins', 4000), charges: 5, ally: 3, boosts: 2 },
+  // 2026-12-09 (mykee 11:05-11:15: nothing above $3.99; "$0.99 for one outfit is awkward, be fair"): a dollar buys about
+  // two outfits now, the $2.99 bag is the decoy at the same rate, the $3.99 chest about twice the coins a dollar. The
+  // free coin flow is unchanged (the low-coins rule holds for players who do not pay). coins_1500 is off the shelf
+  // (kept for old purchases).
+  coins_250: { sku: 'coins_250', usd: 0.99, type: 'consumable', name: 'Pouch of coins', coins: shopPrice('coins', 2500) },
+  coins_850: { sku: 'coins_850', usd: 2.99, type: 'consumable', name: 'Bag of coins', coins: shopPrice('coins', 8000) },
+  coins_1500: { sku: 'coins_1500', usd: 4.99, type: 'consumable', name: 'Sack of coins', coins: shopPrice('coins', 7500), off: true },
+  coins_3300: { sku: 'coins_3300', usd: 3.99, type: 'consumable', name: 'Chest of coins', coins: shopPrice('coins', 20000), tag: 'Best value' },
+  // the three packs (good / better / best), each a clear step up: the Starter (once, the first week), the Golden Pass
+  // (was "Unlock Everything": it never held every look, mykee 11:00), the Whole Coop (every look in the shop)
+  starter_nest: { sku: 'starter_nest', usd: 0.99, type: 'once', name: 'Starter Nest', line: `${shopPrice('coins', 2500).toLocaleString('en-US')} coins, 5 hen outfits, 5 eggs, 3 Chick Charges and 2 of every boost. Only once.`, coins: shopPrice('coins', 2500), charges: 3, boosts: 2, hen: 'cocoa', hens: ['farmer', 'lumberjack', 'skier', 'miner'], eggs: ['speckled', 'striped', 'dino', 'thunder', 'gator'] },
+  eggscape_premium: { sku: 'eggscape_premium', usd: 2.99, type: 'once', name: 'Golden Pass', line: `No ad breaks, every level open, the six power chicks, the Golden Hen and 9 more outfits, the Golden egg and 8 more eggs, ${shopPrice('coins', 5000).toLocaleString('en-US')} coins, 3 of every boost, 5 Chick Charges and a free charge every day.`, coins: shopPrice('coins', 5000), charges: 5, boosts: 3, chicks: true, premium: true, egg: 'golden', daily: 1, hens: ['farmer', 'lumberjack', 'skier', 'firefighter', 'raincoat', 'fisher', 'diver', 'scientist', 'pirate'], eggs: ['speckled', 'striped', 'dino', 'thunder', 'galaxy', 'lava', 'treasure', 'gator'] },
+  eggscape_collector: { sku: 'eggscape_collector', usd: 3.99, type: 'once', name: 'The Whole Coop', line: `Everything: all of the Golden Pass, every hen outfit and every egg in the shop, all nine power chicks, ${shopPrice('coins', 7500).toLocaleString('en-US')} coins, 5 of every boost and 10 Chick Charges. Forever.`, coins: shopPrice('coins', 7500), charges: 10, boosts: 5, chicks: true, premium: true, egg: 'golden', daily: 1, collector: true },
+  bundle_helper: { sku: 'bundle_helper', usd: 1.99, type: 'consumable', name: 'Booster Kit', line: `3 of every boost, 5 Chick Charges, 3 Ally Tickets and ${shopPrice('coins', 5000).toLocaleString('en-US')} coins.`, coins: shopPrice('coins', 5000), charges: 5, ally: 3, boosts: 3 },
   egg_bank: { sku: 'egg_bank', usd: 1.99, type: 'consumable', name: 'Golden Egg Bank', line: 'Every win drops coins in. Crack it open for all of them.', bank: true },
 };
-export const COIN_PACKS = ['coins_250', 'coins_850', 'coins_1500', 'coins_3300'];
+export const COIN_PACKS = ['coins_250', 'coins_850', 'coins_3300']; // (2026-12-09: three, nothing above $3.99)
 export const BUNDLES = ['starter_nest', 'eggscape_premium', 'eggscape_collector']; // the shop's good / better / best
 export const usdHint = (sku) => (IAP[sku] ? '$' + IAP[sku].usd.toFixed(2) : '');
 
@@ -646,8 +652,8 @@ export const usdHint = (sku) => (IAP[sku] ? '$' + IAP[sku].usd.toFixed(2) : '');
 export function bundleParts(sku) {
   const P = IAP[sku];
   if (!P) return null;
-  const hens = P.collector ? HEN_SKIN_ORDER.filter((id) => id !== 'classic') : [P.hen, P.premium && 'golden'].filter(Boolean);
-  const eggs = P.collector ? SKIN_ORDER.filter((id) => id !== 'classic') : P.egg ? [P.egg] : [];
+  const hens = P.collector ? HEN_SKIN_ORDER.filter((id) => id !== 'classic') : [...new Set([P.hen, P.premium && 'golden', ...(P.hens || [])].filter(Boolean))];
+  const eggs = P.collector ? SKIN_ORDER.filter((id) => id !== 'classic') : [...new Set([P.egg, ...(P.eggs || [])].filter(Boolean))];
   const chicks = P.collector ? Object.keys(CHICK_PRICES) : P.chicks ? CHICK_IDS.slice() : [];
   return { coins: P.coins || 0, charges: P.charges || 0, boosts: P.boosts || 0, ally: P.ally || 0, hens, eggs, chicks, premium: !!P.premium, daily: P.daily || 0 };
 }
@@ -718,6 +724,8 @@ export function grantIap(wallet, sku, token, now = 0) {
     if (P.hen && !w.henSkins.includes(P.hen)) w.henSkins = [...w.henSkins, P.hen];
     if (sku === 'starter_nest') w.starter = true;
     if (P.egg && !w.skins.includes(P.egg)) w.skins = [...w.skins, P.egg];
+    for (const id of P.hens || []) if (HEN_SKINS[id] && !w.henSkins.includes(id)) w.henSkins = [...w.henSkins, id]; // (2026-12-09 the packs' looks)
+    for (const id of P.eggs || []) if (SKINS[id] && !w.skins.includes(id)) w.skins = [...w.skins, id];
     if (P.collector) Object.assign(w, collectAll(w)); // every outfit, egg and chick, also those added in later updates
   }
   if (!fresh) return { wallet: w, granted: false };

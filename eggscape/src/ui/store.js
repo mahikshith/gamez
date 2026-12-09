@@ -1098,7 +1098,7 @@ export function iapValueLine(sku, price) {
 export const drawIapBanner = (ctx, sku, cx, cy, bw, bh, t, wallet) => drawBanner(ctx, sku, cx, cy, bw, bh, t, wallet);
 
 // one plain promise under a bundle's name (0.8.9: what it is for, in words a child reads)
-export const PROMISE = { starter_nest: 'A head start: coins, an outfit and boosts', eggscape_premium: 'Everything. Forever.', eggscape_collector: 'Every outfit, every egg, every chick', bundle_helper: 'Coins, charges and boosts for a tricky level' };
+export const PROMISE = { starter_nest: 'A head start: 5 outfits, 5 eggs, coins and boosts', eggscape_premium: 'No ad breaks, every level, the Golden Hen', eggscape_collector: 'Everything in the shop. Forever.', bundle_helper: 'Boosts and charges for a tricky level' };
 // a bundle as a tall card: the art across the top (tag pill left, value badge right), the name, the strip, the price.
 // hero: the gold frame and the bigger art (Unlock Everything)
 function drawBundleTall(ui, ctx, sku, x, y, w, h, s, t, st, o = {}) {
@@ -1496,8 +1496,8 @@ function packsOf(key, st) {
   for (const sid of SET_ORDER) { const S = SETS[sid]; if ((kind === 'hen' ? S.hen : S.egg) === id && setAvailable(w, sid)) out.push({ key: 'set:' + sid, name: S.name + ' set' }); }
   if (st.money && !st.early && st.price) {
     const P = (sku, name) => { if (iapAvailable(w, sku)) out.push({ key: 'iap:' + sku, name, usd: st.price(sku) }); };
-    if (kind === 'hen' && id === 'cocoa') P('starter_nest', 'Starter Nest');
-    if (id === 'golden') P(PREMIUM, 'Unlock Everything');
+    if ((kind === 'hen' && (id === 'cocoa' || IAP.starter_nest.hens.includes(id))) || (kind === 'skin' && IAP.starter_nest.eggs.includes(id))) P('starter_nest', 'Starter Nest');
+    if (id === 'golden' || (kind === 'hen' ? IAP[PREMIUM].hens : IAP[PREMIUM].eggs).includes(id)) P(PREMIUM, 'Golden Pass');
     if (id !== 'classic') P('eggscape_collector', 'The Whole Coop');
   }
   return out.slice(0, 3);
@@ -2281,9 +2281,9 @@ function drawStore1(ui, ctx, W, H, state) {
     }
     for (const sku of owned) add(52 * s, (x, y, w) => drawOwnedRow(ui, ctx, sku, x, y, w, 52 * s, s, t, st), null, forSale.length ? gap : 6 * s);
     head('Coins', 'coins');
-    // the four coin packs: 2 x 2 upright, 4 across on a wide screen
-    const pc = cols === 1 ? 2 : 4, phh = D.packH * s;
-    const PACKS = ['coins_1500', ...COIN_PACKS.filter((k) => k !== 'coins_1500')]; // 0.8.21: the 4.99 Sack first, "Recommended"
+    // the three coin packs in a row, cheapest first (2026-12-09: the $3.99 chest, "Best value", is the end of the ladder)
+    const pc = 3, phh = D.packH * s;
+    const PACKS = COIN_PACKS;
     for (let i = 0; i < PACKS.length; i += pc) {
       const R = PACKS.slice(i, i + pc);
       R.forEach((sku) => hit('iap:' + sku));
