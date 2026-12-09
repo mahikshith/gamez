@@ -1662,6 +1662,7 @@ function wheel(e) {
 // page answers false: the Android shell then asks for a second press within 2 s ("Press back again to leave").
 // Returns true when the game took the press.
 function backPress() {
+  if (G.typing) { G.typing.fin(); return true; } // a name being typed: Back keeps it and closes the card
   if (speedTest.active) { speedTest.back(); return true; }
   if (G.adBusy) { ads.cancelWait(); return true; } // a pending ad that never reported back: Back returns to the game
   if (G.leaveAsk) { // 0.8.19 the leave scene is up: a second Back leaves (it never holds the player)
@@ -1699,6 +1700,7 @@ function backPress() {
   }
 }
 function keyDown(e) {
+  if (G.typing) return; // a name is being typed: its keys are its own (Space, letters, Backspace)
   onFirstInput();
   const k = e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) e.preventDefault();
@@ -3177,7 +3179,7 @@ function drawTreasurePage() {
         drawStrikeStage(ctx, chick.id, lx - cb / 2, base - cb * 0.9, cb, cb, G.t);
         ctx.restore();
         ui.record({ x: lx - sd * 0.4, y: base - sd * 0.8, w: sd * 0.8, h: sd * 0.8 }, 'tr:chickart', 'tr:chick');
-        ui.text(chick.name, lx, base + FS * s * 1.15, { size: FS * s, align: 'center', color: '#fff', stroke: INK, strokeW: 4.5 * s, maxW: Math.max(sd * 1.5, cx - cz * 0.5 - x), tag: 'tr:chickname', group: 'tr:chick' });
+        ui.text(chick.name, lx, base + FS * s * 1.15, { size: FS * s, align: 'center', color: '#fff', stroke: INK, strokeW: 4.5 * s, maxW: Math.min(Math.max(sd * 1.5, cx - cz * 0.5 - x), 2 * (lx - ui.A.x) - 4 * s), tag: 'tr:chickname', group: 'tr:chick' });
       }
     } });
     if (!opened) B.push(lineBlock(beaten ? 'It is yours!' : `Beat ${bossCalled(Lb) || 'the boss'}!`, FS * s, { tag: 'tr:status', gap: 8 * s, color: '#fff', stroke: INK, strokeW: 4.5 * s }));
@@ -5157,7 +5159,8 @@ function coopPress(id) {
   }
   if (/^co:swat:\d+$/.test(id)) { // a tap on a chick coming at you: it turns round (mine: the rally)
     const P = CO.pest, fid = +id.slice(8), V = CO.fly.find((q) => q.F.id === fid);
-    if (P && V && CP.pestBounce(P, fid)) { V.bt = G.t; coopBanner(V.F.from, 'Bounced back!', '#8fe35a'); audio.play('hud_pop', { pitch: 1.2 + 0.1 * V.F.n }); buzz('tap'); }
+    const pa = V && V.F.aim; // (where it was going: it turns round from there)
+    if (P && V && CP.pestBounce(P, fid)) { V.F.back = pa; V.bt = G.t; coopBanner(V.F.from, 'Bounced back!', '#8fe35a'); audio.play('hud_pop', { pitch: 1.2 + 0.1 * V.F.n }); buzz('tap'); }
     return;
   }
   if (/^co:cluck:\d$/.test(id)) { const i = +id.slice(-1); if (G.t - (CO.cluckT || -9) > 0.8) { CO.cluckT = G.t; CO.cluckI = i; coopBanner(1 - i, coopPk().names[i] + ': Cluck cluck!', i ? '#8fd2ff' : '#ffd34a'); audio.play('cluck'); } return; }
@@ -5170,16 +5173,43 @@ function coopPress(id) {
   if (/^co:dice:\d$/.test(id)) { const i = +id.slice(-1), N = CP.COOP.names; coopKeep((P) => { let n; do n = N[Math.floor(Math.random() * N.length)]; while (n === P.names[i] || n === P.names[1 - i]); P.names[i] = n; }); CO.nameT = [i, G.t]; audio.play('ui_tap'); return; }
   if (/^co:name:\d$/.test(id)) { coopNameEdit(+id.slice(-1)); }
 }
-// typing a name: a real text box over the name (turned round for Player 2), kept when it closes
+// typing a name (2026-12-09 rebuild, mykee: "the name keyboard pops out and doesnt go and the player name rename doesnt
+// go at all"): the old box over the pill only saved on a blur, and the canvas swallows taps (preventDefault), so it never
+// blurred; Space and Back went to the game. Now a small card of its own, high on the screen (clear of the keyboard):
+// the name changes as it is typed, and Done, Enter, a tap outside, Back or the keyboard closing all keep it and close.
 function coopNameEdit(i) {
-  const R = CO.nameAt && CO.nameAt[i]; if (!R || typeof document === 'undefined') return;
-  const el = document.createElement('input'), rot = false; // (names are typed on the player's own upright page)
-  el.type = 'text'; el.maxLength = 12; el.value = coopPk().names[i]; el.setAttribute('aria-label', 'Player ' + (i + 1) + ' name');
-  Object.assign(el.style, { position: 'fixed', left: R.x + 'px', top: R.y + 'px', width: R.w + 'px', height: R.h + 'px', zIndex: 60, font: `600 ${Math.round(18 * ui.u)}px Fredoka, sans-serif`, textAlign: 'center', borderRadius: R.h / 2 + 'px', border: '3px solid #ffd34a', background: '#fff8ec', color: '#4a2a08', outline: 'none', transform: rot ? 'rotate(180deg)' : 'none' });
-  document.body.appendChild(el); el.focus(); el.select();
-  let done = false;
-  const fin = () => { if (done) return; done = true; const v = el.value.replace(/\s+/g, ' ').trim(); if (v) coopKeep((P) => { P.names[i] = v.slice(0, 12); }); el.remove(); CO.nameT = [i, G.t]; };
-  el.addEventListener('blur', fin); el.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.blur(); });
+  if (typeof document === 'undefined' || G.typing) return;
+  const P0 = coopPk(), old = P0.names[i], u = ui.u, col = i ? '#3a8fe0' : '#e8a010';
+  const back = document.createElement('div'), card = document.createElement('form'), lab = document.createElement('div'), el = document.createElement('input'), ok = document.createElement('button');
+  Object.assign(back.style, { position: 'fixed', inset: '0', zIndex: 60, background: 'rgba(20,8,36,0.55)', opacity: '0', transition: 'opacity 0.18s' });
+  Object.assign(card.style, { position: 'fixed', left: '50%', top: Math.round(Math.max(24, (ui.A ? ui.A.y : 0) + 70 * u)) + 'px', transform: 'translate(-50%, -12px) scale(0.92)', width: Math.round(Math.min(340 * u, innerWidth - 32)) + 'px', zIndex: 61, padding: Math.round(14 * u) + 'px', borderRadius: Math.round(22 * u) + 'px', background: 'linear-gradient(#4a2d84, #33205e)', border: `${Math.max(2, Math.round(3 * u))}px solid ${col}`, boxShadow: '0 10px 30px rgba(0,0,0,0.45)', display: 'flex', flexDirection: 'column', gap: Math.round(10 * u) + 'px', fontFamily: 'Fredoka, sans-serif', opacity: '0', transition: 'opacity 0.18s, transform 0.22s cubic-bezier(.2,1.4,.4,1)' });
+  lab.textContent = 'Player ' + (i + 1) + ', type your name';
+  Object.assign(lab.style, { color: '#fff', font: `600 ${Math.round(17 * u)}px Fredoka, sans-serif`, textAlign: 'center', letterSpacing: '0.04em' });
+  el.type = 'text'; el.maxLength = 12; el.value = old; el.autocomplete = 'off'; el.spellcheck = false; el.setAttribute('autocapitalize', 'words'); el.setAttribute('enterkeyhint', 'done'); el.setAttribute('aria-label', 'Player ' + (i + 1) + ' name');
+  Object.assign(el.style, { font: `600 ${Math.round(22 * u)}px Fredoka, sans-serif`, textAlign: 'center', height: Math.round(50 * u) + 'px', borderRadius: Math.round(25 * u) + 'px', border: `${Math.max(2, Math.round(3 * u))}px solid ${col}`, background: '#fff', color: '#3a1e08', outline: 'none', padding: '0 12px', boxSizing: 'border-box', width: '100%' });
+  ok.type = 'submit'; ok.textContent = 'Done';
+  Object.assign(ok.style, { font: `600 ${Math.round(20 * u)}px Fredoka, sans-serif`, color: '#fff', height: Math.round(50 * u) + 'px', borderRadius: Math.round(25 * u) + 'px', border: '2px solid #0a4018', background: 'linear-gradient(#7fdc6a, #1f9a3c)', textShadow: '0 2px 0 #0a4018', letterSpacing: '0.04em', boxShadow: '0 4px 0 #126a28' });
+  card.append(lab, el, ok); document.body.append(back, card);
+  const vv = window.visualViewport, h0 = vv ? vv.height : innerHeight; let shrunk = false, done = false;
+  const live = () => { const v = el.value.replace(/\s+/g, ' ').trim(); if (v) coopKeep((P) => { P.names[i] = v.slice(0, 12); }); };
+  const fin = () => {
+    if (done) return; done = true; live(); if (!el.value.trim()) coopKeep((P) => { P.names[i] = old; });
+    G.typing = null; CO.nameT = [i, G.t]; audio.play('ui_tap');
+    try { el.blur(); } catch (e) { /* gone */ }
+    if (vv) vv.removeEventListener('resize', onVV);
+    back.style.opacity = '0'; card.style.opacity = '0'; card.style.transform = 'translate(-50%, -12px) scale(0.92)';
+    setTimeout(() => { back.remove(); card.remove(); }, 220);
+  };
+  const onVV = () => { if (vv.height < h0 - 80) shrunk = true; else if (shrunk) fin(); }; // the keyboard came up, then went down (the phone's own Back): keep the name
+  if (vv) vv.addEventListener('resize', onVV);
+  el.addEventListener('input', live);
+  el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); fin(); } });
+  card.addEventListener('submit', (e) => { e.preventDefault(); fin(); });
+  back.addEventListener('pointerdown', (e) => { e.preventDefault(); fin(); });
+  el.addEventListener('blur', () => setTimeout(() => { if (!done && document.activeElement !== el) fin(); }, 150));
+  G.typing = { fin, i };
+  requestAnimationFrame(() => { back.style.opacity = '1'; card.style.opacity = '1'; card.style.transform = 'translate(-50%, 0) scale(1)'; });
+  el.focus(); el.select();
 }
 // a finger on the co-op page: on a half (in play), it is that half's; everything else is the page's buttons
 function coopTouch(kind, e) {
@@ -5256,22 +5286,50 @@ function coopUpdate(dt) {
     if (CO.pest.over) coopEnd();
   }
 }
+// 2026-12-09 (mykee: "the level power chicks power doesnt work and birds only target middle ring"): every chick flew to
+// the middle of the other half, and Frost always froze the ring the eggs sat in (at the start, the middle one). Now each
+// chick picks its own ring and flies AT it: Frost the ring the other player's hand is on (else one the eggs still have to
+// pass), Twister another ring still in the eggs' way, Thunder the egg furthest out, Glue the whole vault. F.aim:
+// { to, ri, an, lx, ly } (the ring, the angle on it, where that is in the target's half)
+function coopAim(F) {
+  const S = CO.s && CO.s[F.to]; if (!S) return null;
+  return inSlot(S, () => {
+    const sim = G.sim; if (!sim || !sim.rings.length) return null;
+    const n = sim.rings.length, eggs = sim.aliveEggs(); let far = 0, fe = null;
+    for (const e of eggs) { const c = clamp(sim.channelOf(e), 0, n - 1); if (c >= far) { far = c; fe = e; } }
+    const held = sim.rings.findIndex((r) => r.held || r.drive), last = S.lastRi;
+    const ahead = []; for (let i = far; i < n; i++) if (i !== last) ahead.push(i); if (!ahead.length) for (let i = 0; i < n; i++) if (i !== last) ahead.push(i);
+    const pick = (A) => A[Math.floor(Math.random() * A.length)] ?? 0;
+    let ri = 0, an = Math.random() * TAU, wx, wy;
+    if (F.kind === 'freeze') ri = held >= 0 ? held : pick(ahead);
+    else if (F.kind === 'tornado') ri = pick(ahead.filter((i) => i !== held).length ? ahead.filter((i) => i !== held) : ahead);
+    else if (F.kind === 'thunder' && fe) { const q = fe.body.getPosition(); wx = q.x; wy = q.y; ri = far; }
+    else ri = pick(ahead);
+    const R = sim.rings[ri]; if (wx == null) { wx = Math.cos(an) * R.r; wy = Math.sin(an) * R.r; } else an = Math.atan2(wy, wx);
+    const p = F.kind === 'glue' ? toScreen(0, 0) : toScreen(wx, wy);
+    return { to: F.to, ri, an, lx: p.x, ly: p.y, wx, wy };
+  });
+}
+const coopAimOf = (F) => (F.aim && F.aim.to === F.to ? F.aim : (F.aim = coopAim(F)));
 // a chick lands on half F.to: its trick (none on a safe player: "Blocked")
 function coopLand(F) {
   const V = CO.fly.find((q) => q.F === F); if (V) V.land = G.t;
   const S = CO.s[F.to];
   if (F.blocked) { coopBanner(F.to, 'Blocked!', '#bfe6ff'); return; }
   const K = CP.COOP.pest.dur, I = CP.PEST_INFO[F.kind];
+  const A = coopAimOf(F);
   inSlot(S, () => {
     const sim = G.sim; if (!sim || sim.state !== 'play') return;
-    const n = sim.rings.length, eggs = sim.aliveEggs(), cnt = new Array(n).fill(0);
-    for (const e of eggs) { const c = clamp(sim.channelOf(e), 0, n - 1); cnt[c]++; }
-    let ri = 0; for (let r = 1; r < n; r++) if (cnt[r] > cnt[ri]) ri = r;
-    const grab = sim.rings.filter((r) => r.grabbable);
-    if (F.kind === 'freeze') { const R = sim.rings[ri]; R.stun = Math.max(R.stun || 0, K.freeze); S.hit = { kind: 'freeze', ring: R, t0: G.t, dur: K.freeze }; }
-    else if (F.kind === 'tornado') { const R = grab.length ? grab[Math.floor(Math.random() * grab.length)] : sim.rings[ri]; S.spin = { ring: R, left: K.tornado, dir: Math.random() < 0.5 ? -1 : 1 }; S.hit = { kind: 'tornado', ring: R, t0: G.t, dur: K.tornado }; }
-    else if (F.kind === 'thunder') { for (const e of eggs) { const v = e.body.getLinearVelocity(); e.body.setLinearVelocity({ x: v.x + (Math.random() * 2 - 1) * 1.4, y: v.y + 2.1 }); e.body.setAwake(true); } G.fx.shake = Math.max(G.fx.shake, 0.45); G.fx.flash = 0.6; G.fx.flashColor = '#fff6b0'; S.hit = { kind: 'thunder', t0: G.t, dur: 0.5 }; }
-    else if (F.kind === 'glue') { if (!S.glue) S.glue = { base: sim.ringSpeed || 1 }; S.glue.left = K.glue; sim.ringSpeed = S.glue.base * 0.35; S.hit = { kind: 'glue', t0: G.t, dur: K.glue }; }
+    const n = sim.rings.length, eggs = sim.aliveEggs(), ri = A ? clamp(A.ri, 0, n - 1) : 0, R = sim.rings[ri];
+    S.lastRi = ri;
+    if (F.kind === 'freeze') { R.stun = Math.max(R.stun || 0, K.freeze); S.hit = { kind: 'freeze', ring: R, t0: G.t, dur: K.freeze }; } // the ring locks: a hand on it can't turn it
+    else if (F.kind === 'tornado') { if (S.spin) S.spin.ring.motor = S.spin.m0; S.spin = { ring: R, left: K.tornado, m0: R.motor || 0 }; R.motor = (Math.random() < 0.5 ? -1 : 1) * Math.min(3.2, 3.6 / R.r); S.hit = { kind: 'tornado', ring: R, t0: G.t, dur: K.tornado }; } // it whips round on its own, whatever the hand does, and the eggs inside tumble
+    else if (F.kind === 'thunder') { // a shock from the strike point: every egg is thrown back toward the middle, the rings jolt
+      for (const e of eggs) { const q = e.body.getPosition(), d = Math.hypot(q.x, q.y) || 1, v = e.body.getLinearVelocity(), f = 3.2 + Math.random() * 1.2; e.body.setLinearVelocity({ x: v.x - (q.x / d) * f + (Math.random() * 2 - 1) * 0.8, y: v.y - (q.y / d) * f + (Math.random() * 2 - 1) * 0.8 }); e.body.setAwake(true); }
+      for (const r of sim.rings) r.stun = Math.max(r.stun || 0, 1); // (every ring jammed a second: felt even with the eggs still in the middle)
+      G.fx.shake = Math.max(G.fx.shake, 0.55); G.fx.flash = 0.6; G.fx.flashColor = '#fff6b0'; S.hit = { kind: 'thunder', t0: G.t, dur: 1, x: A && A.wx, y: A && A.wy };
+    }
+    else if (F.kind === 'glue') { if (!S.glue) S.glue = { base: sim.ringSpeed || 1 }; S.glue.left = K.glue; sim.ringSpeed = S.glue.base * 0.3; S.hit = { kind: 'glue', t0: G.t, dur: K.glue }; }
   });
   if (S.hit) S.hit.p0 = G.t; // (S.hit.t0 is the half's own clock; the corner's badge counts on the page's)
   coopBanner(F.to, I.name + '! ' + I.line, '#ffb3a8');
@@ -5280,7 +5338,7 @@ function coopLand(F) {
 // the tricks that last: a ring the twister spins, rings in glue
 function coopEffects(S, dt) {
   const sim = S.g.sim; if (!sim) return;
-  if (S.spin) { const R = S.spin.ring; R.target = R.body.getAngle() + S.spin.dir * 0.7; if ((S.spin.left -= dt) <= 0) S.spin = null; }
+  if (S.spin && (S.spin.left -= dt) <= 0) { const R = S.spin.ring; R.motor = S.spin.m0; R.target = R.body.getAngle(); S.spin = null; } // the twister lets go: the ring is the hand's again
   if (S.glue && (S.glue.left -= dt) <= 0) { sim.ringSpeed = S.glue.base; S.glue = null; }
 }
 
@@ -5458,6 +5516,10 @@ function coopHalfFx(S) {
   } else if (H.kind === 'tornado' && H.ring) {
     const r = H.ring.r * k; ctx.strokeStyle = 'rgba(127,224,196,0.8)'; ctx.lineWidth = 4;
     for (let q = 0; q < 3; q++) { const an = G.t * 9 + q * 2.09; ctx.beginPath(); ctx.arc(c0.x, c0.y, r + 10, an, an + 0.9); ctx.stroke(); }
+  } else if (H.kind === 'thunder') { // every ring jammed: a crackle of yellow on each
+    ctx.strokeStyle = 'rgba(255,236,120,0.7)'; ctx.lineWidth = Math.max(5, 0.2 * k); ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 10; ctx.setLineDash([10, 7]); ctx.lineDashOffset = -G.t * 90;
+    for (const R of G.sim.rings) { ctx.beginPath(); ctx.arc(c0.x, c0.y, R.r * k, 0, 7); ctx.stroke(); }
+    ctx.setLineDash([]);
   } else if (H.kind === 'glue') {
     ctx.strokeStyle = 'rgba(199,140,255,0.45)'; ctx.lineWidth = Math.max(6, 0.22 * k);
     for (const R of G.sim.rings) { ctx.beginPath(); ctx.arc(c0.x, c0.y, R.r * k, 0, 7); ctx.stroke(); }
@@ -5470,7 +5532,7 @@ function drawCoopFly() {
   CO.fly = CO.fly.filter((V) => !V.land || G.t - V.land < 0.5);
   for (const V of CO.fly) {
     const F = V.F, R0 = CO.geo.r[F.from], R1 = CO.geo.r[F.to];
-    const S0 = F.n ? coopScreen(F.from, R0.w / 2, R0.h * 0.42) : coopScreen(F.from, R0.w - 50 * u - R0.safe.r, R0.h - 60 * u - R0.safe.b), S1 = coopScreen(F.to, R1.w / 2, R1.h * 0.42);
+    const A = coopAimOf(F), S0 = F.n ? (F.back ? coopScreen(F.from, F.back.lx, F.back.ly) : coopScreen(F.from, R0.w / 2, R0.h * 0.42)) : coopScreen(F.from, R0.w - 50 * u - R0.safe.r, R0.h - 60 * u - R0.safe.b), S1 = A ? coopScreen(F.to, A.lx, A.ly) : coopScreen(F.to, R1.w / 2, R1.h * 0.42); // (2026-12-09: at its own ring, not the middle)
     const q = clamp(F.t / F.dur, 0, 1), bend = Math.min(110 * u, CO.geo.r[0].w * 0.28) * ((S0.x + S1.x) / 2 > W_ * 0.55 ? -1 : (S0.x + S1.x) / 2 < W_ * 0.45 ? 1 : F.n % 2 ? -1 : 1); // (it bows toward the middle of the screen, never off its edge)
     const at = (qq) => { const e = qq * qq * (3 - 2 * qq), arc = Math.sin(qq * Math.PI) * bend; return { x: clamp(S0.x + (S1.x - S0.x) * e + arc, 34 * u, W_ - 34 * u), y: S0.y + (S1.y - S0.y) * e }; }; // (mykee 12:45: the way a power takes is a curve, never a straight line)
     let { x, y } = at(q), sz = 48 * u, al = 1;
@@ -5774,7 +5836,7 @@ function drawCoopSetup() {
   let yt = hy + HDR + 10 * s;
   { const nh = 42 * s, db = 42 * s, nw = Math.min(250 * s, colW - db - 10 * s), nx = (wide ? colX + colW / 2 : A.cx) - (nw + 10 * s + db) / 2, sc = CO.nameT && CO.nameT[0] === i && !calm ? 1 + 0.1 * Math.sin(clamp((t - CO.nameT[1]) / 0.3, 0, 1) * Math.PI) : 1, k = popK(0.05, 0.3);
     ctx.save(); ctx.globalAlpha *= clamp(k, 0, 1); ctx.translate(nx + nw / 2, yt + nh / 2); ctx.scale(sc, sc); ctx.translate(-nx - nw / 2, -yt - nh / 2);
-    ui.button('co:name:' + i, PK.names[i], nx, yt, nw, nh, { kind: 'tertiary', size: 19 * s, round: nh / 2 }); ctx.restore();
+    ui.button('co:name:' + i, PK.names[i], nx, yt, nw, nh, { kind: 'tertiary', size: 19 * s, round: nh / 2, icon: ICON.pencil, iconS: 0.85 }); // (a pencil: the name is yours to change) ctx.restore();
     ui.button('co:dice:' + i, '', nx + nw + 10 * s, yt, db, db, { kind: 'gold', round: 13 * s, icon: (c, X, Y, z) => coopDice(c, X, Y, z) });
     CO.nameAt = CO.nameAt || []; CO.nameAt[i] = { x: nx, y: yt, w: nw, h: nh };
     yt += nh + 10 * s; }
@@ -8605,7 +8667,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   else ctx.drawImage(c, 0, 0);
   ctx.restore();
 }
-function renderAll() { xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
+function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
   drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }

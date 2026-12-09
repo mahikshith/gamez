@@ -166,8 +166,8 @@ export function createOpening(env) {
       if (frames === 2 && !calm && env.keep) env.keep(); // the page stands under the cover, its pieces not yet there: kept for the next opening
       if (still) {
         if (frames === 2) swap(); // (0.8.25: the second frame, the one the picture was kept from; the first can still show the home's vault half drawn, grey: mykee's recording)
-        if (kNow() >= 1) end(); // (the circle is the whole screen: the canvas goes back, the cover goes)
-        else if (now - born > wait + len / (rushed ? 3 : 1) + 1.5) end(); // (the clock has the last word)
+        if (kNow() >= 1 && frames >= 2) end(); // (the circle is the whole screen: the canvas goes back, the cover goes; 2026-12-09: never on the first frame, which can be half drawn: a slow boot can reach here then)
+        else if (frames >= 2 && now - (OP.goT ? OP.goT / 1000 : born) > wait + len / (rushed ? 3 : 1) + 1.5) end(); // (the clock has the last word; 2026-12-09: counted from when the circle started, not from the page's birth: a slow boot cut the circle off half way, a jump)
         return;
       }
       if (t0 == null) { if (frames >= BEATS.frames && (calmN >= 2 || now - f1 >= BEATS.wait)) go(false); return; }

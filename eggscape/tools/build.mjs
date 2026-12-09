@@ -105,6 +105,16 @@ Third-party:
   else console.warn('warning: assets/fonts/OFL.txt missing');
 }
 
+// 2026-12-09 the phone shells read the game's script only when the opening is moving (src/index.template.html): with a
+// kept picture, once its circle has started on the compositor; without one, once the start picture has been painted.
+// The file is fetched at once (preload) and run then; a clock makes sure it always runs.
+const LOADER = `<link rel="preload" href="game.js" as="script">
+<script>(function () { var d = document, w = window;
+  w.__loadGame = function () { if (w.__gl) return; w.__gl = 1; var s = d.createElement('script'); s.src = 'game.js'; d.body.appendChild(s); };
+  var op = w.__op || {}, raf = w.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
+  if (op.noShot) raf(function () { raf(function () { try { if (w.EggApp && w.EggApp.openingGo) w.EggApp.openingGo(); } catch (e) {} w.__loadGame(); }); }); // (no picture: the start picture shows, its sun turning, while the game is read)
+  setTimeout(w.__loadGame, 900);
+})();</script>`;
 async function buildOne(label, portal, { minify, sourcemap, zip }) {
   const js = await bundle(portal, { minify, sourcemap });
   // 0.8.21: the two phone shells get the script as its own file, loaded async. An inline script of 4 MB is parsed on
@@ -113,7 +123,7 @@ async function buildOne(label, portal, { minify, sourcemap, zip }) {
   const split = label === 'app' || label === 'ios';
   const html = template
     .replace('<!--PORTAL_HEAD-->', () => HEAD[portal])
-    .replace('<!--GAME_SCRIPT-->', () => (split ? '<script src="game.js" async></script>' : `<script>\n${escapeInline(js)}\n</script>`));
+    .replace('<!--GAME_SCRIPT-->', () => (split ? LOADER : `<script>\n${escapeInline(js)}\n</script>`));
   const dir = join(ROOT, 'dist', label);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });

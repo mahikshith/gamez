@@ -17,7 +17,7 @@ export const COOP = {
     immune: 3, // seconds a hit player is safe
     fly: 1.2, bounce: 0.8, flyMin: 0.5, // the chick's flight across (the target's time to bounce it back), each bounce quicker
     kinds: ['freeze', 'tornado', 'thunder', 'glue'],
-    dur: { freeze: 3, tornado: 1.2, thunder: 0.6, glue: 4 },
+    dur: { freeze: 3, tornado: 2, thunder: 0.6, glue: 4.5 }, // (2026-12-09: the twister and the glue long enough to be felt)
   },
   boosts: ['stone', 'golden', 'sponge', 'nest', 'snips', 'scare'], // one each, free in co-op, on every vault they play
   names: ['Clucky', 'Sunny', 'Peep', 'Nugget', 'Waffles', 'Pip', 'Biscuit', 'Doodle', 'Pebble', 'Mango'],
@@ -30,7 +30,7 @@ export const MODE_INFO = {
 export const PEST_INFO = {
   freeze: { name: 'Frost', line: 'A ring freezes' },
   tornado: { name: 'Twister', line: 'A ring spins' },
-  thunder: { name: 'Thunder', line: 'Eggs jolt' },
+  thunder: { name: 'Thunder', line: 'Rings jam, eggs jolt' },
   glue: { name: 'Glue', line: 'Rings go slow' },
 };
 

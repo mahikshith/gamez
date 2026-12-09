@@ -92,13 +92,16 @@
   // this phone kept at its last opening (main.js shotKeep) inside it, while the game is still being read. opening.js
   // puts the live canvas in the picture's place at the game's first frame (the same page in the same state, the same
   // place and scale: nothing is seen to change). No mask, no main-thread work per frame.
-  if (!doc.body.animate || doc.documentElement.className === 'calm' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-  var raw = localStorage.getItem('eggscape_open_shot'), bar = raw ? raw.indexOf('|') : -1, tries = 0; if (bar < 3) return;
+  if (!doc.body.animate || doc.documentElement.className === 'calm' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { op.noShot = 1; return; }
+  var raw = localStorage.getItem('eggscape_open_shot'), bar = raw ? raw.indexOf('|') : -1, tries = 0; if (bar < 3) { op.noShot = 1; return; }
   (function start() {
     if (op.taken) return; // (the game is up and has started the move itself)
     var W = window.innerWidth, H = window.innerHeight, S = Math.min(242, Math.min(W, H) * 0.8), wh = raw.slice(0, bar).split('x');
     if (!(W > 0 && H > 0)) { if (++tries < 40 && window.requestAnimationFrame) window.requestAnimationFrame(start); return; } // (a shell that has not laid the page out yet)
-    if (Math.abs(+wh[0] - W) > 2 || Math.abs(+wh[1] - H) > 2) return; // (kept at another size or the other way up)
+    if (Math.abs(+wh[0] - W) > 2 || Math.abs(+wh[1] - H) > 2) { // (kept at another size, or the shell has not given the page its final size yet: 2026-12-09, give it a few frames before the picture is given up)
+      if (++tries < 24 && window.requestAnimationFrame) { window.requestAnimationFrame(start); return; }
+      if (Math.abs(+wh[0] / +wh[1] - W / H) > 0.04) { op.noShot = 1; if (window.__loadGame) window.__loadGame(); return; } // (the other way up: no picture this time)
+    }
     var hole = doc.getElementById('spHole'), win = doc.getElementById('spWin'), cam = doc.getElementById('spCam'), cy = H / 2 + S * C.dy, img = new Image(), shot = doc.createElement('canvas'), went = false;
     // 0.8.25: the kept picture is decoded off the main thread FIRST and copied into a canvas, and only then does the move
     // start. On 0.8.24 it was an <img> decoded while the phone painted the circle's first frame (with the game's script
@@ -116,9 +119,13 @@
       op.all = [hole.animate(a, o), img0.animate(b, o), cam.animate(c, o), hole.lastChild.animate([{ opacity: 1 }, { opacity: 0.85, offset: 0.55 }, { opacity: 0 }], o)];
       op.cv = b; op.wait = C.wait; op.g = g; op.W = W; op.H = H; op.S = S; op.still = true;
       try { if (window.EggApp && window.EggApp.openingGo) window.EggApp.openingGo(); } catch (e) {} // (Android 12+: its start screen goes now)
+      // 2026-12-09 (mykee: "stuck for 2 seconds and then circle arises"): the game's script was read the moment the page
+      // began, so it held the main thread before the picture's onload could even run, and the circle waited ~2 s for
+      // it. Now the game is read only once the circle's animations are handed to the compositor (two frames on).
+      if (window.requestAnimationFrame) window.requestAnimationFrame(function () { window.requestAnimationFrame(function () { if (window.__loadGame) window.__loadGame(); }); }); else if (window.__loadGame) window.__loadGame();
     }
     img.onload = function () { if (img.decode) img.decode().then(go, go); else go(); };
-    img.onerror = function () { went = true; }; // (no picture: the game opens the circle itself, as on a first opening)
+    img.onerror = function () { went = true; op.noShot = 1; if (window.__loadGame) window.__loadGame(); }; // (no picture: the game opens the circle itself, as on a first opening)
     img.src = raw.slice(bar + 1);
   })();
 })(); } catch (e) {}</script>

@@ -15,6 +15,7 @@ import { lint as layoutLint, guard as layoutGuard } from './layout-rules.js';
 // rewarded ad looks the same) > tertiary (cool white, slate ink) > hud (dark glass). Spacing scale: 4 8 12 16 24 u.
 
 export const FONT = '"Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+export const HAS_LS = typeof document !== 'undefined' && (() => { try { return 'letterSpacing' in document.createElement('canvas').getContext('2d'); } catch (e) { return false; } })(); // canvas letter spacing (Chrome 99+, Safari 17+)
 
 // palette: ink on cream, cream, outline
 export const C = {
@@ -119,24 +120,32 @@ export class UI {
 
   // Draw text fitted into maxW (shrinks down to 62% of size, then ellipsizes). Returns its rect.
   // o.shadow: colour of a hard drop edge under the glyphs; o.grad: [top, bottom] fill
+  // 2026-12-09 (mykee: "the title font and title sections and letters are congested ... everywhere"): outlined words
+  // get air between their letters, so the outlines of neighbours no longer fuse ("tt" in Settings read as one blob):
+  // 5.5% of the size, on every outlined word and title from 16 px; where its room is tight the air gives way first.
+  // Canvas letterSpacing (a browser without it keeps 0).
+  trackOf(size, o) { return HAS_LS && (o.wave || o.stroke || o.track) && size >= 16 * this.u ? 0.055 : 0; }
   text(str, x, y, o = {}) {
     const ctx = this.ctx;
     let size = o.size || 18 * this.u;
-    const maxW = o.maxW || Infinity, size0 = size, str0 = str;
-    ctx.font = this.font(size);
-    let w = ctx.measureText(str).width;
+    const maxW = o.maxW || Infinity, size0 = size, str0 = str; let trk = this.trackOf(size, o);
+    const fnt = (sz) => { ctx.font = this.font(sz); if (HAS_LS) ctx.letterSpacing = trk ? (trk * sz).toFixed(2) + 'px' : '0px'; };
+    const mw = (q) => ctx.measureText(q).width - (trk ? trk * size : 0); // (the spacing after the last letter is not part of the word)
+    fnt(size);
+    let w = mw(str);
+    for (const t2 of [0.03, 0]) if (w > maxW && trk > t2) { trk = t2; fnt(size); w = mw(str); } // (too wide for its room: the air between the letters gives way before the size does)
     if (w > maxW) {
       // (0.8.23, mykee: "never cut off": a line too long for its room shrinks to fit, down to half its size, before a
       // single letter is dropped; the layout rules still report it as squeezed, to be worded shorter or wrapped)
       const lo = size * 0.5;
       for (let n = 0; n < 4 && w > maxW && size > lo; n++) { // (a font does not scale to the last pixel: step down until it is in)
         size = Math.max(lo, ((size * maxW) / w) * 0.985);
-        ctx.font = this.font(size);
-        w = ctx.measureText(str).width;
+        fnt(size);
+        w = mw(str);
       }
       while (w > maxW && str.length > 2) {
         str = str.slice(0, -2) + '…';
-        w = ctx.measureText(str).width;
+        w = mw(str);
       }
     }
     const align = o.align || 'left';
@@ -211,6 +220,7 @@ export class UI {
     } else paint(str, left, 0);
     const aNow = ctx.globalAlpha;
     ctx.globalAlpha = this.aBase; // as before the kit: text leaves alpha at the base (1 unless a panel is fading in)
+    if (trk) ctx.letterSpacing = '0px';
     const r = { x: left, y: top, w, h: size };
     if ((typeof __DEV__ !== 'undefined' && __DEV__)) this.texts.push({ str, tag: o.tag, size, fit: size / size0, cut: str !== str0, a: aNow, x: left, y: top, w, h: size });
     if (!o.noRecord) this.record(r, o.tag || 'text:' + str, o.group, (typeof __DEV__ !== 'undefined' && __DEV__) ? { kind: 'text', size } : null);
@@ -223,9 +233,12 @@ export class UI {
     return this.text(str, x, y, { grad: o.color ? null : ['#fff8cf', '#ffc22e'], stroke: '#4a2408', strokeW: Math.max(2.5, size * 0.15), shadow: '#4a2408', shadowD: size * 0.075, ...o, size });
   }
 
-  measure(str, size) {
-    this.ctx.font = this.font(size);
-    return this.ctx.measureText(str).width;
+  measure(str, size, o) { // o: the text() options it will be drawn with, for the air between its letters (default: none; a box sized on the bare letters makes text() give the air up, so nothing grows past its room)
+    const ctx = this.ctx, trk = o ? this.trackOf(size, o) : 0;
+    ctx.font = this.font(size); if (trk) ctx.letterSpacing = (trk * size).toFixed(2) + 'px';
+    const w = ctx.measureText(str).width - trk * size;
+    if (trk) ctx.letterSpacing = '0px';
+    return w;
   }
 
   roundRect(x, y, w, h, r) {
@@ -433,7 +446,7 @@ export class UI {
     ctx.moveTo(x + 6 * s, y + h - 4 * s); ctx.lineTo(x + w - 6 * s, y + h - 4 * s);
     ctx.stroke();
     ctx.setLineDash([]);
-    if (text) this.text(text, cx, y + h / 2, { size: o.size || h * 0.6, align: 'center', maxW: w - 20 * s, color: '#fff', stroke: line, strokeW: Math.max(2.5, h * 0.11), shadow: line, wave: o.wave !== false, tag: o.tag, group: o.group, noRecord: o.noRecord });
+    if (text) this.text(text, cx, y + h / 2, { size: o.size || h * 0.6, align: 'center', maxW: w - 20 * s, color: '#fff', stroke: line, strokeW: Math.max(2.5, (o.size || h * 0.6) * 0.15), shadow: line, wave: o.wave !== false, tag: o.tag, group: o.group, noRecord: o.noRecord });
   }
 
   // ---- the one page header (0.8.14 alignment pass): every full page (shop, Settings, Extras, Practice) lays its header
@@ -563,7 +576,7 @@ export class UI {
     const size = o.size || Math.min(22 * u, h * 0.42);
     const iconS = (o.iconS || 1.05) * size;
     const adW = o.ad ? Math.min(34 * u, size * 2) : 0;
-    let lw = label ? this.measure(label, size) : 0;
+    let lw = label ? this.measure(label, size, { stroke: 1 }) : 0;
     const maxLabel = w - 20 * u - (o.icon ? iconS + 8 * u : 0) - adW;
     if (lw > maxLabel) lw = maxLabel;
     const total = lw + (o.icon ? iconS + (label ? 8 * u : 0) : 0) + adW;
@@ -769,6 +782,12 @@ export const ICON = {
     ctx.beginPath(); ctx.rect(cx - s * 0.24, cy - s * 0.06, s * 0.48, s * 0.36); ctx.rect(cx - s * 0.07, cy + s * 0.09, s * 0.14, s * 0.21); ctx.fill('evenodd'); // the door is a hole
   }),
   plus: G_((ctx, cx, cy, s) => { bar(ctx, cx - s * 0.3, cy - s * 0.08, s * 0.6, s * 0.16); bar(ctx, cx - s * 0.08, cy - s * 0.3, s * 0.16, s * 0.6); }),
+  pencil: G_((ctx, cx, cy, s) => { // 2026-12-09: rename (the co-op names)
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-Math.PI / 4); ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-s * 0.3, -s * 0.11, s * 0.5, s * 0.22, s * 0.04) : ctx.rect(-s * 0.3, -s * 0.11, s * 0.5, s * 0.22); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(s * 0.24, -s * 0.11); ctx.lineTo(s * 0.4, 0); ctx.lineTo(s * 0.24, s * 0.11); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }),
   check: G_((ctx, cx, cy, s) => { ctx.strokeStyle = INK; ctx.lineWidth = s * 0.17; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(cx - s * 0.26, cy + s * 0.02); ctx.lineTo(cx - s * 0.07, cy + s * 0.2); ctx.lineTo(cx + s * 0.28, cy - s * 0.2); ctx.stroke(); }),
   sound(on) {
     return G_((ctx, cx, cy, s) => {
