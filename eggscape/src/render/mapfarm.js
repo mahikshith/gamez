@@ -88,11 +88,11 @@ function flower(c, x, y, r, col, mid) { for (let p = 0; p < 5; p++) { const a = 
 // top above it; tap = the touch box (also design units, relative to the foot); pref = the side of the road it sits on;
 // gap = space kept from the road edge; dy = the foot below the stop; rows = how much of its height must keep off the road.
 const LMS = [
-  { kind: 'coop', name: 'Hen House', pref: 1, x0: -66, x1: 74, top: 150, gap: 6, dy: 4, rows: 1, tap: [-62, -146, 72, 6] },
-  { kind: 'hay', name: 'Haystacks', pref: -1, x0: -54, x1: 56, top: 128, gap: 4, dy: -8, rows: 1, tap: [-54, -112, 54, 6] },
-  { kind: 'pond', name: 'Duck Pond', pref: -1, x0: -104, x1: 100, top: 82, gap: 6, dy: 6, rows: 1, tap: [-100, -78, 100, 6] },
-  { kind: 'mill', name: 'Windmill', pref: 1, sc0: 0.9, x0: -50, x1: 50, top: 222, gap: 8, dy: 100, rows: 1, tap: [-40, -150, 40, 8] },
-  { kind: 'barn', name: 'Big Red Barn', pref: 1, x0: -66, x1: 72, top: 178, gap: 6, dy: 0, beside: 1, rows: 1, tap: [-64, -124, 72, 6] },
+  { kind: 'coop', name: 'Hen House', pref: 1, sc0: 0.8, x0: -66, x1: 74, top: 150, gap: 6, dy: 4, rows: 1, tap: [-62, -146, 72, 6] },
+  { kind: 'hay', name: 'Haystacks', pref: -1, sc0: 0.78, x0: -54, x1: 56, top: 128, gap: 4, dy: -8, rows: 1, tap: [-54, -112, 54, 6] },
+  { kind: 'pond', name: 'Duck Pond', pref: -1, sc0: 0.8, x0: -104, x1: 100, top: 82, gap: 6, dy: 6, rows: 1, tap: [-100, -78, 100, 6] },
+  { kind: 'mill', name: 'Windmill', pref: 1, sc0: 0.74, x0: -50, x1: 50, top: 222, gap: 8, dy: 100, rows: 1, tap: [-40, -150, 40, 8] },
+  { kind: 'barn', name: 'Big Red Barn', pref: 1, sc0: 0.8, x0: -66, x1: 72, top: 178, gap: 6, dy: 0, beside: 1, rows: 1, tap: [-64, -124, 72, 6] },
 ];
 export const FARM_LANDMARKS = LMS;
 const PLQ = { w: 60, h: 52, post: 20 }; // the plaque board (design units): board above a short post
@@ -114,6 +114,8 @@ export const SLOTS_4TH = [0, 1, 2, 4, 5];
 // 0.8.17: where a boss's treasure chest stands (main.js drawMap draws it; planStops keeps the plaques clear of it): beside
 // the boss stop on the outer side, unless the screen edge or a neighbouring stop (six a band sit closer) is in the way.
 // -> { x, y (its centre, map space), r (the room kept round the boss stop), cr (the chest's half size) }
+// the stops of band w that have a treasure chest beside them (main.js sets L.chestStops; before that: the boss's, and the Farm's level 6)
+export const chestsOf = (L, w) => (L.chestStops || [bossOf(w) - 1, ...(w === 0 ? [5] : [])]).filter((i) => L.stops[i] && L.stops[i].w === w);
 export function chestSpot(L, i, A, u) {
   const st = L.stops[i], r = Math.max(L.stopR * 1.2, 46 * u), cr = Math.min(L.stopR * 1.14, 34 * u), side = st.x < A.x + A.w / 2 ? -1 : 1, d = r + cr * 1.25, y = st.y - r * 0.15;
   const fits = (cx) => cx - cr >= A.x + 4 * u && cx + cr <= A.x1 - 4 * u;
@@ -139,14 +141,14 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
   const hitsRoad = (x0, x1, y0, y1) => { for (let y = y0; y <= y1 + 0.1; y += 4) { const x = L.pathX(y); if (x + L.roadW * 0.5 > x0 && x - L.roadW * 0.5 < x1) return true; } return false; };
   const hitsLm = (x0, x1, y0, y1) => lms.some((m) => { const r = lmArt(m), k = 10 * u; return x0 < r.x1 - k && x1 > r.x0 + k && y0 < r.y1 - k && y1 > r.y0 + k; });
   // the boss's chest (main.js drawMap draws it where chestSpot says)
-  const bs = L.stops[bossOf(w) - 1], ch = bs ? chestSpot(L, bossOf(w) - 1, A, u) : null, cr = ch ? ch.cr : 0, cR = ch ? ch.r : 0, chX = ch ? ch.x : 0;
-  const hitsChest = (x0, x1, y0, y1) => !!ch && x0 < chX + cr && x1 > chX - cr && y0 < ch.y + cR * 0.15 + cr * 1.4 && y1 > ch.y - cr;
+  const chs = chestsOf(L, w).map((i) => chestSpot(L, i, A, u)); // (2026-12-09: every chest in the band: the Farm holds two, levels 5 and 6)
+  const hitsChest = (x0, x1, y0, y1) => chs.some((ch) => x0 < ch.x + ch.cr * 1.2 && x1 > ch.x - ch.cr * 1.2 && y0 < ch.y + ch.cr * 2.1 && y1 > ch.y - ch.cr * 1.5); // (2026-12-09: the chest as drawn, its bob and the OPEN! tag under it)
   for (let i = 0; i < n; i++) {
     const S = LMSw[i], st = L.stops[i0 + slots[i]];
     let best = null;
     for (const s of [S.pref, -S.pref]) {
-      for (const [sc, ddy] of S.tries || [[1, 0], [1, 14], [0.92, 14], [0.92, 28], [0.85, 30], [0.85, 44]]) { // S.tries: a landmark's own list of sizes and drops
-        const d = u * sc * (S.sc0 || 1), fy = st.y + (S.dy + ddy) * u, y0 = fy - S.top * S.rows * d, sl = (S.x1 - S.x0) * d * 0.1;
+      for (const [sc, ddy] of [...(S.tries || [[1, 0], [1, 14], [0.92, 14], [0.92, 28], [0.85, 30], [0.85, 44]]), [0.76, 20], [0.7, 36], [0.76, -16], [0.64, 50], [0.64, -28]]) { // (2026-12-09: a smaller one before the blind fallback, never cut or over its neighbour) // S.tries: a landmark's own list of sizes and drops
+        const d = u * sc * (S.sc0 || 1) * (w === 0 ? 1 : 0.86), fy =  /* 2026-12-09: every place world's landmarks a little smaller (room for doors, beans, chests) */ st.y + (S.dy + ddy) * u, y0 = fy - S.top * S.rows * d, sl = (S.x1 - S.x0) * d * 0.03; // (2026-12-09: a landmark never cut by the screen edge)
         // start against the road and walk outward until it is clear of the road and the other plaques
         for (let k = 0; k < 80 && !best; k++) {
           const base = S.beside ? (s > 0 ? plq[i].board.x + plq[i].board.w - 12 * u : plq[i].board.x + 12 * u) : L.pathX(st.y) + s * L.roadW * 0.5; // beside: its front stays clear of its own plaque
@@ -191,17 +193,16 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
 // washing line, the vegetable patch, the plough furrows and the pumpkin barrow are gone from the Farm; the barrow now
 // stands in the Wild Woods (with the Woods' own stump and mossy log), see mapscene.js STILL[1] and farmProp below.
 // The chick trio is left to the Woods (it already has one), and the grass drifts are fewer and sparser.
+// 14:35 (mykee: "the first world map looks too much cluttered ... emotion, but not too much cluttered, that does not
+// deviate from the pathway"): the five landmarks are a fifth smaller, the scarecrow, wheat, tree and bush are gone; the
+// life stays (the hen at her stop, the rooster crowing, the goose on the pond, the weasel peeking from the hay).
 const PROPS = [
   // kind, fx, fy, size (units), extra
   ['farmhouse', 0.17, 0.36, 1],
-  ['wheat', 0.88, 0.62, 1],
-  ['scarecrow', 0.9, 0.57, 1],
-  ['tree', 0.95, 0.66, 0.9, {}],
-  ['bush', 0.36, 0.06, 0.8],
   ['roosterPost', 0.9, 0.79, 1],
 ];
 const PBOX = { // half width, height (units) of each prop's box
-  farmhouse: [62, 120], washing: [46, 52], wheat: [52, 70], scarecrow: [18, 66], veg: [56, 40], plough: [56, 46], tree: [44, 120], bush: [26, 30], chicks: [56, 36], roosterPost: [20, 70], barrow: [30, 30],
+  farmhouse: [62, 120], washing: [46, 52], wheat: [52, 70], scarecrow: [18, 66], veg: [56, 40], plough: [56, 46], tree: [44, 120], bush: [26, 30], chicks: [56, 36], roosterPost: [24, 104], barrow: [30, 30],
 };
 function planProps(L, plan) {
   const u = L.u, A = L.A, top = plan.top, BH = L.BH, out = [];
@@ -479,7 +480,7 @@ function farmLane(c, PL, u) { // (19:19 "smoother like world map": clean edges, 
 function drifts(c, L, plan) {
   const u = L.u, A = L.A, top = plan.top, BH = L.BH, R = rng(71);
   const occupied = (x, y) => { const r = L.pathX(y); if (Math.abs(x - r) < L.roadW * 0.5 + 6 * u) return true; for (const m of plan.lms) { const b = lmArt(m); if (x > b.x0 && x < b.x1 && y > b.y0 + (b.y1 - b.y0) * 0.3 && y < b.y1) return true; } return false; };
-  const spots = [[0.05, 0.45], [0.58, 0.48], [0.95, 0.38], [0.66, 0.84], [0.4, 0.95], [0.25, 0.02]]; // (2026-12-09: 11 drifts made the farm busy)
+  const spots = [[0.05, 0.45], [0.95, 0.38], [0.4, 0.95]]; // (2026-12-09: 11 drifts made the farm busy; mykee 14:35 "still cluttered": three)
   for (const [fx, fy] of spots) {
     const cx = A.x + fx * A.w, cy = top + fy * BH, n = 7 + Math.floor(R() * 6);
     for (let k = 0; k < n; k++) { const x = cx + (R() - 0.5) * 70 * u, y = cy + (R() - 0.5) * 30 * u; if (!occupied(x, y)) tuft(c, x, y, (5 + R() * 5) * u, P.g3, P.g1, R); }

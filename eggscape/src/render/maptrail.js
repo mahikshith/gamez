@@ -38,9 +38,9 @@ export function trailPlan(L) {
     for (const strict of [2, 1, 0]) { // 2: clear of everything; 1: may cross a small prop; 0: may cross a landmark's corner too
       for (const k of order) {
         const i = w * 6 + k, st = L.stops[i]; if (!st || best) continue;
-        const free = (b, far) => {
+        const free = (b, far, gate) => {
           if (b.y0 < top + L.BH * 0.02 || b.y1 > top + L.BH * 0.98) return false;
-          for (const h of hard) { if (h.stop === i && !far) continue; if (strict < 1 && h.lm) continue; if (hit(b, h)) return false; }
+          for (const h of hard) { if (h.stop === i && !far) continue; if (strict < 1 && h.lm && !gate) continue; if (hit(b, h)) return false; }
           for (const h of keep) if (hit(b, h)) return false;
           if (strict > 1) for (const h of soft) if (hit(b, h)) return false;
           return true;
@@ -54,7 +54,7 @@ export function trailPlan(L) {
             // the gate: past the stop's own box, before the end's cloud
             const s0 = Math.max(37 * u * 1.0, 30) + 6 * u + (GATE.plankW / 2) * u + 3 * u, g = along(P, clamp(tot * 0.56, s0, tot - 30 * u));
             if (Math.abs(g.x - st.x) < s0 - 1) continue;
-            let ok = free(gateBox(g, u), true);
+            let ok = free(gateBox(g, u), true, true); // (2026-12-09: the gate itself never stands on a landmark)
             for (let q = 0; ok && q < P.length; q++) {
               const p = P[q], d = Math.hypot(p.x - S.x, p.y - S.y);
               if (d < L.stopR * 1.25) continue;

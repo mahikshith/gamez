@@ -11,6 +11,7 @@ import { freeCanvas } from './cvfree.js';
 import { drawStar, drawLock, FONT } from '../ui/ui.js';
 import { drawMapAmb } from './mapamb.js';
 import { drawVillainPortrait } from './villain-art.js';
+import { drawSpiderArt, drawBeetleArt, drawJackArt } from './clockwork.js'; // 2026-12-09: the Shape Lab spider on its own gantry
 import { drawRooster, roosterPose, drawGoose, goosePose } from './allies.js';
 import { drawChick } from './characters.js';
 import { drawSnake } from './snake.js';
@@ -18,7 +19,7 @@ import { drawHenAnim } from './hen.js';
 import { drawEggFriend } from './title.js';
 import * as BEY from './mapbeyond.js'; // 0.8.25 the map's end: clouds, more road, half-seen worlds (mapbeyond.js)
 import { drawCrawler } from './crawlers.js';
-import { PLACE as FARM_PLACE, freeLandmarks, farmProp } from './mapfarm.js'; // 0.8.7: World 1 is one painted farm with landmark stops
+import { PLACE as FARM_PLACE, freeLandmarks, farmProp, chestSpot, chestsOf } from './mapfarm.js'; // 0.8.7: World 1 is one painted farm with landmark stops
 import { PLACE as CAVE_PLACE } from './mapcave.js'; // 0.8.10: World 4, the Crystal Caves, the same way
 import { PLACE as VOLCANO_PLACE, freeSalamanders } from './mapvolcano.js'; // 0.8.12: World 5, the Volcano
 import { PLACE as THIEVES_PLACE, freeThieves } from './mapthieves.js'; // 0.8.12: World 7, the Thieves' Vault
@@ -221,6 +222,53 @@ function beaker(c, x, y, s, liq = '#6aff9a') {
   c.beginPath(); c.moveTo(x - s * 0.08, y - s * 0.7); c.lineTo(x - s * 0.08, y - s * 0.42); c.lineTo(x - s * 0.3, y); c.lineTo(x + s * 0.3, y); c.lineTo(x + s * 0.08, y - s * 0.42); c.lineTo(x + s * 0.08, y - s * 0.7); c.closePath(); c.fillStyle = 'rgba(220,240,255,0.35)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = Math.max(1, s * 0.03); c.stroke();
   c.beginPath(); c.moveTo(x - s * 0.18, y - s * 0.2); c.lineTo(x - s * 0.28, y - s * 0.02); c.lineTo(x + s * 0.28, y - s * 0.02); c.lineTo(x + s * 0.18, y - s * 0.2); c.closePath(); c.fillStyle = liq; c.fill();
 }
+// 2026-12-09 Shape Lab (mykee: "this world looks empty"): toy shape blocks, a chalk board of shapes, the spider's gantry
+const LAB_INK = '#1e2a44';
+function shapes(c, x, y, s) { // a red cube with a green wedge on it, a yellow ball rolled against it, a blue cone
+  shadow(c, x, y, s * 0.5, s * 0.07);
+  const k = s * 0.3, cx = x - s * 0.16, lw = Math.max(1.2, s * 0.03);
+  c.lineJoin = 'round'; c.lineWidth = lw; c.strokeStyle = LAB_INK;
+  c.beginPath(); c.rect(cx - k / 2, y - k, k, k); c.fillStyle = '#e8553e'; c.fill(); c.stroke(); // the cube's face
+  c.beginPath(); c.moveTo(cx - k / 2, y - k); c.lineTo(cx - k / 2 + k * 0.3, y - k * 1.25); c.lineTo(cx + k / 2 + k * 0.3, y - k * 1.25); c.lineTo(cx + k / 2, y - k); c.closePath(); c.fillStyle = '#ff8a6a'; c.fill(); c.stroke(); // its top
+  c.beginPath(); c.moveTo(cx + k / 2, y - k); c.lineTo(cx + k / 2 + k * 0.3, y - k * 1.25); c.lineTo(cx + k / 2 + k * 0.3, y - k * 0.25); c.lineTo(cx + k / 2, y); c.closePath(); c.fillStyle = '#b83a28'; c.fill(); c.stroke(); // its side
+  c.beginPath(); c.moveTo(cx - k * 0.35, y - k * 1.12); c.lineTo(cx + k * 0.05, y - k * 1.75); c.lineTo(cx + k * 0.45, y - k * 1.12); c.closePath(); c.fillStyle = '#5ac86a'; c.fill(); c.stroke(); // the wedge on top
+  const bx = x + s * 0.2, r = s * 0.12; c.beginPath(); c.arc(bx, y - r, r, 0, TAU); c.fillStyle = '#ffd23a'; c.fill(); c.stroke(); c.beginPath(); c.arc(bx - r * 0.35, y - r * 1.35, r * 0.28, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.7)'; c.fill();
+  const qx = x + s * 0.42; c.beginPath(); c.moveTo(qx - s * 0.09, y); c.lineTo(qx, y - s * 0.3); c.lineTo(qx + s * 0.09, y); c.closePath(); c.fillStyle = '#4a8ef0'; c.fill(); c.stroke();
+}
+function board(c, x, y, s) { // a chalk board on an easel with the lab's lesson: shapes, and an egg = circle + love
+  shadow(c, x, y, s * 0.42, s * 0.06);
+  const lw = Math.max(1.2, s * 0.03); c.lineCap = 'round'; c.lineWidth = lw * 1.6; c.strokeStyle = '#7a4a22';
+  c.beginPath(); c.moveTo(x - s * 0.3, y); c.lineTo(x - s * 0.1, y - s); c.moveTo(x + s * 0.3, y); c.lineTo(x + s * 0.1, y - s); c.moveTo(x, y - s * 0.95); c.lineTo(x + s * 0.06, y - s * 0.1); c.stroke(); // the legs
+  const bx = x - s * 0.4, by = y - s * 0.98, bw = s * 0.8, bh = s * 0.52;
+  c.fillStyle = '#a8763e'; c.fillRect(bx - s * 0.04, by - s * 0.04, bw + s * 0.08, bh + s * 0.08); c.fillStyle = '#24463a'; c.fillRect(bx, by, bw, bh);
+  c.fillStyle = '#a8763e'; c.fillRect(bx - s * 0.02, by + bh + s * 0.04, bw + s * 0.04, s * 0.03); // the chalk ledge
+  c.strokeStyle = 'rgba(240,250,240,0.85)'; c.lineWidth = lw;
+  c.beginPath(); c.arc(bx + bw * 0.18, by + bh * 0.32, bh * 0.16, 0, TAU); c.stroke(); // a circle
+  c.beginPath(); c.moveTo(bx + bw * 0.38, by + bh * 0.48); c.lineTo(bx + bw * 0.48, by + bh * 0.14); c.lineTo(bx + bw * 0.58, by + bh * 0.48); c.closePath(); c.stroke(); // a triangle
+  c.strokeRect(bx + bw * 0.68, by + bh * 0.16, bh * 0.32, bh * 0.32); // a square
+  c.beginPath(); c.ellipse(bx + bw * 0.22, by + bh * 0.76, bh * 0.1, bh * 0.13, 0, 0, TAU); c.stroke(); // an egg ...
+  c.beginPath(); c.moveTo(bx + bw * 0.36, by + bh * 0.72); c.lineTo(bx + bw * 0.46, by + bh * 0.72); c.moveTo(bx + bw * 0.36, by + bh * 0.8); c.lineTo(bx + bw * 0.46, by + bh * 0.8); c.stroke(); // = ...
+  c.fillStyle = 'rgba(255,170,190,0.9)'; const hx = bx + bw * 0.62, hy = by + bh * 0.74, hr = bh * 0.07; c.beginPath(); c.moveTo(hx, hy + hr * 1.4); c.bezierCurveTo(hx - hr * 2, hy, hx - hr, hy - hr * 1.3, hx, hy - hr * 0.3); c.bezierCurveTo(hx + hr, hy - hr * 1.3, hx + hr * 2, hy, hx, hy + hr * 1.4); c.fill(); // ... a heart
+  c.fillStyle = '#fff'; c.fillRect(bx + bw * 0.8, by + bh + s * 0.015, s * 0.07, s * 0.025); // a stick of chalk
+}
+// 2026-12-09 Gator Bayou (it read thin): an old rowing boat tied to a post, a clump of cattails
+function boat(c, x, y, s) {
+  const lw = Math.max(1.2, s * 0.025);
+  c.beginPath(); c.ellipse(x, y - s * 0.04, s * 0.62, s * 0.12, 0, 0, TAU); c.fillStyle = 'rgba(40,70,40,0.55)'; c.fill(); // its water
+  c.beginPath(); c.moveTo(x - s * 0.52, y - s * 0.26); c.quadraticCurveTo(x - s * 0.36, y, x, y - s * 0.02); c.quadraticCurveTo(x + s * 0.4, y, x + s * 0.56, y - s * 0.3); c.lineTo(x - s * 0.52, y - s * 0.26); c.closePath();
+  c.fillStyle = '#8a5a2e'; c.fill(); c.strokeStyle = '#4a2c12'; c.lineWidth = lw; c.stroke();
+  c.strokeStyle = '#b07a44'; c.beginPath(); c.moveTo(x - s * 0.44, y - s * 0.17); c.quadraticCurveTo(x, y - s * 0.08, x + s * 0.46, y - s * 0.2); c.stroke(); // a plank line
+  c.fillStyle = '#6a4220'; c.fillRect(x - s * 0.1, y - s * 0.3, s * 0.2, s * 0.05); // the seat
+  c.strokeStyle = '#5a3a1a'; c.lineWidth = lw * 1.4; c.beginPath(); c.moveTo(x + s * 0.05, y - s * 0.28); c.lineTo(x + s * 0.5, y - s * 0.55); c.stroke(); // an oar
+  const px = x - s * 0.72; c.fillStyle = '#6a4a2a'; c.fillRect(px - s * 0.04, y - s * 0.55, s * 0.08, s * 0.55); // the post, and the rope to it
+  c.strokeStyle = '#d8c08a'; c.lineWidth = lw * 0.8; c.beginPath(); c.moveTo(px, y - s * 0.42); c.quadraticCurveTo(px + s * 0.12, y - s * 0.2, x - s * 0.5, y - s * 0.26); c.stroke();
+}
+function reeds(c, x, y, s) {
+  const lw = Math.max(1.2, s * 0.03); c.lineCap = 'round';
+  for (let q = 0; q < 6; q++) { const dx = (q - 2.5) * s * 0.1, h = s * (0.6 + ((q * 37) % 5) * 0.08), lean = ((q * 13) % 5 - 2) * s * 0.03;
+    c.strokeStyle = '#4a7a3a'; c.lineWidth = lw; c.beginPath(); c.moveTo(x + dx, y); c.quadraticCurveTo(x + dx, y - h * 0.5, x + dx + lean, y - h); c.stroke();
+    if (q % 2 === 0) { c.fillStyle = '#7a4a24'; c.beginPath(); c.ellipse(x + dx + lean * 0.9, y - h * 0.86, s * 0.035, s * 0.1, lean / s, 0, TAU); c.fill(); } }
+}
 function cloud(c, x, y, s, col = 'rgba(255,255,255,0.9)') { for (const [dx, dy, r] of [[-0.35, 0, 0.28], [0, -0.14, 0.36], [0.36, 0, 0.27], [0, 0.06, 0.3]]) blobAt(c, x + dx * s, y + dy * s, r * s, col); }
 function nest(c, x, y, s) {
   c.beginPath(); c.ellipse(x, y, s * 0.55, s * 0.2, 0, 0, TAU); c.fillStyle = '#8a5a26'; c.fill();
@@ -240,8 +288,8 @@ const STILL = [
   [['peak', 0.95, 'A', 0.5, 170], ['rock', 0.74, 'A', 0.5, 66, '#5a6578', '#9aa6b8'], ['peak', 0.5, 'A', 0.5, 130], ['rock', 0.3, 'A', 0.5, 56, '#5a6578', '#9aa6b8'], ['peak', 0.12, 'A', 0.6, 110]],
   [['vault', 0.95, 'A', 0.5, 110], ['coins', 0.74, 'A', 0.55, 60], ['crate', 0.56, 'A', 0.4, 64], ['coins', 0.36, 'A', 0.6, 50], ['crate', 0.16, 'A', 0.5, 56]],
   [['coral', 0.95, 'A', 0.4, 110], ['weed', 0.78, 'A', 0.6, 90], ['coral', 0.56, 'A', 0.5, 90, '#ffb03a'], ['rock', 0.36, 'A', 0.5, 60, '#2a6a8a', '#5aa0c0'], ['coral', 0.15, 'A', 0.55, 90, '#b86af0']],
-  [['cypress', 0.95, 'A', 0.5, 130], ['swamp', 0.72, 'A', 0.5, 80], ['cypress', 0.5, 'A', 0.6, 110], ['swamp', 0.3, 'A', 0.5, 70], ['cypress', 0.12, 'A', 0.4, 100]],
-  [['beaker', 0.93, 'A', 0.5, 70], ['gearS', 0.72, 'A', 0.5, 50], ['beaker', 0.52, 'A', 0.55, 60, '#ff7ad0'], ['gearS', 0.3, 'A', 0.5, 40], ['beaker', 0.12, 'A', 0.5, 56, '#7ad0ff']],
+  [['cypress', 0.95, 'A', 0.5, 130], ['reeds', 0.84, 'A', 0.6, 76], ['swamp', 0.72, 'A', 0.5, 80], ['boat', 0.56, 'A', 0.5, 66], ['cypress', 0.5, 'A', 0.6, 110], ['reeds', 0.4, 'A', 0.4, 70], ['swamp', 0.3, 'A', 0.5, 70], ['cypress', 0.12, 'A', 0.4, 100]],
+  [['beaker', 0.93, 'A', 0.5, 70], ['board', 0.8, 'A', 0.6, 84], ['gearS', 0.72, 'A', 0.5, 50], ['shapes', 0.62, 'A', 0.4, 92], ['beaker', 0.52, 'A', 0.55, 60, '#ff7ad0'], ['gearS', 0.3, 'A', 0.5, 40], ['shapes', 0.22, 'A', 0.6, 76], ['beaker', 0.12, 'A', 0.5, 56, '#7ad0ff']],
 ];
 // live cast: placed on the other side of the road from the still props at about the same height where possible
 const CAST = [
@@ -254,17 +302,18 @@ const CAST = [
   [['chameleon', 0.84, 'A', 0.5, 140], ['eagle', 0.62, 'A', 0.5, 130], ['goose', 0.36, 'A', 0.5, 90], ['bolt', 0.24, 'A', 0.5, 70]],
   [['weasel', 0.84, 'A', 0.5, 140], ['rats', 0.6, 'A', 0.5, 130], ['rooster', 0.38, 'A', 0.5, 96], ['weasel', 0.18, 'A', 0.5, 120]],
   [['puffer', 0.84, 'A', 0.5, 110], ['fish', 0.64, 'A', 0.5, 130], ['hermit', 0.46, 'A', 0.5, 120], ['jelly', 0.28, 'A', 0.5, 110], ['bubbles', 0.1, 'A', 0.5, 60]],
-  [['gator', 0.86, 'A', 0.5, 160], ['turtle', 0.62, 'A', 0.5, 130], ['frog', 0.42, 'A', 0.5, 110], ['mosquito', 0.22, 'A', 0.5, 100]],
-  [['spider', 0.84, 'A', 0.5, 120], ['beetle', 0.62, 'A', 0.5, 130], ['jack', 0.4, 'A', 0.5, 120], ['gearLive', 0.18, 'A', 0.5, 90]],
+  [['fireflies', 0.86, 'A', 0.5, 80], ['gator', 0.76, 'A', 0.5, 120], ['turtle', 0.62, 'A', 0.5, 120], ['frog', 0.42, 'A', 0.5, 100], ['fireflies', 0.32, 'A', 0.5, 70], ['mosquito', 0.22, 'A', 0.5, 90]],
+  [['spider', 0.84, 'A', 0.5, 120], ['conveyor', 0.7, 'A', 0.5, 150], ['beetle', 0.56, 'A', 0.5, 130], ['coil', 0.44, 'A', 0.5, 90], ['jack', 0.32, 'A', 0.5, 120], ['gearLive', 0.16, 'A', 0.5, 90]],
 ];
 
 // Where everything in a band goes, worked out once per layout: the cast first (they are the stars), then the still
 // props; each tries its height and the roomier side of the road, then the other side, then a little up or down, and
 // is left out rather than drawn over something else. Boxes: x +- half, foot y, height h.
-const TALL = { barrow: 0.5, log: 0.32, stump: 0.5, barn: 0.8, tree: 1.05, pine: 1.25, hay: 0.7, windmill: 1.2, fence: 0.75, mushroom: 0.9, bush: 0.45, lake: 0.75, snowman: 1.05, crystal: 1, stalag: 1, volcano: 0.95, rock: 0.55, lava: 0.6, peak: 1, vault: 0.95, coins: 0.35, crate: 0.6, coral: 1, weed: 0.95, cypress: 1.25, swamp: 0.55, beaker: 0.75, gearS: 1,
+const TALL = { boat: 0.6, reeds: 0.9, fireflies: 1.2, shapes: 0.6, board: 1.02, conveyor: 0.5, coil: 1.2, barrow: 0.5, log: 0.32, stump: 0.5, barn: 0.8, tree: 1.05, pine: 1.25, hay: 0.7, windmill: 1.2, fence: 0.75, mushroom: 0.9, bush: 0.45, lake: 0.75, snowman: 1.05, crystal: 1, stalag: 1, volcano: 0.95, rock: 0.55, lava: 0.6, peak: 1, vault: 0.95, coins: 0.35, crate: 0.6, coral: 1, weed: 0.95, cypress: 1.25, swamp: 0.55, beaker: 0.75, gearS: 1,
   henNest: 1.15, rooster: 1.05, goose: 0.8, weaselHay: 0.75, chicks: 0.4, snakeBranch: 1.75, snake: 0.4, butterflies: 0.8, gecko: 0.9, skater: 0.5, snowfall: 1.6, rats: 0.6, spike: 0.75, sparkle: 0.9, salamander: 0.85, embers: 1.2, smoke: 1.8, eagle: 1.3, chameleon: 0.85, bolt: 1.9, weasel: 0.75, puffer: 1, fish: 0.9, hermit: 0.75, jelly: 1.1, bubbles: 1.6, gator: 0.75, turtle: 0.65, frog: 0.75, mosquito: 1, spider: 1.45, beetle: 0.6, jack: 0.85, gearLive: 0.85 };
-const WIDE = { barrow: 0.52, log: 0.58, stump: 0.42, spider: 0.55, barn: 0.55, windmill: 0.6, fence: 0.62, lake: 1.15, lava: 0.95, volcano: 0.78, peak: 0.62, swamp: 1.05, snakeBranch: 0.85, chicks: 0.7, henNest: 0.55, rats: 0.55, weasel: 0.6, fish: 0.6, gator: 0.8, eagle: 0.8, snake: 0.7 };
-const AIRY = { eagle: 1, snowfall: 1, sparkle: 1, embers: 1, smoke: 1, butterflies: 1, bubbles: 1, bolt: 1 }; // effects: may sit over other things
+const WIDE = { boat: 0.8, reeds: 0.35, shapes: 0.55, board: 0.46, conveyor: 0.88, coil: 0.5, barrow: 0.52, log: 0.58, stump: 0.42, spider: 0.55, barn: 0.55, windmill: 0.6, fence: 0.62, lake: 1.15, lava: 0.95, volcano: 0.78, peak: 0.62, swamp: 1.05, snakeBranch: 0.85, chicks: 0.7, henNest: 0.55, rats: 0.55, weasel: 0.6, fish: 0.6, gator: 0.8, eagle: 0.8, snake: 0.7 };
+const AIRY = { fireflies: 1, eagle: 1, snowfall: 1, sparkle: 1, embers: 1, smoke: 1, butterflies: 1, bubbles: 1, bolt: 1 }; // effects: may sit over other things
+const EDGE_SAFE = { boat: 1, board: 1, shapes: 1, reeds: 1 }; // 2026-12-09: still props that read wrong when the screen edge cuts them
 function bandLayout(L, w) {
   L._bl = L._bl || {};
   if (L._bl[w]) return L._bl[w];
@@ -272,6 +321,7 @@ function bandLayout(L, w) {
   const sign = MS_SIGN(L, w);
   boxes.push(sign);
   if (L.sideKeep) boxes.push(...L.sideKeep(w)); // 0.8.17: the side quest's door and trail (render/mapside.js) keep their room
+  for (const i of chestsOf(L, w)) { const c = chestSpot(L, i, L.A, u); boxes.push({ x0: c.x - c.cr * 1.25, x1: c.x + c.cr * 1.25, y0: c.y - c.cr * 1.6, y1: c.y + c.cr * 2.1 }); } // 2026-12-09: and the treasure chests with their OPEN! tags
   const BIG = { barn: 1, windmill: 1, volcano: 1, peak: 1, vault: 1, cypress: 1, lake: 1, lava: 1, swamp: 1 };
   const still = (STILL[w] || []).map((e, i) => ['still', e, i]);
   const items = [...still.filter((q) => BIG[q[1][0]]), ...(CAST[w] || []).map((e, i) => ['cast', e, i]), ...still.filter((q) => !BIG[q[1][0]])]; // the set pieces, the cast, then the small props
@@ -287,7 +337,7 @@ function bandLayout(L, w) {
           if (!p.fit) continue;
           const b = { x0: p.x - half, x1: p.x + half, y0: p.y - h, y1: p.y };
           if (b.y0 < L.bandTop(w) - 40 * u) continue;
-          if (kind2 === 'cast' && !airy && (b.x0 < L.A.x - 2 * u || b.x1 > L.A.x1 + 2 * u)) continue; // 0.8.17: a creature whole on the screen, never cut by its edge
+          if (!airy && (kind2 === 'cast' || EDGE_SAFE[k]) && (b.x0 < L.A.x - 2 * u || b.x1 > L.A.x1 + 2 * u)) continue; // 0.8.17: a creature whole on the screen, never cut by its edge
           if (!airy && boxes.some((q) => b.x0 < q.x1 + 4 * u && b.x1 > q.x0 - 4 * u && b.y0 < q.y1 + 2 * u && b.y1 > q.y0 - 2 * u)) continue;
           got = { x: p.x, y: p.y, s, side: p.side, box: b }; break;
         }
@@ -334,9 +384,13 @@ function drawStill(c, L, w, e, i) {
     case 'coral': coral(c, x, y, s, o || '#ff6a7a'); break;
     case 'weed': break; // live (it sways)
     case 'cypress': cypress(c, x, y, s); break;
+    case 'boat': boat(c, x, y, s); break;
+    case 'reeds': reeds(c, x, y, s); break;
     case 'swamp': pond(c, x, y - s * 0.2, s * 1, s * 0.34, ['#6a8a5a', '#3a5a3a', 'rgba(20,40,20,0.4)']); lily(c, x - s * 0.4, y - s * 0.24, s * 0.4); lily(c, x + s * 0.3, y - s * 0.12, s * 0.3); break;
     case 'beaker': beaker(c, x, y, s, o || '#6aff9a'); break;
     case 'gearS': gear(c, x, y - s * 0.5, s * 0.45, '#6a7a98', 9, 0.2); break;
+    case 'shapes': shapes(c, x, y, s); break;
+    case 'board': board(c, x, y, s); break;
     default: break;
   }
 }
@@ -649,7 +703,7 @@ function drawLive(ctx, L, w, e, i, t, calm) {
       hay(ctx, x, y, s);
       break;
     }
-    case 'chicks': for (let q = 0; q < 3; q++) { const ph = tt * 2 + q * 2.1, dx = (q - 1) * s * 0.42 + (calm ? 0 : Math.sin(tt * 0.6 + q) * s * 0.12); drawChick(ctx, x + dx, y - s * 0.16, s * 0.34, tt + q, 0, calm ? 0 : Math.max(0, Math.sin(ph)) ); } break;
+    case 'chicks': chickTrio(ctx, x, y, s, tt, calm); break;
     case 'snakeBranch': snakeOnBranch(ctx, x, y, s, tt, face, calm); break;
     case 'snake': { const pts = []; for (let q = 0; q <= 22; q++) { const v = q / 22; pts.push({ x: x + face * (s * 0.5 - v * s) , y: y - s * 0.12 + Math.sin(v * 6 - tt * 3) * s * 0.07 }); } bush(ctx, x - face * s * 0.6, y, s * 0.5); drawSnake(ctx, pts, s * 0.05, tt, { skin: 'emerald' }); break; }
     case 'butterflies': for (let q = 0; q < 3; q++) { const a = tt * 0.8 + q * 2.1, bx = x + Math.sin(a) * s * 0.5, by = y - s * 0.5 + Math.sin(a * 1.7) * s * 0.25, f = calm ? 1 : Math.abs(Math.sin(tt * 12 + q)); ctx.fillStyle = ['#ffd23a', '#ff8ab0', '#8ad0ff'][q]; ctx.beginPath(); ctx.ellipse(bx - 4 * u * f, by, 4 * u * f, 6 * u, -0.3, 0, TAU); ctx.ellipse(bx + 4 * u * f, by, 4 * u * f, 6 * u, 0.3, 0, TAU); ctx.fill(); } break;
@@ -686,15 +740,104 @@ function drawLive(ctx, L, w, e, i, t, calm) {
     case 'turtle': { ctx.fillStyle = '#6a4a2a'; ctx.beginPath(); ctx.ellipse(x, y - s * 0.06, s * 0.55, s * 0.1, 0, 0, TAU); ctx.fill(); port('turtle', s * 0.8, y - s * 0.34); break; }
     case 'frog': lily(ctx, x, y - s * 0.06, s * 0.9); port('frog', s * 0.7, y - s * 0.55); break;
     case 'mosquito': roam('mosquito', s, y - s * 0.6 + (calm ? 0 : Math.sin(tt * 3) * s * 0.04), s * 0.3, 1.8, 0.7); break;
-    case 'spider': { const sw = calm ? 0 : Math.sin(tt * 1.3) * 0.2; ctx.strokeStyle = 'rgba(220,230,255,0.7)'; ctx.lineWidth = 1.2 * u; const ax = x, ay = y - s * 1.4, bx = ax + Math.sin(sw) * s * 0.7, by = ay + Math.cos(sw) * s * 0.7; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); port('spider', s * 0.8, by + s * 0.1, bx); break; }
-    case 'beetle': roam('beetle', s, y - s * 0.3, s * 0.25, 3, 1.3); break;
-    case 'jack': port('jack', s * 0.9, y - s * 0.4); break;
+    case 'spider': { // 2026-12-09 (mykee: "hanging from nothing"): a brass gantry with a web strung in its corner; the
+      // clockwork spider walks the beam, stops over the web and spins (a silk line runs down to it), then walks on
+      const bw = s * 0.5, by = y - s * 0.92, th = s * 0.07, lw = Math.max(1.2, s * 0.025);
+      shadow(ctx, x, y, bw + s * 0.1, s * 0.05);
+      for (const px of [x - bw, x + bw]) { ctx.fillStyle = '#7a5a26'; ctx.fillRect(px - s * 0.035, by, s * 0.07, y - by); ctx.fillStyle = '#c99a44'; ctx.fillRect(px - s * 0.035, by, s * 0.025, y - by); ctx.fillStyle = '#5a4018'; ctx.fillRect(px - s * 0.08, y - s * 0.03, s * 0.16, s * 0.03); }
+      ctx.fillStyle = '#7a5a26'; ctx.fillRect(x - bw - s * 0.08, by - th, bw * 2 + s * 0.16, th); ctx.fillStyle = '#d8aa50'; ctx.fillRect(x - bw - s * 0.08, by - th, bw * 2 + s * 0.16, th * 0.4);
+      ctx.fillStyle = '#5a4018'; for (let q = 0; q < 6; q++) { ctx.beginPath(); ctx.arc(x - bw + (q / 5) * bw * 2, by - th * 0.5, s * 0.012, 0, TAU); ctx.fill(); }
+      // the web: a fan in the corner under the beam by the left post (spokes and sagging rings), with a glint that runs round it
+      const wx = x - bw + s * 0.035, wy = by, R = s * 0.5, N = 7, ang = (k) => (k / (N - 1)) * Math.PI / 2;
+      ctx.strokeStyle = 'rgba(232,242,255,0.8)'; ctx.lineWidth = lw * 0.7; ctx.beginPath();
+      for (let k = 0; k < N; k++) { ctx.moveTo(wx, wy); ctx.lineTo(wx + Math.cos(ang(k)) * R, wy + Math.sin(ang(k)) * R); }
+      for (const rr of [0.25, 0.45, 0.65, 0.85]) for (let k = 0; k < N - 1; k++) { const a0 = ang(k), a1 = ang(k + 1), am = (a0 + a1) / 2, r0 = rr * R; ctx.moveTo(wx + Math.cos(a0) * r0, wy + Math.sin(a0) * r0); ctx.quadraticCurveTo(wx + Math.cos(am) * r0 * 0.86, wy + Math.sin(am) * r0 * 0.86, wx + Math.cos(a1) * r0, wy + Math.sin(a1) * r0); }
+      ctx.stroke();
+      if (!calm) { const g = (tt * 0.35) % 1, ga = ang(Math.floor(g * (N - 1))) + 0.1, gr = (0.3 + 0.5 * ((tt * 0.7) % 1)) * R; ctx.save(); ctx.globalAlpha = Math.sin(g * Math.PI); blobAt(ctx, wx + Math.cos(ga) * gr, wy + Math.sin(ga) * gr, 2.2 * u, '#ffffff'); ctx.restore(); }
+      // the spider: walks 3 s across, rests 1.8 s at each end; at the web end it spins
+      const P = calm ? { dx: -bw * 0.55, f: 1 } : pace(tt * 0.9, bw * 0.55, 3, 1.8), sx = x + P.dx, moving = !calm && Math.abs(P.f) === 1 && Math.abs(Math.abs(P.dx) - bw * 0.55) > 0.5;
+      const atWeb = !moving && P.dx < 0;
+      if (atWeb && !calm) { ctx.strokeStyle = 'rgba(240,248,255,0.85)'; ctx.lineWidth = lw * 0.6; ctx.beginPath(); ctx.moveTo(sx, by - th); ctx.lineTo(wx + R * 0.3, wy + R * 0.3); ctx.stroke(); }
+      ctx.save(); ctx.translate(sx, by - th); ctx.scale(P.f < 0 ? -1 : 1, 1); drawSpiderArt(ctx, s * 0.58, tt, { gait: tt * 0.8, moving, spin: atWeb ? 1 : 0, eye: 'hot', key: tt * 6 }); ctx.restore();
+      break;
+    }
+    case 'conveyor': { // shape blocks ride a belt into a crate; the rollers turn, each block tips over the end and drops in
+      const half = s * 0.5, by = y - s * 0.22, rr = s * 0.08, lw = Math.max(1.2, s * 0.025);
+      shadow(ctx, x, y, half + s * 0.1, s * 0.05);
+      ctx.fillStyle = '#4a5878'; for (const lx of [x - half * 0.8, x + half * 0.3]) ctx.fillRect(lx - s * 0.03, by, s * 0.06, y - by); // the legs
+      ctx.fillStyle = '#2a3148'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - half - rr, by - rr, half * 2 + rr * 2, rr * 2, rr) : ctx.rect(x - half - rr, by - rr, half * 2 + rr * 2, rr * 2); ctx.fill();
+      const run = calm ? 0 : tt * s * 0.18; ctx.strokeStyle = '#5a6a90'; ctx.lineWidth = lw; ctx.beginPath(); for (let q = 0; q < 8; q++) { const lx = x - half + ((q * half * 0.25 + run) % (half * 2)); ctx.moveTo(lx, by - rr * 0.9); ctx.lineTo(lx, by - rr * 0.4); } ctx.stroke(); // the belt's ridges move
+      for (const ex of [x - half, x + half]) { gear(ctx, ex, by, rr * 0.8, '#8a9ab8', 6, calm ? 0 : tt * 2.6); }
+      const cols = ['#e8553e', '#ffd23a', '#4a8ef0', '#5ac86a'];
+      for (let q = 0; q < 3; q++) { // each block: along the belt, then over the end and down into the crate
+        const k = calm ? q / 3 : ((tt * 0.16 + q / 3) % 1), along = Math.min(1, k / 0.8), fall = Math.max(0, (k - 0.8) / 0.2);
+        const bx = x - half * 0.85 + along * half * 1.75 + fall * s * 0.12, byy = by - rr + fall * fall * s * 0.3, z = s * 0.17, col = cols[(q + Math.floor(calm ? 0 : tt * 0.16 + q / 3)) % 4];
+        ctx.save(); ctx.translate(bx, byy); ctx.rotate(fall * 1.4); ctx.globalAlpha = 1 - fall * 0.8; ctx.fillStyle = col; ctx.strokeStyle = LAB_INK; ctx.lineWidth = lw;
+        ctx.beginPath(); if (q === 0) ctx.rect(-z / 2, -z, z, z); else if (q === 1) ctx.arc(0, -z / 2, z / 2, 0, TAU); else { ctx.moveTo(-z / 2, 0); ctx.lineTo(0, -z); ctx.lineTo(z / 2, 0); ctx.closePath(); } ctx.fill(); ctx.stroke(); ctx.restore();
+      }
+      crate(ctx, x + half + s * 0.2, y, s * 0.55);
+      break;
+    }
+    case 'coil': { // a spark coil: copper windings, a silver ring on top; every few seconds it crackles and a bolt jumps to its own little rod
+      const lw = Math.max(1.2, s * 0.025), top = y - s * 0.95;
+      shadow(ctx, x, y, s * 0.26, s * 0.05);
+      ctx.fillStyle = '#3a4460'; ctx.fillRect(x - s * 0.18, y - s * 0.12, s * 0.36, s * 0.12);
+      ctx.fillStyle = '#b8642a'; ctx.fillRect(x - s * 0.08, top + s * 0.1, s * 0.16, y - s * 0.12 - top - s * 0.1);
+      ctx.strokeStyle = '#e8a060'; ctx.lineWidth = lw * 0.7; ctx.beginPath(); for (let q = top + s * 0.14; q < y - s * 0.14; q += s * 0.045) { ctx.moveTo(x - s * 0.08, q); ctx.lineTo(x + s * 0.08, q + s * 0.02); } ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x, top + s * 0.06, s * 0.2, s * 0.08, 0, 0, TAU); ctx.fillStyle = '#c8d4e8'; ctx.fill(); ctx.strokeStyle = LAB_INK; ctx.lineWidth = lw; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x - s * 0.05, top + s * 0.03, s * 0.08, s * 0.025, 0, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fill();
+      const rx = x + s * 0.42; ctx.fillStyle = '#6a7a98'; ctx.fillRect(rx - s * 0.015, y - s * 0.5, s * 0.03, s * 0.5); blobAt(ctx, rx, y - s * 0.5, s * 0.04, '#c8d4e8'); // the rod it fires at
+      if (!calm) { const k = tt % 3.4; if (k < 0.5) { const fl = Math.floor(tt * 24); ctx.save(); ctx.globalAlpha = 0.6 + 0.4 * Math.sin(fl); ctx.strokeStyle = '#bfe8ff'; ctx.lineWidth = lw * 1.4; ctx.shadowColor = '#7ad0ff'; ctx.shadowBlur = 8 * u; ctx.beginPath(); ctx.moveTo(x + s * 0.18, top + s * 0.06); for (let q = 1; q < 6; q++) { const f = q / 6; ctx.lineTo(lerp(x + s * 0.18, rx, f) + ((fl * 7 + q * 13) % 5 - 2) * s * 0.012, lerp(top + s * 0.06, y - s * 0.5, f) + ((fl * 11 + q * 7) % 5 - 2) * s * 0.02); } ctx.lineTo(rx, y - s * 0.5); ctx.stroke(); ctx.restore(); }
+        else if (k < 0.9) { ctx.save(); ctx.globalAlpha = (0.9 - k) / 0.4 * 0.5; blobAt(ctx, x, top + s * 0.06, s * 0.28, 'rgba(160,220,255,0.6)'); ctx.restore(); } } // the glow fades
+      break;
+    }
+    case 'fireflies': if (!calm) for (let q = 0; q < 7; q++) { // each its own slow loop and its own blink, never in step
+        const sp = 0.3 + (q % 4) * 0.09, a = tt * sp + q * 1.9, fx = x + Math.sin(a) * s * (0.4 + (q % 3) * 0.12), fy = y - s * (0.35 + (q % 4) * 0.18) + Math.sin(a * 1.6 + q) * s * 0.1;
+        const on = Math.max(0, Math.sin(tt * (1.1 + (q % 5) * 0.23) + q * 2.7)); if (on < 0.05) continue;
+        ctx.save(); ctx.globalAlpha = on; blobAt(ctx, fx, fy, 6 * u, 'rgba(230,255,120,0.25)'); blobAt(ctx, fx, fy, 2.2 * u, '#f4ffb0'); ctx.restore(); }
+      break;
+    case 'beetle': { // 2026-12-09: on the ground, not on a floating brass plank: it trundles to and fro, its lamp on, its key turning
+      const P = calm ? { dx: 0, f: face } : pace(tt, s * 0.28, 3, 1.3), moving = !calm && Math.abs(P.f) === 1;
+      shadow(ctx, x + P.dx, y, s * 0.46, s * 0.06);
+      ctx.save(); ctx.translate(x + P.dx, y); ctx.scale(P.f < 0 ? -1 : 1, 1); drawBeetleArt(ctx, s * 1.0, tt, { walk: moving ? tt * 0.5 : 0, key: -tt * 3, lamp: true, gauge: 1 - ((tt * 0.2) % 1) * 0.8 }); ctx.restore();
+      break;
+    }
+    case 'jack': { // 2026-12-09: the box stands on the ground; it rattles, then the lid flies and the jester springs out (its own 4.1 s beat)
+      const ph = calm ? 0 : tt % 4.1;
+      shadow(ctx, x, y, s * 0.32, s * 0.05);
+      ctx.save(); ctx.translate(x, y); drawJackArt(ctx, s * 1.0, tt, ph < 2.6 ? { lid: 0, out: 0, rattle: ph > 1.8 ? 1 : 0 } : { lid: 1, out: Math.min(1, (ph - 2.6) / 0.12) }); ctx.restore();
+      break;
+    }
     case 'gearLive': gear(ctx, x - s * 0.25, y - s * 0.5, s * 0.32, '#8a9ab8', 10, calm ? 0 : t * 0.8); gear(ctx, x + s * 0.22, y - s * 0.3, s * 0.22, '#c8a050', 7, calm ? 0 : -t * 1.15 + 0.2); break;
     default: break;
   }
 }
 
 // the farm windmill's sails and the reef's seaweed move: live extras keyed off the still props
+// 2026-12-09 (mykee: "even if you're putting 3 or 2 chickens side by side, make sure they have the unique motion"): three
+// chicks, three characters, never in step. The busy one pecks its way along and turns at each end of its patch; the
+// bouncy one hops on the spot with a flutter, now and then a double hop; the sleepy one dozes (a slow breathing bob),
+// wakes with a start, looks both ways and nods off again. Each runs on its own period, so the trio never lines up.
+function chickTrio(ctx, x, y, s, tt, calm) {
+  const cs = s * 0.34, gy = y - s * 0.16, one = (cx, cy, t, flap, peck, face) => { ctx.save(); ctx.translate(cx, cy); ctx.scale(face, 1); drawChick(ctx, 0, 0, cs, t, flap, peck); ctx.restore(); };
+  if (calm) { one(x - s * 0.42, gy, 0, 0, 0, 1); one(x, gy, 0, 0, 0, -1); one(x + s * 0.42, gy, 0, 0, 0, 1); return; }
+  { // the busy one: walks 4.6 s one way, 4.6 s back, stopping to peck three times on each leg
+    const P = 9.2, u = (tt % P) / P, leg = u < 0.5 ? u * 2 : (1 - u) * 2, face = u < 0.5 ? 1 : -1, k = (leg * 3) % 1, stop = k > 0.55;
+    const walk = leg * 3, px = x - s * 0.62 + s * 0.3 * (Math.floor(leg * 3) + Math.min(1, k / 0.55)) / 3;
+    one(px, gy - (stop ? 0 : Math.abs(Math.sin(walk * Math.PI * 6)) * s * 0.02), tt, 0, stop ? Math.sin((k - 0.55) / 0.45 * Math.PI) : 0, face);
+  }
+  { // the bouncy one: a hop every 1.7 s, a double hop every third time, wings up while in the air
+    const P = 1.7, n = Math.floor(tt / P), u = (tt % P) / P, dbl = n % 3 === 2, h = dbl ? Math.max(0, Math.sin(Math.min(1, u * 2.2) * Math.PI * 2)) : Math.max(0, Math.sin(Math.min(1, u * 2.4) * Math.PI));
+    const air = h > 0.05, face = Math.floor(tt / 5.3) % 2 ? -1 : 1;
+    ctx.save(); ctx.globalAlpha *= 0.25; ctx.beginPath(); ctx.ellipse(x, gy + cs * 0.55, cs * 0.4 * (1 - h * 0.4), cs * 0.1, 0, 0, Math.PI * 2); ctx.fillStyle = '#203010'; ctx.fill(); ctx.restore();
+    one(x, gy - h * s * 0.16, tt * 1.3 + 2, air ? 0.9 : 0, 0, face);
+  }
+  { // the sleepy one: dozes 5 s (eyes shut by peck pose, a slow bob), startles, looks left then right, settles
+    const P = 8.5, u = tt % P, wake = u > 5 && u < 7.6, sx = x + s * 0.5, bob = wake ? 0 : Math.sin(tt * 1.6) * s * 0.012;
+    const face = wake ? (u < 6.3 ? -1 : 1) : -1, jolt = u > 5 && u < 5.25 ? Math.sin((u - 5) / 0.25 * Math.PI) * s * 0.05 : 0;
+    one(sx, gy + bob - jolt, wake ? tt * 0.8 + 5 : 4.71, wake && u < 5.4 ? 0.7 : 0, wake ? 0 : 0.35, face);
+  }
+}
 function drawStillLive(ctx, L, w, e, i, t, calm) {
   const k = e[0]; if (k !== 'windmill' && k !== 'weed') return;
   const p = spotOf(L, w, e, i, false); if (!p) return;
@@ -1139,9 +1282,8 @@ export function gateSpot(L, w) {
   if (s0) { const r = (DISC_R * BOSS_K + 4) * u; keep.push({ x0: s0.x - r, x1: s0.x + r, y0: s0.y - r - 10 * u, y1: s0.y + r + 4 * u }); }
   if (s1) {
     keep.push({ x0: s1.x - 44 * u, x1: s1.x + 44 * u, y0: s1.y - 64 * u, y1: s1.y + 46 * u });
-    const r = Math.max(L.stopR * 1.2, 46 * u), cr = Math.min(L.stopR * 1.14, 34 * u); let sd = s1.x < A.cx ? -1 : 1, cx = s1.x + sd * (r + cr * 1.25);
-    if (cx - cr < A.x + 4 * u || cx + cr > A.x1 - 4 * u) cx = s1.x - sd * (r + cr * 1.25);
-    const cy = s1.y - r * 0.15; keep.push({ x0: cx - cr * 1.1, x1: cx + cr * 1.1, y0: cy - cr * 1.1, y1: cy + cr * 1.3 });
+    const c = chestSpot(L, st.indexOf(s1), A, u), cr = c.cr; // 2026-12-09 the chest where it is really drawn (mapfarm.js chestSpot), with its tag
+    keep.push({ x0: c.x - cr * 1.3, x1: c.x + cr * 1.3, y0: c.y - cr * 1.6, y1: c.y + cr * 2.1 });
   }
   const gate = { x0: x - half - pw - 14 * u, x1: x + half + pw + 14 * u, y0: y - 60 * u, y1: y + 30 * u }; // (with a little air round it)
   const make = (side, dy) => {

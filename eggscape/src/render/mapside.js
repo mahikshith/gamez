@@ -9,7 +9,7 @@
 import { freeCanvas } from './cvfree.js';
 import { drawExtraIcon } from './extras.js';
 import { FONT } from '../ui/ui.js';
-import { chestSpot, lmArt } from './mapfarm.js';
+import { chestSpot, chestsOf, lmArt } from './mapfarm.js';
 import { gateSpot, signSpot, brightStar, roadCols, PLACES, WORLD_LOOK } from './mapscene.js';
 import { SIDE } from '../side.js';
 import { bossOf } from '../road.js';
@@ -38,8 +38,7 @@ export function blockers(L, w) {
     const sp = signSpot(L, k); out.push({ x0: sp.x - 90 * u, x1: sp.x + 90 * u, y0: sp.y - 38 * u, y1: sp.y + 24 * u }); // the world's sign
     const g = gateSpot(L, k); out.push({ ...g.box }, { x0: g.x - g.half - g.pw - 4 * u, x1: g.x + g.half + g.pw + 4 * u, y0: g.y - 58 * u, y1: g.y + 8 * u }); // its gate, board and coin button
   }
-  const bi = bossOf(w) - 1;
-  if (L.stops[bi]) { const c = chestSpot(L, bi, L.A, u); out.push({ x0: c.x - c.cr * 1.15, x1: c.x + c.cr * 1.15, y0: c.y - c.cr * 1.25, y1: c.y + c.cr * 1.7 }); } // the boss's treasure chest
+  for (const bi of chestsOf(L, w)) { const c = chestSpot(L, bi, L.A, u); out.push({ x0: c.x - c.cr * 1.2, x1: c.x + c.cr * 1.2, y0: c.y - c.cr * 1.5, y1: c.y + c.cr * 2.1 }); } // the boss's treasure chest (as drawn, with its OPEN! tag)
   const P = PLACES[w];
   if (P) { // a world painted as one place: its landmarks are hard, its small props soft
     for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m); out.push({ x0: r.x0 + 6 * u, x1: r.x1 - 6 * u, y0: r.y0 + 8 * u, y1: r.y1, lm: 1 }); } } // (lm: may be covered a little where nothing else fits)
@@ -120,7 +119,7 @@ export function sidePlan(L) {
               if (pen && strict > 0) continue;
               const f = forkOf(L, S, { x, y }, E), P = forkPts(f);
               let bad = false, lmA = hard.reduce((a2, h) => a2 + (h.lm ? area(b, h) : 0), 0), softA = soft.reduce((a2, h) => a2 + area(b, h), 0);
-              if (lmA && strict === 2) continue;
+              if (lmA && strict >= 0) continue; // (2026-12-09: the door itself never stands on a landmark; only its path may cross a corner)
               for (const p of P) {
                 const dS = Math.hypot(p.x - S.x, p.y - S.y), dE = Math.hypot(p.x - E.x, p.y - E.y), dN = Math.hypot(p.x - x, p.y - y);
                 if (dN < R) continue; // under the door
@@ -384,4 +383,24 @@ export function drawBean(ctx, x, y, h, t, o = {}) {
     o.chest(ctx, top.x, cy - cw * 0.5, cw * 1.15, t, 'ready');
   }
   ctx.restore();
+}
+
+// 2026-12-09 QA (mykee: "look for any other overlaps in the world map"): every placed thing of world w as a named box,
+// and the pairs that cross. Landmarks are trimmed a little (their soft edges and shadows may touch).
+export function mapAudit(L, w) {
+  const u = L.u, B = [];
+  for (let j = 0; j < L.stops.length; j++) { const st = L.stops[j]; if (st.w !== w) continue; const rx = 30 * u; B.push({ n: 'stop' + (j + 1), x0: st.x - rx, x1: st.x + rx, y0: st.y - L.stopR * 1.9, y1: st.y + 34 * u }); }
+  const g = gateSpot(L, w); if (g && g.box) B.push({ n: 'gateBoard', ...g.box });
+  for (const bi of chestsOf(L, w)) { const c = chestSpot(L, bi, L.A, u); B.push({ n: 'chest' + (bi + 1), x0: c.x - c.cr * 1.1, x1: c.x + c.cr * 1.1, y0: c.y - c.cr * 1.4, y1: c.y + c.cr * 1.9 }); }
+  const P = PLACES[w];
+  if (P) for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m), t = 12 * u; B.push({ n: 'lm:' + m.kind, x0: r.x0 + t, x1: r.x1 - t, y0: r.y0 + t, y1: r.y1 - 4 * u }); } }
+  for (const q of L._side || []) if (q.w === w && q.box) B.push({ n: 'door:' + q.key, ...q.box });
+  { const T = L.trailKeep ? L.trailKeep(w) : []; if (T.length) B.push({ n: 'trailGate', ...T[0] }); }
+  const bs = beanSpot(L, w); if (bs && bs.box) B.push({ n: 'bean', ...bs.box });
+  const hit = [], A = L.A;
+  for (let i = 0; i < B.length; i++) {
+    const a = B[i]; if (a.x0 < A.x - 2 * u || a.x1 > A.x1 + 2 * u) hit.push([a.n, 'screenEdge']);
+    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
+  }
+  return { boxes: B, hit };
 }

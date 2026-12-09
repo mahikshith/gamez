@@ -168,7 +168,7 @@ export function drawShutters(ctx, ring, col, px, lookMat) {
       }
     }
     // 2026-12-09 co-op Lockdown: a door the match has shut wears a gold padlock (one egg home and it springs open)
-    if (g.shut.co && g.o < 0.15) coopPadlock(ctx, r, g.a, 1 - g.o / 0.15);
+    if (g.shut.co) lockFx(ctx, r, g);
     // housings on the ring at both edges: an iron collar the door slides out of, with the lamp on top
     for (const e of [-1, 1]) {
       const b = g.a + e * half, w = 0.062 / r, b0 = e < 0 ? b - w : b - 0.01 / r, b1 = e < 0 ? b + 0.01 / r : b + w;
@@ -192,15 +192,46 @@ export function drawShutters(ctx, ring, col, px, lookMat) {
 }
 
 // ---------- co-op Lockdown padlock: gold, shackle pointing out from the vault centre, on the gap's middle ----------
-function coopPadlock(ctx, rho, a, k) {
-  const z = 0.24 * (0.6 + 0.4 * k);
-  ctx.save(); ctx.translate(rho * Math.cos(a), rho * Math.sin(a)); ctx.rotate(a + Math.PI / 2);
-  ctx.beginPath(); ctx.arc(0, 0, z * 1.05, 0, TAU); ctx.fillStyle = 'rgba(40,20,0,0.35)'; ctx.fill();
-  ctx.lineCap = 'round'; ctx.lineWidth = z * 0.22; ctx.strokeStyle = '#4a3208'; ctx.beginPath(); ctx.arc(0, -z * 0.35, z * 0.42, Math.PI, 0); ctx.stroke();
-  ctx.lineWidth = z * 0.12; ctx.strokeStyle = '#d8d0c0'; ctx.beginPath(); ctx.arc(0, -z * 0.35, z * 0.42, Math.PI, 0); ctx.stroke();
+// 2026-12-09 14:37 (mykee: "make sure those locks for those rings are properly animated ... don't make it a slop"):
+// the padlock has a life of its own, on the wall clock (the doors move on the sim's):
+//   shut   it drops in from outside with a bounce, the shackle still up, then SNAPS down with a flash ring
+//   held   a slow sway and a glint that crosses its face now and then
+//   burst  the shackle springs up, the body flies outward spinning and fades, gold sparks scatter
+const LOCKS = new WeakMap(); // gap -> { on: time locked or -1, off: time burst or -1 }
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+const backOut = (x) => { const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+function lockFx(ctx, rho, g) {
+  let S = LOCKS.get(g); if (!S) { S = { on: -1, off: -1 }; LOCKS.set(g, S); }
+  const T = now(), shut = g.o < 0.15;
+  if (shut && S.on < 0) { S.on = T; S.off = -1; }
+  if (!shut && S.on >= 0) { S.off = T; S.on = -1; }
+  if (S.on >= 0) {
+    const e = T - S.on, drop = Math.min(1, e / 0.32), snap = Math.min(1, Math.max(0, (e - 0.34) / 0.1));
+    coopPadlock(ctx, rho, g.a, { out: (1 - backOut(drop)) * 0.55, shk: 1 - snap, sway: Math.sin(T * 2.1 + g.a * 3) * 0.06 * Math.min(1, e / 0.8), glint: ((T + g.a) % 3.2) / 0.6, a: Math.min(1, e / 0.12), flash: e > 0.34 && e < 0.7 ? (e - 0.34) / 0.36 : 0 });
+  } else if (S.off >= 0) {
+    const e = T - S.off; if (e > 0.6) { S.off = -1; return; }
+    const k = e / 0.6;
+    coopPadlock(ctx, rho, g.a, { out: k * k * 1.4 + k * 0.3, shk: 1.6, spin: k * 5.5, a: 1 - k * k, sway: 0, glint: 9, sparks: k });
+  }
+}
+function coopPadlock(ctx, rho, a, o) {
+  const z = 0.24, ca = Math.cos(a), sa = Math.sin(a), r = rho + (o.out || 0);
+  ctx.save(); ctx.translate(r * ca, r * sa);
+  if (o.flash > 0) { ctx.beginPath(); ctx.arc(0, 0, z * (0.8 + 1.6 * o.flash), 0, TAU); ctx.lineWidth = z * 0.14 * (1 - o.flash); ctx.strokeStyle = `rgba(255,236,140,${1 - o.flash})`; ctx.stroke(); }
+  if (o.sparks > 0) { for (let i = 0; i < 7; i++) { const an = (i / 7) * TAU + a, d = z * (0.6 + 2.6 * o.sparks); ctx.beginPath(); ctx.arc(Math.cos(an) * d, Math.sin(an) * d, z * 0.09 * (1 - o.sparks), 0, TAU); ctx.fillStyle = i % 2 ? '#fff6c0' : '#ffcf3a'; ctx.fill(); } }
+  ctx.globalAlpha *= Math.max(0, Math.min(1, o.a));
+  ctx.rotate(a + Math.PI / 2 + (o.sway || 0) + (o.spin || 0));
+  ctx.beginPath(); ctx.arc(0, 0, z * 1.05, 0, TAU); ctx.fillStyle = 'rgba(40,20,0,0.3)'; ctx.fill();
+  // the shackle: up (shk 1) it lifts out of the body and its right leg swings clear; down it sits in its holes
+  const lift = z * 0.32 * Math.min(1.6, o.shk || 0), sw = Math.min(1, o.shk || 0) * 0.35;
+  ctx.save(); ctx.translate(0, -lift); ctx.translate(-z * 0.42, -z * 0.35); ctx.rotate(-sw); ctx.translate(z * 0.42, z * 0.35);
+  ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-z * 0.42, -z * 0.2); ctx.lineTo(-z * 0.42, -z * 0.35); ctx.arc(0, -z * 0.35, z * 0.42, Math.PI, 0); ctx.lineTo(z * 0.42, -z * 0.2);
+  ctx.lineWidth = z * 0.22; ctx.strokeStyle = '#4a3208'; ctx.stroke(); ctx.lineWidth = z * 0.12; ctx.strokeStyle = '#d8d0c0'; ctx.stroke();
+  ctx.restore();
   ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-z * 0.68, -z * 0.4, z * 1.36, z * 1.0, z * 0.18) : ctx.rect(-z * 0.68, -z * 0.4, z * 1.36, z * 1.0);
   ctx.fillStyle = '#ffcf3a'; ctx.fill(); ctx.lineWidth = z * 0.1; ctx.strokeStyle = '#6b4a10'; ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(-z * 0.52, -z * 0.3, z * 0.3, z * 0.16);
+  if (o.glint >= 0 && o.glint < 1) { ctx.save(); ctx.beginPath(); ctx.rect(-z * 0.68, -z * 0.4, z * 1.36, z * 1.0); ctx.clip(); const gx = -z + o.glint * z * 2; ctx.beginPath(); ctx.moveTo(gx, -z * 0.5); ctx.lineTo(gx + z * 0.22, -z * 0.5); ctx.lineTo(gx - z * 0.1, z * 0.7); ctx.lineTo(gx - z * 0.32, z * 0.7); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill(); ctx.restore(); }
   ctx.fillStyle = '#5a3a08'; ctx.beginPath(); ctx.arc(0, z * 0.02, z * 0.15, 0, TAU); ctx.fill(); ctx.fillRect(-z * 0.05, z * 0.05, z * 0.1, z * 0.28);
   ctx.restore();
 }
@@ -225,6 +256,6 @@ export function drawShuttersShaped(ctx, ring, px) {
       ctx.fillStyle = '#3a3238'; ctx.beginPath(); ctx.arc(lx, ly, 0.04, 0, TAU); ctx.fill();
       ctx.fillStyle = open ? '#43e070' : '#ff4a3a'; ctx.beginPath(); ctx.arc(lx, ly, 0.029, 0, TAU); ctx.fill();
     }
-    if (g.shut.co && g.o < 0.15) coopPadlock(ctx, rho, g.a, 1 - g.o / 0.15);
+    if (g.shut.co) lockFx(ctx, rho, g);
   }
 }

@@ -74,7 +74,7 @@ const ART = {
   octopus(ctx, x, y, d, t) { drawOctopus(ctx, x, y - d * 0.08, d * 0.3, t, {}); },
   fish(ctx, x, y, d, t) {
     const L = d * 0.3;
-    [[-0.2, -0.16, 0], [0.16, -0.02, 1.3], [-0.12, 0.2, 2.1]].forEach(([fx, fy, ph]) => drawFish(ctx, x + fx * d + Math.sin(t * 1.3 + ph) * d * 0.03, y + fy * d, L, 0, t + ph, { flip: 1 }));
+    [[-0.2, -0.16, 0, 1.3, 0.03, 1], [0.16, -0.02, 1.3, 2.1, 0.05, 1.25], [-0.12, 0.2, 2.1, 0.8, 0.02, 0.8]].forEach(([fx, fy, ph, sp, A, tk]) => drawFish(ctx, x + fx * d + Math.sin(t * sp + ph) * d * A, y + fy * d + Math.sin(t * sp * 0.7 + ph) * d * 0.02, L, 0, t * tk + ph, { flip: 1 })); // (2026-12-09: three fish, three paces: never in step)
   },
   roguefreeze(ctx, x, y, d, t) { drawRoguePortrait(ctx, 'freeze', x, y, d, t); }, roguebomb(ctx, x, y, d, t) { drawRoguePortrait(ctx, 'bomb', x, y, d, t); }, roguetornado(ctx, x, y, d, t) { drawRoguePortrait(ctx, 'tornado', x, y, d, t); }, // 0.8.23 rogue chicks
   frog(ctx, x, y, d, t) { drawFrog(ctx, x - d * 0.04, y + d * 0.3, d * 0.8, t, frogPortrait(t)); }, // 0.8.18: the lock-on, a lip-lick, the egg in its cheeks, ptoo
