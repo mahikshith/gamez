@@ -35,7 +35,7 @@ export function brainState(save) {
     videoNo: Math.floor(num(b.videoNo)), // offered videos the player turned down
     log: Array.isArray(b.log) ? b.log.slice(-30) : [],
     fx: fxClean(b.fx), // the spend moments (spendPick below)
-    rate: { at: Array.isArray(b.rate && b.rate.at) ? b.rate.at.map(num).filter((t) => t > 0).slice(-12) : [], sess: String((b.rate && b.rate.sess) || ''), self: num(b.rate && b.rate.self), used: Array.isArray(b.rate && b.rate.used) ? b.rate.used.filter((k) => typeof k === 'string').slice(0, 8) : [] }, // the store's rating window: when it was asked for, and in which session; self: when the player tapped Settings > Rate Eggscape
+    rate: { at: Array.isArray(b.rate && b.rate.at) ? b.rate.at.map(num).filter((t) => t > 0).slice(-12) : [], sess: String((b.rate && b.rate.sess) || ''), self: num(b.rate && b.rate.self), used: Array.isArray(b.rate && b.rate.used) ? b.rate.used.filter((k) => typeof k === 'string').slice(0, 8) : [], wins: num(b.rate && b.rate.wins) }, // the store's rating window: when it was asked for, and in which session; self: when the player tapped Settings > Rate Eggscape
     adfree: { at: num(b.adfree && b.adfree.at), n: Math.floor(num(b.adfree && b.adfree.n)), sess: String((b.adfree && b.adfree.sess) || '') }, // the "Go ad-free" card
     chip: { day: String((b.chip && b.chip.day) || ''), next: num(b.chip && b.chip.next), noes: Math.min(4, Math.floor(num(b.chip && b.chip.noes))) }, // the chip after a break
   };
@@ -236,7 +236,16 @@ export const trace = (save) => brainState(save).log.slice();
 // never after 2+ losses in the last 5 tries, never right after a purchase that failed or a video that did not load;
 // once a session, once in 30 days, 3 a year, and after 3 in all never again (the stores never say whether a rating was
 // given, and skip the window themselves for someone who already rated). No reward for it.
-export const RATE = { fromLevel: 5, gapDays: 30, perYear: 3, lifetime: 4, sessMin: 10, days: 3, streak: 3, lossesOf5: 2, fast: 0.55, hotAgain: 5 };
+export const RATE = { fromLevel: 5, gapDays: 30, perYear: 3, lifetime: 4, sessMin: 10, days: 3, streak: 3, lossesOf5: 2, fast: 0.55, hotAgain: 5, fromWins: 7, againWins: 15 };
+// 2026-12-09 (mykee 18:44: "make sure the user is synced in: at least 5 levels and the sub levels, special levels, 7 to 8
+// in total, then a rating reminder. If they ignore it, remind at a later point, after 15 levels. If they already rated,
+// never"): the first ask waits for 7 levels won in all (road, star-trail stops and bonus vaults); an ask he left
+// (the stores never say whether he rated) comes back after 15 more levels won, not after 30 days. Settings > Rate stops it.
+export function winsAll(save) {
+  const ids = new Set(); for (const [k, v] of Object.entries((save && save.stars) || {})) if (v > 0) ids.add(k.replace(/^[eh]/, ''));
+  const n = (o) => Object.values(o || {}).filter((v) => +v > 0).length;
+  return ids.size + n(save && save.trail && save.trail.stars) + n(save && save.wonder);
+}
 // 2026-12-08 (mykee 19:12: "show the rate pop-up when the user is in a high celebratory moment ... a streak, or when
 // they cleared levels fast ... if the user ignored it, wait for a chance where they feel really good, after the first
 // purchase, or when skins get unlocked ... dynamic ... once they have rated, don't show it"). The rating window now has
@@ -270,23 +279,23 @@ export function rateOk(save, ctx = {}) {
   const mo = RATE_PEAKS[ctx.moment] ? ctx.moment : 'win', P = RATE_PEAKS[mo];
   if (mo === 'win' && !ctx.won) return no('never on a fail');
   if (!wonLevel(save, RATE.fromLevel)) return no('before level 5 is won');
+  const wins = winsAll(save);
+  if (wins < RATE.fromWins) return no(`${wins} levels won in all: the first ask waits for ${RATE.fromWins}`);
   if (R.self) return no('rated from Settings: never again'); // (2026-12-05: the player rated, or chose to: the game never asks again)
   if (R.at.length >= RATE.lifetime) return no(`asked ${RATE.lifetime} times in all: never again`);
   if (P && P.once && R.used.includes(mo)) return no(`${mo}: a once-only moment, used`);
   if (ctx.session && R.sess === ctx.session) return no('once a session');
   if (ctx.session && B.adfree.sess === ctx.session) return no('the ad-free card had this session');
   const last = R.at[R.at.length - 1] || 0;
-  if (last && now - last < RATE.gapDays * DAY) return no('within 30 days of the last');
+  if (R.at.length && wins - num(R.wins) < RATE.againWins) return no(`${wins - num(R.wins)} levels since the last ask: the next waits for ${RATE.againWins}`);
   if (R.at.filter((t) => now - t < 365 * DAY).length >= RATE.perYear) return no('3 this year');
   const hot = num(D.hot);
   let happy = '';
   if (P) happy = P.why;
   else {
     if (ctx.stars !== 3) return no('not a 3-star win');
-    if (R.at.length) { // asked before and (as far as the game can know) ignored: only a real high now
-      if (hot < RATE.hotAgain) return no(`asked before: waits for a peak or a streak of ${RATE.hotAgain}`);
-      happy = `a streak of ${hot}`;
-    } else happy = hot >= RATE.streak ? `a streak of ${hot}` : ctx.fast ? 'a fast clear' : num(ctx.sessMin) >= RATE.sessMin ? `${Math.floor(ctx.sessMin)} minutes this session` : days >= RATE.days ? `${days} play days` : '';
+    if (R.at.length) happy = `${RATE.againWins} levels won since the last ask`; // (asked before and, as far as the game can know, ignored)
+    else happy = hot >= RATE.streak ? `a streak of ${hot}` : ctx.fast ? 'a fast clear' : num(ctx.sessMin) >= RATE.sessMin ? `${Math.floor(ctx.sessMin)} minutes this session` : days >= RATE.days ? `${days} play days` : '';
     if (!happy) return no('a 3-star win, but no streak, fast clear, long session or 3 play days');
   }
   const lost = (Array.isArray(D.recent) ? D.recent : []).slice(-5).filter((x) => x === 'f').length;
@@ -297,7 +306,7 @@ export function rateOk(save, ctx = {}) {
 }
 export function rateNote(save, ctx = {}, now = Date.now()) {
   const B = brainState(save);
-  B.rate.at = [...B.rate.at, now].slice(-12); B.rate.sess = String(ctx.session || ''); if (RATE_PEAKS[ctx.moment] && !B.rate.used.includes(ctx.moment)) B.rate.used = [...B.rate.used, ctx.moment];
+  B.rate.at = [...B.rate.at, now].slice(-12); B.rate.wins = winsAll(save); B.rate.sess = String(ctx.session || ''); if (RATE_PEAKS[ctx.moment] && !B.rate.used.includes(ctx.moment)) B.rate.used = [...B.rate.used, ctx.moment];
   note(save, 'ask', { id: 'rate', kind: 'rate' }, now);
 }
 // 2026-12-05 (mykee 13:54, where do users rate): Settings > "Rate Eggscape" opened the store's page by the player's own
