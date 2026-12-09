@@ -5161,12 +5161,28 @@ function coopSize(S, R) {
 function coopDeal(S) {
   const li = S.deck[S.k++ % S.deck.length];
   inSlot(S, () => {
-    if (li >= CP.FORGE0) G.coopLv = coopForged(li); // (a generator remix: played as itself, without its guard chicks)
-    startLevel(li >= CP.FORGE0 ? -5 : li, { direct: true, boost: { [coopPk().boost[S.i]]: true } }); // (the booster the player brought: on every vault)
+    const lock = coopMode() === 'clock', base = li >= CP.FORGE0 ? coopForged(li) : LEVELS[li];
+    if (li >= CP.FORGE0 || lock) G.coopLv = lock ? coopDoors(base) : base; // (a generator remix: played as itself, without its guard chicks; Lockdown: a door on every gap)
+    startLevel(li >= CP.FORGE0 || lock ? -5 : li, { direct: true, boost: { [coopPk().boost[S.i]]: true } }); // (the booster the player brought: on every vault)
     G.sim.timeLimit = 0; G.sim.timeLeft = 0; // (the strip's clock is the only clock)
     G.slow = null;
   });
   S.seen = 0; S.next = -1; S.spin = null; S.glue = null; S.n++; S.dealt = CO.tt;
+  S.doors = coopDoorOrder(S); // (Lockdown: the order this vault's doors shut in)
+  coopDoorSet(S, true);
+}
+// 2026-12-09 LOCKDOWN: every gap of a vault gets a door the match opens and shuts (a timed shutter keeps its own timer)
+function coopDoors(L) { return { ...L, rings: (L.rings || []).map((r) => ({ ...r, gaps: (r.gaps || []).map((g) => (g.shut ? g : { ...g, shut: { co: 1, period: 1, open: 1, want: 1 } })) })) }; }
+function coopDoorOrder(S) {
+  const sim = S.g && S.g.sim; if (!sim) return [];
+  const out = []; sim.rings.forEach((r) => r.gaps.forEach((g) => { if (g.shut && g.shut.co) out.push(g); }));
+  const R = CP.rng((S.n * 7919 + S.i * 31 + 17) | 0); for (let k = out.length - 1; k > 0; k--) { const j = Math.floor(R() * (k + 1)); [out[k], out[j]] = [out[j], out[k]]; }
+  return out;
+}
+// the doors as the clock says: the first n of the vault's order shut, the rest open (now: at once, no swing)
+function coopDoorSet(S, now) {
+  const D = S.doors || [], n = CP.doorsShut(CO.clock, D.length);
+  D.forEach((g, k) => { g.shut.want = k < n ? 0 : 1; if (now) g.o = g.shut.want; });
 }
 // mykee 11:40: pass the phone. Player 1 sets up (the game, a name, chicks, a booster), hands the phone over, Player 2 does
 // the same; then the screen splits into the two seats, both halves shuffle sideways onto a level each (11:42), each
@@ -5233,7 +5249,7 @@ function coopEnd() {
   // break is due, it comes 2.6 s into the winner's celebration, before Rematch and Players arrive (never after a tap on them)
   CO.btnT = null; CO.brkOn = 0; CO.brk = ads.breakDue({ coop: true, afterFail: false, levelId: 0 }) ? G.t + 2.6 : null;
   const C = save.coop || {};
-  if (CO.clock) { const e = CO.clock.eggs; CO.res = { eggs: e, stars: CP.clockStars(e), best: e > (C.best || 0), syncs: CO.clock.syncs }; save.coop = { ...C, best: Math.max(C.best || 0, e), plays: (C.plays || 0) + 1, last: Date.now() }; }
+  if (CO.clock) { const e = CO.clock.eggs; CO.res = { eggs: e, stars: CP.clockStars(e), best: e > (C.best || 0), syncs: CO.clock.syncs, bursts: CO.clock.bursts || 0, fires: CO.clock.fires || 0, added: Math.round(CO.clock.added || 0) }; save.coop = { ...C, best: Math.max(C.best || 0, e), plays: (C.plays || 0) + 1, last: Date.now() }; }
   else { const P = CO.pest, w = P.winner; CO.res = { winner: w, a: P.p[0].eggs, b: P.p[1].eggs, p: P.p }; save.coop = { ...C, plays: (C.plays || 0) + 1, last: Date.now(), wins: [(C.wins || [0, 0])[0] + (w === 0 ? 1 : 0), (C.wins || [0, 0])[1] + (w === 1 ? 1 : 0)] }; }
   persist();
   audio.play('tada'); buzz('win');
@@ -5415,6 +5431,8 @@ function coopUpdate(dt) {
       if (CO.clock) {
         const r = CP.clockEgg(CO.clock, S.i, CO.tt);
         if (r.add > 0) CO.plus = { t0: G.t, n: r.add, i: S.i, together: r.together };
+        if (r.burst) { CO.burstT = [S.i, G.t]; for (let i = 0; i < 2; i++) coopBanner(i, i === S.i ? 'BURST! Every door open' : coopPk().names[S.i] + ' opened your doors!', '#ffe27a'); audio.play('release'); buzz('tap'); }
+        if (r.fire) { CO.fireT = G.t; for (let i = 0; i < 2; i++) coopBanner(i, 'ON FIRE! The clock stops', '#ffb35a'); audio.play('fire_ignite'); }
         if (r.together) { for (let i = 0; i < 2; i++) coopBanner(i, 'Together! +' + r.add + ' s', '#9cff6a'); audio.play('combo'); }
       } else if (CO.pest) {
         const n = CP.pestEgg(CO.pest, S.i);
@@ -5422,7 +5440,18 @@ function coopUpdate(dt) {
       }
     }
   }
-  if (CO.clock) { CP.clockTick(CO.clock, dt); if (CO.clock.over) coopEnd(); }
+  if (CO.clock) {
+    const ev = CP.clockTick(CO.clock, dt);
+    if (ev === 'slam') { // a door slams on each side: a thud, a shake; the first time, both are told why
+      CO.slamT = G.t; audio.play('rock_hit', { vol: 0.8 }); buzz('tap');
+      const all = CO.s.every((S) => (S.doors || []).length && CP.doorsShut(CO.clock, S.doors.length) >= S.doors.length);
+      if (CO.clock.slams === 1) for (let i = 0; i < 2; i++) coopBanner(i, 'Doors closing! Save an egg to open them', '#ff9c8a');
+      else if (all && !CO.lockedSaid) { CO.lockedSaid = true; for (let i = 0; i < 2; i++) coopBanner(i, 'LOCKED! One egg opens everything', '#ff6a5a'); }
+    }
+    if (CP.clockShut(CO.clock) === 0) CO.lockedSaid = false;
+    for (const S of CO.s) coopDoorSet(S, false);
+    if (CO.clock.over) coopEnd();
+  }
   if (CO.pest) {
     for (const F of CP.pestTick(CO.pest, dt)) coopLand(F);
     if (CO.pest.golden && !CO.golden) { CO.golden = true; for (let i = 0; i < 2; i++) coopBanner(i, 'Golden egg! The next egg wins', '#ffd34a'); audio.play('unlock'); }
@@ -5569,7 +5598,7 @@ function coopEggRow(x, y, n, on, P, s, gap) { for (let k = 0; k < n; k++) coopEg
 // the middle (mykee 11:40: the brown band was too thick and did not fit the game): a slim plum seam with coral edges.
 // The clock is a pill in its centre that drains from both ends; its number is there twice, once for each player.
 function drawCoopStrip(geo) {
-  const u = ui.u, S = geo.strip, cx = S.x + S.w / 2, cy = S.y + S.h / 2;
+  const u = ui.u, S = geo.strip, sk = CO.slamT != null && !save.calm ? Math.max(0, 1 - (G.t - CO.slamT) / 0.3) : 0, cx = S.x + S.w / 2 + Math.sin(G.t * 70) * 3 * u * sk, cy = S.y + S.h / 2; // (a door slam: the clock jolts)
   ctx.save();
   for (const d of [-1, 1]) { const y0 = d < 0 ? S.y : S.y + S.h, sh = 9 * u, g = ctx.createLinearGradient(0, y0, 0, y0 + d * sh); g.addColorStop(0, 'rgba(40,6,28,0.32)'); g.addColorStop(1, 'rgba(40,6,28,0)'); ctx.fillStyle = g; ctx.fillRect(S.x, d < 0 ? y0 - sh : y0, S.w, sh); }
   const g = ctx.createLinearGradient(0, S.y, 0, S.y + S.h); g.addColorStop(0, '#6a1c4a'); g.addColorStop(0.5, '#3e0d2e'); g.addColorStop(1, '#6a1c4a');
@@ -5590,6 +5619,12 @@ function drawCoopStrip(geo) {
   const fg = ctx.createLinearGradient(0, py, 0, py + ph); fg.addColorStop(0, low ? `rgb(255,${Math.round(120 + 60 * pul)},100)` : '#ff9cb8'); fg.addColorStop(1, low ? '#d8251a' : '#e83a68');
   ctx.fillStyle = fg; ctx.fillRect(cx - pw * f / 2, py, pw * f, ph); ctx.restore();
   ui.roundRect(px, py, pw, ph, ph / 2); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffd1de'; ctx.stroke();
+  if (C && C.fire > 0) { // ON FIRE: flames lick round the clock while it holds
+    const fk = Math.min(1, C.fire / 0.4), n = 14;
+    ctx.globalAlpha *= fk; ctx.lineWidth = 3.5 * u; ctx.strokeStyle = '#ffb21a'; ui.roundRect(px - 3 * u, py - 3 * u, pw + 6 * u, ph + 6 * u, ph / 2 + 3 * u); ctx.stroke();
+    for (let k = 0; k < n; k++) { const fx = px + (k + 0.5) * (pw / n), fl = (5 + 4 * Math.abs(Math.sin(G.t * 9 + k * 1.7))) * u;
+      for (const d of [-1, 1]) { const by = d < 0 ? py - 2 * u : py + ph + 2 * u; ctx.beginPath(); ctx.moveTo(fx - 3 * u, by); ctx.quadraticCurveTo(fx, by + d * fl * 1.3, fx + 3 * u, by); ctx.closePath(); ctx.fillStyle = k % 2 ? '#ff7a1a' : '#ffd23a'; ctx.fill(); } }
+  }
   ctx.restore();
   const txt = String(Math.ceil(left)), ts = ph * 0.74;
   ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(cx - 1 * u, py + 4 * u, 2 * u, ph - 8 * u);
@@ -5832,6 +5867,25 @@ function drawCoopWin() {
     else { const P = R.p[draw ? 0 : w], mine = draw ? R.a : w === 0 ? R.a : R.b, theirs = draw ? R.b : w === 0 ? R.b : R.a; line = mine + (mine === 1 ? ' egg' : ' eggs') + ' to ' + theirs; more = P.sent + ' sent · ' + P.hits + (P.hits === 1 ? ' hit' : ' hits') + ' taken · ' + P.bounces + ' bounced'; }
     if (ly < by - 20 * u) ui.text(line, cx, ly, { size: 20 * u, align: 'center', color: '#fff6c8', stroke: INKc, strokeW: 5 * u, alpha: la, maxW: W_ - 40 * u, tag: 'coop:winline' });
     if (ly + 28 * u < by - 14 * u) ui.text(more, cx, ly + 28 * u, { size: 14 * u, align: 'center', color: '#fff', stroke: INKc, strokeW: 4 * u, alpha: la, maxW: W_ - 40 * u, tag: 'coop:winmore' });
+    // Lockdown recap: three medals pop in one by one (doors burst open, clock set on fire, seconds won back)
+    if (team && R.bursts != null) {
+      const cw = Math.min(112 * u, (W_ - 60 * u) / 3), ch = 74 * u, cy = ly + 58 * u, roomY = by - 18 * u;
+      if (cy + ch <= roomY) {
+        const ITEMS = [[R.bursts, R.bursts === 1 ? 'unlock' : 'unlocks', '#ffcf3a', 'lock'], [R.fires, R.fires === 1 ? 'time on fire' : 'times on fire', '#ff7a2a', 'fire'], ['+' + R.added + ' s', 'won back', '#7fe04a', 'clock']];
+        const yy = cy + Math.max(0, (roomY - cy - ch) * 0.25);
+        ITEMS.forEach(([v, lab, c, ic], i) => {
+          const k = calm ? 1 : CB.backOut(clamp((a - 1.0 - i * 0.18) / 0.35, 0, 1)); if (k <= 0.01) return;
+          const x = cx + (i - 1) * (cw + 10 * u);
+          ctx.save(); ctx.translate(x, yy + ch / 2); ctx.scale(k, k); ctx.translate(-x, -(yy + ch / 2));
+          ui.roundRect(x - cw / 2, yy + 3 * u, cw, ch, 18 * u); ctx.fillStyle = 'rgba(30,12,2,0.4)'; ctx.fill();
+          ui.roundRect(x - cw / 2, yy, cw, ch, 18 * u); ctx.fillStyle = 'rgba(60,28,6,0.72)'; ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = c; ctx.stroke();
+          coopRecapIcon(ic, x, yy + 2 * u, 13 * u, c);
+          ui.text(String(v), x, yy + 32 * u, { size: 22 * u, align: 'center', color: '#fff', stroke: INKc, strokeW: 4 * u, maxW: cw - 12 * u, tag: 'coop:recap' + i });
+          ui.text(lab, x, yy + 56 * u, { size: 12.5 * u, align: 'center', color: c, maxW: cw - 10 * u, noRecord: true });
+          ctx.restore();
+        });
+      }
+    }
     // Rematch (big, beating) and Players, at the winner's edge
     const bt = CO.brk || CO.brkOn ? -9 : CO.btnT != null ? G.t - CO.btnT + 1 : a; // (a co-op ad break: the buttons wait for it, then arrive)
     const ra = CO.brk || CO.brkOn ? 0 : calm ? 1 : CB.smooth(clamp((bt - 1) / 0.35, 0, 1));
@@ -5921,14 +5975,14 @@ function drawCoopHow() {
     ctx.restore(); }
   y += 70 * s;
   const BTN = 64 * s, by = A.y + A.h - 16 * s - BTN, hintH = 44 * s, gH = 52 * s;
-  const room = by - hintH - gH - 18 * s - y, rowH = wide ? Math.min(room - 8 * s, ((W - 28 * s) / 3) * 1.05) : Math.min(150 * s, (room - 2 * 12 * s) / 3), cw = wide ? (W - 2 * 14 * s) / 3 : W, fs = wide ? Math.min(21 * s, cw * 0.075) : Math.min(21 * s, rowH * 0.2);
-  const y0 = y + Math.max(0, (room - (wide ? rowH : rowH * 3 + 24 * s)) * 0.4); // (a tall phone: the three sit together a little above the middle, no hole)
+  const room = by - hintH - gH - 18 * s - y, rowH = wide ? Math.min(room - 8 * s, ((W - 28 * s) / 3) * 1.4) : Math.min(150 * s, (room - 2 * 12 * s) / 3), cw = wide ? (W - 2 * 14 * s) / 3 : W, fs = wide ? Math.min(21 * s, cw * 0.075) : Math.min(21 * s, rowH * 0.2);
+  const y0 = y + Math.max(0, (room - (wide ? rowH : rowH * 3 + 24 * s)) * (wide ? 0.5 : 0.4)); // (a tall phone: the three sit together a little above the middle, no hole)
   I.rules.forEach((r, q) => {
     const ry = wide ? y0 : y0 + q * (rowH + 12 * s), x = wide ? A.cx - W / 2 + q * (cw + 14 * s) : A.cx - W / 2, W1 = cw; d = 0.25 + q * 0.22, k = pop(d, 0.45), a = fade(d, 0.2); if (a <= 0) return;
     ctx.save(); ctx.globalAlpha *= a; ctx.translate(0, (1 - Math.min(1, k)) * 40 * s);
     ui.roundRect(x, ry + 4 * s, W1, rowH, 22 * s); ctx.fillStyle = 'rgba(20,2,14,0.35)'; ctx.fill();
     ui.roundRect(x, ry, W1, rowH, 22 * s); const gg = ctx.createLinearGradient(0, ry, 0, ry + rowH); gg.addColorStop(0, '#7a1f5c'); gg.addColorStop(1, '#5a1446'); ctx.fillStyle = gg; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = 'rgba(255,200,230,0.5)'; ctx.stroke();
-    const pic = wide ? Math.min(rowH * 0.45, W1 * 0.6) : Math.min(rowH - 20 * s, W1 * 0.3), px = wide ? x + W1 / 2 : x + 12 * s + pic / 2, py = wide ? ry + 18 * s + pic / 2 : ry + rowH / 2;
+    const pic = wide ? Math.min(rowH * 0.56, W1 * 0.74) : Math.min(rowH - 20 * s, W1 * 0.3), px = wide ? x + W1 / 2 : x + 12 * s + pic / 2, py = wide ? ry + 18 * s + pic / 2 : ry + rowH / 2;
     coopHowPic(m, q, px, py, pic, t - d, calm);
     const nr = 15 * s, nx = wide ? x + 26 * s : x + pic + 34 * s, ny = ry + 22 * s;
     ctx.beginPath(); ctx.arc(nx, ny, nr, 0, TAU); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
@@ -5963,13 +6017,28 @@ function coopHowPic(m, q, x, y, S, t, calm) {
     ctx.lineWidth = S * 0.08; ctx.strokeStyle = '#d9a35a'; ctx.lineCap = 'round'; const a0 = T * TAU; ctx.beginPath(); ctx.arc(x, y, r * 0.8, a0 + 0.6, a0 + TAU - 0.6); ctx.stroke();
     ctx.beginPath(); ctx.ellipse(x, y + r * 0.15, r * 0.36, r * 0.16, 0, 0, TAU); ctx.fillStyle = '#8a5a26'; ctx.fill();
     const ey = y - r * 0.5 + Math.min(1, T * 1.6) * r * 0.55; coopEgg(ctx, x, ey, r * 0.38, COOP_EGG[0]);
-  } else if (m === 'clock' && q === 1) { // the clock ring refills, +3 s rises
-    ctx.lineWidth = S * 0.09; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(x, y, r * 0.78, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = '#7fe04a'; ctx.beginPath(); ctx.arc(x, y, r * 0.78, -Math.PI / 2, -Math.PI / 2 + TAU * (0.45 + 0.3 * Math.min(1, T * 2))); ctx.stroke();
-    ui.text('+3 s', x, y - T * r * 0.5, { size: S * 0.22, align: 'center', color: '#fff', stroke: '#1d5a10', strokeW: S * 0.04, noRecord: true });
-  } else if (m === 'clock') { // two eggs land at once: +5 s
-    const k = Math.min(1, T * 1.8); coopEgg(ctx, x - r * 0.45, y - r * 0.5 + k * r * 0.6, r * 0.3, COOP_EGG[0]); coopEgg(ctx, x + r * 0.45, y - r * 0.5 + k * r * 0.6, r * 0.3, COOP_EGG[1]);
-    if (k >= 1) ui.text('+5 s', x, y - r * 0.55, { size: S * 0.22, align: 'center', color: '#ffe27a', stroke: '#5a2a00', strokeW: S * 0.04, noRecord: true });
+  } else if (m === 'clock') { // Lockdown: step 2 the doors slide shut and lock; step 3 an egg lands, the lock bursts, +5 s
+    const ring = (o) => { // the gap at the top; o: how open the doors are (1 open, 0 shut)
+      ctx.lineCap = 'butt'; ctx.lineWidth = S * 0.08; ctx.strokeStyle = '#d9a35a'; ctx.beginPath(); ctx.arc(x, y, r * 0.8, -Math.PI / 2 + 0.55, -Math.PI / 2 - 0.55 + TAU); ctx.stroke();
+      const sh = 0.55 * (1 - o); ctx.strokeStyle = '#c0432f';
+      if (sh > 0.01) { ctx.beginPath(); ctx.arc(x, y, r * 0.8, -Math.PI / 2 - 0.55, -Math.PI / 2 - 0.55 + sh); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, r * 0.8, -Math.PI / 2 + 0.55 - sh, -Math.PI / 2 + 0.55); ctx.stroke(); }
+      for (const e of [-1, 1]) { const b = -Math.PI / 2 + e * 0.6; ctx.beginPath(); ctx.arc(x + Math.cos(b) * r * 0.8, y + Math.sin(b) * r * 0.8, S * 0.045, 0, TAU); ctx.fillStyle = o > 0.5 ? '#43e070' : '#ff4a3a'; ctx.fill(); }
+    };
+    const lock = (lx, ly, z, a) => { if (a <= 0.02) return; ctx.save(); ctx.translate(lx, ly); ctx.scale(a, a); ctx.translate(-lx, -ly); ctx.lineWidth = z * 0.18; ctx.strokeStyle = '#6b4a10'; ctx.beginPath(); ctx.arc(lx, ly - z * 0.55, z * 0.5, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = '#ffcf3a'; ctx.lineWidth = z * 0.1; ctx.beginPath(); ctx.rect(lx - z * 0.75, ly - z * 0.55, z * 1.5, z * 1.1); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#6b4a10'; ctx.beginPath(); ctx.arc(lx, ly - z * 0.05, z * 0.18, 0, TAU); ctx.fill(); ctx.restore(); };
+    const gx = x, gy = y - r * 0.8;
+    if (q === 1) { // nobody saves: the doors slam shut, the padlock drops on
+      const k = calm ? 1 : clamp((T - 0.15) / 0.5, 0, 1); ring(1 - k);
+      coopEgg(ctx, x, y + r * 0.1, r * 0.3, COOP_EGG[0]);
+      if (k >= 1) { const d = calm ? 1 : clamp((T - 0.65) / 0.15, 0, 1); lock(gx, gy, r * 0.34, CB.backOut(d)); }
+    } else { // an egg drops home: the lock bursts, the doors spring open, +5 s rises
+      const k = calm ? 1 : clamp(T / 0.35, 0, 1), o = calm ? 1 : clamp((T - 0.35) / 0.2, 0, 1);
+      ring(o); if (o < 1) lock(gx, gy, r * 0.34, 1 - o);
+      if (o > 0 && o < 1) { ctx.beginPath(); ctx.arc(gx, gy, r * (0.2 + 0.6 * o), 0, TAU); ctx.strokeStyle = `rgba(255,226,122,${1 - o})`; ctx.lineWidth = S * 0.03; ctx.stroke(); }
+      ctx.beginPath(); ctx.ellipse(x, y + r * 0.35, r * 0.34, r * 0.14, 0, 0, TAU); ctx.fillStyle = '#8a5a26'; ctx.fill();
+      coopEgg(ctx, x, y - r * 0.2 + k * r * 0.45, r * 0.3, COOP_EGG[1]);
+      if (o > 0) ui.text('+5 s', x, y - r * 0.1 - o * r * 0.35, { size: S * 0.22, align: 'center', color: '#ffe27a', stroke: '#5a2a00', strokeW: S * 0.04, noRecord: true });
+    }
   } else if (q === 1) { // an egg home earns a chick: it hops up
     coopEgg(ctx, x - r * 0.4, y + r * 0.25, r * 0.3, COOP_EGG[0]);
     drawStrikeToken(ctx, 'freeze', x + r * 0.35, y - Math.abs(Math.sin(T * Math.PI * 2)) * r * 0.3, r * 0.42, t, true);
@@ -6006,6 +6075,15 @@ function coopHowCard(I, cx, y, w, room, k, i) {
   ui.text(I.goal, cx + 8 * u, gy + 0.5 * u, { size: gs, align: 'center', maxW: gw - 40 * u, color: '#ffe27a', stroke: '#2a0620', strokeW: 3 * u, noRecord: true });
   ctx.restore();
   ui.record({ x, y: yy, w, h: H * sc }, 'coop:how' + i);
+}
+// the recap medals' badges: a padlock, a flame, a clock face (a small round badge riding the medal's top edge)
+function coopRecapIcon(ic, x, y, r, c) {
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.fillStyle = ctx.strokeStyle = '#3c1c06'; ctx.lineWidth = r * 0.18; ctx.lineCap = 'round';
+  if (ic === 'lock') { ctx.beginPath(); ctx.arc(x, y - r * 0.15, r * 0.3, Math.PI, 0); ctx.stroke(); ctx.fillRect(x - r * 0.45, y - r * 0.15, r * 0.9, r * 0.6); }
+  else if (ic === 'fire') { ctx.beginPath(); ctx.moveTo(x, y - r * 0.6); ctx.quadraticCurveTo(x + r * 0.6, y, x + r * 0.3, y + r * 0.5); ctx.lineTo(x - r * 0.3, y + r * 0.5); ctx.quadraticCurveTo(x - r * 0.6, y, x, y - r * 0.6); ctx.fill(); }
+  else { ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - r * 0.35); ctx.moveTo(x, y); ctx.lineTo(x + r * 0.28, y); ctx.stroke(); }
+  ctx.restore();
 }
 function brightStarAt(x, y, r) { ctx.save(); ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#8a5a00'; ctx.stroke(); ctx.restore(); }
 // one card of the reel: the world's colours, its name and the level
@@ -6170,7 +6248,7 @@ function coopGameArt(m, x, y, a, st) {
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fillStyle = 'rgba(255,248,220,0.55)'; ctx.fill(); ctx.lineWidth = R * 0.16; ctx.strokeStyle = '#4a2a08'; ctx.stroke();
     ctx.beginPath(); ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + left * TAU); ctx.strokeStyle = '#6fd35a'; ctx.lineWidth = R * 0.12; ctx.lineCap = 'round'; ctx.stroke();
     for (let k = 0; k < 2; k++) { const an = t * 1.6 + k * Math.PI, ex = cx + Math.cos(an) * R * 0.42, ey = cy + Math.sin(an) * R * 0.42; coopEgg(ctx, ex, ey, R * 0.56, COOP_EGG[k]); }
-    if (!calm && q >= 0.8) { const z = (q - 0.8) / 0.2; ui.text('+3 s', cx, y + a * 0.88 - z * a * 0.06, { size: a * 0.15, align: 'center', color: '#fff', stroke: '#4a2a08', strokeW: 4 * s, alpha: Math.min(1, z * 3) * (1 - Math.max(0, (z - 0.7) / 0.3)), noRecord: true }); }
+    if (!calm && q >= 0.8) { const z = (q - 0.8) / 0.2; ui.text('+5 s', cx, y + a * 0.88 - z * a * 0.06, { size: a * 0.15, align: 'center', color: '#fff', stroke: '#4a2a08', strokeW: 4 * s, alpha: Math.min(1, z * 3) * (1 - Math.max(0, (z - 0.7) / 0.3)), noRecord: true }); }
   } else {
     const bob = (k) => (calm ? 0 : Math.sin(t * 3 + k * 1.7) * a * 0.025), cs = a * 0.36;
     drawStrikeChick(ctx, 'freeze', x + a * 0.27, y + a * 0.5 + bob(0), cs, t, { feet: false, fog: false });

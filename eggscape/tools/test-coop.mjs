@@ -32,6 +32,21 @@ const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fa
   C.left = K.max - 1; r = CP.clockEgg(C, 1, 50); ok(C.left === K.max && r.add === 1, 'the clock never passes ' + K.max + ' s');
   CP.clockTick(C, 999); ok(C.over && C.left === 0, 'the clock runs out');
   ok(CP.clockEgg(C, 0, 99).add === 0, 'no egg counts after the bell');
+  { // 2026-12-09 LOCKDOWN (mykee 13:29): doors slam with no egg home, any egg bursts them open, three quick eggs set the clock on fire
+    const L = CP.clockNew(), Q = K.lock; let ev = null;
+    for (let k = 0; k < Math.round((Q.every - 0.1) * 10); k++) ev = CP.clockTick(L, 0.1) || ev;
+    ok(!ev && L.shut === 0 && L.left < K.start, 'Lockdown: the clock is short (' + K.start + ' s) and the doors stay open for the first ' + Q.every + ' s');
+    for (let k = 0; k < 3; k++) ev = CP.clockTick(L, 0.1) || ev;
+    ok(ev === 'slam' && L.shut === 1, 'Lockdown: no egg for ' + Q.every + ' s: a door slams');
+    for (let k = 0; k < Q.every * 10 + 2; k++) CP.clockTick(L, 0.1);
+    ok(L.shut === 2, 'Lockdown: then another, every ' + Q.every + ' s');
+    const r1 = CP.clockEgg(L, 0, 20); ok(r1.burst && L.shut === 0 && r1.add === K.add, 'Lockdown: an egg home adds ' + K.add + ' s and bursts every door open');
+    L.left = Q.panicAt - 1; for (let k = 0; k < 41; k++) CP.clockTick(L, 0.1); const n0 = L.shut; for (let k = 0; k < Q.panic * 10 + 1; k++) CP.clockTick(L, 0.1);
+    ok(L.shut === n0 + 1 && n0 >= 1, 'Lockdown: under ' + Q.panicAt + ' s the doors slam every ' + Q.panic + ' s');
+    const F = CP.clockNew(); CP.clockEgg(F, 0, 1); CP.clockEgg(F, 0, 3); const r3 = CP.clockEgg(F, 0, 5); const l0 = F.left; CP.clockTick(F, 1);
+    ok(r3.fire && F.left === l0, 'Lockdown: three eggs within ' + K.fire.win + ' s: on fire, the clock holds');
+    CP.clockTick(F, K.fire.hold); ok(F.left < l0 && F.fire === 0, 'Lockdown: after ' + K.fire.hold + ' s the clock runs again');
+  }
   ok(CP.clockStars(7) === 0 && CP.clockStars(8) === 1 && CP.clockStars(20) === 3, 'stars at ' + K.stars.join(', '));
 }
 {

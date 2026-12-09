@@ -2,7 +2,8 @@
 // Both are drawn with ctx rotated to the ring; neither changes where anything collides: the honey's body hugs the
 // same inner face the pad's sensor sits on, the doors fill exactly the gap band (ri..ro) the door fixtures fill.
 import { RING_TH, TAU, rng } from '../sim/geom.js';
-import { WALL, mix, lighten, darken } from './ringart.js';
+import { WALL, mix, lighten, darken, ringBand } from './ringart.js';
+import { ringRho } from '../sim/shapes.js';
 
 const fr = (v) => v - Math.floor(v);
 const sm = (v) => v * v * (3 - 2 * v);
@@ -166,6 +167,8 @@ export function drawShutters(ctx, ring, col, px, lookMat) {
         ctx.strokeStyle = C.line; ctx.lineWidth = lw; ctx.stroke();
       }
     }
+    // 2026-12-09 co-op Lockdown: a door the match has shut wears a gold padlock (one egg home and it springs open)
+    if (g.shut.co && g.o < 0.15) coopPadlock(ctx, r, g.a, 1 - g.o / 0.15);
     // housings on the ring at both edges: an iron collar the door slides out of, with the lamp on top
     for (const e of [-1, 1]) {
       const b = g.a + e * half, w = 0.062 / r, b0 = e < 0 ? b - w : b - 0.01 / r, b1 = e < 0 ? b + 0.01 / r : b + w;
@@ -186,4 +189,42 @@ export function drawShutters(ctx, ring, col, px, lookMat) {
     }
   }
   ctx.restore();
+}
+
+// ---------- co-op Lockdown padlock: gold, shackle pointing out from the vault centre, on the gap's middle ----------
+function coopPadlock(ctx, rho, a, k) {
+  const z = 0.24 * (0.6 + 0.4 * k);
+  ctx.save(); ctx.translate(rho * Math.cos(a), rho * Math.sin(a)); ctx.rotate(a + Math.PI / 2);
+  ctx.beginPath(); ctx.arc(0, 0, z * 1.05, 0, TAU); ctx.fillStyle = 'rgba(40,20,0,0.35)'; ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineWidth = z * 0.22; ctx.strokeStyle = '#4a3208'; ctx.beginPath(); ctx.arc(0, -z * 0.35, z * 0.42, Math.PI, 0); ctx.stroke();
+  ctx.lineWidth = z * 0.12; ctx.strokeStyle = '#d8d0c0'; ctx.beginPath(); ctx.arc(0, -z * 0.35, z * 0.42, Math.PI, 0); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-z * 0.68, -z * 0.4, z * 1.36, z * 1.0, z * 0.18) : ctx.rect(-z * 0.68, -z * 0.4, z * 1.36, z * 1.0);
+  ctx.fillStyle = '#ffcf3a'; ctx.fill(); ctx.lineWidth = z * 0.1; ctx.strokeStyle = '#6b4a10'; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(-z * 0.52, -z * 0.3, z * 0.3, z * 0.16);
+  ctx.fillStyle = '#5a3a08'; ctx.beginPath(); ctx.arc(0, z * 0.02, z * 0.15, 0, TAU); ctx.fill(); ctx.fillRect(-z * 0.05, z * 0.05, z * 0.1, z * 0.28);
+  ctx.restore();
+}
+// Shaped rings (square, hex, spiral): plain sliding doors along the ring's own outline, lamps at the edges, the padlock.
+// Same rule as the round ones: the doors fill exactly the gap band the door fixtures fill.
+export function drawShuttersShaped(ctx, ring, px) {
+  const ri = -RING_TH / 2, ro = RING_TH / 2, lw = Math.max(1.1 * px, 0.013);
+  for (const g of ring.gaps) {
+    if (!g.shut) continue;
+    const rho = ringRho(ring, g.a), half = g.len / (2 * rho), shut = half * (1 - g.o), open = g.o > 0.5;
+    const R0 = ring.r + ri, R1 = ring.r + ro; // ringBand takes radii on the ring's own scale (centre line at ring.r)
+    if (shut >= 0.004) {
+      for (const e of [-1, 1]) {
+        const a0 = e < 0 ? g.a - half : g.a + half - shut, a1 = e < 0 ? g.a - half + shut : g.a + half;
+        ringBand(ctx, ring, R0, R1, a0, a1); ctx.fillStyle = '#b8432f'; ctx.fill(); ctx.strokeStyle = '#4a140c'; ctx.lineWidth = lw; ctx.stroke();
+        const lead = e < 0 ? a1 : a0, lip = 0.05 / rho;
+        ringBand(ctx, ring, R0, R1, e < 0 ? lead - lip : lead, e < 0 ? lead : lead + lip); ctx.fillStyle = '#ffcf33'; ctx.fill();
+      }
+    }
+    for (const e of [-1, 1]) {
+      const b = g.a + e * (half + 0.03 / rho), rb = ringRho(ring, b), lx = rb * Math.cos(b), ly = rb * Math.sin(b);
+      ctx.fillStyle = '#3a3238'; ctx.beginPath(); ctx.arc(lx, ly, 0.04, 0, TAU); ctx.fill();
+      ctx.fillStyle = open ? '#43e070' : '#ff4a3a'; ctx.beginPath(); ctx.arc(lx, ly, 0.029, 0, TAU); ctx.fill();
+    }
+    if (g.shut.co && g.o < 0.15) coopPadlock(ctx, rho, g.a, 1 - g.o / 0.15);
+  }
 }

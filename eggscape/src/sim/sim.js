@@ -637,7 +637,7 @@ export class Sim {
       for (const g of ring.gaps) {
         if (!g.shut || this.p2.dark > 0) continue; // v3.4 thunderclap: doors black out where they are
         const { period, open, phase = 0 } = g.shut;
-        const want = ((((this.t + phase) % period) + period) % period) / period < open ? 1 : 0;
+        const want = g.shut.co ? (g.shut.want ?? 1) : ((((this.t + phase) % period) + period) % period) / period < open ? 1 : 0; // (co: a co-op Lockdown door, opened and shut by the match)
         g.o += clamp(want - g.o, -dt * 2.5, dt * 2.5);
       }
       for (const h of ring.honey) if (h.dry > 0) h.dry -= dt;

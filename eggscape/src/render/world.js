@@ -13,7 +13,7 @@ import { drawLavaRock, drawMeltHole, drawIcicle, drawEggKind, drawThornCurtain, 
 import { drawSkinPreview } from '../ui/store.js';
 import { ringPt, ringSpd, ringNormal, ringReach } from '../sim/shapes.js'; // v3.3 M10 vault shapes
 import { LIGHT, WALL, mix, lighten, darken, rgbOf, drawRingBody, drawRingBurn, drawPads, ringLine, ringBand } from './ringart.js';
-import { drawHoney, drawShutters } from './boardart.js';
+import { drawHoney, drawShutters, drawShuttersShaped } from './boardart.js';
 import { moverPose, drawGroove, drawMoverFx, bitKind } from './movethorn.js'; // 0.8.18 the moving thorn: one of these thorns, sliding in a groove
 
 let skin = 'classic';
@@ -160,7 +160,7 @@ export function drawRing(ctx, ring, theme, k, t, opts = {}) {
   if (!ring.prof) {
     drawHoney(ctx, ring, px, t, opts.stuck);
     drawShutters(ctx, ring, col, px, look);
-  }
+  } else drawShuttersShaped(ctx, ring, px); // 2026-12-09: shaped rings show their doors too (co-op Lockdown shuts every gap)
   drawThorns(ctx, ring, theme, px, t, opts);
   // grab highlight (screen-constant width, not a glow)
   // 2026-11-15: gold with a dark core line, never white: thorns are white (bone) or red, and a white rim read as thorns

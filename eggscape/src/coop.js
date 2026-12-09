@@ -9,7 +9,11 @@
 export const COOP = {
   count: 3, // the 3-2-1 after both are ready
   next: 1.3, // a cleared (or lost) vault: seconds before the next one is dealt
-  clock: { start: 60, add: 3, together: 5, sync: 2, max: 120, stars: [8, 14, 20] },
+  // 2026-12-09 LOCKDOWN (mykee 13:29: "a short amount of time ... the gaps will be filled up ... move at least one egg to
+  // the basket to increase the time ... then the unlock happens"): a short clock; with no egg home the doors slam shut
+  // one by one (twice as fast in the last seconds); any egg home adds time and bursts every door open on both sides;
+  // three eggs in a few seconds and the clock catches fire (it stops a moment)
+  clock: { start: 30, add: 5, together: 8, sync: 2, max: 60, stars: [8, 14, 20], lock: { every: 3, panic: 1.5, panicAt: 10, steps: 6 }, fire: { n: 3, win: 6, hold: 3 } },
   pest: {
     len: 90, goal: 6,
     hold: 2, // powers held at most
@@ -25,8 +29,9 @@ export const COOP = {
 export const MODES = ['clock', 'pest'];
 export const MODE_INFO = {
   // 2026-12-09 (mykee: "the instructions should be easy ... crystal clear"): plain words, one idea a line, the goal last
-  clock: { name: 'Race the Clock', line: 'Work together: every egg buys more time', team: true,
-    rules: ['Turn your rings to roll eggs into your nest', 'Every egg adds 3 seconds to the shared clock', 'Both save an egg together: 5 seconds more'],
+  // 2026-12-09 13:29 (mykee): Race the Clock becomes Lockdown: a short clock, doors that slam shut, one egg opens them all
+  clock: { name: 'Lockdown', line: 'Beat the clock before the doors lock you in', team: true,
+    rules: ['Turn your rings to roll eggs into your nest', 'No egg for a while? The doors slam shut', 'Any egg home: +5 seconds and every door bursts open'],
     goal: 'Save 20 eggs together for 3 stars' }, // (\u00a0 kept out: the lines wrap on their own)
   pest: { name: 'Pest Swap', line: 'Save eggs and send chicks to mess up your friend', team: false,
     rules: ['Turn your rings to roll eggs into your nest', 'Each egg earns a chick: send it at your friend', 'A chick coming at you? Tap it to send it back'],
@@ -77,8 +82,23 @@ export function deck(pool, seed, n = 24) {
 
 // ---- Race the Clock: every egg adds seconds; two eggs home within COOP.clock.sync seconds of each other, one from each
 // player, make "Together!" (more seconds)
-export function clockNew() { return { left: COOP.clock.start, eggs: 0, over: false, added: 0, last: [-99, -99], syncs: 0 }; }
-export function clockTick(C, dt) { if (C.over) return C; C.left = Math.max(0, C.left - dt); if (C.left <= 0) C.over = true; return C; }
+export function clockNew() { return { left: COOP.clock.start, eggs: 0, over: false, added: 0, last: [-99, -99], syncs: 0, shut: 0, quiet: 0, acc: 0, fire: 0, recent: [], slams: 0, bursts: 0, fires: 0 }; }
+// one step: the clock runs (not while on fire); with no egg home for a while one more door shuts on each side
+// -> the event of this step: 'slam' (a door shut) or null
+export function clockTick(C, dt) {
+  if (C.over) return null;
+  const K = COOP.clock;
+  const burn = Math.min(C.fire, dt); C.fire -= burn; C.left = Math.max(0, C.left - (dt - burn)); // (on fire: the clock holds)
+  if (C.left <= 0) { C.over = true; return null; }
+  C.quiet += dt; C.acc += dt;
+  const every = C.left <= K.lock.panicAt ? K.lock.panic : K.lock.every;
+  if (C.fire <= 0 && C.quiet >= K.lock.every && C.acc >= every) { C.acc = 0; C.shut++; C.slams++; return 'slam'; }
+  return null;
+}
+// the doors a vault of n doors keeps shut now (the rest stand open): the first k of its own order. Whatever the vault,
+// COOP.clock.lock.steps slams lock it all (a big vault loses its doors in bigger bites)
+export const clockShut = (C) => (C ? C.shut : 0);
+export const doorsShut = (C, n) => (C && C.shut > 0 ? Math.min(n, Math.ceil((C.shut * n) / COOP.clock.lock.steps)) : 0);
 export function clockEgg(C, i = 0, now = 0) {
   if (C.over) return { add: 0, together: false };
   const K = COOP.clock, together = now - C.last[1 - i] <= K.sync;
@@ -86,7 +106,11 @@ export function clockEgg(C, i = 0, now = 0) {
   if (together) { C.syncs++; C.last = [-99, -99]; } // (one pair counts once: neither egg pairs again)
   const add = Math.min(together ? K.together : K.add, Math.max(0, K.max - C.left));
   C.left += add; C.added += add;
-  return { add, together };
+  const burst = C.shut > 0; C.shut = 0; C.quiet = 0; C.acc = 0; if (burst) C.bursts++; // BURST: every door open again
+  C.recent = [...C.recent.filter((t) => now - t <= K.fire.win), now];
+  let fire = false;
+  if (C.recent.length >= K.fire.n && C.fire <= 0) { C.fire = K.fire.hold; C.recent = []; C.fires++; fire = true; } // ON FIRE: the clock stops a moment
+  return { add, together, burst, fire };
 }
 export const clockStars = (eggs) => COOP.clock.stars.filter((s) => eggs >= s).length;
 
