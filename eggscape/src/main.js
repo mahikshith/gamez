@@ -6759,7 +6759,7 @@ function dbonusCheck(ready) {
   if (dbonusToday() || TEST) return false;
   const won = LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
   if (won < 7) return false;
-  const L = dbonusList(); if (!L.length) return false;
+  const P = save.pull || {}, wins = roadWins(), L = dbonusList().filter((b) => { const k = pullKey(b), at = P.open && P.open[k]; return at != null && wins - at >= PULL.open; }); if (!L.length) return false; // (only one he has truly passed by: open for 3 road wins without a try)
   const d = Math.floor(Date.now() / 86400000), pick = L[d % L.length];
   save.dbonus = { day: today(), kind: pick.kind, w: pick.w, k: pick.k, key: pick.key, used: 0 }; persist();
   G.invite = { key: 'bonus', t0: G.t, bonus: pick }; audio.play('ui_open'); diag.note({ dbonus: pick.kind + ':' + pick.w });
@@ -6770,6 +6770,7 @@ function dbonusCheck(ready) {
 // and unplayed for 3 road wins, the camera glides to it as the hen lands, a ghost finger presses it a few times, and the
 // camera glides home. At most once every 3 road wins, 3 times for any one special level; a touch ends it at once.
 const PULL = { every: 3, open: 3, times: 3, hold: 3.4, wait: 1.3 };
+const pullKey = (b) => b.kind + ':' + (b.kind === 'trail' ? b.w + ':' + b.k : b.key);
 const roadWins = () => LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
 function pullSpot(b) { // where the special level stands on the map (map space) -> { x, y } or null
   const L = mapLayoutNow();
@@ -6780,7 +6781,7 @@ function pullArm() {
   if (TEST) return;
   const P = save.pull || (save.pull = { last: -99, open: {}, n: {} }), wins = roadWins();
   const list = dbonusList();
-  for (const b of list) { const k = b.kind + ':' + (b.kind === 'trail' ? b.w + ':' + b.k : b.key); if (P.open[k] == null) P.open[k] = wins; b.pk = k; }
+  for (const b of list) { const k = pullKey(b); if (P.open[k] == null) P.open[k] = wins; b.pk = k; }
   if (wins - P.last < PULL.every) return;
   const b = list.find((q) => wins - P.open[q.pk] >= PULL.open && (P.n[q.pk] | 0) < PULL.times && pullSpot(q));
   if (!b) return;
