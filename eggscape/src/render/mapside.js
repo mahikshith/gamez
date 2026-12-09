@@ -71,8 +71,11 @@ function forkOf(L, S, N, E) {
   const mixd = (a, b, k) => { const x = a.x * k + b.x * (1 - k), y = a.y * k + b.y * (1 - k), d = Math.hypot(x, y) || 1; return { x: x / d, y: y / d }; };
   const s1 = mixd(dS, toN, 0.45), e1 = mixd(dE, fromN, 0.45);
   const nA = Math.max(10, Math.round(la / (5 * L.u))), nB = Math.max(10, Math.round(lb / (5 * L.u)));
-  const A = cubic(S, { x: S.x + s1.x * la * 0.5, y: S.y + s1.y * la * 0.5 }, { x: N.x - T.x * la * 0.42, y: N.y - T.y * la * 0.42 }, N, nA);
-  const B = cubic(N, { x: N.x + T.x * lb * 0.42, y: N.y + T.y * lb * 0.42 }, { x: E.x - e1.x * lb * 0.5, y: E.y - e1.y * lb * 0.5 }, E, nB);
+  // 2026-12-09 (mykee: "make it curvy ... not wedgy or edgy"): each leg is a lazy S, not a ruler line: its middle handles
+  // lean to either side of the straight way (the way out one way, the way back the other), so the loop reads as a lane
+  const nrm = (d) => ({ x: -d.y, y: d.x }), na = nrm(toN), nb = nrm(fromN), ba = la * 0.2, bb = lb * 0.2;
+  const A = cubic(S, { x: S.x + s1.x * la * 0.5 + na.x * ba, y: S.y + s1.y * la * 0.5 + na.y * ba }, { x: N.x - T.x * la * 0.42 - na.x * ba, y: N.y - T.y * la * 0.42 - na.y * ba }, N, nA);
+  const B = cubic(N, { x: N.x + T.x * lb * 0.42 - nb.x * bb, y: N.y + T.y * lb * 0.42 - nb.y * bb }, { x: E.x - e1.x * lb * 0.5 + nb.x * bb, y: E.y - e1.y * lb * 0.5 + nb.y * bb }, E, nB);
   return { S, E, A, B, la: plen(A), lb: plen(B) };
 }
 // the fork's points as one line S .. N .. E (for drawing, the pulse and the keep-out boxes)
