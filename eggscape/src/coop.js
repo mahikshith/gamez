@@ -13,7 +13,8 @@ export const COOP = {
   // the basket to increase the time ... then the unlock happens"): a short clock; with no egg home the doors slam shut
   // one by one (twice as fast in the last seconds); any egg home adds time and bursts every door open on both sides;
   // three eggs in a few seconds and the clock catches fire (it stops a moment)
-  clock: { start: 30, add: 5, together: 8, sync: 2, max: 60, stars: [8, 14, 20], lock: { every: 3, panic: 1.5, panicAt: 10, steps: 6 }, fire: { n: 3, win: 6, hold: 3 } },
+  clock: { start: 30, add: 5, together: 8, sync: 2, max: 60, stars: [8, 14, 20], lock: { every: 3, panic: 1.5, panicAt: 10, steps: 6 }, fire: { n: 3, win: 6, hold: 3 },
+    relay: { every: 3, worth: 2, fly: 1.1 } }, // 2026-12-09 EGG RELAY (mykee 14:37 liked the ideas page, idea A): every third egg a player saves flies across as a golden egg into the partner's vault, worth 2 when it is home
   pest: {
     len: 90, goal: 6,
     hold: 2, // powers held at most
@@ -82,7 +83,7 @@ export function deck(pool, seed, n = 24) {
 
 // ---- Race the Clock: every egg adds seconds; two eggs home within COOP.clock.sync seconds of each other, one from each
 // player, make "Together!" (more seconds)
-export function clockNew() { return { left: COOP.clock.start, eggs: 0, over: false, added: 0, last: [-99, -99], syncs: 0, shut: 0, quiet: 0, acc: 0, fire: 0, recent: [], slams: 0, bursts: 0, fires: 0 }; }
+export function clockNew() { return { left: COOP.clock.start, eggs: 0, over: false, added: 0, last: [-99, -99], syncs: 0, shut: 0, quiet: 0, acc: 0, fire: 0, recent: [], slams: 0, bursts: 0, fires: 0, mine: [0, 0], relays: 0, relayed: 0 }; }
 // one step: the clock runs (not while on fire); with no egg home for a while one more door shuts on each side
 // -> the event of this step: 'slam' (a door shut) or null
 export function clockTick(C, dt) {
@@ -99,10 +100,12 @@ export function clockTick(C, dt) {
 // COOP.clock.lock.steps slams lock it all (a big vault loses its doors in bigger bites)
 export const clockShut = (C) => (C ? C.shut : 0);
 export const doorsShut = (C, n) => (C && C.shut > 0 ? Math.min(n, Math.ceil((C.shut * n) / COOP.clock.lock.steps)) : 0);
-export function clockEgg(C, i = 0, now = 0) {
-  if (C.over) return { add: 0, together: false };
+// worth: what the egg counts for (a relay egg home: COOP.clock.relay.worth). -> relay: this egg sends a golden one across
+export function clockEgg(C, i = 0, now = 0, worth = 1) {
+  if (C.over) return { add: 0, together: false, relay: false };
   const K = COOP.clock, together = now - C.last[1 - i] <= K.sync;
-  C.eggs++; C.last[i] = now;
+  C.eggs += worth; C.last[i] = now; if (worth > 1) C.relayed++;
+  C.mine[i]++; const relay = C.mine[i] % K.relay.every === 0; if (relay) C.relays++;
   if (together) { C.syncs++; C.last = [-99, -99]; } // (one pair counts once: neither egg pairs again)
   const add = Math.min(together ? K.together : K.add, Math.max(0, K.max - C.left));
   C.left += add; C.added += add;
@@ -110,7 +113,7 @@ export function clockEgg(C, i = 0, now = 0) {
   C.recent = [...C.recent.filter((t) => now - t <= K.fire.win), now];
   let fire = false;
   if (C.recent.length >= K.fire.n && C.fire <= 0) { C.fire = K.fire.hold; C.recent = []; C.fires++; fire = true; } // ON FIRE: the clock stops a moment
-  return { add, together, burst, fire };
+  return { add, together, burst, fire, relay };
 }
 export const clockStars = (eggs) => COOP.clock.stars.filter((s) => eggs >= s).length;
 

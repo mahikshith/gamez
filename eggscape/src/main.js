@@ -5201,7 +5201,7 @@ function coopOpen() {
 function coopFree() {
   if (CO.s) for (const S of CO.s) { for (const h of S.g.held ? S.g.held.values() : []) h.ring.held = false; freeCanvas(S.cv); if (S.g.weather && S.g.weather.dispose) S.g.weather.dispose(); }
   for (const b of CO.own) { b.sz = ''; if (b.dispose) b.dispose(); }
-  CO.own = []; CO.s = null; CO.pid.clear(); CO.fly = []; CO.ban = [null, null];
+  CO.own = []; CO.s = null; CO.pid.clear(); CO.fly = []; CO.ban = [null, null]; CO.banQ = [[], []];
   releaseRings(G.sim ? G.sim.rings : []);
 }
 // the two seats: both halves are made and dealt, then the reel shows which level each got
@@ -5240,8 +5240,8 @@ function coopStart() {
   const m = coopMode();
   CO.clock = m === 'clock' ? CP.clockNew() : null;
   CO.pest = m === 'pest' ? CP.pestNew(coopPk().chicks) : null; CO.golden = false;
-  CO.phase = 'play'; CO.t0 = G.t; CO.tt = 0; CO.pause = false; CO.res = null; CO.shuf = null; CO.conf = [[], []];
-  for (const S of CO.s) S.dealt = 0;
+  CO.phase = 'play'; CO.t0 = G.t; CO.tt = 0; CO.pause = false; CO.res = null; CO.shuf = null; CO.conf = [[], []]; CO.rfly = []; CO.relaySaid = false;
+  for (const S of CO.s) { S.dealt = 0; S.relayQ = 0; }
   const th = CO.s[0].g.theme; if (th) audio.music({ ...th.music, lvl: CO.s[0].g.level.id }); audio.musicIntro();
   portal.gameplayStart();
 }
@@ -5268,7 +5268,12 @@ function coopVaultEnd(won) {
   coopBanner(S.i, won ? 'Vault cleared!' : 'Next vault!', won ? '#8fe35a' : '#ffd34a');
   audio.play(won ? 'hud_pop' : 'ui_back', { vol: 0.7 });
 }
-function coopBanner(i, text, col) { CO.ban[i] = { text, col, t0: G.t }; }
+// 2026-12-09: two news at once (a relay on the egg that set the clock on fire) take turns: the second waits for the first
+function coopBanner(i, text, col) {
+  const Q = (CO.banQ = CO.banQ || [[], []])[i], B = CO.ban[i];
+  if (B && G.t - B.t0 < 0.9 && B.text !== text) { if (!Q.some((q) => q.text === text)) Q.splice(0, Q.length - 1, { text, col }); return; }
+  CO.ban[i] = { text, col, t0: G.t };
+}
 const coopReady = () => CO.ready[0] && CO.ready[1];
 function coopBack() {
   if (CO.phase === 'menu') { setScreen('title'); return; }
@@ -5432,7 +5437,10 @@ function coopUpdate(dt) {
     while (S.seen < log.length) {
       S.seen++;
       if (CO.clock) {
-        const r = CP.clockEgg(CO.clock, S.i, CO.tt);
+        const ent = log[S.seen - 1] || {}, worth = ent.relay ? CP.COOP.clock.relay.worth : 1;
+        const r = CP.clockEgg(CO.clock, S.i, CO.tt, worth);
+        if (ent.relay) { coopBanner(S.i, 'Golden egg home: it counts 2!', '#ffd34a'); audio.play('star', { vol: 0.8 }); CO.goldT = [S.i, G.t]; }
+        if (r.relay) coopRelay(S.i);
         if (r.add > 0) CO.plus = { t0: G.t, n: r.add, i: S.i, together: r.together };
         if (r.burst) { CO.burstT = [S.i, G.t]; for (let i = 0; i < 2; i++) coopBanner(i, i === S.i ? 'BURST! Every door open' : coopPk().names[S.i] + ' opened your doors!', '#ffe27a'); audio.play('release'); buzz('tap'); }
         if (r.fire) { CO.fireT = G.t; for (let i = 0; i < 2; i++) coopBanner(i, 'ON FIRE! The clock stops', '#ffb35a'); audio.play('fire_ignite'); }
@@ -5453,6 +5461,8 @@ function coopUpdate(dt) {
     }
     if (CP.clockShut(CO.clock) === 0) CO.lockedSaid = false;
     for (const S of CO.s) coopDoorSet(S, false);
+    for (const V of CO.rfly) if (!V.done && G.t - V.t0 >= V.dur) { V.done = G.t; const T = CO.s[V.to]; T.relayQ = (T.relayQ || 0) + 1; }
+    for (const S of CO.s) if (S.relayQ > 0 && S.next < 0 && S.g.sim && CO.tt - S.dealt > 0.6) { S.relayQ--; coopRelayDrop(S); }
     if (CO.clock.over) coopEnd();
   }
   if (CO.pest) {
@@ -5548,7 +5558,7 @@ function drawCoop() {
     return;
   }
   if (CO.phase === 'play') for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => drawCoopCorner(i, w, h));
-  if (CO.phase === 'play') { drawCoopFly(); drawCoopStrip(geo); } // (over: the celebration takes the whole screen)
+  if (CO.phase === 'play') { drawCoopFly(); drawCoopRelay(); drawCoopStrip(geo); } // (over: the celebration takes the whole screen)
   if (CO.phase === 'play') for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => drawCoopBanner(i, w, h));
   if (CO.phase === 'play' && G.t - CO.t0 < 0.75) drawCoopCount(geo, G.t - CO.t0);
   if (CO.phase === 'over') drawCoopWin();
@@ -5704,7 +5714,7 @@ function drawCoopCorner(i, w, h) {
 // a short word over a half (cleared, a chick ready, frozen, swatted...): it pops in, holds, floats off
 function drawCoopBanner(i, w, h) {
   const B = CO.ban[i]; if (!B) return;
-  const u = ui.u, a = G.t - B.t0; if (a > 1.8) { CO.ban[i] = null; return; }
+  const u = ui.u, a = G.t - B.t0; if (a > 1.8) { const nx = CO.banQ && CO.banQ[i] && CO.banQ[i].shift(); CO.ban[i] = nx ? { ...nx, t0: G.t } : null; return; }
   const k = save.calm ? 1 : a < 0.2 ? 0.7 + 0.3 * CB.smooth(a / 0.2) : 1, al = a > 1.4 ? 1 - (a - 1.4) / 0.4 : 1, y = 50 * u - (a > 1.4 ? (a - 1.4) * 30 * u : 0);
   const ts = 18 * u, tw = ui.measure(B.text, ts) + 30 * u, bh = 36 * u;
   ctx.save(); ctx.globalAlpha *= al; ctx.translate(w / 2, y + bh / 2); ctx.scale(k, k);
@@ -5736,6 +5746,44 @@ function coopHalfFx(S) {
   ctx.restore();
 }
 // the chicks in flight: from the sender's card across the strip into the other half; the target can swat it
+// 2026-12-09 EGG RELAY (Lockdown; mykee 14:37 "I love those ideas ... whichever the easier one ... in the current build"):
+// every third egg a player saves sends a golden egg flying over the seam into the partner's vault (it lands in the middle
+// chamber, a golden egg: one thorn cannot break it), worth 2 when it is home. The first time, both are told what it is.
+function coopRelay(i) {
+  const nm = coopPk().names;
+  CO.rfly.push({ from: i, to: 1 - i, t0: G.t, dur: CP.COOP.clock.relay.fly });
+  if (!CO.relaySaid) { CO.relaySaid = true; coopBanner(i, 'Relay! Every 3rd egg: a golden egg for ' + nm[1 - i], '#ffd34a'); coopBanner(1 - i, nm[i] + ' sent you a golden egg: it counts 2', '#ffd34a'); }
+  else { coopBanner(i, 'Relay! Golden egg to ' + nm[1 - i], '#ffd34a'); coopBanner(1 - i, 'Golden egg from ' + nm[i] + '!', '#ffd34a'); }
+  audio.play('strike_launch', { vol: 0.7, pitch: 1.2 }); buzz('tap');
+}
+function coopRelayDrop(S) {
+  inSlot(S, () => {
+    const sim = G.sim; if (!sim || !sim.rings || !sim.rings[0]) return;
+    const r0 = sim.rings[0].r / 1.05, e = sim.addEgg((sim.rand() - 0.5) * 0.2 * r0, -0.1 * r0, 0, { golden: 1 });
+    e.relay = 1; e.safeT = 1.2;
+  });
+  CO.dropT = [S.i, G.t]; audio.play('hud_pop', { vol: 0.8, pitch: 1.3 });
+}
+// the golden egg's flight: from the middle of the sender's half, bowing out over the strip, into the middle of the other
+// half; a sparkle trail behind it; a ring of light where it lands
+function drawCoopRelay() {
+  const u = ui.u; if (!CO.rfly || !CO.geo) return;
+  CO.rfly = CO.rfly.filter((V) => !V.done || G.t - V.done < 0.5);
+  for (const V of CO.rfly) {
+    const R0 = CO.geo.r[V.from], R1 = CO.geo.r[V.to], S0 = coopScreen(V.from, R0.w / 2, R0.h * 0.5), S1 = coopScreen(V.to, R1.w / 2, R1.h * 0.5);
+    const q = clamp((G.t - V.t0) / V.dur, 0, 1), bend = Math.min(120 * u, W_ * 0.3) * (V.from ? -1 : 1);
+    const at = (k) => { const e = k * k * (3 - 2 * k); return { x: clamp(S0.x + (S1.x - S0.x) * e + Math.sin(k * Math.PI) * bend, 30 * u, W_ - 30 * u), y: S0.y + (S1.y - S0.y) * e }; };
+    if (V.done) { const b = (G.t - V.done) / 0.5; ctx.save(); ctx.globalAlpha = 1 - b; ctx.lineWidth = 5 * u * (1 - b) + 1; ctx.strokeStyle = '#ffe27a'; ctx.beginPath(); ctx.arc(S1.x, S1.y, (20 + b * 70) * u, 0, 7); ctx.stroke(); ctx.restore(); continue; }
+    ctx.save();
+    if (!save.calm) for (let j = 1; j <= 7; j++) { const P = at(Math.max(0, q - j * 0.035)); ctx.globalAlpha = 0.55 * (1 - j / 8); ctx.fillStyle = j % 2 ? '#fff3b0' : '#ffd34a'; ctx.beginPath(); ctx.arc(P.x, P.y, (7 - j * 0.7) * u, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    const P = at(q), h = 44 * u * (1 + 0.3 * Math.sin(q * Math.PI));
+    ctx.translate(P.x, P.y); ctx.rotate(save.calm ? 0 : q * Math.PI * 2 * (V.from ? -1 : 1));
+    const gl = ctx.createRadialGradient(0, 0, h * 0.2, 0, 0, h * 0.95); gl.addColorStop(0, 'rgba(255,240,160,0.7)'); gl.addColorStop(1, 'rgba(255,220,90,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, h * 0.95, 0, 7); ctx.fill();
+    coopEgg(ctx, 0, 0, h, ['#fffbe0', '#ffd34a', '#b8780a']);
+    ctx.restore();
+  }
+}
 function drawCoopFly() {
   const u = ui.u;
   CO.fly = CO.fly.filter((V) => !V.land || G.t - V.land < 0.5);

@@ -1200,7 +1200,7 @@ export class Sim {
     this.lastSaveT = this.t;
     const perfect = egg.cracks === 0;
     const pts = 100 * egg.mult * (perfect ? 2 : 1) * (egg.cometUsed === true ? 2 : 1) * this.combo;
-    this.savedLog.push({ id: egg.id, t: this.t, cracks: egg.cracks, pts, mult: egg.mult, combo: this.combo, prize: egg.prize, chick: egg.chick });
+    this.savedLog.push({ id: egg.id, t: this.t, cracks: egg.cracks, pts, mult: egg.mult, combo: this.combo, prize: egg.prize, chick: egg.chick, relay: egg.relay || 0 });
     this.emit('save', { egg, x: p.x, y: p.y, n: this.savedLog.length, pts, perfect, combo: this.combo, mult: egg.mult });
     if (this.reach) this.reachSaved(egg, p);
     if (egg.joint) this.unMagnet(egg);

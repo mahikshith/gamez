@@ -47,6 +47,9 @@ const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fa
     ok(r3.fire && F.left === l0, 'Lockdown: three eggs within ' + K.fire.win + ' s: on fire, the clock holds');
     CP.clockTick(F, K.fire.hold); ok(F.left < l0 && F.fire === 0, 'Lockdown: after ' + K.fire.hold + ' s the clock runs again');
   }
+  { const R = CP.clockNew(); const a = CP.clockEgg(R, 0, 1), b2 = CP.clockEgg(R, 1, 1.5), c = CP.clockEgg(R, 0, 9), d = CP.clockEgg(R, 0, 20);
+    ok(!a.relay && !b2.relay && !c.relay && d.relay && R.relays === 1, 'Egg Relay: every ' + K.relay.every + 'rd egg a player saves (their own count) sends a golden egg across');
+    CP.clockEgg(R, 1, 30, K.relay.worth); ok(R.eggs === 4 + K.relay.worth && R.relayed === 1, 'Egg Relay: the golden egg home counts ' + K.relay.worth); }
   ok(CP.clockStars(7) === 0 && CP.clockStars(8) === 1 && CP.clockStars(20) === 3, 'stars at ' + K.stars.join(', '));
 }
 {
@@ -173,8 +176,15 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   ok(await ev(() => __egg.coop().phase === 'play' && !!__egg.coop().clock), pre + 'the other game: Race the Clock starts');
   await ev(() => { EGG(0); EGG(1); });
   ok(await ev(() => __egg.coop().clock.eggs === 2 && __egg.coop().clock.syncs === 1), pre + 'Race the Clock: two eggs together');
+  // 2026-12-09 EGG RELAY: Player 1's third egg sends a golden egg across into Player 2's vault, worth 2 when it is home
+  await ev(() => { __egg.coop().clock.left = 40; EGG(0); EGG(0); });
+  ok(await ev(() => __egg.coop().clock.relays === 1 && __egg.coop().rfly.length === 1 && __egg.coop().rfly[0].to === 1), pre + 'Egg Relay: the third egg sends a golden egg to the partner');
+  await ev(() => F(110));
+  ok(await ev(() => __egg.coop().s[1].g.sim.eggs.some((e) => e.relay && e.golden && e.alive && !e.saved)), pre + 'Egg Relay: it lands in the partner\'s vault as a golden egg');
+  await ev(() => { __egg.coop().s[1].g.sim.savedLog.push({ test: 1, relay: 1 }); F(2); });
+  ok(await ev(() => __egg.coop().clock.eggs === 6 && __egg.coop().clock.relayed === 1), pre + 'Egg Relay: home, it counts 2');
   await ev(() => { __egg.coop().clock.left = 0.2; F(80); });
-  ok(await ev(() => __egg.coop().phase === 'over' && __egg.coop().res.eggs === 2 && __egg.save.coop.best >= 2), pre + 'the bell: the team result, the best kept');
+  ok(await ev(() => __egg.coop().phase === 'over' && __egg.coop().res.eggs === 6 && __egg.save.coop.best >= 6), pre + 'the bell: the team result, the best kept');
   await ev(() => { __egg.press('co:again:0'); F(30); });
   ok(await ev(() => __egg.coop().phase === 'face' && !!__egg.coop().shuf), pre + 'Rematch: new levels shuffle in');
   await ev(() => F(60 * 6));
