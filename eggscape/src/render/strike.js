@@ -18,6 +18,7 @@ import { STRIKE, STRIKES, FLIGHT } from '../data/strikes.js';
 import { hitBegin, hitRage, drawHitFx } from './strikehit.js';
 import { premiumWorld, premiumEvent, drawPremiumBadge, flameTongue, cog, bubbleBall } from './premium.js'; // the premium chicks' effects
 import { henStrike, henAnchors, henWingOver } from './hen.js'; // the hen's wing launches the chick
+import { castWear, wearScarf } from './castwear.js';
 const TAU = Math.PI * 2;
 export const strikeColor = (id) => (STRIKE[id] ? STRIKE[id].col[0] : '#fff');
 
@@ -224,6 +225,7 @@ function frostChick(ctx, s, t, o) {
       c.stroke();
       if (CID === 'decoy') { c.fillStyle = '#c9a468'; for (const [x, y, r] of [[-0.3, 0.3, 0.03], [0.36, 0.12, 0.022], [-0.1, 0.36, 0.02], [-0.38, 0.14, 0.018]]) { c.beginPath(); c.arc(x * s, y * s, r * s, 0, TAU); c.fill(); } } // painted like an egg
     } });
+  if (castWear()) wearScarf(ctx, 0.0 * s, 0.25 * s, 0.8 * s, 0.13 * s, t, -1, 0.5); // 2026-12-09 a bought set dresses the chicks (render/castwear.js)
   // the near wing: tucked, flapping, swept back, or thrown forward as a fist when it grits its beak
   if (M.grit && wing < 0.5) frWing(ctx, s, -0.02, 0.2, -0.75, false, lw, true);
   else frWing(ctx, s, -0.2, 0.14, lerp(0.8, -0.5, wing) + (wing > 0.9 ? Math.sin(t * 30) * 0.06 : 0), false, lw);

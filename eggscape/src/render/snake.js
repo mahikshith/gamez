@@ -22,6 +22,7 @@
 //                                    anim (A), part, frill, crown, decorate(ctx, {P, F, t, lw, frozen}) for its own
 //                                    extras in head space (fins, whiskers), noHead, and the states: frozen, crack,
 //                                    ice, flash, droop, stars, shake, venom, breath
+import { castWear, wearScarf } from './castwear.js';
 import { RING_TH, TAU } from '../sim/geom.js';
 import { drawVenom } from './v3art.js';
 import { strikeActOf, strikeMuteAt } from './strikehit.js'; // Chick Strike: the face it pulls when a chick hits it
@@ -903,6 +904,7 @@ function drawHeadAt(ctx, P, opts, A, H, Wh, lw, t) {
   const blink = A && A.blinkT > 0 ? Math.sin((1 - A.blinkT / 0.17) * Math.PI) : 0;
   drawHead(ctx, P, F, t, lwH, { blink, look: A ? clamp(-(A.look || 0) * d, -1, 1) : 0 });
   if (opts.crown) drawCrown(ctx, t, lwH);
+  if (castWear() && !opts.noWear) { ctx.save(); ctx.translate(-12, 1); ctx.rotate(Math.PI / 2); wearScarf(ctx, 0, 0, 24, 5.5, frozen ? 0 : t, 1, 0.12); ctx.restore(); } // 2026-12-09 a bought set: a scarf round its neck (render/castwear.js)
   if (opts.decorate) opts.decorate(ctx, { P, F, t, lw: lwH, frozen }); // a creature's own extras, in head space
   if (opts.flash > 0) { ctx.beginPath(); upperPath(ctx, false); ctx.fillStyle = `rgba(255,252,210,${clamp01(opts.flash) * 0.85})`; ctx.fill(); }
   ctx.restore();

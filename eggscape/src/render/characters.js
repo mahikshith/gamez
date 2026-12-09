@@ -2,6 +2,7 @@
 // Every function draws in a local y-DOWN space centred on (cx, cy); the caller flips if needed.
 // Shapes are authored in a 100-unit box and scaled by s / 100.
 
+import { castWear, wearScarf } from './castwear.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -613,6 +614,7 @@ export function drawChick(ctx, cx, cy, s, t = 0, flap = 0, peck = 0, sun = 0) {
       ctx.restore();
     }
 
+    if (castWear()) wearScarf(ctx, 0, 30, 54, 9, t, -1, 0.4); // 2026-12-09 a bought set dresses the chicks (render/castwear.js)
     // face
     const fy = 6;
     ctx.fillStyle = 'rgba(255,120,110,0.45)';

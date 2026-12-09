@@ -43,6 +43,9 @@ export function drawEggFriend(ctx, x, y, h, o = {}) {
   ctx.translate(0, -h * 0.5);
   ctx.rotate(o.rot || 0);
   // soft ground shadow is drawn by the caller; here the shell
+  // 2026-12-09 (mykee: "the in-game logo should reflect what the player bought"): o.shell paints the player's own egg
+  // skin in place of the painted shell; the face goes on top as always
+  if (o.shell) { try { o.shell(ctx, h); } catch (_) { /* art never breaks the frame */ } } else {
   eggPath(ctx, h);
   const g = ctx.createRadialGradient(-h * 0.12, -h * 0.16, h * 0.04, 0, 0, h * 0.62);
   g.addColorStop(0, K.hi);
@@ -64,6 +67,7 @@ export function drawEggFriend(ctx, x, y, h, o = {}) {
   ctx.strokeStyle = LINE;
   eggPath(ctx, h);
   ctx.stroke();
+  }
   // face
   const ey = h * 0.02, ex = h * 0.13, lk = (o.look || 0) * h * 0.035;
   const bl = Math.max(0.08, 1 - (o.blink || 0));
@@ -256,17 +260,18 @@ export function drawTitleScene(ctx, L, t, calm) {
       // waiting in the middle: looks around, a new egg pops in at the start of each cycle
       const pop = back(ct / 0.4);
       const look = Math.sin(t * 1.7) * 0.9;
-      drawEggFriend(ctx, L.cx, L.cy + eh * 0.5, eh * pop, { kind: S.vaultKind, look, blink: (t * 0.7) % 1 < 0.06 ? 1 : 0, mouth: ct > ALIGN - 0.6 ? 'o' : 'smile', sq: Math.sin(t * 6) * 0.03, seed: c });
+      drawEggFriend(ctx, L.cx, L.cy + eh * 0.5, eh * pop, { kind: S.vaultKind, shell: L.shell, look, blink: (t * 0.7) % 1 < 0.06 ? 1 : 0, mouth: ct > ALIGN - 0.6 ? 'o' : 'smile', sq: Math.sin(t * 6) * 0.03, seed: c });
     } else if (!S.popped) {
       // sliding out through the lined-up gaps, then falling to the ground
       const p = (ct - ALIGN - 0.35) / (OUT - ALIGN - 0.35);
       const y0 = L.cy + eh * 0.5, y1 = ground;
       const y = y0 + (y1 - y0) * (p * p);
-      drawEggFriend(ctx, L.cx, y, eh + (h - eh) * p, { kind: S.vaultKind, mouth: 'open', rot: Math.sin(t * 20) * 0.08, seed: c });
+      drawEggFriend(ctx, L.cx, y, eh + (h - eh) * p, { kind: S.vaultKind, shell: L.shell, mouth: 'open', rot: Math.sin(t * 20) * 0.08, seed: c });
       if (p >= 1) {
         S.popped = true;
         addFriend(L.cx, h, S.vaultKind);
         const f = S.parade[S.parade.length - 1];
+        f.shell = L.shell || null; // (the player's egg keeps its skin in the parade)
         f.jv = -h * 5.5; f.cheer = 1.2;
         burst(L.cx, ground - h * 0.3, u);
         L.onLand && L.onLand();
@@ -297,7 +302,7 @@ export function drawTitleScene(ctx, L, t, calm) {
     const sq = f.land > 0 ? 0.16 * (f.land / 0.18) : ph < 0.08 || ph > 0.92 ? 0.1 : -0.05 * Math.sin(ph * Math.PI);
     shadow(ctx, f.x, ground, h, lift);
     drawEggFriend(ctx, f.x, ground - lift, h, {
-      kind: f.kind, sq, rot: f.spin ? f.rot * TAU : Math.sin(ph * TAU) * 0.08,
+      kind: f.kind, shell: f.shell && L.shell ? L.shell : null, sq, rot: f.spin ? f.rot * TAU : Math.sin(ph * TAU) * 0.08,
       blink: (t * 0.5 + f.phase) % 1 < 0.05 ? 1 : 0, look: 0.6,
       mouth: f.jy < 0 || f.cheer > 0 ? 'open' : 'smile', seed: f.seed,
     });

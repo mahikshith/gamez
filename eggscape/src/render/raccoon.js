@@ -32,6 +32,7 @@
 // Limbs: each arm and leg is ONE tapered outlined shape bent through its two-bone IK joint; paws have four fingers and a
 // thumb that curl (pose g0 / g1: 0 spread open .. 1 a fist or a grip); feet have toes and turn (fr0 / fr1).
 // drawRaccoon o.layer: 'back' draws only the tail (it hangs behind the ring), 'front' everything else, default both.
+import { castWear, wearHead } from './castwear.js';
 import { spline, blinkAt, hash, clamp, lerp, ss, back, ik } from './castkit.js';
 import { dizzyStars, spiralEye } from './status.js';
 import { costumeHead, costumeNeck, costumeFace } from './costume.js'; // 0.8.18 kits: world costumes (mama, and Bandit if a level asks)
@@ -572,6 +573,7 @@ export function drawRaccoon(ctx, x, y, s, t, pose, o = {}) {
     ctx.strokeStyle = C.line; ctx.lineWidth = lw * 0.5; ctx.beginPath();
     for (const [a, b, c2, d] of [[23, 9, 35, 7], [23, 12, 34, 14], [-1, 12, -12, 11], [-1, 14.5, -11, 17]]) { ctx.moveTo(a, b); ctx.lineTo(c2, d + Math.sin(t * 11 + a) * 0.6); }
     ctx.stroke();
+    if (castWear() && !o.noWear) wearHead(ctx, 1, -27, 20, 16, -19); // 2026-12-09 a bought set: earmuffs, a bandana, a lamp or a rain hat (render/castwear.js)
     if (p.sweat > 0.05) { // drops flying off the brow
       for (let i = 0; i < 3; i++) { const f = fract(t * 1.7 + i / 3), a = -2.2 + i * 0.55, r0 = 30 + f * 16, dx2 = Math.cos(a) * r0, dy2 = Math.sin(a) * r0 + f * f * 8; ctx.save(); ctx.translate(dx2, dy2); ctx.rotate(a + Math.PI / 2); ctx.globalAlpha = p.sweat * (1 - f * f); const dp = (c) => { c.beginPath(); c.moveTo(0, -5); c.quadraticCurveTo(3.4, 0, 0, 3); c.quadraticCurveTo(-3.4, 0, 0, -5); c.closePath(); }; ink(ctx, dp, C.sweat, C.line, lw * 0.6); ctx.restore(); }
     }

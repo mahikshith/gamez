@@ -39,6 +39,7 @@ import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
 import * as SALE from './sales.js'; // 2026-12-04 the sale calendar (from the date alone, the same for everyone)
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
+import { setCastWear } from './render/castwear.js';
 import { SHELF, drawCompare, drawCompareFab, compareOk, drawGoalRing, drawStore, drawCoin, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawCoopHero, coopHeroOf, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
@@ -5126,17 +5127,19 @@ function coopGeo() { // (mykee 11:40: phone and tablet alike, the two players fa
   const sw = Math.round(Math.max(30 * u, 26)), h = Math.floor((H_ - sw) / 2);
   return { side: false, sw, r: [{ x: 0, y: H_ - h, w: W_, h, rot: 0, safe: { l: s.l, r: s.r, t: 0, b: s.b } }, { x: 0, y: 0, w: W_, h, rot: 1, safe: { l: s.r, r: s.l, t: 0, b: s.t } }], strip: { x: 0, y: h, w: W_, h: H_ - 2 * h } };
 }
+// the set a hen outfit belongs to (economy.js SETS), or null: the cast wears that set's accessories
+function setOfHen(h) { if (!h || h === 'classic') return null; for (const id of E.SET_ORDER) if (E.SETS[id].hen === h) return id; return null; }
 // swap a half's play state in (and the screen size, the canvas and the UI's records with it), and back out
 function swapG(g) { for (const k of new Set([...Object.keys(G), ...Object.keys(g)])) { const a = G[k]; G[k] = g[k]; g[k] = a; } }
 function inSlot(S, fn) {
   swapG(S.g);
-  const hs = CO.hens && CO.hens[S.i]; if (hs) setHenSkin(hs); // 2026-12-08 each half's hen in her player's outfit
+  const hs = CO.hens && CO.hens[S.i]; if (hs) { setHenSkin(hs); setCastWear(setOfHen(hs), save.calm); } // 2026-12-08 each half's hen in her player's outfit (12-09: her set dresses that half's cast)
   const sv = { W_, H_, ctx, w: ui.w, h: ui.h, A: ui.A, u: ui.u, safe: ui.safe, rects: ui.rects, buttons: ui.buttons, texts: ui.texts, halo: ui.halo, fr: ui.fr, lifeN: ui.lifeN, clock: ui.clock, dpr: DPR };
   DPR = S.dpr || DPR; W_ = S.w; H_ = S.h; ctx = S.c; ui.ctx = S.c; ui.rects = S.rects; ui.buttons = S.buttons; if (sv.texts) ui.texts = S.texts; ui.resize(S.w, S.h, S.safe);
   try { return fn(); } finally {
     DPR = sv.dpr; W_ = sv.W_; H_ = sv.H_; ctx = sv.ctx; ui.ctx = sv.ctx; ui.w = sv.w; ui.h = sv.h; ui.A = sv.A; ui.u = sv.u; ui.safe = sv.safe; ui.rects = sv.rects; ui.buttons = sv.buttons; if (sv.texts) ui.texts = sv.texts; ui.halo = sv.halo; ui.fr = sv.fr; ui.lifeN = sv.lifeN; ui.clock = sv.clock; // (a half's frame is not a frame of the page: the words' entrances count the page's frames)
     swapG(S.g);
-    if (hs) setHenSkin(G.henSkinCur || 'classic');
+    if (hs) { setHenSkin(G.henSkinCur || 'classic'); setCastWear(setOfHen(G.henSkinCur), save.calm); }
   }
 }
 function coopSlot(i, R) {
@@ -6233,6 +6236,13 @@ function coopGameCard(r, st, glow, live) {
   if (!live) ui.buttons.length = b0;
   ctx.restore();
   if (live) ui.buttons.splice(b0, 0, { id: 'co:play:' + r.m, x, y, w, h: by - y }); // (a tap anywhere on the card plays it too; the button's own box stays first)
+}
+// 2026-12-09 the home vault's egg wears the player's egg skin (mykee: "the logo's egg ... what the player bought")
+let _tsh = null, _tshId = '';
+function titleShell() {
+  const id = save.wallet && save.wallet.skin; if (!id || id === 'classic') return null;
+  if (_tshId !== id) { _tshId = id; _tsh = (c, h) => drawSkinPreview(c, id, 0, 0, h, G.t); }
+  return _tsh;
 }
 // the card's living picture: Race the Clock, a ring of time draining and filling as two eggs circle inside it and "+3 s"
 // pops; Pest Swap, two chicks squaring up, one flinging a little one across now and then, VS under them
@@ -14989,7 +14999,7 @@ function drawTitle() {
   ctx.fillStyle = ft; ctx.beginPath(); ctx.ellipse(hx, ground, henH * 0.5, henH * 0.12, 0, 0, Math.PI * 2); ctx.fill();
   pop(0.2, hx, ground, () => drawHenAnim(ctx, G.henHomeHop > G.t ? 'happy' : 'idle', hx, ground - henH * 0.5, henH, G.t, { key: 'home', face: 1, calm: save.calm, n: G.henHomeN || 0, shadow: 0 }), 0.4);
   if (!fr) homeHit('home:hen', hx - henH * 0.45, ground - henH, henH * 0.9, henH); // (first launch: the hen only welcomes)
-  pop(0.05, vx, vy, () => drawTitleScene(ctx, { cx: vx, cy: vy, R, ground, h: eggH, W: W_, H: H_, u, onLand: () => audio.play('hen_land', { vol: 0.5 }) }, G.t, save.calm), 0.5); // the toy vault and the meadow friends settle in
+  pop(0.05, vx, vy, () => drawTitleScene(ctx, { cx: vx, cy: vy, R, ground, h: eggH, W: W_, H: H_, u, shell: titleShell(), onLand: () => audio.play('hen_land', { vol: 0.5 }) }, G.t, save.calm), 0.5); // the toy vault and the meadow friends settle in
   // (0.8.21: drawn BEFORE the daily chest, so an egg hopping past goes behind the chest and never covers it or its FREE tag)
   const chestOpen = save.wallet.daily === today(), cs = Math.min(eggH * 1.35, 62 * u);
   const chx = wide ? bx + bw / 2 + Math.min(70 * u, (A.x1 - bx - bw / 2) * 0.5) : A.x1 - Math.max(cs * 0.7, A.w * 0.12), chy = ground - cs * 0.42;
@@ -17402,7 +17412,7 @@ function frame(now) {
   }
   if (REC.want && !G.adBusy && !G.opening && G.t > 3 && (G.screen !== 'play' || REC.state !== 'ok')) recProbe({ n: gpuProbe() }); // rare: three early on, then on the menus about every two minutes, and whenever the watchdog asks
   try {
-    { const hs = DR.trialHen(save) || save.wallet.henSkin; if (G.henSkinCur !== hs) { G.henSkinCur = hs; setHenSkin(hs); ui.skin = skinUI(hs); } } // hen + rooster skin (an outfit on trial too), and the menus' theme
+    { const hs = DR.trialHen(save) || save.wallet.henSkin; if (G.henSkinCur !== hs) { G.henSkinCur = hs; setHenSkin(hs); ui.skin = skinUI(hs); } } setCastWear(setOfHen(G.henSkinCur), save.calm); // 2026-12-09: the hen's set dresses the cast (render/castwear.js) // hen + rooster skin (an outfit on trial too), and the menus' theme
     const w0 = performance.now(), b0 = stampStats.builds;
     update(dt);
     renderAll();
