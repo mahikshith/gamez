@@ -192,7 +192,7 @@ export class UI {
     if (!this.calm && !o.still && /[A-Za-z]{2}/.test(str0)) {
       const key = (o.tag || '') + '|' + str0.replace(/[0-9]+/g, '#');
       L = this.life.get(key);
-      if (!L) this.life.set(key, L = { t0: this.clock, fr: 0, d: 0 });
+      if (!L) { let h = 0; for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0; this.life.set(key, L = { t0: this.clock, fr: 0, d: 0, h: ((h >>> 0) % 997) / 997 }); }
       if (L.fr < this.fr - 2) { L.t0 = this.clock; L.d = Math.min(this.lifeN++ * 0.035, 0.42); } // new, or back after a while
       L.fr = this.fr;
     }
@@ -217,7 +217,20 @@ export class UI {
         paint(str, left, 0);
         ctx.restore();
       }
-    } else paint(str, left, 0);
+    } else {
+      // 2026-12-09 (mykee: "static text needs a subtle text animation, everywhere"): once in, an outlined word (a title, a
+      // label, a button's word) now and then stirs: a small wave runs through its letters, about every 8 s, each text at
+      // its own moment so they never move together. Plain body lines (no outline) stay still to be read.
+      const n = str.length, P = 8, dur = 0.4 + n * 0.04, ph = L && o.stroke && size >= 14 * this.u && age > 1.5 && n < 40 ? (age + L.h * P) % P : 99;
+      if (ph < dur) {
+        if (typeof __DEV__ !== 'undefined' && __DEV__) (this.ripples || (this.ripples = [])).push(str);
+        for (let i = 0; i < n; i++) {
+          const ch = str[i]; if (ch === ' ') continue;
+          const lx = left + ctx.measureText(str.slice(0, i + 1)).width - ctx.measureText(ch).width, q = ph - i * 0.04;
+          paint(ch, lx, q > 0 && q < 0.4 ? -size * 0.09 * Math.sin((q / 0.4) * Math.PI) : 0);
+        }
+      } else paint(str, left, 0);
+    }
     const aNow = ctx.globalAlpha;
     ctx.globalAlpha = this.aBase; // as before the kit: text leaves alpha at the base (1 unless a panel is fading in)
     if (trk) ctx.letterSpacing = '0px';
