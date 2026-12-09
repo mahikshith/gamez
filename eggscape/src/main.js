@@ -5248,6 +5248,7 @@ function coopSeat(anim) {
   CO.hens = coopPk().hen.slice(); // (2026-12-08 each player's outfit for this match)
   CO.s = [0, 1].map((i) => coopSlot(i, CO.geo.r[i]));
   for (const S of CO.s) coopSize(S, CO.geo.r[S.i]);
+  coopGfxKeep();
   CO.phase = 'face'; CO.t0 = G.t; CO.tt = 0; CO.seatT = anim ? G.t : null; CO.ready = [false, false]; CO.sent = [0, 0]; CO.powAt = [null, null]; CO.hintDid = {}; CO.cnt = null; CO.res = null; CO.pause = false;
   CO.clock = null; CO.pest = null;
   coopShuffle(anim ? 0.85 : 0.1);
@@ -5294,7 +5295,7 @@ function coopEnd() {
   persist();
   audio.play('tada'); buzz('win');
 }
-function coopLeave() { coopFree(); CO.phase = 'menu'; CO.who = 0; CO.menuGo = null; setScreen('title'); }
+function coopLeave() { coopGfxBack(); coopFree(); CO.phase = 'menu'; CO.who = 0; CO.menuGo = null; setScreen('title'); }
 // the menu's Play: that game, then Player 1's setup (what they bring)
 function coopPlay(m) { const k = CP.MODES.indexOf(m); if (k < 0) return; CO.mode = k; CO.modeT = G.t; CO.phase = 'setup'; CO.who = 0; CO.passT = null; CO.passCard = null; CO.t0 = G.t; CO.menuGo = null; CO.dial = null; }
 // a half's vault was decided (inside that half): the next one is dealt after a beat
@@ -5312,8 +5313,17 @@ function coopBanner(i, text, col) {
   CO.ban[i] = { text, col, t0: G.t };
 }
 const coopReady = () => CO.ready[0] && CO.ready[1];
+// 2026-12-09 (mykee: "co-op is laggy and stuttering compared with normal play"): the root. Auto graphics only ever
+// measured the one-player play screen, so a co-op match (two whole vaults a frame) ran on the level of detail and the
+// pixels that solo play had settled on, and never stepped down or fell back to a steady 30. A match is measured now,
+// like play, and its halves repaint at the new resolution as soon as a step lands.
+// what Auto learned for one player is kept aside for the match and comes back after it (a co-op match is twice the
+// work: its lower step must not carry over to solo play)
+function coopGfxKeep() { if (save.gfx === 'auto' && !CO.gfx0) CO.gfx0 = { step: save.gfxStep, sharp: save.gfxSharp }; }
+function coopGfxBack() { const K = CO.gfx0; CO.gfx0 = null; if (!K || save.gfx !== 'auto' || (save.gfxStep === K.step && save.gfxSharp === K.sharp)) return; save.gfxStep = K.step; save.gfxSharp = K.sharp; applySettings(save); setDPR(); persist(); }
+const coopPlaying = () => G.screen === 'coop' && CO.phase === 'play' && !CO.pause && !!CO.s;
 function coopBack() {
-  if (CO.phase === 'menu') { setScreen('title'); return; }
+  if (CO.phase === 'menu') { coopGfxBack(); setScreen('title'); return; }
   if (CO.phase === 'setup') { if (CO.who === 1) { CO.who = 0; CO.passCard = null; CO.passT = G.t; CO.passDir = -1; audio.play('ui_back'); } else { CO.phase = 'menu'; CO.t0 = G.t - 0.25; CO.menuGo = null; audio.play('ui_back'); } return; } // (Player 1's Back: the menu again)
   if (CO.phase === 'how') { CO.phase = 'setup'; CO.who = 1; CO.passT = G.t; CO.passDir = -1; audio.play('ui_back'); return; }
   if (CO.phase === 'face') { coopFree(); CO.phase = 'how'; CO.t0 = G.t; return; }
@@ -5449,6 +5459,7 @@ function coopUpdate(dt) {
   if (CO.phase === 'over' && CO.brk && G.t >= CO.brk && !G.adBusy && !G.breakCard) { CO.brk = null; CO.brkOn = 1; breakThen(() => { CO.brkOn = 0; CO.btnT = G.t; }, { coop: true, afterFail: false, levelId: 0 }); }
   if (CO.phase === 'setup' || CO.phase === 'menu' || CO.phase === 'how' || !CO.s) return;
   const g = coopGeo();
+  const dk = DPR + ':' + PERF.tier; if (CO.dprKey !== dk) { if (CO.dprKey != null && CO.geo) for (const S of CO.s) coopSize(S, CO.geo.r[S.i]); CO.dprKey = dk; } // (a quality step landed: the halves follow)
   if (!CO.geo || g.r[0].w !== CO.geo.r[0].w || g.r[0].h !== CO.geo.r[0].h) { CO.geo = g; for (const S of CO.s) { coopSize(S, g.r[S.i]); if (CO.phase !== 'play') inSlot(S, () => update(0)); } } // (the phone turned)
   if (CO.phase === 'face') {
     if (CO.shuf) { // the reel: a tick per card, slower and slower, a thump when it lands
@@ -17580,7 +17591,7 @@ function frame(now) {
   const raw = last ? now - last : 16, dt = Math.min(0.1, frameDt(raw) / 1000 || 0.016);
   last = now;
   if (G.paused) return;
-  if (!G.opening && takeStep(save, G.screen === 'play' && !!G.sim)) { // (0.8.20: never during the opening: a quality step resizes the canvas, a hitch in the move)
+  if (!G.opening && takeStep(save, (G.screen === 'play' && !!G.sim) || coopPlaying())) { // (0.8.20: never during the opening: a quality step resizes the canvas, a hitch in the move)
     if (recIll() && save.gfx === 'auto' && REC.stepOk >= 0) save.gfxStep = REC.stepOk; // a step taken while the drawing is ill is not this phone's own level (src/recover.js)
     setDPR(); persist(); // a quality change lands before this frame draws (no empty frame); Auto remembers it
   }
@@ -17603,7 +17614,7 @@ function frame(now) {
   }
   if (save.showFps) drawFpsMeter(raw);
   if (G.adBusy) adWatch(raw);
-  perfTick(save, raw, !document.hidden && !G.paused && !G.adBusy && G.screen === 'play', FPSM.lastWork || 0, FPSM.bakedPrev, VSYNC.iv);
+  perfTick(save, raw, !document.hidden && !G.paused && !G.adBusy && (G.screen === 'play' || coopPlaying()), FPSM.lastWork || 0, FPSM.bakedPrev, VSYNC.iv);
   if (!document.hidden) diag.frame(raw, FPSM.lastWork || 0, VSYNC.iv, every, G.screen);
   watchFrame(raw, FPSM.lastWork || 0, every);
   FPSM.bakedPrev = FPSM.baked; FPSM.baked = false; // 2026-11-19: Auto judges the phone on the game itself, not on a heavy menu (a themed home screen used to talk it down to Low for the next level)
@@ -17909,6 +17920,7 @@ if (DEV) window.__egg = {
   G, LEVELS, LAB, ui, art: { drawEagle: devEagle, drawOctopus: devOcto, octoAnim: devOctoAnim, drawJelly: devJelly }, drawVillainPortrait, PORTRAIT_BG, HEN_SKIN_ORDER: E.HEN_SKIN_ORDER, SKIN_ORDER: E.SKIN_ORDER, setEggSkin: (k) => W.setSkin(k),
   get sim() { return G.sim; },
   coop: () => CO, // 0.8.25 co-op state (tests and shots)
+  perfNow: () => ({ step: PERF.step, tier: PERF.tier, dpr: DPR, cap: PERF.fpsCap, why: PERF.why, half: CO.s ? CO.s[0].dpr : null }), // 2026-12-09 Auto graphics during a co-op match (tests)
   shelf: (tab) => (SHELF[tab] || []).slice(), // 2026-12-09 test-season: what a shop page's dial holds
   paid: () => ({ chicks: strikesOpen().map((S) => S.id), allOpen: allOpen(), breaks: !!(save.wallet && (save.wallet.noAds || save.wallet.payer)) }), // 2026-12-09 test-paid: what a purchase opens in play
   DR, // 2026-12-08 the Director (test-dress)
