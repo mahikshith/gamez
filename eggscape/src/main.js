@@ -5401,12 +5401,13 @@ function drawCoop() {
   if (CO.phase === 'face') {
     drawCoopStrip(geo);
     if (se >= 1) for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => drawCoopFace(i, w, h));
+    if (CO.cnt != null) drawCoopCount(geo);
     return;
   }
   if (CO.phase === 'play') for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => drawCoopCorner(i, w, h));
   if (CO.phase === 'play') { drawCoopFly(); drawCoopStrip(geo); } // (over: the celebration takes the whole screen)
   if (CO.phase === 'play') for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => drawCoopBanner(i, w, h));
-  if (CO.phase === 'play' && G.t - CO.t0 < 0.6) for (let i = 0; i < 2; i++) coopHalf(i, (w, h) => coopBig('GO!', w / 2, h * 0.45, G.t - CO.t0, '#ffe27a'));
+  if (CO.phase === 'play' && G.t - CO.t0 < 0.75) drawCoopCount(geo, G.t - CO.t0);
   if (CO.phase === 'over') drawCoopWin();
   if (CO.pause && CO.phase === 'play') drawCoopPause();
 }
@@ -5420,13 +5421,38 @@ function coopHalf(i, fn) {
   for (let k = b0; k < ui.buttons.length; k++) map(ui.buttons[k]);
   for (let k = r0; k < ui.rects.length; k++) { map(ui.rects[k]); map(ui.rects[k].r0); }
 }
-// a word that lands big and settles (the 3-2-1, Ready, GO)
-function coopBig(text, x, y, age, col) {
-  const u = ui.u, k = save.calm ? 1 : age < 0.25 ? 1.6 - 0.6 * CB.smooth(age / 0.25) : 1, a = age > 0.35 ? clamp(1 - (age - 0.35) / 0.25, 0, 1) : 1;
-  if (a <= 0) return;
-  ctx.save(); ctx.globalAlpha *= a; ctx.translate(x, y); ctx.scale(k, k);
-  ui.text(text, 0, 0, { size: 64 * u, align: 'center', color: col, stroke: '#4a2a08', strokeW: 9 * u, noRecord: true });
+// 2026-12-09 (mykee 10:54: "rather than showing two timers on the opposite sides, one single timer in the middle, 3 to 1,
+// and it could start the game immediately"): THE ONE COUNTDOWN. A gold medallion pops up on the seam between the two
+// seats; a ring round it drains over the 3 s; each number flips in like a coin, facing Player 1, then Player 2, then
+// Player 1 (each player gets one the right way up), with a beat and a ripple. Then GO! (written for both, one each
+// way) bursts out of it as both halves come alive. go: seconds since the match started (the GO! burst).
+function drawCoopCount(geo, go = null) {
+  const u = ui.u, calm = save.calm, S = geo.strip, cx = S.x + S.w / 2, cy = S.y + S.h / 2, N = CP.COOP.count;
+  const a = go != null ? N + go : G.t - CO.cnt; if (a < 0) return;
+  const R = Math.min(W_ * 0.17, H_ * 0.1, 78 * u), tick = Math.floor(a), q = a - tick, inA = calm ? 1 : CB.easeOut(clamp(a / 0.3, 0, 1));
+  const out = go != null ? clamp(go / 0.75, 0, 1) : 0;
+  ctx.save();
+  ctx.fillStyle = `rgba(30,4,22,${(0.38 * inA * (1 - out)).toFixed(3)})`; ctx.fillRect(0, 0, W_, H_); // (the two seats dim a little: all eyes on the middle)
+  if (!calm && go == null && q < 0.5) for (const k of [0, 0.18]) { const z = clamp((q - k) / 0.45, 0, 1); if (z > 0 && z < 1) { ctx.beginPath(); ctx.arc(cx, cy, R * (1 + 0.9 * z), 0, Math.PI * 2); ctx.lineWidth = 5 * u * (1 - z); ctx.strokeStyle = `rgba(255,226,122,${(0.7 * (1 - z)).toFixed(3)})`; ctx.stroke(); } } // the ripple of each beat
+  const beat = calm || go != null ? 1 : 1 + 0.1 * Math.max(0, 1 - q / 0.22), k = (go != null ? 1 + 0.5 * CB.easeOut(out) : inA) * beat;
+  ctx.globalAlpha = 1 - out;
+  ctx.translate(cx, cy); ctx.scale(k, k);
+  ctx.beginPath(); ctx.arc(0, 4 * u, R, 0, Math.PI * 2); ctx.fillStyle = 'rgba(30,4,22,0.45)'; ctx.fill(); // its shade
+  const g = ctx.createRadialGradient(0, -R * 0.3, R * 0.1, 0, 0, R); g.addColorStop(0, '#8a2d66'); g.addColorStop(1, '#3e0d2e');
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 6 * u; ctx.strokeStyle = '#8a5200'; ctx.stroke(); ctx.lineWidth = 3.5 * u; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
+  const left = go != null ? 0 : clamp(1 - a / N, 0, 1); // the ring of time: drains clockwise from the top
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.84, 0, Math.PI * 2); ctx.lineWidth = 7 * u; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.stroke();
+  if (left > 0) { ctx.beginPath(); ctx.arc(0, 0, R * 0.84, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.lineCap = 'round'; ctx.strokeStyle = '#8fe35a'; ctx.stroke(); }
+  if (go == null) { // the number: a coin flip in, facing one player, then the other
+    const n = N - tick, up = tick % 2 === 0, fl = calm ? 1 : CB.easeOut(clamp(q / 0.2, 0, 1));
+    ctx.save(); if (!up) ctx.rotate(Math.PI); ctx.scale(1, Math.max(0.02, fl));
+    ui.text(String(n), 0, R * 0.04, { size: R * 1.05, align: 'center', color: '#ffe27a', stroke: '#4a2a08', strokeW: 7 * u, noRecord: true });
+    ctx.restore();
+  } else for (const up of [true, false]) { // GO!, once for each player
+    ctx.save(); if (!up) ctx.rotate(Math.PI); ui.text('GO!', 0, R * 0.36, { size: R * 0.55, align: 'center', color: '#8fe35a', stroke: '#0a4018', strokeW: 6 * u, noRecord: true }); ctx.restore();
+  }
   ctx.restore();
+  ui.record({ x: cx - R, y: cy - R, w: 2 * R, h: 2 * R }, 'coop:count');
 }
 function coopEggRow(x, y, n, on, P, s, gap) { for (let k = 0; k < n; k++) coopEgg(ctx, x + k * (s * 0.78 + gap) + s * 0.39, y, s, k < on ? P : null); }
 // the middle (mykee 11:40: the brown band was too thick and did not fit the game): a slim plum seam with coral edges.
@@ -5762,7 +5788,6 @@ function drawCoopFace(i, w, h) {
   ui.button('co:ready:' + i, rd ? 'Ready!' : 'Tap when ready', cx - bw / 2, by, bw, bh, { kind: reel ? 'off' : rd ? 'primary' : 'coop', disabled: !!reel, keepFace: true, size: (rd ? 23 : 20) * u, shimmer: !rd && !reel });
   ctx.restore();
   ctx.restore();
-  if (CO.cnt != null) { const a = t - CO.cnt, n = CP.COOP.count - Math.floor(Math.max(0, a)); if (a >= 0 && n > 0) coopBig(String(n), cx, cy, a % 1, '#ffe27a'); }
 }
 // one card of the reel: the world's colours, its name and the level
 function coopLevelCard(li, x, y, w, h, alt) {
