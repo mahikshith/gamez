@@ -843,13 +843,22 @@ const DEAL_ALL = (() => {
 export const dealPool = (wallet) => DEAL_ALL.filter((k) => dealWas(wallet || {}, k) > 0);
 export const dealPrice = (was) => round10(was * (1 - DEAL_OFF));
 // -> { key, price, was, done } (done: bought today, the card says "Got it"), or null when nothing is left to offer
+// 2026-12-09 (mykee 11:19: "if you are having real deadlines, make sure they are workable"): the Christmas looks are
+// sold from 1 December to 6 January only, as the notes promise ("The Christmas looks leave on January 6"). Out of
+// season a look not owned is off every shelf, deal, sale, tip and dress-up; one owned stays the player's for good. The
+// Whole Coop still gives them (it is everything, and nothing about them is a deadline there).
+export const XMAS_ONLY = ['hen:santa', 'hen:elf', 'hen:reindeer', 'skin:bauble', 'skin:candy', 'skin:frosty', 'set:winter'];
+export const xmasDay = (ms) => { const d = new Date(ms), m = d.getMonth(), n = d.getDate(); return m === 11 || (m === 0 && n <= 6); };
+const dayMs = (day) => { const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(day || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3], 12).getTime() : Date.now(); };
+export const offSeason = (key, ms = Date.now()) => XMAS_ONLY.includes(key) && !xmasDay(ms);
+export const offSeasonDay = (key, day) => offSeason(key, dayMs(day));
 export function dailyDeal(wallet, day) {
   const w = wallet || {};
   if (w.dealDay === day && w.dealKey) return { key: w.dealKey, price: 0, was: 0, done: true };
   // the day picks a place in the fixed list; the first item from there on that this wallet can take is the deal (buying
   // something else does not move it, only the deal item itself becoming owned does)
   const n = DEAL_ALL.length, at = (Math.imul(dayHash(day), 2654435761) >>> 0) % n;
-  for (let i = 0; i < n; i++) { const key = DEAL_ALL[(at + i) % n], was = dealWas(w, key, day); if (was > 0) return { key, price: dealPrice(was), was, done: false }; }
+  for (let i = 0; i < n; i++) { const key = DEAL_ALL[(at + i) % n], was = offSeasonDay(key, day) ? 0 : dealWas(w, key, day); if (was > 0) return { key, price: dealPrice(was), was, done: false }; }
   return null;
 }
 // buy today's deal: the item is the player's (outfits and eggs put on, as a normal buy does). New wallet, or null.

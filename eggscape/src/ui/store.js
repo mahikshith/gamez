@@ -19,7 +19,7 @@ import { themeBack } from './theme.js';
 import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDER, TRAIL_SKINS, AD_REWARDS, MAX_OWNED, canAfford, canAffordSkin, ownedCount, ownsSkin, equippedSkin,
   CHARGE_PACKS, MAX_CHARGES, HEN_SKINS, HEN_SKIN_ORDER, ownsHenSkin, ITEMS, ITEM_ORDER, itemCount, CHICK_PRICES, ownsChick, skinPerk,
   IAP, COIN_PACKS, iapAvailable, usdHint, BANK_OPEN, BANK_CAP, BUNDLES, bundleParts, bundleTimes, CHICK_IDS,
-  KITS, KIT_ORDER, kitPrice, kitSave, kitFull, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, dailyDeal, DEAL_OFF, unlockPrice, couponHeld, salePriceOf } from '../economy.js';
+  KITS, KIT_ORDER, kitPrice, kitSave, kitFull, offSeason, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, dailyDeal, DEAL_OFF, unlockPrice, couponHeld, salePriceOf } from '../economy.js';
 import { salesOn } from '../sales.js'; // 2026-12-04: the sale calendar (the same for everyone, from the date)
 import { drawStrikeToken, STRIKES } from '../render/strike.js';
 import { drawHenPose, henPose, setHenSkin, drawHenAnim } from '../render/hen.js';
@@ -1617,6 +1617,7 @@ function bigButton(ui, ctx, it, x, y, w, h, s, t, st) {
     icon: B.coin ? (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, t) : B.keepFace ? ICON.check : null });
 }
 
+export const SHELF = {}; // the keys each stage page's dial held when last drawn
 // ---- Hens and Eggs: the whole page under the tabs is the stage
 function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   const OX = AR.x, OY = AR.y, AW = AR.w, AH = AR.h, s = P.s, calm = ui.calm, wallet = st.wallet;
@@ -1624,6 +1625,8 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   if (tab === 'hens') items = [...HEN_SKIN_ORDER.filter((id) => st.money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)), ...SET_ORDER.filter((id) => setAvailable(wallet, id)).map((id) => setItem(id, st))];
   else if (tab === 'boosters') items = powerItems(st);
   else items = [...SKIN_ORDER, ...TRAIL_SKINS.filter((id) => ownsSkin(wallet, id))].map((id) => skinItem(id, st));
+  items = items.filter((it) => it.owned || !offSeason(it.key, st.now)); // (2026-12-09: a Christmas look out of season is off the shelf)
+  SHELF[tab] = items.map((it) => it.key); // (what this page's dial holds: tools/test-season.mjs)
   items = items.map((it) => ({ ...it, cost: it.owned ? null : it.btn && it.btn.coin ? +String(it.btn.label).replace(/[^0-9]/g, '') || null : it.btn && /^tile:iap:/.test(it.btn.id || '') && (st.money ?? state.money) && (st.price || state.price) ? (st.price || state.price)(it.btn.id.slice(9)) || null : null })); // (the price each thumbnail shows)
   // 0.8.21 spend821: a look the purse does not reach yet can be pinned as the savings goal ("Save for it"); the one pinned
   // keeps its price on the button (a tap opens Get more coins, as before) and the purse's ring fills toward it
@@ -2362,7 +2365,7 @@ function drawStore1(ui, ctx, W, H, state) {
   const money = state.money !== false, TABS = money ? STORE_TABS : WEB_TABS;
   const tab = TABS.some(([id]) => id === state.tab) ? state.tab : 'deals';
   if (state.car) state.car.rectX = null; // (set again by whatever carousel this frame draws)
-  const st = { wallet, t, flash, price: state.price || usdHint, reach: state.reach || 1, money, trial: state.trial, day: state.day || '', missed: state.missed || [] };
+  const st = { wallet, t, flash, now: state.now || Date.now(), price: state.price || usdHint, reach: state.reach || 1, money, trial: state.trial, day: state.day || '', missed: state.missed || [] };
   st.deal = st.day ? dailyDeal(wallet, st.day) : null; // TODAY'S DEAL: its card, and the same price on the item's own tile
   // the room paints edge to edge (W x H); everything in it lays out in the safe rect (state.area, else the whole screen)
   const AR = state.area || { x: 0, y: 0, w: W, h: H }, OX = AR.x, OY = AR.y, AW = AR.w, AH = AR.h;
@@ -2598,9 +2601,10 @@ function drawStore1(ui, ctx, W, H, state) {
     cards([bankItem(st)]);
   } else if (tab === 'hens') {
     const sets = SET_ORDER.filter((id) => setAvailable(wallet, id));
-    if (sets.length) { head('Sets', 'sets'); tiles(sets.map((id) => setItem(id, st)), null, cols === 1 ? 2 : 4); head('Outfits'); } // two big tiles a row: the pair is the picture
-    tiles(HEN_SKIN_ORDER.filter((id) => money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)));
-  } else tiles([...SKIN_ORDER, ...TRAIL_SKINS.filter((id) => ownsSkin(wallet, id))].map((id) => skinItem(id, st)));
+    const inS = (it) => it.owned || !offSeason(it.key, st.now); // (2026-12-09: a Christmas look out of season is off the shelf)
+    if (sets.length) { head('Sets', 'sets'); tiles(sets.map((id) => setItem(id, st)).filter(inS), null, cols === 1 ? 2 : 4); head('Outfits'); } // two big tiles a row: the pair is the picture
+    tiles(HEN_SKIN_ORDER.filter((id) => money || !HEN_SKINS[id].premium).map((id) => henItem(id, st)).filter(inS));
+  } else tiles([...SKIN_ORDER, ...TRAIL_SKINS.filter((id) => ownsSkin(wallet, id))].map((id) => skinItem(id, st)).filter((it) => it.owned || !offSeason(it.key, st.now)));
 
   // a long list scrolls between the tabs and the bottom; cards cut by the edge keep a tap area only inside the list and
   // record nothing for the overlap check

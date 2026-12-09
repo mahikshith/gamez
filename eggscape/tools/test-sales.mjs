@@ -31,6 +31,8 @@ const days = (n) => Array.from({ length: n }, (_, i) => keyOf(N0 + i));
   ok(sets.every((x) => x.keys.length === 3 && x.off === 0.5 && (x.keys.every((k) => k.startsWith('skin:')) || x.keys.every((k) => k.startsWith('hen:')))), 'a set sale: one themed set of 3 egg skins or 3 hen outfits, at 50% off');
   ok(sets.every((x) => x.keys.every((k) => k.startsWith('skin:') ? E.SKINS[k.slice(5)] && E.SKINS[k.slice(5)].price > 0 : E.HEN_SKINS[k.slice(4)] && !E.HEN_SKINS[k.slice(4)].premium && E.HEN_SKINS[k.slice(4)].price > 0)), 'every item of every set is in the shop for coins (no premium outfit, no trail egg)');
   ok(new Set(sets.map((x) => x.id)).size === S.SALE_SETS.length, `the sets take turns: all ${S.SALE_SETS.length} come round in a year`);
+  const xs = Y.map((d) => [d, S.salesOn(d).find((x) => x.kind === 'set')]).filter(([, x]) => x && x.id.startsWith('xmas')); // 2026-12-09 (mykee 11:19: real deadlines): the Christmas sets only 1 December to 6 January
+  ok(xs.length > 0 && xs.every(([d]) => { const q = new Date(S.dayNum(d) * 864e5); return q.getUTCMonth() === 11 || (q.getUTCMonth() === 0 && q.getUTCDate() <= 6); }), `the Christmas sets are on sale only in the season (${xs.length} days)`);
   const pw = Y.map((d) => S.salesOn(d).find((x) => x.kind === 'power')).filter(Boolean);
   ok(pw.every((x) => x.keys.length === 2 && new Set(x.keys).size === 2 && x.off === 0.5 && x.keys.every((k) => S.POWER_POOL.includes(k))), 'a power sale: 2 different power-ups or power chicks at 50% off, never all of them');
   ok(S.POWER_POOL.every((k) => k.startsWith('boost:') ? !!E.BOOSTERS[k.slice(6)] : E.CHICK_IDS.includes(k.slice(6))), 'the power pool is the shop\'s power-ups and level chicks');

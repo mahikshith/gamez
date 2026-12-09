@@ -29,7 +29,7 @@
 // Fun guards: never anything on a first loss unless it was a near miss; no popup and no interstitial on a losing
 // streak (main.js asks frustration() before an interstitial); every level stays free to beat; one price for everyone;
 // no timers. A payer is never shown ads-for-help first (coins and owned boosts first).
-import { BOOSTERS, SKINS, SKIN_ORDER, CHICK_PRICES, HEN_SKINS, HEN_SKIN_ORDER } from './economy.js';
+import { BOOSTERS, SKINS, SKIN_ORDER, CHICK_PRICES, HEN_SKINS, HEN_SKIN_ORDER, offSeasonDay } from './economy.js';
 import * as MINT from './engine/mint.js';
 import { now as gameNow } from './clock.js'; // 0.8.17: a day that never goes back (moving the phone's date repeats nothing)
 
@@ -547,7 +547,7 @@ export function dressPick(save, ctx = {}) {
   if (!why || ctx.busy || (ctx.levelId | 0) < DRESS.from || D.henTrial || D.keepAskHen) return null;
   if (wins - d.last < DRESS.gap || (d.day === ctx.day && d.n >= DRESS.perDay)) return null;
   const own = new Set(Array.isArray(ctx.owned) ? ctx.owned : ['classic']);
-  const all = HEN_SKIN_ORDER.filter((id) => id !== 'classic' && HEN_SKINS[id] && !HEN_SKINS[id].premium && HEN_SKINS[id].price > 0 && !own.has(id));
+  const all = HEN_SKIN_ORDER.filter((id) => id !== 'classic' && HEN_SKINS[id] && !HEN_SKINS[id].premium && HEN_SKINS[id].price > 0 && !own.has(id) && !(ctx.day && offSeasonDay('hen:' + id, ctx.day))); // (a Christmas look out of season is not for sale)
   if (!all.length) return null; // she owns every look: nothing to show
   const fresh = all.filter((id) => !d.seen.slice(-DRESS.recent).includes(id)), pool = fresh.length ? fresh : all;
   const coins = Math.max(0, Number(ctx.coins) || 0), P = (id) => HEN_SKINS[id].price;

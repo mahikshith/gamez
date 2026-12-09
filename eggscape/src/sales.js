@@ -53,7 +53,10 @@ const weekendOf = (n) => { const wd = weekday(n); return wd === 6 ? Math.floor(n
 function setSale(n) {
   const w = weekendOf(n);
   if (w == null || w % SALES.set.everyWeekends) return null;
-  const S = SALE_SETS[Math.floor(w / SALES.set.everyWeekends) % SALE_SETS.length];
+  // (2026-12-09: the Christmas looks are sold 1 December to 6 January only: in the season its sale weekends are theirs,
+  // eggs and outfits in turn; out of it the other sets take turns)
+  const d = new Date(n * 864e5), xm = d.getUTCMonth() === 11 || (d.getUTCMonth() === 0 && d.getUTCDate() <= 6);
+  const pool = SALE_SETS.filter((q) => q.id.startsWith('xmas') === xm), S = pool[Math.floor(w / SALES.set.everyWeekends) % pool.length];
   return { kind: 'set', id: S.id, name: S.name, keys: S.keys.slice(), off: SALES.set.off, ends: SALES.set.ends };
 }
 function powerSale(n) {

@@ -39,7 +39,7 @@ import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
 import * as SALE from './sales.js'; // 2026-12-04 the sale calendar (from the date alone, the same for everyone)
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
-import { drawCompare, drawCompareFab, compareOk, drawGoalRing, drawStore, drawCoin, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawCoopHero, coopHeroOf, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
+import { SHELF, drawCompare, drawCompareFab, compareOk, drawGoalRing, drawStore, drawCoin, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawCoopHero, coopHeroOf, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
 import * as SK from './skip.js'; // 2026-11-23: the pause page's Skip level (one rewarded video)
@@ -435,15 +435,16 @@ const itemName = (key) => { const [k, id] = [key.slice(0, key.indexOf(':')), key
 function noteDeals() {
   const w = save.wallet, out = { coins: w.coins || 0, levels: LEVELS.filter((L) => L.id > 0).length || 60, deals: {}, sales: {}, xmasLeft: [], coopDays: -1 };
   try {
-    out.looks = [...E.HEN_SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsHenSkin(w, k)).map((k) => ({ key: 'hen:' + k, name: E.HEN_SKINS[k].name, price: upPrice(E.HEN_SKINS[k].price) })),
-      ...E.SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsSkin(w, k) && E.SKINS[k] && E.SKINS[k].price > 0).map((k) => ({ key: 'skin:' + k, name: E.SKINS[k].name + ' Egg', price: upPrice(E.SKINS[k].price) }))].filter((q) => q.price > 0).sort((a, b) => a.price - b.price);
+    const offX = (key) => E.offSeason(key, Date.now() + 3 * 864e5); // (2026-12-09: no note speaks of a Christmas look that will be off sale)
+    out.looks = [...E.HEN_SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsHenSkin(w, k) && !offX('hen:' + k)).map((k) => ({ key: 'hen:' + k, name: E.HEN_SKINS[k].name, price: upPrice(E.HEN_SKINS[k].price) })),
+      ...E.SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsSkin(w, k) && E.SKINS[k] && E.SKINS[k].price > 0 && !offX('skin:' + k)).map((k) => ({ key: 'skin:' + k, name: E.SKINS[k].name + ' Egg', price: upPrice(E.SKINS[k].price) }))].filter((q) => q.price > 0).sort((a, b) => a.price - b.price);
     for (let i = 0; i < 8; i++) {
       const day = dayKeyOf(Date.now() + i * 864e5), D = E.dailyDeal(w, day);
       if (D && !D.done && D.price > 0) out.deals[day] = { key: D.key, name: itemName(D.key) || "Today's deal", price: D.price, was: D.was };
       const S = SALE.salesOn(day).find((q) => q.kind === 'set' || q.kind === 'power');
       if (S) { const names = S.keys.map((k) => itemName(k.replace(/^chick:/, 'boost:')) || '').filter(Boolean); out.sales[day] = { name: S.name, keys: S.keys, list: names.join(', ').replace(/, ([^,]*)$/, ' and $1'), ends: S.ends }; }
     }
-    out.xmasLeft = XMAS_KEYS.filter((k) => k.startsWith('hen:') && !E.ownsHenSkin(w, k.slice(4))).map((k) => ({ key: k, name: itemName(k) }));
+    out.xmasLeft = E.XMAS_ONLY.filter((k) => k.startsWith('hen:') && !E.ownsHenSkin(w, k.slice(4))).map((k) => ({ key: k, name: itemName(k) }));
     const C = save.coop || {}; out.coopDays = C.last ? Math.floor((Date.now() - C.last) / 864e5) : C.plays ? 7 : -1;
   } catch (_) { /* the plain notes still work */ }
   return out;
@@ -3101,12 +3102,12 @@ function shopBrain() {
   const w = save.wallet, sig = `${w.coins}|${(w.skins || []).length}|${(w.henSkins || []).length}|${(w.chicks || []).length}|${w.noAds}|${w.starter}|${w.collector}`;
   if (G.shopPlan && G.shopPlan.sig === sig && G.t - G.shopPlan.at < 1 && G.t >= G.shopPlan.at) return G.shopPlan.out;
   const D = DR.dirState(save), tr = D.trials || {}, items = [];
-  for (const id of E.SKIN_ORDER) if (id !== 'classic') items.push({ key: 'skin:' + id, kind: 'skin', price: upPrice(E.SKINS[id].price), owned: (w.skins || []).includes(id), tried: (tr.skins || []).includes(id) });
-  for (const id of E.HEN_SKIN_ORDER) if (id !== 'classic' && !E.HEN_SKINS[id].premium) items.push({ key: 'hen:' + id, kind: 'hen', price: upPrice(E.HEN_SKINS[id].price), owned: (w.henSkins || []).includes(id), tried: (tr.hens || []).includes(id) });
+  for (const id of E.SKIN_ORDER) if (id !== 'classic' && !E.offSeason('skin:' + id, CK.now())) items.push({ key: 'skin:' + id, kind: 'skin', price: upPrice(E.SKINS[id].price), owned: (w.skins || []).includes(id), tried: (tr.skins || []).includes(id) });
+  for (const id of E.HEN_SKIN_ORDER) if (id !== 'classic' && !E.HEN_SKINS[id].premium && !E.offSeason('hen:' + id, CK.now())) items.push({ key: 'hen:' + id, kind: 'hen', price: upPrice(E.HEN_SKINS[id].price), owned: (w.henSkins || []).includes(id), tried: (tr.hens || []).includes(id) });
   for (const c of lockedChicks()) items.push({ key: 'chick:' + c.id, kind: 'chick', price: c.price, owned: false, tried: (tr.chicks || []).includes(c.id) });
   for (const id of E.BOOSTER_ORDER) items.push({ key: 'boost:' + id, kind: 'boost', price: E.BOOSTERS[id].price, owned: E.ownedCount(w, id) });
   for (const id of Object.keys(E.KITS)) items.push({ key: 'kit:' + id, kind: 'kit', price: E.kitPrice(id), owned: false });
-  for (const id of E.SET_ORDER) { const S = E.SETS[id], has = (w.henSkins || []).includes(S.hen) && (w.skins || []).includes(S.egg); items.push({ key: 'set:' + id, kind: 'set', price: E.setPrice(w, id), owned: has }); }
+  for (const id of E.SET_ORDER.filter((q) => !E.offSeason('set:' + q, CK.now()))) { const S = E.SETS[id], has = (w.henSkins || []).includes(S.hen) && (w.skins || []).includes(S.egg); items.push({ key: 'set:' + id, kind: 'set', price: E.setPrice(w, id), owned: has }); }
   const bundles = ads.moneyShop ? ['starter_nest', PREMIUM_SKU, 'eggscape_collector'].filter((k) => E.iapAvailable(w, k)) : [];
   const P = BR.shopPlan(save, { now: Date.now(), bundles, items, lastLoss: G.lastLoss || null });
   const forYou = (G.forYou || P.forYou).filter((p) => storeItem(p.key, { wallet: w }));
@@ -3116,7 +3117,7 @@ function shopBrain() {
 }
 // forYou ([{ key, why }], the FOR YOU row), hero (a bundle sku) and order ([sku, ...], the BUNDLES row): the Brain's plan. balHold: the balance shown while a purchase reveal's coins fly.
 const XMAS_KEYS = ['set:winter', 'hen:santa', 'hen:reindeer', 'hen:elf', 'skin:bauble', 'skin:candy', 'skin:frosty', 'hen:snowy', 'hen:cocoa'];
-const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) }, sale: earlyDays() ? null : saleToday(), missed: earlyDays() ? [] : DR.endedKeys(save), // (2026-12-04: the day's sale leads Featured; a try he let end glows in its slot)
+const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) }, sale: earlyDays() ? null : saleToday(), missed: earlyDays() ? [] : DR.endedKeys(save), // (2026-12-04: the day's sale leads Featured; a try he let end glows in its slot)
  
   ...shopBrain(), goal: (goalNow() || {}).key || null, goalFrac: goalNow() ? purse.shown() / goalNow().price : null, goals: !earlyDays(), balHold: purse.held() ?? (G.got && G.got.coins0 != null && !G.got.flown ? G.got.coins0 : null) });
 // popups and sheets over any screen; while one shows only its own buttons take taps
@@ -5000,8 +5001,8 @@ function goalNow() {
 function goalRingAt(x, y, r) { const g = goalNow(); if (g) drawGoalRing(ctx, x, y, r * 1.26, purse.shown() / g.price, G.t, save.calm); }
 function markItems() {
   const w = save.wallet, tr = DR.dirState(save).trials || {}, items = [];
-  for (const id of E.SKIN_ORDER) if (id !== 'classic') items.push({ key: 'skin:' + id, kind: 'skin', price: upPrice(E.SKINS[id].price), owned: (w.skins || []).includes(id), tried: (tr.skins || []).includes(id) });
-  for (const id of E.HEN_SKIN_ORDER) if (id !== 'classic' && !E.HEN_SKINS[id].premium) items.push({ key: 'hen:' + id, kind: 'hen', price: upPrice(E.HEN_SKINS[id].price), owned: (w.henSkins || []).includes(id), tried: (tr.hens || []).includes(id) });
+  for (const id of E.SKIN_ORDER) if (id !== 'classic' && !E.offSeason('skin:' + id, CK.now())) items.push({ key: 'skin:' + id, kind: 'skin', price: upPrice(E.SKINS[id].price), owned: (w.skins || []).includes(id), tried: (tr.skins || []).includes(id) });
+  for (const id of E.HEN_SKIN_ORDER) if (id !== 'classic' && !E.HEN_SKINS[id].premium && !E.offSeason('hen:' + id, CK.now())) items.push({ key: 'hen:' + id, kind: 'hen', price: upPrice(E.HEN_SKINS[id].price), owned: (w.henSkins || []).includes(id), tried: (tr.hens || []).includes(id) });
   for (const c of lockedChicks()) items.push({ key: 'chick:' + c.id, kind: 'chick', price: c.price, owned: false, tried: (tr.chicks || []).includes(c.id) });
   for (const id of E.SET_ORDER) { const S = E.SETS[id]; items.push({ key: 'set:' + id, kind: 'set', price: E.setPrice(w, id), owned: (w.henSkins || []).includes(S.hen) && (w.skins || []).includes(S.egg) }); }
   return items.filter((i) => storeItem(i.key, { wallet: w }));
@@ -17462,6 +17463,7 @@ if (DEV) window.__egg = {
   G, LEVELS, LAB, ui, art: { drawEagle: devEagle, drawOctopus: devOcto, octoAnim: devOctoAnim, drawJelly: devJelly }, drawVillainPortrait, PORTRAIT_BG, HEN_SKIN_ORDER: E.HEN_SKIN_ORDER, SKIN_ORDER: E.SKIN_ORDER, setEggSkin: (k) => W.setSkin(k),
   get sim() { return G.sim; },
   coop: () => CO, // 0.8.25 co-op state (tests and shots)
+  shelf: (tab) => (SHELF[tab] || []).slice(), // 2026-12-09 test-season: what a shop page's dial holds
   paid: () => ({ chicks: strikesOpen().map((S) => S.id), allOpen: allOpen(), breaks: !!(save.wallet && (save.wallet.noAds || save.wallet.payer)) }), // 2026-12-09 test-paid: what a purchase opens in play
   DR, // 2026-12-08 the Director (test-dress)
   noteCtx: () => waitingCtx(), // 2026-12-08 the personal notes' context (tools/test-notes.mjs)
