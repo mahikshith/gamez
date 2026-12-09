@@ -6190,6 +6190,17 @@ function coopFaceArt(c, it, X, Y, r, t) {
 // On its side the two cards stand side by side. The way in: the ribbon pops, the names slide in from their sides, the
 // cards rise one after the other; a Play tap lifts that card and glows it while the other steps back, then Player 1's
 // setup. Calm: no motion.
+// 2026-12-09 18:34 (mykee: "add a BETA badge to co-op"): a small tilted gold tag, a light sweeping across it now and then
+function betaTag(x, y, s, t) {
+  const w = 44 * s, h = 18 * s, calm = save.calm;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-0.12 + (calm ? 0 : Math.sin(t * 1.6) * 0.025));
+  ui.roundRect(-w / 2, -h / 2 + 2 * s, w, h, h / 2); ctx.fillStyle = 'rgba(40,10,20,0.35)'; ctx.fill();
+  ui.roundRect(-w / 2, -h / 2, w, h, h / 2); const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, '#ffe78a'); g.addColorStop(1, '#f2a61c'); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 2 * s; ctx.strokeStyle = '#7a3e06'; ctx.stroke();
+  if (!calm) { const q = ((t * 0.45) % 1) * 2.2 - 0.6; ctx.save(); ui.roundRect(-w / 2, -h / 2, w, h, h / 2); ctx.clip(); const sx = -w / 2 + q * w; const sg = ctx.createLinearGradient(sx - 10 * s, 0, sx + 10 * s, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.75)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sg; ctx.fillRect(sx - 10 * s, -h / 2, 20 * s, h); ctx.restore(); }
+  ui.text('BETA', 0, 0.5 * s, { size: 11.5 * s, align: 'center', color: '#5a2a02', weight: 800, noRecord: true });
+  ctx.restore();
+}
 function drawCoopMenu() {
   const u = ui.u, s = u, t = G.t, calm = save.calm, A = ui.A, PK = coopPk(), st = t - CO.t0, wide = A.w > A.h * 1.15;
   CO.geo = null; G.carRect = null; G.carS = null;
@@ -6203,7 +6214,7 @@ function drawCoopMenu() {
   menuFxBack(ctx, fxSkin(), save, W_, H_, u, DPR, t); // (the season's snow, or her outfit's own effect)
   const pad = 14 * s, HDR = 48 * s, hy = A.y + 8 * s;
   ui.button('co:back', '', A.x + 8 * s, hy, HDR, HDR, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: HDR / 2 });
-  { const k = pop(0, 0.35), rw = Math.min(230 * s, A.w - 2 * HDR - 50 * s); ctx.save(); ctx.translate(A.cx, hy + 4 * s); ctx.scale(k, k); ctx.translate(-A.cx, -(hy + 4 * s)); ui.ribbon('Co-op', A.cx, hy + 4 * s, rw, HDR - 6 * s, { s, color: '#f0456f', size: 28 * s, tag: 'coop:menu:title' }); ctx.restore(); }
+  { const k = pop(0, 0.35), rw = Math.min(230 * s, A.w - 2 * HDR - 50 * s); ctx.save(); ctx.translate(A.cx, hy + 4 * s); ctx.scale(k, k); ctx.translate(-A.cx, -(hy + 4 * s)); ui.ribbon('Co-op', A.cx, hy + 4 * s, rw, HDR - 6 * s, { s, color: '#f0456f', size: 28 * s, tag: 'coop:menu:title' }); ctx.restore(); if (k > 0.9) betaTag(A.cx + rw / 2 - 6 * s, hy - 2 * s, s, t); }
   let y = hy + HDR + 6 * s;
   ui.text('Two players, one phone', A.cx, y + 11 * s, { size: 17 * s, align: 'center', color: '#ffd1e2', alpha: ek(0.1, 0.3), tag: 'coop:menu:sub' });
   y += 30 * s;
@@ -15122,6 +15133,7 @@ function drawTitle() {
   if (albumMarkOn()) pop(0.6, bx - bw / 2 + ew - 4 * U, ey + 4 * U, () => markBadge(Math.min(bx - bw / 2 + ew - 3 * U, A.x1 - 12 * U), ey + 3 * U, 11 * U, G.t, '!')); // 0.8.17: a new combo find (it leads to its album tile)
   const cx2 = bx - bw / 2 + ew + 8 * U;
   pop(0.57, cx2 + ew / 2, ey + 26 * U, () => ui.button('coop', 'Co-op', cx2, ey, ew, 52 * U, { kind: 'coop', icon: (c, x, y, s) => coopMark(c, x, y, s, save.calm ? 0 : G.t), iconS: side ? 1.4 : 1.5, size: es, round: 17 * U }));
+  pop(0.6, cx2 + 18 * U, ey, () => betaTag(cx2 + 20 * U, ey - 1 * U, U, G.t)); // 2026-12-09 18:34 (mykee): co-op is in BETA
   if (!(save.coop && save.coop.seen)) pop(0.62, cx2 + ew - 4 * U, ey + 4 * U, () => markBadge(Math.min(cx2 + ew - 3 * U, A.x1 - 12 * U), ey + 3 * U, 11 * U, G.t, '!')); // (new: until the Co-op page is first opened)
   if (side) pop(0.6, bx + bw / 2 - ew / 2, ey + 26 * U, () => ui.button(side.id, side.label, bx + bw / 2 - ew, ey, ew, 52 * U, { ...side.o, size: es, round: 17 * U }));
   if (fade) ctx.globalAlpha = 1;
