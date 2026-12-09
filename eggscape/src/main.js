@@ -2195,6 +2195,7 @@ async function press(id) {
     }
     case 'calm':
       save.calm = !save.calm; setPop('calm');
+      if (G.settingsOpen) G.setTip = { id: 'calm', t0: G.t }; // (2026-12-09: the note under its row says what it now does)
       persist();
       break;
     case 'pause:help': { // the pause page's HELP (0.8.19, in the Hint's place): one video the player picks gives the booster this level asks for; it goes in on Resume
@@ -2460,6 +2461,7 @@ async function press(id) {
       break;
     case 'set:adapt': // the Pacer's honesty switch: off = no skip pop-up, no dares, no marks, the plain hint timing
       save.adapt = save.adapt === false; setPop('set:adapt'); persist();
+      if (G.settingsOpen) G.setTip = { id: 'set:adapt', t0: G.t }; // (2026-12-09: the note under its row says what it now does)
       break;
     case 'set:fpsshow':
       save.showFps = !save.showFps; setPop('set:fpsshow'); persist();
@@ -12714,13 +12716,25 @@ function setPlay(s, look) { // How hard (eggs 1, 2, 3) and Ring speed (turtle to
     if (look) focusDraw(ctx, ui, look, { x, y, w, h }, 20 * s, s);
   } };
 }
+// 2026-12-09 18:34 (mykee: "Picture, Smart help and Calm motion need explanations on tap"): each row says what it does
+// in a line, and a tap on a switch opens a short note under its row that says what is now on or off (it slides open,
+// stays 6 s or until another row is tapped, and slides shut)
+const SET_TIPS = {
+  'set:adapt': (on) => on ? 'On: if a level beats you 2 or 3 times it eases a little, hints come sooner, and villains match how you play.' : 'Off: every level stays exactly as it was made. No easing, no skip offers.',
+  calm: (on) => on ? 'On: no screen shake, no flashes, no fast zooms. Moves are short and soft.' : 'Off: the full show, with shakes, bursts and flashes.',
+};
+function setTipK(id) { const T = G.setTip; if (!T || T.id !== id) return 0; const age = G.t - T.t0, k = save.calm ? 1 : CB.smooth(clamp(age / 0.28, 0, 1)), out = save.calm ? (age > 6 ? 1 : 0) : CB.smooth(clamp((age - 6) / 0.28, 0, 1)); if (out >= 1) { G.setTip = null; return 0; } return k * (1 - out); }
 function setList(s) { // Picture (opens its sheet), Smart help, Calm motion
-  const rows = [['set:pic', 'Picture', 'sparkle', '#7fe6dc', null, null], ['set:adapt', 'Smart help', 'sparkle', '#ff9ac0', save.adapt !== false, 'Help and villains that fit how you play'], ['calm', 'Calm motion', 'leaf', '#9ff07a', !!save.calm, 'No shake or flashes']];
-  const rh = 62 * s, h = rows.length * rh + 8 * s;
+  const rows = [['set:pic', 'Picture', 'sparkle', '#7fe6dc', null, 'How sharp and smooth it looks'], ['set:adapt', 'Smart help', 'sparkle', '#ff9ac0', save.adapt !== false, 'Help and villains that fit how you play'], ['calm', 'Calm motion', 'leaf', '#9ff07a', !!save.calm, 'No shake or flashes']];
+  const rh = 62 * s, tipS = 13.5 * s, tipLines = (id, on, w) => (SET_TIPS[id] ? wrapText(SET_TIPS[id](on), tipS, w - 64 * s).slice(0, 3) : []);
+  const tipH = (id, on, w) => { const k = setTipK(id); return k ? k * (tipLines(id, on, w).length * tipS * 1.35 + 18 * s) : 0; };
+  const h0 = rows.length * rh + 8 * s, wGuess = Math.min(ui.A.w - 32 * ui.u, 520 * s);
+  const h = h0 + rows.reduce((t, [id, , , , on]) => t + tipH(id, on, wGuess), 0);
   return { h, gap: 14 * s, draw: (x, y, w) => {
     setGlass(x, y, w, h, s);
+    let ry = y + 4 * s;
     rows.forEach(([id, label, ico, col, on, sub], i) => {
-      const ry = y + 4 * s + i * rh, cy = ry + rh / 2, ix = x + 16 * s, d = 30 * s;
+      const cy = ry + rh / 2, ix = x + 16 * s, d = 30 * s;
       if (i) { ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x + 14 * s, ry, w - 28 * s, 1.5 * s); }
       ctx.save(); ctx.fillStyle = col; ctx.strokeStyle = col; SI[ico](ctx, ix + d / 2, cy, d); ctx.restore();
       const tx = ix + d + 14 * s, tw = w - (tx - x) - 96 * s;
@@ -12732,20 +12746,36 @@ function setList(s) { // Picture (opens its sheet), Smart help, Calm motion
         ctx.save(); ctx.strokeStyle = '#cbb8ff'; ctx.lineWidth = 3 * s; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(x + w - 28 * s, cy - 7 * s); ctx.lineTo(x + w - 21 * s, cy); ctx.lineTo(x + w - 28 * s, cy + 7 * s); ctx.stroke(); ctx.restore();
       } else setSwitchD(id, x + w - 16 * s - 62 * s, cy - 17 * s, 62 * s, 34 * s, on);
       ui.buttons.push({ id, x, y: ry, w, h: rh });
+      ry += rh;
+      const k = setTipK(id);
+      if (k > 0) { // the note: a soft bubble under the row, its text fading in as it opens
+        const ls = tipLines(id, on, w), th = ls.length * tipS * 1.35 + 18 * s, bh2 = th * k, bx = x + 16 * s, bw2 = w - 32 * s;
+        ctx.save(); ctx.beginPath(); ctx.rect(x, ry, w, bh2); ctx.clip();
+        ui.roundRect(bx, ry, bw2, th - 8 * s, 12 * s); ctx.fillStyle = on ? 'rgba(120,230,160,0.16)' : 'rgba(255,255,255,0.08)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = on ? 'rgba(140,240,170,0.45)' : 'rgba(255,255,255,0.18)'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + w - 47 * s - 8 * s, ry); ctx.lineTo(x + w - 47 * s, ry - 7 * s); ctx.lineTo(x + w - 47 * s + 8 * s, ry); ctx.closePath(); ctx.fill(); // (its point under the switch)
+        ctx.globalAlpha *= clamp((k - 0.35) / 0.65, 0, 1);
+        ls.forEach((l, j) => ui.text(l, bx + 14 * s, ry + 9 * s + tipS * 0.68 + j * tipS * 1.35, { size: tipS, color: '#efe6ff', tag: 'set:tip:' + id + j }));
+        ctx.restore();
+        ry += bh2;
+      }
     });
   } };
 }
-function setLinks(s) { // the quiet ones: speed tools, privacy, reset
-  const L = [['set:more', 'Speed tools', 'dial'], ['xs:privacy', 'Privacy', 'shield'], ['xs:reset', 'Reset', 'restart']];
-  return { h: 40 * s, gap: 14 * s, draw: (x, y, w) => {
-    const sz = 14.5 * s, ws = L.map(([, t]) => ui.measure(t, sz) + 24 * s), g = Math.min(26 * s, (w - ws.reduce((a, b) => a + b, 0)) / 2), tot = ws.reduce((a, b) => a + b, 0) + g * 2;
-    let lx = x + w / 2 - tot / 2;
-    L.forEach(([id, t, ico], i) => {
-      const cy = y + 20 * s, pr = ui.pressedId === id ? 0.6 : 1;
-      ctx.save(); ctx.globalAlpha *= pr; ctx.fillStyle = ctx.strokeStyle = '#b9a6e6'; ctx.lineJoin = 'round'; SI[ico](ctx, lx + 9 * s, cy, 18 * s); ctx.restore();
-      ui.text(t, lx + 22 * s, cy, { size: sz, color: '#cdbdf2', tag: 'set:k:' + id });
-      ui.buttons.push({ id, x: lx - 8 * s, y, w: ws[i] + 12 * s, h: 40 * s });
-      lx += ws[i] + g;
+// 2026-12-09 18:34 (mykee: "Privacy, Reset and Speed tools need proper buttons, in the same style as the rest of
+// Settings"): three round buttons with their names under them, on the same glass card as Sound, Music and Vibration
+function setLinks(s) { // speed tools, privacy, reset
+  const L = [['set:more', 'Speed tools', 'dial', '#4a76c0'], ['xs:privacy', 'Privacy', 'shield', '#24a39a'], ['xs:reset', 'Reset', 'restart', '#c8463a']];
+  const d = 62 * s, h = d + 44 * s;
+  return { h, gap: 14 * s, draw: (x, y, w) => {
+    setGlass(x, y, w, h, s);
+    const cw2 = w / L.length;
+    L.forEach(([id, label, ico, col], i) => {
+      const cx = x + cw2 * (i + 0.5), top = y + 12 * s;
+      const P = G.setPop && G.setPop[id], pk = P && !save.calm ? clamp((G.t - P) / 0.4, 0, 1) : 1, sc = 1 + 0.12 * Math.sin(pk * Math.PI * 2.2) * (1 - pk);
+      ctx.save(); if (sc !== 1) { ctx.translate(cx, top + d / 2); ctx.scale(sc, sc); ctx.translate(-cx, -top - d / 2); }
+      ui.button(id, '', cx - d / 2, top, d, d, { face: ui.faceOf(col), round: d / 2, icon: (c, X, Y, S) => { c.save(); c.fillStyle = c.strokeStyle = '#fff'; c.lineJoin = 'round'; SI[ico](c, X, Y, S); c.restore(); }, iconS: 2.1, size: d * 0.22 });
+      ctx.restore();
+      ui.text(label, cx, top + d + 18 * s, { size: 15.5 * s, align: 'center', color: '#f1e8ff', maxW: cw2 - 4 * s, tag: 'set:l:' + id });
     });
   } };
 }
