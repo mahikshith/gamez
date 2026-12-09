@@ -3645,7 +3645,8 @@ export function createAudioEngine(externalCtx = null, options = {}) {
 
   const safe = (fn, fallback) => function () { try { const r = fn.apply(null, arguments); return r === undefined ? fallback : r; } catch (e) { return fallback; } };
   return {
-    unlock: safe(unlock), setSfx: safe(setSfx), setMusic: safe(setMusic), pauseAll: safe(pauseAll), resumeAll: safe(resumeAll),
+    unlock: safe(unlock), warm: safe(() => { ensure(); }), // 2026-12-09 warm: the sound graph is built while the home page idles (the context waits, silent, for the first tap)
+    setSfx: safe(setSfx), setMusic: safe(setMusic), pauseAll: safe(pauseAll), resumeAll: safe(resumeAll),
     play: safe(play, NOOP_HANDLE), setRingTurn: safe(setRingTurn), setMaterial: safe(setMaterial),
     setFireLoop: safe(setFireLoop), setWind: safe(setWind), setUnderwater: safe(setUnderwater),
     music: safe(music), stopMusic: safe(stopMusic), duck: safe(duck), musicIntro: safe(musicIntro), musicEnd: safe(musicEnd),

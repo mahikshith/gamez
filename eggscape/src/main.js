@@ -15589,6 +15589,16 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     else if (next >= 0) ui.button('tlv:' + next, 'PLAY', ctaX, ctaY, ctaW, ctaH, o);
   }
 }
+// 2026-12-09 PROCEDURAL LOADING (mykee 19:08: "load the important parts first, the rest in the background while he is on
+// the home page"): the opening and the home page come up with only what they need; what the first tap would build (the
+// sound graph, the map's layout with its doors and trails) is built in the home page's quiet moments, one piece at a
+// time, never while a finger is down, so the first PLAY does not stall
+const WARM = [() => audio.warm(), () => { mapLayoutNow(); }];
+function warmStep() {
+  if (TEST || G.opening || G.screen !== 'title' || G.screenT < 1.5 || (G.warmI | 0) >= WARM.length) return;
+  if (G.t - (G.touchAt ?? -99) < 0.6 || G.t - (G.warmT ?? -9) < 0.3) return;
+  G.warmT = G.t; const f = WARM[G.warmI | 0]; G.warmI = (G.warmI | 0) + 1; try { f(); } catch (e) { /* a piece that fails is built when it is needed */ }
+}
 function mapLayoutNow() {
   const A = ui.A, k = `${W_}x${H_}x${A.x}x${A.y}x${A.w}x${A.h}x${ui.u}`;
   if (!G.mapL || G.mapL.key !== k) { G.mapL = MS.mapLayout({ W: W_, A, u: ui.u, n: LEVELS.length }); G.mapL.key = k; G.mapL.chestStops = LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? i : -1)).filter((i) => i >= 0); MSIDE.sidePlan(G.mapL); MT.trailPlan(G.mapL); } // (the side quests' doors first: the scenery keeps off them)
@@ -17642,6 +17652,7 @@ function frame(now) {
   try {
     { const hs = DR.trialHen(save) || save.wallet.henSkin; if (G.henSkinCur !== hs) { G.henSkinCur = hs; setHenSkin(hs); ui.skin = skinUI(hs); } } setCastWear(setOfHen(G.henSkinCur), save.calm); // 2026-12-09: the hen's set dresses the cast (render/castwear.js) // hen + rooster skin (an outfit on trial too), and the menus' theme
     const w0 = performance.now(), b0 = stampStats.builds;
+    warmStep();
     update(dt);
     renderAll();
     if (G.opening) drawOpening();
