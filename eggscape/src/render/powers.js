@@ -29,7 +29,7 @@ export const POWER_INFO = {
   thunder: { name: 'Thunder ball', line: 'Zap! The next ring locks up and the egg cracks.', color: '#7a6cff' },
   thorn: { name: 'Thorn ball', line: 'Ouch! It cracks the egg.', color: '#b3263a' },
   magnet: { name: 'Magnet', line: 'Ties this egg to its nearest friend for a while.', color: '#ff4f7b' },
-  twin: { name: 'Twin egg', line: 'A second egg pops out, with one crack.', color: '#ffe38a' },
+  twin: { name: 'Twin egg', line: 'A second egg pops out, whole and ready to roll.', color: '#ffe38a' },
   golden: { name: 'Golden shell', line: 'Survives one thorn hit.', color: '#ffcf3a' },
   // v3
   hourglass: { name: 'Hourglass', line: 'Time slows for 6 s and the fuse stops.', color: '#e8c36a' },

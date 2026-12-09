@@ -21,7 +21,12 @@ ok(TR.TRAILS.every((T) => E.SKINS[T.skin] && E.SKINS[T.skin].trail === T.w && E.
   ok(TR.trailOpen({ stars: stars(3) }, 0), 'three stars on all six opens it, with an empty wallet');
   ok(TR.trailOpen({ stars: { ...stars(2), e1: 3, e2: 3, e3: 3, h4: 3, h5: 3, h6: 3 } }, 0), 'the best stars of any mode count (Easy and Hard too)');
   ok(TR.trailHave({ stars: stars(9) }, 0) === 18, 'a level counts three stars at most');
-  ok(!TR.trailOpen({ stars: stars(3, 7, 12) }, 0), 'another world\'s stars do not open the Farm\'s gate');
+  ok(!TR.trailOpen({ stars: stars(3, 13, 18) }, 0), 'another world\'s stars do not open the Farm\'s gate');
+  // 2026-12-09 (mykee: "special levels should unlock after reaching a certain point anyway"): the road key
+  ok(TR.trailKeyId(0) === 8 && TR.trailKeyId(1) === 14, 'the road key: level 8 opens the Farm\'s trail, level 14 the Wild Woods\'');
+  ok(!TR.trailOpen({ stars: { ...stars(1), 7: 1 } }, 0), 'one star a level and the next world\'s first level: still shut');
+  ok(TR.trailOpen({ stars: { ...stars(1), 7: 1, 8: 1 } }, 0), 'winning level 8 opens the Farm\'s trail without a single three-star level');
+  ok(TR.trailPieces({ stars: { ...stars(1), 7: 1, 8: 1 } }, 0).every((P) => P.whole && P.fill === 1), 'opened by the road key, both pieces are whole (the lock opens with its celebration)');
   const src = readFileSync(new URL('../src/trail.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   ok(!/wallet|premium|purchase|coupon|\bads?\b/i.test(src), 'the rules module never reads the wallet, purchases, Premium or ads');
 }

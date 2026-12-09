@@ -76,7 +76,7 @@ export const BAND = {
   brace: 0.35, // 0.8.19: his ring turned against him this share of a shake: he notes it and changes plan (B.push)
   notice: 0.6, // s an egg must lie in his reach while he sits or spits before he goes for it (x snatch)
   eye: 1.1, // s 0.8.19 the pursuit's telegraph: he rises, leans and locks eyes on the ring he is going to (x tell)
-  crank: m3(4, 5, 6), // deg/s he turns his ring (x tempo)
+  crank: m3(5, 7, 9), // deg/s he turns his ring (x tempo; 2026-12-09: 4/5/6 was too gentle to worry anyone)
   crankT: m3(6, 7, 8), // s a crank bout lasts at most
   crankIn: 0.5, // s his crank eases in
   dryT: 2.6, // s 0.8.19: a crank bout on a floor with no egg on it ends this soon (then he may go after the eggs)
@@ -91,8 +91,8 @@ export const BAND = {
   hop: 1.25, // s the hop to the next perch (/ tempo)
   fall: 1.5, // s the fall to the yard
   dizzy: 1.3, whistle: 1.7, call: 0.55, // s; the weasel is called this far into the whistle
-  hunt: m3(8, 10, 12), // s the weasel he whistles up hunts before it is sent home
-  whistleAt: m3(40, 30, 24), // 0.8.23 s into the level: not yet hurt twice by then, he whistles all the same (the weasel is never left out of the fight)
+  hunt: m3(10, 13, 16), // s the weasel he whistles up hunts before it is sent home (2026-12-09: a little longer, a real raid)
+  whistleAt: m3(16, 11, 8), // 0.8.23 s into the level: not yet hurt by then, he whistles all the same (the weasel is never left out of the fight); 2026-12-09 (mykee: "the weasel never comes out of the den ... not aggressive at all, even on Medium I could easily pass"): 40/30/24 s was longer than most runs, so it came early now
   dash: m3(2.4, 2.8, 3.1), // m/s he scurries on the yard to catch an egg falling his side
   catchR: 0.55, catchH: 0.8, // m: he catches an egg this close to his sack's mouth (this high over the yard)
   stuff: 0.65, laugh: 1.0, // s (on the yard)
@@ -367,7 +367,7 @@ export const banditMethods = {
       case 'hop':
         if ((B.t -= dt) <= 0) {
           this.emit('bandPerch', { ...this.bandHead(B), ring: B.ri });
-          if (B.hits >= 2 && !B.whistled && this.bandWeaselT()) { this.bandSet(B, 'whistle', BAND.whistle); B.whistled = 1; }
+          if (B.hits >= 1 && !B.whistled && this.bandWeaselT()) { this.bandSet(B, 'whistle', BAND.whistle); B.whistled = 1; } // (2026-12-09: the first hurt, was the second)
           else this.bandSet(B, 'sit', this.bandRest(B.pry ? 0.4 : BAND.tease)); // (the pry: straight to work)
         }
         break;

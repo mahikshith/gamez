@@ -15501,7 +15501,7 @@ function drawPuzzleFx(L, sy, pzAt, PM, NU, vt, vb, b0, r0) {
         ctx.restore();
         if (pop > 0.9 && kb > 0.9) ui.text(String(row.id), bx, by + br * 0.04, { size: br * 1.15, align: 'center', color: '#fff', stroke: done ? '#7a3c00' : '#2a3344', strokeW: br * 0.24, tag: 'trail:tell:lv' + row.id, group: 'trail:tell', noRecord: true });
       }));
-      if (kb > 0.6) ui.text('3 stars on every level!', cx, cy + tellY, { size: (mapWide() ? 20 : 23) * u, align: 'center', color: '#fff', stroke: 'rgba(40,20,4,0.9)', strokeW: 4 * u, maxW: A.w - 28 * u, wave: true, tag: 'trail:tell', group: 'btn:trail:tellok' }); // (its group: the tap catcher's, which lies over the whole view)
+      if (kb > 0.6) ui.text(`3 stars on every level, or win level ${TRL.trailKeyId(NU.w)}`, cx, cy + tellY, { size: (mapWide() ? 20 : 23) * u, align: 'center', color: '#fff', stroke: 'rgba(40,20,4,0.9)', strokeW: 4 * u, maxW: A.w - 28 * u, wave: true, tag: 'trail:tell', group: 'btn:trail:tellok' }); // (its group: the tap catcher's, which lies over the whole view)
     }
   }
 }

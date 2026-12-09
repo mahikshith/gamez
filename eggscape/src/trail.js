@@ -123,7 +123,14 @@ const best = (save, id) => Math.max(0, ...['', 'e', 'h'].map((m) => (save && sav
 // each road level of world w with its best stars: [{ id, stars }]
 export const trailRows = (save, w) => Array.from({ length: PER }, (_, k) => { const id = w * PER + k + 1; return { id, stars: Math.min(3, best(save, id)) }; });
 export const trailHave = (save, w) => trailRows(save, w).reduce((a, r) => a + r.stars, 0);
-export const trailOpen = (save, w, all = false) => { const T = trailOf(w); return !!T && (all || trailHave(save, w) >= T.need); };
+// 2026-12-09 18:34 (mykee: "the 3-star streaks can be impossible for beginners ... special levels should unlock after
+// reaching a certain point anyway"): TWO KEYS. The star key as before (three stars on every level of the world: the
+// quick way), or the ROAD KEY: winning the next world's KEY_STEP-th level opens it anyway (a beginner reaches it about
+// two levels after leaving the world). The pieces then fill by themselves and the lock opens with its celebration.
+export const KEY_STEP = 2;
+export const trailKeyId = (w) => (w + 1) * PER + KEY_STEP; // the road level whose win opens world w's trail
+export const trailKeyed = (save, w) => best(save, trailKeyId(w)) > 0;
+export const trailOpen = (save, w, all = false) => { const T = trailOf(w); return !!T && (all || trailHave(save, w) >= T.need || trailKeyed(save, w)); };
 
 // ---- the gate's lock is a PUZZLE (mykee 2026-12-04 03:25: "if the user do that continuously for 3 levels, maybe we could
 // present a part of a puzzle that would unlock the farm trails ... we should show the hidden piece in a off color ... half
@@ -134,7 +141,7 @@ export const trailOpen = (save, w, all = false) => { const T = trailOf(w); retur
 // gate's old rule told as a picture (trailOpen is every piece whole): stars only, as before.
 export const PIECES = 2, PIECE_LV = PER / PIECES, PIECE_NEED = PIECE_LV * 3;
 // world w's pieces: [{ p, rows: [{ id, stars }], stars, need, fill (0..1), whole, played (each of its levels won once) }]
-export const trailPieces = (save, w) => { const R = trailRows(save, w); return Array.from({ length: PIECES }, (_, p) => { const rows = R.slice(p * PIECE_LV, (p + 1) * PIECE_LV), stars = rows.reduce((a, r) => a + r.stars, 0); return { p, rows, stars, need: PIECE_NEED, fill: stars / PIECE_NEED, whole: stars >= PIECE_NEED, played: rows.every((r) => r.stars > 0) }; }); };
+export const trailPieces = (save, w) => { const R = trailRows(save, w), keyed = trailKeyed(save, w); return Array.from({ length: PIECES }, (_, p) => { const rows = R.slice(p * PIECE_LV, (p + 1) * PIECE_LV), stars = keyed ? PIECE_NEED : rows.reduce((a, r) => a + r.stars, 0); return { p, rows, stars, need: PIECE_NEED, fill: stars / PIECE_NEED, whole: stars >= PIECE_NEED, keyed, played: rows.every((r) => r.stars > 0) }; }); };
 // the piece a road level feeds: { w, p } (null: its world has no trail)
 export const pieceOf = (id) => { const i = id - 1, w = Math.floor(i / PER); return trailOf(w) && i >= 0 ? { w, p: Math.floor((i % PER) / PIECE_LV) } : null; };
 

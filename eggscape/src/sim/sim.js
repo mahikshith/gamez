@@ -1229,7 +1229,7 @@ export class Sim {
       if (alive < this.maxEggs) {
         const r = Math.hypot(p.x, p.y) || 1;
         const nx = p.x - (p.x / r) * 0.32, ny = p.y - (p.y / r) * 0.32 + 0.1;
-        const twin = this.addEgg(nx, ny, 1);
+        const twin = this.addEgg(nx, ny, 0); // 2026-12-09 (mykee: "a World 1 level whose power-up is a cracked egg can never get 3 stars"): the twin was born cracked, so Duck Pond's "No cracks" star was lost the moment its own lesson was followed; it is born whole now
         twin.body.setLinearVelocity(egg.body.getLinearVelocity());
         this.emit('twin', { egg: twin, x: nx, y: ny });
       } else this.emit('twinFull', { egg });
