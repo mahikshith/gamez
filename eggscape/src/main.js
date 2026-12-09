@@ -2798,12 +2798,35 @@ async function breakThen(fn, info = {}) {
   if (shown === true) breakChip();
 }
 const BREAK_LEAD = 1.1;
+const VID_CARD = { n: 4, lead: 2.2 }; // the "a short video" card: before a player's first 4 videos, 2.2 s (enough to read three short lines)
 // what the break rules read: the road's progress (a level outside the road counts the road's), a loss or a losing streak, the videos watched today
 function breakInfo(info = {}) {
   const prog = Math.max(0, (save.unlocked || 1) - 1), lid = G.level && G.li >= 0 ? G.level.id : prog;
   return { levelId: lid, afterFail: G.screen === 'fail' || (G.li >= 0 && G.level && DR.frustration(save, G.level.id) >= 0.5), videosToday: OF.adsToday(save), ...info };
 }
 // the card before a break: the board dims, a glass card pops with the hen and "Ad break", a ring fills as it counts in
+// the card before a video (VID_CARD): the hen with a play mark, what is coming, how long, where its X will be; a ring fills
+// while it waits. Nothing on the page under it can be pressed.
+function drawVidCard() {
+  const B = G.vidCard; if (!B) return;
+  const u = ui.u, A = ui.A, a = G.t - B.t0, k = save.calm ? 1 : backK(clamp(a / 0.3, 0, 1)), sh = clamp(a / 0.25, 0, 1);
+  ctx.save(); ctx.fillStyle = `rgba(20,10,2,${0.62 * sh})`; ctx.fillRect(0, 0, W_, H_); ctx.restore();
+  ui.buttons.length = 0; ui.rects.length = 0;
+  const w = Math.min(320 * u, A.w - 40 * u), h = 250 * u, x = A.cx - w / 2, y = A.y + (A.h - h) / 2, cx = A.cx;
+  ctx.save(); ctx.globalAlpha = Math.min(1, k * 2); ctx.translate(cx, y + h / 2); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k); ctx.translate(-cx, -(y + h / 2));
+  ui.glass(x, y, w, h, { border: 'rgba(255,214,120,0.9)', r: 24 * u });
+  const R = 40 * u, ry = y + 22 * u + R, f = clamp(a / VID_CARD.lead, 0, 1);
+  ctx.beginPath(); ctx.arc(cx, ry, R, 0, TAU); ctx.fillStyle = 'rgba(255,246,214,0.18)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, ry, R, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.lineWidth = 5 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, ry, R - 3 * u, 0, TAU); ctx.clip(); drawHenAnim(ctx, 'happy', cx, ry + R * 0.8, R * 1.9, G.t, { key: 'vid', calm: save.calm, shadow: 0, face: 1 }); ctx.restore();
+  { const pr = 13 * u, px = cx + R * 0.78, py = ry + R * 0.7; ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px - pr * 0.32, py - pr * 0.45); ctx.lineTo(px + pr * 0.5, py); ctx.lineTo(px - pr * 0.32, py + pr * 0.45); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill(); }
+  ui.text('A short video', cx, ry + R + 28 * u, { size: 24 * u, align: 'center', color: '#fff', stroke: 'rgba(40,16,4,0.9)', strokeW: 4 * u, maxW: w - 30 * u, noRecord: true });
+  ui.text('Most run 15 to 30 seconds', cx, ry + R + 58 * u, { size: 15.5 * u, align: 'center', color: '#ffe0a8', stroke: 'rgba(40,16,4,0.9)', strokeW: 3 * u, maxW: w - 30 * u, noRecord: true });
+  ui.text('Your reward comes right after', cx, ry + R + 82 * u, { size: 15.5 * u, align: 'center', color: '#ffe0a8', stroke: 'rgba(40,16,4,0.9)', strokeW: 3 * u, maxW: w - 30 * u, noRecord: true });
+  ui.text('Close it with the X at the top when it shows', cx, ry + R + 106 * u, { size: 13.5 * u, align: 'center', color: 'rgba(255,240,214,0.85)', maxW: w - 30 * u, noRecord: true });
+  ctx.restore();
+}
 function drawBreakCard() {
   const B = G.breakCard; if (!B) return;
   const u = ui.u, A = ui.A, a = G.t - B.t0, k = save.calm ? 1 : backK(clamp(a / 0.3, 0, 1)), sh = clamp(a / 0.25, 0, 1);
@@ -2834,8 +2857,17 @@ function breakChip() {
 // keepIt: a reward tied to a moment that will pass ({ kind: 'coins' | 'spin', n, key, kept() }): met with no video to
 // show, it waits for a connection (src/waiting.js) and kept() uses the moment up
 async function rewarded(tag, keepIt = null) {
-  if (G.adBusy) return false;
+  if (G.adBusy || G.vidCard) return false;
   if (!ads.videoOk) { videoOff(keepIt); return false; } // 0.8.17: never a free reward in place of a video, never a failing one
+  // 2026-12-09 (mykee 11:19: "people can anticipate how long it's going to be ... where exactly the close button is"):
+  // the ad's own screen (its countdown, its X) is Google's and may not be drawn over, so before a player's first few
+  // videos a short card says what is coming: about how long, that the reward comes right after, where the X will be
+  if (!ads.premium && VID_CARD.n > ((save.seen || {}).vidCard | 0)) {
+    save.seen = { ...(save.seen || {}), vidCard: ((save.seen || {}).vidCard | 0) + 1 }; persist();
+    G.vidCard = { t0: G.t }; G.adBusy = true; audio.play('hud_pop', { vol: 0.6 }); // (busy: the world holds still and nothing under it takes a tap)
+    await new Promise((r) => setTimeout(r, VID_CARD.lead * 1000));
+    G.vidCard = null; G.adBusy = false;
+  }
   G.adBusy = true; G.adVis = 0;
   portal.gameplayStop();
   let ok = false;
@@ -8863,7 +8895,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   else ctx.drawImage(c, 0, 0);
   ctx.restore();
 }
-function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
+function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if (MENU_FX[G.screen] && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.vidCard) drawVidCard(); else if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 // 2026-12-09 COMPARE (mykee 10:53): the packs side by side, over the shop; it slides in from the right and out again.
 const cmpEase = (p) => 1 - Math.pow(1 - p, 3);
 // Returns true while the shop under it still has to be drawn (the slide), false when the page covers it.
@@ -8881,7 +8913,7 @@ function cmpScreen() {
 }
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
   if (G.cmp && !cmpScreen()) return;
-  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ { const PG = shopPager(), pi = SHOP_PAGES.indexOf(G.storeTab); if (!G.detail && G.screenT > 1.2 && !PG.tab2 && !PG.x && pi >= 0 && SHOP_PAGES.length > 1) { const A = ui.A, sr = ui.rects.find((r) => r.tag && (r.tag.startsWith('store:stage:') || r.tag === 'store:swipezone') && r.y + r.h > A.y + A.h * 0.18 && r.y < A.y + A.h * 0.85), dir = pi < SHOP_PAGES.length - 1 ? -1 : 1, hs = Math.min(56 * ui.u, A.w * 0.13); if (sr) swipeHand('shop', A.cx - dir * A.w * 0.22, A.cx + dir * A.w * 0.22, sr.y + sr.h * 0.42, hs); } } /* 2026-12-09 the swipe hand: the next page is a swipe away */ if (G.storeTab === 'deals' && ads.moneyShop && !G.detail && !modalOpen() && compareOk(save.wallet)) drawCompareFab(ui, ctx, ui.A, ui.pageBox(Infinity).s, G.t, G.screenT); /* 2026-12-09 the floating Compare (Featured only) */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
+  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ { const PG = shopPager(), pi = SHOP_PAGES.indexOf(G.storeTab); if (!G.detail && G.screenT > 1.2 && !PG.tab2 && !PG.x && pi >= 0 && SHOP_PAGES.length > 1) { const A = ui.A, sr = ui.rects.find((r) => r.tag && (r.tag.startsWith('store:stage:') || r.tag === 'store:swipezone') && r.y + r.h > A.y + A.h * 0.18 && r.y < A.y + A.h * 0.85), dir = pi < SHOP_PAGES.length - 1 ? -1 : 1, hs = Math.min(56 * ui.u, A.w * 0.13); if (sr) swipeHand('shop', A.cx - dir * A.w * 0.22, A.cx + dir * A.w * 0.22, sr.y + sr.h * 0.42, hs); } } /* 2026-12-09 the swipe hand: the next page is a swipe away */ if (G.storeTab === 'deals' && ads.moneyShop && !earlyDays() && !G.detail && !modalOpen() && compareOk(save.wallet)) drawCompareFab(ui, ctx, ui.A, ui.pageBox(Infinity).s, G.t, G.screenT); /* 2026-12-09 the floating Compare (Featured only) */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
 function render() {
   const t = G.t;
