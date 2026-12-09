@@ -2014,6 +2014,207 @@ function drawPackBlock(ui, ctx, skus, x, y, w, h, s, t, st, state, land, T, OX, 
   return { btn: { x: ccx - bwid / 2, y: col.btnY, w: bwid, h: btnH } };
 }
 
+// ---- 2026-12-09 FEATURED A (mykee 10:53 picked option A; 11:00 the packs' contents and names; 11:05 his prices; 11:12
+// "value for money, careful buyers"). The carousel of packs is gone from Featured: ONE hero card, The Whole Coop (its
+// hens alive with the eggs orbiting them, BEST VALUE on its top edge, a check for each thing inside, the honest
+// "bought one by one" coin sum struck through beside its price), the "$1 more" line under it, then the Golden Pass and
+// the Starter Nest side by side, each with its own hens and eggs orbiting (the looks it holds, as pictures) and its
+// lines. Tapping a card shows what is inside (its sheet); the price buttons buy. Everything counted from the tables.
+const FEAT_SMALL = ['eggscape_premium', 'starter_nest'];
+const FEAT_ART = { eggscape_premium: { hens: ['pirate', 'golden', 'firefighter'], eggs: ['golden', 'galaxy', 'thunder', 'lava'], chicks: [] }, starter_nest: { hens: ['farmer', 'cocoa', 'skier'], eggs: ['speckled', 'dino', 'striped', 'gator'], chicks: [] } };
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+function featLines(sku) {
+  const B = bundleParts(sku), all = (n, of, word) => (n >= of ? 'All ' + n + ' ' + word : n + ' ' + word);
+  const nH = HEN_SKIN_ORDER.length - 1, nE = SKIN_ORDER.length - 1, nC = Object.keys(CHICK_PRICES).length; // (classic is everyone's)
+  const L = [];
+  if (B.premium) L.push('No ad breaks', 'Every level open');
+  if (sku === 'eggscape_collector') L.push(all(B.hens.length, nH, 'outfits'), all(B.eggs.length, nE, 'eggs'), all(B.chicks.length, nC, 'power chicks'));
+  else { L.push(B.hens.length + ' outfits, ' + B.eggs.length + ' eggs'); if (B.chicks.length) L.push(B.chicks.length + ' power chicks'); }
+  if (B.coins) L.push(fmtNum(B.coins) + ' coins');
+  if (B.boosts) L.push(B.boosts + ' of every boost');
+  if (B.charges && sku !== 'eggscape_premium') L.push(plural(B.charges, 'Chick Charge', 'Chick Charges'));
+  return L;
+}
+// the hero's step up from the Golden Pass, counted from the tables ("$1 more" only where both prices are in dollars)
+function featUpLine(st, owned) {
+  const A = bundleParts(PREMIUM), B = bundleParts('eggscape_collector');
+  const dh = B.hens.length - A.hens.length, de = B.eggs.length - A.eggs.length, dc = B.chicks.length - A.chicks.length;
+  const what = [dh > 0 && dh + ' more outfits', de > 0 && de + ' more eggs', dc > 0 && dc + ' rare chicks'].filter(Boolean);
+  const list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what[what.length - 1] : what[0] || '';
+  if (owned) return 'Adds to your Golden Pass: ' + list;
+  const pa = String(st.price(PREMIUM)), pb = String(st.price('eggscape_collector'));
+  const d = IAP.eggscape_collector.usd - IAP[PREMIUM].usd;
+  return (pa.startsWith('$') && pb.startsWith('$') ? 'Only $' + (Math.round(d * 100) / 100).toString() + ' more than the Golden Pass: ' : 'One step up from the Golden Pass: ') + list;
+}
+function featCheck(ctx, x, y, r) {
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = '#2fa84a'; ctx.fill();
+  ctx.lineWidth = r * 0.18; ctx.strokeStyle = 'rgba(10,60,20,0.55)'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - r * 0.45, y + r * 0.02); ctx.lineTo(x - r * 0.12, y + r * 0.36); ctx.lineTo(x + r * 0.5, y - r * 0.36);
+  ctx.lineWidth = r * 0.3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
+}
+// the layout of the whole block (heights first: the list needs them before it draws)
+function featLay(skus, w, s, wide) {
+  const hero = skus.includes('eggscape_collector'), small = FEAT_SMALL.filter((k) => skus.includes(k));
+  const L = { hero, small, tagH: 28 * s, pad: 14 * s };
+  const hl = featLines('eggscape_collector').length, perkR = Math.ceil(hl / 2);
+  L.side = wide && w >= 560 * s; // a wide screen: the hero's art on the left, its words on the right
+  if (hero) {
+    L.artH = L.side ? Math.min(300 * s, w * 0.3) : Math.max(150 * s, Math.min(230 * s, w * 0.52));
+    L.perkH = perkR * 25 * s;
+    L.btnH = 58 * s;
+    L.chickH = 40 * s; // the nine power chicks it holds, as pictures (mykee 11:25: show WHICH chicks)
+    L.wordsH = 34 * s + 22 * s + 10 * s + L.perkH + L.chickH + 10 * s + L.btnH;
+    L.heroH = L.tagH / 2 + L.pad + (L.side ? Math.max(L.artH, L.wordsH) : L.artH + 6 * s + L.wordsH) + L.pad + 5 * s;
+    L.upH = small.length || true ? 46 * s : 0;
+  } else { L.heroH = 0; L.upH = 0; }
+  L.cols = small.length > 1 && (w - 12 * s) / 2 >= 160 * s ? small.length : 1;
+  L.cw = L.cols > 1 ? (w - 12 * s) / 2 : w;
+  L.horiz = L.cw >= 330 * s; // a single card over the whole width: its art on the left
+  const nl = Math.max(0, ...small.map((k) => featLines(k).length));
+  L.lineH = 20 * s;
+  L.sArt = L.horiz ? Math.min(170 * s, L.cw * 0.38) : Math.max(92 * s, Math.min(120 * s, L.cw * 0.62));
+  L.sBtn = 46 * s;
+  const chickRow = (k) => (bundleParts(k).chicks.length ? 34 * s : 0);
+  const cardH = (n, k) => { const words = 26 * s + 6 * s + n * L.lineH + (k ? chickRow(k) : Math.max(0, ...small.map(chickRow))); return L.tagH / 2 + 12 * s + (L.horiz ? Math.max(L.sArt, words) : L.sArt + 6 * s + words) + 10 * s + L.sBtn + 12 * s + 4 * s; };
+  L.smallH = small.length ? cardH(nl) : 0;
+  L.hs = small.map((k) => (L.cols > 1 ? L.smallH : cardH(featLines(k).length, k))); // (side by side they share one height; stacked, each its own)
+  L.ys = []; let acc = 0; L.hs.forEach((h, i) => { L.ys.push(L.cols > 1 ? 0 : acc); acc += h + 12 * s; });
+  L.rows = L.cols > 1 ? (small.length ? 1 : 0) : small.length;
+  L.h = L.heroH + L.upH + (small.length ? (L.cols > 1 ? L.smallH : acc - 12 * s) + (hero ? 4 * s : 0) : 0);
+  return L;
+}
+// a card's own body (not the wooden frame: mykee, no cream): the Coop gold, the others the shop's violet glass
+function featCard(ui, ctx, x, y, w, h, s, gold, t, glowA) {
+  const r = 22 * s, lip = 5 * s;
+  ctx.save();
+  ctx.fillStyle = 'rgba(10,4,30,0.35)'; ui.roundRect(x, y + lip + 3 * s, w, h - lip, r); ctx.fill();
+  ui.roundRect(x, y, w, h, r); ctx.fillStyle = gold ? '#9a5a06' : '#22125a'; ctx.fill(); // the lip
+  const g = ctx.createLinearGradient(0, y, 0, y + h - lip);
+  if (gold) { g.addColorStop(0, '#ffe682'); g.addColorStop(0.5, '#ffc93c'); g.addColorStop(1, '#f39b1d'); } else { g.addColorStop(0, '#6a45c2'); g.addColorStop(1, '#3f2591'); }
+  ui.roundRect(x, y, w, h - lip, r); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 2.5 * s; ctx.strokeStyle = gold ? '#fff3b8' : 'rgba(255,214,120,0.55)'; ui.roundRect(x + 1.5 * s, y + 1.5 * s, w - 3 * s, h - lip - 3 * s, r - 1.5 * s); ctx.stroke();
+  if (glowA > 0.01) { ctx.globalAlpha *= glowA; ctx.lineWidth = 5 * s; ctx.strokeStyle = '#fff6c0'; ui.roundRect(x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s, r + 2 * s); ctx.stroke(); }
+  ctx.restore();
+}
+// the light the hens stand in
+function featGlow(ctx, cx, cy, rw, rh, gold) {
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(1, rh / rw);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rw); g.addColorStop(0, gold ? 'rgba(255,255,235,0.85)' : 'rgba(190,160,255,0.5)'); g.addColorStop(1, gold ? 'rgba(255,240,180,0)' : 'rgba(120,90,220,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rw, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
+function featTag(ui, ctx, str, cx, y, s, col, tag) {
+  const ps = 15 * s, pw = ui.measure(str, ps) + 26 * s, ph = 28 * s;
+  ctx.save(); ui.roundRect(cx - pw / 2, y - ph / 2, pw, ph, ph / 2); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.stroke(); ctx.restore();
+  ui.text(str, cx, y + 0.5 * s, { size: ps, align: 'center', color: '#fff', stroke: 'rgba(60,0,0,0.6)', strokeW: 3 * s, tag });
+}
+function drawFeatA(ui, ctx, skus, x, y, w, s, t, st, T, mark, wide) {
+  const L = featLay(skus, w, s, wide), calm = ui.calm, age = calm ? 9 : T;
+  const pop = (d) => (calm ? 1 : backOut((T - d) / 0.42)), fade = (d) => (calm ? 1 : clamp01((T - d) / 0.2));
+  let yy = y;
+  if (L.hero) {
+    const sku = 'eggscape_collector', hy = yy + L.tagH / 2, hh = L.heroH - L.tagH / 2, k = pop(0.05), fl = flashOf(st, 'iap:' + sku);
+    ctx.save(); ctx.globalAlpha *= fade(0.05); ctx.translate(x + w / 2, hy + hh / 2); ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); ctx.translate(-(x + w / 2), -(hy + hh / 2));
+    featCard(ui, ctx, x, hy, w, hh, s, true, t, fl < 0.9 ? 1 - fl / 0.9 : calm ? 0 : 0.25 + 0.2 * Math.sin(t * 2.2));
+    ui.record({ x, y: hy, w, h: hh }, 'panel:card:' + sku);
+    ui.buttons.push({ id: 'tile:iap:' + sku, x, y: hy, w, h: hh - 5 * s });
+    const p = L.pad, ax = x + p, ay = hy + L.tagH / 2 + p - 4 * s, aw = L.side ? w * 0.46 : w - 2 * p, ah = L.artH;
+    featGlow(ctx, ax + aw / 2, ay + ah * 0.6, aw * 0.55, ah * 0.5, true);
+    if (!calm) { ctx.save(); ctx.beginPath(); ctx.rect(ax, ay - 6 * s, aw, ah + 6 * s); ctx.clip(); ctx.translate(ax + aw / 2, ay + ah * 0.6); ctx.rotate(t * 0.12); ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ctx.moveTo(0, 0); ctx.arc(0, 0, aw, a, a + 0.18); } ctx.fill(); ctx.restore(); }
+    const r1 = drawCoopHero(ctx, COOP_HERO[sku], ax + aw / 2, ay + ah / 2, aw, ah, t, age, calm, 'featA');
+    ui.record({ x: Math.max(ax, r1.x), y: Math.max(ay - 4 * s, r1.y), w: Math.min(aw, r1.w), h: Math.min(ah + 4 * s, r1.h) }, 'store:art:' + sku);
+    ui.record({ x: ax, y: ay, w: aw, h: ah * 0.8 }, 'store:swipezone'); // (the swipe hand passes over the hens, never over words)
+    const wx = L.side ? ax + aw + 14 * s : ax, ww = L.side ? x + w - p - wx : aw;
+    let wy = L.side ? ay + Math.max(0, (ah - L.wordsH) / 2) : ay + ah + 6 * s;
+    const cx = wx + ww / 2;
+    ui.text('The Whole Coop', cx, wy + 17 * s, { size: 30 * s, align: 'center', maxW: ww, color: '#fff', stroke: '#7a3a00', strokeW: 5 * s, shadow: '#7a3a00', shadowD: 2 * s, tag: 'store:name:' + sku });
+    wy += 34 * s;
+    ui.text('Everything in the shop, forever', cx, wy + 10 * s, { size: 15.5 * s, align: 'center', maxW: ww, color: '#6b3300', tag: 'store:promise:' + sku });
+    wy += 22 * s + 10 * s;
+    const lines = featLines(sku), colW = (ww - 8 * s) / 2, ps = 15 * s;
+    lines.forEach((ln, i) => {
+      const c = i % 2, r = Math.floor(i / 2), lx = wx + 4 * s + c * (colW + 8 * s), ly = wy + r * 25 * s + 12 * s, d = 0.35 + i * 0.05, q = calm ? 1 : clamp01((T - d) / 0.25);
+      if (q <= 0) return;
+      ctx.save(); ctx.globalAlpha *= q; featCheck(ctx, lx + 10 * s, ly, 9.5 * s * (calm ? 1 : backOut(q)));
+      ui.text(ln, lx + 26 * s, ly + 0.5 * s, { size: ps, maxW: colW - 30 * s, color: '#4a2000', tag: 'store:perk:' + sku + ':' + i, group: 'panel:card:' + sku }); ctx.restore();
+    });
+    wy += L.perkH + 4 * s;
+    featChicks(ctx, bundleParts(sku).chicks, wx, wy, ww, L.chickH, s, t, T, calm, 0.7);
+    ui.record({ x: wx, y: wy, w: ww, h: L.chickH }, 'store:chicks:' + sku);
+    wy += L.chickH + 8 * s;
+    // the honest strike-through: what it all costs bought one by one in the shop's coins, beside the real price
+    const sw = Math.min(ww * 0.36, 150 * s), bx = wx + sw + 8 * s, bw = wx + ww - bx;
+    const val = fmtNum(bundleValue(sku)), vs = 17 * s, vw = ui.measure(val, vs), cr = 8 * s, tot = cr * 2 + 5 * s + vw, vx = wx + sw / 2 - tot / 2, vy = wy + L.btnH * 0.62;
+    ui.text('Separately', wx + sw / 2, wy + L.btnH * 0.26, { size: 13 * s, align: 'center', maxW: sw, color: '#7a4300', tag: 'store:onebyone' });
+    drawCoin(ctx, vx + cr, vy, cr, t);
+    ui.text(val, vx + cr * 2 + 5 * s, vy, { size: vs, color: 'rgba(110,50,0,0.85)', tag: 'store:was:' + sku });
+    ctx.save(); ctx.strokeStyle = '#e0301e'; ctx.lineWidth = 2.6 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(vx - 2 * s, vy + 5 * s); ctx.lineTo(vx + tot + 3 * s, vy - 5 * s); ctx.stroke(); ctx.restore();
+    ui.button('iap:' + sku, st.price(sku), bx, wy, bw, L.btnH, { kind: 'primary', size: 28 * s, shimmer: true });
+    mark('iap:' + sku, bx, wy, bw, L.btnH, { x: bx, y: wy, w: bw, h: L.btnH });
+    ctx.restore();
+    featTag(ui, ctx, 'BEST VALUE', x + w / 2, hy, s, '#e8402e', 'store:tag:best');
+    yy += L.heroH;
+    // the step up from the Golden Pass, in words
+    const own = !skus.includes(PREMIUM);
+    ctx.save(); ctx.globalAlpha *= fade(0.3);
+    const ul = featUpLine(st, own), us = 14.5 * s;
+    const wrap = ui.measure(ul, us) > w - 30 * s ? splitHalf(ul) : [ul];
+    wrap.forEach((ln, i) => ui.text((i ? '' : '▲ ') + ln, x + w / 2, yy + L.upH / 2 + (i - (wrap.length - 1) / 2) * 19 * s + 1 * s, { size: us, align: 'center', maxW: w - 16 * s, color: '#ffe9a8', stroke: 'rgba(30,10,60,0.8)', strokeW: 3 * s, tag: 'store:upline' + i }));
+    ctx.restore();
+    yy += L.upH;
+    if (L.rows) yy += 4 * s;
+  }
+  L.small.forEach((sku, i) => {
+    const c = L.cols > 1 ? i : 0, r = L.cols > 1 ? 0 : i, cx0 = x + c * (L.cw + 12 * s), cy0 = yy + L.ys[i] + L.tagH / 2, ch = L.hs[i] - L.tagH / 2, d = 0.2 + i * 0.1; void r;
+    const k = pop(d), fl = flashOf(st, 'iap:' + sku);
+    ctx.save(); ctx.globalAlpha *= fade(d); ctx.translate(0, (1 - Math.min(1, k)) * 40 * s);
+    featCard(ui, ctx, cx0, cy0, L.cw, ch, s, false, t, fl < 0.9 ? 1 - fl / 0.9 : 0);
+    ui.record({ x: cx0, y: cy0, w: L.cw, h: ch }, 'panel:card:' + sku);
+    ui.buttons.push({ id: 'tile:iap:' + sku, x: cx0, y: cy0, w: L.cw, h: ch - 5 * s });
+    const p = 12 * s, ax = cx0 + p, ay = cy0 + L.tagH / 2 + p - 4 * s, aw = L.horiz ? L.sArt * 1.25 : L.cw - 2 * p, ah = L.sArt;
+    featGlow(ctx, ax + aw / 2, ay + ah * 0.62, aw * 0.55, ah * 0.48, false);
+    const r1 = drawCoopHero(ctx, FEAT_ART[sku], ax + aw / 2, ay + ah / 2, aw, ah, t + i * 2, age - d, calm, 'featA' + i);
+    ui.record({ x: Math.max(ax, r1.x), y: Math.max(ay - 4 * s, r1.y), w: Math.min(aw, r1.w), h: Math.min(ah + 4 * s, r1.h) }, 'store:art:' + sku);
+    const wx = L.horiz ? ax + aw + 12 * s : ax, ww = L.horiz ? cx0 + L.cw - p - wx : aw, lines = featLines(sku);
+    let wy = L.horiz ? ay : ay + ah + 6 * s;
+    if (L.cols > 1 && !bundleParts(sku).chicks.length) wy += Math.max(0, ...L.small.map((k) => (bundleParts(k).chicks.length ? 17 * s : 0))); // (side by side: a card with no chick row sits its words lower, no band above its button)
+    ui.text(IAP[sku].name, wx + ww / 2, wy + 13 * s, { size: 21 * s, align: 'center', maxW: ww, color: '#fff', stroke: '#24105a', strokeW: 4 * s, tag: 'store:name:' + sku });
+    wy += 26 * s + 6 * s;
+    lines.forEach((ln, j) => {
+      const ly = wy + j * L.lineH + L.lineH / 2;
+      featCheck(ctx, wx + 9 * s, ly, 8 * s);
+      ui.text(ln, wx + 22 * s, ly + 0.5 * s, { size: 13.5 * s, maxW: ww - 24 * s, color: '#fff', tag: 'store:perk:' + sku + ':' + j, group: 'panel:card:' + sku });
+    });
+    const chs = bundleParts(sku).chicks;
+    if (chs.length) { const cy1 = wy + lines.length * L.lineH + 2 * s; featChicks(ctx, chs, wx, cy1, ww, 32 * s, s, t, T, calm, 0.6 + d); ui.record({ x: wx, y: cy1, w: ww, h: 32 * s }, 'store:chicks:' + sku); }
+    const by = cy0 + ch - 5 * s - p - L.sBtn, bw = L.horiz ? Math.min(L.cw - 2 * p, 360 * s) : ww, bx = L.horiz ? cx0 + (L.cw - bw) / 2 : wx;
+    ui.button('iap:' + sku, st.price(sku), bx, by, bw, L.sBtn, { kind: 'primary', size: 22 * s });
+    mark('iap:' + sku, bx, by, bw, L.sBtn, { x: bx, y: by, w: bw, h: L.sBtn });
+    ctx.restore();
+    if (sku === 'starter_nest') featTag(ui, ctx, 'ONLY ONCE', cx0 + L.cw / 2, cy0, s * 0.85, '#2f8f2a', 'store:tag:' + sku);
+    else featTag(ui, ctx, 'POPULAR', cx0 + L.cw / 2, cy0, s * 0.85, '#7b52d6', 'store:tag:' + sku);
+  });
+  return L;
+}
+// the power chicks a pack holds, side by side in a row (each one's own token; they pop in one after another)
+function featChicks(ctx, ids, x, y, w, h, s, t, T, calm, d0) {
+  const n = ids.length; if (!n) return;
+  const step = Math.min(h * 1.05, w / n), r = Math.min(h * 0.4, step * 0.42), x0 = x + w / 2 - (step * (n - 1)) / 2, cy = y + h / 2;
+  ids.forEach((id, i) => {
+    const q = calm ? 1 : clamp01((T - d0 - i * 0.05) / 0.3); if (q <= 0) return;
+    const k = calm ? 1 : backOut(q), bob = calm ? 0 : Math.sin(t * 2 + i * 0.9) * r * 0.06;
+    ctx.save(); ctx.globalAlpha *= Math.min(1, q * 2);
+    ctx.fillStyle = 'rgba(30,10,50,0.18)'; ctx.beginPath(); ctx.ellipse(x0 + i * step, cy + r * 1.02, r * 0.7, r * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    drawStrikeToken(ctx, id, x0 + i * step, cy + bob, r * k, t + i, true);
+    ctx.restore();
+  });
+}
+// a line too long for one: split at the space nearest its middle
+function splitHalf(str) {
+  const m = str.length / 2; let best = -1;
+  for (let i = 0; i < str.length; i++) if (str[i] === ' ' && (best < 0 || Math.abs(i - m) < Math.abs(best - m))) best = i;
+  return best < 0 ? [str] : [str.slice(0, best), str.slice(best + 1)];
+}
+
 // The shop's tabs: Deals | Power-ups | Hens | Eggs.
 // 2026-11-20 shop 2.0: Deals became Featured (free things first, three bundles, coin packs last); the id stays 'deals'
 export const STAGE_TABS = ['boosters', 'hens', 'skins']; // the tabs that are one stage with the dial (main.js: no page scroll there)
@@ -2117,7 +2318,7 @@ function drawStore1(ui, ctx, W, H, state) {
   const packRow = tab === 'deals' && money ? PACK_ROW.filter((sku) => iapAvailable(wallet, sku)) : [], packCar = packRow.includes('eggscape_collector'), landP = AW > AH * 1.3;
   const packBH = Math.max(landP ? 250 * s : 380 * s, avail - (landP ? 0 : 30 * s));
   let roomDone = false;
-  if (packCar && part !== 'head') {
+  if (false && packCar && part !== 'head') { // (2026-12-09 Featured A: the carousel's own room is gone; the page's violet room stays)
     const SCp = state.scroll || { y: 0, v: 0, max: 0 }, lim0 = ui.calm ? 0 : 110 * s;
     { const dt0 = Math.min(0.1, Math.max(0, t - (SCp.t || t))); SCp.t = t; if (!state.dragging) glideStep(SCp, dt0, lim0); } // (the list's glide, done here so the room and the block move as one; the list's own step then finds no time left)
     const yb = bodyTop + saleOff - snapPx(Math.max(-lim0, Math.min((SCp.max || 0) + lim0, SCp.y || 0)), state.dpr || 1);
@@ -2254,11 +2455,13 @@ function drawStore1(ui, ctx, W, H, state) {
     // 0.8.21 (mykee: "the best value is 4.99, but 2.99 shows first and I have to scroll"): the page opens on the packs'
     // carousel, The Whole Coop in its centre, with nothing to scroll; today's deal, the free things and the coins below
     const row = packRow, carousel = packCar, land = landP;
-    saleRows(); // 2026-12-04: the sale first (its height is saleH: the packs' room starts under it)
+    if (!carousel) saleRows(); // 2026-12-04: the sale first (2026-12-09 Featured A: the packs lead, the sale and the Christmas looks under them)
     if (carousel) {
-      const bh = packBH;
+      // 2026-12-09 FEATURED A (mykee 10:53): the hero Coop card, the step-up line, the Golden Pass and the Starter Nest
+      const FL = featLay(row, cw, s, cols === 2);
       row.forEach((sku) => hit('iap:' + sku));
-      add(bh, (x, y) => { packHit = drawPackBlock(ui, ctx, row, x, y, cw, bh, P.s, t, st, state, land, enT, OX, AW, roomDone); if (packHit) mark('iap:' + row[Math.max(0, Math.min(row.length - 1, Math.round(((state.car || CAR0).y || 0) / ((state.car || CAR0).step || 1))))], packHit.btn.x, packHit.btn.y, packHit.btn.w, packHit.btn.h, packHit.btn); }, 'bundles', saleH ? gap : 0);
+      add(FL.h, (x, y) => { drawFeatA(ui, ctx, row, x, y, cw, s, t, st, enT, mark, cols === 2); }, 'bundles', 18 * s);
+      saleRows();
     }
     dealRow(); freeRow(); forYouRow();
     if (!carousel) head('Bundles', 'bundles');
