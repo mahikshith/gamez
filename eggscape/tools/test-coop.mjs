@@ -81,9 +81,16 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   const pre = `${tag}: `;
   ok(await ev(() => HAS('coop')), pre + 'the Co-op button is on the home page');
   await ev(() => { __egg.press('coop'); F(30); });
-  ok(await ev(() => __egg.G.screen === 'coop' && __egg.coop().phase === 'setup' && __egg.coop().who === 0), pre + 'it opens on Player 1\'s setup');
-  ok(await ev(() => HAS('co:done:0') && HAS('co:back') && HAS('co:mode:clock') && HAS('co:mode:pest') && HAS('co:name:0') && HAS('co:face:0') && !HAS('co:ready:0') && !HAS('co:ready:1')), pre + 'Player 1: the game tabs, a name, the carousel, Next (no Ready yet)');
-  await ev(() => { __egg.press('co:mode:pest'); F(20); });
+  // 2026-12-09 (his option A): co-op opens on the menu: the two names and a big card for each game
+  ok(await ev(() => __egg.G.screen === 'coop' && __egg.coop().phase === 'menu'), pre + 'it opens on the co-op menu');
+  ok(await ev(() => HAS('co:back') && HAS('co:name:0') && HAS('co:name:1') && HAS('co:play:clock') && HAS('co:play:pest') && !HAS('co:done:0')), pre + 'the menu: Back, both names, a Play for each game');
+  ok(await ev(() => ['clock', 'pest'].every((m) => __egg.ui.rects.some((q) => q.tag === 'coop:menu:game:' + m) && __egg.ui.rects.some((q) => q.tag === 'coop:menu:art:' + m))), pre + 'each game card: its name and its picture');
+  await ev(() => { __egg.press('co:play:pest'); F(40); });
+  ok(await ev(() => __egg.coop().phase === 'setup' && __egg.coop().who === 0 && __egg.coop().mode === 1), pre + 'Play versus: Player 1\'s setup for Pest Swap');
+  ok(await ev(() => HAS('co:done:0') && HAS('co:back') && !HAS('co:mode:clock') && HAS('co:name:0') && HAS('co:face:0') && !HAS('co:ready:0') && !HAS('co:ready:1')), pre + 'Player 1: a name, the carousel, Next (the game was picked on the menu; no Ready yet)');
+  await p.keyboard.press('Escape'); await ev(() => F(30));
+  ok(await ev(() => __egg.coop().phase === 'menu'), pre + 'Back from Player 1\'s setup: the menu');
+  await ev(() => { __egg.press('co:play:pest'); F(40); });
   ok(await ev(() => __egg.coop().mode === 1 && __egg.ui.rects.some((q) => /^coop:rule/.test(q.tag)) && !HAS('co:take')), pre + 'Pest Swap: the rules in the middle of the carousel');
   const nf = await ev(() => __egg.ui.buttons.filter((q) => /^co:face:\d+$/.test(q.id)).length);
   ok(nf >= 4, pre + 'the carousel holds the rules, the chicks and the boosters');
@@ -144,8 +151,8 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   await ev(() => F(90));
   ok(await ev(() => __egg.coop().res.winner === 1 && __egg.ui.rects.some((q) => /^coop:ribbon/.test(q.tag)) && __egg.ui.rects.some((q) => q.tag === 'coop:loser')), pre + 'the winner\'s name on its ribbon, a word for the other player');
   await ev(() => { __egg.press('co:lobby:1'); F(20); });
-  ok(await ev(() => __egg.coop().phase === 'setup' && __egg.coop().who === 0 && !__egg.coop().s), pre + 'Players: back to Player 1\'s setup, the vaults let go');
-  await ev(() => { __egg.press('co:mode:clock'); __egg.press('co:done:0'); F(30); __egg.press('co:passok'); F(10); __egg.press('co:done:1'); F(60 * 3); __egg.press('co:ready:0'); __egg.press('co:ready:1'); F(60 * 3.2 + 60); });
+  ok(await ev(() => __egg.coop().phase === 'menu' && !__egg.coop().s), pre + 'Players: back to the menu, the vaults let go');
+  await ev(() => { __egg.press('co:play:clock'); F(40); __egg.press('co:done:0'); F(30); __egg.press('co:passok'); F(10); __egg.press('co:done:1'); F(60 * 3); __egg.press('co:ready:0'); __egg.press('co:ready:1'); F(60 * 3.2 + 60); });
   ok(await ev(() => __egg.coop().phase === 'play' && !!__egg.coop().clock), pre + 'the other game: Race the Clock starts');
   await ev(() => { EGG(0); EGG(1); });
   ok(await ev(() => __egg.coop().clock.eggs === 2 && __egg.coop().clock.syncs === 1), pre + 'Race the Clock: two eggs together');
@@ -158,7 +165,7 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   await ev(() => { __egg.press('co:home'); F(30); });
   ok(await ev(() => __egg.G.screen === 'title' && !__egg.coop().s), pre + 'home: the two vaults are let go');
   await ev(() => { __egg.press('coop'); F(20); }); await p.keyboard.press('Escape'); await ev(() => F(20));
-  ok(await ev(() => __egg.G.screen === 'title'), pre + "Back on Player 1's setup: home");
+  ok(await ev(() => __egg.G.screen === 'title'), pre + 'Back on the menu: home');
   ok(errs.length === 0, pre + 'no page errors' + (errs.length ? ': ' + errs[0] : ''));
   await p.close();
 }

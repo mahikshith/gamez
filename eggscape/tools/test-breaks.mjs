@@ -79,7 +79,7 @@ async function winNext(p, lv) {
 // ---- co-op
 { const p = await fresh({ unl: 30 }); const ev = (f, a) => p.evaluate(f, a);
   await ev(() => { const E = __egg; E.G.screen = 'title'; E.G.screenT = 5; F(5); window.EGG = (i) => { E.coop().s[i].g.sim.savedLog.push({ test: 1 }); F(2); }; window.HAS = (id) => E.ui.buttons.some((q) => q.id === id); });
-  await ev(() => { __egg.press('coop'); F(30); __egg.press('co:mode:pest'); F(20); __egg.press('co:done:0'); F(40); __egg.press('co:passok'); F(40); __egg.press('co:done:1'); F(40); F(60 * 3); __egg.press('co:ready:0'); __egg.press('co:ready:1'); F(60 * 4.5); });
+  await ev(() => { __egg.press('coop'); F(30); __egg.press('co:play:pest'); F(40); __egg.press('co:done:0'); F(40); __egg.press('co:passok'); F(40); __egg.press('co:done:1'); F(40); F(60 * 3); __egg.press('co:ready:0'); __egg.press('co:ready:1'); F(60 * 4.5); });
   ok(await ev(() => __egg.coop().phase === 'play'), 'co-op: a Pest Swap match runs');
   await ev(() => { __egg.ads._breakClock(); for (let i = 0; i < 6; i++) EGG(1); F(70); });
   ok(await ev(() => __egg.coop().phase === 'over' && !!__egg.coop().brk), 'co-op: the match is won, a break is due');
