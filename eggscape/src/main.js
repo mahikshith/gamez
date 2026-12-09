@@ -2986,6 +2986,22 @@ function swipeHand(key, x0, x1, y, size) {
   }
   teachHand(ctx, x, hy, size, down, a * 0.95);
 }
+// 2026-12-09 (mykee: "a ghost finger for where to tap: powers, boosters"): THE TAP HAND. A ghost finger that presses the
+// thing to tap now (a co-op power card, a chick coming at you, the take button): it comes down, presses with a ring, lifts,
+// and again, until that player has done it. rot: the half it is for (Player 2's is turned). Calm: a still hand.
+function tapHand(x, y, size, rot = 0, t0 = 0) {
+  const calm = !!save.calm, el = Math.max(0, G.t - t0), a = clamp(el / 0.25, 0, 1);
+  if (a <= 0) return;
+  const cyc = 1.1, q = (el % cyc) / cyc, down = !calm && q > 0.35 && q < 0.6, lift = calm ? 0 : down ? 0 : (q < 0.35 ? 1 - q / 0.35 : (q - 0.6) / 0.4) * size * 0.18;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  if (down || calm) { const r = (calm ? 0.5 : (q - 0.35) / 0.25) * size * 0.55; ctx.globalAlpha *= a * (calm ? 0.6 : 1 - (q - 0.35) / 0.25); ctx.beginPath(); ctx.arc(0, 0, size * 0.18 + r, 0, TAU); ctx.lineWidth = Math.max(2, size * 0.06); ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.globalAlpha = 1; }
+  { ctx.save(); ctx.globalAlpha *= a * 0.8; const sg = ctx.createRadialGradient(0, size * 0.5 + lift, 0, 0, size * 0.5 + lift, size * 0.75); sg.addColorStop(0, 'rgba(25,8,50,0.75)'); sg.addColorStop(1, 'rgba(25,8,50,0)'); ctx.fillStyle = sg; ctx.beginPath(); ctx.ellipse(0, size * 0.5 + lift, size * 0.6, size * 0.75, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+  teachHand(ctx, 0, lift, size, down, a * 0.95);
+  ctx.restore();
+}
+const COOP_HINTS = 3; // (a hand shows in a player's first 3 matches that need it, then never again)
+const coopHintOn = (key) => (save.seen['coop:' + key] | 0) < COOP_HINTS && !CO.pause;
+function coopHintDone(key) { CO.hintDid = CO.hintDid || {}; if (CO.hintDid[key]) return; CO.hintDid[key] = 1; save.seen['coop:' + key] = (save.seen['coop:' + key] | 0) + 1; persist(); }
 function shopPager() { return G.spg || (G.spg = { pager: true, x: 0, v: 0, y: 0, max: 0, tab2: null, side: 1, o: null, t: G.t }); }
 function pagerRest() { const PG = G.spg; if (PG) { PG.x = 0; PG.tab2 = null; PG.o = null; } }
 function pagerDrag(x) { // under a finger: x < 0 pulls the next page in from the right
@@ -5232,7 +5248,7 @@ function coopSeat(anim) {
   CO.hens = coopPk().hen.slice(); // (2026-12-08 each player's outfit for this match)
   CO.s = [0, 1].map((i) => coopSlot(i, CO.geo.r[i]));
   for (const S of CO.s) coopSize(S, CO.geo.r[S.i]);
-  CO.phase = 'face'; CO.t0 = G.t; CO.tt = 0; CO.seatT = anim ? G.t : null; CO.ready = [false, false]; CO.cnt = null; CO.res = null; CO.pause = false;
+  CO.phase = 'face'; CO.t0 = G.t; CO.tt = 0; CO.seatT = anim ? G.t : null; CO.ready = [false, false]; CO.sent = [0, 0]; CO.powAt = [null, null]; CO.hintDid = {}; CO.cnt = null; CO.res = null; CO.pause = false;
   CO.clock = null; CO.pest = null;
   coopShuffle(anim ? 0.85 : 0.1);
 }
@@ -5343,13 +5359,13 @@ function coopPress(id) {
     const i = +id[8], kind = id.slice(10), P = CO.pest;
     if (!P || CO.phase !== 'play' || CO.pause) return;
     const F = CP.pestSend(P, i, kind);
-    if (F) { CO.fly.push({ F, t0: G.t }); audio.play('strike_launch', { vol: 0.8 }); buzz('chick'); }
+    if (F) { CO.fly.push({ F, t0: G.t }); audio.play('strike_launch', { vol: 0.8 }); buzz('chick'); (CO.sent || (CO.sent = [0, 0]))[i] = 1; coopHintDone('send'); }
     return;
   }
   if (/^co:swat:\d+$/.test(id)) { // a tap on a chick coming at you: it turns round (mine: the rally)
     const P = CO.pest, fid = +id.slice(8), V = CO.fly.find((q) => q.F.id === fid);
     const pa = V && V.F.aim; // (where it was going: it turns round from there)
-    if (P && V && CP.pestBounce(P, fid)) { V.F.back = pa; V.bt = G.t; coopBanner(V.F.from, 'Bounced back!', '#8fe35a'); audio.play('hud_pop', { pitch: 1.2 + 0.1 * V.F.n }); buzz('tap'); }
+    if (P && V && CP.pestBounce(P, fid)) { coopHintDone('swat'); V.F.back = pa; V.bt = G.t; coopBanner(V.F.from, 'Bounced back!', '#8fe35a'); audio.play('hud_pop', { pitch: 1.2 + 0.1 * V.F.n }); buzz('tap'); }
     return;
   }
   if (/^co:cluck:\d$/.test(id)) { const i = +id.slice(-1); if (G.t - (CO.cluckT || -9) > 0.8) { CO.cluckT = G.t; CO.cluckI = i; coopBanner(1 - i, coopPk().names[i] + ': Cluck cluck!', i ? '#8fd2ff' : '#ffd34a'); audio.play('cluck'); } return; }
@@ -5469,7 +5485,7 @@ function coopUpdate(dt) {
         if (r.together) { for (let i = 0; i < 2; i++) coopBanner(i, 'Together! +' + r.add + ' s', '#9cff6a'); audio.play('combo'); }
       } else if (CO.pest) {
         const n = CP.pestEgg(CO.pest, S.i);
-        if (n > 0 && !CO.pest.over) { coopBanner(S.i, n > 1 ? 'Underdog: 2 powers!' : 'Power ready!', '#ffe27a'); audio.play('power_pickup', { vol: 0.8 }); CO.powT = [S.i, G.t]; }
+        if (n > 0 && !CO.pest.over) { coopBanner(S.i, n > 1 ? 'Underdog: 2 powers!' : 'Power ready!', '#ffe27a'); audio.play('power_pickup', { vol: 0.8 }); CO.powT = [S.i, G.t]; (CO.powAt || (CO.powAt = [null, null]))[S.i] = G.t; }
       }
     }
   }
@@ -5727,6 +5743,7 @@ function drawCoopCorner(i, w, h) {
     ui.button(`co:send:${i}:${kind}`, '', x, y, cs, cs, { kind: live ? 'coop' : 'off', round: 15 * u, disabled: !live, keepFace: live, icon: (c, ix, iy, sz) => drawStrikeChick(c, kind, ix, iy + sz * 0.04, sz * 0.5, G.t), iconS: 1.6 });
     ctx.restore();
   });
+  if (live && me.picks.length && !(CO.sent || [])[i] && coopHintOn('send') && CO.powAt && CO.powAt[i] != null && G.t - CO.powAt[i] > 0.9) tapHand(A.x + cs * 0.5, A.y1 - cs * 0.5, Math.min(52 * u, cs), Math.PI * 1.2, CO.powAt[i] + 0.9); // (the card sits on the half's edge: the hand comes from above it, toward the middle) // 2026-12-09 a power is ready and this player has not sent one yet: the ghost finger presses the card
   // the powers held (two at most): little eggs stacked beside the cards, lit for each one ready to send
   const es = 18 * u, mx = A.x + 2 * cs + gap + 6 * u + es * 0.62, my = A.y1 - cs / 2;
   ctx.save(); ui.roundRect(mx - es * 0.62, my - es * 1.25, es * 1.24, es * 2.5, es * 0.6); ctx.fillStyle = 'rgba(30,6,20,0.55)'; ctx.fill(); ctx.restore();
@@ -5829,6 +5846,7 @@ function drawCoopFly() {
     if (V.bt && G.t - V.bt < 0.3) { ctx.globalAlpha = 1 - (G.t - V.bt) / 0.3; ctx.beginPath(); ctx.arc(x, y, sz * (0.7 + (G.t - V.bt) * 2), 0, 7); ctx.lineWidth = 4 * u; ctx.strokeStyle = '#9cff6a'; ctx.stroke(); }
     ctx.restore();
     // bounce: a tap on it while it is over the half it is heading for
+    if (hot && !save.calm && coopHintOn('swat')) tapHand(x + sz * 0.12, y + sz * 0.12, 46 * u, CO.geo.r[F.to].rot ? Math.PI : 0, V.t0 + F.dur * 0.25); // 2026-12-09 the ghost finger presses the chick coming at you (a tap sends it back), turned to the player it is coming at
     if (hot && !CO.pause) { const bs = sz * 1.7, A0 = ui.A || { x: 0, y: 0, x1: W_, y1: H_ }, bx = clamp(x - bs / 2, A0.x, A0.x1 - bs), by = clamp(y - bs / 2, A0.y, A0.y1 - bs); ui.button('co:swat:' + F.id, '', bx, by, bs, bs, { ghost: true }); }
   }
 }
@@ -6195,7 +6213,7 @@ function coopTake() { // the thing in the ring: a chick comes along (two at most
   if (it.type === 'chick') { const was = coopPicked(it, i); if (was) return; coopKeep((P) => { const q = P.chicks[i]; P.chicks[i] = [q[1], it.id]; }); audio.play('cluck', { pitch: 2.2, vol: 0.5 }); }
   else if (it.type === 'hen') { coopKeep((P) => { P.hen[i] = it.id; }); audio.play('unlock', { vol: 0.6 }); }
   else { coopKeep((P) => { P.boost[i] = it.id; }); audio.play('hud_pop', { vol: 0.7 }); }
-  CO.pickT = [i, G.t, it.id]; buzz('tap');
+  CO.pickT = [i, G.t, it.id]; buzz('tap'); if (!CO.tookHint) { CO.tookHint = 1; save.seen['coop:take'] = (save.seen['coop:take'] | 0) + 1; persist(); } // (the take button's ghost finger: done once he has taken something)
 }
 function coopFaceArt(c, it, X, Y, r, t) {
   if (it.type === 'rules') { if (coopMode() === 'clock') coopDialIcon(X, Y, r * 0.78); else { coopEgg(c, X - r * 0.3, Y + r * 0.2, r * 0.7, COOP_EGG[0]); coopEgg(c, X + r * 0.32, Y + r * 0.1, r * 0.7, COOP_EGG[1]); } }
@@ -6486,8 +6504,11 @@ function coopStage(V, it, i, st, popK, its, f) {
     const on = coopPicked(it, i), lab = on ? (it.type === 'chick' ? 'Coming along' : it.type === 'hen' ? 'Wearing it' : 'Your booster') : it.type === 'chick' ? 'Take ' + CP.PEST_INFO[it.id].name : it.type === 'hen' ? 'Wear it' : 'Bring it', bw = Math.min(V.w - 40 * s, ui.measure(lab, 19 * s) + 90 * s), by = V.y + V.h - TB;
     const b = !on && !calm ? 1 + coopBeat(CO.focusT + 0.6) * 0.4 : 1;
     ctx.save(); ctx.translate(cx, by + TB / 2); ctx.scale(b, b); ctx.translate(-cx, -(by + TB / 2));
+    const tb0 = { x: cx - bw / 2, y: by, w: bw, h: TB };
     ui.button('co:take', lab, cx - bw / 2, by, bw, TB, { kind: on ? 'primary' : 'coop', size: 19 * s, round: TB / 2, disabled: on, keepFace: true, icon: on ? (c, X, Y, z) => { c.beginPath(); c.moveTo(X - z * 0.22, Y); c.lineTo(X - z * 0.05, Y + z * 0.17); c.lineTo(X + z * 0.24, Y - z * 0.17); c.lineWidth = z * 0.12; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.stroke(); } : undefined });
     ctx.restore();
+    // 2026-12-09 the ghost finger on Take / Bring it: the player rolled something into the ring and left it there
+    if (!on && !calm && !G.pdrag && (save.seen['coop:take'] | 0) < COOP_HINTS && !CO.tookHint && CO.dial && CO.dial.swiped && t - CO.focusT > 1.4 && Math.abs(fr - ci) < 0.05) tapHand(tb0.x + tb0.w * 0.72, tb0.y + tb0.h * 0.6, Math.min(50 * s, TB * 1.1), 0, CO.focusT + 1.4);
   }
 }
 // ---- the hand-over (mykee 12:42: "a proper kind of animation ... that is an important kind of a notification"): the
