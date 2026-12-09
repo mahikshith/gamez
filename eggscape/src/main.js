@@ -1241,6 +1241,7 @@ function scrollHaptics() {
     else if (sc === 'store') { add(G.sscroll, 110 * u); if (G.scar && G.scar.step) add(G.scar, G.scar.step, true); } else if (sc === 'levels') add(G.mscroll, 120 * u); else if (sc === 'fail') add(G.fscroll, 90 * u);
     else if (sc === 'pause') { add(G.ppage, 90 * u); add(G.ppageR, 90 * u); }
     else if (sc === 'intro') { add(G.ipage, 90 * u); add(G.ipageR, 90 * u); if (G.carS) add(G.carS, G.carS.step, G.carS === G.car); if (G.stripS) add(G.stripS, G.stripS.step, true); }
+    else if (sc === 'coop' && CO.phase === 'setup' && G.carS && G.carS.step) add(G.carS, G.carS.step, true); // 2026-12-09 the co-op dial feels as the shop's: a tick under the finger, a settle as it lands
   }
   for (const [S, step, snap] of L) {
     const pd = G.pdrag, held = !!(pd && pd.moved && pd.sc === S);
@@ -1458,8 +1459,10 @@ function pointerDown(e) {
     const px = cx || (G.introPages && !G.stkCard && !save.calm && !G.got && !xfModal() ? introPager() : null); // 0.8.23: anywhere else a sideways drag turns the card's page
     if (px || cy) G.pdrag = { pid: e.pointerId, cand: { x: px, y: cy }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] };
   }
-  if (G.screen === 'coop' && CO.phase === 'setup' && CO.passCard == null && G.carS && G.carS.max > 0 && G.carRect && x >= G.carRect.x && x <= G.carRect.x + G.carRect.w && y >= G.carRect.y && y <= G.carRect.y + G.carRect.h) // 0.8.25 the co-op page's dial
-    G.pdrag = { pid: e.pointerId, cand: { x: G.carS, y: null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] };
+  if (G.screen === 'coop' && CO.phase === 'setup' && CO.passCard == null && G.carS && G.carS.max > 0) { // 0.8.25 the co-op page's dial; 2026-12-09 its stage too (as the shop's): the pictures follow the finger
+    const inR = (R) => R && x >= R.x && x <= R.x + R.w && y >= R.y && y <= R.y + R.h, onDial = inR(G.carRect), onStage = !onDial && inR(CO.stageRect);
+    if (onDial || onStage) G.pdrag = { pid: e.pointerId, cand: { x: G.carS, y: null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [], gain: onStage && G.carS.gainDial > 0 ? G.carS.gainDial : 1 };
+  }
   if (G.screen === 'store' && !G.cmp) { // 0.8.21 the shop's dial and stage: a sideways drag turns the row, an up/down one scrolls the page (the first clear move picks)
     if (!save.calm && G.screenT < 0.45) { G.screenT = 0.45; XF.t0 = -9; } // a tap skips the way in (and still does its job)
     const R = G.scar, inR = (Q) => Q && x >= Q.x && x <= Q.x + Q.w && y >= Q.y && y <= Q.y + Q.h;
@@ -1542,7 +1545,7 @@ function pointerMove(e) {
   G.pointer = { x, y };
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) { leverMove(y); return; } // the spin lever under a finger
   const pd = G.pdrag;
-  if (pd && pd.pid === e.pointerId && (G.settingsOpen || G.screen === 'practice' || G.screen === 'extras' || G.screen === 'info' || G.screen === 'levels' || G.screen === 'store' || G.screen === 'intro' || G.screen === 'pause' || G.screen === 'fail')) { // 0.8.7: the pause page was missing here, so it never scrolled under a finger (0.8.10: and Settings over the title, mykee: "users are not able to scroll it")
+  if (pd && pd.pid === e.pointerId && (G.settingsOpen || G.screen === 'practice' || G.screen === 'extras' || G.screen === 'info' || G.screen === 'levels' || G.screen === 'store' || G.screen === 'intro' || G.screen === 'pause' || G.screen === 'fail' || (G.screen === 'coop' && pd.cand))) { // 2026-12-09 the co-op setup's dial was missing here: it only ever turned by taps, never under the finger (mykee: "not the buttery carousel"); 0.8.7: the pause page was missing here, so it never scrolled under a finger (0.8.10: and Settings over the title, mykee: "users are not able to scroll it")
     if (pd.bar && (pd.scrub || (!pd.moved && Math.abs(x - pd.x0) > 9 * ui.u && Math.abs(x - pd.x0) > Math.abs(y - pd.y0)))) { // the speed bar follows the finger sideways
       if (!pd.scrub) { pd.scrub = pd.moved = true; ui.pressedId = null; }
       const b = ui.buttons.find((q) => /^rs:\d+$/.test(q.id) && x >= q.x && x < q.x + q.w), L = ui.buttons.filter((q) => /^rs:\d+$/.test(q.id));
@@ -5325,6 +5328,7 @@ function coopPress(id) {
     return;
   }
   if (id === 'co:passok') { CO.passCard = null; CO.passT = G.t; CO.passDir = 1; audio.play('hud_pop'); buzz('tap'); return; }
+  if (id === 'co:dial:prev' || id === 'co:dial:next') { const D = CO.dial; if (D && D.step) { D.go = (D.go || 0) + (id === 'co:dial:next' ? 1 : -1); audio.play('ui_tap', { vol: 0.5 }); } return; } // (the shop's side arrows)
   if (/^co:face:\d+$/.test(id)) { const k = +id.slice(8), D = CO.dial; if (D && D.step) { if (Math.round((D.tgt != null ? D.tgt : D.y) / D.step) === k) coopTake(); else { D.goto = k; audio.play('ui_tap', { vol: 0.5 }); } } return; }
   if (id === 'co:take') { coopTake(); return; }
   if (/^co:mode:[a-z]+$/.test(id)) { const k = CP.MODES.indexOf(id.slice(8)); if (k >= 0 && k !== CO.mode) { CO.modeDir = k > CO.mode ? 1 : -1; CO.mode = k; CO.modeT = G.t; audio.play('ui_tap'); } return; }
@@ -6368,7 +6372,7 @@ function drawCoopSetup() {
   const held = !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === D);
   if (held && !D.swiped) { D.swiped = 1; swipeDid('coop'); } // (the swipe hand's count: once a dial)
   dialStep(D, n, step, t, held, calm);
-  if (D.tick) { D.tick = 0; buzz('tick'); audio.play('ui_tap', { vol: 0.35 }); }
+  if (D.tick) { D.tick = 0; if (!held) audio.play('slot_tick', { vol: 0.3 }); } // (the shop's own click as a face settles in the ring; the finger's ticks are scrollFeel's, as in the shop)
   const fi = clamp(Math.round(D.y / step), 0, n - 1), it = its[fi];
   if (CO.focus !== it.key) { CO.focus = it.key; CO.focusT = t; }
   const dx = A.x, dw = A.w, dy = A.y1 - DIALH;
@@ -6414,16 +6418,22 @@ function drawCoopSetup() {
     CO.nameAt = CO.nameAt || []; CO.nameAt[i] = { x: nx, y: yt, w: nw, h: nh };
     yt += nh + 10 * s; }
   { const th = 40 * s, gx = wide ? colX + colW / 2 : A.cx;
-    ui.text(i === 0 || !CO.s ? 'Pick a chick and a boost to bring' : 'Your turn: pick a chick and a boost', gx, yt + th / 2, { size: 17 * s, align: 'center', color: '#fff', stroke: '#7a1a44', strokeW: 4 * s, maxW: colW, tag: 'coop:game' }); // (2026-12-09: the game is picked on the menu now; both players see it here)
+    ui.text(m === 'pest' ? (i === 0 || !CO.s ? 'Pick a chick and a boost to bring' : 'Your turn: pick a chick and a boost') : i === 0 ? 'Pick a boost to bring' : 'Your turn: pick a boost', gx, yt + th / 2, { size: 17 * s, align: 'center', color: '#fff', stroke: '#7a1a44', strokeW: 4 * s, maxW: colW, tag: 'coop:game' }); // (2026-12-09: the game is picked on the menu now; both players see it here)
     yt += th + 6 * s; }
   // ---- the stage: what the thing in the ring does
   const V = wide ? { x: A.x + 10 * s, y: hy + HDR + 8 * s, w: A.w * 0.54 - 20 * s, h: dy - (hy + HDR) - 20 * s } : { x: A.x + 6 * s, y: yt, w: A.w - 12 * s, h: yb - gp - yt };
   if (wide) { /* (on its side: the name and the game stand in the right column, over what the player brings) */ }
-  coopStage(V, it, i, st, popK);
-  if (n > 1 && st > 1.2 && !CO.passCard) { const hs = Math.min(52 * s, DIALH * 0.62), dir = fi < n - 1 ? -1 : 1; swipeHand('coop', A.cx - dir * A.w * 0.2, A.cx + dir * A.w * 0.2, dy + DIALH * 0.42, hs); } // 2026-12-09 the swipe hand on the dial
+  coopStage(V, it, i, st, popK, its, clamp(D.y / step, 0, n - 1));
+  CO.stageRect = V; D.gainDial = step / Math.max(1, V.w); // 2026-12-09 (mykee: "use exactly the same carousel as the level card and the shop"): as in the shop, a sideways drag on the stage rolls the row too, the pictures following the finger
+  if (n > 1) { // the shop's side arrows: one step each way
+    const az = 50 * s, ay = V.y + V.h * 0.46 - az / 2;
+    if (fi > 0) ui.button('co:dial:prev', '', V.x + 4 * s, ay, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
+    if (fi < n - 1) ui.button('co:dial:next', '', V.x + V.w - 4 * s - az, ay, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
+  }
+  if (n > 1 && st > 1.2 && !CO.passCard) { const hs = Math.min(56 * s, A.w * 0.13), dir = fi < n - 1 ? -1 : 1; swipeHand('coop', A.cx - dir * A.w * 0.22, A.cx + dir * A.w * 0.22, V.y + V.h * 0.42, hs); } // 2026-12-09 the swipe hand: over the stage, where the shop has its own
 }
 // the stage: the scene of the thing in the ring (a chick: its power on a snake; a booster: its own scene; the game: its rules)
-function coopStage(V, it, i, st, popK) {
+function coopStage(V, it, i, st, popK, its, f) {
   const u = ui.u, s = u, t = G.t, calm = save.calm, th = G.theme && G.theme.palette, I = CP.MODE_INFO[coopMode()];
   if (V.h < 80 * s) return;
   ui.record(V, 'panel:coopstage');
@@ -6438,15 +6448,17 @@ function coopStage(V, it, i, st, popK) {
   // the take button at the stage's foot
   const TB = it.type === 'rules' ? 0 : 46 * s;
   const SV = { x: V.x, y: V.y + capH, w: V.w, h: V.h - capH - (TB ? TB + 8 * s : 0) };
-  ctx.save(); ctx.globalAlpha *= fa; ctx.translate(cx, SV.y + SV.h * 0.6); ctx.scale(k, k); ctx.translate(-cx, -(SV.y + SV.h * 0.6));
+  // 2026-12-09 (mykee: the same finger-roll carousel as the shop): the pictures roll with the dial, the one in the ring and
+  // its neighbour sliding across together (the shop's stage), each a little smaller as it leaves the middle
+  const art = (it, cx, foc) => { const fT = foc ? CO.focusT : -9;
   if (it.type === 'rules') { // the game's picture and its three rules
     const R = Math.min(SV.w * 0.27, SV.h * 0.24, 110 * s), rh0 = 42 * s, bh0 = R * 2.5 + 12 * s + 3 * rh0, iy = SV.y + Math.max(0, (SV.h - bh0) / 2) + R * 1.25; // (the picture and the rules, in the middle of the stage: no empty band)
     ctx.save(); ctx.beginPath(); ctx.arc(cx, iy, R * 1.25, 0, TAU); ctx.fillStyle = 'rgba(60,8,36,0.35)'; ctx.fill(); ctx.restore();
     if (coopMode() === 'clock') coopDialIcon(cx, iy, R); else { const a = calm ? 0.5 : (t * 0.6) % 1, X = cx - R * 0.8 + a * R * 1.6, Y = iy - Math.sin(a * Math.PI) * R * 0.5; coopEgg(ctx, cx - R * 0.8, iy + R * 0.45, R * 0.55, COOP_EGG[0]); coopEgg(ctx, cx + R * 0.8, iy + R * 0.45, R * 0.55, COOP_EGG[1]); drawStrikeChick(ctx, 'freeze', X, Y, R * 0.8, t); }
     const rh = Math.min(rh0, (SV.y + SV.h - (iy + R * 1.4)) / 3);
-    I.rules.forEach((r, q) => { const ra = calm ? 1 : clamp((t - CO.focusT - 0.2 - q * 0.15) / 0.25, 0, 1), yy = iy + R * 1.4 + q * rh + rh / 2, tw = Math.min(SV.w - 30 * s, ui.measure(r, wfs) + 50 * s);
+    I.rules.forEach((r, q) => { const ra = calm ? 1 : clamp((st - 0.2 - q * 0.15) / 0.25, 0, 1), yy = iy + R * 1.4 + q * rh + rh / 2, tw = Math.min(SV.w - 30 * s, ui.measure(r, wfs) + 50 * s);
       ctx.save(); ctx.globalAlpha *= ra; ctx.translate((1 - ra) * 20 * s, 0); ui.roundRect(cx - tw / 2, yy - rh * 0.42, tw, rh * 0.84, rh * 0.42); ctx.fillStyle = 'rgba(60,8,36,0.4)'; ctx.fill();
-      coopEgg(ctx, cx - tw / 2 + 20 * s, yy, 16 * s, COOP_EGG[q === 2 ? 1 : 0]); ui.text(r, cx - tw / 2 + 36 * s, yy, { size: wfs * 0.9, color: '#fff', maxW: tw - 46 * s, tag: 'coop:rule' + q }); ctx.restore(); });
+      coopEgg(ctx, cx - tw / 2 + 20 * s, yy, 16 * s, COOP_EGG[q === 2 ? 1 : 0]); ui.text(r, cx - tw / 2 + 36 * s, yy, { size: wfs * 0.9, color: '#fff', maxW: tw - 46 * s, tag: foc ? 'coop:rule' + q : undefined, noRecord: !foc }); ctx.restore(); });
   } else if (it.type === 'hen') { // her, dancing in the outfit, on a snowy knoll in the season
     const hh = Math.min(SV.h * 0.78, SV.w * 0.55, 230 * s), gy = SV.y + SV.h * 0.5 + hh * 0.45;
     ctx.save(); ctx.beginPath(); ctx.ellipse(cx, gy, hh * 0.55, hh * 0.1, 0, 0, TAU); ctx.fillStyle = xmasOn() ? 'rgba(255,255,255,0.6)' : 'rgba(60,8,36,0.35)'; ctx.fill(); ctx.restore();
@@ -6454,12 +6466,22 @@ function coopStage(V, it, i, st, popK) {
   } else {
     const ho = { rooster: allyIcon, world: howWorld(), calm, boost: drawBoosterIcon, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
     const plan = it.type === 'chick' ? chickPlan(it.id, '', 'snake') : orbPlan('boost:' + it.id);
-    heroDemo(plan, calm ? 0 : t - CO.focusT, SV.x, SV.y, SV.w, SV.h, 1, ho);
+    heroDemo(plan, calm ? 0 : t - fT, SV.x, SV.y, SV.w, SV.h, 1, ho);
+  }
+  };
+  const ci = Math.round(f == null ? 0 : f), fr = f == null ? ci : f, roll = its && its.length > 1;
+  ctx.save(); ctx.beginPath(); ctx.rect(V.x, V.y - 4 * s, V.w, V.h + 8 * s); ctx.clip();
+  for (let j = roll ? Math.floor(fr) - 1 : ci; j <= (roll ? Math.ceil(fr) + 1 : ci); j++) {
+    const q = roll ? its[j] : it, d = j - fr; if (!q || Math.abs(d) >= 1) continue;
+    const X = cx + d * V.w, kz = (1 - 0.14 * Math.abs(d)) * k, py = SV.y + SV.h * 0.6, mine = j === ci && q === it;
+    ctx.save(); ctx.translate(X, py); ctx.scale(kz, kz); ctx.translate(-X, -py);
+    art(q, X, mine); ctx.restore();
   }
   ctx.restore();
-  // its name and what it does, over the stage
-  ui.text(name, cx, V.y + nfs * 0.6, { size: nfs, align: 'center', maxW: V.w - 24 * s, color: '#fff', stroke: INKc, strokeW: 5 * s, alpha: fa, tag: 'coop:stagename' });
-  if (line) ui.text(line, cx, V.y + nfs + 8 * s + wfs * 0.6, { size: wfs, align: 'center', maxW: V.w - 24 * s, color: '#fff3cf', stroke: INKc, strokeW: 4.5 * s, alpha: fa, tag: 'coop:stageline' });
+  // its name and what it does, over the stage (they dim as the row passes between two items, as the shop's do)
+  const ta = calm ? 1 : clamp(1 - Math.abs(fr - ci) * 1.6, 0.2, 1) * fa;
+  ui.text(name, cx, V.y + nfs * 0.6, { size: nfs, align: 'center', maxW: V.w - 24 * s, color: '#fff', stroke: INKc, strokeW: 5 * s, alpha: ta, tag: 'coop:stagename' });
+  if (line) ui.text(line, cx, V.y + nfs + 8 * s + wfs * 0.6, { size: wfs, align: 'center', maxW: V.w - 24 * s, color: '#fff3cf', stroke: INKc, strokeW: 4.5 * s, alpha: ta, tag: 'coop:stageline' });
   if (TB) {
     const on = coopPicked(it, i), lab = on ? (it.type === 'chick' ? 'Coming along' : it.type === 'hen' ? 'Wearing it' : 'Your booster') : it.type === 'chick' ? 'Take ' + CP.PEST_INFO[it.id].name : it.type === 'hen' ? 'Wear it' : 'Bring it', bw = Math.min(V.w - 40 * s, ui.measure(lab, 19 * s) + 90 * s), by = V.y + V.h - TB;
     const b = !on && !calm ? 1 + coopBeat(CO.focusT + 0.6) * 0.4 : 1;
