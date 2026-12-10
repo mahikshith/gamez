@@ -2514,7 +2514,8 @@ export class Sim {
       const egg = tg.egg, p = egg.body.getPosition();
       if (tg.exposed && near(p.x, p.y, 0.8) && this.channelOf(egg) >= n - 1) {
         if (this.armored(egg)) { E.res = 'bounce'; this.emit('eagleBounce', { egg, x: E.mx, y: E.my }); return; }
-        if (egg.chick) { E.res = 'chick'; this.chickFlee(egg, 'eagle'); this.emit('eagleGrab', { kind: 'chick', x: p.x, y: p.y }); return; }
+        if (egg.walk) egg.walk = 0; // (2026-12-10 Hatchlings: a walking hatchling is carried off like an egg)
+        else if (egg.chick) { E.res = 'chick'; this.chickFlee(egg, 'eagle'); this.emit('eagleGrab', { kind: 'chick', x: p.x, y: p.y }); return; }
         E.res = 'grab'; E.carry = 'egg'; E.cid = egg.id; E.yx = p.x; E.yy = p.y;
         if (egg.joint) this.unMagnet(egg);
         if (egg.bubbleFix) this.popBubble(egg);

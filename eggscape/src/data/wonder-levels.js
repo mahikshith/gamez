@@ -88,16 +88,20 @@ export const WONDER_LEVELS = [
     // Now all four must come home (was three), in 50 s (was 75), and the two outer rings are GEARED: they turn together,
     // opposite ways, so their gaps are never both down. The outer eggs go first (ring 2's gap, then ring 3's), then the
     // chicks, and the gear goes back for them: ring 2 low while they walk it, ring 3 low once both are past.
-    id: 905, key: 'hatch', name: 'Hatchlings', theme: 'barn', material: 'wood', eggs: 4, target: 4, time: 50, r0: 1.05, spacing: 1.0, seed: 9, nest: { w: 2.6 },
-    pitch: 'Chicks, gears, order', tip: 'Geared rings',
-    wonder: { kind: 'hatch', lamp: { ch: 1, a: -90 }, eggs: [null, null, { ch: 2, a: -96 }, { ch: 2, a: -84 }] },
+    // 2026-12-10 (mykee 07:46: "really easy ... make it tougher, reuse existing assets"): the lamp now hangs from the inner
+    // ring and TURNS WITH IT (drop the eggs, then bring the light back over them), the eagle hunts the chicks on the outer
+    // floor (turn the last gap under one to drop it home in time), and the clock is 48 s (the proof takes 43)
+    id: 905, key: 'hatch', name: 'Hatchlings', theme: 'barn', material: 'wood', eggs: 4, target: 4, time: 48, r0: 1.05, spacing: 1.0, seed: 9, nest: { w: 2.6 },
+    pitch: 'A moving lamp, a hungry eagle', tip: 'The lamp turns with its ring',
+    eagle: { every: 10, delay: 14 },
+    wonder: { kind: 'hatch', lamp: { ch: 1, a: -90, ride: 1 }, eggs: [null, null, { ch: 2, a: -96 }, { ch: 2, a: -84 }] },
     rings: [
       { gaps: [{ a: 30 }] },
       { fixed: 1, mat: 'stone', gaps: [{ a: -35, len: 0.9 }] },
       { gear: 3, gaps: [{ a: 10 }], thorns: [{ a: -130, n: 2 }] },
       { gaps: [{ a: 20, len: 0.9 }], thorns: [{ a: -40, n: 2 }], pads: [{ a: -90, len: 1.2 }] },
     ],
-    solve: [[0, 2, -100, 2], [0, 3, 150, 2], [0, 0, -120, 1], [0, 2, -210, 1], ['wait', 8], [0, 3, -210, 1], ['wait', 20]],
+    solve: [[0, 2, -100, 2], [0, 3, 150, 2], [0, 0, -120, 1], ['wait', 1.5], [0, 0, 120, 1], [0, 2, -210, 1], ['wait', 8], [0, 3, -210, 1], ['wait', 20]],
     // must NOT win: the 0.8.17 clear (every gap down, outer first); the gear swung back the other way (its thorns sweep the eggs)
     fails: [[[0, 3, -110], [0, 2, -100], ['wait', 2], [0, 0, -120], ['wait', 30]], [[0, 2, -100, 2], [0, 3, -210, 2], [0, 0, -120, 1], [0, 2, 210, 1], ['wait', 8], [0, 3, -210, 1], ['wait', 20]]],
   },

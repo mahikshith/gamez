@@ -307,6 +307,10 @@ export function createWonder(env) {
           fx.wave(ev.x, ev.y, 0.9, '#fff3c0', 0.45, 0.1);
           hen(ev.si, 'happy', 1.4);
           break;
+        case 'eagleIn': case 'eagleWarn': audio.play('eagle_screech', { vol: 0.5, pitch: ev.type === 'eagleWarn' ? 1.1 : 1 }); break;
+        case 'eagleDive': audio.play('eagle_dive'); break;
+        case 'eagleGrab': audio.play('eagle_screech', { vol: 0.5, pitch: 1.2 }); hen(ev.si, 'cry', 1.5); break;
+        case 'eagleSlam': audio.play('creature_hurt', { pitch: 0.9 }); if (!calm) fx.kick(0.4); break;
         case 'wTurn': fx.dust(ev.x, ev.y - 0.2, 2, 'rgba(255,240,200,0.6)'); break;
         case 'timeout': audio.play('level_fail', { vol: 0.5 }); break;
         case 'runOver': S.overT = 0.0001; hen(0, 'cry', 1.5); break;
@@ -415,6 +419,7 @@ export function createWonder(env) {
     W.drawVaultBack(ctx, sim, S.theme);
     if (g.kind === 'mama') { drawPull(ctx, sim, t); drawRail(ctx, sim.nestR + 0.1, '#b9854e'); }
     fx.draw(ctx, 'back');
+    if (sim.eagle) W.drawEagleAt(ctx, sim, t, k, 'back'); // 2026-12-10 Hatchlings: the eagle's shadow (it hunts the hatchlings at the last gap)
     for (const pt of sim.portals) W.drawPortalPull(ctx, pt, t);
     for (const pt of sim.portals) { W.drawPortal(ctx, pt.ax, pt.ay, t, false); W.drawPortal(ctx, pt.bx, pt.by, t, true); }
     if (g.timeLimit && g.state === 'play') {
@@ -453,6 +458,7 @@ export function createWonder(env) {
       if (e.warm > 0 && !e.chick) { ctx.save(); ctx.translate(p.x, p.y); const j = 0.02 * Math.sin(t * 40) * Math.min(1, e.warm * 2); ctx.translate(j, 0); ctx.translate(-p.x, -p.y); W.drawEgg(ctx, e, t, k); ctx.restore(); }
       else W.drawEgg(ctx, e, t, k);
     }
+    if (sim.eagle) W.drawEagleAt(ctx, sim, t, k, 'front');
     fx.draw(ctx, 'front');
   }
 
