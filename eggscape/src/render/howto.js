@@ -676,6 +676,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   if (act && act.under) { ctx.save(); try { Object.assign(SA, { T, t, m, th, fx: plan.fx, eA }); act.under(ctx, SA); } catch (e) { SA._ar = null; } ctx.restore(); } // 0.8.17 bandit: an actor under the ring (its edge pinches his arm)
   // ---- the ring: a thick slab with one gap (the game's own ring when it is given)
   const gapA = (toy && toy.gap != null ? toy.gap : gap0) + th, gw = 0.24;
+  if (o.door != null) door = typeof o.door === 'function' ? o.door(T) : o.door; // (co-op's rules cards: Lockdown's doors on the stage's gap)
+  o._geo = { C, floor, band, gapA, eggS, nest, kW, at }; // (co-op's rules cards draw over the scene: where its ring, gap and nest are)
   if (Wd) Wd.ring(ctx, C, kW, gapA, t, door, toy ? toy.deco : null);
   else {
     ctx.lineCap = 'round';
@@ -864,7 +866,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   // the win: a tick over the basket
   if (done > 0) { ctx.save(); ctx.globalAlpha *= Math.min(1, done * 2); tick(ctx, nest.x + Z * 0.27, nest.y - Z * 0.2, Z * 0.1 * (0.6 + 0.4 * ease(done))); ctx.restore(); }
   // the hand on top of everything
-  if (hand && hand.a > 0.01) drawHand(ctx, hand.x, hand.y, Z * 0.26, hand.press, hand.a * fade);
+  if (hand && hand.a > 0.01 && !o.noHand) drawHand(ctx, hand.x, hand.y, Z * 0.26, hand.press, hand.a * fade);
   ctx.restore();
 }
 

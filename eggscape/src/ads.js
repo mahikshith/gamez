@@ -16,7 +16,7 @@
 // Stuck help: after STUCK_FAILS fails in a row on one level the fail card offers Skip (ad, or coins) and a free charge.
 // Interstitials (app only): ON again since 2026-12-08 (INTER.on; off 2026-11-20 to 12-08). Only when the win page closes,
 // never before level INTER.from, at least INTER.levels wins AND INTER.gapS seconds apart, at most INTER.perDay a day, none
-// after a loss or on a losing streak, none for payers, none on a day with INTER.whale videos watched. The win card's Bonus
+// after a loss or on a losing streak, none for payers; INTER.whale videos watched today space them twice as far apart. The win card's Bonus
 // chest video runs on its own cadence (INTER.bonus).
 // Real-money products (2026-11-16 shop revamp): the table lives in economy.js (IAP). The Android shell buys through Play
 // Billing and hands every purchase it sees to window.__eggGrant(sku, token); the grant is idempotent per token, and the
@@ -42,11 +42,12 @@ export const SKIP_COINS = SKIP_PRICE; // 0.8.19: economy.js decides it (near a m
 // a co-op match over), never as a level begins, never between a tap and what it starts, never during play:
 //   from     the first break follows the win of level `from` (any mode once the road is past it)
 //   levels   finished levels since the last break        gapS   seconds since the last break (or since the game opened)
-//   perDay   breaks a day                                whale  videos watched today that spare a player the breaks
+//   whale    videos watched today that space a player's breaks twice as far apart (2026-12-10; they used to stop them)
+//   perDay   breaks a day (2026-12-10 mykee 09:44: 8 -> 20, a player can binge the whole road in a day; the 3-win and 3-minute spacing does the pacing)                                
 //   coopGapS a co-op match's break: seconds since the last break (no level count: a match is one)
 // Never after a loss, nor on a losing streak (frustration), never for a payer or an ad-free owner. Web portals keep their
 // own commercialBreak exactly as before. The win card's Bonus chest video keeps its own cadence (bonus).
-export const INTER = { on: true, from: 5, gapS: 180, levels: 3, perDay: 8, whale: 3, coopGapS: 150, bonus: { gapS: 240, levels: 3 } };
+export const INTER = { on: true, from: 5, gapS: 180, levels: 3, perDay: 20, whale: 3, coopGapS: 150, bonus: { gapS: 240, levels: 3 } };
 
 const st = { busy: false, lastInter: Date.now(), sinceInter: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};
@@ -90,8 +91,9 @@ if (typeof window !== 'undefined') {
 }
 const devBreaks = () => DEV && typeof location !== 'undefined' && /[?&]breaks=1\b/.test(location.search || '');
 // today's ad breaks, from the save ({ day, n, all })
+export function localDay(d = new Date()) { const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
 function breakDay() {
-  const day = new Date().toISOString().slice(0, 10), a = (save && save.adb) || {};
+  const day = localDay(), a = (save && save.adb) || {}; // (the player's own midnight, not UTC's)
   return a.day === day ? { day, n: a.n | 0 } : { day, n: 0 };
 }
 const online = () => { try { return typeof navigator === 'undefined' || navigator.onLine !== false; } catch (_) { return true; } };
@@ -205,11 +207,11 @@ export const ads = {
     if (this.premium || this.payer) return 'payer';
     if (afterFail) return 'after a loss';
     if (!coop && levelId < INTER.from) return 'before level ' + INTER.from;
-    if (!coop && videosToday >= INTER.whale) return 'watched ' + videosToday + ' videos today';
+    const gapS = !coop && videosToday >= INTER.whale ? INTER.gapS * 2 : INTER.gapS; // (2026-12-10 mykee 09:54: a player who watched INTER.whale videos today still gets breaks, twice as far apart; before: none at all)
     const d = breakDay(), now = Date.now();
     if (d.n >= INTER.perDay) return 'day cap';
     if (coop) { if (now - st.lastInter < INTER.coopGapS * 1000) return 'co-op gap'; }
-    else if (st.sinceInter + pending < INTER.levels || now - st.lastInter < INTER.gapS * 1000) return 'cadence';
+    else if (st.sinceInter + pending < INTER.levels || now - st.lastInter < gapS * 1000) return 'cadence';
     const b = bridge();
     if (b && typeof b.interReady === 'function') { try { if (!b.interReady()) return 'none loaded'; } catch (_) { return 'none loaded'; } }
     return 'due';
