@@ -106,9 +106,20 @@ export class UI {
 
   // 2026-12-10 the continuous map: what is drawn under the map's camera (panned, zoomed) is recorded where it shows on
   // the screen. xf: { s, dx, dy } (screen = drawn * s + d), set by the map while it draws its layer; null elsewhere
-  xfr(r) { const X = this.xf; return X ? { ...r, x: r.x * X.s + X.dx, y: r.y * X.s + X.dy, w: r.w * X.s, h: r.h * X.s } : r; }
+  // X.vw: the screen's width: a rect is cut to what shows across it (a stop panned off the side is not there to tap; w 0: gone)
+  // X.box: the safe rect: a rect is cut to what shows in it (panned off the side or past an end: not there to tap); a sliver
+  // (under half of it and under a finger's width) counts as gone (w 0)
+  xfr(r) {
+    const X = this.xf; if (!X) return r;
+    let x = r.x * X.s + X.dx, y = r.y * X.s + X.dy, w = r.w * X.s, h = r.h * X.s;
+    if (X.box) { const B = X.box, w0 = w, h0 = h, x1 = Math.min(B.x1, x + w), y1 = Math.min(B.y1, y + h); x = Math.max(B.x, x); y = Math.max(B.y, y); w = Math.max(0, x1 - x); h = Math.max(0, y1 - y); const f = 44 * this.u; if ((w < w0 * 0.5 && w < f) || (h < h0 * 0.5 && h < f)) w = 0; }
+    return { ...r, x, y, w, h };
+  }
+  // a tap rect drawn under the map's camera: on the screen's terms, and only when enough of it shows to tap
+  pushXf(b) { const r = this.xfr(b); if (r.w > 0 && r.h > 0) this.buttons.push(r); return r; }
   record(r, tag, group, extra) {
     r = this.xfr(r);
+    if (this.xf && this.xf.box && !(r.w > 0)) return r; // (off the side of the screen: not recorded)
     const q = { ...r, tag, group: group || tag };
     if ((typeof __DEV__ !== 'undefined' && __DEV__)) { q.r0 = { x: r.x, y: r.y, w: r.w, h: r.h }; if (group && group !== tag && !/^btn:/.test(group)) q.set = group; if (extra) Object.assign(q, extra); } // r0: survives a strip's cut (clipRecorded spreads the rect)
     this.rects.push(q);
@@ -615,6 +626,7 @@ export class UI {
     ctx.restore();
     const r = this.xfr(o.hit || { x, y, w, h }); // o.hit: a larger tap/record rect than the drawn face (segmented rows)
     const xf0 = this.xf; this.xf = null; // (r is on the screen already)
+    if (!(r.w > 0)) { this.xf = xf0; return { x, y, w, h, dy, cy }; } // (panned off the side: nothing to record or tap)
     this.record(r, 'btn:' + id, 'btn:' + id, (typeof __DEV__ !== 'undefined' && __DEV__) ? { ui: 1, kind: 'btn', set: o.group, ghost: !!o.ghost } : null); // o.group (lint819): the row / column it lines up with
     this.xf = xf0;
     if (!o.disabled) this.buttons.push({ id, ...r, cap: !o.ghost && !o.flat && o.kind !== 'hud' && o.kind !== 'off' && w > h * 2.2 && fh > 28 * u ? (xf0 ? { x: x * xf0.s + xf0.dx, y: (y + dy) * xf0.s + xf0.dy, w: w * xf0.s, rad: rad * xf0.s } : { x, y: y + dy, w, rad }) : null }); // cap: the drawn top edge of a wide face (2026-12-09: where Christmas snow may settle)

@@ -406,12 +406,18 @@ export function mapAudit(L, w) {
   { // 2026-12-10 the star trail's arm (its road, as wide as drawn, past its nest's box): nothing may stand on it
     const q = (L._trail || []).find((p) => p.w === w), hw = L.roadW * 0.4 + 2 * u, st = q && L.stops[q.i];
     if (q) for (let k = 0; k < q.P.length; k += 2) { const p = q.P[k]; if (Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 2.4 || p.x < L.A.x + hw || p.x > L.A.x1 - hw) continue; B.push({ n: 'arm', x0: p.x - hw, x1: p.x + hw, y0: p.y - hw, y1: p.y + hw }); }
+    // the continuous map (L.S > 0): the trail's own road on into the side room, its stones and its chest
+    if (q && q.PL && L.S > 0) {
+      for (let k = 0; k < q.PL.P.length; k += 3) { const p = q.PL.P[k]; if (Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 2.4) continue; B.push({ n: 'arm', x0: p.x - hw, x1: p.x + hw, y0: p.y - hw, y1: p.y + hw }); }
+      q.PL.stops.forEach((p, k) => B.push({ n: 'tstop' + (k + 1), x0: p.x - L.stopR * 1.1, x1: p.x + L.stopR * 1.1, y0: p.y - L.stopR * 1.6, y1: p.y + L.stopR * 1.1 }));
+      if (q.PL.chest) { const c = q.PL.chest, r = L.stopR * 1.2; B.push({ n: 'tchest', x0: c.x - r, x1: c.x + r, y0: c.y - r * 1.2, y1: c.y + r }); }
+    }
   }
   const bs = beanSpot(L, w); if (bs && bs.box) B.push({ n: 'bean', ...bs.box });
   const hit = [], A = L.A;
   for (let i = 0; i < B.length; i++) {
-    const a = B[i]; if ((a.x0 < A.x - 2 * u || a.x1 > A.x1 + 2 * u) && !/^still:(tree|pine|peak|rock|coral|weed|cypress|swamp|lake|crystal|stalag)/.test(a.n)) hit.push([a.n, 'screenEdge']); // (big scenery may frame the screen's edge)
-    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (/^hen/.test(a.n) && b.n === 'stop' + a.n.slice(3) || /^hen/.test(b.n) && a.n === 'stop' + b.n.slice(3)) continue; if ((a.n === 'arm' || b.n === 'arm') && /^(arm|trailGate)$/.test(a.n === 'arm' ? b.n : a.n)) continue; if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
+    const a = B[i]; if ((a.x0 < A.x - 2 * u || a.x1 > A.x1 + 2 * u) && !(L.S > 0 && /^(arm|tstop|tchest|trailGate)/.test(a.n)) && !/^still:(tree|pine|peak|rock|coral|weed|cypress|swamp|lake|crystal|stalag)/.test(a.n)) hit.push([a.n, 'screenEdge']); // (big scenery may frame the screen's edge)
+    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (/^hen/.test(a.n) && b.n === 'stop' + a.n.slice(3) || /^hen/.test(b.n) && a.n === 'stop' + b.n.slice(3)) continue; if ((a.n === 'arm' || b.n === 'arm') && /^(arm|trailGate|tstop\d+|tchest)$/.test(a.n === 'arm' ? b.n : a.n)) continue; if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
   }
   return { boxes: B, hit };
 }
