@@ -2573,16 +2573,13 @@ async function press(id) {
         const i = +id.slice(3);
         if (playable(i)) { G.trailView = null; startLevel(i); } // (from a star trail's shut land too: its badges are the world's levels)
       } else if (id === 'trail:tellok') { if (G.trailNudge && G.trailNudge.done == null) G.trailNudge.done = G.t; audio.play('ui_tap'); // the big puzzle is put away: on to the nests that owe it stars
+      } else if (id === 'trail:how') { // a shut land's "How to open": back to the map, where its gate shows which nests owe it stars
+        const TV = G.trailView; if (TV && !TV.back) { G.trailView = { w: TV.w, t0: G.t, back: true }; G.trailMo = null; G.trailHow = TV.w; audio.play('ui_tap'); }
       } else if (id && id.startsWith('trail:')) { // 0.8.23 a star trail's branch on the map: the map slides aside onto its land
         const w = +id.slice(6);
         if (MT.trailSpot(mapLayoutNow(), w) && !G.trailView) {
           if (TRL.trailOpen(save, w)) { G.trailView = { w, t0: G.t }; audio.play('ui_tap'); buzz('settle'); }
-          else { // shut: no page of its own. The gate rattles, and on the map itself every nest of this world short of three stars calls; a ghost finger taps the first
-            const Lm = mapLayoutNow(), rows = TRL.trailRows(save, w), lack = rows.find((r) => r.stars < 3 && playable(r.id - 1));
-            G.trailNudge = { w, t0: G.t, i: lack ? lack.id - 1 : -1 }; audio.play('ui_tap'); buzz('warn');
-            TRL.pieceTold(save, w); persist(); G.mapTravel = null; if (G.pieceMo && G.pieceMo.kind === 'deal') G.pieceMo = null; // (the puzzle explains itself now: trail.js)
-            if (lack) { const vt = levelPageTop(), y = Lm.stops[lack.id - 1].y - G.mscroll.y + vt; if (y < vt + 70 * ui.u || y > ui.A.y1 - 170 * ui.u) mapFocusY(Lm.stops[lack.id - 1].y, 0.5); } // (the nest the finger will tap: in view, clear of PLAY)
-          }
+          else { G.trailView = { w, t0: G.t, shut: true }; audio.play('ui_tap'); buzz('settle'); } // 2026-12-10 (mykee: "show the complete map locked in, all the branches"): a shut trail's land is shown too, every stop locked
         }
       } else if (id && id.startsWith('tlv:')) { // a stop on the trail's land
         const k = +id.slice(4), TV = G.trailView;
@@ -15396,7 +15393,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   if (open && !seen && !sliding && !MO) { MO = G.trailMo = { w, t0: t }; audio.play('tada'); buzz('treasure'); }
   const ms = MO ? t - MO.t0 : -1;
   if (MO && (calm || ms > WALK0 + WALK + 0.15)) { TRL.trailMarkSeen(save, w); persist(); G.trailMo = MO = null; }
-  const seenNow = TRL.trailSeen(save, w), cloudK = !open ? 1 : seenNow ? 0 : MO ? 1 - ss01((ms - 0.3) / CL) : 1, live = open && cloudK < 0.6;
+  const seenNow = TRL.trailSeen(save, w), cloudK = !open ? 0 : seenNow ? 0 : MO ? 1 - ss01((ms - 0.3) / CL) : 1, live = open && cloudK < 0.6;
   const next = TRL.trailNext(save, w), allWon = next < 0, chestOpen = TRL.trailChestOpened(save, w), chestReady = TRL.trailChestReady(save, w), henK = allWon ? n : next;
   // her walk: in from the land's edge at the opening, on to the next stop (or the chest) after a win
   let WK = G.trailWalk, walk = null;
@@ -15422,6 +15419,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'ground', avoid: G.trailGuards }); } catch (_) { /* the land's birds never break the page */ }
     if (!chestOpen && !walk) { const a = allWon ? PL.stopS[n - 1] : next > 0 ? PL.stopS[next - 1] : 0, b = PL.stopS[henK], seg = []; for (let k = 0; k < PL.P.length; k++) if (PL.cum[k] >= a - 1 && PL.cum[k] <= b + 1) seg.push(PL.P[k]); if (seg.length > 2) MS.drawLead(ctx, seg, 0, t, { u, w: 16 * u, calm }); }
   }
+  if (!open) try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'ground', avoid: G.trailGuards }); } catch (_) { /* (a shut land lives too: its birds, as on any map) */ }
   // the stops: a nest with its gold egg and stars once won, her nest at the one to play, a stone disc for one not reached
   for (let k = 0; k < n; k++) {
     const p = PL.stops[k], stars = TRL.trailStars(save, w, k), can = live && TRL.trailPlayable(save, w, k);
@@ -15528,7 +15526,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     drawHenAnim(ctx, chestOpen ? 'idle' : 'happy', c0.x + sd * L.stopR * 1.9, c0.y + fa - hh * 0.5, hh, t, { key: 'map', face: -sd, calm, shadow: 1 });
   }
   // the opening: the cloud over the land parts (a shut trail has no page: its gate on the map shows which nests owe it stars)
-  if (live) try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'air' }); } catch (_) { /* (as above) */ }
+  if (live || !open) try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'air' }); } catch (_) { /* (as above) */ }
   if (cloudK > 0) MT.drawLandCloud(ctx, PL, cloudK, t, calm, []);
   ctx.restore();
   // the header (floating over the land, as on the map): back, the trail's name, its stars
@@ -15585,8 +15583,8 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   // the big button at the thumb: the next stop of the trail, the chest, or (shut) the first level of the world short of three stars
   if (tapOk && !walk) {
     const sz = (wide ? 20 : 23) * u, o = { kind: 'primary', shimmer: true, icon: ICON.play, size: sz, round: 18 * u };
-    if (!wide && (chestReady || next >= 0)) { const fb = ctx.createLinearGradient(0, ctaY - 30 * u, 0, H_); fb.addColorStop(0, 'rgba(20,10,30,0)'); fb.addColorStop(1, 'rgba(20,10,30,0.5)'); ctx.fillStyle = fb; ctx.fillRect(0, ctaY - 30 * u, W_, H_ - ctaY + 30 * u); }
-    if (!open) { /* (never shown shut) */ }
+    if (!wide && (chestReady || next >= 0 || !open)) { const fb = ctx.createLinearGradient(0, ctaY - 30 * u, 0, H_); fb.addColorStop(0, 'rgba(20,10,30,0)'); fb.addColorStop(1, 'rgba(20,10,30,0.5)'); ctx.fillStyle = fb; ctx.fillRect(0, ctaY - 30 * u, W_, H_ - ctaY + 30 * u); }
+    if (!open) ui.button('trail:how', 'How to open', ctaX, ctaY, ctaW, ctaH, { kind: 'gold', shimmer: true, size: sz, round: 18 * u, icon: (c, x, y, s2) => MSIDE.padlock(c, x, y, s2 * 0.32) }); // 2026-12-10 shut: the whole land is shown, locked; this takes him back to the gate's puzzle and the nests that owe it stars
     else if (chestReady) ui.button('tchest', 'OPEN', ctaX, ctaY, ctaW, ctaH, { ...o, icon: (c, x, y, s2) => drawChest(c, x, y, s2 * 1.2, G.t, 'ready') });
     else if (next >= 0) ui.button('tlv:' + next, 'PLAY', ctaX, ctaY, ctaW, ctaH, o);
   }
@@ -15677,6 +15675,12 @@ function drawPuzzleFx(L, sy, pzAt, PM, NU, vt, vb, b0, r0) {
     }
   }
 }
+function trailNudgeGo(w) { // a shut gate: its puzzle shows itself big, then every nest of this world short of three stars calls; a ghost finger taps the first
+  const Lm = mapLayoutNow(), rows = TRL.trailRows(save, w), lack = rows.find((r) => r.stars < 3 && playable(r.id - 1));
+  G.trailNudge = { w, t0: G.t, i: lack ? lack.id - 1 : -1 }; audio.play('ui_tap'); buzz('warn');
+  TRL.pieceTold(save, w); persist(); G.mapTravel = null; if (G.pieceMo && G.pieceMo.kind === 'deal') G.pieceMo = null; // (the puzzle explains itself now: trail.js)
+  if (lack) { const vt = levelPageTop(), y = Lm.stops[lack.id - 1].y - G.mscroll.y + vt; if (y < vt + 70 * ui.u || y > ui.A.y1 - 170 * ui.u) mapFocusY(Lm.stops[lack.id - 1].y, 0.5); } // (the nest the finger will tap: in view, clear of PLAY)
+}
 const NUDGE_T = 9; // a shut gate tapped: its puzzle is shown big until a tap (or this long), then a ghost finger on the first nest that owes it stars
 const PIECE_T = { feed: 1.35, deal: 3.5, whole: 2.3, open: 2.7 }, P_LAND = 0.75, P_FILL = 0.4; // a puzzle moment on the map (s): how long each lasts, when its stars land, how long the fill takes to rise
 // 0.8.25 the map's end: its finale (see drawLevels). Times in s from its start: the camera climbs (0-1.9), the clouds part
@@ -15760,7 +15764,7 @@ function drawLevels() {
   S.max = Math.max(0, L.H - vh);
   // 0.8.23 a star trail's land: the map slides aside (0.45 s) and its own piece of map slides in; back the same way
   const TV = G.trailView, tvB0 = ui.buttons.length, tvR0 = ui.rects.length; let tvK = 0;
-  if (TV) { const e = save.calm ? 1 : clamp((G.t - TV.t0) / 0.45, 0, 1); tvK = TV.back ? 1 - ss01(e) : ss01(e); if (TV.back && e >= 1) { G.trailView = null; tvK = 0; } }
+  if (TV) { const e = save.calm ? 1 : clamp((G.t - TV.t0) / 0.45, 0, 1); tvK = TV.back ? 1 - ss01(e) : ss01(e); if (TV.back && e >= 1) { G.trailView = null; tvK = 0; if (G.trailHow === TV.w) { G.trailHow = null; trailNudgeGo(TV.w); } } }
   const tvQ = TV && tvK > 0 ? MT.trailSpot(L, TV.w) : null;
   if (tvQ && tvK >= 1) { drawTrailPage(TV.w, 0, false); return; }
   let fresh = false;

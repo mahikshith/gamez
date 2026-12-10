@@ -205,13 +205,36 @@ export function drawTrailStub(ctx, L, q, sy, st, o = {}) {
   ctx.restore();
   // the cloud its far end runs into (the land beyond is not on this map)
   const ck = o.cloud == null ? (locked ? 1 : 0) : o.cloud, t = o.calm ? 0 : o.t || 0;
-  if (ck > 0) {
-    const ex = q.end.x, ey = q.end.y - sy, drift = (1 - ck) * 26 * u * q.side;
-    cloud(ctx, ex + q.side * 10 * u + drift + Math.sin(t * 0.5) * 2 * u, ey - 12 * u, 26 * u, ck, 1);
-    cloud(ctx, ex - q.side * 6 * u + drift * 0.6 + Math.sin(t * 0.4 + 2) * 2.4 * u, ey + 5 * u, 30 * u, ck, 2);
-    cloud(ctx, ex + q.side * 16 * u + drift * 1.3 + Math.sin(t * 0.6 + 4) * 1.6 * u, ey + 13 * u, 22 * u, ck, 3);
-  }
+  // 2026-12-10 (mykee: "show the complete map locked in, all the branches ... so people comprehend the vastness"): no cloud
+  // at the branch's end any more. A signpost stands there with the land's own picture on a round board (it sways a
+  // little): the way goes on to a real place, and a tap on the gate shows that land whole, locked
+  if (ck > 0) trailSign(ctx, q.end.x, q.end.y - sy, u, q.w, q.side, t, ck);
   return drawGate(ctx, q.gate.x + (o.shake || 0), q.gate.y - sy, { u, w: q.w, t, calm: o.calm, open: o.open == null ? (locked ? 0 : 1) : o.open, lockK: o.lockK == null ? (locked ? 0 : null) : o.lockK, glow: o.glow || 0, pieces: o.pieces, joined: o.joined, pulse: o.pulse, flash: o.flash, mk: o.mk, turn: o.turn });
+}
+
+// the signpost at a branch's end: a post, a round board in the land's colours with its picture (the Farm's trail: a
+// sunflower; the Wild Woods': a toadstool), a little arrow plank pointing on (k: 0..1, it fades as the way opens)
+function trailSign(c, x, y, u, w, side, t, k) {
+  const sw = Math.sin(t * 1.3 + w) * 0.04, R = 15 * u, by = y - 15 * u, sc = 11 / 15; // (it stays inside the box the old cloud kept free: no new crowding)
+  c.save(); c.globalAlpha *= k;
+  c.fillStyle = 'rgba(30,20,5,0.22)'; c.beginPath(); c.ellipse(x, y + 2 * u, 13 * u, 4 * u, 0, 0, TAU); c.fill();
+  c.fillStyle = '#7a4a24'; c.fillRect(x - 2.4 * u, by, 4.8 * u, y - by + 1 * u); c.fillStyle = '#9a6334'; c.fillRect(x - 2.4 * u, by, 1.8 * u, y - by);
+  c.save(); c.translate(x + side * 6 * u, y - 4 * u); c.rotate(sw); c.scale(0.8, 0.8); // the arrow plank: on, along the way
+  c.fillStyle = '#c8894a'; c.strokeStyle = '#5a3414'; c.lineWidth = 1.6 * u; c.beginPath(); const d = side, L0 = -4 * u, L1 = 17 * u;
+  c.moveTo(d * L0, -4 * u); c.lineTo(d * L1, -4 * u); c.lineTo(d * (L1 + 6 * u), 0); c.lineTo(d * L1, 4 * u); c.lineTo(d * L0, 4 * u); c.closePath(); c.fill(); c.stroke(); c.restore();
+  c.save(); c.translate(x, by); c.rotate(sw * 1.4); c.scale(sc, sc);
+  const g = c.createRadialGradient(-R * 0.3, -R * 0.4, R * 0.1, 0, 0, R); g.addColorStop(0, w === 1 ? '#bfe3a4' : '#fff1b0'); g.addColorStop(1, w === 1 ? '#4f8a3a' : '#e7b440');
+  c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fillStyle = g; c.fill(); c.lineWidth = 3 * u; c.strokeStyle = '#6b3f1c'; c.stroke();
+  if (w === 1) { // a toadstool
+    c.fillStyle = '#fff3dc'; c.beginPath(); c.moveTo(-3.2 * u, 9 * u); c.quadraticCurveTo(-2.4 * u, 1 * u, -2.6 * u, -1 * u); c.lineTo(2.6 * u, -1 * u); c.quadraticCurveTo(2.4 * u, 1 * u, 3.2 * u, 9 * u); c.closePath(); c.fill();
+    c.fillStyle = '#d8382a'; c.beginPath(); c.ellipse(0, -2 * u, 9.5 * u, 7 * u, 0, Math.PI, TAU); c.closePath(); c.fill();
+    c.fillStyle = '#fff'; for (const [dx, dy, r] of [[-4.5, -4, 1.6], [1, -6.5, 1.4], [5, -3.6, 1.3]]) { c.beginPath(); c.arc(dx * u, dy * u, r * u, 0, TAU); c.fill(); }
+  } else if (w === 0) { // a sunflower
+    c.fillStyle = '#ffd22e'; for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU + t * 0.2; c.beginPath(); c.ellipse(Math.cos(a) * 6.5 * u, Math.sin(a) * 6.5 * u, 4 * u, 2.1 * u, a, 0, TAU); c.fill(); }
+    c.fillStyle = '#6b3a14'; c.beginPath(); c.arc(0, 0, 4.6 * u, 0, TAU); c.fill();
+  } else brightStar(c, 0, 0, 8 * u, true);
+  c.restore();
+  c.restore();
 }
 
 // ---------------------------------------------------------------- the land (its own piece of map)
