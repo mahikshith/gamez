@@ -14,8 +14,10 @@
 //   ally     a farm friend for this attempt booster  a free booster on the intro  (0.8.19: the hint is gone; the pause page's Help is a booster)
 //   skip     skip a level you are stuck on  charge   one Chick Charge             gate    open the next world early
 // Stuck help: after STUCK_FAILS fails in a row on one level the fail card offers Skip (ad, or coins) and a free charge.
-// Interstitials (app only): off since 2026-11-20 (INTER.on). Their cadence (never before level INTER.from, INTER.gapS
-// seconds and INTER.levels finished levels apart) now offers the win card's Bonus chest video instead.
+// Interstitials (app only): ON again since 2026-12-08 (INTER.on; off 2026-11-20 to 12-08). Only when the win page closes,
+// never before level INTER.from, at least INTER.levels wins AND INTER.gapS seconds apart, at most INTER.perDay a day, none
+// after a loss or on a losing streak, none for payers, none on a day with INTER.whale videos watched. The win card's Bonus
+// chest video runs on its own cadence (INTER.bonus).
 // Real-money products (2026-11-16 shop revamp): the table lives in economy.js (IAP). The Android shell buys through Play
 // Billing and hands every purchase it sees to window.__eggGrant(sku, token); the grant is idempotent per token, and the
 // shell consumes or acknowledges a purchase only after that call returned true (so a crash mid-way never loses one).

@@ -163,10 +163,12 @@ const defaultSave = () => ({ v: SAVE_VER, road: ROAD.ROAD_V, cx: MINT.COIN_X, un
 let save = defaultSave();
 const MODE_LIST = ['easy', 'medium', 'hard'];
 const sk = (id, mode = save.mode) => (mode === 'medium' ? String(id) : mode[0] + id);
-const starsOf = (id) => save.stars[sk(id)] || 0;
 // star gates (I5): environment k (0-based) opens at GATE * k stars, counting each level's best over all modes
 const GATE = 7, PER_ENV = ROAD.PER_ENV; // 0.8.17: six levels a world (road.js)
 const bestStarsOf = (id) => Math.max(0, ...MODE_LIST.map((m) => save.stars[sk(id, m)] || 0));
+// 2026-12-10 (tools/test-progress.cjs): a map stop shows the level's best stars over every mode, as the gates count them. It
+// showed only the current mode's row, so a level won on Medium read 0 stars while "Easy for this level" was on.
+const mapStars = (id) => bestStarsOf(id);
 // 2026-11-20 first-five ladder: nothing is sold or advertised until level 3 is won. The one switch for every entry point
 // (level page Boosters tab, Free booster video, coin/shop chip; win card Bonus chest and offers; the Director's nudges
 // and fail help; offer cards anywhere). The map's own shop button stays. Tune it here.
@@ -16409,7 +16411,7 @@ function drawLevels() {
     }
     // the nest the hen sits in is drawn in two passes, its front (rim, badge, plate) over her
     const henIn = TR ? (i === TR.from && inA > 0) || (i === TR.to && inB > 0) : state === 'cur' && (!G.sideWalk || (SW && i === SW.from && SW.inN > 0)); // (0.8.17: she is out on a side quest's fork)
-    const o = { w, num: Lv.id, stars: starsOf(Lv.id), boss, DPR, p, part: henIn ? 'back' : 'all', hard: isHardLevel(Lv) && save.mode !== 'easy' };
+    const o = { w, num: Lv.id, stars: mapStars(Lv.id), boss, DPR, p, part: henIn ? 'back' : 'all', hard: isHardLevel(Lv) && save.mode !== 'easy' };
     if (TR && i === TR.from) { TR.fromSt = state; fromAt = { x, y, o }; } // the nest she climbs out of
     if (TR && i === TR.to && ulS != null && ulS < MS.UNLOCK_T && state === 'cur') { // its padlock breaks away, then it turns into her nest
       if (ulS < 0) MS.drawStop(ctx, L, x, y, 'next', o); else MS.drawUnlock(ctx, L, x, y, o, ulS, calm);
@@ -18319,6 +18321,7 @@ if (DEV) window.__egg = {
   pullArm: () => { pullArm(); return G.pull && { b: G.pull.b.pk }; }, // 2026-12-09 the pull back (shots)
   perfNow: () => ({ step: PERF.step, tier: PERF.tier, dpr: DPR, cap: PERF.fpsCap, why: PERF.why, half: CO.s ? CO.s[0].dpr : null }), // 2026-12-09 Auto graphics during a co-op match (tests)
   shelf: (tab) => (SHELF[tab] || []).slice(), // 2026-12-09 test-season: what a shop page's dial holds
+  prog: () => ({ unlocked: save.unlocked || 1, total: bestTotal(), next: nextIdx(), stand: gateStand(), play: LEVELS.map((_, i) => playable(i)), envOpen: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => envOpen(k)), need: Object.fromEntries(GATE_AT.map((g) => [g, gateNeed(g)])), ok: Object.fromEntries(GATE_AT.map((g) => [g, gateOk(g)])), best: LEVELS.map((L) => bestStarsOf(L.id)), shown: LEVELS.map((L) => mapStars(L.id)), toll: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => GATE_COINS(k)), ready: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => envReady(k)), early: earlyDays() }), // 2026-12-10 tools/test-progress.cjs: stars and unlocks as the game sees them
   paid: () => ({ chicks: strikesOpen().map((S) => S.id), allOpen: allOpen(), breaks: !!(save.wallet && (save.wallet.noAds || save.wallet.payer)) }), // 2026-12-09 test-paid: what a purchase opens in play
   DR, // 2026-12-08 the Director (test-dress)
   noteCtx: () => waitingCtx(), // 2026-12-08 the personal notes' context (tools/test-notes.mjs)
