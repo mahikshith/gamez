@@ -6,8 +6,9 @@
 import { freeCanvas } from './render/cvfree.js'; // 0.8.10: a backdrop gives its layers back when it is rebuilt or dropped
 import { PERF } from './perf.js'; // 2026-11-19 graphics quality: Low flattens the layers, Medium/Low drop the light shafts
 import { lookOf } from './road.js'; // 0.8.17: sixty levels; the backdrop look of a level that moved
-import { FARM_ART, setSceneCalm } from './render/farmscene.js'; // 2026-11-20: the Farm's five landmark scenes (coop .. redbarn)
-export { setSceneCalm };
+import { FARM_ART, setSceneCalm as farmCalm } from './render/farmscene.js'; // 2026-11-20: the Farm's five landmark scenes (coop .. redbarn)
+let SCENE_CALM = false;
+export function setSceneCalm(v) { SCENE_CALM = !!v; farmCalm(v); } // (the ground's live bits rest too)
 
 // ---------------------------------------------------------------- math / rng / color
 const TAU = Math.PI * 2;
@@ -1572,21 +1573,63 @@ function puffRow(c, w, y, R, u, rmin, rmax, lit, body, sh) { // a row of cloud /
   for (const [x, r, d] of L) circle(c, x, y + r * (0.62 + d), r, body);
   for (const [x, r, d] of L) { c.save(); c.beginPath(); c.arc(x, y + r * (0.62 + d), r, 0, TAU); c.clip(); circle(c, x - r * 0.28, y + r * (0.62 + d) - r * 0.3, r * 0.82, lit); c.restore(); }
 }
-// earth in section: three strata that step darker with depth, each boundary catching a little light, a seam of
-// stones riding the second boundary and a few big buried boulders low down
+// earth in section. 2026-12-10 (mykee on 0.8.28: "the brown soil with stones under the nest does not go with the game ...
+// make proper mud, proper stones, dynamism, a bit lower"): a deep crumbly topsoil first (the mud starts lower), then wet
+// mud in soft folds with glossy puddle sheens, round river stones half sunk in it (each with its own contact shadow and
+// a lit cap), pebble clusters and roots. The sheens and the worms that peek out are LIVE (groundLife), so k.life keeps
+// where they are
 function soilBody(c, k, y1) {
-  const { w, u, y0, H, R, bot, o } = k, warm = mix(bot, '#c08a4a', 0.25);
-  rect(c, 0, y0, w, H - y0, vg(c, y0, y0 + 46 * u, [[0, shade(warm, 0.14)], [0.3, warm], [1, shade(bot, -0.3)]]));
-  const f = [wav(R, 1.1 * u, 40 * u), wav(R, 1.6 * u, 58 * u), wav(R, 2 * u, 76 * u)], ys = [9.5, 19, 31];
-  for (let i = 0; i < 3; i++) {
-    strata(c, w, y0 + ys[i] * u, H, f[i], rgba(shade(bot, -0.14 - i * 0.12), 0.8));
-    c.beginPath(); for (let x = -4; x <= w + 8; x += 6) x < 0 ? c.moveTo(x, y0 + ys[i] * u + f[i](x)) : c.lineTo(x, y0 + ys[i] * u + f[i](x)); c.strokeStyle = rgba(shade(warm, 0.5), 0.16); c.lineWidth = 0.4 * u; c.stroke();
+  const { w, u, y0, H, R, bot, o } = k, warm = mix(bot, '#c08a4a', 0.3), mud = shade(mix(bot, '#3a2414', 0.35), -0.05), sc = o.stone || '#c9b08a';
+  const life = k.life || (k.life = { sheen: [], worms: [], y0 });
+  const TS = 13; // the topsoil's depth (u): the mud begins under it
+  rect(c, 0, y0, w, H - y0, vg(c, y0, y0 + 60 * u, [[0, shade(warm, 0.12)], [TS / 60, warm], [(TS + 6) / 60, mud], [1, shade(mud, -0.45)]]));
+  // the topsoil's ragged lower edge, a lit crumb line on it
+  const tf = wav(R, 1.4 * u, 26 * u);
+  strata(c, w, y0 + TS * u, H, tf, rgba(shade(mud, 0.05), 0.85));
+  c.beginPath(); for (let x = -4; x <= w + 8; x += 5) x < 0 ? c.moveTo(x, y0 + TS * u + tf(x)) : c.lineTo(x, y0 + TS * u + tf(x)); c.strokeStyle = rgba(shade(warm, 0.35), 0.45); c.lineWidth = 0.7 * u; c.stroke();
+  speckle(c, w, y0 + y1 * u, y0 + TS * u, w / u * 1.6, R, shade(warm, 0.4), 0.45, 0.32 * u); speckle(c, w, y0 + y1 * u, y0 + TS * u, w / u, R, shade(warm, -0.35), 0.4, 0.3 * u);
+  for (let i = 0; i < w / u * 0.12; i++) { const x = R() * w, r = R.r(0.5, 1.1) * u; pebble(c, x, y0 + R.r(y1 + 1.5, TS - 1.5) * u, r * 1.3, r, mix(warm, sc, R.r(0.4, 0.7)), R); }
+  // the mud: two soft folds, each a darker band with a wet light rim
+  for (let i = 0; i < 2; i++) { const f = wav(R, 2.2 * u, R.r(50, 80) * u), yy = y0 + (TS + 11 + i * 13) * u; strata(c, w, yy, H, f, rgba(shade(mud, -0.18 - i * 0.12), 0.7)); c.beginPath(); for (let x = -4; x <= w + 8; x += 5) x < 0 ? c.moveTo(x, yy + f(x)) : c.lineTo(x, yy + f(x)); c.strokeStyle = rgba(shade(mud, 0.55), 0.22); c.lineWidth = 0.6 * u; c.stroke(); }
+  // glossy wet patches (their shine moves: groundLife)
+  for (let x = R.r(4, 20) * u; x < w; x += R.r(26, 50) * u) { const y = y0 + R.r(TS + 5, TS + 30) * u, rx = R.r(5, 10) * u, ry = rx * R.r(0.22, 0.32); ell(c, x, y, rx, ry, rgba(shade(mud, -0.4), 0.55)); ell(c, x, y - ry * 0.25, rx * 0.86, ry * 0.7, rgba(shade(mud, -0.15), 0.6)); life.sheen.push({ x, y: y - ry * 0.35, rx: rx * 0.7, ry: ry * 0.35, p: R() * TAU }); }
+  // stones half sunk in the mud: contact shadow, the stone, the mud lip over its lower half, a lit cap
+  const stone = (x, y, r, col) => {
+    ell(c, x + r * 0.2, y + r * 0.42, r * 1.25, r * 0.38, 'rgba(0,0,0,0.32)');
+    pebble(c, x, y, r * 1.25, r, col, R, 0.42);
+    c.save(); c.beginPath(); c.ellipse(x, y + r * 0.62, r * 1.5, r * 0.5, 0, 0, TAU); c.fillStyle = rgba(shade(mud, -0.1), 0.9); c.fill(); c.restore();
+    ell(c, x - r * 0.38, y - r * 0.5, r * 0.42, r * 0.2, 'rgba(255,250,235,0.45)', -0.35);
+  };
+  for (let x = R.r(0, 16) * u; x < w; x += R.r(14, 30) * u) stone(x, y0 + R.r(TS + 9, TS + 20) * u, R.r(1.6, 3) * u, mix(mud, sc, R.r(0.45, 0.75)));
+  for (let x = R.r(0, 30) * u; x < w; x += R.r(26, 52) * u) stone(x, y0 + R.r(TS + 26, TS + 40) * u, R.r(3.4, 5.6) * u, mix(mud, sc, R.r(0.3, 0.55)));
+  for (let i = 0; i < w / u * 0.05; i++) { const cx = R() * w, cy = y0 + R.r(TS + 6, TS + 36) * u; for (let j = 0; j < 4; j++) { const r = R.r(0.5, 1) * u; pebble(c, cx + R.r(-2.4, 2.4) * u, cy + R.r(-0.8, 0.8) * u, r * 1.3, r, mix(mud, sc, R.r(0.5, 0.8)), R); } }
+  speckle(c, w, y0 + TS * u, y0 + 60 * u, w / u * 0.7, R, shade(mud, 0.45), 0.3, 0.28 * u);
+  // roots from the topsoil down into the mud
+  c.lineCap = 'round';
+  for (let i = 0; i < w / u * 0.06; i++) { let x = R() * w, y = y0 + R.r(y1, TS) * u; c.strokeStyle = rgba(shade(warm, 0.3), 0.7); c.lineWidth = R.r(0.3, 0.6) * u; c.beginPath(); c.moveTo(x, y); for (let j = 0, n = R.i(4, 7); j < n; j++) { x += R.r(-1.6, 1.6) * u; y += R.r(1.4, 2.6) * u; c.lineTo(x, y); } c.stroke(); }
+  // where worms may peek out: on the topsoil's lower edge, away from the nest (the middle)
+  for (let x = R.r(10, 30) * u; x < w; x += R.r(60, 110) * u) if (Math.abs(x / w - 0.5) > 0.16) life.worms.push({ x, y: y0 + TS * u + tf(x), p: R() * 40, d: R() < 0.5 ? -1 : 1 });
+}
+// the ground's live bits, drawn over its picture each frame: the wet patches' shine slides and breathes, and now and then
+// a worm pokes out of the topsoil, wiggles and slips back (Calm and Low graphics: none)
+function groundLife(ctx, L, x0, y, t, u) {
+  if (!L) return;
+  ctx.save();
+  for (const q of L.sheen) { const a = 0.18 + 0.16 * Math.sin(t * 0.9 + q.p), dx = Math.sin(t * 0.35 + q.p) * q.rx * 0.35; ctx.globalAlpha = a; ctx.fillStyle = '#fff6e6'; ctx.beginPath(); ctx.ellipse(x0 + q.x + dx, y + q.y, q.rx * 0.55, Math.max(0.5, q.ry), -0.08, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const q of L.worms) {
+    const ph = (t + q.p) % 9; if (ph > 3) continue; // out for 3 s of every 9
+    const k = Math.sin((ph / 3) * Math.PI), len = 5.5 * u * k, bx = x0 + q.x, by = y + q.y;
+    if (len < 0.6 * u) continue;
+    ctx.strokeStyle = '#d98a8a'; ctx.lineWidth = 1.5 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx, by + 0.8 * u);
+    for (let j = 1; j <= 6; j++) { const f = j / 6; ctx.lineTo(bx + q.d * Math.sin(f * 3 + t * 5) * 1.2 * u * f, by + 0.8 * u - len * f); }
+    ctx.stroke();
+    const hx = bx + q.d * Math.sin(3 + t * 5) * 1.2 * u, hy = by + 0.8 * u - len;
+    ctx.fillStyle = '#f0a8a0'; ctx.beginPath(); ctx.arc(hx, hy, 0.85 * u, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#2a1408'; ctx.beginPath(); ctx.arc(hx + q.d * 0.3 * u, hy - 0.2 * u, 0.22 * u, 0, TAU); ctx.fill();
+    ctx.fillStyle = rgba('#3a2414', 0.8); ctx.beginPath(); ctx.ellipse(bx, by + 0.9 * u, 1.8 * u, 0.6 * u, 0, 0, TAU); ctx.fill(); // its hole
   }
-  speckle(c, w, y0 + y1 * u, y0 + 44 * u, w / u * 1.3, R, shade(warm, 0.45), 0.4, 0.3 * u); speckle(c, w, y0 + y1 * u, y0 + 44 * u, w / u * 0.8, R, shade(bot, -0.55), 0.4, 0.34 * u);
-  const sc = o.stone || '#d2b48c';
-  for (let x = R() * 5 * u; x < w; x += R.r(2.5, 7) * u) { const r = R.r(0.5, 1.4) * u; pebble(c, x, y0 + 19 * u + f[1](x) + R.r(-0.6, 1.2) * u, r * 1.4, r, mix(bot, sc, R.r(0.35, 0.7)), R); }
-  for (let i = 0; i < w / u * 0.1; i++) { const x = R() * w, r = R.r(0.6, 1.5) * u; pebble(c, x, y0 + R.r(y1 + 1, 16) * u, r * 1.35, r, mix(bot, sc, R.r(0.3, 0.6)), R); }
-  for (let x = R() * 20 * u; x < w; x += R.r(18, 40) * u) { const r = R.r(2.6, 4.6) * u; pebble(c, x, y0 + R.r(25, 38) * u, r * 1.5, r, mix(bot, sc, R.r(0.2, 0.4)), R, 0.4); }
+  ctx.restore();
 }
 const STAGE = {
   grass(c, k) {
@@ -1736,9 +1779,10 @@ function paintStage(S, th, art) {
   const lift = Math.ceil(STAGE_LIFT[st] * u), D = Math.ceil(Math.max(S.h * 0.5, 30 * u)), R = rng(S.seed ^ 0x51a9e7);
   const top = o.top || P.groundTop, bot = o.soil || P.ground, base = shade(o.base || bot, -0.7);
   const quiet = (x) => sstep(0.09, 0.34, Math.abs(x / w - 0.5)); // 0 at the nest .. 1 out at the edges
+  let life = null;
   const sp = sprite(Math.min(dpr, 2), w, lift + D, (c) => {
-    const y0 = lift, H = lift + D;
-    STAGE[st](c, { S, w, u, y0, H, D, R, top, bot, o, quiet, P });
+    const y0 = lift, H = lift + D, K = { S, w, u, y0, H, D, R, top, bot, o, quiet, P };
+    STAGE[st](c, K); life = K.life || null;
     if (art.stageFx) art.stageFx(c, { S, w, u, y0, H, D, R, top, bot, o, quiet, P });
     c.save(); c.globalCompositeOperation = 'source-atop';
     if (st !== 'cloud' && st !== 'ice' && st !== 'snow') rect(c, 0, y0 + 2.8 * u, w, 4 * u, vg(c, y0 + 2.8 * u, y0 + 6.8 * u, [[0, 'rgba(0,0,0,0.3)'], [1, 'rgba(0,0,0,0)']])); // occlusion under the lip
@@ -1746,7 +1790,7 @@ function paintStage(S, th, art) {
     rect(c, 0, y0 + 10 * u, w, D, vg(c, y0 + 10 * u, y0 + Math.min(D, 46 * u), [[0, rgba(base, 0)], [1, rgba(base, 0.5)]])); // quiet base for the HUD
     c.restore();
   });
-  return { sp, lift, D, base, st };
+  return { sp, lift, D, base, st, life };
 }
 
 // ---------------------------------------------------------------- ambient particles
@@ -2078,6 +2122,7 @@ export function createBackdrop(theme, seed = 1) {
       }
       if (h > G.D) { ctx.fillStyle = G.base; ctx.fillRect(x, y + G.D - 1, w, h - G.D + 1); }
       ctx.drawImage(G.sp.cv, x, y - G.lift, G.sp.w, G.sp.h);
+      if (G.life && !PERF.low && !SCENE_CALM) groundLife(ctx, G.life, x, y - G.lift, t, S.u);
       if (info && info.k > 0) { // the nest sits ON the stage: a tight contact shadow inside a wider soft one
         const rx = info.nw * info.k * 0.6, ry = Math.max(2, info.k * 0.085);
         ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.beginPath(); ctx.ellipse(info.x + rx * 0.06, y + ry * 0.5, rx * 1.5, ry * 1.9, 0, 0, TAU); ctx.fill();

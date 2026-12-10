@@ -66,6 +66,7 @@ export function mapLayout(o) {
   const BH = Math.round(A.w > A.h * 1.25 ? clamp(540 * u, 480, 900) : clamp(Math.max(640 * u, (A.h - 200 * u) * 0.95), 560, 1100)); // landscape: shorter worlds, more stops on screen
   const TOP = Math.round(Math.max(BH * 2.6, 1500 * u)), BOT = 120 * u; // room above World 10 (0.8.25: the beyond, clouds and more worlds; it scrolls) and below World 1 (the start)
   const H = TOP + nw * BH + BOT;
+  const FOOT = Math.round(BOT + Math.max(A.h * 0.6, 380 * u)); // 2026-12-10: World 1's ground goes on under the start (the road comes in from off the map); the zoomed-out camera may see it
   const cx = A.x + A.w / 2;
   const amp = A.w > A.h * 1.25 ? Math.min(A.w * 0.24, 260 * u) : Math.min(A.w * 0.19, 150 * u), period = BH * 0.7;
   const roadW = 30 * u, stopR = clamp(Math.min(A.w * 0.085, 34 * u), 24 * u, 40 * u);
@@ -88,7 +89,7 @@ export function mapLayout(o) {
     const x = b >= a ? lerp(a, b, s < 0 ? 1 - fx : fx) : (a + b) / 2;
     return { x, y, side: s, room: Math.max(0, b - a) + 2 * wHalf, fit: b >= a };
   }
-  return { BH, H, TOP, BOT, nw, n, amp, period, roadW, stopR, bandTop, pathX, stops, place, u, A, cx, W: o.W, per: PER, stepFY: STEP_FY, S, x0: -S, x1: o.W + S }; // x0..x1: the whole ground (the screen's column, and the side rooms either side)
+  return { BH, H, TOP, BOT, FOOT, nw, n, amp, period, roadW, stopR, bandTop, pathX, stops, place, u, A, cx, W: o.W, per: PER, stepFY: STEP_FY, S, x0: -S, x1: o.W + S }; // x0..x1: the whole ground (the screen's column, and the side rooms either side)
 }
 
 // ------------------------------------------------------------------ painting kit (static)
@@ -438,10 +439,11 @@ const SIDE_KIT = [
 function paintSides(c, L, w) {
   if (!(L.S > 0) || !SIDE_KIT[w]) return;
   const u = L.u, top = L.bandTop(w), BH = L.BH, R = rng(w * 131 + 17), gx = 92 * u, gy = 84 * u;
-  const tr = (L._trail || []).find((q) => q.w === w && q.PL), keep = L.trailKeep ? L.trailKeep(w) : [];
+  const tr = (L._trail || []).find((q) => q.w === w && q.PL), keep = L.sideKeep ? L.sideKeep(w) : L.trailKeep ? L.trailKeep(w) : [];
   const items = [];
   for (const sd of [-1, 1]) {
     if (tr && tr.side === sd) continue; // (the trail's room: its own)
+    if (PLACES[w] && PLACES[w].paintSide) { try { PLACES[w].paintSide(c, L, sd, keep); } catch (_) { /* never breaks the map */ } continue; } // (a place dresses its own side rooms)
     const xa = sd < 0 ? L.x0 + 30 * u : L.W + 34 * u, xb = sd < 0 ? -34 * u : L.x1 - 30 * u;
     for (let y = top + 70 * u, row = 0; y < top + BH - 24 * u; y += gy, row++) for (let x = xa + (row % 2) * gx * 0.5; x < xb; x += gx) {
       if (R() < 0.42) continue; // (gaps: open ground between)
@@ -573,46 +575,80 @@ function joinItem(c, kind, x, y, s, r, u, lo, up) {
 // camera looks there. Each is the same painting (the whole band, clipped to the tile), so what stands across an edge is
 // whole on both sides: no seam, nothing cut.
 let TILE_FR = 0; // drawLand's frame count: a tile drawn this frame is never the one given back
+const TILE_Q = [1, 0.7, 0.5]; // the sharpnesses a tile is kept at
+export const tileQ = (Z) => (Z >= 0.85 ? 1 : Z >= 0.62 ? 0.7 : 0.5);
+let TILE_PAINTS = 0; // tiles painted this frame (2026-12-10: at most one a frame while another picture of it can stand in)
 const tileX = (L, part) => (part < 0 ? [L.x0, 0] : part > 0 ? [L.W, L.x1] : [0, L.W]);
-function bandCanvas(L, w, DPR, part = 0) {
+// a band's tile height: World 1 carries the ground under the start too (L.FOOT: the road comes in from off the map there)
+const tileH = (L, w) => L.BH + (EDGE + HEAD) * L.u + (w === 0 ? L.FOOT || 0 : 0);
+// q: the picture's sharpness (1 = the screen's pixels; 0.5 when the map is zoomed out: a quarter of the pixels, and the
+// view takes in up to four times the ground). 2026-12-10 (mykee on 0.8.28: "the zoom is not smooth"): one sharpness for
+// every zoom asked for twelve big pictures at once on a 3x phone and the store gave pictures back every frame
+function bandCanvas(L, w, DPR, part = 0, q = 1, may = true) {
   const [tx0, tx1] = tileX(L, part), TW = tx1 - tx0;
   if (TW <= 0) return null;
-  const d = part ? Math.min(DPR, 2) : DPR; // (a side room: at most twice the CSS pixels; it is seen less, and panned past)
-  const W = L.W, h = L.BH + (EDGE + HEAD) * L.u, ck = w + ':' + part, key = `${W}x${L.S}x${L.BH}x${L.u.toFixed(3)}x${d}x${L.A.x}x${L.A.w}`;
+  const d = (part ? Math.min(DPR, 2) : Math.min(DPR, 2.5)) * q; // (a side room: at most twice the CSS pixels; it is seen less, and panned past. The column: 2.5 at most, the eye can't tell 3)
+  const W = L.W, h = tileH(L, w), ck = w + ':' + part + ':' + q, base = `${W}x${L.S}x${L.BH}x${L.FOOT}x${L.u.toFixed(3)}x${L.A.x}x${L.A.w}`, key = base + 'x' + d;
   const hit = cache.get(ck);
   if (hit && hit.key === key) { hit.fr = TILE_FR; cache.delete(ck); cache.set(ck, hit); return hit.canvas; } // LRU touch
   if (typeof document === 'undefined') return null;
+  // another sharpness of it in the store: a sharper one is scaled into this one (a blit, not a repaint); any other stands
+  // in for this frame when a tile was painted already
+  let alt = null; for (const q2 of TILE_Q) { if (q2 === q) continue; const e = cache.get(w + ':' + part + ':' + q2); if (e && e.base === base && (!alt || (q2 > q && (alt.q < q || q2 < alt.q)))) alt = e; }
+  if (alt && alt.q < q && (!may || TILE_PAINTS >= 1)) { alt.fr = TILE_FR; return alt.canvas; }
+  if (!may && !alt) return null;
   const cv = (hit && hit.canvas) || document.createElement('canvas');
   cv.width = Math.ceil(TW * d); cv.height = Math.ceil(h * d);
-  const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, TW, h);
-  c.beginPath(); c.rect(0, 0, TW, h); c.clip();
-  c.translate(-tx0, HEAD * L.u); // the painters draw with y 0 at the crest's overhang; the headroom sits above it
-  paintBand(c, L, w);
-  cache.delete(ck); cache.set(ck, { canvas: cv, key, w, fr: TILE_FR });
+  const c = cv.getContext('2d');
+  if (alt && alt.q > q) { alt.fr = TILE_FR; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.imageSmoothingQuality = 'high'; c.drawImage(alt.canvas, 0, 0, cv.width, cv.height); }
+  else {
+    TILE_PAINTS++;
+    c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, TW, h);
+    c.beginPath(); c.rect(0, 0, TW, h); c.clip();
+    c.translate(-tx0, HEAD * L.u); // the painters draw with y 0 at the crest's overhang; the headroom sits above it
+    paintBand(c, L, w);
+  }
+  cache.delete(ck); cache.set(ck, { canvas: cv, key, base, w, q, fr: TILE_FR });
   let px = 0; for (const e of cache.values()) px += e.canvas.width * e.canvas.height;
-  for (const [k0, e0] of cache) { if (cache.size <= 4 || px <= 12e6) break; if (e0.fr === TILE_FR) continue; px -= e0.canvas.width * e0.canvas.height; freeCanvas(e0.canvas); cache.delete(k0); } // keep the few tiles around the view (0.8.10: one that leaves gives its picture back at once)
+  for (const [k0, e0] of cache) { if (cache.size <= 4 || px <= 14e6) break; if (e0.fr === TILE_FR) continue; px -= e0.canvas.width * e0.canvas.height; freeCanvas(e0.canvas); cache.delete(k0); } // keep the few tiles around the view (0.8.10: one that leaves gives its picture back at once)
   return cv;
+}
+// 2026-12-10: a quiet frame paints one tile the view will want soon (the bands above and below, the side rooms, the
+// zoomed-out pictures), so a pan, a fling or a pinch finds them ready. main.js calls it when nothing moves
+export function warmTiles(L, sy, vt, vb, DPR, Z = 1) {
+  if (typeof document === 'undefined') return false;
+  const mid = (vt + vb) / 2 + sy, wc = clamp(Math.floor((L.TOP + L.nw * L.BH - mid) / L.BH), 0, L.nw - 1), q0 = tileQ(Z);
+  const want = [];
+  for (const w of [wc, wc - 1, wc + 1]) { if (w < 0 || w >= L.nw) continue; for (const part of [0, -1, 1]) want.push([w, part, q0]); }
+  if (q0 === 1) for (const w of [wc, wc + 1, wc - 1]) { if (w < 0 || w >= L.nw) continue; for (const part of [0, -1, 1]) want.push([w, part, 0.5]); } // (ready for a pinch or the zoom-out)
+  for (const [w, part, q] of want) {
+    const [tx0, tx1] = tileX(L, part); if (tx1 - tx0 <= 0) continue;
+    const hit = cache.get(w + ':' + part + ':' + q); if (hit) continue;
+    TILE_PAINTS = 0; TILE_FR++; bandCanvas(L, w, DPR, part, q); return true;
+  }
+  return false;
 }
 
 // the land: sky above the summit, then each band in its look (painted once, blitted), top band first
-export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W) { // vx0..vx1: the map x the view shows (the camera panned or zoomed out)
-  const W = L.W, u = L.u, X0 = L.x0, XW = L.x1 - L.x0; TILE_FR++;
+export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W, Z = 1) { // vx0..vx1: the map x the view shows (the camera panned or zoomed out)
+  const W = L.W, u = L.u, X0 = L.x0, XW = L.x1 - L.x0; TILE_FR++; TILE_PAINTS = 0; void W;
+  const q = tileQ(Z);
   // the beyond (0.8.25): a dawn sky over World 10, the far islands half seen in it
   if (-sy > vt) { ctx.fillStyle = '#dfe7ef'; ctx.fillRect(X0, vt, XW, -sy - vt + 1); } // (over the map's very top: the mist goes on)
   if (L.TOP + EDGE * u - sy > vt) { const bc = beyondCanvas(L, DPR); if (bc) ctx.drawImage(bc, X0, -sy, XW, L.TOP + EDGE * u); }
   for (let w = L.nw - 1; w >= 0; w--) {
-    const top = L.bandTop(w) - (EDGE + HEAD) * u - sy, bot = L.bandTop(w) + L.BH - sy;
+    const th = tileH(L, w), top = L.bandTop(w) - (EDGE + HEAD) * u - sy, bot = top + th;
     if (bot < vt - 4 || top > vb + 4) continue;
     for (const part of [-1, 0, 1]) {
       const [tx0, tx1] = tileX(L, part);
       if (tx1 - tx0 <= 0 || tx1 < vx0 - 2 || tx0 > vx1 + 2) continue;
-      const cv = bandCanvas(L, w, DPR, part);
-      if (cv) ctx.drawImage(cv, tx0, top, tx1 - tx0, L.BH + (EDGE + HEAD) * u);
+      const cv = bandCanvas(L, w, DPR, part, q);
+      if (cv) ctx.drawImage(cv, tx0, top, tx1 - tx0, th);
     }
   }
-  // under World 1: the farm's soil
-  const b0 = L.bandTop(0) + L.BH - sy;
-  if (b0 < vb) { ctx.fillStyle = '#4e8a36'; ctx.fillRect(X0, b0 - 1, XW, vb - b0 + 2); }
+  // under World 1's foot (only ever seen past the camera's reach): the farm's grass
+  const b0 = L.bandTop(0) + L.BH + (L.FOOT || 0) - sy;
+  if (b0 < vb) { ctx.fillStyle = '#6aa53f'; ctx.fillRect(X0, b0 - 1, XW, vb - b0 + 2); }
 }
 
 // ------------------------------------------------------------------ the road
@@ -1028,7 +1064,9 @@ function veilStrip() {
   if (VEIL || typeof document === 'undefined') return VEIL;
   VEIL = document.createElement('canvas'); VEIL.width = 2; VEIL.height = 128;
   const g = VEIL.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 128);
-  for (let i = 0; i <= 12; i++) { const k = i / 12, q = Math.min(1, k / 0.84), a = k <= 0.84 ? 0.16 + 0.7 * q * q * q : 0.86 - 0.72 * ((k - 0.84) / 0.16) ** 0.7; gr.addColorStop(k, `rgba(238,243,250,${a.toFixed(3)})`); } // haze above, thick at the foot, then a soft lip below the edge
+  // 2026-12-10 (mykee on 0.8.28: "remove the whitish ... thing"): a light cool haze, never a white pane: it thickens a
+  // little toward the gate and fades out softly below it
+  for (let i = 0; i <= 16; i++) { const k = i / 16, q = Math.min(1, k / 0.84), a = k <= 0.84 ? 0.05 + 0.2 * q * q * q : 0.25 * (1 - ((k - 0.84) / 0.16) ** 0.6); gr.addColorStop(k, `rgba(226,236,248,${Math.max(0, a).toFixed(3)})`); }
   g.fillStyle = gr; g.fillRect(0, 0, 2, 128);
   return VEIL;
 }
@@ -1037,8 +1075,11 @@ export function drawFog(ctx, L, w, sy, t, calm, lift = 0) {
   const u = L.u, h = L.BH, top = L.bandTop(w) - sy - (calm ? 0 : lift * h * 0.6), v = veilStrip();
   if (lift >= 1) return;
   ctx.save(); ctx.globalAlpha *= 1 - lift;
-  ctx.fillStyle = 'rgba(232,238,248,0.14)'; ctx.fillRect(0, top, L.W, h * 0.45); // the far part of the world: only a haze
-  if (v) { const vh = (h * (GATE_FY - 0.45)) / 0.84; ctx.drawImage(v, 0, 0, 2, 128, 0, top + h * 0.45, L.W, vh); } // thickening down to the world's gate at its foot, fading out just past it
+  // the whole width of the world, its side rooms too (2026-12-10: over the column only, it read as a white pane with a hard
+  // edge where the side room began)
+  const X0 = L.x0 != null ? L.x0 : 0, XW = (L.x1 != null ? L.x1 : L.W) - X0;
+  ctx.fillStyle = 'rgba(226,236,248,0.05)'; ctx.fillRect(X0, top, XW, h * 0.45); // the far part of the world: only a haze
+  if (v) { const vh = (h * (GATE_FY - 0.45)) / 0.84; ctx.drawImage(v, 0, 0, 2, 128, X0, top + h * 0.45, XW, vh); } // thickening down to the world's gate at its foot, fading out just past it
   ctx.restore();
 }
 

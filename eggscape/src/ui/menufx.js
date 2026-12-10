@@ -120,7 +120,20 @@ const NB = 14, CAPMAX = 6.5; // bins across a button; the thickest a layer gets 
 const LAND = []; for (let i = 0; i < 16; i++) LAND.push({ on: 0, id: null, k: 0, x: 0, y: 0, vy: 0, ph: 0, s: 1, a: 1 });
 const CAPS = new Map(); // id -> { h: Float32Array(NB), last: t, full: 0 }
 function capOf(id) { let c = CAPS.get(id); if (!c) { c = { h: new Float32Array(NB), last: 0, full: 0 }; CAPS.set(id, c); } return c; }
-function snowCaps(ctx, buttons, H, u, t, calm) {
+// 2026-12-10 (mykee on 0.8.28: the snow covered the BETA badge and other things "in many places"): snow never settles
+// where something else stands over a button's top edge: a badge, a tag, a mark (its recorded box crosses the edge), or a
+// box a screen asks to keep clear (snowKeep, e.g. the BETA tag, which records no box)
+const KEEP = [];
+export function snowKeep(x, y, w, h) { if (KEEP.length > 32) KEEP.shift(); KEEP.push({ x, y, w, h }); } // (cleared each frame the snow draws; bounded when it does not)
+function keepOut(b, rects, u) {
+  const cp = b.cap, out = [];
+  for (const r of KEEP) if (r.x < cp.x + cp.w && r.x + r.w > cp.x && r.y < cp.y + 4 * u && r.y + r.h > cp.y - 14 * u) out.push(r);
+  if (rects) for (const r of rects) if (r.w < cp.w * 0.8 && r.x < cp.x + cp.w && r.x + r.w > cp.x && r.y < cp.y - 2 * u && r.y + r.h > cp.y + 1 * u) out.push(r);
+  return out;
+}
+function snowCaps(ctx, buttons, H, u, t, calm, rects) {
+  const KO = new Map(); for (const b of buttons) if (b.cap) { const k = keepOut(b, rects, u); if (k.length) KO.set(b.id, k); } KEEP.length = 0;
+  const clear = (b, x, pad) => { const k = KO.get(b.id); return !k || !k.some((r) => x > r.x - pad && x < r.x + r.w + pad); };
   const dt = S.ft ? Math.min(0.05, Math.max(0, t - S.ft)) : 0.016; S.ft = t;
   const ok = (b) => b.cap && b.cap.y > H * 0.08 && b.cap.y < H * 0.97;
   if (calm) { // a few still layers, no motion
@@ -133,7 +146,8 @@ function snowCaps(ctx, buttons, H, u, t, calm) {
         const gathering = live.filter((b) => { const c = CAPS.get(b.id); return c && !c.full && t - c.last < 3; });
         const pool = gathering.length && (Math.random() < 0.8 || gathering.length >= 2) ? gathering : live.filter((b) => { const c = CAPS.get(b.id); return !c || !c.full; });
         const b = pool[(Math.random() * pool.length) | 0];
-        if (b) { const k = 0.08 + Math.random() * 0.84, cp = b.cap; free.on = 1; free.id = b.id; free.k = k; free.x = cp.x + cp.w * k; free.y = cp.y - rnd(40, 110) * u; free.vy = rnd(38, 58) * u; free.ph = Math.random() * TAU; free.s = rnd(7, 11) * u; free.a = 0; capOf(b.id).last = t; }
+        const k = 0.08 + Math.random() * 0.84;
+        if (b && clear(b, b.cap.x + b.cap.w * k, 6 * u)) { const cp = b.cap; free.on = 1; free.id = b.id; free.k = k; free.x = cp.x + cp.w * k; free.y = cp.y - rnd(40, 110) * u; free.vy = rnd(38, 58) * u; free.ph = Math.random() * TAU; free.s = rnd(7, 11) * u; free.a = 0; capOf(b.id).last = t; }
       }
     }
     for (const f of LAND) { // the flakes on their way down, in front of everything
@@ -163,7 +177,7 @@ function snowCaps(ctx, buttons, H, u, t, calm) {
     const hAt = (f) => { const k = f * (NB - 1), i = Math.min(NB - 2, Math.floor(k)), w = k - i; return c.h[i] * (1 - w) + c.h[i + 1] * w; }; // (the layer's depth along the edge, smooth)
     const popAt = (f) => { if (!c.pop) return 0; const i = Math.round(f * (NB - 1)); return c.pop[i] ? Math.max(0, 1 - (t - c.pop[i]) / 0.35) : 0; };
     const L = [], d = 4 * u, n = Math.max(2, Math.round(span / d));
-    for (let j = 0; j <= n; j++) { const f = j / n, tp = Math.pow(Math.sin(Math.PI * (0.04 + 0.92 * f)), 0.5), h = hAt(f) * tp; if (h < 0.45) continue; const r = (1.6 + h * 0.8) * u * (1 + 0.16 * Math.sin(popAt(f) * Math.PI)) * (0.9 + 0.2 * ((Math.sin(j * 2.3) + 1) / 2)); L.push({ x: x0 + span * f, r }); }
+    for (let j = 0; j <= n; j++) { const f = j / n, tp = Math.pow(Math.sin(Math.PI * (0.04 + 0.92 * f)), 0.5), h = hAt(f) * tp; if (h < 0.45 || !clear(b, x0 + span * f, 5 * u)) continue; const r = (1.6 + h * 0.8) * u * (1 + 0.16 * Math.sin(popAt(f) * Math.PI)) * (0.9 + 0.2 * ((Math.sin(j * 2.3) + 1) / 2)); L.push({ x: x0 + span * f, r }); }
     if (!L.length) continue;
     // its shade on the button, just under the snow
     ctx.save(); ctx.fillStyle = 'rgba(70,110,170,0.22)'; ctx.beginPath(); for (const q of L) { ctx.moveTo(q.x + q.r * 1.05, y + q.r * 0.25); ctx.ellipse(q.x, y + q.r * 0.25, q.r * 1.05, q.r * 0.55, 0, 0, TAU); } ctx.fill();
@@ -181,11 +195,11 @@ function snowCaps(ctx, buttons, H, u, t, calm) {
 const capH = (c, k) => { if (!c) return 0; const i = Math.max(0, Math.min(NB - 1, Math.round(k * (NB - 1)))); return c.h[i]; };
 
 // after the whole screen: snow settling on button tops, a light sweep over gold buttons
-export function menuFxFront(ctx, skin, save, buttons, H, u, t) {
-  if (!skin || !skin.fx || PERF.low || S.id !== skin.fx) return;
+export function menuFxFront(ctx, skin, save, buttons, H, u, t, rects) {
+  if (!skin || !skin.fx || PERF.low || S.id !== skin.fx) { KEEP.length = 0; return; }
   const t0 = performance.now(), calm = !!save.calm;
   const usable = (b) => b.w > 60 * u && b.h > 26 * u && b.y > H * 0.1 && b.y + b.h < H * 0.98;
-  if (skin.fx === 'snow') snowCaps(ctx, buttons, H, u, t, calm);
+  if (skin.fx === 'snow') snowCaps(ctx, buttons, H, u, t, calm, rects); else KEEP.length = 0;
   if (skin.fx === 'glitter' && !calm) {
     const sw = S.sweep;
     if (t - sw.t > 3.2 && buttons.length) { const b = buttons[(Math.random() * buttons.length) | 0]; if (b && usable(b)) { sw.t = t; sw.id = b.id; } }

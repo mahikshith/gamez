@@ -98,6 +98,69 @@ export function trailPlan(L) {
 // grid so it never reads stamped, joined by one curve (a spline through them, U-turns bowed out at the row ends, then the
 // map road's smoothing). q gains PL: the trail in map space (the shape the trail's page reads: stops, chest, P, cum, at)
 const rngT = (seed) => { let v = (seed * 9301 + 49297) % 233280 || 1; return () => (v = (v * 9301 + 49297) % 233280) / 233280; };
+// a curve given as dense points -> the way through it: n stops and the chest at even steps along it (after a run in from
+// the branch), with a bend point between each two so the spline keeps the curve; null when two stops that are not
+// neighbours on the road come closer than minGap (a shape that does not fit this room)
+function wayAlong(C, n, lead, minGap, R) {
+  const cum = [0]; for (let k = 1; k < C.length; k++) cum.push(cum[k - 1] + Math.hypot(C[k].x - C[k - 1].x, C[k].y - C[k - 1].y));
+  const tot = cum[cum.length - 1], step = (tot - lead) / n; if (step < minGap * 0.92) return null;
+  const at = (sv) => { let i = 1; while (i < cum.length - 1 && cum[i] < sv) i++; const k = (sv - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]); return { x: C[i - 1].x + (C[i].x - C[i - 1].x) * k, y: C[i - 1].y + (C[i].y - C[i - 1].y) * k }; };
+  const way = [], stops = []; let chest = null;
+  for (let k = 0; k <= n; k++) {
+    const sv = lead + step * k;
+    if (k) way.push({ ...at(sv - step * 0.5) }); else if (lead > step * 0.6) way.push({ ...at(lead * 0.5) });
+    const pt = { ...at(sv), stop: k < n ? 1 : 0, chest: k === n ? 1 : 0 }; way.push(pt);
+    if (k < n) stops.push(pt); else chest = pt;
+  }
+  const all = [...stops, chest];
+  for (let i = 0; i < all.length; i++) for (let j = i + 2; j < all.length; j++) if (Math.hypot(all[i].x - all[j].x, all[i].y - all[j].y) < Math.max(minGap, R * 2.5)) return null;
+  return { way, stops, chest };
+}
+// a smooth curve through key points (Catmull-Rom, then densified): the shapes below are drawn as a few key points
+function through(K, per = 24) {
+  const C = [];
+  for (let k = 0; k < K.length - 1; k++) {
+    const p0 = K[k - 1] || { x: 2 * K[0].x - K[1].x, y: 2 * K[0].y - K[1].y }, a = K[k], b = K[k + 1], p3 = K[k + 2] || { x: 2 * b.x - a.x, y: 2 * b.y - a.y };
+    for (let i = k ? 1 : 0; i <= per; i++) { const t = i / per, t2 = t * t, t3 = t2 * t;
+      C.push({ x: 0.5 * (2 * a.x + (-p0.x + b.x) * t + (2 * p0.x - 5 * a.x + 4 * b.x - p3.x) * t2 + (-p0.x + 3 * a.x - 3 * b.x + p3.x) * t3), y: 0.5 * (2 * a.y + (-p0.y + b.y) * t + (2 * p0.y - 5 * a.y + 4 * b.y - p3.y) * t2 + (-p0.y + 3 * a.y - 3 * b.y + p3.y) * t3) }); }
+  }
+  return C;
+}
+const SHAPES = {
+  // the Sunflower Trail: a country lane that first swoops out and round the foot of the field, then climbs back and forth
+  // through it to the chest at its top: the whole room, no two swings alike
+  0: (L, q, o) => {
+    const { sd, xa, xb, R, minGap, top, BH, E0, yE, n } = o, u = L.u;
+    const xn = xa + sd * (R * 1.1 + 14 * u), xf = xb - sd * (R * 1.4 + 10 * u), X = (f) => xn + (xf - xn) * f;
+    const yA = top + BH * 0.08, yB = top + BH * 0.93, up = yE - yA, dn = yB - yE;
+    for (const sc of [1, 0.9, 0.8]) {
+      const K = [{ x: E0.x, y: E0.y }];
+      if (dn > R * 3.2) K.push({ x: X(0.3), y: yE + dn * 0.55 * sc }, { x: X(0.62), y: yE + dn * 0.92 * sc }, { x: X(0.93), y: yE + dn * 0.35 }, { x: X(0.9), y: yE - up * 0.12 });
+      else K.push({ x: X(0.45), y: yE + dn * 0.3 }, { x: X(0.9), y: yE - up * 0.1 });
+      K.push({ x: X(0.5), y: yE - up * 0.32 * sc }, { x: X(0.1), y: yE - up * 0.48 }, { x: X(0.3), y: yE - up * 0.72 }, { x: X(0.82), y: yE - up * 0.8 }, { x: X(0.62), y: yA + R * 0.6 });
+      const r = wayAlong(through(K), n, minGap * 0.6, minGap, R); if (r) return r;
+    }
+    return null;
+  },
+  // the Toadstool Trail: a fairy ring, a spiral that curls in to the chest at its heart
+  1: (L, q, o) => {
+    const { sd, xa, xb, R, minGap, top, BH, yE, n } = o, u = L.u;
+    const xn = xa + sd * (R * 1.0 + 10 * u), xf = xb - sd * (R * 1.4 + 10 * u), cx = (xn + xf) / 2, rx0 = Math.abs(xf - xn) / 2;
+    const ry0 = Math.min(BH * 0.41, rx0 * 2.4), cy = clamp(yE, top + BH * 0.06 + ry0, top + BH * 0.95 - ry0);
+    if (rx0 < R * 2.4) return null;
+    const up = yE >= cy, rot = (up ? 1 : -1) * sd, th0 = sd > 0 ? Math.PI : 0; // (round from the near side, first the way with more room)
+    for (const turns of [1.15, 1.05, 1.25, 0.95]) {
+      const gap = minGap * 1.02, C = [];
+      for (let i = 0; i <= 320; i++) {
+        const f = i / 320, ph = f * turns * Math.PI * 2, shrink = gap * (ph / (Math.PI * 2)), th = th0 + rot * ph;
+        const rx = Math.max(R * 0.5, rx0 - shrink), ry = Math.max(R * 1.2, ry0 - shrink * 1.15);
+        C.push({ x: cx + rx * Math.cos(th), y: cy + ry * Math.sin(th) });
+      }
+      const r = wayAlong(C, n, minGap * 0.35, minGap * 0.95, R); if (r) return r;
+    }
+    return null;
+  },
+};
 function sideRun(L, q) {
   const u = L.u, n = q.T.levels.length, sd = q.side, S = L.S, R = L.stopR, rnd = rngT(q.w * 71 + 7);
   const xa = sd > 0 ? L.W : 0, xb = sd > 0 ? L.W + S : -S; // the room's near edge (the column's) .. its far edge
@@ -106,8 +169,14 @@ function sideRun(L, q) {
   const rows = Math.ceil(slots / per), top = L.bandTop(q.w), BH = L.BH, E0 = q.P[q.P.length - 1], yE = E0.y;
   const upRoom = yE - (top + BH * 0.08), dnRoom = top + BH * 0.95 - yE, dir = upRoom >= dnRoom ? -1 : 1, room = Math.max(upRoom, dnRoom);
   const rowGap = clamp(room / Math.max(1, rows - 0.6), R * 2.3, R * 3.6);
-  const way = [], stops = []; let chest = null;
-  for (let k = 0; k < slots; k++) {
+  let way = [], stops = [], chest = null;
+  // 2026-12-10 (mykee on 0.8.28: "all the trails have exactly the same curves and layout"): each trail has its own shape.
+  // The Sunflower Trail winds up through its field as a lazy country lane (wide swings, each a little smaller); the
+  // Toadstool Trail is a fairy ring, a spiral that curls in to the chest at its heart. Any other trail, or a room too small
+  // for its shape, keeps the rows (out, back, out)
+  const shape = SHAPES[q.w] && L.S > 0 ? SHAPES[q.w](L, q, { sd, xa, xb, R, minGap, top, BH, E0, yE, dir, n, rnd }) : null;
+  if (shape) ({ way, stops, chest } = shape);
+  else for (let k = 0; k < slots; k++) {
     const r = Math.floor(k / per), j = k % per, f = per === 1 ? 0.5 : j / (per - 1), ff = r % 2 ? 1 - f : f; // out on the first row, back on the next
     const x = near + (far - near) * ff + (j && j < per - 1 ? (rnd() - 0.5) * minGap * 0.3 : 0), y = yE + dir * rowGap * r + (rnd() - 0.5) * R * 0.5 * (r || j ? 1 : 0);
     if (k && j === 0) { const pv = way[way.length - 1], out = r % 2 ? 1 : -1; way.push({ x: pv.x + sd * out * minGap * 0.42, y: (pv.y + y) / 2 }); } // (a row that went out bows on out; one that came back bows toward the column) // the U-turn bows out past the row's end

@@ -81,7 +81,7 @@ export function createOpening(env) {
   const anim = (el, kf, o) => { try { const a = el && el.animate ? el.animate(kf, { fill: 'forwards', easing: 'linear', ...o }) : null; if (a) all.push(a); return a; } catch (e) { return null; } };
   const kNow = () => {
     if (t0 == null) return 0;
-    let ms = null; try { if (clock && clock.currentTime != null) ms = +clock.currentTime; } catch (e) { ms = null; }
+    let ms = null; try { if (clock) ms = clock.currentTime != null ? +clock.currentTime : 0; } catch (e) { ms = null; } // (2026-12-10: a move not started yet, its animation still pending on a busy phone, is at 0, never ahead by the wall clock)
     return c01(ms != null ? (ms - wait * 1000) / (len * 1000) : (sec() - t0 - wait) / len);
   };
   const tellShell = () => { try { const b = window.EggApp; if (b && typeof b.openingGo === 'function') b.openingGo(); } catch (e) { /* an older shell drops its start screen by itself */ } };
@@ -148,6 +148,7 @@ export function createOpening(env) {
   }
   const api = {
     get done() { return done; },
+    get moving() { return !done && t0 != null; }, // the circle is opening (the page may hold its picture still meanwhile)
     still,
     covers() { return !done && (t0 == null || (still && frames < 2) || kNow() < B.show); }, // (still: the first two frames are the kept picture's own state, the page's pieces not yet started)
     warming() { return false; },
@@ -173,10 +174,13 @@ export function createOpening(env) {
         else if (frames >= 2 && now - (OP.goT ? OP.goT / 1000 : born) > wait + len / (rushed ? 3 : 1) + 1.5) end(); // (the clock has the last word; 2026-12-09: counted from when the circle started, not from the page's birth: a slow boot cut the circle off half way, a jump)
         return;
       }
-      if (t0 == null) { if (frames >= BEATS.frames && (calmN >= BEATS.calmN || now - f1 >= BEATS.wait)) go(false); return; }
+      if (t0 == null) { if (env.quick ? frames >= 2 : frames >= BEATS.frames && (calmN >= BEATS.calmN || now - f1 >= BEATS.wait)) go(false); return; } // (quick: the map, whose picture holds still while the circle opens: its second frame is whole, it goes at once)
       const k = kNow();
       if (!heard && k > 0.4 && !calm) { heard = true; if (env.sound) env.sound('wind_gust', { vol: 0.4 }); }
-      if (now - t0 >= len / (rushed ? 3 : 1) + 0.6) end(); // (the clock has the last word: a page hidden mid-way)
+      // the move's own clock ends it (onfinish, or its time at the end); the wall clock only as a last word, well after: a
+      // busy phone can hold the animation back, and the old 0.6 s cut it off before it was seen (mykee on 0.8.28: "stuck,
+      // then straight to the world map, the ring animation is gone")
+      if (k >= 1 || now - t0 >= len / (rushed ? 3 : 1) + 3) end();
     },
   };
   return api;

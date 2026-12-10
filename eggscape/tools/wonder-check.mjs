@@ -74,6 +74,12 @@ export function play(level, script = level.solve || [], o = {}) {
       for (let i = 0; i < 30 / DT && live() && egg && egg.alive && !egg.saved && sim.channelOf(egg) === ch0; i++) { const d = off(); if (d > 0.004) g.turn(si, ri, dir * Math.min(d, rate * DT)); tick(); }
       settle(w ?? 1.2);
     }
+    else if (a[0] === 'act') { // ['act', ring, turn (degrees), wait]: a planner move (sim/search.js act), played the way it plays it
+      const sim = g.sim, ring = a[1] >= 0 ? sim.rings[a[1]] : null, dl = (a[2] * Math.PI) / 180, goal = ring ? ring.body.getAngle() + dl : 0, cap = ring ? Math.abs(dl) / sim.maxOmega(ring) + 1.5 : a[3] || 0;
+      const hold = () => { for (const r of sim.rings) if (!r.motor) r.target = r.body.getAngle(); };
+      for (let t = 0; t < cap && live();) { hold(); if (ring) ring.target = ring.body.getAngle() + Math.max(-0.6, Math.min(0.6, goal - ring.body.getAngle())); tick(); t += DT; if (ring && Math.abs(goal - ring.body.getAngle()) < 0.01) break; }
+      for (let s = 0; s < 2.5 && live();) { hold(); tick(); s += DT; if (s > 0.4 && sim.aliveEggs().every((e) => e.body.getLinearVelocity().length() < 0.25)) break; }
+    }
     else { // [vault, ring, degrees, waitAfter]
       const [si, ri, dd, w] = a, ring = g.sims[si].rings[ri], rate = g.sims[si].maxOmega(ring);
       let left = deg(dd);

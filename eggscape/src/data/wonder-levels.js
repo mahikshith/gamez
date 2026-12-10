@@ -84,26 +84,26 @@ export const WONDER_LEVELS = [
     fails: [[['wait', 20]], [[0, 0, -90], [0, 1, 60, 1.5], [0, 2, 90, 2.5], [0, 2, -180, 3], [0, 2, -20, 3]], [[0, 0, -90], [0, 1, 60, 1.5], [0, 2, -90, 2.5], [0, 2, 180, 3], [0, 2, 20, 3]]], // idle; B's vault freed first; the 0.8.17 clear (one swing through the thorn)
   },
   {
-    // 0.8.18 (mykee on this one, the first side quest: "It is too easy, too damn easy"): every gap straight down won it.
-    // Now all four must come home (was three), in 50 s (was 75), and the two outer rings are GEARED: they turn together,
-    // opposite ways, so their gaps are never both down. The outer eggs go first (ring 2's gap, then ring 3's), then the
-    // chicks, and the gear goes back for them: ring 2 low while they walk it, ring 3 low once both are past.
-    // 2026-12-10 (mykee 07:46: "really easy ... make it tougher, reuse existing assets"): the lamp now hangs from the inner
-    // ring and TURNS WITH IT (drop the eggs, then bring the light back over them), the eagle hunts the chicks on the outer
-    // floor (turn the last gap under one to drop it home in time), and the clock is 48 s (the proof takes 43)
-    id: 905, key: 'hatch', name: 'Hatchlings', theme: 'barn', material: 'wood', eggs: 4, target: 4, time: 48, r0: 1.05, spacing: 1.0, seed: 9, nest: { w: 2.6 },
-    pitch: 'A moving lamp, a hungry eagle', tip: 'The lamp turns with its ring',
-    eagle: { every: 10, delay: 14 },
-    wonder: { kind: 'hatch', lamp: { ch: 1, a: -90, ride: 1 }, eggs: [null, null, { ch: 2, a: -96 }, { ch: 2, a: -84 }] },
+    // 0.8.18 (mykee on this one, the first side quest: "It is too easy, too damn easy"): all four home in 50 s, geared outer rings.
+    // 2026-12-10 (mykee on 0.8.28: "forget about the tube, forget about the light ... the rings are immovable because it is
+    // made up of stone ... make it moving thorns ... brutally difficult ... without even the villains"): REBUILT. No lamp, no
+    // eagle (a boss later on, not for World 1), no fixed stone ring. Every egg must come home through: the inner ring (yours),
+    // the second ring that TURNS BY ITSELF (catch its gap as it comes round), the geared outer pair (turn one, the other turns
+    // back) and a SLIDING THORN on each of the two outer floors. 55 s; the planner's Medium clear takes 43 s (deep search),
+    // its Hard one 40 s. Its key stays 'hatch' (saves), its name changes with it.
+    id: 905, key: 'hatch', name: 'Thorn Mill', theme: 'barn', material: 'wood', eggs: 4, target: 4, time: 55, r0: 1.05, spacing: 1.0, seed: 9, nest: { w: 2.6 },
+    pitch: 'Sliding thorns, a ring that turns itself', tip: 'Catch the turning gap, then wait for the thorns',
+    wonder: { kind: 'run' },
     rings: [
-      { gaps: [{ a: 30 }] },
-      { fixed: 1, mat: 'stone', gaps: [{ a: -35, len: 0.9 }] },
-      { gear: 3, gaps: [{ a: 10 }], thorns: [{ a: -130, n: 2 }] },
-      { gaps: [{ a: 20, len: 0.9 }], thorns: [{ a: -40, n: 2 }], pads: [{ a: -90, len: 1.2 }] },
+      { gaps: [{ a: 30 }], thorns: [{ a: -150, n: 1 }] },
+      { motor: 20, gaps: [{ a: -35, len: 0.9 }] },
+      { gear: 3, gaps: [{ a: 10 }], thorns: [{ a: -130, n: 2 }], creep: { a0: 40, a1: 100, v: 0.5, rest: 1, delay: 5 } },
+      { gaps: [{ a: 20, len: 0.9 }], thorns: [{ a: -40, n: 2 }], pads: [{ a: -90, len: 1.2 }], creep: { a0: -170, a1: -110, v: 0.5, rest: 1, delay: 4 } },
     ],
-    solve: [[0, 2, -100, 2], [0, 3, 150, 2], [0, 0, -120, 1], ['wait', 1.5], [0, 0, 120, 1], [0, 2, -210, 1], ['wait', 8], [0, 3, -210, 1], ['wait', 20]],
-    // must NOT win: the 0.8.17 clear (every gap down, outer first); the gear swung back the other way (its thorns sweep the eggs)
-    fails: [[[0, 3, -110], [0, 2, -100], ['wait', 2], [0, 0, -120], ['wait', 30]], [[0, 2, -100, 2], [0, 3, -210, 2], [0, 0, -120, 1], [0, 2, 210, 1], ['wait', 8], [0, 3, -210, 1], ['wait', 20]]],
+    // the planner's Medium clear (tools/planner.mjs, depth 2, played on one sim): ['act', ring, turn (degrees)]
+    solve: [['act', 0, -220], ['act', 0, 140], ['act', 2, 220], ['act', 2, 80], ['act', 2, 80], ['act', 2, -35], ['act', 2, -80], ['act', 2, 80], ['act', 2, -80], ['act', 2, -80], ['act', 3, 80]],
+    // must NOT win: every gap down (outer first, then inner first)
+    fails: [[['down', -1, 1.5]], [['down', 1, 1.5]]],
   },
   // ---- the second vaults (0.8.17): side quests further down the road (src/side.js). Each is an earlier vault drawn in
   // the mirror (the same rules, a new board) and stepped up: every egg must come home, a tighter clock, more thorns.

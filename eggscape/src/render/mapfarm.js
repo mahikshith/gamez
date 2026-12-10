@@ -206,6 +206,86 @@ const PROPS = [
 const PBOX = { // half width, height (units) of each prop's box
   farmhouse: [62, 120], washing: [46, 52], wheat: [52, 70], scarecrow: [18, 66], veg: [56, 40], plough: [56, 46], tree: [44, 120], bush: [26, 30], chicks: [56, 36], roosterPost: [24, 104], barrow: [30, 30],
 };
+// 2026-12-10 (mykee on 0.8.28: "the very bottom is plain stale green ... the road should be open"): World 1's ground goes on
+// under the start, as far as the camera can ever look (L.FOOT): the road comes in from off the map, and the foot is
+// dressed like the farm (spacious: soft fields, a few plots and trees, a fence along the road), never a flat fill
+function footSpots(L, plan) {
+  if (plan._foot) return plan._foot;
+  const u = L.u, y0 = plan.top + L.BH, sign = signBox(L);
+  return (plan._foot = fieldSpots(L, { x0: L.x0 + 30 * u, x1: L.x1 - 20 * u, y0: y0 + 40 * u, y1: y0 + L.FOOT - 10 * u }, 907, [sign], true));
+}
+// spots for the farm's dressing in a box (map coordinates): trees, bushes, plots, a barrow ... on a loose grid with open
+// grass between, never on the road (road: the column's road runs through the box) or a kept box
+function fieldSpots(L, B, seed, keep, road) {
+  const u = L.u, R = rng(seed), out = [], gx = 104 * u, gy = 96 * u;
+  const clearRoad = (x, y, hw, h) => { if (!road) return true; for (let k = 0; k <= 4; k++) { const yy = y - (h * k) / 4, rx = L.pathX(yy); if (Math.abs(x - rx) < L.roadW * 0.5 + hw + 14 * u) return false; } return true; };
+  const kinds = ['tree', 'tree', 'bush', 'tree', 'plough', 'bush', 'veg', 'tree', 'stump', 'wheat', 'bush', 'barrow', 'tree', 'log'];
+  for (let y = B.y0, row = 0; y < B.y1; y += gy, row++) {
+    for (let x = B.x0 + (row % 2) * gx * 0.5; x < B.x1; x += gx) {
+      if (R() < 0.5) continue; // (open grass between)
+      const k = kinds[Math.floor(R() * kinds.length)], sz = k === 'tree' ? 0.75 + R() * 0.3 : k === 'bush' ? 0.9 + R() * 0.4 : 0.8 + R() * 0.25;
+      const px = x + (R() - 0.5) * gx * 0.4, py = y + (R() - 0.5) * gy * 0.3, hw = (PBOX[k] ? PBOX[k][0] : 30) * u * sz, h = (PBOX[k] ? PBOX[k][1] : 40) * u * sz;
+      if (px - hw < B.x0 - 20 * u || px + hw > B.x1 + 20 * u) continue;
+      if (!clearRoad(px, py, hw, h)) continue;
+      if (keep.some((q) => px - hw < q.x1 + 8 * u && px + hw > q.x0 - 8 * u && py - h < q.y1 + 8 * u && py > q.y0 - 8 * u)) continue;
+      if (out.some((o) => Math.abs(o.x - px) < (o.hw + hw) * 0.9 && Math.abs(o.y - py) < Math.max(o.h, h) * 0.6)) continue;
+      out.push({ k, x: px, y: py, s: sz, o: k === 'tree' && R() < 0.35 ? { fruit: true } : {}, hw, h });
+    }
+  }
+  return out;
+}
+function fieldGround(c, L, B, seed, n) {
+  const u = L.u, R = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const fx = B.x0 + (B.x1 - B.x0) * ((i + 0.3 + R() * 0.4) / n), fy = B.y0 + (B.y1 - B.y0) * (0.18 + R() * 0.62), rx = (90 + R() * 80) * u, ry = (36 + R() * 26) * u, col = i % 2 ? P.g2 : P.g1;
+    const pts = wobble(fx, fy, rx, ry, 9, 0.12, seed + 300 + i);
+    c.save(); c.translate(0, 6 * u); blobPath(c, pts); c.fillStyle = 'rgba(52,96,30,0.16)'; c.fill(); c.restore();
+    blobPath(c, pts); c.fillStyle = lg(c, fx - rx, fy - ry, fx + rx * 0.4, fy + ry, [lt(col, 0.14), col, mix(col, P.g3, 0.5)]); c.fill();
+  }
+}
+function fieldTufts(c, L, B, seed, n, road) {
+  const u = L.u, R = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const x = B.x0 + R() * (B.x1 - B.x0), y = B.y0 + R() * (B.y1 - B.y0);
+    if (road && Math.abs(x - L.pathX(y)) < L.roadW * 0.5 + 10 * u) continue;
+    tuft(c, x, y, (5 + R() * 4) * u, P.g3, P.g1, R);
+    if (R() < 0.3) { c.beginPath(); c.arc(x + 4 * u, y - 5 * u, 1.8 * u, 0, TAU); c.fillStyle = R() < 0.5 ? '#ffffff' : '#ffd84a'; c.fill(); }
+  }
+}
+function fieldProps(c, L, list) { for (const p of list.filter((q) => !(q.k === 'plough' || q.k === 'veg' || q.k === 'wheat')).sort((a, b) => a.y - b.y)) prop(c, { ...p, o: p.o.fruit ? { fruit: '#e8402e' } : {} }, L.u); }
+function fieldPatches(c, L, list) { for (const p of list) if (p.k === 'plough' || p.k === 'veg' || p.k === 'wheat') patch(c, p, L.u); }
+function footGround(c, L, plan) {
+  const y0 = plan.top + L.BH;
+  fieldGround(c, L, { x0: L.x0, x1: L.x1, y0, y1: y0 + L.FOOT }, 911, 6);
+  fieldPatches(c, L, footSpots(L, plan));
+}
+function footProps(c, L, plan) {
+  const u = L.u, y0 = plan.top + L.BH, y1 = y0 + L.FOOT;
+  // a fence along both sides of the road as it comes in, with gaps
+  for (const sd of [-1, 1]) {
+    let run = [];
+    for (let y = y0 + 30 * u; y < y1; y += 14 * u) {
+      const gap = Math.floor((y - y0) / (120 * u)) % 3 === (sd > 0 ? 1 : 2);
+      if (gap) { if (run.length > 1) fenceRun(c, run, u * 0.85); run = []; continue; }
+      run.push([L.pathX(y) + sd * (L.roadW * 0.5 + 12 * u), y]);
+    }
+    if (run.length > 1) fenceRun(c, run, u * 0.85);
+  }
+  fieldTufts(c, L, { x0: L.x0, x1: L.x1, y0: y0 + 20 * u, y1: y1 - 10 * u }, 913, 60, true);
+  fieldProps(c, L, footSpots(L, plan));
+}
+// 2026-12-10 (mykee on 0.8.28: "stale green"): the Farm's side rooms (not the trail's) are dressed like the farm itself:
+// soft fields, plots, a little orchard, bushes, tufts; spacious. sd: -1 left, 1 right; keep: boxes to stay off (doors, arms)
+export function paintFarmSide(c, L, sd, keep) {
+  const u = L.u, top = L.bandTop(0), BH = L.BH;
+  const B = sd < 0 ? { x0: L.x0 + 30 * u, x1: -40 * u, y0: top + 70 * u, y1: top + BH - 20 * u } : { x0: L.W + 40 * u, x1: L.x1 - 30 * u, y0: top + 70 * u, y1: top + BH - 20 * u };
+  if (B.x1 - B.x0 < 60 * u) return;
+  const seed = sd < 0 ? 921 : 941, list = fieldSpots(L, B, seed, keep, false);
+  fieldGround(c, L, B, seed + 1, 4);
+  fieldPatches(c, L, list);
+  fieldTufts(c, L, B, seed + 2, 40, false);
+  fieldProps(c, L, list);
+}
 function planProps(L, plan) {
   const u = L.u, A = L.A, top = plan.top, BH = L.BH, out = [];
   const boxes = plan.lms.map((m) => lmArt(m));
@@ -248,8 +328,11 @@ export function paintFarmBand(c, L, E) {
   const R0 = rng(0 * 31 + 5), ph = R0() * TAU, ph2 = R0() * TAU;
   const crest = (x) => E * 0.5 + Math.sin((x / W) * TAU * 1.3 + ph) * E * 0.28 + Math.sin((x / W) * TAU * 3.1 + ph2) * E * 0.12;
   c.save();
-  c.beginPath(); c.moveTo(L.x0, BH + E); for (let x = L.x0; x <= L.x1 + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(L.x1, BH + E); c.closePath();
-  c.fillStyle = lg(c, 0, E * 0.2, 0, BH + E, [P.g0, P.g1, P.g2, P.g3]); c.fill();
+  const FT = L.FOOT || 0; // 2026-12-10: the ground under the start (the road comes in from off the map)
+  c.beginPath(); c.moveTo(L.x0, BH + E + FT); for (let x = L.x0; x <= L.x1 + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(L.x1, BH + E + FT); c.closePath();
+  { const g = c.createLinearGradient(0, E * 0.2, 0, BH + E + FT), k = (BH + E - E * 0.2) / (BH + E + FT - E * 0.2); // (the band's own shading as it was; the foot holds the last green)
+    g.addColorStop(0, P.g0); g.addColorStop(k / 3, P.g1); g.addColorStop((2 * k) / 3, P.g2); g.addColorStop(k, P.g3); if (FT) g.addColorStop(1, mix(P.g3, P.g4, 0.25));
+    c.fillStyle = g; c.fill(); }
   c.save(); c.clip();
   c.translate(0, E - top); // map coordinates from here on
   const Y = (f) => top + f * BH, X = (f) => A.x + f * A.w;
@@ -271,7 +354,8 @@ export function paintFarmBand(c, L, E) {
   }
   // the warm light from the upper left, a touch of shade lower right
   c.fillStyle = rg(c, A.x + A.w * 0.1, top + BH * 0.1, 0, Math.max(A.w, BH) * 0.9, ['rgba(255,236,170,0.16)', 'rgba(255,236,170,0)']); c.fillRect(L.x0, top - E, L.x1 - L.x0, BH + E);
-  c.fillStyle = lg(c, 0, top + BH * 0.6, 0, top + BH, ['rgba(30,60,20,0)', 'rgba(30,60,20,0.12)']); c.fillRect(L.x0, top + BH * 0.6, L.x1 - L.x0, BH * 0.4);
+  c.fillStyle = lg(c, 0, top + BH * 0.6, 0, top + BH + FT, ['rgba(30,60,20,0)', 'rgba(30,60,20,0.08)', 'rgba(30,60,20,0.14)']); c.fillRect(L.x0, top + BH * 0.6, L.x1 - L.x0, BH * 0.4 + FT);
+  if (FT) footGround(c, L, plan);
   // ground under the landmarks: worn earth where the animals walk, the windmill's rise, the pond
   for (const m of plan.lms) groundFor(c, m, u);
   // patches (ploughed, vegetables, wheat) under the road
@@ -284,6 +368,7 @@ export function paintFarmBand(c, L, E) {
   // the props, far to near
   const list = props.filter((p) => !(p.k === 'plough' || p.k === 'veg' || p.k === 'wheat' || p.k === 'chicks')).sort((a, b) => a.y - b.y);
   for (const p of list) { try { prop(c, p, u); } catch (_) { /* a prop never breaks the map */ } }
+  if (FT) { try { footProps(c, L, plan); } catch (_) { /* never breaks the map */ } }
   c.restore();
   // the soft lit rim along the crest
   c.beginPath(); for (let x = L.x0; x <= L.x1 + 8; x += 8) { const y = crest(x); if (x === L.x0) c.moveTo(x, y); else c.lineTo(x, y); }
@@ -417,7 +502,7 @@ function roadPts(L, y0, y1, off) { // an offset curve along the road (map coords
 }
 function strokeLine(c, pts) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); }
 function farmRoad(c, L, plan) {
-  const u = L.u, top = plan.top, rw = L.roadW, y0 = top - 70 * u, yEnd = L.stops[0].y + L.BH * 0.12;
+  const u = L.u, top = plan.top, rw = L.roadW, y0 = top - 70 * u, yEnd = L.FOOT ? top + L.BH + L.FOOT + 40 * u : L.stops[0].y + L.BH * 0.12; // (2026-12-10, mykee: "the road should be open": it runs on off the map's foot, no rounded end)
   const mid = roadPts(L, y0, yEnd, 0);
   c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
   // soft dark verge, then the packed dirt in three tones, light along the crown of the road
@@ -1237,7 +1322,7 @@ function wheatSway(ctx, wh, sy, u, t, calm) {
 }
 
 // 0.8.10: the Farm as the first entry of the places registry (mapscene.js PLACES)
-export const PLACE = { landmarks: LMS, paintBand: paintFarmBand, drawLive: drawFarmLive, drawFront: drawFarmFront, stop: farmStop, drawLandmark: drawFarmLandmark, drawPlaque: drawFarmPlaque };
+export const PLACE = { landmarks: LMS, paintBand: paintFarmBand, paintSide: paintFarmSide, drawLive: drawFarmLive, drawFront: drawFarmFront, stop: farmStop, drawLandmark: drawFarmLandmark, drawPlaque: drawFarmPlaque };
 
 // ------------------------------------------------------------------ 0.8.23 THE FARM'S STAR TRAIL: its own piece of map
 // (maptrail.js landPlan): the Sunflower Field. Painted once into a canvas the size of the screen: the farm's rolling

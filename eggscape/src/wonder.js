@@ -874,7 +874,7 @@ export function createWonder(env) {
       if (vert) { // 0.8.17 landscape: a tall tile per section, the picture big on top, the words and the stars (or the arrow) under it
         const ns = clamp(rowW * 0.08, 19 * u, 25 * u), ps = clamp(rowW * 0.055, 13 * u, 16 * u), lines = wrapText(L.pitch, ps, rowW - 28 * u).slice(0, 2), foot = 34 * u;
         const wordsH = ns * 1.2 + 4 * u + lines.length * ps * 1.2, vts = Math.max(40 * u, Math.min(rowW * 0.62, fh - wordsH - foot - 34 * u, 190 * u)), blk = vts + 12 * u + wordsH + 10 * u + foot, y0 = fy + (fh - blk) / 2, cx = x + rowW / 2;
-        if (L.album) env.albumIcon(ctx, cx, y0 + vts / 2, vts, t); else drawExtraIcon(ctx, key, cx, y0 + vts / 2, vts, t, { calm: sv.calm });
+        if (L.album) env.albumIcon(ctx, cx, y0 + vts / 2, vts, t); else drawExtraIcon(ctx, L.wonder && L.wonder.kind === 'run' ? 'run' : key, cx, y0 + vts / 2, vts, t, { calm: sv.calm });
         const wy = y0 + vts + 12 * u;
         ui.text(L.name, cx, wy + ns * 0.58, { size: ns, align: 'center', color: '#fff', stroke: face.line, strokeW: 3 * u, group: grp, tag: 'wvname:' + key, maxW: rowW - 20 * u });
         lines.forEach((l, i) => ui.text(l, cx, wy + ns * 1.2 + 4 * u + ps * 0.6 + i * ps * 1.2, { size: ps, align: 'center', color: 'rgba(255,255,255,0.9)', group: grp, tag: 'wvpitch:' + key + i, maxW: rowW - 20 * u }));
@@ -885,7 +885,7 @@ export function createWonder(env) {
         if (L.album && env.albumLead) env.albumLead(SC, ry + SC.y - vt, { x, y: ry, w: rowW, h: rowH }, vb - vt);
         return;
       }
-      if (L.album) env.albumIcon(ctx, tx + ts / 2, fy + fh / 2, ts, t); else drawExtraIcon(ctx, key, tx + ts / 2, fy + fh / 2, ts, t, { calm: sv.calm });
+      if (L.album) env.albumIcon(ctx, tx + ts / 2, fy + fh / 2, ts, t); else drawExtraIcon(ctx, L.wonder && L.wonder.kind === 'run' ? 'run' : key, tx + ts / 2, fy + fh / 2, ts, t, { calm: sv.calm });
       // the right edge: three stars on a dark pill, or a round chevron for Practice
       const sr = Math.min(8.5 * u, rowW / 40), pillW = sr * 8.6, rightW = prac ? 30 * u : pillW;
       const rx = x + rowW - 14 * u - rightW / 2, cy = fy + fh / 2;

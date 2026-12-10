@@ -11,7 +11,7 @@ const INK = '#2a1408';
 
 const SKY = {
   planet: ['#1a1d5c', '#5a3fb0'], plan: ['#2f86c0', '#8fd8f0'], mama: ['#ffb45a', '#d8682c'],
-  twin: ['#2f9a5c', '#9be4a8'], hatch: ['#ffe082', '#f0a030'], practice: ['#3a9b4a', '#a0dc80'],
+  twin: ['#2f9a5c', '#9be4a8'], hatch: ['#ffe082', '#f0a030'], practice: ['#3a9b4a', '#a0dc80'], run: ['#7a3a1e', '#e0883a'],
 };
 
 function rr(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
@@ -151,7 +151,18 @@ function practice(c, s, t) {
   c.restore();
 }
 
-const SCENE = { planet, plan, mama, twin, hatch, practice };
+// Thorn Mill (2026-12-10, the World 1 vault rebuilt): a ring turning by itself, a red thorn sliding to and fro on its rim,
+// an egg waiting inside
+function run(c, s, t) {
+  const r = s * 0.3, rot = t * 0.6;
+  miniVault(c, 0, s * 0.02, r, rot, s);
+  const a = rot + 2.2 + Math.sin(t * 1.6) * 0.7, tx = Math.cos(a) * r, ty = s * 0.02 + Math.sin(a) * r, nx = -Math.cos(a), ny = -Math.sin(a), px = -ny, py = nx, h = s * 0.12, w = s * 0.06;
+  c.beginPath(); c.moveTo(tx + px * w, ty + py * w); c.lineTo(tx + nx * h, ty + ny * h); c.lineTo(tx - px * w, ty - py * w); c.closePath(); outlined(c, s * 0.022, '#e0402a');
+  c.beginPath(); c.moveTo(tx + px * w * 0.4, ty + py * w * 0.4); c.lineTo(tx + nx * h * 0.7, ty + ny * h * 0.7); c.lineWidth = s * 0.012; c.strokeStyle = 'rgba(255,220,200,0.8)'; c.stroke();
+  for (let i = 0; i < 2; i++) { const q = rot + 1.2 + i * 0.35; c.beginPath(); c.arc(0, s * 0.02, r + s * 0.1, q, q + 0.25); c.lineWidth = s * 0.02; c.strokeStyle = 'rgba(255,240,200,0.7)'; c.stroke(); } // its turn
+}
+
+const SCENE = { planet, plan, mama, twin, hatch, practice, run };
 
 // key: 'planet' | 'plan' | 'mama' | 'twin' | 'hatch' | 'practice'. Returns false for a key it does not know.
 export function drawExtraIcon(c, key, cx, cy, s, t = 0, o = {}) {
