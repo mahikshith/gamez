@@ -112,6 +112,12 @@ function wayAlong(C, n, lead, minGap, R) {
     const pt = { ...at(sv), stop: k < n ? 1 : 0, chest: k === n ? 1 : 0 }; way.push(pt);
     if (k < n) stops.push(pt); else chest = pt;
   }
+  // 2026-12-10 (the overlap audit at 412x915): the chest's box is taller than a stop's; when the last stop sits close, the chest
+  // steps on along the road's last heading until the two boxes clear (it stood on stop 9 of the Farm's trail)
+  if (stops.length && chest) {
+    const ls = stops[stops.length - 1], need = R * 3.4, d = Math.hypot(chest.x - ls.x, chest.y - ls.y), e = C[C.length - 1], f = C[Math.max(0, C.length - 4)], l = Math.hypot(e.x - f.x, e.y - f.y) || 1;
+    if (d < need) { const m = need - d; chest.x += ((e.x - f.x) / l) * m; chest.y += ((e.y - f.y) / l) * m; } // (the same point is the way's last: the road follows it)
+  }
   const all = [...stops, chest];
   for (let i = 0; i < all.length; i++) for (let j = i + 2; j < all.length; j++) if (Math.hypot(all[i].x - all[j].x, all[i].y - all[j].y) < Math.max(minGap, R * 2.5)) return null;
   return { way, stops, chest };

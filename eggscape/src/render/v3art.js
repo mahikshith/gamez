@@ -386,10 +386,12 @@ export function drawEagle(ctx, cx, cy, s, t = 0, opts = {}) {
     }
 
     // far wing (behind everything), shoulder a little higher and further back
-    const folded = (P.fold || 0) > 0.55; // tucked wings are drawn as folded leaves along the back
+    // tucked wings are drawn as folded leaves along the back. 2026-12-10 (mykee: "not smooth"): between a spread pose and a
+    // folded one (perch, dive, dazed) the two wing drawings cross-fade over fold 0.4..0.7 instead of snapping at 0.55
+    const fa = clamp(((P.fold || 0) - 0.4) / 0.3, 0, 1);
+    const both = (spread, tuck) => { if (fa <= 0) { spread(); return; } if (fa >= 1) { tuck(); return; } const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * (1 - fa); spread(); ctx.globalAlpha = a0 * fa; tuck(); ctx.globalAlpha = a0; };
     const fW = wingFrame(4, -10, -6, P.eF, -1, 0, P.tw);
-    if (folded) foldedWing(ctx, 6, -13, 62, true, ow, -0.06 + (P.eF - 20) * 0.004);
-    else eagleWing(ctx, P, fW.S, fW.U, fW.V, fW.N, true, ow, t);
+    both(() => eagleWing(ctx, P, fW.S, fW.U, fW.V, fW.N, true, ow, t), () => foldedWing(ctx, 6, -13, 62, true, ow, -0.06 + (P.eF - 20) * 0.004));
 
     // tail: seven white feathers fanned in the tail plane; a bank tilts the fan toward or away from us
     const tailA = (180 + P.lift) * D2R, rr = roll * D2R;
@@ -566,8 +568,7 @@ export function drawEagle(ctx, cx, cy, s, t = 0, opts = {}) {
 
     // near wing: in front of the body; its root disappears under the scapular feathers
     const nW = wingFrame(5, -8, 6, P.eN, 1, 0, P.tw);
-    if (folded) foldedWing(ctx, 9, -6, 66, false, ow, 0.05 + (P.eN - 20) * 0.003);
-    else eagleWing(ctx, P, nW.S, nW.U, nW.V, nW.N, false, ow, t);
+    both(() => eagleWing(ctx, P, nW.S, nW.U, nW.V, nW.N, false, ow, t), () => foldedWing(ctx, 9, -6, 66, false, ow, 0.05 + (P.eN - 20) * 0.003));
     // scapulars: a patch of body feathers laid over the wing root, so wing and body are one surface
     const sx = nW.S[0], sy = nW.S[1];
     const sc = new Path2D();

@@ -175,8 +175,10 @@ const F = M.FAUCETS, day = '2026-12-04';
 // ---- C11. difficulty untouched: a level plays identically before and after this task (the same events, the same eggs)
 {
   const h32 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
-  // recorded from the code before 2026-12-04's coin leaks task, with the same fixed inputs
-  const BEFORE = {"1:medium": "7baf89cf", "1:hard": "988df8bd", "1:easy": "cd9908bb", "5:medium": "801dbc91", "5:hard": "8dd83aab", "5:easy": "8573802", "12:medium": "f6dabf2b", "12:hard": "f4404f13", "12:easy": "96e85b1c", "24:medium": "eb3bdc44", "24:hard": "fe293b78", "24:easy": "e6b9f8a5", "36:medium": "dd8f408a", "36:hard": "cc591cd9", "36:easy": "1864bd0f", "48:medium": "9dfd2d93", "48:hard": "3bc6eb22", "48:easy": "97638cc6", "60:medium": "b93fec82", "60:hard": "74cf6283", "60:easy": "89270e50"};
+  // recorded from the code before 2026-12-04's coin leaks task, with the same fixed inputs. 2026-12-10: 36:easy re-recorded
+  // after mykee's "make the eagle more aggressive" (sim.js EAGLE_T / EAGLE_AGGRO): an intended change to the eagle, not a coin
+  // leak (LEAKS_HASH=1 prints every hash)
+  const BEFORE = {"1:medium": "7baf89cf", "1:hard": "988df8bd", "1:easy": "cd9908bb", "5:medium": "801dbc91", "5:hard": "8dd83aab", "5:easy": "8573802", "12:medium": "f6dabf2b", "12:hard": "f4404f13", "12:easy": "96e85b1c", "24:medium": "eb3bdc44", "24:hard": "fe293b78", "24:easy": "e6b9f8a5", "36:medium": "dd8f408a", "36:hard": "cc591cd9", "36:easy": "ab4c67e9", "48:medium": "9dfd2d93", "48:hard": "3bc6eb22", "48:easy": "97638cc6", "60:medium": "b93fec82", "60:hard": "74cf6283", "60:easy": "89270e50"};
   const diff = [];
   for (const id of [1, 5, 12, 24, 36, 48, 60]) for (const [mode, heat] of [['medium', null], ['hard', { k: 1.3, more: 1, slack: 0 }], ['easy', { k: 1, more: 0, slack: 0.25 }]]) {
     const L = PAC.dealLevel(LEVELS.find((l) => l.id === id), heat);
@@ -192,7 +194,8 @@ const F = M.FAUCETS, day = '2026-12-04';
       sim.events.length = 0;
     }
     const eggs = sim.aliveEggs().map((e) => { const p = e.body.getPosition(); return p.x.toFixed(4) + ',' + p.y.toFixed(4); });
-    if (h32(log.join('|') + '#' + eggs.join(';') + '#' + sim.state + sim.t.toFixed(3)) !== BEFORE[`${id}:${mode}`]) diff.push(`${id}:${mode}`);
+    const hh = h32(log.join('|') + '#' + eggs.join(';') + '#' + sim.state + sim.t.toFixed(3)); if (process.env.LEAKS_HASH) console.log('hash', `${id}:${mode}`, hh);
+    if (hh !== BEFORE[`${id}:${mode}`]) diff.push(`${id}:${mode}`);
   }
   ok(!diff.length, `21 plays (levels 1 to 60, three modes and heats) end exactly as before: the same events, the same eggs${diff.length ? ' | differ: ' + diff.join(' ') : ''}`);
 }

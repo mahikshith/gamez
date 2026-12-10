@@ -849,7 +849,8 @@ export function createWonder(env) {
     // 0.8.17: the combo album (env.album, main.js) sits under Practice in the same row style, its own heading
     const AL = env.album ? env.album() : null, nSec = AL ? 3 : 2;
     // 0.8.17: the vaults are side quests on the map now; one row leads there (main.js 'xs:side': the first open one)
-    const n = 1, wvRows = 1, nRows = wvRows + 1 + (AL ? 1 : 0);
+    const MAMA = wonderByKey('mama'), n = 1, wvRows = MAMA ? 2 : 1, // 2026-12-10 (mykee 17:01: "move Mama's Call into the extras"): off the map, played from here
+       nRows = wvRows + 1 + (AL ? 1 : 0);
     // frame818 (owner: no empty bands, even gaps): upright, the rows share the whole safe height, one equal gap g0 above the
     // first heading, between the sections and under the last row; a short phone that cannot fit them at 84 units scrolls
     const g0 = clamp((vb - vt) * 0.028, 12 * u, 24 * u);
@@ -911,7 +912,7 @@ export function createWonder(env) {
     };
     // 0.8.17 (mykee: landscape "too much empty UI space"; the one column used half the width): on its side each section
     // is a column of its own, its heading over one tall tile, the three side by side over the page's whole width and height
-    const SECS = [['Wonder Vaults', 'extras:wv', 'BONUS', { side: true, key: '_side', name: 'Bonus vaults', pitch: 'Side quests on the map' }], ['Practice', 'extras:practice', null, { practice: true, key: '_practice', name: 'Practice', pitch: 'Try any villain or power' }],
+    const SECS = [['Wonder Vaults', 'extras:wv', 'BONUS', { side: true, key: '_side', name: 'Bonus vaults', pitch: 'Side quests on the map' }], ...(MAMA ? [['Play anytime', 'extras:mama', null, MAMA]] : []), ['Practice', 'extras:practice', null, { practice: true, key: '_practice', name: 'Practice', pitch: 'Try any villain or power' }],
       ...(AL ? [['Collection', 'extras:album', `${AL.n} / ${AL.total}`, { album: true, key: '_album', name: 'Combo album', pitch: AL.pitch, fresh: AL.fresh }]] : [])];
     if (wide) {
       const cw = (listW - colGap * (SECS.length - 1)) / SECS.length, rh = vb - vt - 4 * u - headH - 6 * u - Math.max(pad, 12 * u);
@@ -920,6 +921,7 @@ export function createWonder(env) {
     head('Wonder Vaults', y, 'extras:wv', 'BONUS');
     y += headH;
     row({ side: true, key: '_side', name: 'Bonus vaults', pitch: 'Side quests on the map' }, lx, y);
+    if (MAMA) row(MAMA, lx, y + rowH0 + gap);
     y += wvRows * rowH0 + (wvRows - 1) * gap + secGap;
     head('Practice', y, 'extras:practice');
     y += headH;

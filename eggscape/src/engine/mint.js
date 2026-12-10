@@ -395,7 +395,7 @@ export function gateBuy(k, { stars, perEnv, coins, open, bossPassed }) {
 // for coins (main.js replayPick, the Get more sheet). Unlock Everything ($2.99) opens every level: no toll (it is what
 // he bought).
 export const TOLL = { share: 0.6, step: 50,
-  wins: [3.75, 3.85, 3.9, 4, 4.05, 4.15, 4.2, 4.3, 4.35],
+  wins: [3, 3.85, 3.9, 4, 4.05, 4.15, 4.2, 4.3, 4.35],
   why: 'progress costs most of what playing a world pays; the rest buys a few things over the whole road' };
 // the coin toll in front of world k (0-based; world 0 has none)
 export const tollPrice = (k) => { const w = TOLL.wins[int(k) - 1]; return int(k) >= 1 && w > 0 ? Math.max(TOLL.step, Math.round((w * typicalWin()) / TOLL.step) * TOLL.step) : 0; };

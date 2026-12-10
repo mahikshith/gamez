@@ -211,7 +211,12 @@ const PECK_T = 0.6; // s a chick rests on a blunt cluster before it pecks it awa
 // eagle (G48): lock = shadow lock-on (x PRED.warn), dive = longest swoop, daze after a slam, carry = longest
 // wait for a high opening, perch = idle time before it lands on the vault. Per mode: daze x, drop = crack-ladder
 // rings a dropped catch counts as (1 crack every mode), dive speed x
-const EAGLE_T = { lap: 3.2, lock: 1.6, dive: 1.4, strike: 0.28, daze: 3, carry: 3.5, perch: 5 };
+// 2026-12-10 (mykee 16:51: "make the eagle more aggressive and more attacking"): it circles a shorter lap before it picks
+// a target (3.2 -> 2.2 s), stoops faster (1.4 -> 1.15 s), shakes off a daze sooner (3 -> 2.4 s), perches only after 3.5 s
+// with nothing to hunt (was 5), and attacks every 0.7 of the level's beat. The lock-on warning (lock) is NOT shortened:
+// the player keeps the same time to react that he has learned (fairness rule).
+const EAGLE_T = { lap: 2.2, lock: 1.6, dive: 1.15, strike: 0.28, daze: 2.4, carry: 3.5, perch: 3.5 };
+const EAGLE_AGGRO = 0.7; // its attack beat (level.eagle.every) is multiplied by this
 const EAGLE_MODE = { easy: { daze: 1.25, drop: 3, speed: 0.85 }, medium: { daze: 1, drop: 2, speed: 1 }, hard: { daze: 0.8, drop: 2, speed: 1.12 } };
 const EAGLE_REACH = 0.7; // m: talons reach an egg this far (centre) from an opening in the outer ring
 export const EAGLE_LEN = 3.0; // m, beak to tail: the art's size, and so where its talons are (EL below)
@@ -1478,7 +1483,7 @@ export class Sim {
     {
       const R = this.outerR, L = { eagle: spec }; // it sweeps in from off screen, high on one side
       this.eagle = {
-        every: (L.eagle.every ?? 10) / this.ag, phase: 'away', t: L.eagle.delay ?? 6, next: 0, x: sd * (R + 9), y: R + 4, vx: -sd * 6, vy: -1, face: -sd, bank: 0,
+        every: ((L.eagle.every ?? 10) * EAGLE_AGGRO) / this.ag, phase: 'away', t: L.eagle.delay ?? 6, next: 0, x: sd * (R + 9), y: R + 4, vx: -sd * 6, vy: -1, face: -sd, bank: 0,
         tk: null, tid: 0, tph: 0, tx: 0, ty: 0, dtx: 0, dty: 0, mx: 0, my: 0, cx: 0, cy: 0, side: 1, lk: 0, dur: 1, reach: 0, exp: 0, res: null,
         carry: null, cid: 0, ctype: null, ct: 0, ox: 0, oy: 0, yx: 0, yy: 0, dzx: 0, dzy: 0, dk: '', dropId: 0, dropT: 0, dropArm: 0, idle: 0, n: 0, end: null, scr: 0, last: null, sx: 0, sy: 0,
       };
@@ -2388,7 +2393,8 @@ export class Sim {
         // every time. The first slam it shakes off (it climbs, scowling); a second slam within 12 s dazes it. A bounce off a
         // shield or a decoy (the player's own power) still dazes it at once.
         else if (E.res === 'bounce' || (E.res === 'slam' && this.t - (E.slT ?? -99) < 12)) { E.slT = -99; this.eagleDaze(null); }
-        else if (E.res === 'slam') { E.slT = this.t; E.phase = 'up'; E.t = 1.6; this.emit('eagleMiss', { x: E.x, y: E.y, why: 'slam' }); }
+        else if (E.res === 'slam') { E.slT = this.t; E.phase = 'up'; E.t = 1.2; E.next = Math.min(E.next, 1.4); // (it comes straight back for another go)
+          this.emit('eagleMiss', { x: E.x, y: E.y, why: 'slam' }); }
         else { E.phase = 'up'; E.t = 1.4; }
         return;
       }
