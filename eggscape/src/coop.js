@@ -71,6 +71,15 @@ export const MODE_INFO = {
     rules: ['Turn your rings to roll eggs into your nest', 'Every 20 s a wave of snakes hits both vaults', 'Each egg you save adds a snake to your friend\'s next wave'],
     goal: 'Most eggs after 4 waves wins' },
 };
+// 2026-12-10 THE COMIC CARDS (mykee 07:32 "the instructions should be easy to follow and should be cool", 07:54 "go ahead
+// with the co-op instructions that u have shown"): one move per card, a big comic word, a moving picture, one short line;
+// the last card is always WIN! with the game's goal. (pic: which moving picture, main.js coopHowPic)
+export const COMIC = {
+  clock: [{ word: 'SAVE!', line: 'Turn your rings. Roll eggs into your nest', pic: 0 }, { word: 'HURRY!', line: 'No egg for a while? The doors slam shut', pic: 1 }, { word: 'BURST!', line: 'One egg home: +5 s and every door opens', pic: 2 }],
+  pest: [{ word: 'SAVE!', line: 'Turn your rings. Roll eggs into your nest', pic: 0 }, { word: 'SEND!', line: 'Each egg earns a chick. Tap it to hit your friend', pic: 1 }, { word: 'SWAT!', line: 'Something flying at you? Tap it back!', pic: 2 }],
+  mirror: [{ word: 'RACE!', line: 'Same vault for both. Clear it first to win the round', pic: 0 }, { word: 'CHARGE!', line: 'Move eggs out to fill your power bar', pic: 1 }, { word: 'SEND!', line: 'Send a villain or a Wormhole. Tap what comes at you!', pic: 2 }],
+  waves: [{ word: 'SAVE!', line: 'Turn your rings. Roll eggs into your nest', pic: 0 }, { word: 'WAVES!', line: 'Every 20 s a wave of snakes hits both vaults', pic: 1 }, { word: 'SEND!', line: 'Each egg you save: +1 snake in your friend\'s next wave', pic: 2 }],
+};
 export const PEST_INFO = {
   villain: { name: 'Snake', line: 'It raids your eggs' }, // (the card's villain: a snake or the eagle, main.js CO.vk)
   worm: { name: 'Wormhole', line: 'Keep your eggs away from it' },
