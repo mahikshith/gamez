@@ -19,6 +19,7 @@ const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fa
   const L = [{ target: 2 }, { target: 2, bossFight: true }, { target: 3 }, { target: 2, twist: 'x' }, { target: 2 }];
   ok(JSON.stringify(CP.coopPool(L, 5)) === '[0,2,4]', 'the pool leaves out boss fights and twists');
   ok(JSON.stringify(CP.coopPool(L, 1)) === '[0]', 'the pool keeps to the levels the player opened');
+  ok(JSON.stringify(CP.coopPool([{ target: 2 }, { target: 2, raccoon: { delay: 3 } }], 2)) === '[0]', 'no raccoon vaults: his yard is where the cards sit');
   const d = CP.deck([0, 2, 4], 7, 12); let rep = false; for (let i = 1; i < d.length; i++) if (d[i] === d[i - 1]) rep = true;
   ok(d.length === 12 && !rep, 'a deck never deals the same vault twice in a row');
   ok(JSON.stringify(CP.deck([0, 2, 4], 7)) === JSON.stringify(CP.deck([0, 2, 4], 7)), 'the same seed deals the same deck (Pest Swap: both play the same vaults)');
@@ -88,6 +89,42 @@ const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fa
   ok(CP.pestBounce(S, F.id) && F.to === 0, 'it can be bounced back');
   let l = []; for (let t = 0; t < 3 && !l.length; t += 0.05) l = CP.pestTick(S, 0.05);
   ok(l.length === 1 && l[0].kind === 'villain' && l[0].to === 0 && !l[0].blocked, 'it lands on the one it was bounced to');
+}
+{ // 2026-12-10 MIRROR RACE: three short rounds (Medium, then Hard), the power bar, the Snake and the Wormhole
+  const K = CP.COOP.mirror, S = CP.pestNew(undefined, true), M = S.mirror;
+  ok(CP.MODES.includes('mirror') && CP.MODE_INFO.mirror && CP.MODE_INFO.mirror.rules.length >= 2, 'Mirror Race is a game on the menu');
+  ok(CP.mirrorDiff(M) === 'medium' && S.p[0].picks.length === 0, 'Mirror Race: round 1 is Medium; no chicks are brought');
+  ok(CP.pestEgg(S, 0) === 0 && S.p[0].power === 0 && !S.over, 'Mirror Race: no egg counting toward powers or a goal');
+  ok(CP.pestSend(S, 0, 'worm') === null && CP.pestSend(S, 0, 'freeze') === null, 'an empty bar sends nothing');
+  CP.mirrorStep(M, 0, 3); ok(Math.abs(M.bar[0] - 3 * K.bar.ring) < 1e-9, 'three eggs out a ring in one twist fill the bar three times as fast');
+  const g = CP.mirrorStep(M, 0, 2); ok(g === 1 && CP.mirrorCan(M, 0, 'worm') && CP.mirrorCan(M, 0, 'villain') && !CP.mirrorCan(M, 0, 'wave'), 'a notch: a Snake or a Wormhole (the Snake Wave is a game of its own)');
+  CP.mirrorStep(M, 0, 50); ok(M.bar[0] === K.bar.max, 'the bar holds ' + K.bar.max + ' notches at most');
+  const W = CP.pestSend(S, 0, 'worm'); ok(W && W.kind === 'worm' && W.to === 1 && Math.abs(M.bar[0] - (K.bar.max - 1)) < 1e-9 && W.dur === K.worm.fly, 'a Wormhole costs a notch and flies at the other');
+  ok(CP.pestBounce(S, W.id) && W.to === 0, 'it can be tapped back too');
+  const M2 = CP.mirrorNew(); CP.mirrorTick(M2, 15); ok(Math.abs(M2.bar[0] - 1) < 1e-6 && Math.abs(M2.bar[1] - 1) < 1e-6, 'the bar fills on its own: a notch in 15 s');
+  const M3 = CP.mirrorNew(); M3.eggs = [2, 0]; CP.mirrorFill(M3, 1, 0.2); CP.mirrorFill(M3, 0, 0.2); ok(M3.bar[1] > M3.bar[0], 'the one behind fills it faster');
+  const R = CP.mirrorNew(); CP.mirrorEgg(R, 0); ok(R.eggs[0] === 1, 'an egg home is a point for the round');
+  ok(CP.mirrorRound(R, 1) && R.wins[1] === 1 && R.round === 1 && R.between > 0 && !R.over, 'cleared first: the round is won, a beat before the next');
+  ok(!CP.mirrorRound(R, 0) && CP.mirrorEgg(R, 0).gained === 0 && R.wins[0] === 0, 'between rounds nothing counts');
+  let ev = null; for (let t = 0; t < 5 && ev !== 'deal'; t += 0.1) ev = CP.mirrorTick(R, 0.1).ev;
+  ok(ev === 'deal' && R.eggs[0] === 0 && R.left === K.len && CP.mirrorDiff(R) === 'hard', 'the next round is dealt on Hard, the eggs and the clock fresh');
+  R.eggs = [1, 1]; ev = CP.mirrorTick(R, K.len + 1).ev; ok(ev === 'golden' && R.golden && !R.over, 'a tie at the bell: the golden egg');
+  ok(CP.mirrorEgg(R, 0).won && R.wins[0] === 1 && R.round === 2, 'the golden egg takes the round');
+  for (let t = 0; t < 5 && R.between > 0; t += 0.1) CP.mirrorTick(R, 0.1);
+  R.eggs = [0, 2]; ev = CP.mirrorTick(R, K.len + 1).ev; ok(ev === 'bell' && R.over && R.winner === 1 && R.wins[1] === K.need, 'at the bell the more eggs take it; first to ' + K.need + ' rounds wins the match');
+}
+{ // 2026-12-10 SNAKE WAVES: a wave on both vaults every so often, each bigger; eggs saved add snakes to the other's next
+  const K = CP.COOP.waves, W = CP.wavesNew();
+  ok(CP.MODES.includes('waves') && CP.MODE_INFO.waves, 'Snake Waves is a game on the menu');
+  ok(CP.wavesTick(W, K.first - 0.1).ev === null && CP.wavesNext(W, 0) === K.base[0], 'no wave before ' + K.first + ' s; the first is ' + K.base[0]);
+  const a = CP.wavesEgg(W, 0); ok(a.added && CP.wavesNext(W, 1) === K.base[0] + 1 && CP.wavesNext(W, 0) === K.base[0], 'an egg home adds a snake to the OTHER one\'s next wave');
+  for (let q = 0; q < 5; q++) CP.wavesEgg(W, 0); ok(CP.wavesNext(W, 1) === K.base[0] + K.extra, 'a few extra at most (' + K.extra + ')');
+  let r = CP.wavesTick(W, 0.2); ok(r.ev === 'wave' && r.k === 1 && r.n[1] === K.base[0] + K.extra && r.n[0] === K.base[0] && W.add[1] === 0, 'the wave hits both vaults at once, the extras on their side');
+  r = CP.wavesTick(W, K.every); ok(r.ev === 'wave' && r.k === 2 && r.n[0] === K.base[1], 'the next one is bigger');
+  for (let q = 0; q < 99 && !W.golden && !W.over; q++) CP.wavesTick(W, 1);
+  ok(W.over && W.winner === 0 && W.k === K.n, 'after ' + K.n + ' waves the more eggs win');
+  const T = CP.wavesNew(); CP.wavesEgg(T, 0); CP.wavesEgg(T, 1); for (let q = 0; q < 99 && !T.golden; q++) CP.wavesTick(T, 1);
+  ok(T.golden && !T.over && CP.wavesEgg(T, 1).won && T.winner === 1, 'a tie: the golden egg decides');
 }
 
 // ---------------------------------------------------------------- the pages

@@ -1470,8 +1470,13 @@ export class Sim {
       this.barriers.push(bar);
     }
     this.EM = EAGLE_MODE[this.mode];
-    if (L.eagle) {
-      const R = this.outerR, sd = (L.seed || 7) % 2 ? 1 : -1; // it sweeps in from off screen, high on one side
+    if (L.eagle) this.makeEagle(L.eagle, (L.seed || 7) % 2 ? 1 : -1);
+  }
+  // the eagle from its spec ({ every, delay }), sweeping in from off screen high on side sd: buildPredators, and the co-op
+  // visitor (addEagle)
+  makeEagle(spec, sd) {
+    {
+      const R = this.outerR, L = { eagle: spec }; // it sweeps in from off screen, high on one side
       this.eagle = {
         every: (L.eagle.every ?? 10) / this.ag, phase: 'away', t: L.eagle.delay ?? 6, next: 0, x: sd * (R + 9), y: R + 4, vx: -sd * 6, vy: -1, face: -sd, bank: 0,
         tk: null, tid: 0, tph: 0, tx: 0, ty: 0, dtx: 0, dty: 0, mx: 0, my: 0, cx: 0, cy: 0, side: 1, lk: 0, dur: 1, reach: 0, exp: 0, res: null,
@@ -1506,6 +1511,15 @@ export class Sim {
     const S = this.makeSnake({ delay: 0, brain: 'hunter', ...spec }, id, 1, skin);
     if (spec.ang != null) S.a = spec.ang;
     S.visit = spec.stay || 0; this.snakes.push(S); return S;
+  }
+  // 2026-12-10 co-op (mykee 08:17: "why do we have to include only snakes"): the eagle flung in from the other half. It
+  // hunts like the levels' eagle (the same rules), for `stay` s, then flies off; a vault with its own eagle is left alone
+  addEagle(spec = {}) {
+    if (this.eagle) return null;
+    if (!this.EM) this.EM = EAGLE_MODE[this.mode];
+    this.makeEagle({ every: spec.every ?? 7, delay: spec.delay ?? 0.6 }, spec.side || (this.rand() < 0.5 ? -1 : 1));
+    this.eagle.visit = spec.stay || 12;
+    return this.eagle;
   }
 
   predStep(dt) {
@@ -2289,7 +2303,8 @@ export class Sim {
   // All state is flat numbers/strings in this.eagle, so predState()/fullState() keep rewind and the planner exact.
   eagleStep(dt) {
     const E = this.eagle, R = this.outerR;
-    if (this.state !== 'play') { this.eagleEnd(dt); return; }
+    if (E.visit > 0 && (E.visit -= dt) <= 0 && this.state === 'play') { this.eagleFlee(true); E.left = 1; } // (a co-op visitor: its time is up, it flies off)
+    if (this.state !== 'play' || E.left) { this.eagleEnd(dt); if (E.left && E.t > 2.5) this.eagle = null; return; }
     if (E.warp) return; // v3.4: inside a warp gate (sim/warp.js moves it)
     E.t -= dt;
     if (E.next > 0) E.next -= dt;
