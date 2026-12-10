@@ -32,7 +32,7 @@ export function trailPlan(L) {
   L.trailKeep = (w) => trailKeep(L, w);
   const u = L.u, A = L.A, fw = L.roadW * 0.8, m = fw * 0.5 + 6 * u;
   for (const T of TRAILS) {
-    const w = T.w, { out: hard, soft } = blockers(L, w), keep = [...sideKeep(L, w), ...beanKeep(L, w)], top = L.bandTop(w);
+    const w = T.w, { out: hard, soft } = blockers(L, w, { noProps: true }), keep = [...sideKeep(L, w), ...beanKeep(L, w)], top = L.bandTop(w);
     let best = null;
     const order = [T.at, T.at + 1, T.at - 1, T.at + 2, T.at + 3, T.at - 2].filter((k) => k >= 0 && k < 5); // (never the boss's stop)
     for (const strict of [2, 1, 0, -1]) { // 2: clear of everything; 1: may cross a small prop; 0: may cross a landmark's corner too; -1: its end's cloud too (a crowded narrow screen)
@@ -47,7 +47,7 @@ export function trailPlan(L) {
         };
         for (const sd of st.x - A.x <= A.x1 - st.x ? [-1, 1] : [1, -1]) {
           const toEdge = sd < 0 ? st.x - A.x : A.x1 - st.x, edge = toEdge <= 180 * u;
-          for (const len of edge ? [toEdge + 16 * u] : strict > 0 ? [150 * u, 128 * u] : [150 * u, 128 * u, 110 * u, 96 * u]) for (const dy of [26, 12, 40, 0, 54, -12, 68, -26, -40].map((v) => v * u)) for (const gf of strict > 0 ? [0.56] : [0.56, 0.7, 0.44]) { // (2026-12-09: with the gate kept off landmarks, the last pass also tries shorter trails and the gate further along)
+          for (const len of edge ? [toEdge + 16 * u] : strict > 0 ? [150 * u, 128 * u] : [150 * u, 128 * u, 110 * u, 96 * u]) for (const dy of [26, 12, 40, 0, 54, -12, 68, -26, -40, 82, 96, -54].map((v) => v * u)) for (const gf of strict > 0 ? [0.56] : [0.56, 0.7, 0.44]) { // (2026-12-09: with the gate kept off landmarks, the last pass also tries shorter trails and the gate further along)
             if (best) break;
             const S = { x: st.x, y: st.y }, E = { x: st.x + sd * len, y: st.y + dy };
             const P = cubic(S, { x: S.x + sd * len * 0.4, y: S.y + dy * 0.15 }, { x: E.x - sd * len * 0.4, y: E.y }, E, 22), tot = plen(P);
@@ -65,8 +65,18 @@ export function trailPlan(L) {
             const end = edge ? { x: sd < 0 ? A.x + 20 * u : A.x1 - 20 * u, y: E.y } : { x: E.x, y: E.y };
             if (ok && !edge && !(free({ x0: end.x - 37 * u, x1: end.x + 37 * u, y0: end.y - 27 * u, y1: end.y + 20 * u }, true, strict >= 0) && end.x > A.x + 40 * u && end.x < A.x1 - 40 * u)) ok = false;
             if (!ok) continue;
+            // 2026-12-10 (mykee: the trail goes on sideways from the lock dial, "a single side arm as a whole"): a short
+            // branch runs on, level, from its end off the screen's edge where the grass there is clear, so the land beside
+            // the map meets it road to road when he swipes across (it ends with a level tangent: the run on is smooth)
+            let xedge = edge;
+            if (!edge) {
+              const X = sd < 0 ? A.x - 16 * u : A.x1 + 16 * u, nx = Math.max(2, Math.ceil(Math.abs(X - E.x) / (10 * u))), ext = [];
+              for (let q = 1; q <= nx; q++) ext.push({ x: E.x + ((X - E.x) * q) / nx, y: E.y });
+              const clear = ext.every((p) => { if (p.x < A.x + 2 || p.x > A.x1 - 2) return true; const b = { x0: p.x - m, x1: p.x + m, y0: p.y - m, y1: p.y + m }; return !hard.some((h) => hit(b, h)) && !keep.some((h) => hit(b, h)) && !roadHit(L, b, 3 * u); }); // (the run on keeps off every landmark, whatever the pass)
+              if (clear) { P.push(...ext); xedge = true; }
+            }
             const xs = P.map((p) => clamp(p.x, A.x, A.x1)), gb = gateBox(g, u);
-            best = { w, T, i, side: sd, P, len: tot, gate: { x: g.x, y: g.y }, end, edge, strict,
+            best = { w, T, i, side: sd, P, len: plen(P), gate: { x: g.x, y: g.y }, end: xedge ? { x: sd < 0 ? A.x + 20 * u : A.x1 - 20 * u, y: E.y } : end, edge: xedge, strict,
               box: { x0: Math.min(...xs, gb.x0), x1: Math.max(...xs, gb.x1), y0: Math.min(gb.y0, ...P.map((p) => p.y - m)), y1: Math.max(gb.y1, ...P.map((p) => p.y + m)) } };
           }
         }
@@ -75,6 +85,9 @@ export function trailPlan(L) {
     }
     if (best) out.push(best);
   }
+  // 2026-12-10: the Farm's small props (the farmhouse, the rooster's post) are placed again now that the branches are
+  // known, and keep off them (mapfarm planProps reads L.trailKeep): the branch runs on to the edge, they step aside
+  if (L._farm) L._farm.props = null;
   return out;
 }
 export const trailSpot = (L, w) => trailPlan(L).find((q) => q.w === w) || null;
@@ -208,7 +221,7 @@ export function drawTrailStub(ctx, L, q, sy, st, o = {}) {
   // 2026-12-10 (mykee: "show the complete map locked in, all the branches ... so people comprehend the vastness"): no cloud
   // at the branch's end any more. A signpost stands there with the land's own picture on a round board (it sways a
   // little): the way goes on to a real place, and a tap on the gate shows that land whole, locked
-  if (ck > 0) trailSign(ctx, q.end.x, q.end.y - sy, u, q.w, q.side, t, ck);
+  if (ck > 0 && !q.edge) trailSign(ctx, q.end.x, q.end.y - sy, u, q.w, q.side, t, ck); // (an arm that runs off the screen's edge needs no sign: the road itself goes on)
   return drawGate(ctx, q.gate.x + (o.shake || 0), q.gate.y - sy, { u, w: q.w, t, calm: o.calm, open: o.open == null ? (locked ? 0 : 1) : o.open, lockK: o.lockK == null ? (locked ? 0 : null) : o.lockK, glow: o.glow || 0, pieces: o.pieces, joined: o.joined, pulse: o.pulse, flash: o.flash, mk: o.mk, turn: o.turn });
 }
 

@@ -26,7 +26,7 @@ export const doorR = (L) => clamp(L.stopR * 1.0, 26 * L.u, 36 * L.u);
 export function doorBox(L) { const u = L.u, R = doorR(L); return { x0: -R - 5 * u, x1: R + 5 * u, y0: -R - 12 * u, y1: R + 24 * u }; }
 
 // what a side marker and its trail must keep clear of, in world w (map space)
-export function blockers(L, w) {
+export function blockers(L, w, o = {}) {
   const u = L.u, out = [], soft = [];
   for (let j = 0; j < L.stops.length; j++) {
     const st = L.stops[j]; if (Math.abs(st.w - w) > 1) continue;
@@ -38,7 +38,7 @@ export function blockers(L, w) {
     const sp = signSpot(L, k); out.push({ x0: sp.x - 90 * u, x1: sp.x + 90 * u, y0: sp.y - 38 * u, y1: sp.y + 24 * u }); // the world's sign
     const g = gateSpot(L, k); out.push({ ...g.box }, { x0: g.x - g.half - g.pw - 4 * u, x1: g.x + g.half + g.pw + 4 * u, y0: g.y - 58 * u, y1: g.y + 8 * u }); // its gate, board and coin button
   }
-  if (w === 0) for (const p of farmPlan(L).props || []) out.push({ ...p.box }); // 2026-12-09: the Farm's own props (the farmhouse, the rooster's post)
+  if (w === 0 && !o.noProps) for (const p of farmPlan(L).props || []) out.push({ ...p.box }); // 2026-12-09: the Farm's own props (the farmhouse, the rooster's post)
   for (const bi of chestsOf(L, w)) { const c = chestSpot(L, bi, L.A, u); out.push({ x0: c.x - c.cr * 1.2, x1: c.x + c.cr * 1.2, y0: c.y - c.cr * 1.5, y1: c.y + c.cr * 2.1 }); } // the boss's treasure chest (as drawn, with its OPEN! tag)
   const P = PLACES[w];
   if (P) { // a world painted as one place: its landmarks are hard, its small props soft
@@ -403,11 +403,15 @@ export function mapAudit(L, w) {
   if (P) for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m), t = 12 * u; B.push({ n: 'lm:' + m.kind, x0: r.x0 + t, x1: r.x1 - t, y0: r.y0 + t, y1: r.y1 - 4 * u }); } }
   for (const q of L._side || []) if (q.w === w && q.box) B.push({ n: 'door:' + q.key, ...q.box });
   { const T = L.trailKeep ? L.trailKeep(w) : []; if (T.length) B.push({ n: 'trailGate', ...T[0] }); }
+  { // 2026-12-10 the star trail's arm (its road, as wide as drawn, past its nest's box): nothing may stand on it
+    const q = (L._trail || []).find((p) => p.w === w), hw = L.roadW * 0.4 + 2 * u, st = q && L.stops[q.i];
+    if (q) for (let k = 0; k < q.P.length; k += 2) { const p = q.P[k]; if (Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 2.4 || p.x < L.A.x + hw || p.x > L.A.x1 - hw) continue; B.push({ n: 'arm', x0: p.x - hw, x1: p.x + hw, y0: p.y - hw, y1: p.y + hw }); }
+  }
   const bs = beanSpot(L, w); if (bs && bs.box) B.push({ n: 'bean', ...bs.box });
   const hit = [], A = L.A;
   for (let i = 0; i < B.length; i++) {
     const a = B[i]; if ((a.x0 < A.x - 2 * u || a.x1 > A.x1 + 2 * u) && !/^still:(tree|pine|peak|rock|coral|weed|cypress|swamp|lake|crystal|stalag)/.test(a.n)) hit.push([a.n, 'screenEdge']); // (big scenery may frame the screen's edge)
-    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (/^hen/.test(a.n) && b.n === 'stop' + a.n.slice(3) || /^hen/.test(b.n) && a.n === 'stop' + b.n.slice(3)) continue; if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
+    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (/^hen/.test(a.n) && b.n === 'stop' + a.n.slice(3) || /^hen/.test(b.n) && a.n === 'stop' + b.n.slice(3)) continue; if ((a.n === 'arm' || b.n === 'arm') && /^(arm|trailGate)$/.test(a.n === 'arm' ? b.n : a.n)) continue; if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
   }
   return { boxes: B, hit };
 }

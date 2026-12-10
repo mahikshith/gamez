@@ -1476,7 +1476,12 @@ function pointerDown(e) {
   G.touchAt = G.t; G.tourPause = null; G.tourShop = null; if (G.ppTour) G.ppTour.seq = -1; // 0.8.17 the tour: any touch ends its step (the tap still does its job)
   if (G.screen === 'levels' && G.gateMoment) G.gateMoment.skip = 1; // (0.8.21 gates821: a touch shows the gate moment's end at once)
   if (G.screen === 'levels' && G.mapTravel && !G.treasure) G.mapTravel = null; // a touch during the trip: the map is the player's now (not while the boss treasure sheet is up: the trip goes on after it)
-  if (G.screen === 'levels' && !G.settingsOpen && y > levelPageTop()) G.pdrag = { pid: e.pointerId, sc: G.mscroll, y0: y, s0: G.mscroll.y, moved: false, last: y, lt: performance.now(), v: 0, smp: [] }; // the world map scrolls by drag; a tap on a stop still presses
+  if (G.screen === 'levels' && !G.settingsOpen && y > levelPageTop()) {
+    // 2026-12-10 a star trail's arm in view: a sideways drag goes across to its land (and on the land, back); up and down still scrolls the map
+    const TV = G.trailView, q = TV ? (!TV.back && !TV.drag && !G.trailMo && !G.trailTook && !G.trailWalk ? MT.trailSpot(mapLayoutNow(), TV.w) : null) : panTrailAt();
+    if (q) { Object.assign(PAN, { w: q.w, side: q.side, from: TV ? 1 : 0, v: 0, y: 0 }); G.tpHint = null; G.pdrag = { pid: e.pointerId, cand: { x: PAN, y: TV ? null : G.mscroll }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] }; }
+    else if (!TV) G.pdrag = { pid: e.pointerId, sc: G.mscroll, y0: y, s0: G.mscroll.y, moved: false, last: y, lt: performance.now(), v: 0, smp: [] }; // the world map scrolls by drag; a tap on a stop still presses
+  }
   // 0.8.7: a finger put on a list that is still gliding catches it there (it used to keep sliding under the finger
   // until the finger moved), and that touch does not also press the button it happened to land on
   if (G.pdrag) { const pd0 = G.pdrag; for (const q of [pd0.sc, pd0.cand && pd0.cand.x, pd0.cand && pd0.cand.y]) if (q) { if (Math.abs(q.v) > 90) pd0.caught = true; q.v = 0; q.to = null; } if (pd0.caught) return; }
@@ -1558,7 +1563,7 @@ function pointerMove(e) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 9 * ui.u) {
         const ax = Math.abs(dx) > Math.abs(dy) ? (pd.cand.x ? 'x' : null) : (pd.cand.y ? 'y' : null);
         if (!ax) { G.pdrag = null; return; }
-        pd.ax = ax; pd.sc = pd.cand[ax]; pd.moved = true; ui.pressedId = null; pd.y0 = ax === 'x' ? x : y; pd.s0 = pd.sc.pager ? -pd.sc.x : grab(pd.sc, scrollLim());
+        pd.ax = ax; pd.sc = pd.cand[ax]; pd.moved = true; ui.pressedId = null; pd.y0 = ax === 'x' ? x : y; pd.s0 = pd.sc.pan ? 0 : pd.sc.pager ? -pd.sc.x : grab(pd.sc, scrollLim());
       }
     } else if (!pd.moved && Math.abs(y - pd.y0) > 9 * ui.u) { pd.moved = true; ui.pressedId = null; pd.y0 = y; pd.s0 = grab(pd.sc, scrollLim()); } // no jump by the 9 px slop
     if (pd.moved) {
@@ -1570,7 +1575,8 @@ function pointerMove(e) {
       if (pts.length) for (const q of pts) pd.smp.push([hx ? q.clientX : q.clientY, q.timeStamp || now]); else pd.smp.push([c, now]);
       while (pd.smp.length > 2 && now - pd.smp[0][1] > 100) pd.smp.shift();
       pd.last = c; pd.lt = now;
-      if (pd.sc.pager) (pd.sc.intro ? ipagerDrag : pagerDrag)(-(pd.s0 + (pd.y0 - c))); // the shop's pages (and the level card's two) follow the finger
+      if (pd.sc.pan) panDrag(c - pd.y0); // 2026-12-10 across to a star trail's land, under the finger
+      else if (pd.sc.pager) (pd.sc.intro ? ipagerDrag : pagerDrag)(-(pd.s0 + (pd.y0 - c))); // the shop's pages (and the level card's two) follow the finger
       else dragTo(pd.sc, pd.s0 + (pd.y0 - c) * (pd.ax === 'x' && pd.gain ? pd.gain : 1), scrollLim()); // follows the finger; past an end it stretches (scroll.js)
     }
     return;
@@ -1619,7 +1625,7 @@ function flingSpeed(pd) {
 function pointerUp(e) {
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   const pd = G.pdrag;
-  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && pd.sc.pager) (pd.sc.intro ? ipagerRelease : pagerRelease)(flingSpeed(pd)); else if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
+  if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && pd.sc.pan) panRelease(flingSpeed(pd)); else if (pd.moved && pd.sc && pd.sc.pager) (pd.sc.intro ? ipagerRelease : pagerRelease)(flingSpeed(pd)); else if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
   if (G.screen === 'wonder') wonder.pointerUp(e); // WONDER
   if (G.screen === 'coop') coopTouch('up', e); else playUp(e); // 0.8.25: a co-op half's finger goes to its half
   if (ui.pressedId && e.pointerId === G.pressPointer) {
@@ -9419,7 +9425,7 @@ function render() {
     ctx.fillRect(0, 0, W_, H_);
     return;
   }
-  if (G.screen === 'levels') { drawLevels(); menuFx(); drawToast(); if (G.settingsOpen) drawSettings(); drawModals(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // the map covers the screen: no vault drawn under it
+  if (G.screen === 'levels') { drawLevels(); tpHintHand(); menuFx(); drawToast(); if (G.settingsOpen) drawSettings(); drawModals(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // the map covers the screen: no vault drawn under it
   if (G.screen === 'spin') { drawSpin(); drawToast(); drawModals(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // 0.8.15: the Lucky Spin paints its own room too
   if (G.screen === 'store') { drawStoreScreen(); drawModals(); if (DEV || G.checkOverlaps) G.overlaps = ui.overlaps(); return; } // 2026-11-19: the shop paints its whole room edge to edge, so no vault is drawn under it (it was, every frame)
   // 2026-11-19 speed (older phones): behind the level page (blurred) and the win page (shaded, once its card is in) the
@@ -15379,7 +15385,7 @@ function trailSil(skin, h) {
   c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(58,40,110,0.9)'; c.fillRect(0, 0, h * 1.3, h * 1.3);
   G.trailSilC = { key, cv }; return cv;
 }
-function drawTrailPage(w, dx = 0, sliding = false) {
+function drawTrailPage(w, dx = 0, sliding = false, dy = 0, peek = false) {
   const u = ui.u, A = ui.A, pad = 14 * u, vt = levelPageTop(), vb = A.y1, wide = mapWide(), t = G.t, calm = save.calm, L = mapLayoutNow();
   const T = TRL.trailOf(w), q = MT.trailSpot(L, w), side = q ? q.side : -1, n = T.levels.length;
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u;
@@ -15404,8 +15410,12 @@ function drawTrailPage(w, dx = 0, sliding = false) {
     const s0 = WK.from < 0 ? 0 : PL.stopS[WK.from], s1 = PL.stopS[henK], dur = WK.dur || clamp(Math.abs(s1 - s0) / (170 * u), 0.9, 2.2), k = WK.t0 < 0 ? 0 : clamp((t - WK.t0) / dur, 0, 1);
     if (k >= 1 && !MO) { G.trailWalk = null; audio.play('hen_land'); } else walk = { s: s0 + (s1 - s0) * ss01(k), k, steps: Math.max(3, Math.round(Math.abs(s1 - s0) / (30 * u))) };
   } else if (WK && calm) G.trailWalk = null;
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W_, H_); ctx.clip(); ctx.translate(dx, 0);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W_, H_); ctx.clip(); ctx.translate(dx, dy);
   ctx.drawImage(cv, 0, 0, W_, H_);
+  if (Math.abs(dy) > 0.5) { // (moving up or down with the map: its own ground's colour fills the edge it leaves)
+    const TLd = G.trailLand; if (TLd && (!TLd.fill || TLd.fillUp !== dy < 0)) { try { const c1 = document.createElement('canvas'); c1.width = c1.height = 1; const x1 = c1.getContext('2d'); const k2 = cv.width / W_, gy = dy < 0 ? cv.height - 3 * k2 : 0, gx = side > 0 ? 0 : cv.width - 3 * k2; x1.drawImage(cv, gx, gy, 3 * k2, 3 * k2, 0, 0, 1, 1); TLd.fillUp = dy < 0; const d = x1.getImageData(0, 0, 1, 1).data; TLd.fill = `rgb(${d[0]},${d[1]},${d[2]})`; } catch (_) { TLd.fill = '#7cb858'; } }
+    ctx.fillStyle = (TLd && TLd.fill) || '#7cb858'; if (dy < 0) ctx.fillRect(0, H_ - 1, W_, -dy + 2); else ctx.fillRect(0, -dy - 1, W_, dy + 2);
+  }
   // 0.8.23 the Lucky Run's pick: once she stands at the stop to play, three powers wait (TOOK: the one he took is on its way to her)
   let TOOK = G.trailTook && G.trailTook.w === w ? G.trailTook : null;
   if (TOOK && (calm || t - TOOK.t0 > TRAIL_TAKE_T)) { G.trailTook = TOOK = null; }
@@ -15529,6 +15539,7 @@ function drawTrailPage(w, dx = 0, sliding = false) {
   if (live || !open) try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'air' }); } catch (_) { /* (as above) */ }
   if (cloudK > 0) MT.drawLandCloud(ctx, PL, cloudK, t, calm, []);
   ctx.restore();
+  if (peek) return;
   // the header (floating over the land, as on the map): back, the trail's name, its stars
   headShade(vt);
   const X0 = A.x + pad, X1 = A.x1 - pad, Y0 = A.y + pad, hy = Y0 + 23 * u, HB = Math.max(46 * u, 48);
@@ -15681,6 +15692,59 @@ function trailNudgeGo(w) { // a shut gate: its puzzle shows itself big, then eve
   TRL.pieceTold(save, w); persist(); G.mapTravel = null; if (G.pieceMo && G.pieceMo.kind === 'deal') G.pieceMo = null; // (the puzzle explains itself now: trail.js)
   if (lack) { const vt = levelPageTop(), y = Lm.stops[lack.id - 1].y - G.mscroll.y + vt; if (y < vt + 70 * ui.u || y > ui.A.y1 - 170 * ui.u) mapFocusY(Lm.stops[lack.id - 1].y, 0.5); } // (the nest the finger will tap: in view, clear of PLAY)
 }
+// 2026-12-10 (mykee 03:43/03:45: "from the circular lock dial the entire world should be present as a branch ... they can
+// side scroll and see the entirety of the map, and the hand going back and forth"; "a single side arm as a whole, don't
+// overlap things"): a star trail's land lies beside the map on its arm's side, as one piece with it. The arm runs off the
+// screen's edge (maptrail.js trailPlan) at the height where the land's own road comes in, so swiping across is one
+// camera move: the map goes aside (and a little up or down: the two roads meet at the seam), the land comes in. A
+// sideways drag on the map while an arm is in view pulls its land in under the finger (open or still locked); let go past
+// half way, or with a flick, and it settles there; short of that the map comes back. On the land, the same drag the
+// other way leads back. A ghost finger shows the swipe a few times, the land peeking in with it.
+const PAN = { pan: true, w: -1, side: 1, from: 0, v: 0, y: 0 }; // the sideways drag's scroller (pointerMove: pd.sc.pan)
+const TPH = { n: 3, cyc: 2.6, idle: 2.4, peek: 0.17, times: 3 }; // the ghost finger: cycles a show, the land's peek (of the width), shows in all
+function panTrailAt() { // the arm in view, nearest the middle (its world reached) -> its spot, or null
+  if (G.mapFin || G.mapTravel || G.gateMoment || G.midOpen || G.treasure || G.sideWalk || G.pieceMo || G.mapGate || G.settingsOpen || modalOpen()) return null;
+  const L = mapLayoutNow(), u = ui.u, vt = levelPageTop(), vb = ui.A.y1, sy = G.mscroll.y - vt, mid = (vt + vb) / 2; let best = null, bd = Infinity;
+  for (const q of MT.trailPlan(L)) { if (!envOpen(q.w) || !playable(q.i)) continue; const y = q.gate.y - sy; if (y < vt + 40 * u || y > vb - 30 * u) continue; /* (its gate in view, even low behind the PLAY bar on a short screen) */ const d = Math.abs(y - mid); if (d < bd) { bd = d; best = q; } }
+  return best;
+}
+function trailPL(w, side) { const u = ui.u, wide = mapWide(), ctaH = (wide ? 52 : 60) * u, ctaY = ui.A.y1 - ctaH - (wide ? 4 : 20) * u; return trailLand(w, side, ctaY).PL; } // (the land's plan, as drawTrailPage has it)
+function landEdgeY(PL, side) { // where the land's road crosses its edge on the map's side (screen y)
+  const ex = side > 0 ? ui.A.x : ui.A.x1; for (const p of PL.P) if (side > 0 ? p.x >= ex : p.x <= ex) return p.y; return PL.entry.y;
+}
+function panDrag(d) { // d: the finger's way across since it went down (px)
+  const k = clamp(PAN.from - (d * PAN.side) / W_, 0, 1), TV = G.trailView;
+  G.trailView = { w: PAN.w, drag: true, k, shut: !TRL.trailOpen(save, PAN.w) }; G.trailMo = null; G.tpHint = null;
+  if (!TV || !TV.drag) buzz('tick');
+  if (k > 0.25 && (save.seen.tpan | 0) < 99) { save.seen.tpan = 99; persist(); } // he has found the swipe: no more ghost finger
+}
+function panRelease(fs) { // fs: the fling (px/s, + toward the land when the land lies right)
+  const TV = G.trailView; if (!TV || !TV.drag) return;
+  const k = TV.k, go = k + ((fs * PAN.side) / W_) * 0.22 > 0.5;
+  if (go) { G.trailView = { w: TV.w, t0: G.t, k0: k, shut: TV.shut }; if (PAN.from < 1) { audio.play('ui_tap'); buzz('settle'); } }
+  else if (k > 0.004) { G.trailView = { w: TV.w, t0: G.t, back: true, k0: k }; G.trailMo = null; }
+  else G.trailView = null;
+}
+function tpHintStep(L) { // -> { w, k (the land's peek), hand } this frame, or null
+  const t = G.t, u = ui.u; let H = G.tpHint;
+  if (H && ((G.touchAt ?? -99) > H.t0 || t - H.t0 > TPH.n * TPH.cyc || G.screen !== 'levels')) { G.tpHint = H = null; } // (a touch, or its cycles shown)
+  if (!H) {
+    if (save.calm || (save.seen.tpan | 0) >= TPH.times || G.tpHintSeen || G.screenT < 1.6 || t - (G.touchAt ?? -99) < TPH.idle || Math.abs(G.mscroll.v || 0) > 20) return null;
+    if (G.trailNudge || G.pull || G.featShow || G.mapInvite || G.dbonus || G.pieceMo || G.sideReveal || G.mapFin) return null;
+    const q = panTrailAt(); if (!q) return null;
+    G.tpHint = H = { w: q.w, t0: t }; G.tpHintSeen = true; save.seen.tpan = (save.seen.tpan | 0) + 1; persist();
+  }
+  const q = MT.trailSpot(L, H.w); if (!q) { G.tpHint = null; return null; }
+  const el = t - H.t0, c = el % TPH.cyc, sm = (a, b) => ss01(clamp((c - a) / (b - a), 0, 1));
+  const f = sm(0.5, 1.3) * (1 - sm(1.6, 2.15)), down = c > 0.38 && c < 1.5, fade = clamp(el / 0.3, 0, 1) * (1 - clamp((el - (TPH.n * TPH.cyc - 0.4)) / 0.4, 0, 1));
+  H.k = TPH.peek * f; H.f = f; H.down = down; H.fade = fade * (c > 2.2 ? 1 - sm(2.2, 2.55) : 1) * (c < 0.12 && el > 1 ? sm(0, 0.12) : 1); H.side = q.side; H.ay = q.end.y;
+  return H;
+}
+function tpHintHand() { // the finger rides the arm: it pushes the map aside as far as the land peeks in, lifts, and glides back
+  const H = G.tpHint; if (!H || H.fade == null || G.screen !== 'levels' || G.trailView || H.fade <= 0.01) return;
+  const u = ui.u, A = ui.A, x0 = H.side > 0 ? A.x1 - 50 * u : A.x + 50 * u, y = H.ay - G.mscroll.y + levelPageTop() + 6 * u;
+  teachHand(ctx, x0 - H.side * TPH.peek * W_ * H.f, y, Math.min(56 * u, 60), H.down, H.fade * 0.95);
+}
 const NUDGE_T = 9; // a shut gate tapped: its puzzle is shown big until a tap (or this long), then a ghost finger on the first nest that owes it stars
 const PIECE_T = { feed: 1.35, deal: 3.5, whole: 2.3, open: 2.7 }, P_LAND = 0.75, P_FILL = 0.4; // a puzzle moment on the map (s): how long each lasts, when its stars land, how long the fill takes to rise
 // 0.8.25 the map's end: its finale (see drawLevels). Times in s from its start: the camera climbs (0-1.9), the clouds part
@@ -15764,9 +15828,23 @@ function drawLevels() {
   S.max = Math.max(0, L.H - vh);
   // 0.8.23 a star trail's land: the map slides aside (0.45 s) and its own piece of map slides in; back the same way
   const TV = G.trailView, tvB0 = ui.buttons.length, tvR0 = ui.rects.length; let tvK = 0;
-  if (TV) { const e = save.calm ? 1 : clamp((G.t - TV.t0) / 0.45, 0, 1); tvK = TV.back ? 1 - ss01(e) : ss01(e); if (TV.back && e >= 1) { G.trailView = null; tvK = 0; if (G.trailHow === TV.w) { G.trailHow = null; trailNudgeGo(TV.w); } } }
-  const tvQ = TV && tvK > 0 ? MT.trailSpot(L, TV.w) : null;
-  if (tvQ && tvK >= 1) { drawTrailPage(TV.w, 0, false); return; }
+  if (TV) {
+    if (TV.drag) tvK = TV.k; // (under the finger)
+    else { const k0 = TV.k0 != null ? TV.k0 : TV.back ? 1 : 0, to = TV.back ? 0 : 1, e = save.calm ? 1 : clamp((G.t - TV.t0) / (0.45 * Math.max(0.45, Math.abs(to - k0))), 0, 1); tvK = k0 + (to - k0) * ss01(e); if (TV.back && e >= 1) { G.trailView = null; tvK = 0; if (G.trailHow === TV.w) { G.trailHow = null; trailNudgeGo(TV.w); } } }
+  }
+  // the ghost finger's swipe (2026-12-10): the land peeks in with it, a few times, until he swipes himself
+  const TH = !G.trailView ? tpHintStep(L) : null;
+  const tvQ = G.trailView && tvK > 0 ? MT.trailSpot(L, G.trailView.w) : TH && TH.k > 0 ? MT.trailSpot(L, TH.w) : null;
+  if (TH && tvQ) tvK = TH.k;
+  // the land and the map are one piece: an arm that runs off the edge meets the land's road there, so the camera also
+  // moves up or down as it goes across (the map's scroll; the land by as much the other way)
+  let tvLandDy = 0;
+  if (tvQ && tvQ.edge) {
+    if (!G.trailS0 || G.trailS0.w !== tvQ.w) G.trailS0 = { w: tvQ.w, s0: tvK >= 1 ? clamp(tvQ.gate.y - vh * 0.55, 0, S.max) : S.y };
+    const s0 = G.trailS0.s0, DY = tvQ.end.y - s0 + vt - landEdgeY(trailPL(tvQ.w, tvQ.side), tvQ.side), DYc = clamp(s0 + DY, 0, S.max) - s0;
+    const f = TH ? tvK : Math.min(1, tvK * 4); S.y = s0 + DYc * f; S.v = 0; S.to = null; tvLandDy = DY * (1 - f); // (the camera finds the height in the first quarter of the way across: the land's edge that shows meanwhile is a thin strip)
+  } else if (G.trailS0 && !G.trailView) { S.y = G.trailS0.s0; S.v = 0; G.trailS0 = null; } // (back on the map where he left it)
+  if (tvQ && tvK >= 1) { drawTrailPage(tvQ.w, 0, false); return; }
   let fresh = false;
   if (G.screenT < S.seenT || S.focus !== G.world + ':' + S.enter) { mapFocusWorld(G.world); S.focus = G.world + ':' + S.enter; fresh = true; } // just opened: show where the player is
   const SIDES = MSIDE.sidePlan(L); // 0.8.17: the side quests' doors and trails
@@ -16022,7 +16100,7 @@ function drawLevels() {
     // the puzzle as the map has shown it so far (trail.js pieceFed), and the moment that plays on it now
     const M = PM && PM.w === q.w ? PM : null, ms = M ? t - M.t0 : 0, openMo = M && M.kind === 'open', unl = opn && TRL.lockSeenOpen(save, q.w), bump = (k) => (k <= 0 || k >= 1 ? 0 : Math.sin(Math.PI * k));
     const pieces = TRL.trailPieces(save, q.w).map((z) => { const mine = M && M.p === z.p, sn = mine ? M.from + (M.to - M.from) * ss01((ms - P_LAND) / P_FILL) : TRL.pieceFed(save, q.w, z.p); return { p: z.p, fill: sn / z.need, whole: sn >= z.need && !(mine && ms < P_LAND + P_FILL) }; });
-    const ask = !M && !NU && !TR && !calm && !tvQ && (TRL.pieceAsk(save, q.w) || (unl && !seen)) && G.screenT > 1.2 && !modalOpen(), nu = NU && NU.w === q.w ? t - NU.t0 : -1;
+    const ask = !M && !NU && !TR && !calm && !tvQ && !G.tpHint && (TRL.pieceAsk(save, q.w) || (unl && !seen)) && G.screenT > 1.2 && !modalOpen(), nu = NU && NU.w === q.w ? t - NU.t0 : -1;
     const flash = [0, 0]; if (M && M.kind === 'whole') flash[M.p] = ms < P_LAND + P_FILL ? 0 : Math.max(0, 1 - (ms - P_LAND - P_FILL) / 0.5); if (openMo) flash[0] = flash[1] = Math.max(0, 1 - Math.abs(ms - 0.7) / 0.35);
     const mk = 1 + (M ? (openMo ? 0.3 * bump((ms - 0.45) / 0.7) : 0.16 * bump((ms - P_LAND) / 0.35) + (M.kind === 'whole' ? 0.4 * bump((ms - P_LAND - P_FILL) / 0.55) : M.kind === 'deal' ? 0.1 * bump(((ms - 1.25) % 0.9) / 0.5) * (ms > 1.25 ? 1 : 0) : 0)) : ask ? 0.07 * (0.5 + 0.5 * Math.sin(t * 5)) : 0);
     const pulse = calm ? 0 : M && M.kind === 'deal' && ms > 1.2 ? 0.5 + 0.5 * Math.sin((ms - 1.2) * 9) : ask || nu >= 0 ? 0.5 + 0.5 * Math.sin(t * 6) : 0;
@@ -16322,7 +16400,8 @@ function drawLevels() {
   }
   ctx.restore();
   drawPuzzleFx(L, sy, pzAt, PM, NU, vt, tapBot, tvB0, tvR0); // (the puzzle's show: over the hen, the doors and the gates)
-  if (tvQ) { ui.buttons.length = tvB0; drawTrailPage(TV.w, tvQ.side * (1 - tvK) * W_, true); return; } // (sliding: nothing of the map is tapped, the land's own header stands)
+  if (tvQ && TH) { const nb = ui.buttons.length; drawTrailPage(tvQ.w, tvQ.side * (1 - tvK) * W_, true, tvLandDy, true); ui.buttons.length = nb; } // (the ghost finger's peek: only the land's ground comes in; the map's buttons and header stay)
+  else if (tvQ) { ui.buttons.length = tvB0; drawTrailPage(tvQ.w, tvQ.side * (1 - tvK) * W_, true, tvLandDy); return; } // (sliding: nothing of the map is tapped, the land's own header stands)
   // the header floats over the map (0.8.23, mykee: full screen, no solid band): only a light shade at the very top for the
   // phone's status bar and the buttons' edge, the map shows through all of it
   headShade(vt);
@@ -18029,6 +18108,8 @@ if (DEV) window.__egg = {
   spendFx, // 0.8.17 the spend moments (QA strips: spendFx.cur)
   land, prizePop, // 0.8.17 the reward landing and the prize pop (QA strips: land.state, prizePop.state)
   overlaps: () => G.overlaps,
+  panAt: () => { const q = panTrailAt(); return q ? q.w : JSON.stringify({ fin: !!G.mapFin, tr: !!G.mapTravel, gm: !!G.gateMoment, mo: !!G.midOpen, t: !!G.treasure, sw: !!G.sideWalk, pm: !!G.pieceMo, mg: !!G.mapGate, so: !!G.settingsOpen, mod: modalOpen() }); },
+  trailPlanDev: () => MT.trailPlan(mapLayoutNow()).map((q) => ({ w: q.w, i: q.i, side: q.side, edge: q.edge, strict: q.strict, len: Math.round(q.len), end: [Math.round(q.end.x), Math.round(q.end.y)], gate: [Math.round(q.gate.x), Math.round(q.gate.y)], u: mapLayoutNow().u, vt: levelPageTop() })),
   mapAudit: (w) => { const L = mapLayoutNow(), r = MSIDE.mapAudit(L, w); r.sy = G.mscroll.y - levelPageTop(); return r; }, // 2026-12-09 map overlap sweep
   // the "i" panel (tools/info-check.cjs, qa-overlap): the table, the kind finder, the portraits, and an opener for any screen
   VILLAIN_INFO, villainKinds, bossAttacks, villainArt: drawVillainPortrait,

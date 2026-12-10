@@ -101,7 +101,7 @@ const PLQ = { w: 60, h: 52, post: 20 }; // the plaque board (design units): boar
 function roadEdge(L, y0, y1, s) { let e = s > 0 ? -Infinity : Infinity; for (let y = y0; y <= y1 + 0.1; y += 4) { const x = L.pathX(y); e = s > 0 ? Math.max(e, x) : Math.min(e, x); } return e + s * L.roadW * 0.5; }
 
 export function farmPlan(L) {
-  if (L._farm) return L._farm;
+  if (L._farm) { if (!L._farm.props) L._farm.props = planProps(L, L._farm); return L._farm; } // (props null: placed again once the star trails' branches are known)
   const plan = planStops(L, 0, LMS);
   plan.props = planProps(L, plan);
   return (L._farm = plan);
@@ -150,7 +150,7 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
     let best = null;
     for (const s of [S.pref, -S.pref]) {
       for (const [sc, ddy] of [...(S.tries || [[1, 0], [1, 14], [0.92, 14], [0.92, 28], [0.85, 30], [0.85, 44]]), [0.76, 20], [0.7, 36], [0.76, -16], [0.64, 50], [0.64, -28]]) { // (2026-12-09: a smaller one before the blind fallback, never cut or over its neighbour) // S.tries: a landmark's own list of sizes and drops
-        const d = u * sc * (S.sc0 || 1) * (w === 0 ? 1 : 0.86) * (A.y1 != null && A.w > (A.y1 - A.y) * 0.95 ? 0.86 : 1), /* 2026-12-09: on a square screen or one on its side the landmarks stand a little smaller (the doors need room) */ fy =  /* 2026-12-09: every place world's landmarks a little smaller (room for doors, beans, chests) */ st.y + (S.dy + ddy) * u, y0 = fy - S.top * S.rows * d, sl = (S.x1 - S.x0) * d * 0.03; // (2026-12-09: a landmark never cut by the screen edge)
+        const d = u * sc * (S.sc0 || 1) * (w === 0 ? (A.y1 != null && A.w > (A.y1 - A.y) * 0.95 ? 1 : 0.9) : 0.86) /* 2026-12-10: the Farm's landmarks 0.9 on an upright screen: the star trail's arm runs on to the edge clear of them */ * (A.y1 != null && A.w > (A.y1 - A.y) * 0.95 ? 0.86 : 1), /* 2026-12-09: on a square screen or one on its side the landmarks stand a little smaller (the doors need room) */ fy =  /* 2026-12-09: every place world's landmarks a little smaller (room for doors, beans, chests) */ st.y + (S.dy + ddy) * u, y0 = fy - S.top * S.rows * d, sl = (S.x1 - S.x0) * d * 0.03; // (2026-12-09: a landmark never cut by the screen edge)
         // start against the road and walk outward until it is clear of the road and the other plaques
         for (let k = 0; k < 80 && !best; k++) {
           const base = S.beside ? (s > 0 ? plq[i].board.x + plq[i].board.w - 12 * u : plq[i].board.x + 12 * u) : L.pathX(st.y) + s * L.roadW * 0.5; // beside: its front stays clear of its own plaque
@@ -226,6 +226,7 @@ function planProps(L, plan) {
         if (boxes.some((q, j) => !(k === 'scarecrow' && kinds[j] === 'wheat') && b.x0 < q.x1 + gap && b.x1 > q.x0 - gap && b.y0 < q.y1 && b.y1 > q.y0)) continue;
         if (chestsOf(L, 0).some((i) => { const c = chestSpot(L, i, A, u); return b.x0 < c.x + c.cr * 1.3 && b.x1 > c.x - c.cr * 1.3 && b.y0 < c.y + c.cr * 2.1 && b.y1 > c.y - c.cr * 1.6; })) continue;
         if (b.x0 < sign.x1 && b.x1 > sign.x0 && b.y0 < sign.y1 && b.y1 > sign.y0) continue;
+        if (L._trail && L.sideKeep && L.sideKeep(0).some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0)) continue; // (2026-12-10: once the branches are known: off the star trail's arm and the side quests' doors)
         got = { k, x, y, s: sz, o: o || {}, box: b }; break;
       }
     }
