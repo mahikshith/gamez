@@ -1449,21 +1449,10 @@ export class Sim {
     const used = new Set(list.map((S) => S.skin || (SNAKE_KIND[S.kind] || {}).skin).filter(Boolean));
     let si = ((L.id || 6) - 6 + 400) % 4;
     list.forEach((S, i) => {
-      const size = S.size || 1, K = SNAKE_KIND[S.kind] || {};
+      const K = SNAKE_KIND[S.kind] || {};
       let skin = S.skin || K.skin;
       if (!skin) { for (let j = 0; j < 4 && used.has(SNAKE_SKINS[si % 4]); j++) si++; skin = SNAKE_SKINS[si++ % 4]; used.add(skin); }
-      this.snakes.push({
-        id: i, size, rad: this.outerR + 1.0, a: Math.PI / 2 + deg(S.a ?? [0, 125, -125][i % 3]), speed: (S.speed || 0.55) * P.snake * (K.speed || 1) * this.ag,
-        wait: (S.delay ?? 3 + i * 5) / this.ag, len: (S.len || 1.7) * 3.4 * size * (K.len || 1), pts: [], mouthOpen: 0, eaten: 0, inside: false,
-        gone: 0, tgt: 0, mood: null, moodT: 0, blocked: 0, spit: null, duel: null, drowsy: 0,
-        kind: SNAKE_KIND[S.kind] ? S.kind : 'classic', skin, venomK: K.venom || 1, backK: K.back || 1,
-        stun: 0, back: 0, knock: 0, flee: -1, lw: 0, strike: 0, lunge: 0, odo: 0, shove: 0, hurt: '', rival: 0, rivalD: 0, rivalId: -1,
-        carried: false, carryX: 0, carryY: 0, held: 0, // the eagle's talons (carryStep)
-        brain: SNAKE_BRAIN[S.brain] ? S.brain : list.length < 2 ? 'hunter' : size >= 1.3 ? 'bruiser' : size <= 0.85 ? 'sneak' : i ? 'greedy' : 'hunter', // 0.8.21 own brains (SNAKE_BRAIN)
-        side: S.side ?? (list.length < 2 ? 0 : i % 2 ? -1 : 1), jam: 0, shun: 0, shunT: 0, // its way round (0: the nearest gap, as before), time stuck behind another snake, the prey it gave up for now
-        fz: 0, fzCd: 0, fzFall: 0, fzC: -1, fzR: 0, fzA: 0, fzL: 0, fzGr: 0, fzGa: 0, fzD: 0, fzM: -1, fzHR: 0, fzHA: 0, fzN: 0, vsF: 0, vsC: 0, // FURY (sim/fury.js): its anger, cool-down, fall, channel, the gap it was about to enter, the gap it heads for, its nearest way through, its last hole, spits; vsF: a fury rear-up's length (0: the spitter's own clock); vsC: it spits at thorns (furyBrawl)
-        vsT: SPIT.every, vsK: -1, vsR: 0, vsA: 0, // spitter: next spit, phase time (-1 idle), target ring and its local angle // clash daze (s), backing off (s), knock-back left (m), fleeing a won level (s)
-      });
+      this.snakes.push(this.makeSnake(S, i, list.length, skin, P));
     });
     this.clashCD = 0; this.clashN = 0; this.predPts = 0;
     // a wooden wall on the floor of the channel just inside `ring`, turning with it (G14)
@@ -1491,12 +1480,41 @@ export class Sim {
     }
   }
 
+  // one villain snake from its spec (i: its id, n: how many the level has): buildPredators, and the co-op raiders (addRaider)
+  makeSnake(S, i, n, skin, P = this.PM || PRED[this.mode]) {
+    const size = S.size || 1, K = SNAKE_KIND[S.kind] || {}, list = { length: n };
+    return {
+        id: i, size, rad: this.outerR + 1.0, a: Math.PI / 2 + deg(S.a ?? [0, 125, -125][i % 3]), speed: (S.speed || 0.55) * P.snake * (K.speed || 1) * this.ag,
+        wait: (S.delay ?? 3 + i * 5) / this.ag, len: (S.len || 1.7) * 3.4 * size * (K.len || 1), pts: [], mouthOpen: 0, eaten: 0, inside: false,
+        gone: 0, tgt: 0, mood: null, moodT: 0, blocked: 0, spit: null, duel: null, drowsy: 0,
+        kind: SNAKE_KIND[S.kind] ? S.kind : 'classic', skin, venomK: K.venom || 1, backK: K.back || 1,
+        stun: 0, back: 0, knock: 0, flee: -1, lw: 0, strike: 0, lunge: 0, odo: 0, shove: 0, hurt: '', rival: 0, rivalD: 0, rivalId: -1,
+        carried: false, carryX: 0, carryY: 0, held: 0, // the eagle's talons (carryStep)
+        brain: SNAKE_BRAIN[S.brain] ? S.brain : list.length < 2 ? 'hunter' : size >= 1.3 ? 'bruiser' : size <= 0.85 ? 'sneak' : i ? 'greedy' : 'hunter', // 0.8.21 own brains (SNAKE_BRAIN)
+        side: S.side ?? (list.length < 2 ? 0 : i % 2 ? -1 : 1), jam: 0, shun: 0, shunT: 0, // its way round (0: the nearest gap, as before), time stuck behind another snake, the prey it gave up for now
+        fz: 0, fzCd: 0, fzFall: 0, fzC: -1, fzR: 0, fzA: 0, fzL: 0, fzGr: 0, fzGa: 0, fzD: 0, fzM: -1, fzHR: 0, fzHA: 0, fzN: 0, vsF: 0, vsC: 0, // FURY (sim/fury.js): its anger, cool-down, fall, channel, the gap it was about to enter, the gap it heads for, its nearest way through, its last hole, spits; vsF: a fury rear-up's length (0: the spitter's own clock); vsC: it spits at thorns (furyBrawl)
+        vsT: SPIT.every, vsK: -1, vsR: 0, vsA: 0, // spitter: next spit, phase time (-1 idle), target ring and its local angle // clash daze (s), backing off (s), knock-back left (m), fleeing a won level (s)
+    };
+  }
+  // 2026-12-10 co-op VILLAIN SWAP (mykee 07:24: "introduce villains in the co-op"): a snake flung in from the other
+  // player's half. It comes in from outside at angle `ang` (radians) and raids like any snake; `stay` s on it gives up
+  // and leaves (S.quit: snakeEnd), with or without an egg
+  addRaider(spec = {}) {
+    if (!this.PM) this.PM = PRED[this.mode];
+    const id = this.snakes.reduce((m, q) => Math.max(m, q.id), -1) + 1, used = new Set(this.snakes.filter((q) => !q.gone).map((q) => q.skin));
+    const skin = spec.skin || SNAKE_SKINS.find((k) => !used.has(k)) || SNAKE_SKINS[id % 4];
+    const S = this.makeSnake({ delay: 0, brain: 'hunter', ...spec }, id, 1, skin);
+    if (spec.ang != null) S.a = spec.ang;
+    S.visit = spec.stay || 0; this.snakes.push(S); return S;
+  }
+
   predStep(dt) {
     const end = this.state !== 'play';
     this._so = null; // (snakeOthers: the other villains as they stand this step)
     if (this.state === 'winning' || this.state === 'won') this.eagleFlee?.(); // the eagle's own code flies it off
     for (const S of this.snakes) {
       if (S.gone) continue;
+      if (S.visit > 0 && !S.quit && (S.visit -= dt) <= 0) S.quit = true; // (a co-op raider's visit is over: addRaider)
       if (S.carried) { this.carryStep(S); continue; } // in the eagle's talons
       if (S.held) this.snakeDrop(S);
       this.trailPin(S);

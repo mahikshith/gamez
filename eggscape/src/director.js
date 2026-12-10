@@ -65,6 +65,7 @@ export function dirState(save) {
     missAt: obj(d.missAt),
     saleHand: typeof d.saleHand === 'string' ? d.saleHand : '',
     dress: dressClean(d.dress),
+    xg: d.xg ? 1 : 0, // the Christmas gift (giftHen) was given
   };
   return save.dir;
 }
@@ -74,6 +75,7 @@ function tryClean(t, table) {
   const o = { id: t.id, left: Math.floor(t.left), from: Number(t.from) || 0 };
   if (t.loan === 'spin' || t.loan === 'gift') o.loan = t.loan;
   if (Number(t.won) > 0) o.won = Math.floor(Number(t.won));
+  if (Number(t.until) > 0) o.until = Number(t.until); // (a gift worn for a time, not for levels: giftHen)
   return o;
 }
 
@@ -210,7 +212,7 @@ export function startSkinTrial(save, id, now, rand = Math.random) {
 // whose trial just ended (or null); a hen outfit's end is noted the same way (keepAskHen)
 export function tickTrial(save, now = 0) {
   const D = dirState(save), w = save.wallet || {};
-  if (D.henTrial && --D.henTrial.left <= 0) {
+  if (D.henTrial && !D.henTrial.until && --D.henTrial.left <= 0) { // (a gift for a time is not counted in levels: henExpire)
     const h = D.henTrial.id, won = D.henTrial.won || 0;
     D.henTrial = null;
     if (!(Array.isArray(w.henSkins) && w.henSkins.includes(h))) { D.keepAskHen = h; noteEnded(D, 'hen:' + h, won, now); }
@@ -229,6 +231,23 @@ export function tickTrial(save, now = 0) {
   return id;
 }
 function noteEnded(D, key, won, now) { D.ended = [...D.ended.filter((e) => e.key !== key), { key, won, at: Number(now) || 0 }].slice(-30); }
+// 2026-12-10 (mykee 07:03: "provide the christmas hen skin as a limited gift for 1 day to the user right after they
+// finished the level 5"): a hen outfit given for a time (ms), worn at once; when the time is up it goes, like a try that
+// ended unbought ("Keep it?" on home). Once per player (D.xg). The caller checks the season and that it is not owned.
+export const XMAS_GIFT = { hen: 'santa', level: 5, ms: 24 * 3600 * 1000 }; // (Santa Hen: the first of the season's looks)
+export function giftHen(save, id, ms, now) {
+  const D = dirState(save); if (D.xg) return false;
+  D.henTrial = { id, left: 1, from: now, until: now + ms, loan: 'gift' }; D.trials.hens = [...D.trials.hens.filter((h) => h !== id), id].slice(-40); D.xg = 1;
+  if (D.keepAskHen === id) D.keepAskHen = null;
+  return true;
+}
+export function henExpire(save, now) { // -> true when a timed gift just ran out
+  const D = dirState(save), T = D.henTrial, w = save.wallet || {};
+  if (!T || !T.until || now < T.until) return false;
+  D.henTrial = null;
+  if (!(Array.isArray(w.henSkins) && w.henSkins.includes(T.id))) { D.keepAskHen = T.id; noteEnded(D, 'hen:' + T.id, T.won || 0, now); }
+  return true;
+}
 export const trialSkin = (save) => { const D = dirState(save); return D.trial ? D.trial.id : null; };
 export const trialHen = (save) => { const D = dirState(save); return D.henTrial ? D.henTrial.id : null; };
 export const trialChick = (save) => { const D = dirState(save); return D.chickTrial ? D.chickTrial.id : null; };
@@ -339,7 +358,7 @@ export function startTry(save, kind, id, now, owned = false) {
 // the player put on (bought or equipped) something else of that kind: the trial ends quietly, no "Keep it?"
 export function endTrial(save, kind) { const D = dirState(save); if (kind === 'hen') D.henTrial = null; else D.trial = null; }
 // what is on trial right now, and how many levels are left: { skin: { id, left } | null, hen: { id, left } | null }
-export function trials(save) { const D = dirState(save); return { skin: D.trial ? { id: D.trial.id, left: D.trial.left } : null, hen: D.henTrial ? { id: D.henTrial.id, left: D.henTrial.left } : null, chick: D.chickTrial ? { id: D.chickTrial.id, left: D.chickTrial.left } : null }; }
+export function trials(save) { const D = dirState(save); return { skin: D.trial ? { id: D.trial.id, left: D.trial.left } : null, hen: D.henTrial ? { id: D.henTrial.id, left: D.henTrial.left, until: D.henTrial.until || 0 } : null, chick: D.chickTrial ? { id: D.chickTrial.id, left: D.chickTrial.left } : null }; }
 
 // ---- home: one thing at most, in this order
 // ctx: { now, chicks: [{ id, name, price }] locked chicks, money }

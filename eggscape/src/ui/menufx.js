@@ -116,7 +116,7 @@ export function menuFxBack(ctx, skin, save, W, H, u, DPR, t, only) { // only: dr
 // Now snow SETTLES: a flake falls in front of the screen onto the drawn top edge of a wide button (ui.button's cap) and
 // joins a thin, soft layer that hugs that edge and tapers at the corners; a layer that is full stops taking flakes,
 // rests, then melts away. Calm motion: a few still, thin layers.
-const NB = 14, CAPMAX = 4.6; // bins across a button; the thickest a layer gets (u)
+const NB = 14, CAPMAX = 6.5; // bins across a button; the thickest a layer gets (u)
 const LAND = []; for (let i = 0; i < 16; i++) LAND.push({ on: 0, id: null, k: 0, x: 0, y: 0, vy: 0, ph: 0, s: 1, a: 1 });
 const CAPS = new Map(); // id -> { h: Float32Array(NB), last: t, full: 0 }
 function capOf(id) { let c = CAPS.get(id); if (!c) { c = { h: new Float32Array(NB), last: 0, full: 0 }; CAPS.set(id, c); } return c; }
@@ -144,7 +144,7 @@ function snowCaps(ctx, buttons, H, u, t, calm) {
       const cp = b.cap, x = cp.x + cp.w * f.k + Math.sin(f.ph) * 6 * u;
       if (f.y >= cp.y - capH(CAPS.get(f.id), f.k) * u) { // it lands: the layer grows under it, most at the spot, a little beside
         const c = capOf(f.id), i0 = f.k * (NB - 1);
-        for (let i = 0; i < NB; i++) { const d = i - i0; c.h[i] = Math.min(CAPMAX, c.h[i] + 0.7 * Math.exp(-d * d / 4)); }
+        for (let i = 0; i < NB; i++) { const d = i - i0; c.h[i] = Math.min(CAPMAX, c.h[i] + 0.9 * Math.exp(-d * d / 4)); } (c.pop || (c.pop = new Float32Array(NB)))[Math.round(i0)] = t;
         c.last = t; let m = 0; for (let i = 0; i < NB; i++) m += c.h[i]; if (m / NB > CAPMAX * 0.62) { c.full = 1; c.fullT = t; }
         f.on = 0; continue;
       }
@@ -154,17 +154,27 @@ function snowCaps(ctx, buttons, H, u, t, calm) {
       if ((c.full && t - c.fullT > 5) || (!c.full && t - c.last > 4)) { let m = 0; const k = Math.exp(-dt / 1.6); for (let i = 0; i < NB; i++) { c.h[i] *= k; m += c.h[i]; } if (m < 0.2) CAPS.delete(id); }
     }
   }
-  for (const b of buttons) { // draw each layer along its button's top edge
+  // 2026-12-10 (mykee: "right now it looks like a simple white line on the buttons ... proper snowy bubbly effect"): the
+  // layer is drawn as soft round lumps of snow sitting on the edge (each bin a lump, its size its depth), lit from above,
+  // with a pale blue shade under them on the button and a glint on the biggest; a lump that just took a flake pops a little
+  for (const b of buttons) {
     const c = b.cap && CAPS.get(b.id); if (!c) continue;
-    const cp = b.cap, x0 = cp.x + cp.rad * 0.55, x1 = cp.x + cp.w - cp.rad * 0.55, span = x1 - x0, y = cp.y + 1.2 * u;
-    const hy = (i) => y - 1.2 * u - c.h[i] * u * Math.pow(Math.sin(Math.PI * (i + 0.5) / NB), 0.6); // tapers into the corners
-    ctx.beginPath(); ctx.moveTo(x0 - 2 * u, y);
-    let px = x0, py = hy(0); ctx.lineTo(px, py);
-    for (let i = 1; i < NB; i++) { const nx = x0 + span * i / (NB - 1), ny = hy(i); ctx.quadraticCurveTo(px, py, (px + nx) / 2, (py + ny) / 2); px = nx; py = ny; }
-    ctx.lineTo(x1, py); ctx.lineTo(x1 + 2 * u, y);
-    ctx.quadraticCurveTo(x0 + span / 2, y + 1.6 * u, x0 - 2 * u, y); ctx.closePath();
-    ctx.fillStyle = 'rgba(255,255,255,0.97)'; ctx.fill();
-    ctx.strokeStyle = 'rgba(150,185,225,0.55)'; ctx.lineWidth = 0.9 * u; ctx.stroke();
+    const cp = b.cap, x0 = cp.x + cp.rad * 0.5, x1 = cp.x + cp.w - cp.rad * 0.5, span = x1 - x0, y = cp.y + 0.6 * u;
+    const hAt = (f) => { const k = f * (NB - 1), i = Math.min(NB - 2, Math.floor(k)), w = k - i; return c.h[i] * (1 - w) + c.h[i + 1] * w; }; // (the layer's depth along the edge, smooth)
+    const popAt = (f) => { if (!c.pop) return 0; const i = Math.round(f * (NB - 1)); return c.pop[i] ? Math.max(0, 1 - (t - c.pop[i]) / 0.35) : 0; };
+    const L = [], d = 4 * u, n = Math.max(2, Math.round(span / d));
+    for (let j = 0; j <= n; j++) { const f = j / n, tp = Math.pow(Math.sin(Math.PI * (0.04 + 0.92 * f)), 0.5), h = hAt(f) * tp; if (h < 0.45) continue; const r = (1.6 + h * 0.8) * u * (1 + 0.16 * Math.sin(popAt(f) * Math.PI)) * (0.9 + 0.2 * ((Math.sin(j * 2.3) + 1) / 2)); L.push({ x: x0 + span * f, r }); }
+    if (!L.length) continue;
+    // its shade on the button, just under the snow
+    ctx.save(); ctx.fillStyle = 'rgba(70,110,170,0.22)'; ctx.beginPath(); for (const q of L) { ctx.moveTo(q.x + q.r * 1.05, y + q.r * 0.25); ctx.ellipse(q.x, y + q.r * 0.25, q.r * 1.05, q.r * 0.55, 0, 0, TAU); } ctx.fill();
+    // the lumps: one shape, lit from above
+    const top = y - Math.max(...L.map((q) => q.r)) * 1.3, g = ctx.createLinearGradient(0, top, 0, y + 2 * u); g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#f4f9ff'); g.addColorStop(1, '#d3e4f6');
+    ctx.beginPath(); for (const q of L) { ctx.moveTo(q.x + q.r, y - q.r * 0.3); ctx.arc(q.x, y - q.r * 0.3, q.r, 0, TAU); }
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(140,175,215,0.5)'; ctx.lineWidth = 0.7 * u; ctx.stroke();
+    ctx.fillStyle = g; ctx.beginPath(); for (const q of L) { ctx.moveTo(q.x + q.r * 0.9, y - q.r * 0.3); ctx.arc(q.x, y - q.r * 0.3, q.r * 0.9, 0, TAU); } ctx.fill(); // (covers the inner outlines: one soft heap)
+    ctx.fillStyle = 'rgba(255,255,255,0.95)'; for (let j = 1; j < L.length; j += 5) { const q = L[j]; if (q.r < 3.2 * u) continue; ctx.beginPath(); ctx.ellipse(q.x - q.r * 0.3, y - q.r * 0.85, q.r * 0.28, q.r * 0.17, -0.4, 0, TAU); ctx.fill(); } // glints
+    ctx.restore();
   }
   for (const id of CAPS.keys()) if (!buttons.some((e) => e.id === id)) CAPS.delete(id); // another screen: its snow goes with it
 }

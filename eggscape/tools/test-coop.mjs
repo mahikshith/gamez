@@ -77,6 +77,18 @@ const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fa
   const U = CP.pestNew(); CP.pestEgg(U, 0); CP.pestEgg(U, 0); CP.pestEgg(U, 1); CP.pestTick(U, CP.COOP.pest.len + 1);
   ok(U.over && U.winner === 0, 'at the bell the most eggs win');
 }
+{ // 2026-12-10 VILLAIN SWAP: a snake every 2 eggs, one held, flung like a chick and bounced back the same way
+  const V = CP.COOP.pest.vil, S = CP.pestNew();
+  ok(CP.pestSend(S, 0, 'villain') === null, 'no villain before ' + V.every + ' eggs');
+  CP.pestEgg(S, 0); ok(S.p[0].vil === 0 && S.p[0].vilN === 1, 'one egg: the meter fills by one');
+  CP.pestEgg(S, 0); ok(S.p[0].vil === 1 && S.p[0].vilN === 0, V.every + ' eggs: a villain ready');
+  CP.pestEgg(S, 0); CP.pestEgg(S, 0); ok(S.p[0].vil === V.hold, 'held ' + V.hold + ' at most');
+  const pw = S.p[0].power, F = CP.pestSend(S, 0, 'villain');
+  ok(F && F.kind === 'villain' && F.to === 1 && S.p[0].vil === 0 && S.p[0].power === pw && F.dur === V.fly, 'flung at the other: it costs the villain, not a power');
+  ok(CP.pestBounce(S, F.id) && F.to === 0, 'it can be bounced back');
+  let l = []; for (let t = 0; t < 3 && !l.length; t += 0.05) l = CP.pestTick(S, 0.05);
+  ok(l.length === 1 && l[0].kind === 'villain' && l[0].to === 0 && !l[0].blocked, 'it lands on the one it was bounced to');
+}
 
 // ---------------------------------------------------------------- the pages
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), page = path.join(root, 'dist/dev/index.html');

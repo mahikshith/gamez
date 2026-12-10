@@ -23,6 +23,10 @@ export const COOP = {
     fly: 1.2, bounce: 0.8, flyMin: 0.5, // the chick's flight across (the target's time to bounce it back), each bounce quicker
     kinds: ['freeze', 'tornado', 'thunder', 'glue'],
     dur: { freeze: 3, tornado: 2, thunder: 0.6, glue: 4.5 }, // (2026-12-09: the twister and the glue long enough to be felt)
+    // 2026-12-10 VILLAIN SWAP (mykee 07:24, idea F): every 2 eggs a player saves earn a villain (one held at most), flung
+    // like a chick (it can be bounced back the same way); where it lands a snake crawls in from outside and raids the
+    // eggs for `stay` s (sim time), then gives up and leaves
+    vil: { every: 2, hold: 1, stay: 12, fly: 1.4 },
   },
   boosts: ['stone', 'golden', 'sponge', 'nest', 'snips', 'scare'], // one each, free in co-op, on every vault they play
   names: ['Clucky', 'Sunny', 'Peep', 'Nugget', 'Waffles', 'Pip', 'Biscuit', 'Doodle', 'Pebble', 'Mango'],
@@ -35,10 +39,11 @@ export const MODE_INFO = {
     rules: ['Turn your rings to roll eggs into your nest', 'No egg for a while? The doors slam shut', 'Any egg home: +5 seconds and every door bursts open'],
     goal: 'Save 20 eggs together for 3 stars' }, // (\u00a0 kept out: the lines wrap on their own)
   pest: { name: 'Pest Swap', line: 'Save eggs and send chicks to mess up your friend', team: false,
-    rules: ['Turn your rings to roll eggs into your nest', 'Each egg earns a chick: send it at your friend', 'A chick coming at you? Tap it to send it back'],
+    rules: ['Turn your rings to roll eggs into your nest', 'Each egg earns a chick, every 2 eggs a snake: send them over', 'Something coming at you? Tap it to send it back'],
     goal: 'First to save 6 eggs wins' },
 };
 export const PEST_INFO = {
+  villain: { name: 'Snake', line: 'It raids your eggs' },
   freeze: { name: 'Frost', line: 'A ring freezes' },
   tornado: { name: 'Twister', line: 'A ring spins' },
   thunder: { name: 'Thunder', line: 'Rings jam, eggs jolt' },
@@ -122,7 +127,7 @@ export const clockStars = (eggs) => COOP.clock.stars.filter((s) => eggs >= s).le
 // power (two for the one behind), held two at most; a sent chick can be bounced back by a tap, back and forth, each flight
 // quicker; a hit player is safe a moment; a tie at the bell plays on to the golden egg.
 export function pestNew(picks = [['freeze', 'tornado'], ['thunder', 'glue']]) {
-  const P = (k) => ({ eggs: 0, power: 0, picks: (picks[k] || []).slice(0, 2), immune: 0, hits: 0, bounces: 0, sent: 0 });
+  const P = (k) => ({ eggs: 0, power: 0, picks: (picks[k] || []).slice(0, 2), immune: 0, hits: 0, bounces: 0, sent: 0, vil: 0, vilN: 0, vils: 0 });
   return { left: COOP.pest.len, p: [P(0), P(1)], over: false, winner: -1, golden: false, flying: [] };
 }
 export function pestEgg(S, i) {
@@ -132,16 +137,17 @@ export function pestEgg(S, i) {
   me.eggs++;
   const before = me.power;
   me.power = Math.min(K.hold, me.power + (behind ? K.behind : 1));
+  if (me.vil < K.vil.hold && ++me.vilN >= K.vil.every) { me.vil++; me.vilN = 0; } // (a villain every 2 eggs; the meter waits while one is held)
   if (me.eggs >= K.goal || S.golden) { S.over = true; S.winner = i; }
   return me.power - before;
 }
 // player i sends chick `kind` (one of their two): one power spent; it flies for COOP.pest.fly seconds, then lands
 export function pestSend(S, i, kind) {
   if (S.over) return null;
-  const me = S.p[i];
-  if (me.power < 1 || !me.picks.includes(kind)) return null;
-  me.power--; me.sent++;
-  const F = { from: i, to: 1 - i, kind, t: 0, dur: COOP.pest.fly, n: 0, id: (S.fid = (S.fid || 0) + 1), landed: false };
+  const me = S.p[i], vil = kind === 'villain';
+  if (vil ? me.vil < 1 : me.power < 1 || !me.picks.includes(kind)) return null;
+  if (vil) { me.vil--; me.vils++; } else { me.power--; me.sent++; }
+  const F = { from: i, to: 1 - i, kind, t: 0, dur: vil ? COOP.pest.vil.fly : COOP.pest.fly, n: 0, id: (S.fid = (S.fid || 0) + 1), landed: false };
   S.flying.push(F);
   return F;
 }

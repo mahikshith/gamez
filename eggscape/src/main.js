@@ -3877,7 +3877,7 @@ function drawDetail() {
       { right: true, thumb: true, h: Math.max(56 * s, 46), gap: 14 * s, draw: (x, y, w) => ui.button(B.id, B.label, x, y, w, Math.max(56 * s, 46), { kind: B.kind, disabled: B.disabled, keepFace: B.keepFace, dim: B.keepFace ? 1 : undefined, icon: B.coin ? (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t) : B.icon || null, size: 22 * s, shimmer: !B.disabled && B.kind !== 'off' }) },
       ...(tryK && it.perk && !it.trying ? [{ ...lineBlock('The power comes with it.', 14 * s, { color: C.ink2, tag: 'dt:perkfree', gap: 8 * s }), right: true, thumb: true }] : []),
       ...(tryK ? [{ right: true, thumb: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => it.trying // 2026-11-20: "Try it free" (worn for the next levels)
-        ? ui.button('try:on', `Trying: ${DR.trials(save)[tryK[0]].left} level${DR.trials(save)[tryK[0]].left > 1 ? 's' : ''} left`, x, y, w, Math.max(50 * s, 46), { kind: 'secondary', disabled: true, keepFace: true, dim: 1, size: 18 * s })
+        ? ui.button('try:on', DR.trials(save)[tryK[0]].until ? `Gift: ${giftLeft(DR.trials(save)[tryK[0]].until)} left` : `Trying: ${DR.trials(save)[tryK[0]].left} level${DR.trials(save)[tryK[0]].left > 1 ? 's' : ''} left`, x, y, w, Math.max(50 * s, 46), { kind: 'secondary', disabled: true, keepFace: true, dim: 1, size: 18 * s })
         : ui.button('try:' + tryK.join(':'), 'Try it free', x, y, w, Math.max(50 * s, 46), { kind: 'secondary', size: 20 * s }) }] : []),
       { right: true, thumb: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => ui.button('dt:close', 'Close', x, y, w, Math.max(50 * s, 46), { kind: 'tertiary', size: 20 * s }) }, // (lint819: Try it free and Close never under 46 px)
     ];
@@ -5158,6 +5158,7 @@ function coopLooks() {
   return [...own, ...(xmasOn() ? XMAS_HENS.filter((id) => !own.includes(id)) : [])];
 }
 // the Christmas season: 1 December to 6 January (the game's own clock)
+function giftLeft(until) { const m = Math.max(1, Math.ceil((until - Date.now()) / 60000)); return m >= 60 ? Math.ceil(m / 60) + ' h' : m + ' min'; } // a timed gift's time left
 function xmasOn() { const d = new Date(CK.now ? CK.now() : Date.now()), m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); }
 function coopOwn(o) { CO.own.push(o); }
 // the rings of the other half too: a new vault's start keeps both halves' ring pictures
@@ -5376,7 +5377,7 @@ function coopPress(id) {
     const i = +id[8], kind = id.slice(10), P = CO.pest;
     if (!P || CO.phase !== 'play' || CO.pause) return;
     const F = CP.pestSend(P, i, kind);
-    if (F) { CO.fly.push({ F, t0: G.t }); audio.play('strike_launch', { vol: 0.8 }); buzz('chick'); (CO.sent || (CO.sent = [0, 0]))[i] = 1; coopHintDone('send'); }
+    if (F) { CO.fly.push({ F, t0: G.t }); audio.play(kind === 'villain' ? 'snake_hiss' : 'strike_launch', { vol: 0.8 }); buzz('chick'); if (kind === 'villain') coopHintDone('vil'); else { (CO.sent || (CO.sent = [0, 0]))[i] = 1; coopHintDone('send'); } }
     return;
   }
   if (/^co:swat:\d+$/.test(id)) { // a tap on a chick coming at you: it turns round (mine: the rally)
@@ -5570,11 +5571,16 @@ function coopLand(F) {
       for (const r of sim.rings) r.stun = Math.max(r.stun || 0, 1); // (every ring jammed a second: felt even with the eggs still in the middle)
       G.fx.shake = Math.max(G.fx.shake, 0.55); G.fx.flash = 0.6; G.fx.flashColor = '#fff6b0'; S.hit = { kind: 'thunder', t0: G.t, dur: 1, x: A && A.wx, y: A && A.wy };
     }
+    else if (F.kind === 'villain') { // 2026-12-10 VILLAIN SWAP: a snake crawls in from outside, where it was aimed, and raids for a while
+      const V = CP.COOP.pest.vil, ang = A && A.wx != null ? Math.atan2(A.wy, A.wx) : Math.random() * TAU;
+      if (sim.snakes.filter((q) => !q.gone && q.visit != null && q.visit > 0).length < 2) sim.addRaider({ ang, stay: V.stay, speed: 0.75 });
+      S.hit = { kind: 'villain', t0: G.t, dur: V.stay };
+    }
     else if (F.kind === 'glue') { if (!S.glue) S.glue = { base: sim.ringSpeed || 1 }; S.glue.left = K.glue; sim.ringSpeed = S.glue.base * 0.3; S.hit = { kind: 'glue', t0: G.t, dur: K.glue }; }
   });
   if (S.hit) S.hit.p0 = G.t; // (S.hit.t0 is the half's own clock; the corner's badge counts on the page's)
   coopBanner(F.to, I.name + '! ' + I.line, '#ffb3a8');
-  audio.play('strike_hit', { vol: 0.9 }); buzz('hurt');
+  audio.play(F.kind === 'villain' ? 'snake_hiss' : 'strike_hit', { vol: 0.9 }); buzz('hurt');
 }
 // the tricks that last: a ring the twister spins, rings in glue
 function coopEffects(S, dt) {
@@ -5739,7 +5745,7 @@ function drawCoopCorner(i, w, h) {
     ctx.save(); ctx.translate(bx, by); ctx.scale(k, k);
     ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fillStyle = 'rgba(60,10,40,0.85)'; ctx.fill();
     ctx.lineWidth = 3.5 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, 0, r - 2 * u, -Math.PI / 2, -Math.PI / 2 + q * Math.PI * 2); ctx.strokeStyle = '#ff8fb0'; ctx.stroke();
-    drawStrikeChick(ctx, H.kind, 0, 1 * u, r * 0.95, G.t);
+    if (H.kind === 'villain') drawVillainPortrait(ctx, 'snake', 0, 1 * u, r * 1.5, save.calm ? 0 : G.t); else drawStrikeChick(ctx, H.kind, 0, 1 * u, r * 0.95, G.t);
     ctx.restore();
     ui.text(CP.PEST_INFO[H.kind].name, bx - r - 6 * u, by, { size: 13 * u, align: 'right', color: '#ffd1de', stroke: '#3a0c2a', strokeW: 3 * u, noRecord: true });
     ui.record({ x: bx - r, y: by - r, w: 2 * r, h: 2 * r }, 'coop:on' + i);
@@ -5762,6 +5768,15 @@ function drawCoopCorner(i, w, h) {
     ctx.restore();
   });
   if (live && me.picks.length && !(CO.sent || [])[i] && coopHintOn('send') && CO.powAt && CO.powAt[i] != null && G.t - CO.powAt[i] > 0.9) tapHand(A.x + cs * 0.5, A.y1 - cs * 0.5, Math.min(52 * u, cs), Math.PI * 1.2, CO.powAt[i] + 0.9); // (the card sits on the half's edge: the hand comes from above it, toward the middle) // 2026-12-09 a power is ready and this player has not sent one yet: the ghost finger presses the card
+  { // 2026-12-10 VILLAIN SWAP: the snake card at the other corner; a ring fills with every egg saved, every 2nd egg it is ready (lit, beating)
+    const V = K.vil, ready = me.vil > 0, vl = ready && CO.phase === 'play' && !CO.pause, x = A.x1 - cs, y = A.y1 - cs, b = vl ? 1 + coopBeat(CO.vilAt && CO.vilAt[i] != null ? CO.vilAt[i] : 0) : 1;
+    if (ready && !(CO.vilAt || (CO.vilAt = [null, null]))[i]) CO.vilAt[i] = G.t; else if (!ready && CO.vilAt) CO.vilAt[i] = null;
+    ctx.save(); ctx.translate(x + cs / 2, y + cs / 2); ctx.scale(b, b); ctx.translate(-x - cs / 2, -y - cs / 2);
+    ui.button(`co:send:${i}:villain`, '', x, y, cs, cs, { kind: vl ? 'coop' : 'off', round: 15 * u, disabled: !vl, keepFace: vl, icon: (c, ix, iy, sz) => { c.save(); if (!ready) c.globalAlpha *= 0.55; drawVillainPortrait(c, 'snake', ix, iy, sz * 0.95, vl && !save.calm ? G.t : 0); c.restore(); }, iconS: 1.6 });
+    if (!ready) { ctx.beginPath(); ctx.arc(x + cs / 2, y + cs / 2, cs / 2 - 3 * u, -Math.PI / 2, -Math.PI / 2 + (me.vilN / V.every) * TAU); ctx.lineWidth = 4 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#8fe35a'; ctx.stroke(); }
+    ctx.restore();
+    if (vl && coopHintOn('vil') && G.t - CO.vilAt[i] > 0.9) tapHand(x + cs * 0.5, y + cs * 0.5, Math.min(52 * u, cs), Math.PI * 0.8, CO.vilAt[i] + 0.9); // (the ghost finger, the first times: tap the snake)
+  }
   // the powers held (two at most): little eggs stacked beside the cards, lit for each one ready to send
   const es = 18 * u, mx = A.x + 2 * cs + gap + 6 * u + es * 0.62, my = A.y1 - cs / 2;
   ctx.save(); ui.roundRect(mx - es * 0.62, my - es * 1.25, es * 1.24, es * 2.5, es * 0.6); ctx.fillStyle = 'rgba(30,6,20,0.55)'; ctx.fill(); ctx.restore();
@@ -5860,7 +5875,8 @@ function drawCoopFly() {
     const hot = !V.land && q > 0.25, ring = hot && !save.calm ? 1 + 0.08 * Math.sin(G.t * 16) : 1;
     ctx.beginPath(); ctx.arc(x, y, sz * 0.64 * ring, 0, 7); ctx.fillStyle = 'rgba(60,20,40,0.55)'; ctx.fill(); ctx.lineWidth = 3 * u; ctx.strokeStyle = hot ? '#ff8fb0' : '#fff'; ctx.stroke();
     const rot = (CO.geo.r[F.to].rot && q > 0.5) || (CO.geo.r[F.from].rot && q <= 0.5) ? Math.PI : 0;
-    drawStrikeChick(ctx, F.kind, x, y + sz * 0.05, sz * 0.62, G.t, { rot: rot + (save.calm ? 0 : Math.sin(G.t * 14) * 0.15) });
+    if (F.kind === 'villain') { ctx.save(); ctx.translate(x, y); ctx.rotate(rot + (save.calm ? 0 : G.t * 5)); drawVillainPortrait(ctx, 'snake', 0, 0, sz * 1.05, save.calm ? 0 : G.t); ctx.restore(); } // (a snake flung across: it tumbles)
+    else drawStrikeChick(ctx, F.kind, x, y + sz * 0.05, sz * 0.62, G.t, { rot: rot + (save.calm ? 0 : Math.sin(G.t * 14) * 0.15) });
     if (V.bt && G.t - V.bt < 0.3) { ctx.globalAlpha = 1 - (G.t - V.bt) / 0.3; ctx.beginPath(); ctx.arc(x, y, sz * (0.7 + (G.t - V.bt) * 2), 0, 7); ctx.lineWidth = 4 * u; ctx.strokeStyle = '#9cff6a'; ctx.stroke(); }
     ctx.restore();
     // bounce: a tap on it while it is over the half it is heading for
@@ -8984,6 +9000,9 @@ function onWin() {
       G.result.gift = T; persist();
     }
   }
+  if (G.li >= 0 && L.id >= DR.XMAS_GIFT.level && xmasOn() && !(save.wallet.henSkins || []).includes(DR.XMAS_GIFT.hen) && DR.giftHen(save, DR.XMAS_GIFT.hen, DR.XMAS_GIFT.ms, Date.now())) { // 2026-12-10 (mykee 07:03): the Christmas hen, a gift for one day right after level 5 (a player already past it: at the next win); once per player
+    G.xmasGiftDue = true; G.result.xmasGift = DR.XMAS_GIFT.hen; BR.why(save, 'gift', 'hen:' + DR.XMAS_GIFT.hen, `the Christmas gift after level ${L.id}`); persist();
+  }
   if (G.li >= 0) { // 0.8.21 the perfect run (prize.js): a first-try three-star win counts; the sixth in a row opens the Perfect chest
     const pr = PZ.noteRun(save, { won: true, stars: G.result.stars, first: DR.triesOn(save, L.id) === 1 });
     G.result.run = pr;
@@ -8992,7 +9011,7 @@ function onWin() {
   }
   if (G.li >= 0) { // 2026-12-08 dress-up wins (director.js DRESS): now and then she celebrates in an outfit not owned yet; the card then points at it in the shop
     const r = G.result, C = DR.dressWin(save, { levelId: L.id, boss: !!L.boss, hot: r.hot | 0, day: today(), month: new Date().getMonth(), world: envOf(G.li) + 1, coins: save.wallet.coins,
-      busy: !!(r.gift || r.prize || r.treasure) || earlyDays(), owned: save.wallet.henSkins });
+      busy: !!(r.gift || r.prize || r.treasure || r.xmasGift) || earlyDays(), owned: save.wallet.henSkins });
     if (C) { r.dress = C; r.mark = 'hen:' + C.id; BR.why(save, 'dress', 'hen:' + C.id, `dress-up win: ${C.why}`); }
     persist();
   }
@@ -9278,7 +9297,7 @@ function menuFx() { if (MENU_FX[G.screen] && !SCENE_SCREENS[G.screen]) themeWash
 // 2026-12-09 (mykee: the snow and the outfits' effects "everywhere ... they are paying"): co-op's menu, setup and win
 // page get them too (never over a match: the halves face each other, and nothing may fall across a vault in play)
 function coopFxOn() { return G.screen === 'coop' && (CO.phase === 'menu' || CO.phase === 'setup' || CO.phase === 'how' || CO.phase === 'over'); }
-function fxSkin() { const k = ui.skin; if ((k && k.fx) || !xmasOn()) return k; if (fxSkin.b !== k || !fxSkin.c) { fxSkin.b = k; fxSkin.c = { ...(k || {}), fx: 'snow' }; } return fxSkin.c; }
+function fxSkin() { const k = ui.skin, hs = G.henSkinCur; if ((k && k.fx) || !xmasOn() || (hs && hs !== 'classic' && hs !== DR.trialHen(save) && (save.wallet.henSkins || []).includes(hs))) return k; /* (2026-12-10 mykee 07:03: snow by default, unless he wears a look he bought) */ if (fxSkin.b !== k || !fxSkin.c) { fxSkin.b = k; fxSkin.c = { ...(k || {}), fx: 'snow' }; } return fxSkin.c; }
 // ---- 0.8.19 transitions (mykee, 2026-11-27: "proper smoother animations during the UI or during the transitions ... pop-ups,
 // pop-downs, we should make it happen everywhere"). ONE mechanism for every page, sheet and pop-up: when the page or the
 // overlay on it changes, the frame that is still on the canvas (the leaving page's last picture) is copied once into one
@@ -11970,7 +11989,7 @@ function drawLevelIntro1(L, acc) {
   { const d = dareNow(); if (d) perks.push({ id: 'dare', col: d.took ? '#e8571c' : '#5c220c', rim: '#ffd23a', tip: 'Dare: ' + d.short, art: (X, Y, r) => pictoFlame(ctx, X, Y, r * 1.2) }); }
   { const hb = G.li >= 0 ? DR.hotBoosts(save) : []; if (hb.length) { const n = DR.hotCount(save); perks.push({ id: 'hot', num: n, col: '#a3300c', rim: '#ffc878', tip: `${n} wins: free boosters`, art: (X, Y, r) => streakFlame(ctx, 'hot:card', X, Y + r * 0.08, r * 1.45, n, G.t, calm) }); } }
   { const R = G.li >= 0 ? DR.trials(save) : {}, k = R.skin ? 'skin' : R.hen ? 'hen' : R.chick ? 'chick' : null;
-    if (k) { const q = R[k], TT = { kind: k, id: q.id, name: k === 'skin' ? (E.SKINS[q.id] || {}).name || q.id : k === 'hen' ? (E.HEN_SKINS[q.id] || {}).name || q.id : (STRIKE[q.id] || {}).name || q.id }; perks.push({ id: 'try', num: q.left, col: '#1f4a8a', rim: '#c8e6ff', tip: `Free try: ${q.left} ${q.left === 1 ? 'level' : 'levels'}`, art: (X, Y, r) => tasteArt(TT, X, Y + r * 0.04, r * 1.55, false) }); } }
+    if (k) { const q = R[k], TT = { kind: k, id: q.id, name: k === 'skin' ? (E.SKINS[q.id] || {}).name || q.id : k === 'hen' ? (E.HEN_SKINS[q.id] || {}).name || q.id : (STRIKE[q.id] || {}).name || q.id }; perks.push({ id: 'try', num: q.until ? undefined : q.left, col: '#1f4a8a', rim: '#c8e6ff', tip: q.until ? `Gift: ${giftLeft(q.until)} left` : `Free try: ${q.left} ${q.left === 1 ? 'level' : 'levels'}`, art: (X, Y, r) => tasteArt(TT, X, Y + r * 0.04, r * 1.55, false) }); } }
   { const rn = G.li >= 0 && G.level ? PZ.runView(save) : null; // 0.8.21 the perfect run: on a level not tried yet, how far it stands (a small chest, n of 6)
     if (rn && rn.open && rn.n > 0 && DR.triesOn(save, G.level.id) === 0) perks.push({ id: 'run', num: rn.n, col: '#6a3fb0', rim: '#f0dcff', tip: `Perfect run: ${rn.n} of ${rn.len}`, art: (X, Y, r) => drawChest(ctx, X, Y + r * 0.1, r * 1.5, G.t, 'locked') }); }
   { const P = eggPerk(); if (P) perks.push({ id: 'perk', col: '#4a2a78', rim: '#e2ceff', tip: P.line, art: (X, Y, r) => pictoPerk(ctx, P.icon, X, Y, r * 1.45, G.t) }); }
@@ -17735,6 +17754,8 @@ function frame(now) {
   }
   if (REC.want && !G.adBusy && !G.opening && G.t > 3 && (G.screen !== 'play' || REC.state !== 'ok')) recProbe({ n: gpuProbe() }); // rare: three early on, then on the menus about every two minutes, and whenever the watchdog asks
   try {
+    if (!(G.giftChk > G.t - 5)) { G.giftChk = G.t; if (DR.henExpire(save, Date.now())) persist(); } // the Christmas gift's day is up: it goes ("Keep it?" on home)
+    if (G.xmasGiftDue && (G.screen === 'levels' || G.screen === 'title') && !modalOpen() && !G.party) { G.xmasGiftDue = false; const id = DR.trialHen(save); if (id) startGot({ name: (E.HEN_SKINS[id] || {}).name || id, key: 'hen:' + id, items: [], what: 'A Christmas gift: yours for one day', line: 'Your hen wears it now' }); }
     { const hs = DR.trialHen(save) || save.wallet.henSkin; if (G.henSkinCur !== hs) { G.henSkinCur = hs; setHenSkin(hs); ui.skin = skinUI(hs); } } setCastWear(setOfHen(G.henSkinCur), save.calm); // 2026-12-09: the hen's set dresses the cast (render/castwear.js) // hen + rooster skin (an outfit on trial too), and the menus' theme
     const w0 = performance.now(), b0 = stampStats.builds;
     warmStep();

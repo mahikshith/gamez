@@ -215,5 +215,15 @@ const ctx = (o = {}) => ({ levelId: 12, now: T0, nearMiss: false, timeout: false
   const DRSRC = (await import('node:fs')).readFileSync(new URL('../src/director.js', import.meta.url), 'utf8'), PA = (await import('node:fs')).readFileSync(new URL('../src/engine/pacer.js', import.meta.url), 'utf8');
   ok(!/stkFast|CHARGE\.own/.test(PA), 'the Pacer never reads it');
 }
+{ // 2026-12-10 the Christmas hen: a gift for one day, once per player, wins do not use it up, it goes when the day is up
+  const s = mk({ wallet: { coins: 0, skins: ['classic'], owned: {}, henSkins: ['classic'] } }), G = DR.XMAS_GIFT;
+  ok(DR.giftHen(s, G.hen, G.ms, T0) && DR.trialHen(s) === G.hen, 'the gift is worn at once');
+  ok(!DR.giftHen(s, G.hen, G.ms, T0 + 1), 'only once per player');
+  for (let i = 0; i < 5; i++) DR.tickTrial(s, T0 + 1000);
+  ok(DR.trialHen(s) === G.hen, 'wins in its day do not use it up');
+  ok(!DR.henExpire(s, T0 + G.ms - 1) && DR.trialHen(s) === G.hen, 'still worn a moment before the day is up');
+  ok(DR.henExpire(s, T0 + G.ms) && DR.trialHen(s) === null, 'gone when the day is up');
+  ok(!DR.giftHen(s, G.hen, G.ms, T0 + 2 * G.ms), 'not given again after it went');
+}
 console.log(bad ? `${bad} FAILED` : 'all director checks passed');
 process.exit(bad ? 1 : 0);
