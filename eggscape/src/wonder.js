@@ -458,6 +458,7 @@ export function createWonder(env) {
       if (e.warm > 0 && !e.chick) { ctx.save(); ctx.translate(p.x, p.y); const j = 0.02 * Math.sin(t * 40) * Math.min(1, e.warm * 2); ctx.translate(j, 0); ctx.translate(-p.x, -p.y); W.drawEgg(ctx, e, t, k); ctx.restore(); }
       else W.drawEgg(ctx, e, t, k);
     }
+    if (sim.snakes && sim.snakes.length) { W.drawFuryMarks(ctx, sim, t, !!env.save().calm); W.drawSnakes(ctx, sim, t, k); } // 2026-12-10 Thorn Mill: a snake in a bonus vault
     if (sim.eagle) W.drawEagleAt(ctx, sim, t, k, 'front');
     fx.draw(ctx, 'front');
   }

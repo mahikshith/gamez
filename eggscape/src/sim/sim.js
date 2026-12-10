@@ -2384,7 +2384,11 @@ export class Sim {
         if (E.res === 'grab' && E.carry === 'snake') this.eagleCarrySnake(E.mx, E.my);
         if (E.t > 0) return;
         if (E.res === 'grab') { E.phase = 'carry'; E.ct = 0; E.ox = E.mx - E.x; E.oy = E.my - E.y; }
-        else if (E.res === 'slam' || E.res === 'bounce') this.eagleDaze(null);
+        // 2026-12-10 (mykee on 0.8.28: "it goes around drowsy mode too soon"): a slam into a shut ring no longer knocks it out
+        // every time. The first slam it shakes off (it climbs, scowling); a second slam within 12 s dazes it. A bounce off a
+        // shield or a decoy (the player's own power) still dazes it at once.
+        else if (E.res === 'bounce' || (E.res === 'slam' && this.t - (E.slT ?? -99) < 12)) { E.slT = -99; this.eagleDaze(null); }
+        else if (E.res === 'slam') { E.slT = this.t; E.phase = 'up'; E.t = 1.6; this.emit('eagleMiss', { x: E.x, y: E.y, why: 'slam' }); }
         else { E.phase = 'up'; E.t = 1.4; }
         return;
       }

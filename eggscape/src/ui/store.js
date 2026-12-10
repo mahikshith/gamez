@@ -694,13 +694,16 @@ export function coopHeroOf(sku) {
   const hens = pickOf(['pirate', 'royal', 'santa'], B.hens, 3), eggs = pickOf(PACK_EGGS, B.eggs, 6);
   return { hens, eggs, chicks: [] }; // (Unlock Everything: the Golden Hen with her golden egg circling her; its chicks keep their own row)
 }
-export function drawCoopHero(ctx, hero, cx, cy, w, h, t, age, calm, key = 'coop') {
+// o.poses (2026-12-10, mykee: "hens animating themselves in different poses"): each hen goes through her moods in turn
+// (idle, a dance, proud, a happy cheer), each on her own beat, so the three are never doing the same thing at once
+const POSES = ['idle', 'dance', 'proud', 'happy'];
+export function drawCoopHero(ctx, hero, cx, cy, w, h, t, age, calm, key = 'coop', o = {}) {
   const n = hero.hens.length, mid = (n - 1) / 2;
   // the hens' height: three side by side across ~80% of the width with a clear gap, and not taller than the box allows
   // (a hen in an outfit is about her height wide, tail to beak; a clear gap of 0.12 of it between two, beak to tail)
   // The ring lies round their feet like a hoop on the floor seen from a little above: the far half passes behind their
   // bodies (under the heads), the near half in front of their feet. The whole group is centred in the box.
-  const big = n > 1 ? 1.16 : 1, HW = 0.98, GAP = 0.12, UP = big * 1.1, DOWN = 0.62;
+  const big = n > 1 ? 1.16 : 1, HW = 0.98, GAP = o.poses ? 0.3 : 0.12, UP = big * 1.1, DOWN = 0.62;
   const H = Math.min(n > 1 ? (w * 0.92) / (HW * (n - 1 + big) + (n - 1) * GAP) : w * 0.46, h / (UP + DOWN));
   // a box taller than the hens need (a tall phone): the ring opens up and its eggs grow, so the hero fills it (no dead band)
   const grow = clamp01((h - H * (UP + DOWN)) / (H * 1.1)) * 0.7, DN = DOWN + 0.45 * grow, feet = cy - h / 2 + (h - H * (UP + DN)) / 2 + UP * H;
@@ -743,7 +746,8 @@ export function drawCoopHero(ctx, hero, cx, cy, w, h, t, age, calm, key = 'coop'
       ctx.fillStyle = 'rgba(40,20,0,0.24)'; ctx.beginPath(); ctx.ellipse(p.x, feet, hh * 0.32 * (1 - 0.3 * hop / H), hh * 0.05, 0, 0, Math.PI * 2); ctx.fill();
       ctx.translate(p.x, feet); ctx.scale(1 + 0.08 * sq * (q > 0.85 ? 1 : 0), 1); ctx.translate(-p.x, -feet);
       setHenSkin(p.id);
-      drawHenAnim(ctx, 'idle', p.x, feet - hop - hh * 0.5, hh, t, { key: key + i, face: n === 1 ? 1 : p.x < cx - 1 ? 1 : p.x > cx + 1 ? -1 : 1, phase: i * 1.7 + 0.4, calm, shadow: 0 });
+      const beat = o.poses && !calm ? Math.floor((t + i * 1.4) / 3.1) : 0, mood = o.poses && !calm ? POSES[(beat + i) % POSES.length] : 'idle';
+      drawHenAnim(ctx, mood, p.x, feet - hop - hh * 0.5, hh, t, { key: key + i, face: n === 1 ? 1 : p.x < cx - 1 ? 1 : p.x > cx + 1 ? -1 : 1, phase: i * 1.7 + 0.4, calm, shadow: 0, n: beat });
       ctx.restore();
     });
   } finally { setHenSkin(was); }

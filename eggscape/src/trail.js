@@ -57,9 +57,10 @@ export function dealTrail(spec, id) {
 // knows, each with a new hurdle, and three stops held by ROGUE CHICKS (sim/rogue.js); a guardian's stop lends him the
 // same chick (lend), so it is chick against its rogue cousin. Clocks: about 1.5 times the planner's own time.
 const PLAN = [
+  // 2026-12-10 (mykee 16:16, his pick 16:23): it leaves the road at level 4 (stones 4-1, 4-2 ...), not level 2: too soon
   // the Farm's road, nine stops when Guard the Nest stands at its end: a twist, then a guardian, by turns, and never two
   // neighbours on the same vault in the same shape
-  { w: 0, at: 1, name: 'Sunflower Trail', skin: 'sunflower', coins: 150, levels: [
+  { w: 0, at: 3, name: 'Sunflower Trail', skin: 'sunflower', coins: 150, levels: [
     { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 45 }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
     { base: 5, name: 'Frost Guard', target: 3, time: 42, set: { rogue: [{ k: 'freeze' }], lend: 'freeze' } },
     // LUCKY RUN (mykee 03:19: "integrate bean stack lucky run into the farm star trail but ditch the ladder, but integrate the

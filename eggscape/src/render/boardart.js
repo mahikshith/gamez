@@ -168,7 +168,7 @@ export function drawShutters(ctx, ring, col, px, lookMat) {
       }
     }
     // 2026-12-09 co-op Lockdown: a door the match has shut wears a gold padlock (one egg home and it springs open)
-    if (g.shut.co) lockFx(ctx, r, g);
+    if (g.shut.co || g.shut.lock) lockFx(ctx, r, g); // (a timed door with lock: 1, Thorn Mill: the same gold padlock)
     // housings on the ring at both edges: an iron collar the door slides out of, with the lamp on top
     for (const e of [-1, 1]) {
       const b = g.a + e * half, w = 0.062 / r, b0 = e < 0 ? b - w : b - 0.01 / r, b1 = e < 0 ? b + 0.01 / r : b + w;
@@ -256,6 +256,6 @@ export function drawShuttersShaped(ctx, ring, px) {
       ctx.fillStyle = '#3a3238'; ctx.beginPath(); ctx.arc(lx, ly, 0.04, 0, TAU); ctx.fill();
       ctx.fillStyle = open ? '#43e070' : '#ff4a3a'; ctx.beginPath(); ctx.arc(lx, ly, 0.029, 0, TAU); ctx.fill();
     }
-    if (g.shut.co) lockFx(ctx, rho, g);
+    if (g.shut.co || g.shut.lock) lockFx(ctx, rho, g);
   }
 }

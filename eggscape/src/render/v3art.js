@@ -58,8 +58,10 @@ const POSES = {
   dive: () => ({ eN: 20, eF: 30, a1: 68, d2: -22, d3: 14, fold: 1, spread: 0, alula: 0, bob: 0, pitch: 0, head: -6, neck: 5, fan: 0.08, lift: 0, ...TUCK, squint: 0.9, beak: 0, wide: 0 }),
   strike: () => ({ eN: 72, eF: 78, a1: 24, d2: -26, d3: 30, spread: 1, alula: 1, bob: 0, pitch: 0, head: 14, neck: 3, fan: 1, lift: -20, fx: 22, fy: 22, toes: 1, squint: 1, beak: 0.45, wide: 0 }),
   carry: (o) => ({ ...flapP(o.phase, 55, 32, 0.5), pitch: -10, head: 8, neck: 1, fan: 0.85, lift: -6, fx: 4, fy: 31, toes: 0.08, squint: 0.4, beak: 0, wide: 0 }),
-  // slack: wings hang and sway slowly, the head droops and lolls, the beak hangs open
-  dazed: (o, t) => ({ eN: -34 + 9 * Math.sin(t * 2.1), eF: -14 + 12 * Math.sin(t * 1.8 + 1), a1: 24, d2: -48, d3: 58, spread: 0.3, alula: 0, bob: 2.6 * Math.sin(t * 1.7), pitch: 9 * Math.sin(t * 1.3), head: 34 + 9 * Math.sin(t * 1.5), neck: -1, fan: 0.25, lift: 18, fx: 1, fy: 27, toes: 0.55, squint: 0, beak: 0.55, wide: 1 }),
+  // 2026-12-10 (mykee on 0.8.28: "it looks boxy ... look at the rooster, it is so smoothly animated"): knocked silly it
+  // folds its wings into two soft leaves along its back (no slab of spread feathers hanging under it), the body stays level
+  // and rocks gently, the head lolls forward and side to side, the legs dangle and the tail half fans
+  dazed: (o, t) => ({ eN: 26 + 7 * Math.sin(t * 2.1), eF: 32 + 7 * Math.sin(t * 1.8 + 1), a1: 74, d2: -16, d3: 10, fold: 1, spread: 0, alula: 0, bob: 2.2 * Math.sin(t * 1.7), pitch: 4 + 7 * Math.sin(t * 1.3), head: -12 + 13 * Math.sin(t * 1.5), neck: -2, fan: 0.4, lift: 8, fx: 2, fy: 26 + 2 * Math.sin(t * 2.3), toes: 0.3, squint: 0, beak: 0.45, wide: 1 }),
   perch: () => ({ eN: 20, eF: 24, a1: 82, d2: -14, d3: 8, fold: 1, spread: 0, alula: 0, bob: 0, pitch: -46, head: 42, neck: 1, fan: 0.12, lift: 28, fx: 4, fy: 33, toes: 0.2, squint: 0.35, beak: 0, wide: 0 }),
 };
 

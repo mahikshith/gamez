@@ -10,7 +10,10 @@ import { FAUCETS } from './engine/mint.js';
 export const BRANCH_K = 3; // the trail leaves the road at each world's fourth stop (level 4 in world 1: never before level 3 is won)
 // world (0-based) -> its vault. A world whose vault is not in wonder-levels.js simply has no side path.
 const PLAN = [
-  { w: 0, key: 'hatch' }, { w: 1, key: 'mama' }, { w: 2, key: 'twin2' }, { w: 3, key: 'planet' }, { w: 4, key: 'twin' },
+  // 2026-12-10 (mykee 16:24: "too early to keep a bonus level ... the first level where we're going to introduce the moving
+  // thorn"): the Farm has no vault (its star trail leaves at level 4); Thorn Mill stands at level 10, the road's first
+  // moving thorn, in the Wild Woods, whose Mama's Call leaves the map (Mama's Call II stays in world 6)
+  { w: 1, key: 'hatch' }, { w: 2, key: 'twin2' }, { w: 3, key: 'planet' }, { w: 4, key: 'twin' },
   { w: 5, key: 'mama2' }, { w: 6, key: 'plan' }, { w: 7, key: 'planet2' }, { w: 8, key: 'plan2' }, { w: 9, key: 'hatch2' },
 ];
 export const SIDE = PLAN.filter((q) => wonderByKey(q.key)).map((q) => ({ ...q, at: q.w * 6 + BRANCH_K + 1, i: q.w * 6 + BRANCH_K, level: wonderByKey(q.key) }));

@@ -59,7 +59,7 @@ for (const [W, H] of [[450, 1000], [384, 853], [360, 640], [853, 384]]) {
     }
     return out;
   });
-  ok(geo.length === 10, `${W}x${H}: ten side quests with a fork (${geo.length})`);
+  ok(geo.length === 9, `${W}x${H}: nine side quests with a fork, none in world 1 (${geo.length})`); // 2026-12-10: the Farm has no vault (mykee: too early), Thorn Mill is world 2's
   for (const g of geo) ok(g.sOk && g.eOk && (g.j === g.i + 1 || g.j === g.i + 2) && !g.cross && !g.off && g.stopHit < 0 && !g.doorRoad && g.doorStop < 0 && g.la > 20 && g.lb > 20,
     `${W}x${H} world ${g.w + 1}: leaves at stop ${g.i + 1}, joins at ${g.j + 1}, legs ${g.la}/${g.lb} px, crosses the road ${g.cross}, off screen ${g.off}, over stop ${g.stopHit + 1 || '-'}, door on road ${g.doorRoad}, door on stop ${g.doorStop + 1 || '-'}`);
   ok(!p.errs.length, `${W}x${H}: no page errors ${p.errs.join(' | ')}`);
@@ -71,8 +71,11 @@ const p = await open(450, 1000);
 // shut: its branch level not won yet -> neither the door nor the fork takes a tap
 const shut = await p.evaluate(() => { SAVE(9); MAP(1); return __egg.ui.buttons.filter((x) => /^sq:1/.test(x.id)).length; });
 ok(shut === 0, `shut side quest: no tap on its door or fork (${shut})`);
-for (const w of [1, 0, 7]) {
-  const top = w === 0 ? 4 : w * 6 + 5; // world 1: the hen at level 5 (its quest opens once level 4 is won); else at the boss, past the fork
+// 2026-12-10: world 1 has no side quest: no door and no fork, even with every Farm level open
+const farm = await p.evaluate(() => { SAVE(6); MAP(0); return __egg.ui.buttons.filter((x) => /^sq:0/.test(x.id)).length; });
+ok(farm === 0, `world 1: no side quest door or fork (${farm})`);
+for (const w of [1, 7]) {
+  const top = w * 6 + 5; // the hen at the world's boss, past the fork
   const r = await p.evaluate(([w, top]) => {
     const E = __egg; SAVE(top); MAP(w);
     const ids = E.ui.buttons.filter((x) => x.id === 'sq:' + w || x.id === 'sq:' + w + ':path').map((x) => x.id), lv = E.ui.buttons.filter((x) => /^lv:/.test(x.id)).length;
@@ -103,8 +106,8 @@ for (const w of [1, 0, 7]) {
 }
 // left alone: no quest may lose an egg by itself in its first 8 seconds (0.8.23: Mama's Call II dropped its first egg
 // on a thorn at 1.9 s and failed at 3.0 s with no touch at all)
-for (let w = 0; w < 10; w++) {
-  const top = w === 0 ? 4 : w * 6 + 5;
+for (let w = 1; w < 10; w++) {
+  const top = w * 6 + 5;
   const r = await p.evaluate(([w, top]) => {
     const E = __egg; SAVE(top); MAP(w); E.press('sq:' + w);
     for (let k = 0; k < 400 && E.G.screen === 'levels'; k++) F(1);
