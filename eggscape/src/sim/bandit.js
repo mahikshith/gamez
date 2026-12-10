@@ -28,7 +28,7 @@
 //     a Chick Strike make him reel (STUN), the frost freezes him.
 //   HOP: after each hurt he hops to a new perch: the floor of the next ring inward (r >= BAND.minR, never the nest ring)
 //     on the OTHER side of the bottom, so the fight moves into the vault and he cranks the other way.
-//   WHISTLE: once, after the second hurt (0.8.23: or BAND.whistleAt s into the level, whichever is first), two fingers in his mouth: the level's waiting weasel (level.weasel with a long
+//   WHISTLE: once, after the first hurt (2026-12-09; was the second) or BAND.whistleAt s into the level, whichever is first, two fingers in his mouth: the level's waiting weasel (level.weasel with a long
 //     delay) comes out for a short hunt (BAND.hunt s), then is sent home to its den for good.
 //   THE STAND-OFF (0.8.18, the owner: "a real little scene, not a swap"): when the whistled weasel's hunt is over it does
 //     not slink home at once: it comes along its run to below his perch for its share (COME), they FREEZE and look at

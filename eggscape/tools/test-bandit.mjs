@@ -131,16 +131,18 @@ for (const mode of ['easy', 'medium', 'hard']) {
   const log = run(sim, 2);
   ok(has(log, 'bandHurt') && !sim.band.eid && e.alive && !e.hc && e.cracks === 0 && sim.channelOf(e) === sim.rings.length - 1, 'shaken mid-grab: hurt, and the egg drops back on his floor uncracked');
 }
-// the whole fight: he bags one egg, then three shakes; he whistles once (after the second) and the sack spills back
+// the whole fight: he bags one egg, then three shakes; he whistles once (2026-12-10 owner's rule for level 6: at its clock,
+// 16/11/8 s, or after his first hurt, whichever comes first) and the sack spills back (by the weasel's raid or his fall)
 function fight(mode, secs = 90) {
   const sim = setup({ mode });
-  let broke = 0;
+  let broke = 0, stuffed = false;
   const log = [], freed = {};
   for (let i = 0; i < secs / DT && sim.state === 'play'; i++) {
     const B = sim.band;
-    if (B.sack.length && (B.ph === 'crank' || B.ph === 'reach') && B.dur - B.t > 0.4 && B.hitCD <= 0) { const r = sim.rings[B.ri]; if (Math.abs(r.target - r.body.getAngle()) < 0.01) r.target -= B.dir * deg(25); }
+    if (stuffed && (B.ph === 'crank' || B.ph === 'reach') && B.dur - B.t > 0.4 && B.hitCD <= 0) { const r = sim.rings[B.ri]; if (Math.abs(r.target - r.body.getAngle()) < 0.01) r.target -= B.dir * deg(25); }
     sim.step();
     for (const ev of sim.events) { if (ev.type === 'bandDrop' || ev.type === 'bandSpill') freed[ev.egg.id] = sim.t; if ((ev.type === 'break' || ev.type === 'crack') && ev.why !== 'fuse' && ev.egg && (ev.egg.hc || sim.t - (freed[ev.egg.id] ?? -9) < 1.0)) broke++; /* 0.8.23: level 6's clock is 55 s (44 s on Hard): the clock running out inside these 50 s is not his doing */ }
+    for (const ev of sim.events) if (ev.type === 'bandStuff') stuffed = true; // (the player turns his ring against him once he has bagged an egg, sack full or ripped)
     for (const ev of sim.events) if (/^band|^thief/.test(ev.type)) log.push({ t: +sim.t.toFixed(3), type: ev.type, why: ev.why, hits: ev.hits, n: ev.n, ring: ev.ring, dir: ev.dir });
     sim.events.length = 0;
     if (sim.band.done && !sim.band.spill.length && i % 60 === 0 && log.some((e) => e.type === 'bandSpill')) break;
@@ -153,10 +155,10 @@ for (const mode of ['easy', 'medium', 'hard']) {
   const hurt = log.filter((e) => e.type === 'bandHurt'), D = first(log, 'bandDefeat'), F = first(log, 'bandFall');
   ok(first(log, 'bandStuff') && hurt.length === 3 && hurt.map((p) => p.hits).join() === '1,2,3', `${mode}: one egg bagged, then three hurts (${hurt.map((p) => p.t.toFixed(1)).join(', ')} s)`);
   ok(new Set(hurt.map((h) => h.ring)).size >= 2, `${mode}: the fight moves inward ring by ring (hurt on rings ${hurt.map((h) => h.ring).join(', ')})`);
-  ok(F && D && D.t > F.t && D.n >= 1 && sim.band.done && sim.band.ph === 'defeated', `${mode}: the third hurt: he falls off (${F ? F.t.toFixed(1) : '-'} s) into his sack on the yard (${D ? D.t.toFixed(1) : '-'} s)`);
+  ok(F && D && D.t > F.t && (D.n >= 1 || has(log.slice(0, log.indexOf(F)), 'bandSpill')) && sim.band.done && sim.band.ph === 'defeated', `${mode}: the third hurt: he falls off (${F ? F.t.toFixed(1) : '-'} s) into his sack on the yard (${D ? D.t.toFixed(1) : '-'} s; a sack the weasel already ripped is empty)`);
   const e = sim.eggs[0];
   ok(has(log, 'bandSpill') && e.alive && !e.hc && sim.channelOf(e) === sim.rings.length - 1 && sim.band.sack.length === 0, `${mode}: his sack spills every egg back into the vault`);
-  ok(count(log, 'bandWhistle') === 1 && first(log, 'bandWhistle').t > hurt[1].t && first(log, 'bandWhistle').t < hurt[2].t, `${mode}: one whistle, after the second hurt`);
+  { const Wh = first(log, 'bandWhistle'), clock = BAND.whistleAt[mode]; ok(count(log, 'bandWhistle') === 1 && Wh && ((Wh.t >= clock && Wh.t <= clock + 6) || (hurt[0] && Wh.t > hurt[0].t)) && hurt[2] && Wh.t < hurt[2].t, `${mode}: one whistle, at his first free moment after its clock (${clock} s) or after the first hurt, before the third (at ${Wh ? Wh.t.toFixed(1) : '-'} s)`); }
   ok(sim.bx.boss.t > 1e8, `${mode}: the boss bar is done with him`);
   const bar = sim.bandBossBar();
   ok(bar.hp === 0 && bar.icon && bar.icon.kind === 'sack' && !bar.label.trim(), `${mode}: the bar shows his tied sack, no words`);
@@ -265,7 +267,7 @@ for (const mode of ['easy', 'medium', 'hard']) {
     ok(fr && fr.ri === fr.run && fr.gap <= DUEL.meet, `${mode}: the stand-off starts on one ring (his ${fr ? fr.ri : '-'}, its ${fr ? fr.run : '-'}) ${fr ? fr.gap.toFixed(2) : '-'} m apart (DUEL.meet ${DUEL.meet})`);
     ok(seen.some((e) => e.type === 'bandDuel' && e.ph === 'fight') && W.ph === 'hide' && W.t > 1e8, `${mode}: and plays out to the end; the weasel goes home for good`);
   }
-  { // every stand-off in a whole level 6 fight (the real whistle after the second hurt) starts on one ring
+  { // every stand-off in a whole level 6 fight (the real whistle: at its clock or after the first hurt) starts on one ring
     const { botTick } = await import('../src/dev/bot.js');
     for (const mode of ['easy', 'medium', 'hard']) {
       const sim = new Sim(L6, { mode }), mem = {}, bad = [];

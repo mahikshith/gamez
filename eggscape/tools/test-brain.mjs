@@ -130,14 +130,20 @@ const levels = (s, n) => { for (let i = 0; i < n; i++) BR.note(s, 'level'); };
   const s = happy(); BR.rateNote(s, c(), T0); levels(s, 5); // (levels played since: the gate's one ask at a time)
   ok(!BR.rateOk(s, c({ now: T0 + 2 * DAY, session: 'a' })).ok, 'once a session');
   ok(!BR.rateOk(s, c({ now: T0 + 20 * DAY, session: 'b' })).ok, 'once in 30 days');
-  // 2026-12-08 (mykee 19:12): once asked (and, as far as the game knows, ignored), a plain happy win no longer asks
-  ok(!BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).ok && BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).why.includes('peak'), 'asked before: a 3-star win in a streak of 3 waits for a peak');
-  ok(BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b', moment: 'unlock' })).ok, 'again after 30 days at a peak: a new look unlocked');
-  { const h5 = happy({ dir: { recent: ['w', 'w', 'w', 'w', 'w'], att: {}, spent: { all: 0 }, hot: 5 } }); BR.rateNote(h5, c(), T0); levels(h5, 5); ok(BR.rateOk(h5, c({ now: T0 + 31 * DAY, session: 'b' })).ok, 'asked before: a hot streak of 5 is a high too'); }
-  BR.rateNote(s, c({ session: 'b', moment: 'unlock' }), T0 + 31 * DAY); BR.rateNote(s, c({ session: 'c', moment: 'buy' }), T0 + 62 * DAY);
+  // 2026-12-10 the owner's rule (mykee 2026-12-09 18:44, his word to update these checks 2026-12-10 06:53): the first ask
+  // waits for 7 levels won in all (road, star-trail stops, bonus vaults); an ask left alone comes back after 15 more
+  // levels won (no longer a 30-day gap and a peak); once rated (Settings > Rate), never again
+  const win = (q, from, n) => { const o = { ...q.stars }; for (let i = from; i < from + n; i++) o[i] = 3; q.stars = o; };
+  { const f6 = happy({ stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 } }); const r6 = BR.rateOk(f6, c()); f6.trail = { ...(f6.trail || {}), stars: { '0:0': 3 } };
+    ok(!r6.ok && r6.why.includes('waits for 7') && BR.rateOk(f6, c()).ok, 'the first ask waits for 7 levels won in all: 6 road levels no, one star-trail stop more makes 7 (' + r6.why + ')'); }
+  ok(!BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).ok && BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).why.includes('the next waits for 15'), 'asked before: the next ask waits for 15 more levels won, whatever the days (' + BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b' })).why + ')');
+  win(s, 14, 14); ok(!BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b', moment: 'unlock' })).ok, 'asked before: 14 more levels won is not yet enough, even at a peak');
+  win(s, 28, 1); ok(BR.rateOk(s, c({ now: T0 + 31 * DAY, session: 'b', moment: 'unlock' })).ok, 'asked before: after 15 more levels won it asks again (at a peak: a new look unlocked)');
+  { const h = happy({ dir: { recent: ['w'], att: {}, spent: { all: 0 }, hot: 1 } }); BR.rateNote(h, c(), T0); levels(h, 5); win(h, 14, 15); ok(BR.rateOk(h, c({ now: T0 + 3 * DAY, session: 'b' })).ok, 'asked before: 15 more levels won and a plain 3-star win asks again (no streak needed)'); }
+  BR.rateNote(s, c({ session: 'b', moment: 'unlock' }), T0 + 31 * DAY); win(s, 29, 15); BR.rateNote(s, c({ session: 'c', moment: 'buy' }), T0 + 62 * DAY); win(s, 44, 15);
   ok(!BR.rateOk(s, c({ now: T0 + 100 * DAY, session: 'd', moment: 'unlock' })).ok, '3 a year');
   ok(!BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e', moment: 'buy' })).ok, 'the first purchase is a once-only peak (' + BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e', moment: 'buy' })).why + ')');
-  levels(s, 5); ok(BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e', moment: 'finale' })).ok, 'a 4th ask a year later, at the finale');
+  levels(s, 5); ok(BR.rateOk(s, c({ now: T0 + 800 * DAY, session: 'e', moment: 'finale' })).ok, 'a 4th ask a year later, 15 levels on, at the finale');
   BR.rateNote(s, c({ session: 'e', moment: 'finale' }), T0 + 800 * DAY);
   ok(!BR.rateOk(s, c({ now: T0 + 1300 * DAY, session: 'f', moment: 'unlock' })).ok, '4 in all: never again (' + BR.rateOk(s, c({ now: T0 + 1300 * DAY, session: 'f', moment: 'unlock' })).why + ')');
   { const f = happy({ dir: { recent: ['w'], att: {}, spent: { all: 0 }, hot: 1 } }); ok(!BR.rateOk(f, c()).ok && BR.rateOk(f, c({ fast: true })).ok, 'a fast clear (3 stars, little of the clock used) is a happy first moment'); }
