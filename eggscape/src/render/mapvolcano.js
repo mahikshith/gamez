@@ -188,7 +188,7 @@ export function paintVolcanoBand(c, L, E) {
   const R0 = rng(WI * 31 + 5), ph = R0() * TAU, ph2 = R0() * TAU;
   const crest = (x) => E * 0.5 + Math.sin((x / W) * TAU * 1.3 + ph) * E * 0.28 + Math.sin((x / W) * TAU * 3.1 + ph2) * E * 0.12;
   c.save();
-  c.beginPath(); c.moveTo(0, BH + E); for (let x = 0; x <= W + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(W, BH + E); c.closePath();
+  c.beginPath(); c.moveTo(L.x0, BH + E); for (let x = L.x0; x <= L.x1 + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(L.x1, BH + E); c.closePath();
   c.fillStyle = lg(c, 0, E * 0.2, 0, BH + E, [P.far, P.back, P.floor, P.floorNear]); c.fill();
   c.save(); c.clip();
   c.translate(0, E - top); // map coordinates from here on
@@ -199,8 +199,8 @@ export function paintVolcanoBand(c, L, E) {
     terraces(c, L, plan, top, u);
     crustFields(c, L, plan, top, u);
     // light: the lava's warm glow from below, a dim cool sky from the upper left
-    c.fillStyle = lg(c, 0, Y(0.7), 0, Y(1.02), ['rgba(255,110,40,0)', 'rgba(255,110,40,0.12)']); c.fillRect(0, Y(0.7), W, BH * 0.32);
-    c.fillStyle = rg(c, A.x + A.w * 0.08, Y(0.05), 0, Math.max(A.w, BH) * 0.7, ['rgba(190,170,200,0.1)', 'rgba(190,170,200,0)']); c.fillRect(0, top - E, W, BH + E);
+    c.fillStyle = lg(c, 0, Y(0.7), 0, Y(1.02), ['rgba(255,110,40,0)', 'rgba(255,110,40,0.12)']); c.fillRect(L.x0, Y(0.7), L.x1 - L.x0, BH * 0.32);
+    c.fillStyle = rg(c, A.x + A.w * 0.08, Y(0.05), 0, Math.max(A.w, BH) * 0.7, ['rgba(190,170,200,0.1)', 'rgba(190,170,200,0)']); c.fillRect(L.x0, top - E, L.x1 - L.x0, BH + E);
     for (const m of plan.lms) groundFor(c, m);
     if (plan.river) river(c, L, plan, u);
     if (plan.river) bridgeOnRoad(c, L, plan, u);
@@ -210,19 +210,19 @@ export function paintVolcanoBand(c, L, E) {
   } catch (_) { /* the band never breaks the map */ }
   c.restore();
   // the crest: a thin warm rim
-  c.beginPath(); for (let x = 0; x <= W + 8; x += 8) { const y = crest(x); if (x === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+  c.beginPath(); for (let x = L.x0; x <= L.x1 + 8; x += 8) { const y = crest(x); if (x === L.x0) c.moveTo(x, y); else c.lineTo(x, y); }
   c.strokeStyle = 'rgba(255,150,90,0.3)'; c.lineWidth = 2.2 * u; c.stroke();
   c.restore();
 }
 
 // the skyline under the crest: two ranges of jagged peaks, the far one hazy red, a warm glow behind the crater's side
 function skyline(c, L, plan, top, u, E, crest) {
-  const W = L.W, cr = plan.lms[4], R = rng(13);
-  const gx = cr ? cr.x : W * 0.7;
-  c.fillStyle = rg(c, gx, top - E * 0.2, 0, W * 0.75, ['rgba(255,100,40,0.3)', 'rgba(255,100,40,0.1)', 'rgba(255,100,40,0)']); c.fillRect(0, top - E, W, 200 * u);
+  const X0 = L.x0 ?? 0, W = L.x1 ?? L.W, cr = plan.lms[4], R = rng(13);
+  const gx = cr ? cr.x : L.W * 0.7;
+  c.fillStyle = rg(c, gx, top - E * 0.2, 0, L.W * 0.75, ['rgba(255,100,40,0.3)', 'rgba(255,100,40,0.1)', 'rgba(255,100,40,0)']); c.fillRect(X0, top - E, W - X0, 200 * u);
   for (const [k, col, hi, amp, base] of [[0, '#3e2022', '#5a3030', 34, 34], [1, '#2a1618', '#3e2424', 26, 58]]) {
     const y0 = top + base * u;
-    c.beginPath(); c.moveTo(-10, y0 + 60 * u); let x = -10;
+    c.beginPath(); c.moveTo(X0 - 10, y0 + 60 * u); let x = X0 - 10;
     const pk = [];
     while (x < W + 30) { const h = (0.4 + R() * 0.6) * amp * u, w2 = (22 + R() * 30) * u; pk.push([x + w2 * 0.5, y0 - h]); c.lineTo(x + w2 * 0.5, y0 - h); x += w2; c.lineTo(x, y0 - (R() * 0.25) * amp * u); }
     c.lineTo(W + 30, y0 + 60 * u); c.closePath(); c.fillStyle = lg(c, 0, y0 - amp * u, 0, y0 + 60 * u, [col, mix(col, P.back, 0.6)]); c.fill();
@@ -230,7 +230,7 @@ function skyline(c, L, plan, top, u, E, crest) {
     if (k) for (const [px, py] of pk) { if (R() < 0.5) continue; line(c, [px - 8 * u, py + 10 * u, px, py, px + 5 * u, py + 6 * u], rgba(P.basTop, 0.5), 1.2 * u); }
   }
   // haze over the far ranges, then dark smoke banks drifting off the crater (the live smoke rises over them)
-  c.fillStyle = lg(c, 0, top, 0, top + 90 * u, ['rgba(60,30,30,0.35)', 'rgba(60,30,30,0)']); c.fillRect(0, top - E, W, 100 * u + E);
+  c.fillStyle = lg(c, 0, top, 0, top + 90 * u, ['rgba(60,30,30,0.35)', 'rgba(60,30,30,0)']); c.fillRect(X0, top - E, W - X0, 100 * u + E);
   for (let i = 0; i < 5; i++) { const x = gx + (i - 2) * 46 * u + R() * 20 * u, y = top + (6 + R() * 14) * u, r = (22 + R() * 18) * u; ell(c, x, y, r * 1.4, r * 0.55, 'rgba(34,20,22,0.35)'); }
 }
 // the slope: broad ash shelves with lit rims and dark cracks, darker basalt between

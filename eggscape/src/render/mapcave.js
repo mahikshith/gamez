@@ -191,7 +191,7 @@ export function paintCaveBand(c, L, E) {
   const R0 = rng(WI * 31 + 5), ph = R0() * TAU, ph2 = R0() * TAU;
   const crest = (x) => E * 0.5 + Math.sin((x / W) * TAU * 1.3 + ph) * E * 0.28 + Math.sin((x / W) * TAU * 3.1 + ph2) * E * 0.12;
   c.save();
-  c.beginPath(); c.moveTo(0, BH + E); for (let x = 0; x <= W + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(W, BH + E); c.closePath();
+  c.beginPath(); c.moveTo(L.x0, BH + E); for (let x = L.x0; x <= L.x1 + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(L.x1, BH + E); c.closePath();
   c.fillStyle = lg(c, 0, E * 0.2, 0, BH + E, [P.far, P.back, P.floor, P.floorNear]); c.fill();
   c.save(); c.clip();
   c.translate(0, E - top); // map coordinates from here on
@@ -201,8 +201,8 @@ export function paintCaveBand(c, L, E) {
     floor(c, L, plan, top, u);
     sideWalls(c, L, plan, top, u);
     // light: cool from the upper left, the snowfield's daylight spilling in at the bottom
-    c.fillStyle = rg(c, X(0.05), Y(0.08), 0, Math.max(A.w, BH) * 0.85, ['rgba(190,180,255,0.14)', 'rgba(190,180,255,0)']); c.fillRect(0, top - E, W, BH + E);
-    c.fillStyle = lg(c, 0, Y(0.8), 0, Y(1), ['rgba(200,230,255,0)', 'rgba(200,230,255,0.18)']); c.fillRect(0, Y(0.8), W, BH * 0.2);
+    c.fillStyle = rg(c, X(0.05), Y(0.08), 0, Math.max(A.w, BH) * 0.85, ['rgba(190,180,255,0.14)', 'rgba(190,180,255,0)']); c.fillRect(L.x0, top - E, L.x1 - L.x0, BH + E);
+    c.fillStyle = lg(c, 0, Y(0.8), 0, Y(1), ['rgba(200,230,255,0)', 'rgba(200,230,255,0.18)']); c.fillRect(L.x0, Y(0.8), L.x1 - L.x0, BH * 0.2);
     for (const m of plan.lms) groundFor(c, m);
     if (plan.stream) stream(c, L, plan, u);
     if (plan.rails) rails(c, L, plan, u);
@@ -214,21 +214,21 @@ export function paintCaveBand(c, L, E) {
   } catch (_) { /* the band never breaks the map */ }
   c.restore();
   // the crest: the rock lip's lit top edge
-  c.beginPath(); for (let x = 0; x <= W + 8; x += 8) { const y = crest(x); if (x === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+  c.beginPath(); for (let x = L.x0; x <= L.x1 + 8; x += 8) { const y = crest(x); if (x === L.x0) c.moveTo(x, y); else c.lineTo(x, y); }
   c.strokeStyle = 'rgba(200,180,255,0.4)'; c.lineWidth = 2.4 * u; c.stroke();
   c.restore();
 }
 
 // the far wall under the lip: strata in dim blue-violet, receding
 function farWall(c, L, top, u) {
-  const W = L.W, R = rng(41);
+  const X0 = L.x0 ?? 0, W = L.x1 ?? L.W, R = rng(41);
   for (let k = 0; k < 4; k++) {
     const y0 = top + (6 + k * 16) * u, col = mix(P.far, P.back, k / 4);
-    c.beginPath(); c.moveTo(-10, y0 + 30 * u); for (let x = -10; x <= W + 20; x += 18 * u) c.lineTo(x, y0 + Math.sin(x * 0.03 + k * 1.7) * 5 * u + R() * 4 * u); c.lineTo(W + 20, y0 + 60 * u); c.lineTo(-10, y0 + 60 * u); c.closePath();
+    c.beginPath(); c.moveTo(X0 - 10, y0 + 30 * u); for (let x = X0 - 10; x <= W + 20; x += 18 * u) c.lineTo(x, y0 + Math.sin(x * 0.03 + k * 1.7) * 5 * u + R() * 4 * u); c.lineTo(W + 20, y0 + 60 * u); c.lineTo(-10, y0 + 60 * u); c.closePath();
     c.fillStyle = col; c.fill();
     c.strokeStyle = 'rgba(150,140,230,0.16)'; c.lineWidth = 1.2 * u; c.stroke();
   }
-  c.fillStyle = lg(c, 0, top, 0, top + 90 * u, ['rgba(16,12,44,0.35)', 'rgba(16,12,44,0)']); c.fillRect(0, top - 10 * u, W, 100 * u);
+  c.fillStyle = lg(c, 0, top, 0, top + 90 * u, ['rgba(16,12,44,0.35)', 'rgba(16,12,44,0)']); c.fillRect(X0, top - 10 * u, W - X0, 100 * u);
 }
 // the floor: broad slabs with lit rims and dark cracks, crystal veins that glow, dust
 function floor(c, L, plan, top, u) {
@@ -354,10 +354,10 @@ function pebbles(c, L, plan, u) {
 }
 // the rock lip along the top: a thick band of rock under the crest, stalactites hanging from it (off the road)
 function lip(c, L, plan, top, u, crest, E) {
-  const W = L.W, R = rng(29), y = (x) => top - E + crest(x);
-  c.beginPath(); c.moveTo(-10, y(-10)); for (let x = -10; x <= W + 10; x += 8) c.lineTo(x, y(x)); for (let x = W + 10; x >= -10; x -= 10) c.lineTo(x, y(x) + (16 + Math.sin(x * 0.11) * 5 + Math.sin(x * 0.037) * 6) * u); c.closePath();
+  const X0 = L.x0 ?? 0, W = L.x1 ?? L.W, R = rng(29), y = (x) => top - E + crest(x);
+  c.beginPath(); c.moveTo(X0 - 10, y(X0 - 10)); for (let x = X0 - 10; x <= W + 10; x += 8) c.lineTo(x, y(x)); for (let x = W + 10; x >= X0 - 10; x -= 10) c.lineTo(x, y(x) + (16 + Math.sin(x * 0.11) * 5 + Math.sin(x * 0.037) * 6) * u); c.closePath();
   c.fillStyle = lg(c, 0, top - E, 0, top + 30 * u, [P.rockHi, P.rock, P.rockLo]); c.fill(); c.strokeStyle = P.rockInk; c.lineWidth = 1.2 * u; c.stroke();
-  for (let x = 4 * u; x < W; x += (9 + R() * 16) * u) {
+  for (let x = X0 + 4 * u; x < W; x += (9 + R() * 16) * u) {
     const y0 = y(x) + (12 + Math.sin(x * 0.11) * 5 + Math.sin(x * 0.037) * 6) * u, h = (8 + R() * 26) * u * (R() < 0.2 ? 1.6 : 1), w = (3 + R() * 4) * u;
     if (roadHit(L, x - w, x + w, y0, y0 + h, 4)) continue;
     fillPoly(c, [x - w, y0 - 2 * u, x + w, y0 - 2 * u, x + w * 0.2, y0 + h, x - w * 0.15, y0 + h], lg(c, x - w, 0, x + w, 0, [P.rockHi, P.rock, P.rockLo]), P.rockInk, 0.8 * u);

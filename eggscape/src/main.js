@@ -642,7 +642,7 @@ function resize() {
 // ---------------------------------------------------------------- game state
 const G = {
   pscroll: { y: 0, v: 0, max: 0, t: 0 }, escroll: { y: 0, v: 0, max: 0, t: 0 }, pdrag: null, // Practice and Extras screen scroll
-  mscroll: { y: 0, v: 0, max: 0, t: 0, seenT: Infinity, focus: '', enter: 0 }, mapL: null, // the world map's scroll (px from the map's top) and layout
+  mscroll: { y: 0, v: 0, max: 0, t: 0, seenT: Infinity, focus: '', enter: 0, x: 0, vx: 0 }, mapL: null, // the world map's scroll (px from the map's top) and layout
   iscroll: { y: 0, v: 0, max: 0, t: 0 }, infoKinds: [], infoNew: false, infoFrom: 'play', infoCard: null, // the "i" panel (drawInfo)
   screen: 'loading',
   t: 0,
@@ -1482,7 +1482,7 @@ function pointerDown(e) {
     // 2026-12-10 a star trail's arm in view: a sideways drag goes across to its land (and on the land, back); up and down still scrolls the map
     const TV = G.trailView, q = TV ? (!TV.back && !TV.drag && !G.trailMo && !G.trailTook && !G.trailWalk ? MT.trailSpot(mapLayoutNow(), TV.w) : null) : panTrailAt();
     if (q) { Object.assign(PAN, { w: q.w, side: q.side, from: TV ? 1 : 0, v: 0, y: 0 }); G.tpHint = null; G.pdrag = { pid: e.pointerId, cand: { x: PAN, y: TV ? null : G.mscroll }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [] }; }
-    else if (!TV) G.pdrag = { pid: e.pointerId, sc: G.mscroll, y0: y, s0: G.mscroll.y, moved: false, last: y, lt: performance.now(), v: 0, smp: [] }; // the world map scrolls by drag; a tap on a stop still presses
+    else if (!TV) G.pdrag = { pid: e.pointerId, sc: G.mscroll, y0: y, s0: G.mscroll.y, moved: false, last: y, lt: performance.now(), v: 0, smp: [], map2: mapLayoutNow().S > 0, x0: x, sx0: G.mscroll.x || 0, smpx: [] }; // the world map scrolls by drag; a tap on a stop still presses (2026-12-10 map2: the continuous map drags any way)
   }
   // 0.8.7: a finger put on a list that is still gliding catches it there (it used to keep sliding under the finger
   // until the finger moved), and that touch does not also press the button it happened to land on
@@ -1567,6 +1567,18 @@ function pointerMove(e) {
         if (!ax) { G.pdrag = null; return; }
         pd.ax = ax; pd.sc = pd.cand[ax]; pd.moved = true; ui.pressedId = null; pd.y0 = ax === 'x' ? x : y; pd.s0 = pd.sc.pan ? 0 : pd.sc.pager ? -pd.sc.x : grab(pd.sc, scrollLim());
       }
+    } else if (pd.map2) { // 2026-12-10 the continuous map: one finger drags it any way, up and down and across
+      if (!pd.moved && Math.hypot(x - pd.x0, y - pd.y0) > 9 * ui.u) { pd.moved = true; ui.pressedId = null; pd.y0 = y; pd.x0 = x; pd.s0 = grab(pd.sc, scrollLim()); pd.sx0 = G.mscroll.x || 0; G.mscroll.vx = 0; }
+      if (pd.moved) {
+        const now = performance.now(), pts = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+        if (pts.length) for (const q of pts) { pd.smp.push([q.clientY, q.timeStamp || now]); pd.smpx.push([q.clientX, q.timeStamp || now]); } else { pd.smp.push([y, now]); pd.smpx.push([x, now]); }
+        while (pd.smp.length > 2 && now - pd.smp[0][1] > 100) pd.smp.shift();
+        while (pd.smpx.length > 2 && now - pd.smpx[0][1] > 100) pd.smpx.shift();
+        pd.last = y; pd.lt = now;
+        dragTo(pd.sc, pd.s0 + (pd.y0 - y), scrollLim());
+        mapPanTo(pd.sx0 + (pd.x0 - x), true);
+      }
+      return;
     } else if (!pd.moved && Math.abs(y - pd.y0) > 9 * ui.u) { pd.moved = true; ui.pressedId = null; pd.y0 = y; pd.s0 = grab(pd.sc, scrollLim()); } // no jump by the 9 px slop
     if (pd.moved) {
       // 2026-11-19 (mykee: "the scroll is so slow"): the fling speed is the finger's speed over its last ~100 ms (every
@@ -1627,6 +1639,7 @@ function flingSpeed(pd) {
 function pointerUp(e) {
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   const pd = G.pdrag;
+  if (pd && pd.pid === e.pointerId && pd.map2 && pd.moved) G.mscroll.vx = flingSpeed({ smp: pd.smpx }); // (and the fling up or down below, as ever)
   if (pd && pd.pid === e.pointerId) { if (pd.moved && pd.sc && pd.sc.pan) panRelease(flingSpeed(pd)); else if (pd.moved && pd.sc && pd.sc.pager) (pd.sc.intro ? ipagerRelease : pagerRelease)(flingSpeed(pd)); else if (pd.moved && pd.sc && !pd.scrub) pd.sc.v = flingSpeed(pd) * (pd.ax === 'x' && pd.gain ? pd.gain : 1); G.pdrag = null; }
   if (G.screen === 'wonder') wonder.pointerUp(e); // WONDER
   if (G.screen === 'coop') coopTouch('up', e); else playUp(e); // 0.8.25: a co-op half's finger goes to its half
@@ -15642,11 +15655,16 @@ function trailSil(skin, h) {
   c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(58,40,110,0.9)'; c.fillRect(0, 0, h * 1.3, h * 1.3);
   G.trailSilC = { key, cv }; return cv;
 }
-function drawTrailPage(w, dx = 0, sliding = false, dy = 0, peek = false) {
+// 2026-12-10 the continuous map: a trail on the map itself (its road and ground are painted with its world's band). Drawn
+// in map space under the map's camera (sx, sy). active: he is on it (the hen at its next stop, the pick, its header and
+// big button); else its stops, stars and chest only, and a tap anywhere on it goes onto it
+function drawTrailMap(w, sx, sy, active) {
+  const sliding = !active;
   const u = ui.u, A = ui.A, pad = 14 * u, vt = levelPageTop(), vb = A.y1, wide = mapWide(), t = G.t, calm = save.calm, L = mapLayoutNow();
   const T = TRL.trailOf(w), q = MT.trailSpot(L, w), side = q ? q.side : -1, n = T.levels.length;
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u;
-  const { PL, cv, life } = trailLand(w, side, ctaY), hh = L.stopR * 2, fa = MS.stopFeet(L, false), rec0 = ui.rects.length;
+  const PL = q && q.PL, life = null, hh = L.stopR * 2, fa = MS.stopFeet(L, false), rec0 = ui.rects.length;
+  if (!PL) return;
   // the pick of powers' places over the thumb's button (its three, their name and line, TAKE): the pick draws there, and the chest's count keeps off it
   const pickGeo = (nO) => { const q = wide ? Math.min(u, (vb - vt) / 300) : u, cw = ctaW / nO, is = Math.min(cw * 0.7, 84 * q), nameH = 26 * q, lineH = 22 * q, capH = 30 * q, cy = ctaY - 12 * q - lineH - nameH - 8 * q - is * 0.62; return { q, cw, is, nameH, lineH, capH, cy, top: cy - is * 0.62 - capH - 6 * q }; };
   const open = TRL.trailOpen(save, w), seen = TRL.trailSeen(save, w);
@@ -15667,17 +15685,13 @@ function drawTrailPage(w, dx = 0, sliding = false, dy = 0, peek = false) {
     const s0 = WK.from < 0 ? 0 : PL.stopS[WK.from], s1 = PL.stopS[henK], dur = WK.dur || clamp(Math.abs(s1 - s0) / (170 * u), 0.9, 2.2), k = WK.t0 < 0 ? 0 : clamp((t - WK.t0) / dur, 0, 1);
     if (k >= 1 && !MO) { G.trailWalk = null; audio.play('hen_land'); } else walk = { s: s0 + (s1 - s0) * ss01(k), k, steps: Math.max(3, Math.round(Math.abs(s1 - s0) / (30 * u))) };
   } else if (WK && calm) G.trailWalk = null;
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W_, H_); ctx.clip(); ctx.translate(dx, dy);
-  ctx.drawImage(cv, 0, 0, W_, H_);
-  if (Math.abs(dy) > 0.5) { // (moving up or down with the map: its own ground's colour fills the edge it leaves)
-    const TLd = G.trailLand; if (TLd && (!TLd.fill || TLd.fillUp !== dy < 0)) { try { const c1 = document.createElement('canvas'); c1.width = c1.height = 1; const x1 = c1.getContext('2d'); const k2 = cv.width / W_, gy = dy < 0 ? cv.height - 3 * k2 : 0, gx = side > 0 ? 0 : cv.width - 3 * k2; x1.drawImage(cv, gx, gy, 3 * k2, 3 * k2, 0, 0, 1, 1); TLd.fillUp = dy < 0; const d = x1.getImageData(0, 0, 1, 1).data; TLd.fill = `rgb(${d[0]},${d[1]},${d[2]})`; } catch (_) { TLd.fill = '#7cb858'; } }
-    ctx.fillStyle = (TLd && TLd.fill) || '#7cb858'; if (dy < 0) ctx.fillRect(0, H_ - 1, W_, -dy + 2); else ctx.fillRect(0, -dy - 1, W_, dy + 2);
-  }
+  ctx.save(); ctx.translate(-sx, -sy); const XF0 = ui.xf; ui.xf = { s: 1, dx: -sx, dy: -sy }; // (map space: recorded where it shows)
   // 0.8.23 the Lucky Run's pick: once she stands at the stop to play, three powers wait (TOOK: the one he took is on its way to her)
   let TOOK = G.trailTook && G.trailTook.w === w ? G.trailTook : null;
   if (TOOK && (calm || t - TOOK.t0 > TRAIL_TAKE_T)) { G.trailTook = TOOK = null; }
   const DUE = live && !sliding && !MO && !walk && !TOOK ? TRL.trailOfferDue(save, w) : null;
   const tapOk = !sliding && !MO && !DUE && !TOOK;
+  if (!active) ui.button('trail:' + w, '', PL.x0, PL.y0, PL.w, PL.h, { ghost: true }); // (off it: a tap anywhere on the trail goes onto it)
   const guardsNow = []; // where the guardians stand this frame (the land's birds read last frame's: G.trailGuards)
   if (live) {
     // the walked part in gold; the way on glows (the map's own lead)
@@ -15690,10 +15704,10 @@ function drawTrailPage(w, dx = 0, sliding = false, dy = 0, peek = false) {
   // the stops: a nest with its gold egg and stars once won, her nest at the one to play, a stone disc for one not reached
   for (let k = 0; k < n; k++) {
     const p = PL.stops[k], stars = TRL.trailStars(save, w, k), can = live && TRL.trailPlayable(save, w, k);
-    const st = !live ? 'far' : k === next ? (walk ? 'open' : 'cur') : stars > 0 ? 'won' : 'far', henIn = st === 'cur';
+    const st = !live ? 'far' : k === next ? (walk || !active ? 'open' : 'cur') : stars > 0 ? 'won' : 'far', henIn = st === 'cur';
     let pr = 0, gAt = []; // gAt: where the stop's guardians stand
     if (can && tapOk) { const bx = MS.stopBox(L, st, false), x0 = Math.min(p.x + bx.x0, p.x - 24), x1 = Math.max(p.x + bx.x1, p.x + 24), y0 = p.y + bx.y0, y1 = Math.max(p.y + bx.y1, y0 + 48); ui.button('tlv:' + k, '', x0, y0, x1 - x0, y1 - y0, { ghost: true }); pr = calm ? 0 : ui.pressAmt('tlv:' + k, ui.pressedId === 'tlv:' + k); }
-    const o = { w, num: k + 1, stars, boss: false, DPR, p: pr, part: henIn ? 'back' : 'all' };
+    const o = { w, num: `${T.i + 1}-${k + 1}`, stars, boss: false, DPR, p: pr, part: henIn ? 'back' : 'all' }; // (2026-12-10 mykee: a trail's stones are numbered from the level it leaves: 2-1, 2-2 ...)
     { // 0.8.23 a guardian's stop: its rogue chick stands watch beside it (dizzy, once the stop is won): on the spot by the stop that the road, the other stops and the chest keep clearest of
       const RG0 = Array.isArray(T.levels[k].rogue) ? T.levels[k].rogue : [], ours = RG0.length > 0 && RG0.every((g) => g.ours), RG = ours ? [] : RG0.slice(0, 2), gs = L.stopR * 0.78, R = L.stopR, took = [];
       if (ours) { // 0.8.23 Guard the Nest, the finale: the three chicks he beat stand by it, masks off, on his side now. Each apart from the
@@ -15703,7 +15717,7 @@ function drawTrailPage(w, dx = 0, sliding = false, dy = 0, peek = false) {
         const dB = (b, px, py) => Math.hypot(Math.max(0, b.x0 - px, px - b.x1), Math.max(0, b.y0 - py, py - b.y1));
         const room = (x, y) => {
           const b = bx(x, y); let m = 1e9;
-          if (b.x0 < PL.x0 + 4 * u || b.x1 > PL.x0 + PL.w - 4 * u || b.y0 < vt + 6 * u || b.y1 > vb - 6 * u) return -1e9;
+          if (b.x0 < PL.x0 + 4 * u || b.x1 > PL.x0 + PL.w - 4 * u ) return -1e9; // (map space: no screen edge to keep off)
           for (const q of PL.P) m = Math.min(m, dB(b, q.x, q.y) - 16 * u);
           for (const q of PL.stops) m = Math.min(m, dB(b, q.x, q.y) - R * 1.3);
           if (henIn) m = Math.min(m, dB(b, p.x, p.y - hh * 0.75) - hh * 0.55);
@@ -15741,7 +15755,7 @@ function drawTrailPage(w, dx = 0, sliding = false, dy = 0, peek = false) {
           const x = p.x + fx * R, y = p.y + fy * R; let m = 1e9;
           for (const q of [...PL.stops, PL.chest]) if (q !== p) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.7);
           for (const q of gAt) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.1);
-          if (x < PL.x0 + is * 0.6 || x > PL.x0 + PL.w - is * 0.6 || y - is * 0.6 < vt) m = -1;
+          if (x < PL.x0 + is * 0.6 || x > PL.x0 + PL.w - is * 0.6) m = -1;
           m -= (Math.abs(fx) + Math.abs(fy + 1.75)) * R * 0.05; // (all else equal: up by her head)
           if (!best || m > best.m) best = { x, y, m };
         }
@@ -15767,16 +15781,16 @@ function drawTrailPage(w, dx = 0, sliding = false, dy = 0, peek = false) {
       // its spot: under the chest, beside it or below to one side, whichever keeps clearest of every tap box and word on
       // the page (the stops and their boxes, the power lent by her nest, the pick of powers and TAKE, the big button, the
       // header) and of her by the chest; none clear by 4 px: no count this time (a count over a button misleads a tap)
-      const fs = 17 * u, tw = ui.measure(String(coins), fs), bw2 = fs * 1.1 + tw, R = L.stopR, keep = [];
-      for (let r = rec0; r < ui.rects.length; r++) { const b = ui.rects[r]; if (b.group !== 'btn:tchest') keep.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h }); }
+      const fs = 17 * u, tw = ui.measure(String(coins), fs), bw2 = fs * 1.1 + tw, R = L.stopR, keep = []; const keepS = (b) => keep.push({ x0: b.x0 + sx, x1: b.x1 + sx, y0: b.y0 + sy, y1: b.y1 + sy }); // (a box on the screen, in map space)
+      for (let r = rec0; r < ui.rects.length; r++) { const b = ui.rects[r]; if (b.group !== 'btn:tchest' && b.group !== 'btn:trail:' + w) keep.push({ x0: b.x + sx, y0: b.y + sy, x1: b.x + b.w + sx, y1: b.y + b.h + sy }); } // (recorded on the screen: back to map space)
       PL.stops.forEach((p, k) => { const bx = MS.stopBox(L, k === next ? (walk ? 'open' : 'cur') : TRL.trailStars(save, w, k) > 0 ? 'won' : 'far', false); keep.push({ x0: p.x + Math.min(bx.x0, -R), x1: p.x + Math.max(bx.x1, R), y0: p.y + bx.y0, y1: p.y + bx.y1 }); });
-      if (DUE || TOOK) { const g = pickGeo((DUE || TOOK).offer.length); keep.push(wide ? { x0: ctaX - 30 * u, x1: ctaX + ctaW + 30 * u, y0: g.top, y1: ctaY + ctaH } : { x0: A.x, x1: A.x1, y0: g.top, y1: ctaY + ctaH }); }
-      if (tapOk && !walk) keep.push({ x0: ctaX, x1: ctaX + ctaW, y0: ctaY, y1: ctaY + ctaH });
+      if (DUE || TOOK) { const g = pickGeo((DUE || TOOK).offer.length); keepS(wide ? { x0: ctaX - 30 * u, x1: ctaX + ctaW + 30 * u, y0: g.top, y1: ctaY + ctaH } : { x0: A.x, x1: A.x1, y0: g.top, y1: ctaY + ctaH }); }
+      if (tapOk && !walk) keepS({ x0: ctaX, x1: ctaX + ctaW, y0: ctaY, y1: ctaY + ctaH });
       if (allWon) { const hx = c0.x + (c0.x > PL.stops[n - 1].x ? -1 : 1) * R * 1.9; keep.push({ x0: hx - R * 0.9, x1: hx + R * 0.9, y0: c0.y + fa - hh, y1: c0.y + fa }); }
       let at = null;
       [[0, 0.4], [0.5, 0.05], [-0.5, 0.05], [0.5, 0.38], [-0.5, 0.38], [0, 0.62]].forEach(([fx, fy], i) => {
         const cx2 = c0.x + fx * cs + (fx > 0 ? bw2 / 2 + 4 * u : fx < 0 ? -bw2 / 2 - 4 * u : 0), cy2 = c0.y + fy * cs, me = { x0: cx2 - bw2 / 2 - fs * 0.1, x1: cx2 + bw2 / 2, y0: cy2 - fs * 0.7, y1: cy2 + fs * 0.7 };
-        if (me.x0 < PL.x0 + 4 * u || me.x1 > PL.x0 + PL.w - 4 * u || me.y0 < vt + 4 * u || me.y1 > vb - 4 * u) return;
+        if (me.x0 < PL.x0 + 4 * u || me.x1 > PL.x0 + PL.w - 4 * u) return;
         let c = 1e9; for (const b of keep) c = Math.min(c, Math.max(b.x0 - me.x1, me.x0 - b.x1, b.y0 - me.y1, me.y0 - b.y1));
         c = Math.min(c, 40 * u) - i * 2 * u; // (all else equal: the first, under the chest)
         if (c >= 4 * u - i * 2 * u && (!at || c > at.c)) at = { x: cx2, y: cy2, c };
@@ -15794,9 +15808,8 @@ function drawTrailPage(w, dx = 0, sliding = false, dy = 0, peek = false) {
   }
   // the opening: the cloud over the land parts (a shut trail has no page: its gate on the map shows which nests owe it stars)
   if (live || !open) try { LL.drawLandLife(ctx, 'trail' + w, life, t, { u, calm, layer: 'air' }); } catch (_) { /* (as above) */ }
-  if (cloudK > 0) MT.drawLandCloud(ctx, PL, cloudK, t, calm, []);
-  ctx.restore();
-  if (peek) return;
+  ctx.restore(); ui.xf = XF0;
+  if (!active) return;
   // the header (floating over the land, as on the map): back, the trail's name, its stars
   headShade(vt);
   const X0 = A.x + pad, X1 = A.x1 - pad, Y0 = A.y + pad, hy = Y0 + 23 * u, HB = Math.max(46 * u, 48);
@@ -15867,9 +15880,26 @@ function warmStep() {
   if (G.t - (G.touchAt ?? -99) < 0.6 || G.t - (G.warmT ?? -9) < 0.3) return;
   G.warmT = G.t; const f = WARM[G.warmI | 0]; G.warmI = (G.warmI | 0) + 1; try { f(); } catch (e) { /* a piece that fails is built when it is needed */ }
 }
+// 2026-12-10 the continuous map (mykee 06:51/07:00: one road into every trail, no seams, pinch zoom): the ground goes on
+// past both edges of the screen, a side room either side, where the trails wind. The camera pans across (G.mscroll.x).
+const mapSideRoom = () => Math.round(Math.min(ui.A.w * 0.9, 460 * ui.u));
+// the camera's x: how far the view is panned (0: the screen's column, as the map always was; -S .. S)
+const mapPanMax = (L) => Math.max(0, (L.x1 - L.x0 - W_) / 2);
+// the finger moves the camera across: past either end it gives a little and springs back on release (drag: under the finger)
+function mapPanTo(x, drag) { const PX = mapPanMax(mapLayoutNow()), S = G.mscroll; if (!drag) { S.x = clamp(x, -PX, PX); return; } const over = x < -PX ? x + PX : x > PX ? x - PX : 0; S.x = clamp(x, -PX, PX) + over * 0.35; }
+// each frame: a fling glides on and slows; a stretch past an end springs back
+function mapPanStep(dt) {
+  const S = G.mscroll, PX = mapPanMax(mapLayoutNow()), pd = G.pdrag;
+  if (pd && pd.map2 && pd.moved) return;
+  if (Math.abs(S.vx || 0) > 4) { S.x += S.vx * dt; S.vx *= Math.exp(-3.2 * dt); if (S.x < -PX || S.x > PX) S.vx *= Math.exp(-14 * dt); } else S.vx = 0;
+  if (S.x < -PX) S.x += (-PX - S.x) * Math.min(1, dt * 12); else if (S.x > PX) S.x += (PX - S.x) * Math.min(1, dt * 12);
+}
+// a trail's road, fields and plots, painted with its world's band (the side room's ground): the trail land's own painter
+function mapTrailPaint(c, w) { const L = G.mapL, q = MT.trailSpot(L, w); if (!q || !q.PL) return; (TRAIL_PAINT[w] || paintFarmTrail)(c, { W: L.x1, H: q.PL.y1, u: L.u, PL: q.PL, inMap: true }); }
+const curI0 = () => { const nx = nextIdx(), gs = gateStand(); return gs > 0 && isMidGate(gs) && playable(gs - 1) ? gs - 1 : nx; }; // the nest the hen sits in on the map
 function mapLayoutNow() {
   const A = ui.A, k = `${W_}x${H_}x${A.x}x${A.y}x${A.w}x${A.h}x${ui.u}`;
-  if (!G.mapL || G.mapL.key !== k) { G.mapL = MS.mapLayout({ W: W_, A, u: ui.u, n: LEVELS.length }); G.mapL.key = k; G.mapL.chestStops = LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? i : -1)).filter((i) => i >= 0); MSIDE.sidePlan(G.mapL); MT.trailPlan(G.mapL); } // (the side quests' doors first: the scenery keeps off them)
+  if (!G.mapL || G.mapL.key !== k) { G.mapL = MS.mapLayout({ W: W_, A, u: ui.u, n: LEVELS.length, side: mapSideRoom() }); G.mapL.key = k; G.mapL.chestStops = LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? i : -1)).filter((i) => i >= 0); MSIDE.sidePlan(G.mapL); MT.trailPlan(G.mapL); G.mapL.trailPaint = mapTrailPaint; } // (the side quests' doors first: the scenery keeps off them)
   return G.mapL;
 }
 // scroll so map y sits at view fraction f (0 top .. 1 bottom of the map view)
@@ -15960,6 +15990,7 @@ function trailNudgeGo(w) { // a shut gate: its puzzle shows itself big, then eve
 const PAN = { pan: true, w: -1, side: 1, from: 0, v: 0, y: 0 }; // the sideways drag's scroller (pointerMove: pd.sc.pan)
 const TPH = { n: 3, cyc: 2.6, idle: 2.4, peek: 0.17, times: 3 }; // the ghost finger: cycles a show, the land's peek (of the width), shows in all
 function panTrailAt() { // the arm in view, nearest the middle (its world reached) -> its spot, or null
+  if (mapLayoutNow().S > 0) return null; // (2026-12-10 the continuous map: the trail is on the map itself; no land slides in)
   if (G.mapFin || G.mapTravel || G.gateMoment || G.midOpen || G.treasure || G.sideWalk || G.pieceMo || G.mapGate || G.settingsOpen || modalOpen()) return null;
   const L = mapLayoutNow(), u = ui.u, vt = levelPageTop(), vb = ui.A.y1, sy = G.mscroll.y - vt, mid = (vt + vb) / 2; let best = null, bd = Infinity;
   for (const q of MT.trailPlan(L)) { if (!envOpen(q.w) || !playable(q.i)) continue; const y = q.gate.y - sy; if (y < vt + 40 * u || y > vb - 30 * u) continue; /* (its gate in view, even low behind the PLAY bar on a short screen) */ const d = Math.abs(y - mid); if (d < bd) { bd = d; best = q; } }
@@ -16083,25 +16114,9 @@ function drawLevels() {
   ui.calm = save.calm;
   const L = mapLayoutNow(), vt = levelPageTop(), vb = A.y1, vh = vb - vt;
   S.max = Math.max(0, L.H - vh);
-  // 0.8.23 a star trail's land: the map slides aside (0.45 s) and its own piece of map slides in; back the same way
-  const TV = G.trailView, tvB0 = ui.buttons.length, tvR0 = ui.rects.length; let tvK = 0;
-  if (TV) {
-    if (TV.drag) tvK = TV.k; // (under the finger)
-    else { const k0 = TV.k0 != null ? TV.k0 : TV.back ? 1 : 0, to = TV.back ? 0 : 1, e = save.calm ? 1 : clamp((G.t - TV.t0) / (0.45 * Math.max(0.45, Math.abs(to - k0))), 0, 1); tvK = k0 + (to - k0) * ss01(e); if (TV.back && e >= 1) { G.trailView = null; tvK = 0; if (G.trailHow === TV.w) { G.trailHow = null; trailNudgeGo(TV.w); } } }
-  }
-  // the ghost finger's swipe (2026-12-10): the land peeks in with it, a few times, until he swipes himself
-  const TH = !G.trailView ? tpHintStep(L) : null;
-  const tvQ = G.trailView && tvK > 0 ? MT.trailSpot(L, G.trailView.w) : TH && TH.k > 0 ? MT.trailSpot(L, TH.w) : null;
-  if (TH && tvQ) tvK = TH.k;
-  // the land and the map are one piece: an arm that runs off the edge meets the land's road there, so the camera also
-  // moves up or down as it goes across (the map's scroll; the land by as much the other way)
-  let tvLandDy = 0;
-  if (tvQ && tvQ.edge) {
-    if (!G.trailS0 || G.trailS0.w !== tvQ.w) G.trailS0 = { w: tvQ.w, s0: tvK >= 1 ? clamp(tvQ.gate.y - vh * 0.55, 0, S.max) : S.y };
-    const s0 = G.trailS0.s0, DY = tvQ.end.y - s0 + vt - landEdgeY(trailPL(tvQ.w, tvQ.side), tvQ.side), DYc = clamp(s0 + DY, 0, S.max) - s0;
-    const f = TH ? tvK : Math.min(1, tvK * 4); S.y = s0 + DYc * f; S.v = 0; S.to = null; tvLandDy = DY * (1 - f); // (the camera finds the height in the first quarter of the way across: the land's edge that shows meanwhile is a thin strip)
-  } else if (G.trailS0 && !G.trailView) { S.y = G.trailS0.s0; S.v = 0; G.trailS0 = null; } // (back on the map where he left it)
-  if (tvQ && tvK >= 1) { drawTrailPage(tvQ.w, 0, false); return; }
+  // 2026-12-10 the continuous map: a trail lies on the map itself. G.trailView: he is on it (the camera on the trail, its
+  // header and its big button). (tvQ, tvK, TH: the old land that slid in beside the map: gone, kept as names below)
+  const TV = G.trailView, tvB0 = ui.buttons.length, tvR0 = ui.rects.length, tvK = 0, TH = null, tvQ = null;
   let fresh = false;
   if (G.screenT < S.seenT || S.focus !== G.world + ':' + S.enter) { mapFocusWorld(G.world); S.focus = G.world + ':' + S.enter; fresh = true; } // just opened: show where the player is
   const SIDES = MSIDE.sidePlan(L); // 0.8.17: the side quests' doors and trails
@@ -16288,14 +16303,29 @@ function drawLevels() {
   const inA = TR ? 1 - ss01(TR.e / 0.12) : 0, inB = TR ? ss01((TR.e - 0.88) / 0.12) : 0;
   // (the finale's camera last: no other moment's camera moves it while it plays)
   if (FIN) { const fs = MS.finaleSpot(L), want = clamp(fs.y - vh * 0.36, 0, S.max), el = G.t - FIN.t0; if (FIN.y0 == null) FIN.y0 = S.y; S.y = FIN.close != null ? S.y : FIN.y0 + (want - FIN.y0) * (save.calm ? 1 : ss01(el / 1.9)); S.v = 0; }
-  glideDt(S, dt);
+  glideDt(S, dt); mapPanStep(dt);
+  if (TV) { // on a trail: the camera goes to it (a return from one of its levels: there at once); back: to the hen's nest, then the map is his
+    const q = MT.trailSpot(L, TV.w), PL = q && q.PL, pdm = G.pdrag && G.pdrag.map2 && G.pdrag.moved;
+    if (pdm) TV.free = 1;
+    if (PL && !TV.free) {
+      const nk = TRL.trailNext(save, TV.w), at = TV.back ? L.stops[curI0()] : nk >= 0 && !TV.shut ? PL.stops[nk] : TV.shut ? q.gate : PL.chest;
+      const fits = !TV.back && PL.h < vh * 0.82, tx = TV.back ? 0 : clamp(PL.x0 + PL.w / 2 - W_ / 2, -mapPanMax(L), mapPanMax(L)), ty = clamp((fits ? (PL.y0 + PL.y1) / 2 + vh * 0.04 : at.y) - vh * (TV.back ? 0.55 : 0.5), 0, S.max); // (the whole trail in view when it fits: a little low, clear of the header)
+      const snap = TV.t0 < 0 || save.calm, k = snap ? 1 : Math.min(1, dt * 5);
+      S.x += (tx - S.x) * k; S.y += (ty - S.y) * k; S.v = 0; S.vx = 0; S.to = null;
+      if (TV.t0 < 0) TV.t0 = G.t;
+      if (TV.back && Math.abs(tx - S.x) < 2 && Math.abs(ty - S.y) < 2) G.trailView = null;
+    } else if (TV.back) G.trailView = null;
+  }
   const sy = snapPx(S.y - vt, DPR); // map y -> screen y is (y - sy); whole device pixels, so the painted land stays crisp
+  // 2026-12-10 the continuous map: the camera pans across too (map x -> screen x is (x - sx)); 0 when the ground is the screen
+  const PX = mapPanMax(L); S.x = clamp(S.x || 0, -PX - W_ * 0.3, PX + W_ * 0.3); const sx = snapPx(S.x, DPR), XF = sx ? { s: 1, dx: -sx, dy: 0 } : null;
   const VT0 = 0; // the map is drawn from the screen's top (behind the header); taps still start under it (vt)
   const t = G.t, calm = save.calm;
   // the land and the road, under everything
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W_, H_); ctx.clip(); // 0.8.23 (mykee 2026-12-04 18:57: "the whole map should be full screen"): the map runs up behind the header, no solid band; VT0 below is where it is drawn from
   if (tvQ) ctx.translate(-tvQ.side * tvK * W_, 0); // (the land lies on the branch's side: the map gives way to the other)
-  MS.drawLand(ctx, L, sy, VT0, H_, DPR);
+  ctx.translate(-sx, 0); ui.xf = XF; // (the map's layer: drawn in map x, recorded where it shows)
+  MS.drawLand(ctx, L, sy, VT0, H_, DPR, sx, sx + W_);
   const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && isMidGate(gStand) && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut mid gate the hen waits in the nest before it)
   let doneTo = null; for (let i = 0; i < LEVELS.length; i++) if (bestStarsOf(LEVELS[i].id) > 0 || SK.isSkipped(save, LEVELS[i].id)) doneTo = L.stops[i].y;
   MS.drawRoad(ctx, L, sy, VT0, H_, doneTo);
@@ -16336,7 +16366,7 @@ function drawLevels() {
     if (fS) {
       MS.drawFinale(ctx, L, sy, fS.rise, t, calm);
       if (!calm && fS.el > 2.5 && fS.out <= 0) CB.confetti(ctx, fsp.x, fsp.y - sy - 30 * u, fS.el - 2.5, { n: 80, speed: vh * 0.9, g: vh * 0.8, life: 2.8, seed: 23, size: Math.max(6, 8 * u), spread: Math.PI * 1.4, dir: -Math.PI / 2 });
-    } else if (L.TOP - sy > vt) ui.buttons.push({ id: 'map:beyond', x: A.x, y: vt, w: A.w, h: Math.min(vb, L.TOP - sy) - vt }); // (a tap up in the clouds: the finale again, or a word that more is coming)
+    } else if (L.TOP - sy > vt) ui.buttons.push(ui.xfr({ id: 'map:beyond', x: L.x0, y: vt, w: L.x1 - L.x0, h: Math.min(vb, L.TOP - sy) - vt })); // (a tap up in the clouds: the finale again, or a word that more is coming)
   }
   const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = !G.mapFin && playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW && !(G.midOpen && nx >= G.midOpen.g); // (not while its world's gate, or a mid gate before it, opens)
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u; // 0.8.16: on the page column, clear of the bottom edge
@@ -16445,7 +16475,7 @@ function drawLevels() {
         Object.assign(D, cuts.reduce((a2, c) => ((c.x1 - c.x0) * (c.y1 - c.y0) > (a2.x1 - a2.x0) * (a2.y1 - a2.y0) ? c : a2)));
       }
       if (D.x1 - D.x0 >= 30 * u && D.y1 - D.y0 >= 30 * u && ok(D)) { ui.button(id, '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); if (st === 'open') G.featSide = { id, t: G.t, key: q.key }; p = calm ? 0 : ui.pressAmt(id, ui.pressedId === id); }
-      for (const r of MSIDE.forkTaps(L, q)) { const R2 = { x0: r.x0, x1: r.x1, y0: r.y0 - sy, y1: r.y1 - sy }; if (ok(R2)) { const rr = { x: R2.x0, y: R2.y0, w: R2.x1 - R2.x0, h: R2.y1 - R2.y0 }; ui.record(rr, 'btn:' + id + ':path', 'btn:' + id); ui.buttons.push({ id: id + ':path', ...rr }); } } // (one group with the door: they are the same thing)
+      for (const r of MSIDE.forkTaps(L, q)) { const R2 = { x0: r.x0, x1: r.x1, y0: r.y0 - sy, y1: r.y1 - sy }; if (ok(R2)) { const rr = { x: R2.x0, y: R2.y0, w: R2.x1 - R2.x0, h: R2.y1 - R2.y0 }; ui.record(rr, 'btn:' + id + ':path', 'btn:' + id); ui.buttons.push(ui.xfr({ id: id + ':path', ...rr })); } } // (one group with the door: they are the same thing)
     }
     const bo = (k) => { const q2 = k - 1; return 1 + 2.7 * q2 * q2 * q2 + 1.7 * q2 * q2; }, pop = rv && !calm && srS >= popAt ? 0.8 + 0.2 * bo(clamp((srS - popAt) / 0.4, 0, 1)) : 1;
     MSIDE.drawSideDoor(ctx, L, q, sy, rv ? (srS < popAt ? 'locked' : 'open') : st, { t, calm, stars: SQ.sideStars(save, q.key), DPR, p, pop, glow: rv && calm ? 0.8 : 0 });
@@ -16492,7 +16522,7 @@ function drawLevels() {
       // (a side road's tap squares give way to the chest: one tap is one thing)
       const over = (o) => o.x < rect.x + rect.w && o.x + o.w > rect.x && o.y < rect.y + rect.h && o.y + o.h > rect.y;
       ui.buttons = ui.buttons.filter((o) => !(/^sq:\d+:path$/.test(o.id) && over(o))); ui.rects = ui.rects.filter((o) => !(/^btn:sq:\d+:path$/.test(o.tag) && over(o)));
-      ui.record(rect, 'btn:tr:boss:' + Lv.id, 'btn:tr:boss:' + Lv.id); ui.buttons.push({ id: 'tr:boss:' + Lv.id, ...rect });
+      ui.record(rect, 'btn:tr:boss:' + Lv.id, 'btn:tr:boss:' + Lv.id); ui.buttons.push(ui.xfr({ id: 'tr:boss:' + Lv.id, ...rect }));
     }
   }
   // the hen (0.8.14): her feet in the level to play's nest, facing the road ahead; after a win she walks the ROAD from the
@@ -16655,10 +16685,12 @@ function drawLevels() {
     G.mapHen = { x: curAt.x, y: fy, to: curAt.i };
     MS.drawStop(ctx, L, curAt.x, curAt.y, 'cur', { ...curAt.o, part: 'front' });
   }
-  ctx.restore();
+  ctx.restore(); ui.xf = null;
+  ctx.save(); ctx.translate(-sx, 0); ui.xf = XF;
   drawPuzzleFx(L, sy, pzAt, PM, NU, vt, tapBot, tvB0, tvR0); // (the puzzle's show: over the hen, the doors and the gates)
-  if (tvQ && TH) { const nb = ui.buttons.length; drawTrailPage(tvQ.w, tvQ.side * (1 - tvK) * W_, true, tvLandDy, true); ui.buttons.length = nb; } // (the ghost finger's peek: only the land's ground comes in; the map's buttons and header stay)
-  else if (tvQ) { ui.buttons.length = tvB0; drawTrailPage(tvQ.w, tvQ.side * (1 - tvK) * W_, true, tvLandDy); return; } // (sliding: nothing of the map is tapped, the land's own header stands)
+  ctx.restore(); ui.xf = null;
+  // the trails, on the map: their stops, chest and guardians (on one of them: the hen there too, its header and big button)
+  { const on = TV && !TV.back ? TV.w : -1; for (const q of MT.trailPlan(L)) if (q.PL && q.w !== on) drawTrailMap(q.w, sx, sy, false); if (on >= 0) { drawTrailMap(on, sx, sy, true); return; } }
   // the header floats over the map (0.8.23, mykee: full screen, no solid band): only a light shade at the very top for the
   // phone's status bar and the buttons' edge, the map shows through all of it
   headShade(vt);

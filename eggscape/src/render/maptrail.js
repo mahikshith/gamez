@@ -74,6 +74,7 @@ export function trailPlan(L) {
               for (let q = 1; q <= nx; q++) ext.push({ x: E.x + ((X - E.x) * q) / nx, y: E.y });
               const clear = ext.every((p) => { if (p.x < A.x + 2 || p.x > A.x1 - 2) return true; const b = { x0: p.x - m, x1: p.x + m, y0: p.y - m, y1: p.y + m }; return !hard.some((h) => hit(b, h)) && !keep.some((h) => hit(b, h)) && !roadHit(L, b, 3 * u); }); // (the run on keeps off every landmark, whatever the pass)
               if (clear) { P.push(...ext); xedge = true; }
+              else if (L.S > 0) { if (strict > -1) continue; P.push(...ext); xedge = true; } // (the continuous map: the branch always reaches the side room, where the trail goes on)
             }
             const xs = P.map((p) => clamp(p.x, A.x, A.x1)), gb = gateBox(g, u);
             best = { w, T, i, side: sd, P, len: plen(P), gate: { x: g.x, y: g.y }, end: xedge ? { x: sd < 0 ? A.x + 20 * u : A.x1 - 20 * u, y: E.y } : end, edge: xedge, strict,
@@ -83,12 +84,54 @@ export function trailPlan(L) {
       }
       if (best) break;
     }
+    if (best && L.S > 0) sideRun(L, best);
     if (best) out.push(best);
   }
   // 2026-12-10: the Farm's small props (the farmhouse, the rooster's post) are placed again now that the branches are
   // known, and keep off them (mapfarm planProps reads L.trailKeep): the branch runs on to the edge, they step aside
   if (L._farm) L._farm.props = null;
   return out;
+}
+// 2026-12-10 THE CONTINUOUS MAP (mykee 06:51/07:00: "one continuous road ... smooth curves fitting the world map", the
+// stones numbered from the level it leaves): past the screen's edge the branch goes on into the side room as the trail
+// itself, one road to the chest. Its stops stand row by row (out, back, out: a ploughman's way), each a little off the
+// grid so it never reads stamped, joined by one curve (a spline through them, U-turns bowed out at the row ends, then the
+// map road's smoothing). q gains PL: the trail in map space (the shape the trail's page reads: stops, chest, P, cum, at)
+const rngT = (seed) => { let v = (seed * 9301 + 49297) % 233280 || 1; return () => (v = (v * 9301 + 49297) % 233280) / 233280; };
+function sideRun(L, q) {
+  const u = L.u, n = q.T.levels.length, sd = q.side, S = L.S, R = L.stopR, rnd = rngT(q.w * 71 + 7);
+  const xa = sd > 0 ? L.W : 0, xb = sd > 0 ? L.W + S : -S; // the room's near edge (the column's) .. its far edge
+  const m = R * 1.6 + 10 * u, minGap = R * 2.7, near = xa + sd * (R * 1.3 + minGap * 0.55), far = xb - sd * m;
+  const per = clamp(Math.floor(Math.abs(far - near) / minGap) + 1, 2, 4), slots = n + 1; // (+1: the chest takes the next place)
+  const rows = Math.ceil(slots / per), top = L.bandTop(q.w), BH = L.BH, E0 = q.P[q.P.length - 1], yE = E0.y;
+  const upRoom = yE - (top + BH * 0.08), dnRoom = top + BH * 0.95 - yE, dir = upRoom >= dnRoom ? -1 : 1, room = Math.max(upRoom, dnRoom);
+  const rowGap = clamp(room / Math.max(1, rows - 0.6), R * 2.3, R * 3.6);
+  const way = [], stops = []; let chest = null;
+  for (let k = 0; k < slots; k++) {
+    const r = Math.floor(k / per), j = k % per, f = per === 1 ? 0.5 : j / (per - 1), ff = r % 2 ? 1 - f : f; // out on the first row, back on the next
+    const x = near + (far - near) * ff + (j && j < per - 1 ? (rnd() - 0.5) * minGap * 0.3 : 0), y = yE + dir * rowGap * r + (rnd() - 0.5) * R * 0.5 * (r || j ? 1 : 0);
+    if (k && j === 0) { const pv = way[way.length - 1], out = r % 2 ? 1 : -1; way.push({ x: pv.x + sd * out * minGap * 0.42, y: (pv.y + y) / 2 }); } // (a row that went out bows on out; one that came back bows toward the column) // the U-turn bows out past the row's end
+    const pt = { x, y, stop: k < n ? 1 : 0, chest: k === n ? 1 : 0 }; way.push(pt);
+    if (k < n) stops.push(pt); else chest = pt;
+  }
+  // the curve: the connector as it is, then a spline through the way (each tangent the line between its neighbours)
+  const W = [{ x: E0.x, y: E0.y }, ...way], P = q.P.slice(0, -1), idx = [], N = 14;
+  for (let k = 0; k < W.length - 1; k++) {
+    const a = W[k], b = W[k + 1], p0 = W[k - 1] || { x: a.x - sd * 40 * u, y: a.y }, p3 = W[k + 2] || { x: b.x * 2 - a.x, y: b.y * 2 - a.y }, T = 0.42;
+    const seg = cubic(a, { x: a.x + (b.x - p0.x) * T, y: a.y + (b.y - p0.y) * T }, { x: b.x - (p3.x - a.x) * T, y: b.y - (p3.y - a.y) * T }, b, N);
+    for (let i = 0; i < seg.length; i++) P.push(seg[i]);
+    if (b.stop || b.chest) idx.push(P.length - 1);
+  }
+  const fixed = q.P.length - 1; // (the connector and the gate on it stay where they are)
+  for (let it = 0; it < 12; it++) { const Q = P.map((p) => ({ x: p.x, y: p.y })); for (let i = fixed + 1; i < P.length - 1; i++) { P[i].x = Q[i].x * 0.5 + (Q[i - 1].x + Q[i + 1].x) * 0.25; P[i].y = Q[i].y * 0.5 + (Q[i - 1].y + Q[i + 1].y) * 0.25; } }
+  stops.forEach((pt, j) => { pt.x = P[idx[j]].x; pt.y = P[idx[j]].y; });
+  chest.x = P[idx[n]].x; chest.y = P[idx[n]].y;
+  const cum = [0]; for (let k = 1; k < P.length; k++) cum.push(cum[k - 1] + Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y));
+  const xs = P.map((p) => p.x), ys = P.map((p) => p.y), pad = R * 2;
+  const x0 = Math.min(xa, xb), y0 = Math.min(...ys) - pad * 1.6, y1 = Math.max(...ys) + pad;
+  q.P = P; q.len = cum[cum.length - 1]; q.edge = true; q.end = { x: chest.x, y: chest.y };
+  q.PL = { x0, y0, w: S, h: y1 - y0, y1, entry: P[0], stops, chest, P, cum, len: q.len, at: (s) => along(P, clamp(s, 0, q.len)), stopS: idx.map((i) => cum[i]).slice(0, n), side: sd, wide: false, u, map: true };
+  q.box = { x0: Math.min(q.box.x0, ...xs), x1: Math.max(q.box.x1, ...xs), y0: Math.min(q.box.y0, y0), y1: Math.max(q.box.y1, y1) };
 }
 export const trailSpot = (L, w) => trailPlan(L).find((q) => q.w === w) || null;
 // what others keep clear of (the mid gates' boards, a world's small props)
@@ -209,19 +252,22 @@ export function drawGate(c, x, y, o) {
 export function drawTrailStub(ctx, L, q, sy, st, o = {}) {
   const u = L.u, P = q.P, fw = L.roadW * 0.8, K = roadCols(q.w), locked = st === 'locked'; // 0.8 of the road (was the side quests' 0.56: mykee 18:13, too thin)
   const line = () => { ctx.beginPath(); for (let k = 0; k < P.length; k++) { const p = P[k]; if (!k) ctx.moveTo(p.x, p.y - sy); else ctx.lineTo(p.x, p.y - sy); } };
+  const painted = L.S > 0; // (2026-12-10 the continuous map: the trail's road is painted with the band, all the way to its chest)
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (!painted) {
   line(); ctx.strokeStyle = 'rgba(20,10,0,0.22)'; ctx.lineWidth = fw + 7 * u; ctx.stroke();
   ctx.strokeStyle = K.edge; ctx.lineWidth = fw + 3 * u; ctx.stroke();
   ctx.strokeStyle = K.fill; ctx.lineWidth = fw - 2 * u; ctx.stroke();
   if (st === 'won') { line(); ctx.strokeStyle = '#f6c454'; ctx.lineWidth = fw * 0.5; ctx.stroke(); ctx.strokeStyle = 'rgba(255,244,190,0.55)'; ctx.lineWidth = fw * 0.15; ctx.stroke(); }
   else if (!locked && K.dash && !/,\s*0\)$/.test(K.dash)) { line(); ctx.lineCap = 'butt'; ctx.setLineDash([5 * u, 8 * u]); ctx.strokeStyle = K.dash; ctx.lineWidth = 2.4 * u; ctx.stroke(); ctx.setLineDash([]); }
+  }
   ctx.restore();
   // the cloud its far end runs into (the land beyond is not on this map)
   const ck = o.cloud == null ? (locked ? 1 : 0) : o.cloud, t = o.calm ? 0 : o.t || 0;
   // 2026-12-10 (mykee: "show the complete map locked in, all the branches ... so people comprehend the vastness"): no cloud
   // at the branch's end any more. A signpost stands there with the land's own picture on a round board (it sways a
   // little): the way goes on to a real place, and a tap on the gate shows that land whole, locked
-  if (ck > 0 && !q.edge) trailSign(ctx, q.end.x, q.end.y - sy, u, q.w, q.side, t, ck); // (an arm that runs off the screen's edge needs no sign: the road itself goes on)
+  if (ck > 0 && !q.edge && !painted) trailSign(ctx, q.end.x, q.end.y - sy, u, q.w, q.side, t, ck); // (an arm that runs off the screen's edge needs no sign: the road itself goes on)
   return drawGate(ctx, q.gate.x + (o.shake || 0), q.gate.y - sy, { u, w: q.w, t, calm: o.calm, open: o.open == null ? (locked ? 0 : 1) : o.open, lockK: o.lockK == null ? (locked ? 0 : null) : o.lockK, glow: o.glow || 0, pieces: o.pieces, joined: o.joined, pulse: o.pulse, flash: o.flash, mk: o.mk, turn: o.turn });
 }
 

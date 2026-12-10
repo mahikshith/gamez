@@ -248,7 +248,7 @@ export function paintFarmBand(c, L, E) {
   const R0 = rng(0 * 31 + 5), ph = R0() * TAU, ph2 = R0() * TAU;
   const crest = (x) => E * 0.5 + Math.sin((x / W) * TAU * 1.3 + ph) * E * 0.28 + Math.sin((x / W) * TAU * 3.1 + ph2) * E * 0.12;
   c.save();
-  c.beginPath(); c.moveTo(0, BH + E); for (let x = 0; x <= W + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(W, BH + E); c.closePath();
+  c.beginPath(); c.moveTo(L.x0, BH + E); for (let x = L.x0; x <= L.x1 + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(L.x1, BH + E); c.closePath();
   c.fillStyle = lg(c, 0, E * 0.2, 0, BH + E, [P.g0, P.g1, P.g2, P.g3]); c.fill();
   c.save(); c.clip();
   c.translate(0, E - top); // map coordinates from here on
@@ -270,8 +270,8 @@ export function paintFarmBand(c, L, E) {
     if (sd === 3 || sd === 13) { c.save(); blobPath(c, pts); c.clip(); c.fillStyle = 'rgba(255,255,220,0.07)'; for (let k = -6; k < 8; k += 2) { c.beginPath(); c.moveTo(fx - rx + k * 22 * u, fy - ry); c.lineTo(fx - rx + (k + 1) * 22 * u, fy - ry); c.lineTo(fx - rx + (k + 1) * 22 * u + ry * 0.9, fy + ry); c.lineTo(fx - rx + k * 22 * u + ry * 0.9, fy + ry); c.closePath(); c.fill(); } c.restore(); }
   }
   // the warm light from the upper left, a touch of shade lower right
-  c.fillStyle = rg(c, A.x + A.w * 0.1, top + BH * 0.1, 0, Math.max(A.w, BH) * 0.9, ['rgba(255,236,170,0.16)', 'rgba(255,236,170,0)']); c.fillRect(0, top - E, W, BH + E);
-  c.fillStyle = lg(c, 0, top + BH * 0.6, 0, top + BH, ['rgba(30,60,20,0)', 'rgba(30,60,20,0.12)']); c.fillRect(0, top + BH * 0.6, W, BH * 0.4);
+  c.fillStyle = rg(c, A.x + A.w * 0.1, top + BH * 0.1, 0, Math.max(A.w, BH) * 0.9, ['rgba(255,236,170,0.16)', 'rgba(255,236,170,0)']); c.fillRect(L.x0, top - E, L.x1 - L.x0, BH + E);
+  c.fillStyle = lg(c, 0, top + BH * 0.6, 0, top + BH, ['rgba(30,60,20,0)', 'rgba(30,60,20,0.12)']); c.fillRect(L.x0, top + BH * 0.6, L.x1 - L.x0, BH * 0.4);
   // ground under the landmarks: worn earth where the animals walk, the windmill's rise, the pond
   for (const m of plan.lms) groundFor(c, m, u);
   // patches (ploughed, vegetables, wheat) under the road
@@ -286,7 +286,7 @@ export function paintFarmBand(c, L, E) {
   for (const p of list) { try { prop(c, p, u); } catch (_) { /* a prop never breaks the map */ } }
   c.restore();
   // the soft lit rim along the crest
-  c.beginPath(); for (let x = 0; x <= W + 8; x += 8) { const y = crest(x); if (x === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+  c.beginPath(); for (let x = L.x0; x <= L.x1 + 8; x += 8) { const y = crest(x); if (x === L.x0) c.moveTo(x, y); else c.lineTo(x, y); }
   c.strokeStyle = 'rgba(255,250,210,0.45)'; c.lineWidth = 3 * u; c.stroke();
   c.restore();
 }
@@ -1258,15 +1258,16 @@ export function paintFarmTrail(c, Q, K = FARM_KIT) {
   const { W, H, u, PL } = Q, R = rng(4711), x0 = PL.x0, w = PL.w, yT = 0, yB = H;
   const life = (Q.life = {}); // where the land's birds can be (render/landlife.js): the fence, the scarecrow, open grass
   c.save();
-  c.fillStyle = lg(c, 0, yT, 0, yB, [K.g0, K.g1, K.g2, K.g3]); c.fillRect(0, yT, W, yB - yT);
+  const inMap = !!Q.inMap; // 2026-12-10 the continuous map: painted into the world's own band, in its side room (the band's ground is already there)
+  if (!inMap) { c.fillStyle = lg(c, 0, yT, 0, yB, [K.g0, K.g1, K.g2, K.g3]); c.fillRect(0, yT, W, yB - yT); }
   // rolling fields
   const X = (f) => x0 + f * w, Y = (f) => PL.y0 + f * PL.h;
-  for (const [fx, fy, rx, ry, col, sd] of [[0.2, 0.12, 0.5, 0.13, K.g1, 3], [0.85, 0.3, 0.42, 0.12, K.g0, 7], [0.2, 0.52, 0.46, 0.13, K.g0, 13], [0.8, 0.72, 0.5, 0.13, K.g1, 11], [0.3, 0.95, 0.6, 0.12, K.g1, 17]]) {
+  if (!inMap || K.farm) for (const [fx, fy, rx, ry, col, sd] of [[0.2, 0.12, 0.5, 0.13, K.g1, 3], [0.85, 0.3, 0.42, 0.12, K.g0, 7], [0.2, 0.52, 0.46, 0.13, K.g0, 13], [0.8, 0.72, 0.5, 0.13, K.g1, 11], [0.3, 0.95, 0.6, 0.12, K.g1, 17]]) {
     const pts = wobble(X(fx), Y(fy), w * rx, PL.h * ry, 9, 0.12, sd);
     c.save(); c.translate(0, 6 * u); blobPath(c, pts); c.fillStyle = 'rgba(52,96,30,0.2)'; c.fill(); c.restore();
     blobPath(c, pts); c.fillStyle = lg(c, X(fx) - w * rx, Y(fy) - PL.h * ry, X(fx) + w * rx * 0.4, Y(fy) + PL.h * ry, [lt(col, 0.18), col, mix(col, K.g2, 0.5)]); c.fill();
   }
-  c.fillStyle = rg(c, x0 + w * 0.1, PL.y0, 0, Math.max(w, PL.h) * 0.9, [K.light, K.light0]); c.fillRect(0, yT, W, yB - yT);
+  if (!inMap) { c.fillStyle = rg(c, x0 + w * 0.1, PL.y0, 0, Math.max(w, PL.h) * 0.9, [K.light, K.light0]); c.fillRect(0, yT, W, yB - yT); }
   // worn earth where the path's stops and the chest stand
   for (const p of [...PL.stops, PL.chest]) { const pts = wobble(p.x, p.y + 6 * u, 46 * u, 17 * u, 10, 0.1, Math.round(p.x)); blobPath(c, pts); c.fillStyle = mixA(P.dirt, K.g1, 0.35, 0.55); c.fill(); }
   farmLane(c, PL, u); // mykee 2026-12-04 18:13: the trail's path looked thin and see-through next to the map's road: it is now painted as the farm road itself (its width, verge, dirt tones, ruts, stones, creeping grass)
@@ -1301,7 +1302,7 @@ export function paintFarmTrail(c, Q, K = FARM_KIT) {
   fenceRun(c, fence, u); life.fence = fence; // (the crow walks its top rail: landlife.js)
   }
   life.free = (x, y) => !busy(x, y) && wave(x, y) < 0.05; // open grass: no sunflower, prop or stop there
-  c.fillStyle = lg(c, 0, H * 0.7, 0, H, K.foot); c.fillRect(0, H * 0.7, W, H * 0.3);
+  if (!inMap) { c.fillStyle = lg(c, 0, H * 0.7, 0, H, K.foot); c.fillRect(0, H * 0.7, W, H * 0.3); }
   c.restore();
 }
 

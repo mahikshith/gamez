@@ -104,7 +104,11 @@ export class UI {
     if (this.life.size > 700) for (const [k, v] of this.life) if (v.fr < this.fr - 900) this.life.delete(k);
   }
 
+  // 2026-12-10 the continuous map: what is drawn under the map's camera (panned, zoomed) is recorded where it shows on
+  // the screen. xf: { s, dx, dy } (screen = drawn * s + d), set by the map while it draws its layer; null elsewhere
+  xfr(r) { const X = this.xf; return X ? { ...r, x: r.x * X.s + X.dx, y: r.y * X.s + X.dy, w: r.w * X.s, h: r.h * X.s } : r; }
   record(r, tag, group, extra) {
+    r = this.xfr(r);
     const q = { ...r, tag, group: group || tag };
     if ((typeof __DEV__ !== 'undefined' && __DEV__)) { q.r0 = { x: r.x, y: r.y, w: r.w, h: r.h }; if (group && group !== tag && !/^btn:/.test(group)) q.set = group; if (extra) Object.assign(q, extra); } // r0: survives a strip's cut (clipRecorded spreads the rect)
     this.rects.push(q);
@@ -609,9 +613,11 @@ export class UI {
       this.text(label, cx0, cy, { size, maxW: maxLabel, color: o.textColor || K.ink, stroke: dark || o.ghost ? null : K.line, strokeW: Math.max(2 * u, size * 0.15), shadow: o.ghost || (!dark && size < 17 * u) ? null : dark ? 'rgba(255,255,255,0.7)' : K.line, shadowD: dark ? size * 0.05 : size * 0.07, group: 'btn:' + id, noRecord: true });
     }
     ctx.restore();
-    const r = o.hit || { x, y, w, h }; // o.hit: a larger tap/record rect than the drawn face (segmented rows)
+    const r = this.xfr(o.hit || { x, y, w, h }); // o.hit: a larger tap/record rect than the drawn face (segmented rows)
+    const xf0 = this.xf; this.xf = null; // (r is on the screen already)
     this.record(r, 'btn:' + id, 'btn:' + id, (typeof __DEV__ !== 'undefined' && __DEV__) ? { ui: 1, kind: 'btn', set: o.group, ghost: !!o.ghost } : null); // o.group (lint819): the row / column it lines up with
-    if (!o.disabled) this.buttons.push({ id, ...r, cap: !o.ghost && !o.flat && o.kind !== 'hud' && o.kind !== 'off' && w > h * 2.2 && fh > 28 * u ? { x, y: y + dy, w, rad } : null }); // cap: the drawn top edge of a wide face (2026-12-09: where Christmas snow may settle)
+    this.xf = xf0;
+    if (!o.disabled) this.buttons.push({ id, ...r, cap: !o.ghost && !o.flat && o.kind !== 'hud' && o.kind !== 'off' && w > h * 2.2 && fh > 28 * u ? (xf0 ? { x: x * xf0.s + xf0.dx, y: (y + dy) * xf0.s + xf0.dy, w: w * xf0.s, rad: rad * xf0.s } : { x, y: y + dy, w, rad }) : null }); // cap: the drawn top edge of a wide face (2026-12-09: where Christmas snow may settle)
     return { x, y, w, h, dy, cy };
   }
 

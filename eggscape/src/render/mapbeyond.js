@@ -20,9 +20,10 @@ export function paintBeyond(c, L, K, E) {
   const W = L.W, u = L.u, T = L.TOP, A = L.A, R = rng(41);
   const g = c.createLinearGradient(0, 0, 0, T + E);
   g.addColorStop(0, '#dfe7ef'); g.addColorStop(0.22, '#b9cdc8'); g.addColorStop(0.55, '#8fb48e'); g.addColorStop(0.85, '#6ea266'); g.addColorStop(1, '#5e955a');
-  c.fillStyle = g; c.fillRect(0, 0, W, T + E);
+  const X0 = L.x0 ?? 0, X1 = L.x1 ?? W, XW = X1 - X0; // (the whole ground, side rooms too)
+  c.fillStyle = g; c.fillRect(X0, 0, XW, T + E);
   // meadow: soft darker patches and a few tufts
-  for (let i = 0; i < 26; i++) { const y = (0.25 + R() * 0.75) * T, x = R() * W; c.beginPath(); c.ellipse(x, y, (30 + R() * 60) * u, (7 + R() * 9) * u, 0, 0, TAU); c.fillStyle = `rgba(40,90,40,${0.08 + R() * 0.08})`; c.fill(); }
+  for (let i = 0; i < Math.round((26 * XW) / W); i++) { const y = (0.25 + R() * 0.75) * T, x = X0 + R() * XW; c.beginPath(); c.ellipse(x, y, (30 + R() * 60) * u, (7 + R() * 9) * u, 0, 0, TAU); c.fillStyle = `rgba(40,90,40,${0.08 + R() * 0.08})`; c.fill(); }
   // far peaks, high up
   for (const [fx, fy, sz] of [[0.12, 0.1, 170], [0.42, 0.06, 210], [0.78, 0.09, 180], [1.02, 0.12, 150]]) K.peak(c, fx * W, fy * T + sz * u * 0.2, sz * u, '#7a8ca6', true);
   // a nearer range half-way up, behind the trees: the land keeps going, it is not a wall of cloud
@@ -30,9 +31,9 @@ export function paintBeyond(c, L, K, E) {
   // trees and rocks beside the road, far (high) to near (low), smaller and greyer the higher they stand
   const clear = L.roadW * 0.5 + 26 * u, items = [];
   for (let y = T * 0.26; y < T * 1.02; y += 40 * u) for (const sd of [-1, 1]) {
-    const rx = L.pathX(y), lo = sd < 0 ? A.x - 10 * u : rx + clear, hi = sd < 0 ? rx - clear : A.x1 + 10 * u;
+    const rx = L.pathX(y), lo = sd < 0 ? X0 - 10 * u : rx + clear, hi = sd < 0 ? rx - clear : X1 + 10 * u;
     if (hi - lo < 30 * u) continue;
-    const n = hi - lo > 150 * u ? 2 : 1;
+    const n = Math.max(1, Math.min(6, Math.floor((hi - lo) / (150 * u)) + 1));
     for (let k = 0; k < n; k++) { if (R() < 0.25) continue; const x = lo + (hi - lo) * ((k + 0.2 + R() * 0.6) / n), d = y / T, r = R(); items.push({ x, y: y + (R() - 0.5) * 16 * u, s: (36 + R() * 30) * u * (0.6 + 0.4 * d), kind: r < 0.6 ? 'pine' : r < 0.9 ? 'tree' : 'rock' }); }
   }
   items.sort((a, b) => a.y - b.y);
@@ -44,7 +45,7 @@ export function paintBeyond(c, L, K, E) {
   // the mist: thick at the top, thinning down to World 10
   const m = c.createLinearGradient(0, 0, 0, T + E);
   m.addColorStop(0, 'rgba(244,246,250,0.95)'); m.addColorStop(0.2, 'rgba(240,244,250,0.78)'); m.addColorStop(0.5, 'rgba(236,242,248,0.42)'); m.addColorStop(0.8, 'rgba(236,242,248,0.14)'); m.addColorStop(1, 'rgba(236,242,248,0)');
-  c.fillStyle = m; c.fillRect(0, 0, W, T + E);
+  c.fillStyle = m; c.fillRect(X0, 0, XW, T + E);
 }
 
 // ---- over the road: the road fading into mist, the locked stones to come (stopFn), drifting mist, the cloud bank
@@ -69,13 +70,14 @@ export function drawBeyond(ctx, L, sy, vt, vb, t, calm, fin = null, stopFn = nul
   };
   const glowY = T * 0.08 - sy;
   if (glowY > vt - 300 * u) { const gl = ctx.createRadialGradient(L.pathX(T * 0.1), glowY, 10 * u, L.pathX(T * 0.1), glowY, 260 * u); gl.addColorStop(0, `rgba(255,226,140,${calm ? 0.45 : 0.4 + 0.1 * Math.sin(t * 1.4)})`); gl.addColorStop(1, 'rgba(255,226,140,0)'); ctx.fillStyle = gl; ctx.fillRect(0, Math.max(vt, glowY - 260 * u), W, 520 * u); }
-  for (let i = 0, nM = Math.round(7 * T / (900 * u)); i < nM; i++) { // mist drifting slowly across the highland
-    const y = (0.3 + R() * 0.55) * T, s = (110 + R() * 90) * u, sp = 3 + R() * 4, span = W + 400 * u, x = (((R() * W + (calm ? 0 : t * sp * u)) % span) + span) % span - 200 * u, a = 0.22 + R() * 0.18;
+  const X0 = L.x0 ?? 0, XW = (L.x1 ?? W) - X0, kx = XW / W; // (the side rooms too)
+  for (let i = 0, nM = Math.round((7 * kx * T) / (900 * u)); i < nM; i++) { // mist drifting slowly across the highland
+    const y = (0.3 + R() * 0.55) * T, s = (110 + R() * 90) * u, sp = 3 + R() * 4, span = XW + 400 * u, x = X0 + ((((R() * XW + (calm ? 0 : t * sp * u)) % span) + span) % span) - 200 * u, a = 0.22 + R() * 0.18;
     if (y - sy < vt - s || y - sy > vb + s) continue;
     const [X, k] = shove(x, y - sy, s); puff(ctx, X, y - sy, s, `rgba(246,248,252,${a * k})`);
   }
-  for (let i = 0; i < 10; i++) { // the top: the cloud bank the road climbs into
-    const x = (i / 9) * W + (R() - 0.5) * 40 * u + (calm ? 0 : Math.sin(t * 0.25 + i) * 10 * u), y = (0.03 + R() * 0.15) * T, s = (120 + R() * 70) * u;
+  for (let i = 0, nC = Math.round(10 * kx); i < nC; i++) { // the top: the cloud bank the road climbs into
+    const x = X0 + (i / (nC - 1)) * XW + (R() - 0.5) * 40 * u + (calm ? 0 : Math.sin(t * 0.25 + i) * 10 * u), y = (0.03 + R() * 0.15) * T, s = (120 + R() * 70) * u;
     if (y - sy > vb + s) continue;
     const [X, k] = shove(x, y - sy, s);
     puff(ctx, X, y - sy, s, `rgba(248,249,252,${0.96 * k})`);

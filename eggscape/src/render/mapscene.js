@@ -61,7 +61,7 @@ export const WORLD_LOOK = [
 // L = mapLayout({ W, A, u, n }): bandH, total height H, band tops, the road's x at any map y, every stop's (x, y),
 // and place() for scenery: a spot beside the road (never on it).
 export function mapLayout(o) {
-  const { A, u } = o, n = o.n || NW * PER;
+  const { A, u } = o, n = o.n || NW * PER, S = Math.max(0, Math.round(o.side || 0)); // S: the side room on each side (2026-12-10 the continuous map: the trails wind there)
   const nw = Math.ceil(n / PER);
   const BH = Math.round(A.w > A.h * 1.25 ? clamp(540 * u, 480, 900) : clamp(Math.max(640 * u, (A.h - 200 * u) * 0.95), 560, 1100)); // landscape: shorter worlds, more stops on screen
   const TOP = Math.round(Math.max(BH * 2.6, 1500 * u)), BOT = 120 * u; // room above World 10 (0.8.25: the beyond, clouds and more worlds; it scrolls) and below World 1 (the start)
@@ -88,7 +88,7 @@ export function mapLayout(o) {
     const x = b >= a ? lerp(a, b, s < 0 ? 1 - fx : fx) : (a + b) / 2;
     return { x, y, side: s, room: Math.max(0, b - a) + 2 * wHalf, fit: b >= a };
   }
-  return { BH, H, TOP, BOT, nw, n, amp, period, roadW, stopR, bandTop, pathX, stops, place, u, A, cx, W: o.W, per: PER, stepFY: STEP_FY };
+  return { BH, H, TOP, BOT, nw, n, amp, period, roadW, stopR, bandTop, pathX, stops, place, u, A, cx, W: o.W, per: PER, stepFY: STEP_FY, S, x0: -S, x1: o.W + S }; // x0..x1: the whole ground (the screen's column, and the side rooms either side)
 }
 
 // ------------------------------------------------------------------ painting kit (static)
@@ -420,37 +420,77 @@ export function crestY(L, w, x) { return L.bandTop(w) - EDGE * L.u + crestFn(L, 
 // the map y where the road crosses band w's crest (the join between world w and world w + 1)
 export function seamY(L, w) { let y = L.bandTop(w); for (let k = 0; k < 8; k++) y = crestY(L, w, L.pathX(y)); return y; }
 
+// 2026-12-10 the continuous map: the side rooms get their world's own things, spaced out (mykee: "spacious, not
+// cluttered"): a few trees, rocks, crystals ... on a loose grid, each nudged off it, never on a trail (a side room that holds
+// a trail is the trail's: its own painter dresses it), never right at the screen's edges (the column's props may stand there)
+const SIDE_KIT = [
+  (c, x, y, s, r) => (r < 0.55 ? tree(c, x, y, s * 1.15) : r < 0.85 ? bush(c, x, y, s * 0.7) : tree(c, x, y, s, { fruit: '#e8402e' })),
+  (c, x, y, s, r) => (r < 0.5 ? pine(c, x, y, s * 1.3, { hi: '#3f8a48', lo: '#1c4a2a' }) : r < 0.8 ? tree(c, x, y, s * 1.1, { lo: '#265a26', mid: '#357a33', hi: '#5ea84c' }) : mushroom(c, x, y, s * 0.5)),
+  (c, x, y, s, r) => (r < 0.65 ? pine(c, x, y, s * 1.25, { hi: '#5f9aa0', lo: '#2c5a64', snow: true }) : r < 0.85 ? rock(c, x, y, s * 0.55, '#9fb6c8', '#e8f4fc') : snowman(c, x, y, s * 0.7)),
+  (c, x, y, s, r) => (r < 0.6 ? crystal(c, x, y, s * 0.75, r < 0.3 ? '#b07af0' : '#5ad0e8', '#f0e8ff') : stalag(c, x, y, s * 0.8, '#3a2c6a')),
+  (c, x, y, s, r) => rock(c, x, y, s * (0.5 + r * 0.3), '#3a2a2a', '#6a4a40'),
+  (c, x, y, s, r) => (r < 0.6 ? rock(c, x, y, s * 0.6, '#5a6578', '#8c98aa') : pine(c, x, y, s * 1.1, { hi: '#5a7a80', lo: '#2a3e48', snow: true })),
+  (c, x, y, s, r) => (r < 0.55 ? crate(c, x, y, s * 0.8) : coins(c, x, y, s * 0.6)),
+  (c, x, y, s, r) => (r < 0.6 ? coral(c, x, y, s * 0.9, r < 0.3 ? '#ff6a7a' : '#ffb24a') : rock(c, x, y, s * 0.5, '#2a8ab0', '#6ad0e8')),
+  (c, x, y, s, r) => (r < 0.55 ? cypress(c, x, y, s * 1.1) : reeds(c, x, y, s * 0.8)),
+  (c, x, y, s, r) => (r < 0.6 ? gear(c, x, y - s * 0.3, s * 0.3, '#8a9ab8', 10, r * 6) : beaker(c, x, y, s * 0.6)),
+];
+function paintSides(c, L, w) {
+  if (!(L.S > 0) || !SIDE_KIT[w]) return;
+  const u = L.u, top = L.bandTop(w), BH = L.BH, R = rng(w * 131 + 17), gx = 92 * u, gy = 84 * u;
+  const tr = (L._trail || []).find((q) => q.w === w && q.PL), keep = L.trailKeep ? L.trailKeep(w) : [];
+  const items = [];
+  for (const sd of [-1, 1]) {
+    if (tr && tr.side === sd) continue; // (the trail's room: its own)
+    const xa = sd < 0 ? L.x0 + 30 * u : L.W + 34 * u, xb = sd < 0 ? -34 * u : L.x1 - 30 * u;
+    for (let y = top + 70 * u, row = 0; y < top + BH - 24 * u; y += gy, row++) for (let x = xa + (row % 2) * gx * 0.5; x < xb; x += gx) {
+      if (R() < 0.42) continue; // (gaps: open ground between)
+      const px = x + (R() - 0.5) * gx * 0.5, py = y + (R() - 0.5) * gy * 0.4, sz = (34 + R() * 18) * u, r = R();
+      if (px < xa || px > xb) continue;
+      if (keep.some((b) => px > b.x0 - sz * 0.5 && px < b.x1 + sz * 0.5 && py > b.y0 - 4 * u && py - sz < b.y1)) continue;
+      items.push({ x: px, y: py, s: sz, r });
+    }
+  }
+  items.sort((a, b) => a.y - b.y);
+  for (const it of items) { try { SIDE_KIT[w](c, it.x, it.y, it.s, it.r); } catch (_) { /* a prop never breaks the map */ } }
+}
 function paintBand(c, L, w) {
-  if (PLACES[w]) { PLACES[w].paintBand(c, L, EDGE * L.u); try { paintJoin(c, L, w); } catch (_) {} return; } // a place: its own painter (mapfarm.js, mapcave.js)
-  paintGeneric(c, L, w);
-  try { paintJoin(c, L, w); } catch (_) { /* the edge never breaks the map */ }
+  if (PLACES[w]) { PLACES[w].paintBand(c, L, EDGE * L.u); try { paintJoin(c, L, w); } catch (_) {} }  // a place: its own painter (mapfarm.js, mapcave.js)
+  else { paintGeneric(c, L, w); try { paintJoin(c, L, w); } catch (_) { /* the edge never breaks the map */ } }
+  // 2026-12-10 the continuous map: the world's trail (its road from the branch to the chest, its fields and plots) is
+  // painted with the band, in map coordinates (main.js sets L.trailPaint)
+  c.save(); c.translate(0, EDGE * L.u - L.bandTop(w));
+  try { paintSides(c, L, w); } catch (_) { /* never breaks the map */ }
+  if (L.trailPaint) { try { L.trailPaint(c, w); } catch (_) { /* never breaks the map */ } }
+  c.restore();
 }
 function paintGeneric(c, L, w) {
   const u = L.u, BH = L.BH, W = L.W, E = EDGE * u, look = WORLD_LOOK[w] || WORLD_LOOK[0];
   // the band: a wavy hill line on top, then the ground gradient
   const R = rng(w * 31 + 5), ph = R() * TAU, ph2 = R() * TAU;
   const crest = (x) => E * 0.5 + Math.sin((x / W) * TAU * 1.3 + ph) * E * 0.28 + Math.sin((x / W) * TAU * 3.1 + ph2) * E * 0.12;
-  c.beginPath(); c.moveTo(0, BH + E);
-  for (let x = 0; x <= W + 8; x += 8) c.lineTo(x, crest(x));
-  c.lineTo(W, BH + E); c.closePath();
+  const X0 = L.x0, X1 = L.x1, XW = X1 - X0, kx = XW / W; // (the whole ground: the side rooms too)
+  c.beginPath(); c.moveTo(X0, BH + E);
+  for (let x = X0; x <= X1 + 8; x += 8) c.lineTo(x, crest(x));
+  c.lineTo(X1, BH + E); c.closePath();
   c.fillStyle = lg(c, 0, E * 0.2, 0, BH + E, [look.hill, look.ground[0], look.ground[1]]); c.fill();
   // a soft lit rim along the crest
-  c.beginPath(); for (let x = 0; x <= W + 8; x += 8) { const y = crest(x); if (x === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+  c.beginPath(); for (let x = X0; x <= X1 + 8; x += 8) { const y = crest(x); if (x === X0) c.moveTo(x, y); else c.lineTo(x, y); }
   c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 4 * u; c.stroke();
   c.save(); c.translate(0, E); // band coordinates: y 0 = band top
   // ground texture per world
   const rr = rng(w * 97 + 3);
-  if (w === 0 || w === 1 || w === 8) grassTufts(c, w, 0, 20 * u, W, BH, 70, w === 0 ? 'rgba(60,130,40,0.6)' : 'rgba(20,60,20,0.55)', w * 13 + 1);
-  if (w === 0) flowers(c, 0, 40 * u, W, BH - 20 * u, 26, ['#ffffff', '#ff8ab0', '#ffd23a'], 11, u);
-  if (w === 1) flowers(c, 0, 40 * u, W, BH - 20 * u, 14, ['#ffd23a', '#ff7a5a'], 17, u);
-  if (w === 2) { c.fillStyle = 'rgba(160,200,230,0.5)'; for (let i = 0; i < 40; i++) { const x = rr() * W, y = rr() * BH; c.beginPath(); c.ellipse(x, y, (10 + rr() * 30) * u, (2 + rr() * 3) * u, 0, 0, TAU); c.fill(); } }
-  if (w === 3) { for (let i = 0; i < 40; i++) blobAt(c, rr() * W, rr() * BH, (1 + rr() * 2) * u, `rgba(220,180,255,${0.3 + rr() * 0.4})`); }
-  if (w === 4) { c.strokeStyle = 'rgba(255,110,30,0.55)'; c.lineWidth = 2.5 * u; for (let i = 0; i < 8; i++) { let x = rr() * W, y = rr() * BH; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (rr() - 0.5) * 40 * u; y += (10 + rr() * 20) * u; c.lineTo(x, y); } c.stroke(); } }
-  if (w === 5) { for (let i = 0; i < 26; i++) rock(c, rr() * W, rr() * BH, (8 + rr() * 10) * u, '#5a6578', '#8c98aa'); }
-  if (w === 6) { c.strokeStyle = 'rgba(40,28,14,0.35)'; c.lineWidth = 1.5 * u; const sz = 34 * u; for (let y = 0; y < BH; y += sz * 0.6) for (let x = ((y / (sz * 0.6)) % 2) * sz * 0.5; x < W; x += sz) c.strokeRect(x, y, sz, sz * 0.6); }
-  if (w === 7) { c.fillStyle = 'rgba(255,255,255,0.08)'; for (let i = 0; i < 10; i++) { c.beginPath(); c.moveTo(rr() * W, 0); c.lineTo(rr() * W - 60 * u, BH); c.lineTo(rr() * W - 20 * u, BH); c.closePath(); c.fill(); } c.fillStyle = 'rgba(240,220,160,0.35)'; for (let i = 0; i < 30; i++) { c.beginPath(); c.ellipse(rr() * W, rr() * BH, (8 + rr() * 16) * u, 3 * u, 0, 0, TAU); c.fill(); } }
-  if (w === 8) { c.fillStyle = 'rgba(30,60,40,0.35)'; for (let i = 0; i < 10; i++) { c.beginPath(); c.ellipse(rr() * W, rr() * BH, (30 + rr() * 50) * u, (8 + rr() * 10) * u, 0, 0, TAU); c.fill(); } }
-  if (w === 9) { c.strokeStyle = 'rgba(150,200,255,0.12)'; c.lineWidth = 1; const g = 26 * u; for (let x = 0; x < W; x += g) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, BH); c.stroke(); } for (let y = 0; y < BH; y += g) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); } }
+  if (w === 0 || w === 1 || w === 8) grassTufts(c, w, X0, 20 * u, X1, BH, Math.round(70 * kx), w === 0 ? 'rgba(60,130,40,0.6)' : 'rgba(20,60,20,0.55)', w * 13 + 1);
+  if (w === 0) flowers(c, X0, 40 * u, X1, BH - 20 * u, Math.round(26 * kx), ['#ffffff', '#ff8ab0', '#ffd23a'], 11, u);
+  if (w === 1) flowers(c, X0, 40 * u, X1, BH - 20 * u, Math.round(14 * kx), ['#ffd23a', '#ff7a5a'], 17, u);
+  if (w === 2) { c.fillStyle = 'rgba(160,200,230,0.5)'; for (let i = 0; i < Math.round(40 * kx); i++) { const x = (X0 + rr() * XW), y = rr() * BH; c.beginPath(); c.ellipse(x, y, (10 + rr() * 30) * u, (2 + rr() * 3) * u, 0, 0, TAU); c.fill(); } }
+  if (w === 3) { for (let i = 0; i < Math.round(40 * kx); i++) blobAt(c, (X0 + rr() * XW), rr() * BH, (1 + rr() * 2) * u, `rgba(220,180,255,${0.3 + rr() * 0.4})`); }
+  if (w === 4) { c.strokeStyle = 'rgba(255,110,30,0.55)'; c.lineWidth = 2.5 * u; for (let i = 0; i < Math.round(8 * kx); i++) { let x = (X0 + rr() * XW), y = rr() * BH; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (rr() - 0.5) * 40 * u; y += (10 + rr() * 20) * u; c.lineTo(x, y); } c.stroke(); } }
+  if (w === 5) { for (let i = 0; i < Math.round(26 * kx); i++) rock(c, (X0 + rr() * XW), rr() * BH, (8 + rr() * 10) * u, '#5a6578', '#8c98aa'); }
+  if (w === 6) { c.strokeStyle = 'rgba(40,28,14,0.35)'; c.lineWidth = 1.5 * u; const sz = 34 * u; for (let y = 0; y < BH; y += sz * 0.6) for (let x = X0 + ((y / (sz * 0.6)) % 2) * sz * 0.5; x < X1; x += sz) c.strokeRect(x, y, sz, sz * 0.6); }
+  if (w === 7) { c.fillStyle = 'rgba(255,255,255,0.08)'; for (let i = 0; i < Math.round(10 * kx); i++) { c.beginPath(); c.moveTo((X0 + rr() * XW), 0); c.lineTo((X0 + rr() * XW) - 60 * u, BH); c.lineTo((X0 + rr() * XW) - 20 * u, BH); c.closePath(); c.fill(); } c.fillStyle = 'rgba(240,220,160,0.35)'; for (let i = 0; i < Math.round(30 * kx); i++) { c.beginPath(); c.ellipse((X0 + rr() * XW), rr() * BH, (8 + rr() * 16) * u, 3 * u, 0, 0, TAU); c.fill(); } }
+  if (w === 8) { c.fillStyle = 'rgba(30,60,40,0.35)'; for (let i = 0; i < Math.round(10 * kx); i++) { c.beginPath(); c.ellipse((X0 + rr() * XW), rr() * BH, (30 + rr() * 50) * u, (8 + rr() * 10) * u, 0, 0, TAU); c.fill(); } }
+  if (w === 9) { c.strokeStyle = 'rgba(150,200,255,0.12)'; c.lineWidth = 1; const g = 26 * u; for (let x = X0; x < X1; x += g) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, BH); c.stroke(); } for (let y = 0; y < BH; y += g) { c.beginPath(); c.moveTo(X0, y); c.lineTo(X1, y); c.stroke(); } }
   // the still props, top to bottom so nearer (lower) ones overlap
   const list = (STILL[w] || []).map((e, i) => [e, i]).sort((a, b) => a[0][1] - b[0][1]);
   const top = L.bandTop(w);
@@ -475,12 +515,12 @@ function paintJoin(c, L, w) {
   const cy = (x) => crestY(L, w, x);
   // along the crest: a soft band of the upper world's colour where the two grounds meet, cut at the road
   const up = WORLD_LOOK[w + 1], lo = WORLD_LOOK[w];
-  for (let x = -20; x < W + 20; x += 6 * u) {
+  for (let x = L.x0 - 20; x < L.x1 + 20; x += 6 * u) {
     const y = cy(x); if (onRoad(x - 3 * u, x + 3 * u, y)) continue;
     c.beginPath(); c.ellipse(x, y + 2 * u, 7 * u, 3.4 * u, 0, 0, TAU); c.fillStyle = withA(up.ground[1], 0.16); c.fill();
   }
   const items = [];
-  for (let x = -14 * u; x < W + 14 * u;) {
+  for (let x = L.x0 - 14 * u; x < L.x1 + 14 * u;) {
     const s = (17 + R() * 19) * u, y = cy(x) + (3 + R() * 4) * u, low = R() < 0.3;
     if (!onRoad(x - s * 0.7, x + s * 0.7, y) && !(onSign(x - s * 0.7, x + s * 0.7) && !low)) items.push([x, y, low ? s * 0.6 : s, R()]);
     x += s * (0.75 + R() * 0.7);
@@ -528,36 +568,51 @@ function joinItem(c, kind, x, y, s, r, u, lo, up) {
   }
 }
 
-function bandCanvas(L, w, DPR) {
-  const W = L.W, h = L.BH + (EDGE + HEAD) * L.u, key = `${W}x${L.BH}x${L.u.toFixed(3)}x${DPR}x${L.A.x}x${L.A.w}`;
-  const hit = cache.get(w);
-  if (hit && hit.key === key) { cache.delete(w); cache.set(w, hit); return hit.canvas; } // LRU touch
+// a band is painted in up to three tiles (2026-12-10 the continuous map): its side room on the left (part -1), the
+// screen's column (0, the picture it always was) and the side room on the right (1). A side tile is only painted once the
+// camera looks there. Each is the same painting (the whole band, clipped to the tile), so what stands across an edge is
+// whole on both sides: no seam, nothing cut.
+let TILE_FR = 0; // drawLand's frame count: a tile drawn this frame is never the one given back
+const tileX = (L, part) => (part < 0 ? [L.x0, 0] : part > 0 ? [L.W, L.x1] : [0, L.W]);
+function bandCanvas(L, w, DPR, part = 0) {
+  const [tx0, tx1] = tileX(L, part), TW = tx1 - tx0;
+  if (TW <= 0) return null;
+  const d = part ? Math.min(DPR, 2) : DPR; // (a side room: at most twice the CSS pixels; it is seen less, and panned past)
+  const W = L.W, h = L.BH + (EDGE + HEAD) * L.u, ck = w + ':' + part, key = `${W}x${L.S}x${L.BH}x${L.u.toFixed(3)}x${d}x${L.A.x}x${L.A.w}`;
+  const hit = cache.get(ck);
+  if (hit && hit.key === key) { hit.fr = TILE_FR; cache.delete(ck); cache.set(ck, hit); return hit.canvas; } // LRU touch
   if (typeof document === 'undefined') return null;
   const cv = (hit && hit.canvas) || document.createElement('canvas');
-  cv.width = Math.ceil(W * DPR); cv.height = Math.ceil(h * DPR);
-  const c = cv.getContext('2d'); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W, h);
-  c.translate(0, HEAD * L.u); // the painters draw with y 0 at the crest's overhang; the headroom sits above it
+  cv.width = Math.ceil(TW * d); cv.height = Math.ceil(h * d);
+  const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, TW, h);
+  c.beginPath(); c.rect(0, 0, TW, h); c.clip();
+  c.translate(-tx0, HEAD * L.u); // the painters draw with y 0 at the crest's overhang; the headroom sits above it
   paintBand(c, L, w);
-  cache.delete(w); cache.set(w, { canvas: cv, key });
-  while (cache.size > 4) { const k0 = cache.keys().next().value; freeCanvas(cache.get(k0).canvas); cache.delete(k0); } // keep the few bands around the view (0.8.10: one that leaves gives its picture back at once)
+  cache.delete(ck); cache.set(ck, { canvas: cv, key, w, fr: TILE_FR });
+  let px = 0; for (const e of cache.values()) px += e.canvas.width * e.canvas.height;
+  for (const [k0, e0] of cache) { if (cache.size <= 4 || px <= 12e6) break; if (e0.fr === TILE_FR) continue; px -= e0.canvas.width * e0.canvas.height; freeCanvas(e0.canvas); cache.delete(k0); } // keep the few tiles around the view (0.8.10: one that leaves gives its picture back at once)
   return cv;
 }
 
 // the land: sky above the summit, then each band in its look (painted once, blitted), top band first
-export function drawLand(ctx, L, sy, vt, vb, DPR) {
-  const W = L.W, u = L.u;
+export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W) { // vx0..vx1: the map x the view shows (the camera panned or zoomed out)
+  const W = L.W, u = L.u, X0 = L.x0, XW = L.x1 - L.x0; TILE_FR++;
   // the beyond (0.8.25): a dawn sky over World 10, the far islands half seen in it
-  if (-sy > vt) { ctx.fillStyle = '#dfe7ef'; ctx.fillRect(0, vt, W, -sy - vt + 1); } // (over the map's very top: the mist goes on)
-  if (L.TOP + EDGE * u - sy > vt) { const bc = beyondCanvas(L, DPR); if (bc) ctx.drawImage(bc, 0, -sy, W, L.TOP + EDGE * u); }
+  if (-sy > vt) { ctx.fillStyle = '#dfe7ef'; ctx.fillRect(X0, vt, XW, -sy - vt + 1); } // (over the map's very top: the mist goes on)
+  if (L.TOP + EDGE * u - sy > vt) { const bc = beyondCanvas(L, DPR); if (bc) ctx.drawImage(bc, X0, -sy, XW, L.TOP + EDGE * u); }
   for (let w = L.nw - 1; w >= 0; w--) {
     const top = L.bandTop(w) - (EDGE + HEAD) * u - sy, bot = L.bandTop(w) + L.BH - sy;
     if (bot < vt - 4 || top > vb + 4) continue;
-    const cv = bandCanvas(L, w, DPR);
-    if (cv) ctx.drawImage(cv, 0, top, W, L.BH + (EDGE + HEAD) * u);
+    for (const part of [-1, 0, 1]) {
+      const [tx0, tx1] = tileX(L, part);
+      if (tx1 - tx0 <= 0 || tx1 < vx0 - 2 || tx0 > vx1 + 2) continue;
+      const cv = bandCanvas(L, w, DPR, part);
+      if (cv) ctx.drawImage(cv, tx0, top, tx1 - tx0, L.BH + (EDGE + HEAD) * u);
+    }
   }
   // under World 1: the farm's soil
   const b0 = L.bandTop(0) + L.BH - sy;
-  if (b0 < vb) { ctx.fillStyle = '#4e8a36'; ctx.fillRect(0, b0 - 1, W, vb - b0 + 2); }
+  if (b0 < vb) { ctx.fillStyle = '#4e8a36'; ctx.fillRect(X0, b0 - 1, XW, vb - b0 + 2); }
 }
 
 // ------------------------------------------------------------------ the road
@@ -933,7 +988,7 @@ function castBand(ctx, L, w, sy, t, calm, vt = -Infinity, vb = Infinity) {
 // layer and every other world's landmarks go back to the phone (up to ~80 MB on a sharp screen were held through play)
 export function mapRelease(keepWorld = -1) {
   if (BEYC.cv) { freeCanvas(BEYC.cv); BEYC.cv = null; BEYC.key = ''; }
-  for (const [w, e] of cache) if (w !== keepWorld) { freeCanvas(e.canvas); cache.delete(w); }
+  for (const [k, e] of cache) if (e.w !== keepWorld) { freeCanvas(e.canvas); cache.delete(k); }
   for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); }
   freeLandmarks(keepWorld, PER);
   freeThieves(); freeSalamanders(); freeStops(); // 0.8.12: the Vault's thieves and the Volcano's salamanders are stamped from small pictures
@@ -1117,7 +1172,7 @@ function badge(c, x, y, r, K, num, u) {
   c.beginPath(); c.arc(x, y, r + 1.3 * u, 0, TAU); c.fillStyle = '#fff6dc'; c.fill();
   c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = lg(c, x, y - r, x, y + r, [K.accHi, K.acc, K.accLo]); c.fill();
   c.beginPath(); c.ellipse(x, y - r * 0.52, r * 0.6, r * 0.28, 0, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.3)'; c.fill();
-  numText(c, num, x, y + 0.6 * u, r * (num.length > 1 ? 1.16 : 1.32), '#ffffff', K.accInk);
+  numText(c, num, x, y + 0.6 * u, r * (num.length > 3 ? 0.74 : num.length > 2 ? 0.9 : num.length > 1 ? 1.16 : 1.32), '#ffffff', K.accInk); // (a trail's stone: "2-1")
 }
 // the dark plate under a won badge with the level's stars (or, skipped, two chevrons); y is its top
 function starPlate(c, x, y, n, u, skip) {
@@ -1176,7 +1231,7 @@ function disc(c, r, K, num, u, open) {
   c.beginPath(); c.arc(0, -0.8 * u, r - 0.6 * u, 0, TAU); c.fillStyle = lg(c, 0, -r, 0, r, open ? [K.accHi, K.acc] : [K.stHi, K.st]); c.fill();
   c.beginPath(); c.arc(0, -0.8 * u, r * 0.8, 0, TAU); c.lineWidth = 1.3 * u; c.strokeStyle = 'rgba(255,255,255,0.32)'; c.stroke();
   c.beginPath(); c.ellipse(-r * 0.3, -r * 0.55, r * 0.32, r * 0.14, -0.5, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.35)'; c.fill();
-  numText(c, num, 0, -0.4 * u, r * (num.length > 1 ? 0.86 : 0.96), '#ffffff', open ? K.accInk : K.stInk);
+  numText(c, num, 0, -0.4 * u, r * (num.length > 3 ? 0.52 : num.length > 2 ? 0.64 : num.length > 1 ? 0.86 : 0.96), '#ffffff', open ? K.accInk : K.stInk);
 }
 // paint one stop's picture (origin = the stop's centre on the road). part: 'back' (a nest's body, hollow and egg) |
 // 'front' (its front rim, badge, plate and marks: drawn after the hen when she sits in it) | 'all'
@@ -1190,7 +1245,7 @@ function paintStop(c, u, st, part, o) {
     if (o.hard) hardMark(c, -r * 0.7, r * 0.56, 6.6 * u);
     return;
   }
-  const T = stopTint(o.w), seed = 11 + o.num * 7, d = nestD(u, st, boss);
+  const T = stopTint(o.w), seed = 11 + (typeof o.num === 'number' ? o.num : [...String(o.num)].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 0) % 997) * 7, d = nestD(u, st, boss);
   if (part !== 'front') {
     const nb = strawNest(c, d.rx, d.ry, T, 'back', seed);
     if (st === 'won') { const ew = 27 * u * b, eh = 34 * u * b, yb = nb.bowlY + nb.bry * 1.05; goldEgg(c, 0, yb, ew, eh, u); if (boss) crownMark(c, 0, yb - eh + 3 * u, 7 * u); }
@@ -1398,11 +1453,11 @@ export function drawFinale(ctx, L, sy, k, t, calm) { const p = finaleSpot(L); BE
 const BEYC = { cv: null, key: '' };
 function beyondCanvas(L, DPR) {
   if (typeof document === 'undefined') return null;
-  const E = EDGE * L.u, h = L.TOP + E, d = Math.min(DPR, 1.5, Math.sqrt(6e6 / Math.max(1, L.W * h))), key = `${L.W}x${h}x${L.u.toFixed(3)}x${d.toFixed(2)}`;
+  const E = EDGE * L.u, h = L.TOP + E, XW = L.x1 - L.x0, d = Math.min(DPR, 1.5, Math.sqrt(6e6 / Math.max(1, XW * h))), key = `${L.W}x${XW}x${h}x${L.u.toFixed(3)}x${d.toFixed(2)}`;
   if (BEYC.cv && BEYC.key === key) return BEYC.cv;
   if (BEYC.cv) freeCanvas(BEYC.cv);
-  const cv = document.createElement('canvas'); cv.width = Math.ceil(L.W * d); cv.height = Math.ceil(h * d);
-  const c = cv.getContext('2d'); c.scale(d, d);
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(XW * d); cv.height = Math.ceil(h * d);
+  const c = cv.getContext('2d'); c.scale(d, d); c.translate(-L.x0, 0); // (the whole ground's width: x0 at the canvas's left)
   try { BEY.paintBeyond(c, L, { pine, tree, rock, peak, bush }, E); } catch (_) { /* the map never breaks */ }
   BEYC.cv = cv; BEYC.key = key; return cv;
 }

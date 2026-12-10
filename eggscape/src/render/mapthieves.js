@@ -198,7 +198,7 @@ export function paintThievesBand(c, L, E) {
   const R0 = rng(WI * 31 + 5), ph = R0() * TAU, ph2 = R0() * TAU;
   const crest = (x) => E * 0.5 + Math.sin((x / W) * TAU * 1.3 + ph) * E * 0.28 + Math.sin((x / W) * TAU * 3.1 + ph2) * E * 0.12;
   c.save();
-  c.beginPath(); c.moveTo(0, BH + E); for (let x = 0; x <= W + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(W, BH + E); c.closePath();
+  c.beginPath(); c.moveTo(L.x0, BH + E); for (let x = L.x0; x <= L.x1 + 8; x += 8) c.lineTo(x, crest(x)); c.lineTo(L.x1, BH + E); c.closePath();
   c.fillStyle = lg(c, 0, E * 0.2, 0, BH + E, [P.far, P.back, P.floor, P.floorNear]); c.fill();
   c.save(); c.clip();
   c.translate(0, E - top); // map coordinates from here on
@@ -209,7 +209,7 @@ export function paintThievesBand(c, L, E) {
     // light: the torches' warm pools on the floor, a cold sheen from the upper left
     for (const T of plan.torches) flatGlow(c, T.x, T.y + 62 * T.s, 90 * T.s, 34 * T.s, P.torch, 0.3);
     for (const m of plan.lms) if (m.kind === 'gate' || m.kind === 'door') flatGlow(c, m.x, m.y, 100 * m.d, 30 * m.d, P.torch, 0.25);
-    c.fillStyle = rg(c, A.x + A.w * 0.1, Y(0.1), 0, Math.max(A.w, BH) * 0.8, ['rgba(160,200,240,0.1)', 'rgba(160,200,240,0)']); c.fillRect(0, top - E, W, BH + E);
+    c.fillStyle = rg(c, A.x + A.w * 0.1, Y(0.1), 0, Math.max(A.w, BH) * 0.8, ['rgba(160,200,240,0.1)', 'rgba(160,200,240,0)']); c.fillRect(L.x0, top - E, L.x1 - L.x0, BH + E);
     for (const m of plan.lms) groundFor(c, m);
     for (const p of plan.pillars) pillar(c, p, u);
     const list = plan.props.slice().sort((a, b) => a.y - b.y);
@@ -217,20 +217,20 @@ export function paintThievesBand(c, L, E) {
     for (const posts of plan.ropes) ropeLine(c, posts, u);
   } catch (_) { /* the band never breaks the map */ }
   c.restore();
-  c.beginPath(); for (let x = 0; x <= W + 8; x += 8) { const y = crest(x); if (x === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+  c.beginPath(); for (let x = L.x0; x <= L.x1 + 8; x += 8) { const y = crest(x); if (x === L.x0) c.moveTo(x, y); else c.lineTo(x, y); }
   c.strokeStyle = 'rgba(170,210,240,0.3)'; c.lineWidth = 2.2 * u; c.stroke();
   c.restore();
 }
 // the far wall: big dressed blocks, a row of barred alcoves between square piers, banners with the golden-egg crest
 function backWall(c, L, plan, top, u, E) {
-  const W = L.W, H = 124 * u, y1 = top + H, R = rng(5);
-  c.fillStyle = lg(c, 0, top - E, 0, y1, ['#0c1624', '#1a2c40', '#24384c']); c.fillRect(0, top - E, W, H + E);
+  const X0 = L.x0 ?? 0, W = L.x1 ?? L.W, H = 124 * u, y1 = top + H, R = rng(5);
+  c.fillStyle = lg(c, 0, top - E, 0, y1, ['#0c1624', '#1a2c40', '#24384c']); c.fillRect(X0, top - E, W - X0, H + E);
   const bw = 30 * u, bh = 13 * u;
-  for (let y = top - E, r = 0; y < y1; y += bh, r++) for (let x = (r % 2) * bw / 2 - bw; x < W; x += bw) { const k = (R() - 0.5) * 0.12; rr(c, x + 0.5 * u, y + 0.5 * u, bw - 1 * u, bh - 1 * u, 1.4 * u); c.fillStyle = k > 0 ? `rgba(160,200,230,${k + 0.03})` : `rgba(0,0,0,${-k + 0.05})`; c.fill(); c.fillStyle = 'rgba(170,210,240,0.08)'; c.fillRect(x + 1.5 * u, y + 0.6 * u, bw - 3 * u, 0.7 * u); }
+  for (let y = top - E, r = 0; y < y1; y += bh, r++) for (let x = X0 + (r % 2) * bw / 2 - bw; x < W; x += bw) { const k = (R() - 0.5) * 0.12; rr(c, x + 0.5 * u, y + 0.5 * u, bw - 1 * u, bh - 1 * u, 1.4 * u); c.fillStyle = k > 0 ? `rgba(160,200,230,${k + 0.03})` : `rgba(0,0,0,${-k + 0.05})`; c.fill(); c.fillStyle = 'rgba(170,210,240,0.08)'; c.fillRect(x + 1.5 * u, y + 0.6 * u, bw - 3 * u, 0.7 * u); }
   // the alcoves: an arch of darkness behind iron bars, a cold glint far inside
-  const bay = 74 * u, n = Math.ceil(W / bay) + 1;
+  const bay = 74 * u, n = Math.ceil((W - X0) / bay) + 1;
   for (let i = 0; i < n; i++) {
-    const x = (i + 0.5) * bay - bay * 0.25, aw = 17 * u, at = top + 10 * u, ab = y1 - 6 * u;
+    const x = X0 + (i + 0.5) * bay - bay * 0.25, aw = 17 * u, at = top + 10 * u, ab = y1 - 6 * u;
     if (i % 2 === 0) {
       const arch = () => { c.beginPath(); c.moveTo(x - aw, ab); c.lineTo(x - aw, at + aw); c.arc(x, at + aw, aw, Math.PI, 0); c.lineTo(x + aw, ab); c.closePath(); };
       arch(); c.fillStyle = lg(c, 0, at, 0, ab, ['#03070c', '#0c1a28']); c.fill();
@@ -246,9 +246,9 @@ function backWall(c, L, plan, top, u, E) {
     c.fillStyle = 'rgba(180,215,240,0.15)'; c.fillRect(px - pw, y1 - 10 * u, pw * 2, 2 * u);
   }
   // the foot of the wall: a skirting course and its shadow on the floor
-  c.fillStyle = lg(c, 0, y1 - 8 * u, 0, y1, ['#46627c', '#2a4054']); c.fillRect(0, y1 - 8 * u, W, 8 * u);
-  c.fillStyle = 'rgba(200,230,250,0.25)'; c.fillRect(0, y1 - 8 * u, W, 1 * u);
-  c.fillStyle = lg(c, 0, y1, 0, y1 + 16 * u, ['rgba(2,6,14,0.5)', 'rgba(2,6,14,0)']); c.fillRect(0, y1, W, 16 * u);
+  c.fillStyle = lg(c, 0, y1 - 8 * u, 0, y1, ['#46627c', '#2a4054']); c.fillRect(X0, y1 - 8 * u, W - X0, 8 * u);
+  c.fillStyle = 'rgba(200,230,250,0.25)'; c.fillRect(X0, y1 - 8 * u, W - X0, 1 * u);
+  c.fillStyle = lg(c, 0, y1, 0, y1 + 16 * u, ['rgba(2,6,14,0.5)', 'rgba(2,6,14,0)']); c.fillRect(X0, y1, W - X0, 16 * u);
 }
 function banner(c, x, y, w, h, u) {
   line(c, [x - w * 0.7, y, x + w * 0.7, y], P.brass, 1.6 * u);
@@ -268,11 +268,11 @@ function crestEgg(c, x, y, s) { // the vault's crest: a golden egg with a keyhol
 }
 // the floor: rows of big flagstones, nearer rows taller, each slab lit on its top edge, worn and cracked
 function flagstones(c, L, plan, top, u) {
-  const W = L.W, BH = L.BH, R = rng(31);
+  const X0 = L.x0 ?? 0, W = L.x1 ?? L.W, BH = L.BH, R = rng(31);
   let y = top + 124 * u;
   while (y < top + BH + 10 * u) {
     const near = (y - top) / BH, rh = (16 + 16 * near) * u, sw = (40 + 30 * near) * u;
-    let x = -R() * sw;
+    let x = X0 - R() * sw;
     while (x < W) {
       const w = sw * (0.75 + R() * 0.5), tone = (R() - 0.5) * 0.18;
       rr(c, x + 0.8 * u, y + 0.8 * u, w - 1.6 * u, rh - 1.6 * u, 2 * u);
@@ -282,7 +282,7 @@ function flagstones(c, L, plan, top, u) {
       if (R() < 0.06) { ell(c, x + w * 0.5, y + rh * 0.5, 2.6 * u, 1.2 * u, P.goldLo); ell(c, x + w * 0.5, y + rh * 0.45, 2.6 * u, 1.1 * u, P.gold); } // a dropped coin
       x += w;
     }
-    c.fillStyle = 'rgba(2,6,14,0.35)'; c.fillRect(0, y + rh - 1 * u, W, 1.4 * u);
+    c.fillStyle = 'rgba(2,6,14,0.35)'; c.fillRect(X0, y + rh - 1 * u, W - X0, 1.4 * u);
     y += rh;
   }
 }
