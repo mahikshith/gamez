@@ -49,7 +49,7 @@ import { newPraise, praiseAsk, praiseKindOf, finishKind, drawPraise } from './ui
 import { playNudge } from './ui/nudge.js'; // card819: PLAY with no booster ticked
 import { createSpendFx } from './ui/spendfx.js'; // 0.8.17: the spend moments' one family of animations (the Brain picks the moment)
 import { createPurse } from './ui/purse.js'; // 2026-11-23: one coin-gain effect for every place the purse grows
-import { createLanding, createPrizePop } from './ui/landing.js'; // 0.8.17: every reward lands on its page (the purse and the bag), every video says what it gave
+import { createLanding, createPrizePop, plateBox, PLATE_H, PLATE_GAP } from './ui/landing.js'; // 0.8.17: every reward lands on its page (the purse and the bag), every video says what it gave
 import * as DR from './director.js'; // 2026-11-20: the Director (help ladder, freebies, trials, home nudges)
 import * as OF from './offers.js'; // 2026-11-16: the offer engine, the age question and child-safe mode
 import { dayOf as dayKeyOf } from './engine/pulse.js'; // 2026-12-08 the Herald's day keys (the personal notes, noteDeals)
@@ -1962,9 +1962,10 @@ async function press(id) {
       if (picked || save.mode !== mode0) { // (a try moved to Easy by the stake: the vault is dealt again on Easy)
         persist();
         startLevel(G.li, { direct: true, golden: G.golden || boost.golden, boost, adBoost: G.adBoost });
-        if (pg.boost) pacerGiftPop(pg.boost);
-        if (hot.length && !pg.boost) pacerGiftPop({ [hot[0]]: true }); // 0.8.18 words818: the streak's free booster pops over the level (its icon and name)
-        else if (!hot.length && !pg.boost && Object.keys(lent).length) pacerGiftPop({ [Object.keys(lent)[0]]: true }); // (a lent booster pops the same way)
+        // 0.8.18 words818: the free boosters pop over the level (their icons and names): the Pacer's, the streak's, the lent
+        // ones (2026-12-11: all of them in one pop, each named, not just the first)
+        const free = [...new Set([...Object.keys(pg.boost || {}).map((b) => fitBoost(b, G.level)), ...hot, ...Object.keys(lent)])];
+        if (free.length) pacerGiftPop(Object.fromEntries(free.map((b) => [b, true])));
         break;
       }
       if (G.li >= 0 && G.level) ENG.levelStart(save, { levelId: G.level.id, hard: isHardLevel(G.level) }); // the Oracle notes its guess for this try
@@ -3283,7 +3284,7 @@ function drawTreasure() {
   if (bossBeaten(T.id) && !T.land && !E.treasureOpened(save.wallet, T.id)) { T.land = 1; land.start({ wait: true, from: save.wallet.coins, to: save.wallet.coins }); }
   G.hudBottom = ui.A.y + (T.land && ui.A.h > ui.A.w ? 70 * ui.u : 0);
   try { drawTreasurePage(); } finally { G.hudBottom = hb; }
-  if (G.treasure && G.treasure.land && land.active()) landDraw(); // 0.8.17: its coins land in the purse chip on the page, its booster and charges in the bag
+  if (G.treasure && G.treasure.land && land.active()) landDraw(G.treasure.plateR ? { plate: G.treasure.plateR } : null); // 0.8.17: its coins land in the purse chip on the page, its charges in the bag (2026-12-11: its booster on the plate)
 }
 function drawTreasurePage() {
   const T = G.treasure, R = E.bossTreasure(T.id);
@@ -3373,6 +3374,9 @@ function drawTreasurePage() {
         });
       } });
     }
+    // 2026-12-11: its booster is lent for the next level: it lands on the next-level plate over the button (ui/landing.js); the
+    // room is kept from the first frame, so nothing moves when the lid flies
+    if (beaten && (!opened || T.openedAt != null)) B.push({ right: true, h: PLATE_H * s, gap: 12 * s, draw: (x, y, w2) => { T.plateR = { x, y, w: w2, h: PLATE_H * s, fs: [BS * s, FS * s] }; } });
     B.push({ right: true, thumb: true, h: 58 * s, gap: 14 * s, draw: (x, y, w2) => {
       if (beaten && !opened) ui.button('tr:open', 'OPEN', x, y, w2, 58 * s, { kind: 'gold', shimmer: true, size: BS * s });
       else if (!beaten && Lb && playable(LEVELS.indexOf(Lb))) { const bz = 58 * s; ui.button('tr:close', '', x, y, bz, bz, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: bz / 2 }); ui.button('tr:play', `Play Level ${T.id}`, x + bz + 12 * s, y, w2 - bz - 12 * s, 58 * s, { kind: 'primary', icon: ICON.play, size: BS * s }); }
@@ -4423,13 +4427,14 @@ function drawGot() {
   const colW = wide ? A.w * 0.44 - 24 * u : A.w - 30 * u, colX = wide ? A.x + A.w * 0.72 : A.cx;
   const ws = Math.min(20 * u, 0.062 * S), WL = R.what ? wrapText(R.what, ws, Math.min(colW - 18 * u, 380 * u)).slice(0, 3) : [], whatH = WL.length ? WL.length * ws * 1.3 + 0.03 * S : 0;
   const n = R.items.length, per = Math.max(1, Math.min(4, n)), rowsN = n ? Math.ceil(n / per) : 0;
-  const willBag = R.items.some((it) => landWhere(it.art, it.lent)), lineOn = R.line ? !(willBag && R.line === 'Added to your bag') : R.line !== '' && !willBag && R.coins0 == null; // (0.8.17: the purse and the bag chips show it)
+  const plateOn = R.items.some((it) => it.lent && (landWhere(it.art, true) || {}).dest === 'next'); // 2026-12-11: a booster lent for the next level lands on the plate low on the page, which says so
+  const willBag = R.items.some((it) => landWhere(it.art, it.lent)), lineOn = R.line ? !(willBag && R.line === 'Added to your bag') && !(plateOn && (R.line === NEXT_LINE || R.line === 'For your next try')) : R.line !== '' && !willBag && R.coins0 == null; // (0.8.17: the purse and the bag chips show it)
   const nameS = Math.min(34 * u, (wide ? 0.125 : 0.1) * S), heroW0 = R.sku ? Math.min(A.w - 30 * u, S * 1.05) : 0.45 * S; // (the prize's drawn width at 1x)
   const mMax = Math.max(1, Math.min(wide ? 3 : 1.8, ((wide ? A.w * 0.46 : A.w - 24 * u) / heroW0)));
   const cellOf = (m) => Math.min(S * 0.27 * Math.min(wide ? 2 : 1.3, m), colW / per), rowHOf = (c) => c * 0.78 + Math.max(13 * u, Math.min(18 * u, c * 0.16)) * 2.6;
   const y0 = A.y + top + (wide ? 52 * u : 6 * u), y1 = A.y1 - 12 * u, room = y1 - y0;
   // the blocks under the prize (portrait) or in the right column (on its side), in order
-  const blocksFor = (m) => { const c = cellOf(m); return [['rib', hs * 1.9], ...(wide ? [] : [['hero', 0.62 * S * m]]), ['name', nameS * 1.3 + whatH], ...(n ? [['items', rowsN * rowHOf(c)]] : []), ...(lineOn ? [['line', 30 * u]] : []), ...(R.dbl ? [['dbl', 58 * u]] : [])]; };
+  const blocksFor = (m) => { const c = cellOf(m); return [['rib', hs * 1.9], ...(wide ? [] : [['hero', 0.62 * S * m]]), ['name', nameS * 1.3 + whatH], ...(n ? [['items', rowsN * rowHOf(c)]] : []), ...(lineOn ? [['line', 30 * u]] : []), ...(plateOn ? [['plate', PLATE_H * u]] : []), ...(R.dbl ? [['dbl', 58 * u]] : [])]; };
   const sumOf = (B) => B.reduce((a, b) => a + b[1], 0);
   let m = 1;
   if (wide) m = clamp((A.h * 0.7) / ((R.sku ? 0.5 : 0.42) * S), 1, mMax); // (the drawn prize stands about 0.42 S tall at 1x)
@@ -4480,12 +4485,12 @@ function drawGot() {
     R.flown = true;
     const its = [];
     R.items.forEach((it, j) => { const wh = landWhere(it.art, it.lent); if (wh) its.push({ art: it.art, src: at[j], ...wh }); });
-    if (R.coins0 != null || its.length) land.start({ from: R.coins0 ?? save.wallet.coins, to: save.wallet.coins, src: coinAt || { x: cx, y: heroY }, items: its, delay: calm ? 0 : Math.max(0, R.land - 0.6 - t) });
+    if (R.coins0 != null || its.length) land.start({ from: R.coins0 ?? save.wallet.coins, to: save.wallet.coins, src: coinAt || { x: cx, y: heroY }, items: its, delay: calm ? 0 : Math.max(0, R.land - 0.6 - t), word: R.gift ? 'FREE next try' : undefined }); // (the loss's gift is for the next try of this level)
   }
   const yEnd = at0.line ? at0.line.y + 15 * u : Math.min(A.y1 - 34 * u, rowTop + rowsN * rowH + 16 * u);
   if (t > R.end - 0.2 && lineOn) tickLine(R.line || 'Added to your bag', colX, yEnd, Math.min(22 * u, 0.07 * S), { stroke: ink, fit: colW - 6 * u, tag: 'got:line', coin: !!R.lineCoin });
   pop(0.06, colX, ribY, () => { const w = Math.min(colW - 6 * u, ui.measure('YOU GOT!', hs) + 80 * u); ui.ribbon('YOU GOT!', 0, -hs * 0.85, w, hs * 1.7, { color: '#d89a1c', size: hs, noRecord: true }); });
-  landDraw(); // over everything on the page: the purse, the bag and what flies into them
+  landDraw(at0.plate ? { plate: { x: colX - Math.min(colW, 380 * u) / 2, y: at0.plate.y, w: Math.min(colW, 380 * u), h: PLATE_H * u } } : null); // over everything on the page: the purse, the bag and what flies into them; the next-level plate in its block
   ui.buttons.push({ id: 'got:tap', x: -1e4, y: -1e4, w: 3e4, h: 3e4 }); // a tap anywhere
   // 2026-12-08 (the ads plan: "Double today's chest"): the daily chest's coins once more for a video, under the row
   if (R.dbl && at0.dbl && !R.dblDone && (calm || t > R.end)) {
@@ -4881,7 +4886,13 @@ function stakeBtn(id, label, x, y, w, h, o, S, s) {
   ui.text(t, cx + ch * 0.9, B.cy + 0.5 * s, { size: fs, color: '#ffe27a', maxW: cw - ch * 0.95, group: 'btn:' + id, noRecord: true });
   return B;
 }
-const pacerGiftPop = (boost) => { const b = Object.keys(boost)[0]; popPrize(`Free ${E.BOOSTERS[b].name}`, (c, x, y, S, t) => drawBoosterIcon(c, b, x, y, S, t), null, 0.5); };
+// a free booster arrives as a level starts: it pops over the level with its name ("Free Slow Fuse"); 2026-12-11 (mykee:
+// "We need at least properly show it"): two or three at once stand side by side, every one named
+const pacerGiftPop = (boost) => {
+  const B = Object.keys(boost).filter((b) => E.BOOSTERS[b]).slice(0, 3), nm = B.map((b) => E.BOOSTERS[b].name);
+  if (!B.length) return;
+  popPrize(B.length === 1 ? `Free ${nm[0]}` : `Free ${nm.join(' + ')}`, (c, x, y, S, t) => B.forEach((b, j) => drawBoosterIcon(c, b, x + (j - (B.length - 1) / 2) * S * (B.length > 2 ? 0.62 : 0.78), y, B.length > 1 ? S * 0.78 : S, t + j)), null, 0.5);
+};
 // a restart from the pause page: a soft loss when most of the fuse is gone or an egg was lost
 function pacerRestart() {
   if (!(G.li >= 0 && G.level && G.sim && G.sim.state === 'play')) return;
@@ -5064,9 +5075,7 @@ const purse = createPurse({ clock: () => G.t, calm: () => !!save.calm, wallet: (
 const land = createLanding({ clock: () => G.t, calm: () => !!save.calm, sound: (n, o) => audio.play(n, o), buzz: (k) => buzz(k), hold: (v) => purse.hold(v), release: () => { purse.release(); winHoldPurse(); } }); // (0.8.19: on the win page the purse stays at the total before the win's own coins fly)
 const prizePop = createPrizePop({ clock: () => G.t, calm: () => !!save.calm, sound: (n, o) => audio.play(n, o), buzz: (k) => buzz(k) });
 const LAND_KIT = { ui: null, coin: (c, x, y, r, t) => drawCoin(c, x, y, r, t), art: (c, a, x, y, s, t) => drawPart(c, a, x, y, s, t), bag: (c, x, y, s, b) => CB.bag(c, x, y, s, b), shop: (c, x, y, s) => shopIcon(c, x, y, s),
-  // 2026-12-10 (mykee on 0.8.28 read the old green PLAY arrow as a video to watch, gone in a split second): a lent booster
-  // waits for the next level, free: the chip says NEXT in words, a small level stop beside it, no arrow that looks like an ad
-  next: (c, x, y, s, b) => { const k = 1 + 0.08 * (b || 0), w = s * 1.02 * k, h = s * 0.56 * k; c.save(); c.translate(x, y); c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, h * 0.42); c.fillStyle = '#2f8fe0'; c.fill(); c.lineWidth = Math.max(1.5, s * 0.06); c.strokeStyle = '#fff'; c.stroke(); c.restore(); c.save(); c.font = `900 ${s * 0.33 * k}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = Math.max(2, s * 0.08); c.strokeStyle = 'rgba(10,40,90,0.85)'; c.strokeText('NEXT', x, y + s * 0.02); c.fillStyle = '#fff'; c.fillText('NEXT', x, y + s * 0.02); c.restore(); }, // (an icon's lettering, drawn as art: it is no page text)
+  // (2026-12-11: a booster lent for the next level has no chip up here any more: it lands on the plate low on the page, ui/landing.js)
   egg: (c, x, y, s, b) => { // (2026-12-04: an egg lent or won lands by the hen's nest: a small straw bowl, the egg settles beside it)
     const k = 1 + 0.08 * (b || 0); c.save(); c.translate(x, y); c.scale(k, k);
     c.beginPath(); c.ellipse(0, s * 0.14, s * 0.46, s * 0.2, 0, 0, Math.PI); c.lineTo(-s * 0.46, s * 0.14); c.fillStyle = '#b07a3a'; c.fill(); c.lineWidth = Math.max(1, s * 0.05); c.strokeStyle = '#6a4416'; c.stroke();
@@ -5075,14 +5084,15 @@ const LAND_KIT = { ui: null, coin: (c, x, y, r, t) => drawCoin(c, x, y, r, t), a
     c.restore(); },
   sadHen: (c, x, y, h, t) => drawHenAnim(c, 'sad', x, y, h, t, { key: 'pop', face: 1, n: 0, calm: save.calm, shadow: 0 }),
   hen: (c, x, y, h, t) => drawHenAnim(c, 'happy', x, y, h, t, { key: 'popHappy', face: 1, n: Math.floor(t / 1.7), calm: save.calm, shadow: 0 }), dim: (a) => dim(a) };
-const landDraw = () => { LAND_KIT.ui = ui; land.draw(ctx, ui.u, ui.A, LAND_KIT); };
+const landDraw = (o) => { LAND_KIT.ui = ui; land.draw(ctx, ui.u, ui.A, o ? { ...LAND_KIT, ...o } : LAND_KIT); }; // o: { plate } where the page keeps room for the next-level plate
 // where a prize lives: coins to the purse; boosters, charges and tickets to the bag (with how many there are now); eggs,
 // outfits and chicks to the shop; a bundle's summary pictures ("All levels", "No videos") stay on the page
-// lent: a booster lent for the next level (2026-12-04): it goes to the next-level chip (the PLAY arrow), not the bag
+// lent: a booster lent for the next level (2026-12-04): not the bag; 2026-12-11 it lands on the next-level plate, low on
+// the page, big, with "FREE next level" and its name (ui/landing.js)
 const NEXT_LINE = 'Free at the start of the next level';
 function landWhere(art, lent = false) {
   const w = save.wallet;
-  if (art.startsWith('boost:')) return lent ? { dest: 'next' } : { dest: 'bag', n: E.ownedCount(w, art.slice(6)) };
+  if (art.startsWith('boost:')) return lent ? { dest: 'next', name: (E.BOOSTERS[art.slice(6)] || {}).name } : { dest: 'bag', n: E.ownedCount(w, art.slice(6)) };
   if (art === 'charge') return { dest: 'bag', n: w.charges };
   if (art.startsWith('ward:')) return { dest: 'bag', n: SP.wardsHeld(w, art.slice(5)) };
   if (art === 'ally') return { dest: 'bag', n: (w.tickets || {}).ally || 0 };
@@ -9777,7 +9787,7 @@ function update(dt) {
     if (revealing(r) && r.t >= SH) { // the reward reveals hold the show's clock: the card waits behind them
       r.t = SH;
       const it = RV.list[RV.i], P = rvPlan(r, it), a = RV.t, b = RV.t + dt;
-      if (save.calm) { if (a === 0) { audio.play(...REVEAL_SND[it.kind]); buzz('win'); rvClaim(r, it); } RV.t = b; if (b >= 1) rvNext(r); return; }
+      if (save.calm) { if (a === 0) { audio.play(...REVEAL_SND[it.kind]); buzz('win'); rvClaim(r, it); } RV.t = b; if (b >= (rvLends(r, it) ? 2 : 1)) rvNext(r); return; } // (2026-12-11: a booster lent for the next level: its plate stands two seconds)
       for (const [at, fn] of P.cues) if (a <= at && b > at) fn(); // its sounds and ticks, each on its beat
       RV.t = b;
       if (RV.t >= P.end && !land.busy()) rvNext(r); // (it waits for the coins to land in the purse on the page)
@@ -12486,9 +12496,15 @@ function drawLevelIntro1(L, acc) {
     if (DOTS) { y -= DOTS; for (let i = 0; i < 2; i++) { const on = (i === 1) === pick; ctx.beginPath(); ctx.arc(x + w / 2 + (i - 0.5) * 16 * s, y + DOTS * 0.42, (on ? 4.2 : 3.2) * s, 0, TAU); ctx.fillStyle = on ? '#ffd23a' : 'rgba(255,246,220,0.5)'; ctx.fill(); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(40,20,5,0.6)'; ctx.stroke(); } }
     G.stripRect = null; G.stripS = null;
     if (LENT.length) { // a Lucky Run's vault: the powers lent so far stand over PLAY (they start this vault, free)
-      y -= g + LENT_H; const is = LENT_H * 0.92, sp = is + 10 * s, x0 = x + w / 2 - (sp * (LENT.length - 1)) / 2;
-      LENT.forEach((id, j) => { ctx.beginPath(); ctx.ellipse(x0 + j * sp, y + LENT_H * 0.94, is * 0.36, is * 0.07, 0, 0, TAU); ctx.fillStyle = 'rgba(8,4,2,0.4)'; ctx.fill(); drawBoosterIcon(ctx, id, x0 + j * sp, y + LENT_H / 2 + (calm ? 0 : Math.sin(G.t * 2.4 + j * 1.2) * 2 * s), is, G.t); });
-      ui.record({ x: x0 - is / 2, y, w: sp * (LENT.length - 1) + is, h: LENT_H }, 'intro:lent');
+      // 2026-12-11 (mykee: "we need at least properly show it"): on the win card's sticker look: a cream pill with a gold
+      // rim, a red FREE tag, then the boosters this try starts with (nothing to tap, nothing to watch)
+      y -= g + LENT_H; const is = LENT_H * 0.92, sp = is + 6 * s, ts = 17 * s, th = ts * 1.32, tw = ui.measure('FREE', ts, { stroke: 1 }) + 16 * s, pw = 6 * s + tw + 8 * s + sp * (LENT.length - 1) + is + 10 * s, px = x + w / 2 - pw / 2, x0 = px + 6 * s + tw + 8 * s + is / 2;
+      ui.roundRect(px, y, pw, LENT_H, LENT_H / 2); ctx.fillStyle = '#ffd34a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#7a4a10'; ctx.stroke();
+      ui.roundRect(px + 3.5 * s, y + 3.5 * s, pw - 7 * s, LENT_H - 7 * s, LENT_H / 2 - 3.5 * s); ctx.fillStyle = '#fff6dc'; ctx.fill();
+      ui.roundRect(px + 6 * s, y + (LENT_H - th) / 2, tw, th, th * 0.42); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#7a1a0e'; ctx.stroke();
+      ui.text('FREE', px + 6 * s + tw / 2, y + LENT_H / 2, { size: ts, align: 'center', color: '#fff', stroke: '#7a1a0e', strokeW: 3.5 * s, tag: 'intro:free', group: 'intro:lent' });
+      LENT.forEach((id, j) => drawBoosterIcon(ctx, id, x0 + j * sp, y + LENT_H / 2 + (calm ? 0 : Math.sin(G.t * 2.4 + j * 1.2) * 1.5 * s), is, G.t));
+      ui.record({ x: px, y, w: pw, h: LENT_H }, 'intro:lent');
     }
     if (showBoost) {
       y -= g + STRIP; const st0 = boostState(), P = stripDrag(st0.scroll);
@@ -14566,13 +14582,15 @@ function drawWinPage() {
     B.push({ h: D.btnH * s, gap: (D.g + 2) * s, right: true, draw: (x, y, w) => { // NEXT, big and thick, in the thumb zone; Retry small beside it
       if (!inCard) return;
       const bh = D.btnH * s, sh = G.li >= 0 && !!(G.level && G.level.boss) && shareCan(), sw = sh ? bh + 10 * s : 0; // 2026-12-08 a boss beaten: a round share button at the row's end
+      const LN = nextLentIds(), pr = LN.length ? lentW(LN.length, bh) + 8 * s : 0; // 2026-12-11: the FREE sticker's room at NEXT's right end
       if (sh) ui.button('win:share', '', x + w - bh, y, bh, bh, { kind: 'coop', round: bh / 2, icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 1.2), iconS: 1.3 });
-      if (first || G.li === -3) { ui.button('next', 'NEXT', x, y, w - sw, bh, { kind: 'primary', shimmer: true, icon: ICON.next, size: 30 * s }); nextLent(x + w - sw, y, s); return; } // (a Lucky Run's vault has one try: no Retry beside it)
-      let rw = (w - sw) * 0.3; const rl = !sw || rw >= ui.measure('Retry', 18 * s) + 60 * s; // (too narrow beside the share button: Retry as its icon alone)
+      if (first || G.li === -3) { ui.button('next', 'NEXT', x, y, w - sw, bh, { kind: 'primary', shimmer: true, icon: ICON.next, size: 30 * s, padR: pr }); nextLent(x + w - sw, y, bh, s, LN); return; } // (a Lucky Run's vault has one try: no Retry beside it)
+      const nl = last ? 'ALL LEVELS' : 'NEXT', need = ui.measure(nl, 30 * s, { stroke: 1 }) + 31.5 * s + 28 * s + pr; // (NEXT's word, its arrow and the sticker)
+      let rw = (w - sw) * 0.3; const rl = (!sw || rw >= ui.measure('Retry', 18 * s) + 60 * s) && (!pr || w - sw - rw - 10 * s >= need); // (too narrow beside the share button, or the sticker: Retry as its icon alone)
       if (!rl) rw = bh;
       ui.button('restart', rl ? 'Retry' : '', x, y, rw, bh, { kind: 'secondary', icon: ICON.retry, size: 18 * s, ...(rl ? {} : { iconS: 1.3 }) });
-      ui.button('next', last ? 'ALL LEVELS' : 'NEXT', x + rw + 10 * s, y, w - sw - rw - 10 * s, bh, { kind: 'primary', icon: ICON.next, size: 30 * s });
-      nextLent(x + w - sw, y, s);
+      ui.button('next', nl, x + rw + 10 * s, y, w - sw - rw - 10 * s, bh, { kind: 'primary', icon: ICON.next, size: 30 * s, padR: pr });
+      nextLent(x + w - sw, y, bh, s, LN);
     } });
     return B;
   };
@@ -14880,17 +14898,32 @@ function winFlameDraw(r, S, T, s, pt, done) {
 // win's coins turning into twice as many. It beats gently. Still a chosen reward (never forced, never before level 3 is
 // won, its daily pot unchanged); with the Bonus chest due it is the chest's button, as big. Once paid: the two heaps, ticked.
 // 2026-12-10 (mykee on 0.8.28: the gifts went into the bag and the page moved on; nobody knew what they got): the boosters
-// waiting free for the next level sit on NEXT's top right corner, popping in one by one once the reveals are over
-function nextLent(xr, y, s) {
-  const r = G.result, L = G.li >= 0 && r && !revealing(r) ? E.lendNext(save.lent, null) : [];
+// waiting free for the next level ride on NEXT. 2026-12-11 (mykee: "how come users will understand what exactly is it
+// ... They won't understand whether they have to watch the ad to get the reward"): a sticker on NEXT's right end (the
+// word and its arrow move over to make room; it never reaches the x2 video over the row or Retry beside it): the
+// booster(s) big on a cream disc with a gold rim, a red FREE tag across its foot. It pops in once the reveals are over
+// and gives a small wiggle every few seconds: this is what pressing NEXT brings
+const lentW = (n, bh) => bh * 0.92 * (1 + 0.55 * (Math.min(3, n) - 1)); // the sticker's width (a pill for two or three)
+function nextLentIds() { // what the next level starts with for free: the lent boosters and the win streak's
+  const r = G.result;
+  if (!(G.li >= 0 && r && !revealing(r))) return [];
+  return [...new Set([...E.lendNext(save.lent, null).map((b) => fitBoost(b)), ...(r.hotB || [])])].slice(0, 3);
+}
+function nextLent(xr, y, bh, s, L) {
   if (!L.length) return;
-  const T0 = r.lentT ?? (r.lentT = G.t), sz = 44 * s, calm = save.calm;
-  L.slice(0, 3).forEach((id, j) => {
-    const k = calm ? 1 : backK(clamp((G.t - T0 - 0.15 * j) / 0.35, 0, 1)); if (k <= 0) return;
-    const bx = xr - 22 * s - j * (sz * 0.86), by = y - 4 * s + (calm ? 0 : Math.sin(G.t * 2.6 + j) * 1.6 * s);
-    ctx.save(); ctx.translate(bx, by); ctx.scale(k, k); drawBoosterIcon(ctx, id, 0, 0, sz, calm ? 0 : G.t); ctx.restore();
-  });
-  ui.record({ x: xr - 22 * s - (Math.min(3, L.length) - 1) * sz * 0.86 - sz / 2, y: y - 4 * s - sz / 2, w: (Math.min(3, L.length) - 1) * sz * 0.86 + sz, h: sz }, 'win:lent', 'btn:next');
+  const r = G.result, T0 = r.lentT ?? (r.lentT = G.t), calm = save.calm, D = bh * 0.92, W = lentW(L.length, bh), x0 = xr - 7 * s - W, cy = y + bh * 0.45, mx = x0 + W / 2;
+  const k = calm ? 1 : backK(clamp((G.t - T0 - 0.1) / 0.4, 0, 1)), q = (G.t - T0) % 3.4 - 1.4, wig = !calm && q > 0 && q < 0.55 ? Math.sin((q / 0.55) * Math.PI * 3) * 0.08 * (1 - q / 0.55) : 0;
+  if (k <= 0) return;
+  ctx.save(); ctx.translate(mx, cy); ctx.rotate(-0.06 + wig); ctx.scale(k, k); ctx.translate(-mx, -cy);
+  ui.roundRect(x0, cy - D / 2 + 2.5 * s, W, D, D / 2); ctx.fillStyle = 'rgba(20,60,10,0.35)'; ctx.fill(); // (its shadow on the button)
+  ui.roundRect(x0, cy - D / 2, W, D, D / 2); ctx.fillStyle = '#ffd34a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#7a4a10'; ctx.stroke();
+  ui.roundRect(x0 + 4 * s, cy - D / 2 + 4 * s, W - 8 * s, D - 8 * s, D / 2 - 4 * s); const g = ctx.createLinearGradient(0, cy - D / 2, 0, cy + D / 2); g.addColorStop(0, '#fffaea'); g.addColorStop(1, '#f6e2ba'); ctx.fillStyle = g; ctx.fill();
+  L.forEach((id, j) => drawBoosterIcon(ctx, id, x0 + D / 2 + j * D * 0.55, cy - D * 0.07 + (calm ? 0 : Math.sin(G.t * 2.6 + j) * 1.2 * s), D * 0.98, calm ? 0 : G.t));
+  const ts = 17 * s, tw = ui.measure('FREE', ts, { stroke: 1 }) + 16 * s, th = ts * 1.32, ty = cy + D / 2 - th * 0.36; // the tag across its foot
+  ui.roundRect(mx - tw / 2, ty - th / 2, tw, th, th * 0.42); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#7a1a0e'; ctx.stroke();
+  ui.text('FREE', mx, ty, { size: ts, align: 'center', color: '#fff', stroke: '#7a1a0e', strokeW: 3.5 * s, tag: 'win:free', group: 'btn:next' });
+  ctx.restore();
+  ui.record({ x: x0, y: cy - D / 2, w: W, h: D }, 'win:lent', 'btn:next');
 }
 function winHeap(x, y, R, t, n = 5) {
   const P = [[-1.05, 0], [1.05, 0], [0, 0.12], [-0.52, -0.82], [0.52, -0.8], [0, -1.6]];
@@ -15181,7 +15214,7 @@ function rvPlan(r, it) {
   const kind = it.kind, n = kind === 'treasure' ? 3 : kind === 'hot' ? r.hotB.length : kit ? r.prize.boosts.length : 1, fly = kind === 'prize' ? kit : kind !== 'gift' || r.gift.kind === 'boost';
   const land = 0.3, open = 0.9, pop = (j) => open + 0.1 + 0.13 * j, set = pop(n - 1) + RV_ARC + 0.1;
   // (the Perfect chest's look stands a good two seconds: it is the prize, and a tap moves on sooner)
-  const claim = set + (kind === 'prize' && !kit ? 2.2 : kind === 'gift' ? 0.9 : 0.6), end = fly ? claim + 0.07 * (n - 1) + RV_FLY + 1.3 : claim + 0.15; // (2026-12-10, mykee on 0.8.28: what flew into the bag was gone in a split second: the bag holds them, counted, a good second)
+  const claim = set + (kind === 'prize' && !kit ? 2.2 : kind === 'gift' ? 0.9 : 0.6), end = fly ? claim + 0.07 * (n - 1) + RV_FLY + 1.3 + (rvLends(r, it) ? 1.1 : 0) : claim + 0.15; // (2026-12-10, mykee on 0.8.28: what flew into the bag was gone in a split second: the bag holds them, counted, a good second; 2026-12-11: a booster lent for the next level stands on its plate a second more)
   const cues = [[open, () => { audio.play(...REVEAL_SND[kind]); audio.play('confetti'); buzz(kind === 'treasure' ? 'treasure' : 'win'); }]];
   if (kind === 'hot') { const c = Math.min(8, r.hot - 1); for (let q = 1; q <= c; q++) cues.push([land + 0.1 + (q / c) * (open - land - 0.15), () => audio.play('score_tick', { vol: 0.4, pitch: 1 + 0.1 * q })]); } // the count runs up
   else {
@@ -15195,10 +15228,13 @@ function rvPlan(r, it) {
   return (it.P = { land, open, pop, set, claim, end, n, fly, cues });
 }
 // 0.8.17 the reveal's landing (ui/landing.js): from its first frame the purse chip (the count before) and the bag chip
-// stand top right on the page; at the claim the treasure's coins fly from the row into the purse, its booster and charges
-// (or a free try's booster) into the bag, which then shows them with how many there are now
+// stand top right on the page; at the claim the treasure's coins fly from the row into the purse, its charges into the
+// bag, which then shows them with how many there are now. 2026-12-11: a booster lent for the next level (the treasure's,
+// a free try's, the Perfect chest's kit, the win streak's) flies DOWN to the next-level plate in the thumb zone instead
+// (rvPlateBox), where it stays, big and named, until the page moves on
+const rvLends = (r, it) => it.kind === 'treasure' || it.kind === 'hot' || (it.kind === 'gift' && r.gift.kind === 'boost') || (it.kind === 'prize' && r.prize.kind === 'kit');
 function rvLand(r, it) {
-  if (it.landOn || !(it.kind === 'treasure' || (it.kind === 'gift' && r.gift.kind === 'boost'))) return;
+  if (it.landOn || !rvLends(r, it)) return;
   it.landOn = true;
   const g = rvGeom(), A = ui.A, u = ui.u, p0 = (r.purse0 ?? save.wallet.coins) + (r.trFlown && it.kind !== 'treasure' && r.treasure ? r.treasure.coins : 0);
   if (it.kind === 'treasure') {
@@ -15206,7 +15242,21 @@ function rvLand(r, it) {
     land.start({ wait: true, from: p0, to: p0 + R.coins, src: at(0), items: [
       { art: 'boost:' + R.booster, src: at(1), size: isz / 0.82, ...landWhere('boost:' + R.booster, true) },
       { art: 'charge', src: at(2), size: isz, draw: (c, x, y, S) => pictoPower(c, 'thunder', x, y, S * 0.95, G.t), dest: 'bag', n: save.wallet.charges }] });
-  } else land.start({ wait: true, from: p0, to: p0, items: [{ art: 'boost:' + r.gift.id, src: { x: g.cx, y: g.heroY }, size: g.S * 0.76, ...landWhere('boost:' + r.gift.id, true) }] });
+  } else if (it.kind === 'gift') land.start({ wait: true, from: p0, to: p0, items: [{ art: 'boost:' + r.gift.id, src: { x: g.cx, y: g.heroY }, size: g.S * 0.76, ...landWhere('boost:' + r.gift.id, true) }] });
+  else { // the Perfect chest's kit, the streak's boosters: from their row
+    const B = it.kind === 'hot' ? r.hotB : r.prize.boosts, sp = Math.min(g.S * 0.42, (A.w - 30 * u) / B.length), isz = g.S * 0.36;
+    land.start({ wait: true, from: p0, to: p0, items: B.map((b, j) => ({ art: 'boost:' + b, src: { x: g.cx + (j - (B.length - 1) / 2) * sp, y: g.rowY }, size: isz / 0.82, ...landWhere('boost:' + b, true) })) });
+  }
+}
+// 2026-12-11 where a reveal keeps the next-level plate: low and centred, over its dots (and over the stars when they wait in
+// the bottom corner); on a wide screen in the bottom right corner, clear of the prize in the middle
+function rvPlateBox(r, g) {
+  const A = ui.A, u = ui.u, h = PLATE_H * u;
+  if (A.w > A.h * 1.15) { const w = Math.min(A.w * 0.42, 400 * u); return { x: A.x1 - 16 * u - w, y: A.y1 - PLATE_GAP * u - h, w, h }; }
+  const ms = miniStars(), dotY = Math.min(A.y1 - 22 * u, g.cy + 0.9 * g.S);
+  let y1 = (r.rv.list.length > 1 ? dotY - 6 * u : A.y1) - PLATE_GAP * u;
+  if (ms.stars[0].y > g.cy) y1 = Math.min(y1, ms.stars[0].y - ms.R * 1.25 - 8 * u); // (the stars wait in the bottom corner)
+  return plateBox(A, u, y1);
 }
 // the claim: what is in the row sets off for the purse and the bag (once)
 function rvClaim(r, it) {
@@ -15227,7 +15277,7 @@ function rvTap(r) {
   if (it.claimed && land.busy()) { land.finish(); return; } // coins in the air: the first tap lands them all, the next moves on
   if (save.calm) { rvNext(r); return; }
   if (RV.t >= P.set) { // 0.8.19: all of it is out; this tap sends it off (the coins fly to the purse and count), the next moves on. Before, it moved on at once and a boss treasure's coins landed unseen.
-    if (!it.claimed && RV.t < P.claim && (it.kind === 'treasure' || (it.kind === 'gift' && r.gift.kind === 'boost'))) { RV.t = P.claim; rvClaim(r, it); return; }
+    if (!it.claimed && RV.t < P.claim && rvLends(r, it)) { RV.t = P.claim; rvClaim(r, it); return; }
     rvNext(r); return;
   }
   if (RV.t < P.open) { audio.play(...REVEAL_SND[it.kind]); buzz('win'); }
@@ -15308,7 +15358,7 @@ function drawReveal(r, drawStars) {
   const item = (j, sx, sy, dst, draw) => {
     const t0 = P.pop(j), a = calm ? 1 : clamp((t - t0) / RV_ARC, 0, 1);
     if (a <= 0) return 0;
-    const f0 = byLand ? P.claim + (j ? 0.1 + 0.14 * (j - 1) : 0) : P.claim + 0.07 * j, fl = calm || !P.fly ? 0 : clamp((t - f0) / RV_FLY, 0, 1);
+    const f0 = byLand ? P.claim + (it.kind !== 'treasure' ? 0.14 * j : j ? 0.1 + 0.14 * (j - 1) : 0) : P.claim + 0.07 * j, fl = calm || !P.fly ? 0 : clamp((t - f0) / RV_FLY, 0, 1);
     if (byLand && fl > 0) return 2; // the landing flies it from here
     if (dst === bagAt && !byLand) bagN++;
     if (fl >= 1) { CB.landFlash(ctx, dst.x, dst.y, 26 * u, (t - f0 - RV_FLY) / 0.3); return 2; }
@@ -15375,7 +15425,7 @@ function drawReveal(r, drawStars) {
         const nm = (E.BOOSTERS[b] || {}).name || b;
         if (item(j, bx, rowY, bagAt, () => drawBoosterIcon(ctx, b, 0, 0, isz, G.t)) === 1) ui.text(nm, bx, rowY + isz * 0.68, { size: Math.min(ls * 0.85, ((sp - 10 * u) * 20) / ui.measure(nm, 20)), align: 'center', color: '#fff', stroke: ink, maxW: sp - 6 * u, tag: 'rv:b' + j }); // (the words shrink to their place, never cut)
       });
-      if (calm || t > P.set - 0.25) tickLine(NEXT_LINE, cx, cy + 0.68 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' }); // (2026-12-04: lent for the next level)
+      if ((calm || t > P.set - 0.25) && !it.claimed) tickLine(NEXT_LINE, cx, cy + 0.68 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' }); // (2026-12-04: lent for the next level; 2026-12-11: then the plate says it)
     }
   } else if (it.kind === 'gift') { // a taste: it comes in a gift box; out of it rises the item itself, alive, in a spotlight
     const T = r.gift, bs = S * 0.6, by = heroY + S * 0.08, ha = calm ? 1 : clamp(oa / 0.42, 0, 1);
@@ -15413,7 +15463,7 @@ function drawReveal(r, drawStars) {
       shopIcon(ctx, fxx + fs * 0.7, cy + 0.38 * S, fs * 1.9);
       ui.text('From the shop', fxx + fs * 1.7, cy + 0.38 * S, { size: fs, color: '#ffe9b0', stroke: ink, tag: 'rv:shop' });
     }
-    if (calm || oa > 0.65) tickLine(tasteLine(T), cx, cy + 0.6 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' });
+    if ((calm || oa > 0.65) && !(T.kind === 'boost' && it.claimed)) tickLine(tasteLine(T), cx, cy + 0.6 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' }); // (2026-12-11: a booster's line gives way to its plate)
   } else { // the win streak: the flame catches and swells while its count runs up, then throws out the boosters the next level starts with
     const ig = calm ? 1 : backK(t / 0.32), cnt = calm || opened ? r.hot : Math.max(1, Math.round(1 + (r.hot - 1) * ant));
     const sw = calm ? 1 : opened ? 1 + (oa < 0.3 ? 0.28 * Math.sin((oa / 0.3) * Math.PI) : 0) : 1 + 0.14 * ant + 0.03 * ant * Math.sin(t * 38);
@@ -15427,7 +15477,7 @@ function drawReveal(r, drawStars) {
       const bx = cx + (j - (B.length - 1) / 2) * sp;
       if (item(j, bx, rowY, bagAt, () => drawBoosterIcon(ctx, b, 0, 0, isz, G.t)) === 1) ui.text((E.BOOSTERS[b] || {}).name || b, bx, rowY + isz * 0.68, { size: ls * 0.85, align: 'center', color: '#fff', stroke: ink, maxW: sp - 6 * u, tag: 'rv:b' + j });
     });
-    if (calm || t > P.set - 0.25) tickLine('Free at the start of the next level', cx, cy + 0.68 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' });
+    if ((calm || t > P.set - 0.25) && !it.claimed) tickLine(NEXT_LINE, cx, cy + 0.68 * S, ls, { stroke: ink, fit: A.w - 36 * u, tag: 'rv:line' }); // (2026-12-11: then the plate says it)
   }
   for (const f of late) f();
   if (bagN && !calm && t > P.claim - 0.25) { // the bag comes up for what is going into it, bumps as each thing lands, and goes
@@ -15445,7 +15495,7 @@ function drawReveal(r, drawStars) {
     ctx.restore();
   }
   if (RV.list.length > 1) RV.list.forEach((q, j) => { ctx.beginPath(); ctx.arc(cx + (j - (RV.list.length - 1) / 2) * 18 * u, Math.min(A.y1 - 22 * u, cy + 0.9 * S), (j === RV.i ? 6 : 4) * u, 0, 7); ctx.fillStyle = j === RV.i ? '#fff' : 'rgba(255,255,255,0.4)'; ctx.fill(); });
-  if (byLand) landDraw(); // the purse and the bag, over the reveal
+  if (byLand) landDraw({ plate: { ...rvPlateBox(r, rvGeom()), fs: [ls, ls * 0.85] } }); // the purse and the bag, over the reveal; the next-level plate low on it (in the reveal's own two sizes of words)
 }
 
 const DBL_LEN = 1.05; // s from the end of the Double coins video to the purse's own roll (drawWinCoinRow: the x2 stamp, the roll, the burst)
@@ -17439,7 +17489,7 @@ function spinPrize(S, res, how, w0, c0) {
     // 0.8.16 (mykee: "if the user gets any power up from the reward machine, they should know what exactly it does")
     what: coins ? '' : P.kind === 'loan' ? `Yours to wear for ${P.n} levels` : P.kind === 'skin' ? 'Yours to keep' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
     // where it lives: coins on the purse; boosters, charges and tickets in the bag (with how many there are now); looks in the shop
-    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? (P.lent ? { dest: 'next' } : { dest: 'bag', n: E.ownedCount(w, P.item) }) : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : P.kind === 'loan' || P.kind === 'skin' ? { dest: 'egg' } : { dest: 'shop' },
+    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? (P.lent ? { dest: 'next', name: P.name } : { dest: 'bag', n: E.ownedCount(w, P.item) }) : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : P.kind === 'loan' || P.kind === 'skin' ? { dest: 'egg' } : { dest: 'shop' },
   };
 }
 // the prize out of the tray: it rises and grows (SPIN_POP), shows its name and what it does (spinHold), then flies
@@ -17578,8 +17628,13 @@ function drawSpin() {
     S.hv += (want - S.hv) * (1 - Math.exp(-dtH * 10)); S.hx = calm ? tx : clamp(S.hx + S.hv * dtH, 0.16, 0.84); S.henT = G.t;
     const mood = spinning ? (S.miss && (S.stops > 1 || (S.run && S.run[S.vilReel] && S.run[S.vilReel].done)) ? 'gasp' : S.stops > 0 ? 'happy' : 'worried') : S.st === 'stopped' || S.st === 'prize' ? (S.big >= 1 ? 'dance' : 'happy') : stolen ? (sT < 0.45 ? 'gasp' : 'cry') : G.t - S.missT < 5 ? 'sad' : G.t - (S.doneT || -9) < 1.2 && !S.miss ? 'happy' : 'idle';
     const drift = calm ? 0 : (S.hv * mw * (beside ? 0.1 : 1)) / (hh / 100), hxp = henX(S.hx);
-    ui.record({ x: hxp - hh * 0.4, y: floorY - hh * 0.9, w: hh * 0.8, h: hh * 0.9 }, 'spin:hen');
-    drawHenAnim(ctx, mood, hxp, floorY - hh * 0.5, hh, G.t, { key: 'spin', face: 1, n: S.henN, drift, calm, danger: spinning && !S.stops ? 0.5 : 0 });
+    // 2026-12-11: a booster lent for the next level stands on its plate right over the ways to spin (ui/landing.js): she
+    // hops up onto the plate (smaller, if the room under the machine asks), never hidden behind it
+    const LP = land.active() && land.state && land.state.plate, pTop = cY - 6 * u - PLATE_H * u, onP = !!LP && hxp + hh * 0.4 > LP.x && hxp - hh * 0.4 < LP.x + LP.w && pTop < floorY;
+    S.onPlate = calm ? (onP ? 1 : 0) : clamp((S.onPlate || 0) + (onP ? 1 : -1) * dtH * 5, 0, 1);
+    const ceil = beside ? top : GM.bodyY + GM.bodyH + 4 * u, hh2 = clamp(pTop - ceil, hh * 0.5, hh), fe = CB.easeOut(S.onPlate), fY = floorY + (pTop - floorY) * fe, hH = hh + (hh2 - hh) * fe;
+    ui.record({ x: hxp - hH * 0.4, y: fY - hH * 0.9, w: hH * 0.8, h: (onP ? Math.min(fY, pTop) : fY) - (fY - hH * 0.9) }, 'spin:hen'); // (her feet go onto the plate as it comes)
+    drawHenAnim(ctx, mood, hxp, fY - hH * 0.5, hH, G.t, { key: 'spin', face: 1, n: S.henN, drift: drift * hh / hH, calm, danger: spinning && !S.stops ? 0.5 : 0 });
   }
   ui.record({ x: mx, y: GM.bodyY, w: mw, h: GM.bodyH }, 'spin:machine');
   if (idle) { // the lever's grip: the knob's whole travel, at least 56 px wide for a thumb (a drag pulls it, a tap is the SPIN button's tap)
@@ -17683,7 +17738,7 @@ function drawSpin() {
     }
   }
   if (!idle) { ui.buttons.length = 0; ui.buttons.push({ id: 'spin:skip', x: -1e4, y: -1e4, w: 3e4, h: 3e4 }); } // a tap anywhere: the next reel stops (and later, the prize goes on its way)
-  if (land.active()) land.draw(ctx, u, A, { ...LAND_KIT, ui, purse: S.purseR }); // the purse (and the bag) in the header, and what flies into them
+  if (land.active()) land.draw(ctx, u, A, { ...LAND_KIT, ui, purse: S.purseR, plate: { x: cX, y: cY - 6 * u - PLATE_H * u, w: cW, h: PLATE_H * u } }); // the purse (and the bag) in the header, and what flies into them; a booster lent for the next level on its plate right over the ways to spin (2026-12-11)
   if (S.sheet) drawSpinOdds(SP.wheel(save).map((sl) => (sl.kind === 'villain' || sl.kind === 'ward' ? { ...sl, who: S.cast.who } : sl)));
 }
 // the odds: every prize on the reels, what it is, how often it comes
