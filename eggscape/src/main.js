@@ -769,6 +769,7 @@ function warmNext() {
   warmT = setTimeout(() => {
     const go = () => {
       if (G.screen !== 'title' && G.screen !== 'levels') return;
+      if (G.opening) { warmNext(); return; } // (2026-12-11: never while the opening's circle runs: later)
       const L = LEVELS[clamp((save.unlocked || 1) - 1, 0, LEVELS.length - 1)];
       try { backdropFor(themeFor(L), L.id * 97); } catch (_) { /* built at level start instead */ }
     };
@@ -15703,7 +15704,7 @@ function failStars(mx, y, R, s) {
 // 0.8.19 the opening (src/ui/opening.js) plays over the first page: short for a player who has been here before
 const reducedMotion = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
 function startOpening(short = bestTotal() > 0) {
-  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm || reducedMotion(), short, quick: G.screen === 'levels', sound: (n, o) => audio.play(n, o), canvas, end: (st) => { window.__opState = st; diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
+  G.opening = createOpening({ root: document.getElementById('splash'), calm: !!save.calm || reducedMotion(), short, ready: opWarmDone, sound: (n, o) => audio.play(n, o), canvas, end: (st) => { window.__opState = st; diag.note({ what: 'opening', age: +st.age.toFixed(2), len: +st.len.toFixed(2) }); appBooted(); } });
   G.startOpening = startOpening; G.homeIntro = G.opening ? 2 : true; G.screenT = 0;
   if (!G.opening) appBooted();
 }
@@ -15953,6 +15954,9 @@ function trailSil(skin, h) {
 // 2026-12-10 the continuous map: a trail on the map itself (its road and ground are painted with its world's band). Drawn
 // in map space under the map's camera (sx, sy). active: he is on it (the hen at its next stop, the pick, its header and
 // big button); else its stops, stars and chest only, and a tap anywhere on it goes onto it
+// 2026-12-11 (mykee: "the stones say 4-1, 4-2 but you attached it to level 3"): a trail's number is the level its road
+// really leaves from on this screen (its planned stop wherever it fits, maptrail.js trailPlan)
+function trailNo(w) { const q = MT.trailSpot(mapLayoutNow(), w), T = TRL.trailOf(w); return (q && q.i != null ? q.i : T.i) + 1; }
 function drawTrailMap(w, sx, sy, active) {
   const sliding = !active;
   const u = ui.u, A = ui.A, pad = 14 * u, vt = levelPageTop(), vb = A.y1, wide = mapWide(), t = G.t, calm = save.calm, L = mapLayoutNow();
@@ -15981,13 +15985,13 @@ function drawTrailMap(w, sx, sy, active) {
     if (k >= 1 && !MO) { G.trailWalk = null; audio.play('hen_land'); } else walk = { s: s0 + (s1 - s0) * ss01(k), k, steps: Math.max(3, Math.round(Math.abs(s1 - s0) / (30 * u))) };
   } else if (WK && calm) G.trailWalk = null;
   const Zt = mapZoom(), zx = W_ / 2, zy = H_ / 2; // (the map's zoom: the trail's map space zooms with the map)
-  ctx.save(); if (Zt !== 1) { ctx.translate(zx, zy); ctx.scale(Zt, Zt); ctx.translate(-zx, -zy); } ctx.translate(-sx, -sy); const XF0 = ui.xf; ui.xf = { s: Zt, dx: zx * (1 - Zt) - sx * Zt, dy: zy * (1 - Zt) - sy * Zt, box: { x: ui.A.x, y: vt, x1: ui.A.x1, y1: vb } }; // (map space: recorded where it shows)
+  ctx.save(); if (Zt !== 1) { ctx.translate(zx, zy); ctx.scale(Zt, Zt); ctx.translate(-zx, -zy); } ctx.translate(-sx, -sy); const XF0 = ui.xf; ui.xf = { s: Zt, dx: zx * (1 - Zt) - sx * Zt, dy: zy * (1 - Zt) - sy * Zt, box: MZ.tour ? { x: 0, y: 0, x1: 0, y1: 0 } : { x: ui.A.x, y: vt, x1: ui.A.x1, y1: vb } }; // (map space: recorded where it shows)
   // 0.8.23 the Lucky Run's pick: once she stands at the stop to play, three powers wait (TOOK: the one he took is on its way to her)
   let TOOK = G.trailTook && G.trailTook.w === w ? G.trailTook : null;
   if (TOOK && (calm || t - TOOK.t0 > TRAIL_TAKE_T)) { G.trailTook = TOOK = null; }
   const DUE = live && !sliding && !MO && !walk && !TOOK ? TRL.trailOfferDue(save, w) : null;
   const tapOk = !sliding && !MO && !DUE && !TOOK;
-  if (!active) { const B0 = ui.xf.box, hud = G.mapView && G.mapView.hud != null ? G.mapView.hud : Math.min(ctaY, A.y1 - pad - 56 * u); ui.xf.box = { ...B0, y1: Math.min(B0.y1, hud - 6 * u) }; ui.button('trail:' + w, '', PL.x0, PL.y0, PL.w, PL.h, { ghost: true }); ui.xf.box = B0; } // (off it: a tap anywhere on the trail goes onto it; phone lab 2026-12-11: never under the gear or PLAY at the foot)
+  if (!active) { const gx0 = side < 0 ? PL.x0 : Math.max(PL.x0, L.W), gx1 = side < 0 ? Math.min(PL.x0 + PL.w, 0) : PL.x0 + PL.w; const B0 = ui.xf.box, hud = G.mapView && G.mapView.hud != null ? G.mapView.hud : Math.min(ctaY, A.y1 - pad - 56 * u); const ZB = G.mapView && G.mapView.zoom; ui.xf.box = { ...B0, y1: Math.min(B0.y1, hud - 6 * u), x1: ZB ? Math.min(B0.x1, ZB.x - 6 * u) : B0.x1 }; /* (phone lab 2026-12-11: nor under the + and - column, a phone on its side) */ if (gx1 > gx0) ui.button('trail:' + w, '', gx0, PL.y0, gx1 - gx0, PL.h, { ghost: true }); ui.xf.box = B0; } // (2026-12-11: its side room only: zoomed out, the road's own stops show beside it and keep their taps) // (off it: a tap anywhere on the trail goes onto it; phone lab 2026-12-11: never under the gear or PLAY at the foot)
   const guardsNow = []; // where the guardians stand this frame (the land's birds read last frame's: G.trailGuards)
   if (live) {
     // the walked part in gold; the way on glows (the map's own lead)
@@ -16003,7 +16007,7 @@ function drawTrailMap(w, sx, sy, active) {
     const st = !live ? 'far' : k === next ? (walk || !active ? 'open' : 'cur') : stars > 0 ? 'won' : 'far', henIn = st === 'cur';
     let pr = 0, gAt = []; // gAt: where the stop's guardians stand
     if (can && tapOk) { const bx = MS.stopBox(L, st, false), x0 = Math.min(p.x + bx.x0, p.x - 24), x1 = Math.max(p.x + bx.x1, p.x + 24), y0 = p.y + bx.y0, y1 = Math.max(p.y + bx.y1, y0 + 48); ui.button('tlv:' + k, '', x0, y0, x1 - x0, y1 - y0, { ghost: true }); pr = calm ? 0 : ui.pressAmt('tlv:' + k, ui.pressedId === 'tlv:' + k); }
-    const o = { w, num: `${T.i + 1}-${k + 1}`, stars, boss: false, DPR, p: pr, part: henIn ? 'back' : 'all' }; // (2026-12-10 mykee: a trail's stones are numbered from the level it leaves: 2-1, 2-2 ...)
+    const o = { w, num: `${trailNo(w)}-${k + 1}`, stars, boss: false, DPR, p: pr, part: henIn ? 'back' : 'all' }; // (2026-12-10 mykee: a trail's stones are numbered from the level it leaves: 2-1, 2-2 ...)
     { // 0.8.23 a guardian's stop: its rogue chick stands watch beside it (dizzy, once the stop is won): on the spot by the stop that the road, the other stops and the chest keep clearest of
       const RG0 = Array.isArray(T.levels[k].rogue) ? T.levels[k].rogue : [], ours = RG0.length > 0 && RG0.every((g) => g.ours), RG = ours ? [] : RG0.slice(0, 2), gs = L.stopR * 0.78, R = L.stopR, took = [];
       if (ours) { // 0.8.23 Guard the Nest, the finale: the three chicks he beat stand by it, masks off, on his side now. Each apart from the
@@ -16171,6 +16175,15 @@ function drawTrailMap(w, sx, sy, active) {
 // sound graph, the map's layout with its doors and trails) is built in the home page's quiet moments, one piece at a
 // time, never while a finger is down, so the first PLAY does not stall
 const WARM = [() => audio.warm(), () => { mapLayoutNow(); }];
+// 2026-12-11 (mykee: "do not keep the loading on the home page or on the map, keep it somewhere else"): what the home page
+// and the map would build in their first seconds is built under the opening's still picture, one piece a frame, before the
+// circle starts (opening.js env.ready): nothing moves on the screen then, so a long piece is never seen
+// (the map's pictures too: its tiles around the hen, sharp and pulled back for the overview; a step that answers true goes again)
+const OPWARM = [() => audio.warm(), () => { mapLayoutNow(); }, () => { const L = LEVELS[clamp((save.unlocked || 1) - 1, 0, LEVELS.length - 1)]; backdropFor(themeFor(L), L.id * 97); },
+  () => { if (G.screen !== 'levels' || (G.opWarmN = (G.opWarmN | 0) + 1) > 24) return false; const L = mapLayoutNow(), vt = levelPageTop(); return MS.warmTiles(L, snapPx(G.mscroll.y - vt, DPR), vt, ui.A.y1, DPR, 1); }];
+let opWarmI = 0;
+function opWarmStep() { if (opWarmI >= OPWARM.length) return; let again = false; try { again = OPWARM[opWarmI]() === true; } catch (e) { /* built when it is needed */ } if (!again) opWarmI++; if (opWarmI >= OPWARM.length) G.warmI = WARM.length; }
+const opWarmDone = () => opWarmI >= OPWARM.length;
 function warmStep() {
   if (TEST || G.opening || G.screen !== 'title' || G.screenT < 1.5 || (G.warmI | 0) >= WARM.length) return;
   if (G.t - (G.touchAt ?? -99) < 0.6 || G.t - (G.warmT ?? -9) < 0.3) return;
@@ -16208,33 +16221,51 @@ function mapZoomStep(dt, L, vt, vh) {
   if (S.z && Math.abs(S.z - 1) < 0.004 && !MZ.pinch && !MZ.anim) S.z = 1;
   if ((S.z || 1) < 1) { const room = (vh / S.z - vh) / 2; S.y = clamp(S.y, -room, S.max + Math.min(room, Math.max(0, (L.FOOT || 0) - L.BOT - 20 * ui.u))); } // (zoomed out: the top of the map may come to the middle of the view (the clouds go on up there); at the foot, only as far as the painted ground)
 }
-// 2026-12-10 (mykee 06:51: "an opening zoom-out animation showing the map's scale"): the first map visit of the day,
-// once nothing else is playing there (the hen's trip, a gate's moment, a reveal): the camera pulls back to half size over
-// the hen's world and the side room by it, holds, and comes back down onto her nest. ~3.4 s; any touch ends it at the
-// hen; never on Calm (nor for a player who has not won level 2 yet: the map is still new)
+// 2026-12-10 (mykee 06:51: "an opening zoom-out animation showing the map's scale"), 2026-12-11 (mykee on 0.8.29: "when
+// the user first lands on the world map, a high level overview, then it slowly moves into the level; whenever he enters
+// the application again and again, the same"; "where there are side levels, zoom out and show all the world"): the first
+// map arrival of every launch (and the very first one ever): the camera starts pulled right back over the hen's world,
+// the whole ground's width with both side rooms, holds, then glides down onto her nest, at the world's resting zoom
+// (mapRestZoom). ~3 s; any touch ends it at the hen; never on Calm
+let MZ_LAUNCH = true; // (this launch has not had its overview yet)
+// the resting zoom over a world: a world with a branch (a star trail or a bonus door) rests pulled back so its side room
+// shows; a world without stays at 1, close in on the road
+function mapRestZoom(L, w = envOf(curI0())) {
+  const side = (MT.trailPlan(L) || []).some((q) => q.w === w && q.PL) || MSIDE.sidePlan(L).some((q) => q.w === w);
+  return side ? clamp(0.84, mapZoomMin(L), 1) : 1; // (0.84: the nests' tap squares stay a finger wide where the road climbs steeply)
+}
+// where the camera rests at that zoom: on the hen's nest, leaning toward the world's side room
+function mapRestCam(L, vt, vh, z) {
+  const S = G.mscroll, st = L.stops[curI0()], w = envOf(curI0());
+  const q = (MT.trailPlan(L) || []).find((r) => r.w === w && r.PL), d = MSIDE.sidePlan(L).find((r) => r.w === w), sd = q ? q.side : d ? Math.sign(d.x - L.W / 2) || 1 : 0;
+  const x = z < 1 ? clamp(sd * (W_ / z - W_) / 2 * 0.8, -mapPanMax(L), mapPanMax(L)) : 0;
+  const y = st.y + vt - H_ / 2 - (vt + vh * 0.55 - H_ / 2) / z; // (her nest 55% down the view at that zoom, as at 1)
+  return { x, y: z < 1 ? y : clamp(y, 0, S.max) };
+}
 function mapZoomTourMaybe(L, vt, vh) {
-  if (TEST || !MZ.fromHome || MZ.tour || MZ.anim || save.calm || G.screenT > 0.6 || G.screenT < 0.15 || G.mapTravel || G.gateMoment || G.treasure || G.sideReveal || G.trailView || G.mapInvite || G.finale || G.settingsOpen || G.pdrag) return;
-  const day = new Date(), key = day.getFullYear() + '-' + (day.getMonth() + 1) + '-' + day.getDate();
-  const S = G.mscroll, st = L.stops[curI0()], home = { x: 0, y: clamp(st.y - vh * 0.55, 0, S.max) };
-  if (Math.abs(S.y - home.y) > vh * 0.25 || Math.abs(S.x || 0) > 4) { MZ.fromHome = false; return; } // the camera was sent elsewhere (a door, a gate): no tour over it
-  if (save.seen['mapzoom'] === key || bestStarsOf(LEVELS[0].id) <= 0) { // 2026-12-10 (mykee on 0.8.28: "a clear sense of where they land"): every other arrival settles in onto her nest
-    MZ.fromHome = false; if (TEST) return;
-    MZ.anim = { t0: G.t, dur: 0.7, z0: 0.86, z1: 1, x0: 0, y0: S.y, x1: 0, y1: S.y, ease: (k) => 1 - (1 - k) ** 3 }; return;
+  if (TEST || !MZ.fromHome || MZ.tour || MZ.anim || G.screenT > 0.6 || G.mapTravel || G.gateMoment || G.treasure || G.sideReveal || G.trailView || G.mapInvite || G.finale || G.settingsOpen || G.pdrag) return;
+  const S = G.mscroll, st = L.stops[curI0()], zr = mapRestZoom(L), home = mapRestCam(L, vt, vh, zr);
+  if (Math.abs(S.y - clamp(st.y - vh * 0.55, 0, S.max)) > vh * 0.25 || Math.abs(S.x || 0) > 4) { MZ.fromHome = false; return; } // the camera was sent elsewhere (a door, a gate): no tour over it
+  MZ.fromHome = false;
+  const ease = (k) => 1 - (1 - k) ** 3;
+  if (!MZ_LAUNCH || save.calm) { // every other arrival settles in onto her nest, at the world's resting zoom
+    MZ.anim = { t0: G.t, dur: 0.7, z0: zr * 0.86, z1: zr, x0: home.x, y0: home.y, x1: home.x, y1: home.y, ease }; return;
   }
-  save.seen['mapzoom'] = key; persist(); MZ.fromHome = false;
-  const q = (MT.trailPlan(L) || []).filter((r) => r.PL).sort((a, b) => Math.abs((a.PL.y0 + a.PL.y1) / 2 - st.y) - Math.abs((b.PL.y0 + b.PL.y1) / 2 - st.y))[0];
-  const side = q && Math.abs((q.PL.y0 + q.PL.y1) / 2 - st.y) < L.BH * 1.2 ? q.side : 0, M = { x: W_ / 2 + side * L.S * 0.45, y: st.y - vh * 0.12 };
-  const far = { x: M.x - W_ / 2, y: M.y + vt - H_ / 2 }, sm = (k) => k * k * (3 - 2 * k);
-  MZ.tour = { home };
-  MZ.anim = { t0: G.t + 0.25, dur: 1.35, z0: 1, z1: 0.5, x0: S.x || 0, y0: S.y, x1: far.x, y1: far.y, ease: sm, done: () => {
-    MZ.anim = { t0: G.t + 0.7, dur: 1.15, z0: 0.5, z1: 1, x0: far.x, y0: far.y, x1: home.x, y1: home.y, ease: sm, done: () => { MZ.tour = null; } }; } };
+  MZ_LAUNCH = false;
+  const zo = clamp(W_ / Math.max(1, L.x1 - L.x0), 0.3, 0.5), w = envOf(curI0()), mid = L.bandTop(w) + L.BH * 0.5; // the overview: the whole ground's width
+  const far = { x: 0, y: mid + vt - H_ / 2 + (vh * 0.08) }, sm = (k) => k * k * (3 - 2 * k);
+  S.z = zo; S.x = far.x; S.y = far.y; // (it opens pulled back: the first picture he sees is the whole world)
+  MZ.tour = { home, zr };
+  MZ.anim = { t0: G.t, dur: 0.01, z0: zo, z1: zo, x0: far.x, y0: far.y, x1: far.x, y1: far.y, ease: sm, zmin: zo, done: () => {
+    MZ.anim = { t0: G.t + 0.9, dur: 1.9, z0: zo, z1: zr, x0: far.x, y0: far.y, x1: home.x, y1: home.y, ease: sm, zmin: zo, done: () => { MZ.tour = null; } }; } };
   audio.play('ui_open', { vol: 0.35 });
 }
-function mapZoomTourSkip() { if (!MZ.tour) return; const S = G.mscroll, h = MZ.tour.home; MZ.anim = null; MZ.tour = null; S.z = 1; S.x = h.x; S.y = h.y; S.v = 0; S.vx = 0; }
+function mapZoomTourSkip() { if (!MZ.tour) return; const S = G.mscroll, h = MZ.tour.home; MZ.anim = null; S.z = MZ.tour.zr || 1; MZ.tour = null; S.x = h.x; S.y = h.y; S.v = 0; S.vx = 0; }
 // a double tap on the ground: back to 1, the camera on the hen's nest
 function mapZoomHome() {
   const L = mapLayoutNow(), S = G.mscroll, vt = G.mapVT ?? levelPageTop(), vh = ui.A.y1 - vt, st = L.stops[curI0()];
-  MZ.anim = { t0: G.t, dur: 0.55, z0: mapZoom(), z1: 1, x0: S.x || 0, y0: S.y, x1: 0, y1: clamp(st.y - vh * 0.55, 0, S.max) };
+  const zr = mapRestZoom(L), h = mapRestCam(L, vt, vh, zr); void st; // (2026-12-11: to the world's resting zoom)
+  MZ.anim = { t0: G.t, dur: 0.55, z0: mapZoom(), z1: zr, x0: S.x || 0, y0: S.y, x1: h.x, y1: h.y };
   if (G.trailView) G.trailView = null;
   audio.play('ui_back', { vol: 0.5 });
 }
@@ -16481,6 +16512,7 @@ function drawLevels() {
   const midKeep = L._midKeep || (L._midKeep = [...L.stops.map((q) => ({ x0: q.x - L.stopR * 1.3, x1: q.x + L.stopR * 1.3, y0: q.y - L.stopR * 1.45, y1: q.y + L.stopR * 1.3 })), ...SIDES.map((q) => q.box), ...MT.trailPlan(L).flatMap((q) => MT.trailKeep(L, q.w)),
     ...LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? mfChestSpot(L, i, A, u) : null)).filter(Boolean).map((c) => ({ x0: c.x - c.cr * 1.1, x1: c.x + c.cr * 1.1, y0: c.y - c.cr * 1.1, y1: c.y + c.cr * 1.2 }))]);
   const midAt = (g) => MG.midSpot(L, g, midKeep);
+  if (G.sideFocus != null && MZ.tour) mapZoomTourSkip(); // (2026-12-11: a door to show ends the overview)
   if (G.sideFocus != null) { const q = SIDES.find((p) => p.w === G.sideFocus); if (q) mapFocusY(q.y, 0.55); G.sideFocus = null; G.sideWalk = null; } // back from a side quest (or Extras' Bonus vaults): at its door
   if (G.sideHome != null) { // 0.8.18: back from a side quest, the hen walks home from its door along the fork to her nest
     const q = SIDES.find((p) => p.w === G.sideHome), n0 = nextIdx();
@@ -16675,6 +16707,7 @@ function drawLevels() {
   // 2026-12-10 the continuous map: the camera pans across too (map x -> screen x is (x - sx)); 0 when the ground is the screen
   // 2026-12-10 pinch zoom (Z < 1 out, > 1 in), about the screen's middle: what the zoomed view takes in, in the unzoomed
   // picture (VTz..VBz, VLz..VRz: every cull below uses these), and the recorded tap rects follow (XF)
+  if (MZ.tour && (G.mapTravel || G.gateMoment || G.treasure || G.sideReveal || G.trailView || G.mapInvite || G.finale)) mapZoomTourSkip(); // (something else takes the camera: the overview gives way)
   mapZoomTourMaybe(L, vt, vh); mapZoomStep(dt, L, vt, vh);
   const Z = mapZoom(), zc = { x: W_ / 2, y: H_ / 2 }, VTz = Z === 1 ? vt : zc.y - (zc.y - vt) / Z, VBz = Z === 1 ? H_ : zc.y + (H_ - zc.y) / Z, VLz = Z === 1 ? 0 : zc.x - zc.x / Z, VRz = Z === 1 ? W_ : zc.x + (W_ - zc.x) / Z;
   const PX = mapPanMax(L); S.x = clamp(S.x || 0, -PX, PX); // (2026-12-10, mykee on 0.8.28: a stutter and smeared strips past the left end: the camera never looks past the ground's edges)
@@ -16686,6 +16719,7 @@ function drawLevels() {
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W_, H_); ctx.clip(); // 0.8.23 (mykee 2026-12-04 18:57: "the whole map should be full screen"): the map runs up behind the header, no solid band; VT0 below is where it is drawn from
   if (tvQ) ctx.translate(-tvQ.side * tvK * W_, 0); // (the land lies on the branch's side: the map gives way to the other)
   if (Z !== 1) { ctx.translate(zc.x, zc.y); ctx.scale(Z, Z); ctx.translate(-zc.x, -zc.y); }
+  if (XF && MZ.tour) XF.box = { x: 0, y: 0, x1: 0, y1: 0 }; // (2026-12-11: while the launch's overview plays a touch only ends it (mapZoomTourSkip): no tap of the map's is there to take)
   ctx.translate(-sx, 0); ui.xf = XF; // (the map's layer: drawn in map x, recorded where it shows)
   const VT0z = Z === 1 ? 0 : zc.y - zc.y / Z; // (the map runs up behind the header: its land is drawn from the screen's top, 2026-12-10: culled from the header's foot, the band above showed the page's dark behind the header)
   MS.drawLand(ctx, L, sy, VT0z, VBz, DPR, sx + VLz, sx + VRz, Z);
@@ -16727,7 +16761,7 @@ function drawLevels() {
     if (mv && !C.mv) C.seq = (C.seq || 0) + 1; C.mv = mv; // (each move makes its pictures anew: the clock ran on in between)
     C.t += clamp(t - C.last, 0, 0.1); C.last = t; // 0.8.24 (mykee 2026-12-07: "not all the animals on the world map are moving"): the cast's clock runs on while the map moves too; its pictures are made anew twelve times a second (render/mapscene.js castCached)
     const fS = FIN ? mapFinState(FIN) : null, fsp = fS ? MS.finaleSpot(L) : null;
-    MS.drawCast(ctx, L, sy, VTz, VBz, C.t, calm, DPR, { moving: mv, now: G.t, fin: fS ? { part: fS.part, x: fsp.x, y: fsp.y - sy } : null });
+    MS.drawCast(ctx, L, sy, VTz, VBz, C.t, calm, DPR, { moving: mv, now: G.t, vx0: sx + VLz, vx1: sx + VRz, fin: fS ? { part: fS.part, x: fsp.x, y: fsp.y - sy } : null });
     if (fS) {
       MS.drawFinale(ctx, L, sy, fS.rise, t, calm);
       if (!calm && fS.el > 2.5 && fS.out <= 0) CB.confetti(ctx, fsp.x, fsp.y - sy - 30 * u, fS.el - 2.5, { n: 80, speed: vh * 0.9, g: vh * 0.8, life: 2.8, seed: 23, size: Math.max(6, 8 * u), spread: Math.PI * 1.4, dir: -Math.PI / 2 });
@@ -16740,7 +16774,9 @@ function drawLevels() {
   G.mapView = { vt, vb: tapBot, cta: ctaOn ? { x: ctaX, y: ctaY, w: ctaW, h: ctaH } : null, // QA: the part of the map that shows
     hud: ctaOn && !(wide && TELL_UP) ? ctaY : !TELL_UP && !G.mapFin ? A.y1 - pad - 56 * u : vb }; // (phone lab 2026-12-11: the top of the foot's buttons, the gear and PLAY: no tap area or tag of the map's lies under them)
   const ZB = L.S > 0 && !G.mapFin && !TELL_UP && !G.trailView ? (() => { const bs = Math.max(44 * u, 46), gap = 8 * u, zx = A.x1 - pad - bs + 2 * u, zyB = (waitShown() ? wmY - 10 * u : ctaOn ? ctaY - 14 * u : A.y1 - pad - 64 * u) - 2 * bs - gap; return { x: zx, y: zyB, w: bs, h: 2 * bs + gap }; })() : null; // the + and - column (drawn below, same numbers)
+  G.mapView.zoom = ZB; // (the trail's ghost tap keeps off it too: drawTrailMap)
   const underZoom = (x0, y0, x1, y1) => { if (!ZB) return false; const X = ui.xf; if (X) { x0 = x0 * X.s + X.dx; x1 = x1 * X.s + X.dx; y0 = y0 * X.s + X.dy; y1 = y1 * X.s + X.dy; } return x1 > ZB.x - 6 * u && x0 < ZB.x + ZB.w + 6 * u && y1 > ZB.y - 6 * u && y0 < ZB.y + ZB.h + 6 * u; }; // (map space to the screen's, as ui.xf records it; phone lab 2026-12-11: a door or stop gliding under them keeps no tap target there)
+  const obM = (ob) => { const X = ui.xf; return X && X.s ? { id: ob.id, x: (ob.x - X.dx) / X.s, y: (ob.y - X.dy) / X.s, w: ob.w / X.s, h: ob.h / X.s } : ob; }; // (2026-12-11: a recorded tap rect is on the screen's terms; the map's boxes are in map space: compared there, zoomed out too)
   // a place's landmarks (0.8.7 the Farm, 0.8.10 the Crystal Caves, 0.8.12 the Volcano and the Vault): scenery beside the
   // road, drawn far to near; the level to play's landmark glows. 0.8.14: they are no longer the buttons (mykee: the hen
   // stood on the road by one landmark while its level's sign stood at another); the stop is the nest on the road
@@ -16766,9 +16802,11 @@ function drawLevels() {
     if (M && !M.snd2 && (openMo ? ms >= 0.7 : M.kind === 'whole' && ms >= P_LAND + P_FILL)) { M.snd2 = 1; audio.play('unlock', { pitch: openMo ? 1 : 1.25 }); audio.play('confetti'); buzz('settle'); }
     if (unl && !(openMo && ms < 1.3) && !TRL.trailChestOpened(save, q.w)) MS.drawLead(ctx, q.P, sy, t, { u, w: MSIDE.forkW(L), calm });
     // (its tap box starts clear of the nest it leaves: that nest's own tap comes first)
-    const nx = L.stops[q.i].x, cl = L.stopR * 1.5, bx = Math.max(A.x, q.side > 0 ? Math.max(q.box.x0, nx + cl) : q.box.x0), bw = Math.min(A.x1, q.side > 0 ? q.box.x1 : Math.min(q.box.x1, nx - cl)) - bx; let by = q.box.y0 - sy, bh = q.box.y1 - q.box.y0; if (bh < 48) { by -= (48 - bh) / 2; bh = 48; }
+    // (2026-12-11: only the branch's part on the road's column and its gate: the box no longer takes in the trail's way through the side room, which zoomed out stood tall over the road's own stops)
+    const cp = q.P.filter((p) => p.x >= A.x && p.x <= A.x1), mm = MSIDE.forkW(L) * 0.5 + 8 * u, gb = { y0: q.gate.y - 40 * u, y1: q.gate.y + 16 * u }, qy0 = Math.min(gb.y0, ...cp.map((p) => p.y - mm)), qy1 = Math.max(gb.y1, ...cp.map((p) => p.y + mm));
+    const nx = L.stops[q.i].x, cl = L.stopR * 1.5, bx = Math.max(A.x, q.side > 0 ? Math.max(q.box.x0, nx + cl) : q.box.x0), bw = Math.min(A.x1, q.side > 0 ? q.box.x1 : Math.min(q.box.x1, nx - cl)) - bx; let by = qy0 - sy, bh = qy1 - qy0; if (bh < 48) { by -= (48 - bh) / 2; bh = 48; }
     if (!ctaOn && bx < A.x + pad + 60 * u && by + bh > A.y1 - pad - 60 * u) bh = A.y1 - pad - 60 * u - by; // (no PLAY bar: the gear stands at the foot on the left; the gate's tap box stops short of it)
-    if (!tvQ && bw >= 40 && bh >= 40 && by >= vt + 2 * u && by + bh <= tapBot) ui.button('trail:' + q.w, '', bx, by, bw, bh, { ghost: true });
+    if (!tvQ && bw >= 40 && bh >= 40 && by >= vt + 2 * u && by + bh <= tapBot && !underZoom(bx, by, bx + bw, by + bh)) ui.button('trail:' + q.w, '', bx, by, bw, bh, { ghost: true });
   }
   const PL = MS.PLACES;
   const placeW = Object.keys(PL).map(Number).sort((a, b) => b - a);
@@ -16794,9 +16832,8 @@ function drawLevels() {
     const state = gated ? 'far' : open && i === curI ? 'cur' : bestStarsOf(Lv.id) > 0 ? 'won' : open && SK.isSkipped(save, Lv.id) ? 'skip' : open ? 'open' : 'far';
     const bx = MS.stopBox(L, state, boss);
     let x0 = x + bx.x0, x1 = x + bx.x1, y0 = y + bx.y0, y1 = y + bx.y1;
-    if (x1 - x0 < 48) { x0 = x - 24; x1 = x + 24; } // a touch box of at least 48 px each way
-    if (y1 - y0 < 48) { const m2 = (y0 + y1) / 2; y0 = m2 - 24; y1 = m2 + 24; }
-    for (const ob of ui.buttons) { // (0.8.17 polish: two stops close on the road, a tablet's map: the later one's box gives way, so one tap is one level)
+    { const Zt = mapZoom(), m48 = 48 / Zt; if (x1 - x0 < m48) { x0 = x - m48 / 2; x1 = x + m48 / 2; } if (y1 - y0 < m48) { const m2 = (y0 + y1) / 2; y0 = m2 - m48 / 2; y1 = m2 + m48 / 2; } } // a touch box of at least 48 px each way (on the screen: zoomed out, more map)
+    for (const ob of ui.buttons.map(obM)) { // (0.8.17 polish: two stops close on the road, a tablet's map: the later one's box gives way, so one tap is one level)
       if (!/^lv:/.test(ob.id) || x1 <= ob.x || x0 >= ob.x + ob.w || y1 <= ob.y || y0 >= ob.y + ob.h) continue;
       if ((y0 + y1) / 2 < ob.y + ob.h / 2) y1 = Math.min(y1, ob.y - 1); else y0 = Math.max(y0, ob.y + ob.h + 1);
     }
@@ -16835,15 +16872,15 @@ function drawLevels() {
     let tb = tapBot; if (b.x1 > wmX - 6 * u && by1 > wmY - 6 * u) tb = Math.min(tb, wmY - 6 * u); if (ctaOn && wide && b.x1 > ctaX - 6 * u) tb = Math.min(tb, ctaY - 6 * u);
     let p = 0;
     if (st !== 'locked' && !rv && !G.sideWalk) {
-      const id = 'sq:' + q.w, ok = (r) => r.y0 >= vt + 2 * u && r.y1 <= tb && !underZoom(r.x0, r.y0, r.x1, r.y1) && !(ctaOn && wide && r.x1 > ctaX - 6 * u && r.y1 > ctaY - 6 * u) && !(r.x1 > wmX - 6 * u && r.y1 > wmY - 6 * u) && !ui.buttons.some((ob) => /^(lv|tr):/.test(ob.id) && r.x1 > ob.x && r.x0 < ob.x + ob.w && r.y1 > ob.y && r.y0 < ob.y + ob.h);
-      const D = { x0: b.x0, x1: b.x1, y0: by0, y1: by1 }; // the door's box gives way to a stop's (keeping the bigger part), so one tap is one thing
-      for (const ob of ui.buttons) {
+      const id = 'sq:' + q.w, ok = (r) => r.y0 >= vt + 2 * u && r.y1 <= tb && !underZoom(r.x0, r.y0, r.x1, r.y1) && !(ctaOn && wide && r.x1 > ctaX - 6 * u && r.y1 > ctaY - 6 * u) && !(r.x1 > wmX - 6 * u && r.y1 > wmY - 6 * u) && !ui.buttons.map(obM).some((ob) => /^(lv|tr):/.test(ob.id) && r.x1 > ob.x && r.x0 < ob.x + ob.w && r.y1 > ob.y && r.y0 < ob.y + ob.h);
+      const D = { x0: b.x0, x1: b.x1, y0: by0, y1: by1 }; { const m48 = 48 / Math.min(1, mapZoom()), mx = (D.x0 + D.x1) / 2, my = (D.y0 + D.y1) / 2; if (D.x1 - D.x0 < m48) { D.x0 = mx - m48 / 2; D.x1 = mx + m48 / 2; } if (D.y1 - D.y0 < m48) { D.y0 = my - m48 / 2; D.y1 = my + m48 / 2; } } // (a finger wide on the screen, zoomed out too) // the door's box gives way to a stop's (keeping the bigger part), so one tap is one thing
+      for (const ob of ui.buttons.map(obM)) {
         if (!/^(lv|tr):/.test(ob.id) || D.x1 <= ob.x || D.x0 >= ob.x + ob.w || D.y1 <= ob.y || D.y0 >= ob.y + ob.h) continue;
         const cuts = [{ ...D, y1: Math.min(D.y1, ob.y - 1) }, { ...D, y0: Math.max(D.y0, ob.y + ob.h + 1) }, { ...D, x1: Math.min(D.x1, ob.x - 1) }, { ...D, x0: Math.max(D.x0, ob.x + ob.w + 1) }];
         Object.assign(D, cuts.reduce((a2, c) => ((c.x1 - c.x0) * (c.y1 - c.y0) > (a2.x1 - a2.x0) * (a2.y1 - a2.y0) ? c : a2)));
       }
       if (D.x1 - D.x0 >= 30 * u && D.y1 - D.y0 >= 30 * u && ok(D)) { ui.button(id, '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); if (st === 'open') G.featSide = { id, t: G.t, key: q.key }; p = calm ? 0 : ui.pressAmt(id, ui.pressedId === id); }
-      for (const r of MSIDE.forkTaps(L, q)) { const R2 = { x0: r.x0, x1: r.x1, y0: r.y0 - sy, y1: r.y1 - sy }; if (ok(R2)) { const rr = { x: R2.x0, y: R2.y0, w: R2.x1 - R2.x0, h: R2.y1 - R2.y0 }; ui.record(rr, 'btn:' + id + ':path', 'btn:' + id); ui.pushXf({ id: id + ':path', ...rr }); } } // (one group with the door: they are the same thing)
+      for (const r of MSIDE.forkTaps(L, q, mapZoom())) { const R2 = { x0: r.x0, x1: r.x1, y0: r.y0 - sy, y1: r.y1 - sy }; if (ok(R2)) { const rr = { x: R2.x0, y: R2.y0, w: R2.x1 - R2.x0, h: R2.y1 - R2.y0 }; ui.record(rr, 'btn:' + id + ':path', 'btn:' + id); ui.pushXf({ id: id + ':path', ...rr }); } } // (one group with the door: they are the same thing)
     }
     const bo = (k) => { const q2 = k - 1; return 1 + 2.7 * q2 * q2 * q2 + 1.7 * q2 * q2; }, pop = rv && !calm && srS >= popAt ? 0.8 + 0.2 * bo(clamp((srS - popAt) / 0.4, 0, 1)) : 1;
     MSIDE.drawSideDoor(ctx, L, q, sy, rv ? (srS < popAt ? 'locked' : 'open') : st, { t, calm, stars: SQ.sideStars(save, q.key), DPR, p, pop, glow: rv && calm ? 0.8 : 0 });
@@ -16859,7 +16896,7 @@ function drawLevels() {
       const b = MSIDE.beanSpot(L, w); if (!b) continue;
       const D = { x0: b.box.x0, x1: b.box.x1, y0: b.box.y0 - sy, y1: b.box.y1 - sy }; if (D.y1 < VTz - 30 * u || D.y0 > VBz + 30 * u) continue;
       let p = 0;
-      const free = D.y0 >= vt + 2 * u && D.y1 <= tapBot && !underZoom(D.x0, D.y0, D.x1, D.y1) && !(ctaOn && wide && D.x1 > ctaX - 6 * u && D.y1 > ctaY - 6 * u) && !(D.x1 > wmX - 6 * u && D.y1 > wmY - 6 * u) && !ui.buttons.some((ob) => ob.id === 'lucky' || (D.x1 > ob.x && D.x0 < ob.x + ob.w && D.y1 > ob.y && D.y0 < ob.y + ob.h));
+      const free = D.y0 >= vt + 2 * u && D.y1 <= tapBot && !underZoom(D.x0, D.y0, D.x1, D.y1) && !(ctaOn && wide && D.x1 > ctaX - 6 * u && D.y1 > ctaY - 6 * u) && !(D.x1 > wmX - 6 * u && D.y1 > wmY - 6 * u) && !ui.buttons.map(obM).some((ob) => ob.id === 'lucky' || (D.x1 > ob.x && D.x0 < ob.x + ob.w && D.y1 > ob.y && D.y0 < ob.y + ob.h));
       if (free && !G.sideWalk && !G.mapTravel) { ui.button('lucky', '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); p = calm ? 0 : ui.pressAmt('lucky', ui.pressedId === 'lucky'); }
       let grow = 1; // the first time it is seen it grows out of the ground (once: save.seen.bean)
       if (!save.seen.bean && !calm) { if (G.beanT0 == null || G.beanSeq !== G.scrSeq) { G.beanT0 = t; G.beanSeq = G.scrSeq; } grow = clamp((t - G.beanT0 - 0.7) / 1.2, 0, 1); if (grow >= 1) { save.seen.bean = 1; persist(); } else if (grow > 0 && !G.beanSnd) { G.beanSnd = 1; audio.play('hud_pop', { vol: 0.6, pitch: 0.7 }); } }
@@ -16884,11 +16921,11 @@ function drawLevels() {
       ui.roundRect(cx - tw / 2, cy + cr * 0.62, tw, ts * 1.55, ts * 0.77); ctx.fillStyle = '#e8962a'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff3cf'; ctx.stroke();
       ui.text('OPEN!', cx, cy + cr * 0.62 + ts * 0.78, { size: ts, align: 'center', color: '#fff', noRecord: true });
     }
-    const rect = { x: cx - cr, y: cy - cr, w: 2 * cr, h: cr * 1.9 };
+    const rect = { x: cx - cr, y: cy - cr, w: 2 * cr, h: cr * 1.9 }; { const m48 = 48 / Math.min(1, mapZoom()); if (rect.w < m48) { rect.x -= (m48 - rect.w) / 2; rect.w = m48; } if (rect.h < m48) { rect.y -= (m48 - rect.h) / 2; rect.h = m48; } } // (a finger wide on the screen, zoomed out too)
     const gearZ = 56 * u, underGear = !ctaOn && rect.x < A.x + pad + gearZ + 6 * u && rect.y + rect.h > A.y1 - pad - gearZ - 6 * u; // (0.8.23: with no PLAY bar the gear stands alone at the lower left: a chest that scrolls under it keeps no tap, one tap is one thing)
     if (rect.y >= vt && rect.y + rect.h <= tapBot && !underGear && !(ctaOn && wide && rect.x + rect.w > ctaX - 6 * u && rect.y + rect.h > ctaY - 6 * u)) {
       // (a side road's tap squares give way to the chest: one tap is one thing)
-      const over = (o) => o.x < rect.x + rect.w && o.x + o.w > rect.x && o.y < rect.y + rect.h && o.y + o.h > rect.y;
+      const over = (o0) => { const o = obM(o0); return o.x < rect.x + rect.w && o.x + o.w > rect.x && o.y < rect.y + rect.h && o.y + o.h > rect.y; };
       ui.buttons = ui.buttons.filter((o) => !(/^sq:\d+:path$/.test(o.id) && over(o))); ui.rects = ui.rects.filter((o) => !(/^btn:sq:\d+:path$/.test(o.tag) && over(o)));
       ui.record(rect, 'btn:tr:boss:' + Lv.id, 'btn:tr:boss:' + Lv.id); ui.pushXf({ id: 'tr:boss:' + Lv.id, ...rect });
     }
@@ -17105,7 +17142,7 @@ function drawLevels() {
     const gw = ctaH + 10 * u;
     ui.button('settings', '', ctaX, ctaY, ctaH, ctaH, { face: ui.faceOf('#7a48e8'), icon: (c, x, y, sz) => settingsIcon(c, x, y, sz * 1.1, '#fff4dc'), iconS: 1.5, round: 18 * u });
     const DT = trailDetour(); // 2026-12-10 (mykee on 0.8.28: players miss the trails, "pull them into these levels at some point"): an open trail never played takes the PLAY bar, up to 3 times
-    if (DT) ui.button('tdetour', `PLAY  Trail ${DT.T.i + 1}-1`, ctaX + gw, ctaY, ctaW - gw, ctaH, { kind: 'gold', shimmer: true, icon: ICON.play, size: (wide ? 20 : 23) * u, round: 18 * u });
+    if (DT) ui.button('tdetour', `PLAY  Trail ${trailNo(DT.T.w)}-1`, ctaX + gw, ctaY, ctaW - gw, ctaH, { kind: 'gold', shimmer: true, icon: ICON.play, size: (wide ? 20 : 23) * u, round: 18 * u });
     else ui.button('lv:' + nx, `PLAY  Level ${LEVELS[nx].id}`, ctaX + gw, ctaY, ctaW - gw, ctaH, { kind: 'primary', shimmer: true, icon: ICON.play, size: (wide ? 20 : 23) * u, round: 18 * u });
   } else if (!TELL_UP && !G.mapFin) ui.button('settings', '', A.x + pad, A.y1 - pad - 56 * u, 56 * u, 56 * u, { face: ui.faceOf('#7a48e8'), icon: (c, x, y, sz) => settingsIcon(c, x, y, sz * 1.1, '#fff4dc'), iconS: 1.5, round: 18 * u });
   waitMark(X1, wmY, 46 * u); // 0.8.17: rewards that waited for a connection, over PLAY's right end
@@ -18410,7 +18447,10 @@ function frame(now) {
     // 2026-12-10 (mykee on 0.8.28: the opening "stuck 2-3 s, then straight to the map, the ring animation is gone"): while the
     // circle opens onto the map, the map's picture holds still under it. The move then runs on the compositor alone; a
     // busy main thread (the map's first frames are its heaviest) can no longer stall or cut it. The map comes alive after
-    const hold = G.opening && G.opening.moving && G.screen === 'levels';
+    // 2026-12-11 (mykee on 0.8.29: on reopening "a 2-3 s wait, then the rings start in the middle"): from its second frame
+    // the map's picture holds still under the still too, so the warm-up and the calm frames are not spent redrawing it
+    const hold = G.opening && G.screen === 'levels' && (G.opening.moving || G.opening.frames >= 2);
+    if (G.opening && !G.opening.moving && G.opening.frames >= 2) opWarmStep();
     if (!hold) { update(dt); renderAll(); }
     if (G.opening) drawOpening();
     tallyFrame();

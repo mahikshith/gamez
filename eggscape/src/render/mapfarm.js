@@ -91,7 +91,7 @@ const LMS = [
   { kind: 'coop', name: 'Hen House', pref: 1, sc0: 0.8, x0: -66, x1: 74, top: 150, gap: 6, dy: 4, rows: 1, tap: [-62, -146, 72, 6] },
   { kind: 'hay', name: 'Haystacks', pref: -1, sc0: 0.78, x0: -54, x1: 56, top: 128, gap: 4, dy: -8, rows: 1, tap: [-54, -112, 54, 6] },
   { kind: 'pond', name: 'Duck Pond', pref: -1, sc0: 0.8, x0: -104, x1: 100, top: 82, gap: 6, dy: 6, rows: 1, tap: [-100, -78, 100, 6] },
-  { kind: 'mill', name: 'Windmill', pref: 1, sc0: 0.74, x0: -50, x1: 50, top: 222, gap: 8, dy: 100, rows: 1, tap: [-40, -150, 40, 8] },
+  { kind: 'mill', name: 'Windmill', pref: 1, upright: -1, sc0: 0.74, x0: -50, x1: 50, top: 222, gap: 8, dy: 100, rows: 1, tap: [-40, -150, 40, 8] },
   { kind: 'barn', name: 'Big Red Barn', pref: 1, sc0: 0.8, x0: -66, x1: 72, top: 178, gap: 6, dy: 0, beside: 1, rows: 1, tap: [-64, -124, 72, 6] },
 ];
 export const FARM_LANDMARKS = LMS;
@@ -148,7 +148,8 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
   for (let i = 0; i < n; i++) {
     const S = LMSw[i], st = L.stops[i0 + slots[i]];
     let best = null;
-    for (const s of [S.pref, -S.pref]) {
+    const pf = S.upright && A.w < (A.y1 - A.y) * 0.62 ? S.upright : S.pref; // 2026-12-11 (mykee: the Sunflower Trail leaves at level 4): on an upright phone the windmill stands left of the road, so the trail has level 4's right side
+    for (const s of [pf, -pf]) {
       for (const [sc, ddy] of [...(S.tries || [[1, 0], [1, 14], [0.92, 14], [0.92, 28], [0.85, 30], [0.85, 44]]), [0.76, 20], [0.7, 36], [0.76, -16], [0.64, 50], [0.64, -28]]) { // (2026-12-09: a smaller one before the blind fallback, never cut or over its neighbour) // S.tries: a landmark's own list of sizes and drops
         const d = u * sc * (S.sc0 || 1) * (w === 0 ? (A.y1 != null && A.w > (A.y1 - A.y) * 0.95 ? 1 : 0.9) : 0.86) /* 2026-12-10: the Farm's landmarks 0.9 on an upright screen: the star trail's arm runs on to the edge clear of them */ * (A.y1 != null && A.w > (A.y1 - A.y) * 0.95 ? 0.86 : 1), /* 2026-12-09: on a square screen or one on its side the landmarks stand a little smaller (the doors need room) */ fy =  /* 2026-12-09: every place world's landmarks a little smaller (room for doors, beans, chests) */ st.y + (S.dy + ddy) * u, y0 = fy - S.top * S.rows * d, sl = (S.x1 - S.x0) * d * 0.03; // (2026-12-09: a landmark never cut by the screen edge)
         // start against the road and walk outward until it is clear of the road and the other plaques
@@ -161,15 +162,15 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
           if (hitsPlaque(i, bx0, bx1, fy - S.top * d, fy + 6 * d)) continue;
           if (sign2 && bx0 < sign2.x1 && bx1 > sign2.x0 && fy - S.top * d * 0.86 < sign2.y1) continue; // the next world's sign stands just above
           if (hitsLm(bx0, bx1, fy - S.top * d * 0.86, fy) || hitsChest(bx0, bx1, fy - S.top * d, fy) || hitsHen(st, bx0 + 8 * d, bx1 - 8 * d, fy - S.top * d * 0.86, fy)) continue; // 0.8.17: six stops a band sit closer; keep clear of the landmarks placed below
-          best = { x, y: fy, d, sc, side: s, flip: s !== S.pref };
+          best = { x, y: fy, d, sc, side: s, flip: s !== pf };
         }
         if (best) break;
       }
       if (best) break;
     }
-    if (!best) best = { x: st.x + S.pref * 120 * u, y: st.y + S.dy * u, d: u * 0.85, sc: 0.85, side: S.pref, flip: false };
+    if (!best) best = { x: st.x + pf * 120 * u, y: st.y + S.dy * u, d: u * 0.85, sc: 0.85, side: pf, flip: false };
     const s = best.side, d = best.d;
-    if (s !== S.pref) { const px = roadEdge(L, plq[i].board.y, plq[i].y, s) + s * (3 + PLQ.w / 2) * u; plq[i].x = px; plq[i].board.x = px - (PLQ.w / 2) * u; }
+    if (s !== pf) { const px = roadEdge(L, plq[i].board.y, plq[i].y, s) + s * (3 + PLQ.w / 2) * u; plq[i].x = px; plq[i].board.x = px - (PLQ.w / 2) * u; }
     const px = plq[i].x, py = plq[i].y, pb = plq[i].board;
     const fx = (v) => (best.flip ? -v : v);
     let tx0 = best.x + Math.min(fx(S.tap[0]), fx(S.tap[2])) * d, tx1 = best.x + Math.max(fx(S.tap[0]), fx(S.tap[2])) * d;

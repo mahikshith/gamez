@@ -579,6 +579,10 @@ const TILE_Q = [1, 0.7, 0.5]; // the sharpnesses a tile is kept at
 export const tileQ = (Z) => (Z >= 0.85 ? 1 : Z >= 0.62 ? 0.7 : 0.5);
 let TILE_PAINTS = 0; // tiles painted this frame (2026-12-10: at most one a frame while another picture of it can stand in)
 const tileX = (L, part) => (part < 0 ? [L.x0, 0] : part > 0 ? [L.W, L.x1] : [0, L.W]);
+// 2026-12-11 (mykee on 0.8.29: "whitish subtle lines on the world map"): a tile's own edge pixels were half see-through (the
+// painting stopped there), so where two tiles met, the pale sky under the map showed through as a thin line. Each tile is
+// painted BLEED px past its edges and drawn that far over its neighbour: the same painting either side, no seam
+const BLEED = 3;
 // a band's tile height: World 1 carries the ground under the start too (L.FOOT: the road comes in from off the map there)
 const tileH = (L, w) => L.BH + (EDGE + HEAD) * L.u + (w === 0 ? L.FOOT || 0 : 0);
 // q: the picture's sharpness (1 = the screen's pixels; 0.5 when the map is zoomed out: a quarter of the pixels, and the
@@ -598,14 +602,14 @@ function bandCanvas(L, w, DPR, part = 0, q = 1, may = true) {
   if (alt && alt.q < q && (!may || TILE_PAINTS >= 1)) { alt.fr = TILE_FR; return alt.canvas; }
   if (!may && !alt) return null;
   const cv = (hit && hit.canvas) || document.createElement('canvas');
-  cv.width = Math.ceil(TW * d); cv.height = Math.ceil(h * d);
+  cv.width = Math.ceil((TW + 2 * BLEED) * d); cv.height = Math.ceil(h * d);
   const c = cv.getContext('2d');
   if (alt && alt.q > q) { alt.fr = TILE_FR; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.imageSmoothingQuality = 'high'; c.drawImage(alt.canvas, 0, 0, cv.width, cv.height); }
   else {
     TILE_PAINTS++;
-    c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, TW, h);
-    c.beginPath(); c.rect(0, 0, TW, h); c.clip();
-    c.translate(-tx0, HEAD * L.u); // the painters draw with y 0 at the crest's overhang; the headroom sits above it
+    c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, TW + 2 * BLEED, h);
+    c.beginPath(); c.rect(0, 0, TW + 2 * BLEED, h); c.clip();
+    c.translate(BLEED - tx0, HEAD * L.u); // the painters draw with y 0 at the crest's overhang; the headroom sits above it
     paintBand(c, L, w);
   }
   cache.delete(ck); cache.set(ck, { canvas: cv, key, base, w, q, fr: TILE_FR });
@@ -643,7 +647,7 @@ export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W, Z = 1) { /
       const [tx0, tx1] = tileX(L, part);
       if (tx1 - tx0 <= 0 || tx1 < vx0 - 2 || tx0 > vx1 + 2) continue;
       const cv = bandCanvas(L, w, DPR, part, q);
-      if (cv) ctx.drawImage(cv, tx0, top, tx1 - tx0, th);
+      if (cv) ctx.drawImage(cv, tx0 - BLEED, top, tx1 - tx0 + 2 * BLEED, th); // (its bleed lies over the neighbour's edge)
     }
   }
   // under World 1's foot (only ever seen past the camera's reach): the farm's grass
@@ -1000,8 +1004,8 @@ export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
   for (let w = 0; w < L.nw; w++) {
     const top = L.bandTop(w) - 120 * L.u - sy, bot = L.bandTop(w) + L.BH + 40 * L.u - sy;
     if (bot < vt || top > vb) continue;
-    if (hold) { castCached(ctx, L, w, sy, t, calm, Math.min(DPR, 2), true); continue; }
-    if (PERF.low && typeof document !== 'undefined') { castCached(ctx, L, w, sy, t, calm, DPR); continue; }
+    if (hold) { castCached(ctx, L, w, sy, t, calm, Math.min(DPR, 2), true, o.vx0, o.vx1); continue; }
+    if (PERF.low && typeof document !== 'undefined') { castCached(ctx, L, w, sy, t, calm, DPR, false, o.vx0, o.vx1); continue; }
     castBand(ctx, L, w, sy, t, calm, vt, vb);
   }
   L.sy = sy;
@@ -1032,17 +1036,22 @@ export function mapRelease(keepWorld = -1) {
 // 2026-11-19 Low graphics: a band's creatures are painted onto their own canvas 12 times a second (bands take turns)
 // and that picture is stamped every frame, so scrolling stays smooth while the cast still moves
 const CASTC = new Map();
-function castCached(ctx, L, w, sy, t, calm, DPR, hold = false) {
-  const u = L.u, y0 = L.bandTop(w) - 120 * u, h = L.BH + 160 * u, key = `${L.W}x${h.toFixed(1)}x${DPR}`;
+// 2026-12-11 (mykee on 0.8.29: "the moving animals cut off at that line"): the picture used to span the screen's column
+// only, so a creature in a side room, or walking across the column's edge, was cut there. It spans what the view shows
+// (vx0..vx1, map x, in steps so a pan does not remake it every frame), at fewer pixels when that is wider than the column
+function castCached(ctx, L, w, sy, t, calm, DPR, hold = false, vx0 = 0, vx1 = L.W) {
+  const u = L.u, y0 = L.bandTop(w) - 120 * u, h = L.BH + 160 * u, st = 64 * u;
+  const cx0 = Math.max(L.x0 ?? 0, Math.floor((Math.min(vx0, 0) - 60 * u) / st) * st), cx1 = Math.min(L.x1 ?? L.W, Math.ceil((Math.max(vx1, L.W) + 60 * u) / st) * st), CW = cx1 - cx0;
+  const d = DPR * Math.min(1, Math.sqrt((L.W * 1.3) / CW)), key = `${cx0.toFixed(0)}x${CW.toFixed(0)}x${h.toFixed(1)}x${d.toFixed(2)}`; // (no more pixels than 1.3 columns' worth)
   let E = CASTC.get(w);
-  if (!E || E.key !== key) { E = { cv: (E && E.cv) || document.createElement('canvas'), key, t: -1, at: null }; E.cv.width = Math.ceil(L.W * DPR); E.cv.height = Math.ceil(h * DPR); CASTC.set(w, E); }
+  if (!E || E.key !== key) { E = { cv: (E && E.cv) || document.createElement('canvas'), key, t: -1, at: null }; E.cv.width = Math.ceil(CW * d); E.cv.height = Math.ceil(h * d); CASTC.set(w, E); }
   if (E.t < 0 || t - E.t >= 1 / 12 || t < E.t) { // (twelve times a second, held or not: 0.8.24, the cast lives on while the map moves)
     const c = E.cv.getContext('2d');
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, E.cv.width, E.cv.height); c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, E.cv.width, E.cv.height); c.setTransform(d, 0, 0, d, -cx0 * d, 0);
     castBand(c, L, w, y0, t, calm);
     E.t = t + (w % 2) * 0.04; E.at = t; // neighbouring bands repaint on different frames
   }
-  ctx.drawImage(E.cv, 0, y0 - sy, L.W, h);
+  ctx.drawImage(E.cv, cx0, y0 - sy, CW, h);
   if (CASTC.size > 4) for (const k of [...CASTC.keys()]) { if (Math.abs(k - w) > 1) { freeCanvas(CASTC.get(k).cv); CASTC.delete(k); } }
 }
 // what the ambience layer (render/mapamb.js) needs to know about a band on screen
