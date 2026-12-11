@@ -26,27 +26,27 @@ import { RING_TH, wrap, clamp } from './geom.js';
 const m3 = (easy, medium, hard) => ({ easy, medium, hard });
 export const HERMIT = {
   shell: 0.42, bodyH: 0.3, eggH: 0.3, // m: shell radius (the art is drawn 1.55x: render/reef.js HERMIT_ART), body centre above the floor, held egg centre above the floor
-  walk: m3(0.28, 0.4, 0.48), stalk: m3(0.45, 0.62, 0.75), carry: m3(0.24, 0.32, 0.38), // m/s
+  walk: m3(0.32, 0.46, 0.55), stalk: m3(0.52, 0.7, 0.85), carry: m3(0.28, 0.36, 0.42), // m/s (2026-12-11 mykee, every villain but the snakes more aggressive: was 0.28/0.4/0.48, 0.45/0.62/0.75, 0.24/0.32/0.38)
   warn: m3(1.25, 0.85, 0.65), reach: 0.62, see: 2.4, // s telegraph, m grab reach, m it notices an egg
-  hold: m3(3.5, 6, 8), flip: m3(4, 3, 2.4), rest: 2, ban: 6, in: 0.7, // s
+  hold: m3(3.5, 6, 8), flip: m3(3.5, 2.6, 2.1), rest: 1.5, ban: 6, in: 0.7, // s (2026-12-11: flip was 4 / 3 / 2.4, rest 2)
   roll: 0.5, pop: 0.48, // s: the entrance (render/reef.js). Its empty shell rolls in for the last `roll` s of the wait and the crab pops out `pop` s
   // before it starts to walk. Both only emit events ('hermitRoll', 'hermitPop'): `delay` + `in` still say when it is live.
   hit: 1.6, // m/s: an egg or rock this fast hitting it flips it
 };
 export const PUFF = {
   r: 0.4, // m: the swollen ball's radius (it fills a 1 m channel)
-  drift: 0.22, dart: m3(1.0, 1.5, 1.8), // m/s
+  drift: 0.22, dart: m3(1.15, 1.7, 2.0), // m/s (2026-12-11: dart was 1.0 / 1.5 / 1.8)
   watch: 1.6, from: 3.2, // m: an egg this close to a floor gap, the puffer this close to that gap
-  swell: m3(0.8, 0.5, 0.4), big: m3(3, 4.5, 5.5), shrink: 0.45, rest: m3(5, 3.5, 2.5), pop: 0.6, stun: 2, // s
+  swell: m3(0.8, 0.5, 0.4), big: m3(3, 4.5, 5.5), shrink: 0.45, rest: m3(4.2, 2.8, 2.0), pop: 0.6, stun: 2, // s (2026-12-11: rest was 5 / 3.5 / 2.5)
   spine: m3(4.4, 3.4, 3.0), // m/s: a harder hit than this cracks the egg on its spines; softer is a bouncy landing
   spineW: m3(2.0, 1.5, 1.3), // the same underwater, where eggs only drift (a fast-rising egg is pricked)
   bounce: 0.75,
 };
 export const JELLY = {
   r: 0.38, // m: the bell (its sting reaches a little below it; the art is drawn 1.3x of 0.32)
-  w: m3(0.055, 0.085, 0.1), u: m3(0.26, 0.34, 0.42), // rad/s round the vault, rad/s of its in-out bob
-  cd: m3(4, 2.5, 2), again: 3, // s between stings, s before it stings the same egg again
-  flush: 8, stun: m3(5, 4, 3.2), wet: 0.85, light: 1.5, in: 1.2, // s, s, m water reach, m glow radius
+  w: m3(0.065, 0.1, 0.115), u: m3(0.26, 0.34, 0.42), // rad/s round the vault, rad/s of its in-out bob (2026-12-11: w was 0.055 / 0.085 / 0.1)
+  cd: m3(3.4, 2.1, 1.7), again: 3, // s between stings, s before it stings the same egg again (2026-12-11: cd was 4 / 2.5 / 2)
+  flush: 8, stun: m3(4.5, 3.5, 2.8), /* (2026-12-11: stun was 5 / 4 / 3.2) */ wet: 0.85, light: 1.5, in: 1.2, // s, s, m water reach, m glow radius
 };
 const deg = (d) => (d * Math.PI) / 180;
 const list = (v) => (!v ? [] : Array.isArray(v) ? v : [v]);

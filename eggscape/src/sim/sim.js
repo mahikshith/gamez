@@ -215,9 +215,12 @@ const PECK_T = 0.6; // s a chick rests on a blunt cluster before it pecks it awa
 // a target (3.2 -> 2.2 s), stoops faster (1.4 -> 1.15 s), shakes off a daze sooner (3 -> 2.4 s), perches only after 3.5 s
 // with nothing to hunt (was 5), and attacks every 0.7 of the level's beat. The lock-on warning (lock) is NOT shortened:
 // the player keeps the same time to react that he has learned (fairness rule).
-const EAGLE_T = { lap: 2.2, lock: 1.6, dive: 1.15, strike: 0.28, daze: 2.4, carry: 3.5, perch: 3.5 };
-const EAGLE_AGGRO = 0.7; // its attack beat (level.eagle.every) is multiplied by this
-const EAGLE_MODE = { easy: { daze: 1.25, drop: 3, speed: 0.85 }, medium: { daze: 1, drop: 2, speed: 1 }, hard: { daze: 0.8, drop: 2, speed: 1.12 } };
+// 2026-12-11 (mykee 13:09: "make every single villain more aggressive ... more fastness"): lap 2.2 -> 1.8 s, dive 1.15 -> 1.05 s,
+// daze 2.4 -> 2.1 s, perch 3.5 -> 3 s, the beat x0.7 -> x0.6; Easy dives at x0.92 (was 0.85) and is dazed x1.15 (was 1.25),
+// Hard dives at x1.18 (was 1.12). lock (the warning) as it was.
+const EAGLE_T = { lap: 1.8, lock: 1.6, dive: 1.05, strike: 0.28, daze: 2.1, carry: 3.5, perch: 3 };
+const EAGLE_AGGRO = 0.6; // its attack beat (level.eagle.every) is multiplied by this
+const EAGLE_MODE = { easy: { daze: 1.15, drop: 3, speed: 0.92 }, medium: { daze: 1, drop: 2, speed: 1 }, hard: { daze: 0.8, drop: 2, speed: 1.18 } };
 const EAGLE_REACH = 0.7; // m: talons reach an egg this far (centre) from an opening in the outer ring
 export const EAGLE_LEN = 3.0; // m, beak to tail: the art's size, and so where its talons are (EL below)
 const EL = { foot: 0.34 * EAGLE_LEN, hover: 0.47 * EAGLE_LEN, perch: 0.33 * EAGLE_LEN, high: 0.55 * EAGLE_LEN, half: 0.5 * EAGLE_LEN };

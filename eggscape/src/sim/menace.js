@@ -8,7 +8,7 @@
 // the way the level progresses ... replicated across multiple levels, even beyond level 60."
 //
 //   HEAT (menaceHeat): a tempo / rest factor from the level's PROGRESS. OPENING (no egg has gone 15 % of its way out yet):
-//     about 0.8, they stalk, look and position; MIDDLE: 1; FINALE (the last egg needed for the target is out on its way,
+//     about 0.9 (2026-12-11; was 0.8), they stalk, look and position; MIDDLE: 1; FINALE (the last egg needed for the target is out on its way,
 //     or the last third of the level's time): about 1.2. It glides (HEAT.tau), never jumps. After a loss it drops a step
 //     (HEAT.cool) for HEAT.coolT s (an egg carried off) or until HEAT.coolAfter s after the breather (0.8.20: an egg eaten). Villains multiply their travel speed by it and divide their rests by it (never their
 //     telegraphs: those stay fair).
@@ -43,7 +43,10 @@ import { DYN, DYN_MODE } from '../data/dynamism.js';
 // coolAfter s after the breather (an egg carried off, which the player can still win back, keeps the 8 s),
 // and when the breather ends the sim says so ('menaceBack': main.js shows every crawler look up, hungry again). The edge
 // rules (no rush, near misses and longer telegraphs at the finish for a run one mistake from lost) are as they were.
-export const HEAT = { open: 0.8, mid: 1, fin: 1.2, top: 1.25, edge: 0.9, edgeMid: 0.95, way: 0.15, late: 2 / 3, tau: 1.5, cool: 0.2, coolT: 8, coolAfter: 1 };
+// 2026-12-11 (mykee: "taking too much time for it to come out ... make every single villain more aggressive"): the opening
+// stalk is quicker (open 0.8 -> 0.9) and a loss steps the heat down less (cool 0.2 -> 0.15). The snakes never read the heat
+// (sim.js snakeStep keeps its own numbers), so this leaves them as they were; telegraphs never read it either.
+export const HEAT = { open: 0.9, mid: 1, fin: 1.2, top: 1.25, edge: 0.9, edgeMid: 0.95, way: 0.15, late: 2 / 3, tau: 1.5, cool: 0.15, coolT: 8, coolAfter: 1 };
 export const MN = { stale: 15, turnT: 1.2 };
 // the margin: a loss this recent (s) counts; behind the clock: time left / time under the way still to go x pace; frantic:
 // this many reversals of a ring's turning (leaky, tau s); on the edge telegraphs x tell, takes reach x near

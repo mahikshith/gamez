@@ -33,20 +33,21 @@ const m3 = (easy, medium, hard) => ({ easy, medium, hard });
 const deg = (d) => (d * Math.PI) / 180;
 export const GATOR = {
   L: 1.7, h: 0.36, // m long, back height (size 1)
-  speed: m3(0.13, 0.2, 0.26), flee: 0.9, // m/s creeping / sneezing away
+  speed: m3(0.16, 0.24, 0.3), flee: 0.9, // m/s creeping / sneezing away (2026-12-11 mykee, every villain but the snakes more aggressive: was 0.13 / 0.2 / 0.26)
   wake: 3.4, // m of arc: it stalks eggs this close
   jawR: 0.95, snapR: 0.64, // m from the jaw point: the telegraph starts / the snap catches
-  warn: m3(1.3, 0.9, 0.72), snap: 0.28, after: 1.0, next: m3(3.2, 2.2, 1.7),
+  warn: m3(1.3, 0.9, 0.72), snap: 0.28, after: 1.0, next: m3(2.6, 1.8, 1.4), // (2026-12-11: next was 3.2 / 2.2 / 1.7; the warning is as it was)
   crack: m3(1, 2, 2), fling: 3.0,
   span: 1.05, // rad either side of the bottom it keeps to
 };
-export const BOSSG = { s: 1.95, hp: 3, dizzy: m3(4.5, 3.2, 2.6), dizzySweep: m3(3.2, 2.3, 1.9), roll: m3(Math.PI / 3, Math.PI / 2, 1.9), sweep: m3(0.04, 0.07, 0.09), hitV: 0.8 };
+export const BOSSG = { s: 1.95, hp: 3, dizzy: m3(4, 2.8, 2.3), dizzySweep: m3(2.8, 2.0, 1.7), /* (2026-12-11: dizzy was 4.5 / 3.2 / 2.6, dizzySweep 3.2 / 2.3 / 1.9) */ roll: m3(Math.PI / 3, Math.PI / 2, 1.9), sweep: m3(0.04, 0.07, 0.09), hitV: 0.8 };
 export const TURTLE = {
-  L: 1.35, h: 0.38, speed: m3(0.1, 0.14, 0.18), wake: 4, reach: 0.6, grab: 0.58,
-  warn: m3(0.95, 0.6, 0.5), hold: m3(5, 7, 9), flip: m3(8, 6, 5), right: 0.7, next: m3(4, 3, 2.5), drop: 1.5, shell: 2.5,
+  L: 1.35, h: 0.38, speed: m3(0.12, 0.17, 0.21), wake: 4, reach: 0.6, grab: 0.58,
+  warn: m3(0.95, 0.6, 0.5), hold: m3(5.5, 7.5, 9.5), flip: m3(7, 5.2, 4.4), right: 0.7, next: m3(3.2, 2.4, 2), drop: 1.5, shell: 2.5,
+  // (2026-12-11: speed was 0.1 / 0.14 / 0.18, hold 5 / 7 / 9, flip 8 / 6 / 5, next 4 / 3 / 2.5; the warning is as it was)
 };
 export const MOSQ = {
-  hunt: 3.2, speed: m3(0.65, 0.95, 1.15), latch: m3(1.0, 0.7, 0.55), lift: m3(2.2, 3, 3.4), rest: m3(8, 6, 5),
+  hunt: 3.2, speed: m3(0.75, 1.08, 1.3), latch: m3(1.0, 0.7, 0.55), lift: m3(2.4, 3.2, 3.6), rest: m3(6.5, 4.8, 4), // (2026-12-11: speed was 0.65 / 0.95 / 1.15, lift 2.2 / 3 / 3.4, rest 8 / 6 / 5)
   up: 1.32, hover: 0.72, settle: 0.7, scatter: 4, back: 0.6, first: 2, rise: 1.0, // rise: the most it lifts an egg (m)
 };
 const CAT_BY = 512, MASK_BY = 2 | 64; // eggs and the decoy only (sim.js adds this category to the egg mask)

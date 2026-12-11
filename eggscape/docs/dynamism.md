@@ -21,7 +21,7 @@ Numbers are multipliers on the villain's own 0.8.18 Medium numbers unless a unit
 | `threat` | 1..10, how much pressure it puts on a level (set by hand; a constructor adds these up) |
 | `moves` | what it can do (below) |
 
-`DYN_MODE` scales tempo, rest, tell, snatch and chase per mode (Easy x0.85 tempo, x1.35 rest and tell; Hard x1.12, x0.85) and sets the engine's **tokens** (Easy 1, Medium 1, Hard 2) and **breather** (Easy 5 s, Medium 3.5 s, Hard 2.5 s). A level may carry `dyn: { raccoon: { tempo: 1.2 }, tokens: 2 }`: a kind's fields replace the row's before the mode is applied.
+`DYN_MODE` scales tempo, rest, tell, snatch and chase per mode (2026-12-11: Easy x1 tempo, x1.05 rest, x1.25 tell, x1.08 snatch, x0.95 chase; Hard x1.2 tempo, x0.78 rest, x0.85 tell, x0.85 snatch) and sets the engine's **tokens** (Easy 1, Medium 1, Hard 2) and **breather** (Easy 4 s, Medium 3.5 s, Hard 2.5 s). Every row but the snake's was made faster and meaner on 2026-12-11 (mykee: "make every single villain more aggressive ... except for the snakes"); no tell got shorter. The rows' numbers live in src/data/dynamism.js. A level may carry `dyn: { raccoon: { tempo: 1.2 }, tokens: 2 }`: a kind's fields replace the row's before the mode is applied.
 
 `dyn(kind, mode, over)` returns the row; sims read it through `dynOf(sim, kind)` (cached per sim).
 
@@ -55,9 +55,9 @@ The crawlers (salamander, chameleon, thornback, frog) have their own rows, added
 
 ## The menace engine
 
-**Heat** (`menaceHeat()`): a factor on travel speed (multiplied) and rests (divided), never on telegraphs. It glides (about 1.5 s), never jumps, and stays between 0.8 and 1.25.
+**Heat** (`menaceHeat()`): a factor on travel speed (multiplied) and rests (divided), never on telegraphs. It glides (about 1.5 s), never jumps, and stays between 0.9 and 1.25 (2026-12-11: the floor was 0.8).
 
-- *Progress*: **opening** (no egg has gone 15 % of its way out yet) 0.8: villains stalk, look, position. **Middle** 1. **Finale** (the last egg needed for the target is on its way, or the last third of the level's time).
+- *Progress*: **opening** (no egg has gone 15 % of its way out yet) 0.9: villains stalk, look, position. **Middle** 1. **Finale** (the last egg needed for the target is on its way, or the last third of the level's time).
 - *Margin*: how the run stands. **spare** = free eggs minus eggs still needed; **recent** = a loss in the last 20 s; **pace** = time left against the way still to go; **hands** = frantic back-and-forth turning (direction flips, leaky over 4 s).
   - **Cruising** (spare >= 1, no recent loss, on pace, calm hands): the finale climbs to 1.25: the rush.
   - **On the edge** (any of those not so): the heat does not rise (0.95 in the middle, 0.9 at the finish), telegraphs get 15 % longer (`menaceTell()`), and takes become **near misses** (`menaceNear()`): as a grab closes, its reach shrinks to 0.7 of itself, so an egg the player keeps moving slips out. A real rule, not a fake: a resting egg deep in reach is still taken.
@@ -79,14 +79,14 @@ The crawlers (salamander, chameleon, thornback, frog) have their own rows, added
 
 `menaceBudget(level, mode)` returns `{ load, budget, ratio, list }`:
 
-- `load` = sum of `threat x count` of the level's villains, times the mode's pressure (`tempo / rest` of `DYN_MODE`: Easy 0.63, Medium 1, Hard 1.32).
+- `load` = sum of `threat x count` of the level's villains, times the mode's pressure (`tempo / rest` of `DYN_MODE`: Easy 0.95, Medium 1, Hard 1.54; 2026-12-11, was 0.63 / 1 / 1.32).
 - `budget` = `level.budget`, or by default `4 + 0.1 x (id - 1)` (4 at level 1, about 10 at level 60).
 - `ratio` = load / budget. Around 1 is on budget; well over is a crowded level, well under a quiet one.
 
 **Worked example: a new level 70 with a raccoon and the kits.**
 
 1. Load on Medium: raccoon 6 + kits 4 = **10**. Default budget at 70: 4 + 6.9 = **10.9**. Ratio 0.92: on budget.
-2. The same on Easy: load 10 x 0.63 = 6.3 against 10.9: a gentle level. On Hard: 13.2: over budget, which is what Hard is for.
+2. The same on Easy: load 10 x 0.95 = 9.5 against 10.9: still a real level. On Hard: 15.4: over budget, which is what Hard is for.
 3. In play nothing more is needed: the engine gives one token on Medium, so the raccoon's reach and the kits' lift never start together; after a loss the breather holds both; the heat paces the opening, and the finale style follows the run.
 4. Too hot when proved? Lower the load: delay a villain, cut a count (two rats to one), or give the level `dyn: { kits: { rest: 1.2 } }`. Never the clock.
 
@@ -116,9 +116,9 @@ they run the same without it.
 | `threat` | 1..10 pressure it puts on a level (set by hand, checked by the hardness tables) |
 | `moves` | what it can do (below) |
 
-`DYN_MODE` scales tempo, rest, tell and snatch per mode (Easy: tempo 0.85, rest 1.3, tell 1.25, snatch 1.25; Hard: 1.1,
-0.85, 0.9, 0.9) and carries the director's `tokens` (Easy 1, Medium 1, Hard 2 costly moves at once) and `breather`
-(5 / 3.5 / 2.5 s of no new costly move after an egg is lost). A level may carry `dyn: { salamander: { tempo: 1.2 } }`:
+`DYN_MODE_ABS` scales tempo, rest, tell and snatch per mode (2026-12-11: Easy tempo 0.92, rest 1.15, tell 1.25, snatch 1.15;
+Hard 1.17, 0.78, 0.9, 0.85; was Easy 0.85 / 1.3 / 1.25 / 1.25, Hard 1.1 / 0.85 / 0.9 / 0.9) and `DYN_MODE` carries the director's
+`tokens` (Easy 1, Medium 1, Hard 2 costly moves at once) and `breather` (4 / 3.5 / 2.5 s of no new costly move after an egg is lost). A level may carry `dyn: { salamander: { tempo: 1.2 } }`:
 multipliers on its row (softens or sharpens one level without touching the creature). In use: L24
 `dyn: { thornback: { tell: 1.3, snatch: 1.3, rest: 3.4 } }` (longer curl, slower roll, longer rests: the planner wins Medium
 and Hard again with the livelier thorn-backs).
@@ -127,12 +127,12 @@ and Hard again with the livelier thorn-backs).
 
 | kind | tempo | rest | tell | snatch | chase | threat |
 |---|---|---|---|---|---|---|
-| salamander | 1.15 | 0.6 | 0.7 | 1.3 | 1 | 6 |
-| salFrost | 1.1 | 1.3 | 0.85 | 1.0 | 0.7 | 4 |
-| gecko | 1.1 | 1.0 | 1.4 | 2.15 | 0.8 | 5 |
-| thornback | 1.15 | 1.2 | 0.9 | 1.4 | 0.6 | 5 |
-| chameleon | 2.2 | 2.2 | 0.6 | 0.6 | 1 | 3 |
-| frog | 1.2 | 3.2 | 0.7 | 0.95 | 0.7 | 4 |
+| salamander | 1.3 | 0.5 | 0.7 | 1.2 | 1 | 6 |
+| salFrost | 1.25 | 1.05 | 0.85 | 0.92 | 0.7 | 4 |
+| gecko | 1.25 | 0.8 | 1.4 | 1.95 | 0.8 | 5 |
+| thornback | 1.3 | 1.0 | 0.9 | 1.3 | 0.6 | 5 |
+| chameleon | 2.5 | 1.8 | 0.6 | 0.6 | 1 | 3 |
+| frog | 1.35 | 2.7 | 0.7 | 0.95 | 0.95 | 4 |
 | volcano | 0.67 | 9 | 1.8 | 0 | 0 | 2 |
 
 ## Moves, one line each

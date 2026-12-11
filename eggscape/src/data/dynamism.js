@@ -23,16 +23,24 @@
 // No randomness: the result is a pure function of (kind, mode, level), so sims stay deterministic and the planner exact.
 export const TELL_MIN = 0.45; // s
 
+// 2026-12-11 (mykee 13:09: "make every single villain more aggressive, more powerful ... more fastness, the way they attack
+// and everything ... Except for the snakes"; 13:12: "the aggressive tuning needs to be tuned even further"): every row but
+// the snake's got faster (tempo), shorter rests, a shorter snatch window and a harder chase. No tell got shorter (fairness:
+// what the player has learned to read stays as long as it was). The 0.8.31 rows were, tempo / rest / snatch / chase:
+//   raccoon 1.4 / 0.45 / 0.7 / 1, weasel 1.4 / 0.5 / 0.7 / 1, rat 1.15 / 0.75 / 0.85 / 0.8, kits 1.3 / 0.7 / 0.8 / 1,
+//   monkey 1.08 / 0.85 / 0.85 / 0.6, penguin 1.08 / 0.85 / 0.85 / 0.6, urchin 1 / 1 / 1 / 0.5, crab 1.05 / 0.9 / 0.9 / 0.7;
+//   (absolute) salamander 1.15 / 0.6 / 1.3, salFrost 1.1 / 1.3 / 1.0, gecko 1.1 / 1.0 / 2.15, thornback 1.15 / 1.2 / 1.4,
+//   chameleon 2.2 / 2.2, frog 1.2 / 3.2 (chase 0.85)
 export const DYN = {
   // --- den and yard villains (aggroA)
-  raccoon: { tempo: 1.4, rest: 0.45, tell: 0.7, snatch: 0.7, chase: 1, threat: 6, moves: ['sneak', 'climb', 'crank', 'reach', 'grab', 'shift', 'hop', 'whistle', 'catch', 'standoff'] },
-  weasel: { tempo: 1.4, rest: 0.5, tell: 0.75, snatch: 0.7, chase: 1, threat: 5, moves: ['prowl', 'dart', 'stalk', 'lunge', 'pounce', 'carry', 'stash', 'standoff'] },
-  rat: { tempo: 1.15, rest: 0.75, tell: 0.8, snatch: 0.85, chase: 0.8, threat: 3, moves: ['scurry', 'brace', 'roll', 'stash', 'squabble'] },
-  kits: { tempo: 1.3, rest: 0.7, tell: 0.8, snatch: 0.8, chase: 1, threat: 4, moves: ['pop', 'scamper', 'climb', 'cross', 'lift', 'carry', 'lookout'] },
-  monkey: { tempo: 1.08, rest: 0.85, tell: 0.85, snatch: 0.85, chase: 0.6, threat: 4, moves: ['hunt', 'aim', 'snatch', 'throw', 'coconut', 'ride', 'peel'] },
-  penguin: { tempo: 1.08, rest: 0.85, tell: 1, snatch: 0.85, chase: 0.6, threat: 3, moves: ['waddle', 'windup', 'slide', 'tuck', 'shove'] },
-  urchin: { tempo: 1, rest: 1, tell: 1, snatch: 1, chase: 0.5, threat: 3, moves: ['puff', 'roll', 'dash', 'nap'] },
-  crab: { tempo: 1.05, rest: 0.9, tell: 0.9, snatch: 0.9, chase: 0.7, threat: 6, moves: ['reach', 'snap', 'pull', 'bubble', 'whirl', 'bar'] },
+  raccoon: { tempo: 1.55, rest: 0.38, tell: 0.7, snatch: 0.62, chase: 1, threat: 6, moves: ['sneak', 'climb', 'crank', 'reach', 'grab', 'shift', 'hop', 'whistle', 'catch', 'standoff'] },
+  weasel: { tempo: 1.55, rest: 0.42, tell: 0.75, snatch: 0.62, chase: 1, threat: 5, moves: ['prowl', 'dart', 'stalk', 'lunge', 'pounce', 'carry', 'stash', 'standoff'] },
+  rat: { tempo: 1.35, rest: 0.58, tell: 0.8, snatch: 0.75, chase: 0.95, threat: 3, moves: ['scurry', 'brace', 'roll', 'stash', 'squabble'] },
+  kits: { tempo: 1.45, rest: 0.55, tell: 0.8, snatch: 0.7, chase: 1, threat: 4, moves: ['pop', 'scamper', 'climb', 'cross', 'lift', 'carry', 'lookout'] },
+  monkey: { tempo: 1.3, rest: 0.65, tell: 0.85, snatch: 0.75, chase: 0.8, threat: 4, moves: ['hunt', 'aim', 'snatch', 'throw', 'coconut', 'ride', 'peel'] },
+  penguin: { tempo: 1.3, rest: 0.65, tell: 1, snatch: 0.75, chase: 0.8, threat: 3, moves: ['waddle', 'windup', 'slide', 'tuck', 'shove'] },
+  urchin: { tempo: 1.2, rest: 0.78, tell: 1, snatch: 0.85, chase: 0.7, threat: 3, moves: ['puff', 'roll', 'dash', 'nap'] },
+  crab: { tempo: 1.2, rest: 0.75, tell: 0.9, snatch: 0.8, chase: 0.85, threat: 6, moves: ['reach', 'snap', 'pull', 'bubble', 'whirl', 'bar'] },
   owl: { tempo: 1, rest: 1, tell: 0.9, snatch: 1, chase: 0, threat: 6, moves: ['wind', 'grab', 'gearbomb'] },
   // the snake (sim.js snakeStep: its speed, its strike and its venom keep their own Medium numbers, so tempo, rest and
   // snatch stay 1; threat 3 is what menaceBudget counted for it before it had a row). tell scales the FURY rear-up (sim.js
@@ -46,31 +54,31 @@ export const DYN = {
   // speed, rest / tell / snatch are SECONDS; DYN_MODE_ABS scales them per mode; a level's `dyn` MULTIPLIES their fields;
   // tell never ends under TELL_MIN. (The rows above are multipliers on their sims' own Medium numbers.)
   // the lava salamander: hunts the leading egg, tongue lash in line, lava dive to a far channel, bite at the snout, breath at a wall
-  salamander: { abs: true, tempo: 1.15, rest: 0.6, tell: 0.7, snatch: 1.3, chase: 1, threat: 6, moves: ['walk', 'climb', 'breath', 'lash', 'dive', 'bite', 'fireup'] },
+  salamander: { abs: true, tempo: 1.3, rest: 0.5, tell: 0.7, snatch: 1.2, chase: 1, threat: 6, moves: ['walk', 'climb', 'breath', 'lash', 'dive', 'bite', 'fireup'] },
   // the frost salamander (L28, L29): the fire one's walk and climb, an icing breath and the frost bite (no tongue, no dive)
-  salFrost: { abs: true, tempo: 1.1, rest: 1.3, tell: 0.85, snatch: 1.0, chase: 0.7, threat: 4, moves: ['walk', 'climb', 'icebreath', 'frostbite'] },
+  salFrost: { abs: true, tempo: 1.25, rest: 1.05, tell: 0.85, snatch: 0.92, chase: 0.7, threat: 4, moves: ['walk', 'climb', 'icebreath', 'frostbite'] },
   // the frost gecko (L18 boss body): walks the ring tops, icy feet, a lick freezes an egg to its ring, then a nip cracks it
-  gecko: { abs: true, tempo: 1.1, rest: 1.0, tell: 1.4, snatch: 2.15, chase: 0.8, threat: 5, moves: ['rimwalk', 'icyfeet', 'lick', 'nip'] },
+  gecko: { abs: true, tempo: 1.25, rest: 0.8, tell: 1.4, snatch: 1.95, chase: 0.8, threat: 5, moves: ['rimwalk', 'icyfeet', 'lick', 'nip'] },
   // the thorn-backs (L24: Duke Quartz and Spike): drop thorns behind, hip-check at the snout, spike roll down the channel
-  thornback: { abs: true, tempo: 1.15, rest: 1.2, tell: 0.9, snatch: 1.4, chase: 0.6, threat: 5, moves: ['drop', 'hip', 'roll'] },
+  thornback: { abs: true, tempo: 1.3, rest: 1.0, tell: 0.9, snatch: 1.3, chase: 0.6, threat: 5, moves: ['drop', 'hip', 'roll'] },
   // the chameleon (L31, L34): orbs only; vanishes, crosses unseen, pops up by the orb, tongue
-  chameleon: { abs: true, tempo: 2.2, rest: 2.2, tell: 0.6, snatch: 0.6, chase: 1, threat: 3, moves: ['ghost', 'pop', 'tongue'] },
+  chameleon: { abs: true, tempo: 2.5, rest: 1.8, tell: 0.6, snatch: 0.6, chase: 1, threat: 3, moves: ['ghost', 'pop', 'tongue'] },
   // the frog (L9, L49, L52): hops between channels, licks orbs, snatches an egg into its cheeks and spits it (0.8.21: chase sets how often it scoots toward the egg it watches: scoot s x 0.85 / chase; was 0.7)
-  frog: { abs: true, tempo: 1.2, rest: 3.2, tell: 0.7, snatch: 0.95, chase: 0.85, threat: 4, moves: ['hop', 'lick', 'snatch', 'spit'] },
+  frog: { abs: true, tempo: 1.35, rest: 2.7, tell: 0.7, snatch: 0.95, chase: 0.95, threat: 4, moves: ['hop', 'lick', 'snatch', 'spit'] },
   // the volcano (lava world weather and the salamander boss's volley): bombs on marked ring sections
   volcano: { abs: true, tempo: 0.67, rest: 9, tell: 1.8, snatch: 0, chase: 0, threat: 2, moves: ['bomb', 'volley'] },
 };
 
 export const DYN_MODE = {
-  easy: { tempo: 0.95, rest: 1.15, tell: 1.25, snatch: 1.15, chase: 0.9, tokens: 1, breather: 4 }, // 2026-12-11 (mykee: "the weasel is never aggressive ... tune that attacking engine for the medium as well, for easy as well ... let the users fall, let them come back"): was 0.85 / 1.35 / 1.35 / 1.3 / 0.8 / 5; the den villains' rows above too
+  easy: { tempo: 1, rest: 1.05, tell: 1.25, snatch: 1.08, chase: 0.95, tokens: 1, breather: 4 }, // 2026-12-11 13:00 (mykee: "the weasel is never aggressive ... tune that attacking engine for the medium as well, for easy as well ... let the users fall, let them come back"): was 0.85 / 1.35 / 1.35 / 1.3 / 0.8 / 5; 13:09-13:12 ("make every single villain more aggressive, more powerful ... more fastness"): tempo 0.95 -> 1, rest 1.15 -> 1.05, snatch 1.15 -> 1.08, chase 0.9 -> 0.95. tell stays: a warning the player has learned is never shorter
   medium: { tokens: 1, breather: 3.5 },
-  hard: { tempo: 1.12, rest: 0.85, tell: 0.85, snatch: 0.9, chase: 1, tokens: 2, breather: 2.5 },
+  hard: { tempo: 1.2, rest: 0.78, tell: 0.85, snatch: 0.85, chase: 1, tokens: 2, breather: 2.5 }, // (2026-12-11: tempo 1.12 -> 1.2, rest 0.85 -> 0.78, snatch 0.9 -> 0.85)
 };
 // the absolute rows' own mode scale (tokens and the breather are DYN_MODE's)
 export const DYN_MODE_ABS = {
-  easy: { tempo: 0.85, rest: 1.3, tell: 1.25, snatch: 1.25 },
+  easy: { tempo: 0.92, rest: 1.15, tell: 1.25, snatch: 1.15 }, // (2026-12-11: was 0.85 / 1.3 / 1.25 / 1.25)
   medium: {},
-  hard: { tempo: 1.1, rest: 0.85, tell: 0.9, snatch: 0.9 },
+  hard: { tempo: 1.17, rest: 0.78, tell: 0.9, snatch: 0.85 }, // (2026-12-11: was 1.1 / 0.85 / 0.9 / 0.9)
 };
 const ONE = { tempo: 1, rest: 1, tell: 1, snatch: 1, chase: 1, threat: 1, moves: [] };
 const SCALED = ['tempo', 'rest', 'tell', 'snatch', 'chase'];

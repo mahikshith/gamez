@@ -38,6 +38,10 @@ export const ATTACK_NAME = { gale: 'Gale', freeze: 'Deep freeze', icicles: 'Icic
 const RING_FILT = { filterCategoryBits: 1, filterMaskBits: 2 | 4 | 64 | 128 }; // sim.js CAT.RING / MASK.RING
 
 const M_ = (sim) => BOSS_MODE[sim.mode] || BOSS_MODE.medium;
+// 2026-12-11 (mykee 13:09: "make every single villain more aggressive ... Except for the snakes"): every boss but Serpent
+// Hollow's snakes waits this share of its phase's beat between two attacks (and of its first delay). Its warnings are as they were.
+export const BOSS_PACE = 0.85;
+const pace = (B) => (B && B.kind === 'snake' ? 1 : BOSS_PACE);
 
 export function v31Init(sim) {
   const L = sim.level, F = L.bossFight, IC = L.icicles;
@@ -49,7 +53,7 @@ export function v31Init(sim) {
   if (!F) return;
   const M = M_(sim);
   sim.bx.boss = {
-    kind: F.kind, den: F.den ? 1 : 0, phase: 0, saved: 0, t: (F.delay ?? 4) * M.every, k: 0, tk: 0, atk: null, flinch: 0, quake: 0, qk: 0,
+    kind: F.kind, den: F.den ? 1 : 0, phase: 0, saved: 0, t: (F.delay ?? 4) * M.every * pace(F), k: 0, tk: 0, atk: null, flinch: 0, quake: 0, qk: 0,
     x: 0, y: sim.outerR + 1.0, face: 1, throws: [], fog: null, heat: {}, dizzy: 0, phaseAt: 0, phaseSaved: 0, lastDir: 1,
   };
   bossPhaseOn(sim, sim.bx.boss, true);
@@ -447,7 +451,7 @@ function bossStep(sim, B, dt) {
     return;
   }
   if (A.name === 'gale') galeForce(sim, A, M, dt);
-  if ((A.t -= dt) <= 0) { B.atk = null; B.t = (ph.every || 6) * M.every; }
+  if ((A.t -= dt) <= 0) { B.atk = null; B.t = (ph.every || 6) * M.every * pace(B); }
 }
 
 // pick targets and set up the telegraph; null = nothing worth attacking now

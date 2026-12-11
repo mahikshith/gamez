@@ -14,7 +14,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 2, theme: "hayfield", name: "Haystacks", eggs: 3, target: 2, time: 30, spacing: 1.1, material: "wood", nest: {w: 3.1, reach: 0.7}, tip: "Roll an egg into the red flame, then into the thorns.", orbs: [{type: "fire_red", ch: 1, a: 134}], seed: 15843, world: 1, intro: {title: "Red flame", line: "Red thorns break eggs. An egg that rolls through the red flame burns every thorn it touches."},
+    id: 2, theme: "hayfield", name: "Haystacks", eggs: 3, target: 2, time: 26, spacing: 1.1, material: "wood", nest: {w: 3.1, reach: 0.7}, tip: "Roll an egg into the red flame, then into the thorns.", orbs: [{type: "fire_red", ch: 1, a: 134}], seed: 15843, world: 1, intro: {title: "Red flame", line: "Red thorns break eggs. An egg that rolls through the red flame burns every thorn it touches."},
     rings: [
       {shape: "hex", gaps: [{a: -5, len: 0.95}], pads: [{a: -106, len: 1.65}]},
       {shape: "hex", gaps: [{a: -149, len: 0.9}], thorns: [{a: 159, n: 3},{a: -180, n: 2}], pads: [{a: -92, len: 1.41},{a: 30, len: 1.19}]},
@@ -22,7 +22,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 3, theme: "pond", name: "Duck Pond", eggs: 3, target: 3, time: 45, spacing: 1.1, material: "wood", nest: {w: 2.9, reach: 0.7}, softCurtain: true, tip: "Burn the curtain: roll an egg into the red flame, then onto the thorns.", portals: [{a: [0,1.75], b: [0,1.75], emit: ["fire_red"], every: 6, pull: 0}], orbs: [{type: "twin", ch: 1, a: -90},{type: "fire_red", ch: 1, a: -15}], seed: 23760, world: 1, intro: {title: "Twin orb", line: "The twin orb splits an egg in two: more eggs home! Then burn the thorn curtain with the red flame."},
+    id: 3, theme: "pond", name: "Duck Pond", eggs: 3, target: 3, time: 40, spacing: 1.1, material: "wood", nest: {w: 2.9, reach: 0.7}, softCurtain: true, tip: "Burn the curtain: roll an egg into the red flame, then onto the thorns.", portals: [{a: [0,1.75], b: [0,1.75], emit: ["fire_red"], every: 6, pull: 0}], orbs: [{type: "twin", ch: 1, a: -90},{type: "fire_red", ch: 1, a: -15}], seed: 23760, world: 1, intro: {title: "Twin orb", line: "The twin orb splits an egg in two: more eggs home! Then burn the thorn curtain with the red flame."},
     rings: [
       {gaps: [{a: 152, len: 0.95}], pads: [{a: -27, len: 1.82}]},
       {gaps: [{a: -143, len: 0.95, curtain: 1}], pads: [{a: -88, len: 1.54},{a: -46, len: 1.01}]},
@@ -30,7 +30,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 4, theme: "windmill", name: "Windmill", eggs: 3, target: 2, time: 40, spacing: 1.05, material: "wood", nest: {w: 2.8, reach: 0.5}, bonus: {kind: "time", s: 30}, tip: "Tap your glow chick next to thorns. The swirl drops an egg two rings lower.", portals: [{a: [-1.47,-0.85], b: [3.29,-1.9]}], orbs: [{type: "hatch_glow", ch: 1, a: 21}], seed: 31708, world: 1, intro: {title: "Glow chick", chick: "glow", line: "The yellow orb hatches a glow chick. Tap it once: a flash burns every thorn near it."},
+    id: 4, theme: "windmill", name: "Windmill", eggs: 3, target: 2, time: 34, spacing: 1.05, material: "wood", nest: {w: 2.8, reach: 0.5}, bonus: {kind: "time", s: 27}, tip: "Tap your glow chick next to thorns. The swirl drops an egg two rings lower.", portals: [{a: [-1.47,-0.85], b: [3.29,-1.9]}], orbs: [{type: "hatch_glow", ch: 1, a: 21}], seed: 31708, world: 1, intro: {title: "Glow chick", chick: "glow", line: "The yellow orb hatches a glow chick. Tap it once: a flash burns every thorn near it."},
     rings: [
       {gaps: [{a: 81, len: 0.9}], pads: [{a: -44, len: 1.87}]},
       {gaps: [{a: 25}], thorns: [{a: 132, n: 3},{a: 57, n: 2}], pads: [{a: -85, len: 1.46},{a: -39, len: 1.05}]},
@@ -39,7 +39,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 5, theme: "redbarn", name: "Big Red Barn", eggs: 3, target: 2, time: 55, spacing: 1.05, material: "wood", boss: "weasel", bossFight: {kind: "weasel", delay: 3, den: {a: 30, hp: 3}, throws: ["thorn"], phases: [{attacks: ["pop"], every: 6},{at: {saved: 1, t: 30}, attacks: ["throw","pop"], every: 7},{at: {saved: 2, t: 55}, attacks: ["throw","pop"], every: 6}]}, nest: {w: 2.8, reach: 0.5}, bonus: {kind: "prize"}, tip: "Papa Rooster chases thieves off. The green flame mends cracks.", orbs: [{type: "hatch_glow", ch: 1, a: 26},{type: "fire_red", ch: 2, a: -14},{type: "fire_green", ch: 3, a: 49}], seed: 39600, world: 1, intro: {title: "Boss: Weasel Raid", line: "When the weasel crouches under a gap, turn that ring away: BONK! Then drop an egg on him."},
+    id: 5, theme: "redbarn", name: "Big Red Barn", eggs: 3, target: 2, time: 48, spacing: 1.05, material: "wood", boss: "weasel", bossFight: {kind: "weasel", delay: 2, den: {a: 30, hp: 3}, throws: ["thorn"], phases: [{attacks: ["pop"], every: 5},{at: {saved: 1, t: 26}, attacks: ["throw","pop"], every: 6},{at: {saved: 2, t: 46}, attacks: ["throw","pop"], every: 5}]}, nest: {w: 2.8, reach: 0.5}, bonus: {kind: "prize"}, tip: "Papa Rooster chases thieves off. The green flame mends cracks.", orbs: [{type: "hatch_glow", ch: 1, a: 26},{type: "fire_red", ch: 2, a: -14},{type: "fire_green", ch: 3, a: 49}], seed: 39600, world: 1, intro: {title: "Boss: Weasel Raid", line: "When the weasel crouches under a gap, turn that ring away: BONK! Then drop an egg on him."},
     rings: [
       {gaps: [{a: -23, len: 0.9}], pads: [{a: -133, len: 1.88}]},
       {gaps: [{a: 47, x: 2}], thorns: [{a: 104, n: 1}], pads: [{a: -87, len: 1.12},{a: 78, len: 1.13}]},
@@ -48,7 +48,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 6, theme: "farm", name: "Midnight Raid", eggs: 5, target: 3, time: 55, spacing: 1.05, material: "wood", boss: "raccoon", bossFight: {kind: "raccoon", delay: 3, phases: [{attacks: []}]}, nest: {w: 2.9}, weather: "fireflies", bonus: {kind: "turns", n: 9}, weasel: {a: 30, delay: 9999}, raccoon: {delay: 3}, tip: "Bandit turns a ring: turn it back, hard!", orbs: [{type: "hatch_glow", ch: 1, a: 101},{type: "fire_red", ch: 2, a: -26},{type: "fire_green", ch: 3, a: 172}], seed: 839417, world: 1, intro: {title: "Boss: Bandit the Raccoon", line: "Turn his ring against him!"},
+    id: 6, theme: "farm", name: "Midnight Raid", eggs: 5, target: 3, time: 55, spacing: 1.05, material: "wood", boss: "raccoon", bossFight: {kind: "raccoon", delay: 2, phases: [{attacks: []}]}, nest: {w: 2.9}, weather: "fireflies", bonus: {kind: "turns", n: 8}, weasel: {a: 30, delay: 9999}, raccoon: {delay: 2}, tip: "Bandit turns a ring: turn it back, hard!", orbs: [{type: "hatch_glow", ch: 1, a: 101},{type: "fire_red", ch: 2, a: -26},{type: "fire_green", ch: 3, a: 172}], seed: 839417, world: 1, intro: {title: "Boss: Bandit the Raccoon", line: "Turn his ring against him!"},
     rings: [
       {gaps: [{a: 123, len: 0.9}], pads: [{a: 3, len: 1.56}]},
       {gaps: [{a: -167, x: 2}], thorns: [{a: -6, n: 2}], pads: [{a: 132, len: 1.47},{a: -77, len: 1.49}]},
@@ -57,7 +57,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 7, theme: "bramble", name: "Bramble Path", eggs: 3, target: 2, time: 50, spacing: 1.05, material: "vine", nest: {w: 2.6}, snake: {delay: 6, speed: 0.4}, bonus: {kind: "turns", n: 11}, tip: "Grab the rock skin, then run every egg down while they are stone.", orbs: [{type: "rockskin", ch: 1, a: -56},{type: "fire_red", ch: 2, a: 58}], seed: 47525, world: 2, intro: {title: "Wild Woods", line: "A snake slides in and hunts your eggs. It crosses a ring only through a gap: turn the gaps away. Rock skin turns every egg to stone."},
+    id: 7, theme: "bramble", name: "Bramble Path", eggs: 3, target: 2, time: 44, spacing: 1.05, material: "vine", nest: {w: 2.6}, snake: {delay: 6, speed: 0.4}, bonus: {kind: "turns", n: 10}, tip: "Grab the rock skin, then run every egg down while they are stone.", orbs: [{type: "rockskin", ch: 1, a: -56},{type: "fire_red", ch: 2, a: 58}], seed: 47525, world: 2, intro: {title: "Wild Woods", line: "A snake slides in and hunts your eggs. It crosses a ring only through a gap: turn the gaps away. Rock skin turns every egg to stone."},
     rings: [
       {mat: "wood", gaps: [{a: 21}], thorns: [{a: 122, n: 1}], pads: [{a: -178, len: 1.34}]},
       {gaps: [{a: 91, x: 2}], thorns: [{a: 21, n: 3},{a: 152, n: 2, side: "out", h: 0.26}], pads: [{a: -24, len: 1.46}]},
@@ -67,7 +67,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 8, theme: "jungle", name: "Jungle Nursery", eggs: 3, target: 2, time: 65, spacing: 1, material: "vine", nest: {w: 2.8}, snake: {delay: 8, speed: 0.42}, bonus: {kind: "prize"}, tip: "The chick is bait: while the snake chases it, move the others.", orbs: [{type: "fire_gold", ch: 1, a: 78},{type: "rockskin", ch: 2, a: 146}], seed: 55435, world: 2, intro: {title: "Sun flame chick", line: "One wave reaches every villain in the vault. It works once.", sun: true},
+    id: 8, theme: "jungle", name: "Jungle Nursery", eggs: 3, target: 2, time: 56, spacing: 1, material: "vine", nest: {w: 2.8}, snake: {delay: 8, speed: 0.42}, bonus: {kind: "prize"}, tip: "The chick is bait: while the snake chases it, move the others.", orbs: [{type: "fire_gold", ch: 1, a: 78},{type: "rockskin", ch: 2, a: 146}], seed: 55435, world: 2, intro: {title: "Sun flame chick", line: "One wave reaches every villain in the vault. It works once.", sun: true},
     rings: [
       {mat: "wood", gaps: [{a: -162}], thorns: [{a: 120, n: 1}]},
       {gaps: [{a: 129, x: 2}], thorns: [{a: 62, n: 3},{a: 59, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: -23, len: 1.06},{a: -71, len: 1.21}]},
@@ -77,7 +77,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 9, theme: "mushroom", name: "Woodcutter Glade", eggs: 3, target: 2, time: 45, spacing: 1, material: "wood", nest: {w: 2.8}, frog: {ch: 2, a: -120, delay: 6, every: 7, sn: 1}, bonus: {kind: "time", s: 35}, tip: "Turn a wall into its tongue: bonk! A flaming egg scares the frog off.", barriers: [{ring: 1, a: 133},{ring: 2, a: -124}], orbs: [{type: "fire_red", ch: 1, a: 164},{type: "rockskin", ch: 3, a: -79}], seed: 63353, world: 2, intro: {title: "The frog", line: "Its tongue snatches eggs! Turn a wall into it: bonk. Wooden walls block eggs: fire burns them."},
+    id: 9, theme: "mushroom", name: "Woodcutter Glade", eggs: 3, target: 2, time: 40, spacing: 1, material: "wood", nest: {w: 2.8}, frog: {ch: 2, a: -120, delay: 4, every: 6, sn: 1}, bonus: {kind: "time", s: 30}, tip: "Turn a wall into its tongue: bonk! A flaming egg scares the frog off.", barriers: [{ring: 1, a: 133},{ring: 2, a: -124}], orbs: [{type: "fire_red", ch: 1, a: 164},{type: "rockskin", ch: 3, a: -79}], seed: 63353, world: 2, intro: {title: "The frog", line: "Its tongue snatches eggs! Turn a wall into it: bonk. Wooden walls block eggs: fire burns them."},
     rings: [
       {shape: "square", gaps: [{a: 169}], thorns: [{a: 76, n: 2}]},
       {shape: "square", gaps: [{a: 26, x: 2},{a: -144}], thorns: [{a: -26, n: 3}], pads: [{a: 161, len: 1.3},{a: 88, len: 1.59}]},
@@ -87,17 +87,17 @@ export const LEVELS = [
     ],
   },
   {
-    id: 10, theme: "jungle", name: "Monkey Business", eggs: 3, target: 2, time: 50, spacing: 1, material: "wood", nest: {w: 2.8}, bonus: {kind: "turns", n: 16}, monkey: {ch: 2, a: -100, delay: 5}, tip: "Flick the ring Coco hangs from: he lets the egg go.", orbs: [{type: "fire_red", ch: 1, a: 36},{type: "rockskin", ch: 3, a: 61}], kits: {delay: 8}, seed: 871091, world: 2, intro: {title: "Coco the Monkey", line: "Coco grabs eggs with his tail and throws banana peels. Flick his ring hard: whoa, off he flies!"},
+    id: 10, theme: "jungle", name: "Monkey Business", eggs: 3, target: 2, time: 48, spacing: 1, material: "wood", nest: {w: 2.8}, bonus: {kind: "turns", n: 14}, monkey: {ch: 2, a: -100, delay: 3}, tip: "Flick the ring Coco hangs from: he lets the egg go.", orbs: [{type: "fire_red", ch: 1, a: 36},{type: "rockskin", ch: 3, a: 61}], kits: {delay: 5}, seed: 871091, world: 2, intro: {title: "Coco the Monkey", line: "Coco grabs eggs with his tail and throws banana peels. Flick his ring hard: whoa, off he flies!"},
     rings: [
       {gaps: [{a: 57}], thorns: [{a: 147, n: 1}]},
       {gaps: [{a: -153, x: 2},{a: -18}], thorns: [{a: -48, n: 1}], pads: [{a: 45, len: 1.32},{a: 107, len: 1.04}]},
       {gaps: [{a: 156},{a: 48}], thorns: [{a: 80, n: 1, kind: "blunt"}], pads: [{a: -87, len: 1.38},{a: 134, len: 1.05}]},
       {gaps: [{a: -21, x: 3, len: 0.7},{a: -148}], thorns: [{a: -48, n: 1},{a: 75, n: 1}], pads: [{a: -115, len: 1.42},{a: 16, len: 1.48}]},
-      {gaps: [{a: 146},{a: 37}], thorns: [{a: 89, n: 1}], pads: [{a: 12, len: 1.42},{a: -52, len: 1.18}], creep: {a0: -99, a1: -81, v: 0.3, rest: 1.8, delay: 4, baby: 1}},
+      {gaps: [{a: 146},{a: 37}], thorns: [{a: 89, n: 1}], pads: [{a: 12, len: 1.42},{a: -52, len: 1.18}], creep: {a0: -99, a1: -81, v: 0.35, rest: 1.5, delay: 3, baby: 1}},
     ],
   },
   {
-    id: 11, theme: "bramble", name: "Twin Fangs", eggs: 3, target: 2, time: 60, spacing: 1, material: "vine", nest: {w: 2.8}, snake: [{delay: 9, speed: 0.35, a: 0},{delay: 18, speed: 0.35, brain: "sneak", a: 125}], bonus: {kind: "turns", n: 13}, tip: "Two snakes. Tap the glow chick as one closes in: the flash stuns it for 3 s.", orbs: [{type: "rockskin", ch: 1, a: 139},{type: "fire_gold", ch: 2, a: 102},{type: "fire_green", ch: 4, a: 81},{type: "hatch_glow", ch: 1, a: 65}], seed: 71272, world: 2,
+    id: 11, theme: "bramble", name: "Twin Fangs", eggs: 3, target: 2, time: 56, spacing: 1, material: "vine", nest: {w: 2.8}, snake: [{delay: 9, speed: 0.35, a: 0},{delay: 18, speed: 0.35, brain: "sneak", a: 125}], bonus: {kind: "turns", n: 12}, tip: "Two snakes. Tap the glow chick as one closes in: the flash stuns it for 3 s.", orbs: [{type: "rockskin", ch: 1, a: 139},{type: "fire_gold", ch: 2, a: 102},{type: "fire_green", ch: 4, a: 81},{type: "hatch_glow", ch: 1, a: 65}], seed: 71272, world: 2,
     rings: [
       {mat: "wood", gaps: [{a: -178}], thorns: [{a: 136, n: 1}]},
       {gaps: [{a: 46, x: 2}], thorns: [{a: 147, n: 3},{a: 171, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: -148, len: 1.32},{a: -37, len: 1.86}]},
@@ -107,7 +107,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 12, theme: "jungle", name: "Serpent Hollow", eggs: 3, target: 2, time: 50, spacing: 1, material: "vine", boss: "snake", bossFight: {kind: "snake", phases: [{},{at: {saved: 1, t: 35}},{at: {saved: 2, t: 70}}]}, nest: {w: 3}, snake: [{delay: 6, speed: 0.31, size: 1.5, len: 1.6, a: 0},{delay: 12, speed: 0.5, size: 0.8, a: 140}], bonus: {kind: "prize"}, tip: "Walls hold the snakes back while the venom works. Count to three, then go.", barriers: [{ring: 2, a: 146}], orbs: [{type: "rockskin", ch: 1, a: 88},{type: "fire_gold", ch: 2, a: -5},{type: "rockskin", ch: 3, a: -164}], seed: 79191, world: 2, intro: {title: "Boss: Serpent Hollow", line: "A big slow snake and a small fast one hunt together. Lure them with a chick, then run in rock skin."},
+    id: 12, theme: "jungle", name: "Serpent Hollow", eggs: 3, target: 2, time: 46, spacing: 1, material: "vine", boss: "snake", bossFight: {kind: "snake", phases: [{},{at: {saved: 1, t: 35}},{at: {saved: 2, t: 70}}]}, nest: {w: 3}, snake: [{delay: 6, speed: 0.31, size: 1.5, len: 1.6, a: 0},{delay: 12, speed: 0.5, size: 0.8, a: 140}], bonus: {kind: "prize"}, tip: "Walls hold the snakes back while the venom works. Count to three, then go.", barriers: [{ring: 2, a: 146}], orbs: [{type: "rockskin", ch: 1, a: 88},{type: "fire_gold", ch: 2, a: -5},{type: "rockskin", ch: 3, a: -164}], seed: 79191, world: 2, intro: {title: "Boss: Serpent Hollow", line: "A big slow snake and a small fast one hunt together. Lure them with a chick, then run in rock skin."},
     rings: [
       {mat: "wood", gear: 1, gaps: [{a: 101}], thorns: [{a: -21, n: 1}]},
       {gear: 2, gaps: [{a: -2, x: 2}], thorns: [{a: -147, n: 3},{a: 148, n: 2, side: "out", h: 0.26, kind: "blunt"}], pads: [{a: -81, len: 1.5},{a: 119, len: 1.87}]},
@@ -117,17 +117,17 @@ export const LEVELS = [
     ],
   },
   {
-    id: 13, theme: "frozen", name: "Frozen Lake", eggs: 3, target: 2, time: 60, spacing: 1.05, material: "wood", nest: {w: 2.6}, snake: {delay: 8, speed: 0.35}, bonus: {kind: "turns", n: 12}, tip: "Arrow rings only turn one way: sometimes the long way round is the safe one.", orbs: [{type: "hourglass", ch: 1, a: 35},{type: "stone", ch: 2, a: -23}], seed: 87150, world: 3, intro: {title: "Frozen Lake", line: "Arrow rings turn only one way, and ice is slippery. The hourglass slows the world and stops the fuse."},
+    id: 13, theme: "frozen", name: "Frozen Lake", eggs: 3, target: 2, time: 54, spacing: 1.05, material: "wood", nest: {w: 2.6}, snake: {delay: 8, speed: 0.35}, bonus: {kind: "turns", n: 11}, tip: "Arrow rings only turn one way: sometimes the long way round is the safe one.", orbs: [{type: "hourglass", ch: 1, a: 35},{type: "stone", ch: 2, a: -23}], seed: 87150, world: 3, intro: {title: "Frozen Lake", line: "Arrow rings turn only one way, and ice is slippery. The hourglass slows the world and stops the fuse."},
     rings: [
       {gaps: [{a: -156}]},
       {mat: "ice", oneway: 1, gaps: [{a: 29, x: 2}], thorns: [{a: 154, n: 2, side: "out", h: 0.26},{a: 92, n: 2, side: "out", h: 0.26}], pads: [{a: -132, len: 1.31}]},
-      {gaps: [{a: -34},{a: -170}], thorns: [{a: -138, n: 2},{a: 67, n: 3}], pads: [{a: 132, len: 1.35}], creep: {a0: 162, a1: 178, v: 0.3, rest: 1.8}},
+      {gaps: [{a: -34},{a: -170}], thorns: [{a: -138, n: 2},{a: 67, n: 3}], pads: [{a: 132, len: 1.35}], creep: {a0: 162, a1: 178, v: 0.35, rest: 1.5}},
       {mat: "ice", oneway: -1, gaps: [{a: 37, x: 3, len: 0.7},{a: 155}], thorns: [{a: -152, n: 2, side: "out", h: 0.26},{a: -32, n: 2, side: "out", h: 0.26}], pads: [{a: 76, len: 1.2}]},
       {gaps: [{a: 123},{a: -6}], thorns: [{a: 53, n: 2},{a: -140, n: 1}], pads: [{a: -171, len: 1.63}]},
     ],
   },
   {
-    id: 14, theme: "blizzard", name: "Icicle Hollow", eggs: 3, target: 2, time: 45, spacing: 1, material: "stone", nest: {w: 2.8}, snake: {delay: 10, speed: 0.35}, bonus: {kind: "time", s: 35}, icicles: {every: 5, delay: 4, big: 3}, tip: "Ice leaves a slippery patch. The frost orb freezes the ring under your egg.", orbs: [{type: "stone", ch: 1, a: -71},{type: "fire_green", ch: 3, a: -81},{type: "frost", ch: 2, a: -166}], kits: {delay: 9}, seed: 95034, world: 3, intro: {title: "Falling ice", line: "An icicle grows over an egg and shakes before it drops: turn the ring above to swing it away. Big chunks freeze a ring."},
+    id: 14, theme: "blizzard", name: "Icicle Hollow", eggs: 3, target: 2, time: 45, spacing: 1, material: "stone", nest: {w: 2.8}, snake: {delay: 10, speed: 0.35}, bonus: {kind: "time", s: 33}, icicles: {every: 5, delay: 4, big: 3}, tip: "Ice leaves a slippery patch. The frost orb freezes the ring under your egg.", orbs: [{type: "stone", ch: 1, a: -71},{type: "fire_green", ch: 3, a: -81},{type: "frost", ch: 2, a: -166}], kits: {delay: 6}, seed: 95034, world: 3, intro: {title: "Falling ice", line: "An icicle grows over an egg and shakes before it drops: turn the ring above to swing it away. Big chunks freeze a ring."},
     rings: [
       {gaps: [{a: 46}], thorns: [{a: 107, n: 1}]},
       {mat: "ice", oneway: -1, gear: 2, gaps: [{a: 106, x: 2}], thorns: [{a: 143, n: 2, side: "out", h: 0.26},{a: 67, n: 2, side: "out", h: 0.26}], pads: [{a: -136, len: 1.85},{a: -13, len: 1.56}]},
@@ -137,7 +137,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 15, theme: "frozen", name: "Duck Creek", eggs: 3, target: 2, time: 60, spacing: 1, material: "wood", nest: {w: 2.8}, weather: "current", weatherOpts: {strength: 0.8}, snake: {delay: 14, speed: 0.33}, octopus: {ch: 3, a: -60, delay: 10, den: true}, bonus: {kind: "prize"}, eggKinds: ["duck"], tip: "The duck egg floats and rides the current. Let it drift to the gap.", orbs: [{type: "water", ch: 2, a: -21},{type: "thunder", ch: 3, a: -170},{type: "hatch_glow", ch: 3, a: 140}], seed: 102948, world: 3,
+    id: 15, theme: "frozen", name: "Duck Creek", eggs: 3, target: 2, time: 54, spacing: 1, material: "wood", nest: {w: 2.8}, weather: "current", weatherOpts: {strength: 0.8}, snake: {delay: 14, speed: 0.33}, octopus: {ch: 3, a: -60, delay: 7, den: true}, bonus: {kind: "prize"}, eggKinds: ["duck"], tip: "The duck egg floats and rides the current. Let it drift to the gap.", orbs: [{type: "water", ch: 2, a: -21},{type: "thunder", ch: 3, a: -170},{type: "hatch_glow", ch: 3, a: 140}], seed: 102948, world: 3,
     rings: [
       {gaps: [{a: 28}], thorns: [{a: 164, n: 1}]},
       {mat: "ice", gaps: [{a: 88, x: 2}], thorns: [{a: 169, n: 2},{a: -141, n: 2, side: "out", h: 0.26}], pads: [{a: -30, len: 1.54},{a: 131, len: 1.11}]},
@@ -147,7 +147,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 16, theme: "blizzard", name: "Pip's Rink", eggs: 3, target: 2, time: 60, spacing: 1, material: "stone", nest: {w: 2.8}, bonus: {kind: "time", s: 50}, penguin: {ch: 2, a: -125, delay: 5}, tip: "Line a gap up in front of Pip: he shoves the egg through it for you.", barriers: [{ring: 3, a: -58}], orbs: [{type: "frost", ch: 2, a: 6},{type: "stone", ch: 3, a: 123}], seed: 918605, world: 3, intro: {title: "Pip the Penguin", line: "Pip belly-slides on the ice and shoves eggs along. Turn a wall or a sponge into his path: bonk!"},
+    id: 16, theme: "blizzard", name: "Pip's Rink", eggs: 3, target: 2, time: 52, spacing: 1, material: "stone", nest: {w: 2.8}, bonus: {kind: "time", s: 42}, penguin: {ch: 2, a: -125, delay: 3}, tip: "Line a gap up in front of Pip: he shoves the egg through it for you.", barriers: [{ring: 3, a: -58}], orbs: [{type: "frost", ch: 2, a: 6},{type: "stone", ch: 3, a: 123}], seed: 918605, world: 3, intro: {title: "Pip the Penguin", line: "Pip belly-slides on the ice and shoves eggs along. Turn a wall or a sponge into his path: bonk!"},
     rings: [
       {gaps: [{a: 44}], thorns: [{a: 100, n: 2}]},
       {mat: "ice", gaps: [{a: 151, x: 2}], thorns: [{a: -141, n: 2}], pads: [{a: 105, len: 1.46}]},
@@ -157,7 +157,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 17, theme: "frozen", name: "Drifting Nest", eggs: 3, target: 2, time: 65, spacing: 1, material: "wood", nest: {w: 2.7, amp: 1.3, period: 8, pattern: "slide"}, weather: "current", weatherOpts: {strength: 0.7}, bonus: {kind: "turns", n: 13}, icicles: {every: 6, delay: 6, big: 3}, tip: "The ice ring has one gap. Drill a closer one with the purple chick, then drop fast: it freezes over in 6 s.", portals: [{a: [0,1.65], b: [0,1.65], emit: ["hatch_pick"], every: 9, pull: 0}], orbs: [{type: "hourglass", ch: 2, a: -112},{type: "thunder", ch: 4, a: 120},{type: "frost", ch: 3, a: -67},{type: "hatch_pick", ch: 1, a: -178}], seed: 110881, world: 3, intro: {title: "Drill Chick", chick: "pick", line: "Hard ice is too tough for eggs. The purple orb hatches the Drill Chick: tap it on the ice and it drills a hole that freezes over 6 s later."},
+    id: 17, theme: "frozen", name: "Drifting Nest", eggs: 3, target: 2, time: 58, spacing: 1, material: "wood", nest: {w: 2.7, amp: 1.3, period: 8, pattern: "slide"}, weather: "current", weatherOpts: {strength: 0.7}, bonus: {kind: "turns", n: 12}, icicles: {every: 5, delay: 4, big: 3}, tip: "The ice ring has one gap. Drill a closer one with the purple chick, then drop fast: it freezes over in 6 s.", portals: [{a: [0,1.65], b: [0,1.65], emit: ["hatch_pick"], every: 9, pull: 0}], orbs: [{type: "hourglass", ch: 2, a: -112},{type: "thunder", ch: 4, a: 120},{type: "frost", ch: 3, a: -67},{type: "hatch_pick", ch: 1, a: -178}], seed: 110881, world: 3, intro: {title: "Drill Chick", chick: "pick", line: "Hard ice is too tough for eggs. The purple orb hatches the Drill Chick: tap it on the ice and it drills a hole that freezes over 6 s later."},
     rings: [
       {gaps: [{a: 1}], thorns: [{a: 65, n: 2}]},
       {mat: "ice", ice: true, gaps: [{a: 117}], pads: [{a: -86, len: 1.25},{a: 62, len: 1.6}]},
@@ -168,7 +168,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 18, theme: "blizzard", name: "The Blizzard", eggs: 3, target: 2, time: 70, spacing: 1, material: "stone", boss: "blizzard", bossFight: {kind: "blizzard", delay: 4, gale: 5, gecko: {delay: 3, dir: 1}, phases: [{attacks: ["gale"], every: 5},{at: {saved: 1, t: 30}, attacks: ["gale","freeze"], every: 4.5},{at: {saved: 2, t: 60}, attacks: ["icicles","gale","freeze","icicles"], every: 3.8}]}, nest: {w: 2.9}, bonus: {kind: "time", s: 60}, tip: "His icy feet make eggs slide. A licked egg is stuck, but uncrackable.", orbs: [{type: "hourglass", ch: 1, a: 139},{type: "stone", ch: 3, a: -23},{type: "fire_green", ch: 4, a: 133},{type: "frost", ch: 2, a: 148}], seed: 118792, world: 3, intro: {title: "Boss: Baron von Brr", line: "A frost gecko crawls in after your eggs. His lick cracks an egg and freezes it solid."},
+    id: 18, theme: "blizzard", name: "The Blizzard", eggs: 3, target: 2, time: 62, spacing: 1, material: "stone", boss: "blizzard", bossFight: {kind: "blizzard", delay: 3, gale: 5, gecko: {delay: 2, dir: 1}, phases: [{attacks: ["gale"], every: 4.5},{at: {saved: 1, t: 26}, attacks: ["gale","freeze"], every: 4},{at: {saved: 2, t: 52}, attacks: ["icicles","gale","freeze","icicles"], every: 3.4}]}, nest: {w: 2.9}, bonus: {kind: "time", s: 52}, tip: "His icy feet make eggs slide. A licked egg is stuck, but uncrackable.", orbs: [{type: "hourglass", ch: 1, a: 139},{type: "stone", ch: 3, a: -23},{type: "fire_green", ch: 4, a: 133},{type: "frost", ch: 2, a: 148}], seed: 118792, world: 3, intro: {title: "Boss: Baron von Brr", line: "A frost gecko crawls in after your eggs. His lick cracks an egg and freezes it solid."},
     rings: [
       {gaps: [{a: 64}], thorns: [{a: -163, n: 2}]},
       {mat: "ice", oneway: 1, gaps: [{a: 96, x: 2}], thorns: [{a: -13, n: 2, side: "out", h: 0.26},{a: -93, n: 2, side: "out", h: 0.26}], pads: [{a: 169, len: 1.63},{a: -98, len: 1.58}]},
@@ -179,7 +179,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 19, theme: "crystal", name: "Crystal Caves", eggs: 3, target: 2, time: 115, spacing: 1, material: "stone", nest: {w: 2.8}, bonus: {kind: "orbs"}, icicles: {every: 7, delay: 8, big: 4}, eggKinds: ["quail"], tip: "Only the quail fits a grate. Send it for the flame: the curtain must burn for the others.", portals: [{a: [0,2.65], b: [0,2.65], emit: ["fire_red"], every: 7, pull: 0},{a: [-3.16,-1.82], b: [3.56,-2.99], emit: ["fire_green","bubble"], every: 9}], orbs: [{type: "fire_red", ch: 2, a: 157},{type: "twin", ch: 3, a: 112}], kits: {delay: 16, n: 2}, seed: 126707, world: 4, intro: {title: "Crystal Caves", line: "Grates let only the little quail egg through. Portals suck in eggs from every side."},
+    id: 19, theme: "crystal", name: "Crystal Caves", eggs: 3, target: 2, time: 100, spacing: 1, material: "stone", nest: {w: 2.8}, bonus: {kind: "orbs"}, icicles: {every: 6, delay: 6, big: 4}, eggKinds: ["quail"], tip: "Only the quail fits a grate. Send it for the flame: the curtain must burn for the others.", portals: [{a: [0,2.65], b: [0,2.65], emit: ["fire_red"], every: 7, pull: 0},{a: [-3.16,-1.82], b: [3.56,-2.99], emit: ["fire_green","bubble"], every: 9}], orbs: [{type: "fire_red", ch: 2, a: 157},{type: "twin", ch: 3, a: 112}], kits: {delay: 10, n: 2}, seed: 126707, world: 4, intro: {title: "Crystal Caves", line: "Grates let only the little quail egg through. Portals suck in eggs from every side."},
     rings: [
       {gaps: [{a: 66}]},
       {gaps: [{a: 97, x: 2},{a: 56, grate: 1}], thorns: [{a: -8, n: 2},{a: -20, n: 2, side: "out", h: 0.26}], pads: [{a: -144, len: 1.81}]},
@@ -189,7 +189,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 20, theme: "crystal", name: "Portal Hall", eggs: 3, target: 2, time: 55, spacing: 1, material: "stone", nest: {w: 2.8}, weather: "current", weatherOpts: {strength: 0.6}, bonus: {kind: "turns", n: 12}, eggKinds: ["duck"], tip: "Three portals, three routes. Pick the one that skips the thorns.", portals: [{a: [1.43,-0.82], b: [-3.16,-1.82], emit: ["bubble","thorn"], every: 9},{a: [-2.49,-0.91], b: [4.03,2.32], emit: ["fire_red","magnet"], every: 10},{a: [3.43,1.25], b: [-2.32,-4.03], emit: ["twin"], every: 12}], orbs: [{type: "magnet", ch: 1, a: 78}], seed: 134626, world: 4,
+    id: 20, theme: "crystal", name: "Portal Hall", eggs: 3, target: 2, time: 48, spacing: 1, material: "stone", nest: {w: 2.8}, weather: "current", weatherOpts: {strength: 0.6}, bonus: {kind: "turns", n: 11}, eggKinds: ["duck"], tip: "Three portals, three routes. Pick the one that skips the thorns.", portals: [{a: [1.43,-0.82], b: [-3.16,-1.82], emit: ["bubble","thorn"], every: 9},{a: [-2.49,-0.91], b: [4.03,2.32], emit: ["fire_red","magnet"], every: 10},{a: [3.43,1.25], b: [-2.32,-4.03], emit: ["twin"], every: 12}], orbs: [{type: "magnet", ch: 1, a: 78}], seed: 134626, world: 4,
     rings: [
       {gaps: [{a: 52}], thorns: [{a: 6, n: 2}]},
       {gaps: [{a: -23, x: 2}], thorns: [{a: -164, n: 2},{a: -168, n: 2, side: "out", h: 0.26}], pads: [{a: 10, len: 1.08}]},

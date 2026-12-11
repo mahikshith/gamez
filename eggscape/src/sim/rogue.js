@@ -14,7 +14,7 @@
 //   effect  : FROST   the ring the leader stands on freezes stiff for `lock` s: it cannot be turned.
 //             BOOM    a blast on the mark: eggs within `shoveR` m are shoved away from it; thorns within `thornR` m are
 //                     blown off (the player's gain: a blast can be baited onto a thorn).
-//             TWISTER the ring the leader stands on turns an eighth of a turn by itself (one way, then the other).
+//             TWISTER the ring the leader stands on turns a sixth of a turn by itself (2026-12-11; was an eighth) (one way, then the other).
 //   brawl   : (VILLAIN BRAWL, mykee 2026-12-04 03:25: "villain brawl could also be introduced into the farm trail itself")
 //             a throw does not know friend from foe. A villain with its head or body within `vsR` m of the mark takes the
 //             throw's own status for `vsT` s: FROST freezes it where it is, BOOM knocks it out, TWISTER leaves it dizzy.
@@ -40,13 +40,17 @@ import { Vec2 } from 'planck';
 
 export const ROGUE = {
   perch: 1.05, // m outside the outer ring's reach (PERCH has each layout's own)
-  first: 4, every: 6.5, warn: 1.5, fly: 0.5,
-  mode: { easy: { every: 1.35, warn: 1.3, hold: 0.75 }, medium: { every: 1, warn: 1, hold: 1 }, hard: { every: 0.82, warn: 0.85, hold: 1.1 } },
-  freeze: { lock: 4.5 },
-  bomb: { thornR: 1.2, shoveR: 2.0, push: 3.4, curtainR: 1.35 },
+  // 2026-12-11 (mykee 13:12: "even the power chicks with masks on make them even more bit aggressive"): the first throw
+  // sooner (first 4 -> 3 s), throws closer together (every 6.5 -> 5.3 s; Easy x1.35 -> x1.2, Hard x0.82 -> x0.75), and each
+  // throw hits harder (Frost holds 4.5 -> 5.2 s, Boom shoves 3.4 -> 3.9, Twister turns an eighth -> a sixth; Easy's hold
+  // x0.75 -> x0.85). The warning (warn x mode) is as it was: what the player has learned to read never gets shorter.
+  first: 3, every: 5.3, warn: 1.5, fly: 0.5,
+  mode: { easy: { every: 1.2, warn: 1.3, hold: 0.85 }, medium: { every: 1, warn: 1, hold: 1 }, hard: { every: 0.75, warn: 0.85, hold: 1.1 } },
+  freeze: { lock: 5.2 },
+  bomb: { thornR: 1.2, shoveR: 2.0, push: 3.9, curtainR: 1.35 },
   vsR: 0.95, vsT: 4, vsPts: 150, vs: { freeze: 'ice', bomb: 'out', tornado: 'spin' }, // the brawl: what a throw does to a villain on the mark
-  tornado: { spin: Math.PI / 4 },
-  daze: 5, dazeMax: 8, // struck by a chick whose power has no hold time of its own; the longest a strike dazes it
+  tornado: { spin: Math.PI / 3 },
+  daze: 4.5, dazeMax: 7, /* (2026-12-11: was 5 / 8) */ // struck by a chick whose power has no hold time of its own; the longest a strike dazes it
   pts: 200,
 };
 export const ROGUE_KINDS = ['freeze', 'bomb', 'tornado'];

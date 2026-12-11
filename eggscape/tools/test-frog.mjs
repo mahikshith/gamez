@@ -101,7 +101,7 @@ const run = (s, sec, on) => { for (let i = 0; i < sec / DT && s.state === 'play'
   ok(why === 'dizzy' && e.hc === 0, 'its ring turned briskly: dizzy, it spits the egg (' + why + ')');
 }
 
-// ---- 5. fair: Easy snatches once a level, never in the last seconds, rewind is exact
+// ---- 5. fair: Easy snatches at most twice a level (2026-12-11: was once; mykee wants Easy challenging too), never in the last seconds, rewind is exact
 {
   const cnt = (mode, time, sn) => {
     const s = new Sim(studio(R(90, 90, 90, 90), { ch: 2, a: -100, delay: 99, every: 99, sn }, { time }), { mode });
@@ -114,7 +114,7 @@ const run = (s, sec, on) => { for (let i = 0; i < sec / DT && s.state === 'play'
     }
     return n;
   };
-  ok(cnt('easy', 0) === 1, 'Easy: one snatch a level');
+  ok(cnt('easy', 0) === FROG_MODE.easy.snMax && FROG_MODE.easy.snMax === 2 && FROG_MODE.easy.snCD > FROG_MODE.medium.snCD, 'Easy: two snatches a level at most, a longer cooldown than Medium (2026-12-11: was one)');
   ok(cnt('medium', 0) >= 2, 'Medium: more than one, with a cooldown between');
   ok(cnt('hard', 0, 1) === 1, 'a level\'s frog.sn caps it (its first level: one snatch, even on Hard)');
   const s = new Sim(studio(R(90, 90, 90, 90), { ch: 2, a: -100, delay: 99, every: 99 }, { time: 60 }), {});

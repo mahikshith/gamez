@@ -72,9 +72,12 @@ export const FROG_CHEEK = { f: 0.3, u: 0.3 };
 // Hard every 0.8, hunt 1. The tells (warn, snWarn) are unchanged. Medium's every stays 1 and Hard's snatch numbers stay:
 // faster hops there cost L52 its planner proof (Medium every 0.9 / 0.95, Hard snReach 1.65 + snCD 5.5 did not prove).
 export const FROG_MODE = {
-  easy: { every: 1.4, lick: 1.6, tongue: 1.1, warn: 1.3, snReach: 1.2, snWarn: 1.4, snCD: 99, snMax: 1, dizzy: 10, scoot: 3.4, hunt: 1 },
-  medium: { every: 1, lick: 1, tongue: 1.5, warn: 1, snReach: 1.55, snWarn: 0.95, snCD: 7, snMax: 3, dizzy: 14, scoot: 1.7, hunt: 0.85 },
-  hard: { every: 0.76, lick: 0.8, tongue: 1.6, warn: 0.85, snReach: 1.55, snWarn: 0.8, snCD: 6, snMax: 4, dizzy: 18, scoot: 1.25, hunt: 0.8 },
+  easy: { every: 1.25, lick: 1.4, tongue: 1.1, warn: 1.3, snReach: 1.2, snWarn: 1.4, snCD: 14, snMax: 2, dizzy: 10, scoot: 2.8, hunt: 1 },
+  medium: { every: 1, lick: 1, tongue: 1.5, warn: 1, snReach: 1.55, snWarn: 0.95, snCD: 6, snMax: 3, dizzy: 14, scoot: 1.7, hunt: 0.85 },
+  hard: { every: 0.76, lick: 0.8, tongue: 1.6, warn: 0.85, snReach: 1.55, snWarn: 0.8, snCD: 5, snMax: 5, dizzy: 18, scoot: 1.25, hunt: 0.8 },
+  // (2026-12-11, mykee: every villain but the snakes more aggressive, Easy too: Easy every 1.4 -> 1.25, lick 1.6 -> 1.4, scoot
+  // 3.4 -> 2.8, a second snatch 14 s after the first (was one a level); Medium snCD 7 -> 6; Hard snCD 6 -> 5, snMax 4 -> 5.
+  // Its warnings (warn, snWarn) are as they were)
 };
 const CAT_FROG = 256, MASK_FROG = 2; // collides with eggs only (CAT.EGG = 2, and sim.js adds this category to the egg mask)
 // polygons in the frog's frame (x along the surface, y out of it, feet at y = 0): a dome when sitting on a floor,

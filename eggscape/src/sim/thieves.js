@@ -50,21 +50,21 @@ export const HUNT = {
   sneak: m3(0.6, 0.8, 1.0), // m/s back to the gap with the egg
   leap: m3(0.8, 0.6, 0.5), // flight through a gap (s)
   lunge: 0.32, hop: 0.45, bonk: 1.0, hurt: 0.5, stunned: 2.2, stash: 0.6, laugh: 0.9, in: 0.8, drop: 0.35,
-  trap: m3(5.5, 4.2, 3.4), // s trapped
-  hold: m3(2.6, 0, 0), // s it carries an egg before letting go by itself (0 = all the way to the den)
-  next: 1.7, // s between hunts (x rest; 2026-12-11: was 2.4)
-  away: m3(14, 10, 8), // s a hit level weasel hides in its den
-  wriggle: m3(6, 8, 11), // s an egg in a level thief's den wriggles free on its own (2026-11-20: no endless loop)
+  trap: m3(4.8, 3.6, 3.0), // s trapped (2026-12-11 mykee "more aggressive ... more persistent": was 5.5 / 4.2 / 3.4)
+  hold: m3(3.2, 0, 0), // s it carries an egg before letting go by itself (0 = all the way to the den; 2026-12-11: Easy was 2.6)
+  next: 1.4, // s between hunts (x rest; 2026-12-11: was 2.4, then 1.7)
+  away: m3(11, 8, 6.5), // s a hit level weasel hides in its den (2026-12-11: was 14 / 10 / 8)
+  wriggle: m3(7, 9, 12), // s an egg in a level thief's den wriggles free on its own (2026-11-20: no endless loop; 2026-12-11: was 6 / 8 / 11)
   wriggleBoss: m3(12, 15, 19), // the same in a boss's den
   trapR: 1.8, sneakMax: 2.5, far: 1.7, near: 0.2,
 };
 export const ROLL = {
   speed: 0.75, flee: 1.8, // m/s
-  push: m3(0.22, 0.3, 0.36), // m/s rolling an egg
+  push: m3(0.26, 0.34, 0.4), // m/s rolling an egg (2026-12-11: was 0.22 / 0.3 / 0.36)
   brace: 0.9, // s the telegraph behind the egg (0.8.19: x DYN.rat tell)
-  hold: m3(4.5, 0, 0), // Easy: gives up a push after this long
-  next: 3, // s between pushes (0.8.19: x DYN.rat rest)
-  scare: m3(9, 6, 5), // s hiding after light or water
+  hold: m3(5.5, 0, 0), // Easy: gives up a push after this long (2026-12-11: was 4.5)
+  next: 2.4, // s between pushes (0.8.19: x DYN.rat rest; 2026-12-11: was 3)
+  scare: m3(7.5, 5, 4.2), // s hiding after light or water (2026-12-11: was 9 / 6 / 5)
   stunned: 2.2, hurt: 0.4, cross: 0.9, stash: 0.7, in: 0.7,
   far: 3.2, // m: eggs further than this along the floor it ignores
   wet: 0.75, // m: a water egg or water orb this close scares it

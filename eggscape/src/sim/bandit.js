@@ -69,15 +69,14 @@ export const BAND = {
   pryR: 1.9, pry: m3(36, 44, 50), pryT: 12,
   pryDry: 1.6, // s a crank bout for nothing is this short when every egg is out of his reach (the pry is next)
   pryCalm: 3, // s after a pry the eggs he tipped out tumble by him (no bump)
-  pryAfter: m3(10, 7, 5), // (2026-12-11: was 15 / 12 / 9)
-  pryAfter0: 0, // s after he bags an egg before he pries again (pacing: an idle player is not stripped bare at once)
+  pryAfter: m3(8, 6, 4.5), // s after he bags an egg before he pries again (pacing: an idle player is not stripped bare at once; 2026-12-11: was 15 / 12 / 9, then 10 / 7 / 5)
   sit: 2.1, // s sitting after a grab or a shake before the next crank (x rest)
   tease: 1.9, // s sitting with nothing to take before he cranks again (there is always a ring to shake; x rest)
   spit: 1.3, // s spitting in his paws (the telegraph; x tell)
   brace: 0.35, // 0.8.19: his ring turned against him this share of a shake: he notes it and changes plan (B.push)
   notice: 0.6, // s an egg must lie in his reach while he sits or spits before he goes for it (x snatch)
   eye: 1.1, // s 0.8.19 the pursuit's telegraph: he rises, leans and locks eyes on the ring he is going to (x tell)
-  crank: m3(5, 7, 9), // deg/s he turns his ring (x tempo; 2026-12-09: 4/5/6 was too gentle to worry anyone)
+  crank: m3(6, 8, 10), // deg/s he turns his ring (x tempo; 2026-12-09: 4/5/6 was too gentle to worry anyone; 2026-12-11: was 5 / 7 / 9)
   crankT: m3(6, 7, 8), // s a crank bout lasts at most
   crankIn: 0.5, // s his crank eases in
   dryT: 2.6, // s 0.8.19: a crank bout on a floor with no egg on it ends this soon (then he may go after the eggs)
@@ -92,10 +91,8 @@ export const BAND = {
   hop: 1.25, // s the hop to the next perch (/ tempo)
   fall: 1.5, // s the fall to the yard
   dizzy: 1.3, whistle: 1.7, call: 0.55, // s; the weasel is called this far into the whistle
-  hunt: m3(14, 18, 22), // (2026-12-11: was 10 / 13 / 16)
-  hunt0: 0, // s the weasel he whistles up hunts before it is sent home (2026-12-09: a little longer, a real raid)
-  whistleAt: m3(9, 6, 4), // (2026-12-11 mykee: "it is taking too much time for it to come out of the den": was 16 / 11 / 8)
-  whistle0: 0, // 0.8.23 s into the level: not yet hurt by then, he whistles all the same (the weasel is never left out of the fight); 2026-12-09 (mykee: "the weasel never comes out of the den ... not aggressive at all, even on Medium I could easily pass"): 40/30/24 s was longer than most runs, so it came early now
+  hunt: m3(16, 20, 24), // s the weasel he whistles up hunts before it is sent home (2026-12-09: a little longer, a real raid; 2026-12-11: was 10 / 13 / 16, then 14 / 18 / 22)
+  whistleAt: m3(7, 5, 3.5), // 0.8.23 s into the level: not yet hurt by then, he whistles all the same (the weasel is never left out of the fight); 2026-12-09 (mykee: "the weasel never comes out of the den ... not aggressive at all, even on Medium I could easily pass"): 40/30/24 s was longer than most runs, so it came early now; 2026-12-11 (mykee: "it is taking too much time for it to come out of the den"): 16 / 11 / 8, then 9 / 6 / 4, now 7 / 5 / 3.5
   dash: m3(2.4, 2.8, 3.1), // m/s he scurries on the yard to catch an egg falling his side
   catchR: 0.55, catchH: 0.8, // m: he catches an egg this close to his sack's mouth (this high over the yard)
   stuff: 0.65, laugh: 1.0, // s (on the yard)
