@@ -1,4 +1,5 @@
 // Eggscape: game shell. Screens, input, camera, events -> VFX/SFX/score, HUD.
+import './polyfill.js'; // first: canvas roundRect on old WebViews (phone lab, 2026-12-11)
 import { Sim, DT, LEGACY_ORB, EAGLE_LEN, REWIND_S, SCARE_S, isHardLevel } from './sim/sim.js';
 import { hintSearch, actSteps, value as searchValue, actions as searchActions, act as searchAct } from './sim/search.js';
 import { RING_TH, clamp, lerp } from './sim/geom.js';
@@ -150,6 +151,7 @@ for (const P of [typeof CanvasRenderingContext2D !== 'undefined' && CanvasRender
 }
 
 const DEV = typeof __DEV__ !== 'undefined' ? __DEV__ : true;
+const PHONE_LAB = typeof __LAB__ !== 'undefined' && __LAB__; // the phone lab's build (tools/phone-lab.cjs): release behaviour, plus window.__egg for the lab to drive
 const PREVIEW = typeof __PREVIEW__ !== 'undefined' ? __PREVIEW__ : ''; // a show build (tools/build.mjs EGG_PREVIEW): opens on one page, saves nothing
 // playtest build (build.mjs --test): every level, booster and skin unlocked, plenty of coins
 const TEST = typeof __TEST__ !== 'undefined' && __TEST__;
@@ -7207,7 +7209,8 @@ function drawMapInvite(nx) {
 function sideTag(q, y, t, calm, vt) {
   const u = ui.u, bob = calm ? 0 : -Math.abs(Math.sin(t * 2.4 + q.w)) * 3.5 * u, txt = 'BONUS', ts = 15 * u; // (15: the map's own small size)
   const tw = ui.measure(txt, ts), ph = 24 * u, pw = tw + 36 * u, cy = y + bob - q.R - 17 * u;
-  if (cy - ph / 2 < Math.max(vt, ui.A.y) + 2 * u || cy + ph / 2 + 5 * u > ui.A.y1 - 2 * u) return; // (never under the header, never cut by the screen's foot: 2026-12-08, a map scrolled to a trail's puzzle)
+  const foot = G.mapView && G.mapView.hud != null ? G.mapView.hud - 4 * u : ui.A.y1 - 2 * u; // (phone lab 2026-12-11: nor under the gear and PLAY at the foot)
+  if (cy - ph / 2 < Math.max(vt, ui.A.y) + 2 * u || cy + ph / 2 + 5 * u > Math.min(ui.A.y1 - 2 * u, foot)) return; // (never under the header, never cut by the screen's foot: 2026-12-08, a map scrolled to a trail's puzzle)
   const SA = ui.A || { x: 0, x1: ui.w }, x0 = clamp(q.x - pw / 2, SA.x + 4 * u, SA.x1 - pw - 4 * u), k = calm ? 1 : 0.85 + 0.15 * Math.sin(t * 3 + q.w); // (2026-12-08: a door near the screen's edge keeps its tag on the screen; the point stays over the door)
   ctx.save();
   ctx.beginPath(); ctx.roundRect(x0, cy - ph / 2, pw, ph, ph / 2); ctx.fillStyle = 'rgba(58,22,92,0.94)'; ctx.fill();
@@ -15759,7 +15762,7 @@ function drawTitle() {
   // spans the page column, the buttons' own edges, and stands clear under the Settings button; nothing shares its
   // row any more (Unlock all moved down into the button block). Shorter screens keep the title between the corners.
   const tall = !wide && A.h >= A.w * 1.9, SETZ = A.w < 380 ? 44 : Math.max(40 * u, 48), SETO = A.w < 380 ? 0 : 10 * u; // SETZ (lint819): the Settings corner button, a thumb's 48 px at least; SETO: its corner gap, smaller on a narrow phone so it clears the logo
-  const logoS = tall ? bw / 5.02 : wide ? Math.min(80 * u, A.w * 0.5 / 7.3, A.h / 5.4) : Math.min(66 * u, A.w / 7.3, A.h / 6);
+  const logoS = tall ? bw / 5.02 : wide ? Math.min(80 * u, A.w * 0.5 / 7.3, A.h / 5.4) : Math.min(66 * u, A.w / 7.3, A.h / 6, (A.w - 2 * (SETO + SETZ + 6 * u)) / 5.02); // (phone lab 2026-12-11: on a 320 px phone the title's E sat under the Settings corner; the title spans ~5 x its size, so it stays between the corners)
   const ty = tall ? A.y + 20 * u + SETZ + logoS * 0.57 : A.y + Math.max(16 * u + logoS / 2, Math.min(A.h * 0.12, 72 * u));
   const opw = !!G.opening && (G.opening.word() || G.opening.covers()); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
   const logo = drawLogo(ctx, 'EGGSCAPE', lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
@@ -15984,7 +15987,7 @@ function drawTrailMap(w, sx, sy, active) {
   if (TOOK && (calm || t - TOOK.t0 > TRAIL_TAKE_T)) { G.trailTook = TOOK = null; }
   const DUE = live && !sliding && !MO && !walk && !TOOK ? TRL.trailOfferDue(save, w) : null;
   const tapOk = !sliding && !MO && !DUE && !TOOK;
-  if (!active) ui.button('trail:' + w, '', PL.x0, PL.y0, PL.w, PL.h, { ghost: true }); // (off it: a tap anywhere on the trail goes onto it)
+  if (!active) { const B0 = ui.xf.box, hud = G.mapView && G.mapView.hud != null ? G.mapView.hud : Math.min(ctaY, A.y1 - pad - 56 * u); ui.xf.box = { ...B0, y1: Math.min(B0.y1, hud - 6 * u) }; ui.button('trail:' + w, '', PL.x0, PL.y0, PL.w, PL.h, { ghost: true }); ui.xf.box = B0; } // (off it: a tap anywhere on the trail goes onto it; phone lab 2026-12-11: never under the gear or PLAY at the foot)
   const guardsNow = []; // where the guardians stand this frame (the land's birds read last frame's: G.trailGuards)
   if (live) {
     // the walked part in gold; the way on glows (the map's own lead)
@@ -16734,7 +16737,10 @@ function drawLevels() {
   const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u; // 0.8.16: on the page column, clear of the bottom edge
   const tapBot = ctaOn && !wide ? ctaY - 6 * u : vb; // stops under the PLAY bar keep no tap target
   const wmY = (ctaOn ? ctaY - 12 * u : vb - 16 * u) - 46 * u, wmX = waitShown() ? A.x1 - pad - waitMarkW(46 * u) : Infinity; // 0.8.17: nor under the gift mark (waitMark below)
-  G.mapView = { vt, vb: tapBot, cta: ctaOn ? { x: ctaX, y: ctaY, w: ctaW, h: ctaH } : null }; // QA: the part of the map that shows
+  G.mapView = { vt, vb: tapBot, cta: ctaOn ? { x: ctaX, y: ctaY, w: ctaW, h: ctaH } : null, // QA: the part of the map that shows
+    hud: ctaOn && !(wide && TELL_UP) ? ctaY : !TELL_UP && !G.mapFin ? A.y1 - pad - 56 * u : vb }; // (phone lab 2026-12-11: the top of the foot's buttons, the gear and PLAY: no tap area or tag of the map's lies under them)
+  const ZB = L.S > 0 && !G.mapFin && !TELL_UP && !G.trailView ? (() => { const bs = Math.max(44 * u, 46), gap = 8 * u, zx = A.x1 - pad - bs + 2 * u, zyB = (waitShown() ? wmY - 10 * u : ctaOn ? ctaY - 14 * u : A.y1 - pad - 64 * u) - 2 * bs - gap; return { x: zx, y: zyB, w: bs, h: 2 * bs + gap }; })() : null; // the + and - column (drawn below, same numbers)
+  const underZoom = (x0, y0, x1, y1) => { if (!ZB) return false; const X = ui.xf; if (X) { x0 = x0 * X.s + X.dx; x1 = x1 * X.s + X.dx; y0 = y0 * X.s + X.dy; y1 = y1 * X.s + X.dy; } return x1 > ZB.x - 6 * u && x0 < ZB.x + ZB.w + 6 * u && y1 > ZB.y - 6 * u && y0 < ZB.y + ZB.h + 6 * u; }; // (map space to the screen's, as ui.xf records it; phone lab 2026-12-11: a door or stop gliding under them keeps no tap target there)
   // a place's landmarks (0.8.7 the Farm, 0.8.10 the Crystal Caves, 0.8.12 the Volcano and the Vault): scenery beside the
   // road, drawn far to near; the level to play's landmark glows. 0.8.14: they are no longer the buttons (mykee: the hen
   // stood on the road by one landmark while its level's sign stood at another); the stop is the nest on the road
@@ -16797,7 +16803,7 @@ function drawLevels() {
     let tb = ctaOn && wide && x1 > ctaX - 6 * u ? Math.min(tapBot, ctaY - 6 * u) : tapBot;
     if (x1 > wmX - 6 * u && y1 > wmY - 6 * u) tb = Math.min(tb, wmY - 6 * u);
     let p = 0;
-    if (state !== 'far' && y0 >= vt + 2 * u && y1 <= tb) { // a stop half under the header or the PLAY bar keeps no tap target
+    if (state !== 'far' && y0 >= vt + 2 * u && y1 <= tb && !underZoom(x0, y0, x1, y1)) { // a stop half under the header or the PLAY bar keeps no tap target
       ui.button('lv:' + i, '', x0, y0, x1 - x0, y1 - y0, { ghost: true, disabled: !open });
       p = calm ? 0 : ui.pressAmt('lv:' + i, ui.pressedId === 'lv:' + i);
     }
@@ -16829,7 +16835,7 @@ function drawLevels() {
     let tb = tapBot; if (b.x1 > wmX - 6 * u && by1 > wmY - 6 * u) tb = Math.min(tb, wmY - 6 * u); if (ctaOn && wide && b.x1 > ctaX - 6 * u) tb = Math.min(tb, ctaY - 6 * u);
     let p = 0;
     if (st !== 'locked' && !rv && !G.sideWalk) {
-      const id = 'sq:' + q.w, ok = (r) => r.y0 >= vt + 2 * u && r.y1 <= tb && !(ctaOn && wide && r.x1 > ctaX - 6 * u && r.y1 > ctaY - 6 * u) && !(r.x1 > wmX - 6 * u && r.y1 > wmY - 6 * u) && !ui.buttons.some((ob) => /^(lv|tr):/.test(ob.id) && r.x1 > ob.x && r.x0 < ob.x + ob.w && r.y1 > ob.y && r.y0 < ob.y + ob.h);
+      const id = 'sq:' + q.w, ok = (r) => r.y0 >= vt + 2 * u && r.y1 <= tb && !underZoom(r.x0, r.y0, r.x1, r.y1) && !(ctaOn && wide && r.x1 > ctaX - 6 * u && r.y1 > ctaY - 6 * u) && !(r.x1 > wmX - 6 * u && r.y1 > wmY - 6 * u) && !ui.buttons.some((ob) => /^(lv|tr):/.test(ob.id) && r.x1 > ob.x && r.x0 < ob.x + ob.w && r.y1 > ob.y && r.y0 < ob.y + ob.h);
       const D = { x0: b.x0, x1: b.x1, y0: by0, y1: by1 }; // the door's box gives way to a stop's (keeping the bigger part), so one tap is one thing
       for (const ob of ui.buttons) {
         if (!/^(lv|tr):/.test(ob.id) || D.x1 <= ob.x || D.x0 >= ob.x + ob.w || D.y1 <= ob.y || D.y0 >= ob.y + ob.h) continue;
@@ -16853,7 +16859,7 @@ function drawLevels() {
       const b = MSIDE.beanSpot(L, w); if (!b) continue;
       const D = { x0: b.box.x0, x1: b.box.x1, y0: b.box.y0 - sy, y1: b.box.y1 - sy }; if (D.y1 < VTz - 30 * u || D.y0 > VBz + 30 * u) continue;
       let p = 0;
-      const free = D.y0 >= vt + 2 * u && D.y1 <= tapBot && !(ctaOn && wide && D.x1 > ctaX - 6 * u && D.y1 > ctaY - 6 * u) && !(D.x1 > wmX - 6 * u && D.y1 > wmY - 6 * u) && !ui.buttons.some((ob) => ob.id === 'lucky' || (D.x1 > ob.x && D.x0 < ob.x + ob.w && D.y1 > ob.y && D.y0 < ob.y + ob.h));
+      const free = D.y0 >= vt + 2 * u && D.y1 <= tapBot && !underZoom(D.x0, D.y0, D.x1, D.y1) && !(ctaOn && wide && D.x1 > ctaX - 6 * u && D.y1 > ctaY - 6 * u) && !(D.x1 > wmX - 6 * u && D.y1 > wmY - 6 * u) && !ui.buttons.some((ob) => ob.id === 'lucky' || (D.x1 > ob.x && D.x0 < ob.x + ob.w && D.y1 > ob.y && D.y0 < ob.y + ob.h));
       if (free && !G.sideWalk && !G.mapTravel) { ui.button('lucky', '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); p = calm ? 0 : ui.pressAmt('lucky', ui.pressedId === 'lucky'); }
       let grow = 1; // the first time it is seen it grows out of the ground (once: save.seen.bean)
       if (!save.seen.bean && !calm) { if (G.beanT0 == null || G.beanSeq !== G.scrSeq) { G.beanT0 = t; G.beanSeq = G.scrSeq; } grow = clamp((t - G.beanT0 - 0.7) / 1.2, 0, 1); if (grow >= 1) { save.seen.bean = 1; persist(); } else if (grow > 0 && !G.beanSnd) { G.beanSnd = 1; audio.play('hud_pop', { vol: 0.6, pitch: 0.7 }); } }
@@ -18712,7 +18718,7 @@ async function boot() {
 }
 
 // test hook (used by the QA bot and screenshot tools); compiled out of release builds
-if (DEV) window.__egg = { MZ,
+if (DEV || PHONE_LAB) window.__egg = { MZ,
   diag, rec: REC,
   howto: { drawHowTo, howToPlan, chickPlan, BASIC: HOWTO_BASIC, ROOSTER: HOWTO_ROOSTER, rooster: (c, x, y, s) => allyIcon(c, x, y, s) },
   stampStats,
