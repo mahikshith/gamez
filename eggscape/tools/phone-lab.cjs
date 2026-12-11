@@ -61,7 +61,8 @@ async function shoot(page, device, name) {
 async function run(page, device) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message || e)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 300)); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push('console: ' + m.text().slice(0, 300)); });
+  page.on('response', (r) => { if (r.status() >= 400) errors.push(`missing file (${r.status()}): ${r.url()}`); });
   const rep = { label, mode, throttle: +process.env.THROTTLE || 1, when: new Date().toISOString(), pages: {}, levels: {}, errors };
   await page.waitForFunction(() => window.__egg && __egg.G, null, { timeout: 90000 });
   rep.screen = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, safe: window.__eggSafe || null, ua: navigator.userAgent, cores: navigator.hardwareConcurrency, mem: navigator.deviceMemory || null }));
@@ -90,13 +91,14 @@ async function run(page, device) {
       await page.evaluate((id) => { const E = __egg, G = E.G; const i = E.LEVELS.findIndex((l) => l.id === id); E.setSave({ unlocked: Math.max(i + 2, 2) }); E.start(i); E.press('go'); G.screen = 'play'; G.toasts = []; G.toast = null; }, id);
       await page.waitForTimeout(1500); // the level settles, Auto graphics has a moment to pick its tier
       rep.levels['L' + id] = await page.evaluate(measure, 6000);
+      rep.levels['L' + id].jsMs = await page.evaluate(() => { const E = __egg; const t = []; for (let i = 0; i < 40; i++) { const t0 = performance.now(); E.frame(1 / 60); t.push(performance.now() - t0); } t.sort((a, b) => a - b); return +t[20].toFixed(1); });
       await shoot(page, device, 'level-' + String(id).padStart(2, '0'));
     } catch (e) { rep.levels['L' + id] = { error: String(e.message || e).slice(0, 400) }; }
   }
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(rep, null, 2));
   const bad = Object.entries(rep.pages).filter(([, p]) => p.error || (p.overlaps && p.overlaps.length) || (p.lint && p.lint.length)).length;
   console.log(`[phone-lab] ${label}: ${rep.screen.w}x${rep.screen.h}@${rep.screen.dpr} opening ${rep.opening.fps}fps, ` +
-    Object.entries(rep.levels).map(([k, v]) => `${k} ${v.fps}fps p95 ${v.p95ms}ms`).join(', ') + `; ${bad} page(s) with findings; ${errors.length} error(s)`);
+    Object.entries(rep.levels).map(([k, v]) => `${k} ${v.fps}fps p95 ${v.p95ms}ms js ${v.jsMs}ms`).join(', ') + `; ${bad} page(s) with findings; ${errors.length} error(s)`);
 }
 
 (async () => {

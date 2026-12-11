@@ -6,6 +6,11 @@ set -u
 APK="$1"; OUT="$2"; shift 2
 adb install -r -g "$APK" || exit 1
 adb shell settings put system accelerometer_rotation 0
+# no system pop-ups over the game: the "Viewing full screen" tip and "isn't responding" dialogs of a busy emulator
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure anr_show_background 0
+sleep 20  # the launcher finishes starting before the game takes the screen
 for spec in "$@"; do
   IFS=: read -r name size dens rot thr <<EOS
 $spec

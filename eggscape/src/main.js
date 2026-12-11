@@ -1,4 +1,5 @@
 // Eggscape: game shell. Screens, input, camera, events -> VFX/SFX/score, HUD.
+import './polyfill.js'; // first: canvas roundRect on old WebViews (phone lab, 2026-12-11)
 import { Sim, DT, LEGACY_ORB, EAGLE_LEN, REWIND_S, SCARE_S, isHardLevel } from './sim/sim.js';
 import { hintSearch, actSteps, value as searchValue, actions as searchActions, act as searchAct } from './sim/search.js';
 import { RING_TH, clamp, lerp } from './sim/geom.js';
