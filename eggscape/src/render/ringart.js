@@ -66,7 +66,7 @@ export function releaseRings(keep) {
     if (K.has(ring)) continue;
     HELD.delete(ring);
     const S = STATE.get(ring); if (!S) continue;
-    freeCanvas(S.canvas); freeCanvas(S.bcv);
+    freeCanvas(S.canvas); freeCanvas(S.bcv); if (S.next) { freeCanvas(S.next.cv); S.next = null; }
     S.canvas = null; S.key = ''; S.scale = 0; S.bcv = null; S.bkey = ''; S.body = null; S.memo.clear();
   }
 }
@@ -392,7 +392,7 @@ function faceCanvas(ring, arcs, col, st, scale) {
 // shadow and wall hang straight DOWN the screen, so a stamp turned away from the angle it was painted at would swing
 // them round; it is repainted once the ring has turned BODY.turn rad from that angle (0.2 rad: the wall is off by
 // under a pixel). A still ring is never repainted; a turning one a few times a second instead of every frame.
-export const bodyCache = { on: true, builds: 0, turn: 0.2 };
+export const bodyCache = { on: true, builds: 0, turn: 0.2, ahead: 1, swaps: 0 }; // ahead: pictures painted ahead (a count; 0 turns it off)
 export function drawRingBody(ctx, ring, col, st, k, up) {
   const A = ring.body.getAngle(), arcs = ringArcs(ring);
   if (bodyCache.on && ringCache.on && typeof document !== 'undefined' && ctx.getTransform) {
@@ -406,41 +406,96 @@ export function drawRingBody(ctx, ring, col, st, k, up) {
   paintBody(ctx, ring, arcs, col, st, k, up, A);
   return arcs;
 }
-function bodyCanvas(ring, arcs, col, st, k, up, A, scale) {
-  const S = stateOf(ring), key = faceKey(ring, col) + '|' + (up ? 1 : 0) + '|' + (st.alpha || 1) + '|' + (st.shine ? 1 : 0);
-  let d = A - S.bA; d -= Math.round(d / TAU) * TAU;
-  if (S.bcv && S.bkey === key && Math.abs(d) < bodyCache.turn && scale <= S.bhi * 1.04 && scale > S.bscale * 0.6) return S.body;
-  // tools/perf87/why.cjs sets bodyCache.why = {} to count why sprites re-bake (off by default: null)
-  if (bodyCache.why) { const w = !S.bcv ? 'new' : S.bkey !== key ? 'key' : Math.abs(d) >= bodyCache.turn ? 'turn' : 'scale'; bodyCache.why[w] = (bodyCache.why[w] || 0) + 1; if (w === 'key') bodyCache.why[S.bkey + ' -> ' + key] = 1; if (w === 'scale') bodyCache.why['sc ' + (scale / S.bscale).toFixed(2)] = 1; }
+// 2026-12-11 ring stutter (mykee: "rings feel jitterish and clunky" from about level 15 on, in co-op too): the re-bake
+// of a turning ring's body was a whole slab painted in ONE frame, every 0.2 rad (a dropped frame every few frames while
+// a ring turns: measured +14 ms a bake frame on level 3, +20 ms on level 18 at a phone's speed). Now, while a ring
+// turns, the NEXT picture (half a step further along the way it turns) is painted beside the shown one, one layer a
+// frame (shadow, walls, top, bevel), and swapped in when the ring gets there. A ring that turns faster than that, a
+// zoom or a broken piece still bakes at once, as before.
+const LAYERS = 4;
+function bodyBox(ring, scale, cv) {
   const half = (ring.prof ? ringReach(ring) : ring.r) + RING_TH / 2 + 0.34;
   let sc = scale * 1.15; // the same headroom as the face: the camera eases in and out, rebuild only on a real zoom
   const MAX = 2048;
   if (2 * half * sc > MAX) sc = MAX / (2 * half);
-  let size = Math.ceil(2 * half * sc);
-  const cv = S.bcv || document.createElement('canvas');
+  let size = Math.ceil(2 * half * sc), grow = false;
   // 2026-11-20 speed: keep the canvas we have when it is big enough (resizing it reallocates the picture on the graphics
   // chip, a hitch on a phone, and the camera's small zooms used to resize it 1-3 times a second); grow in steps of 64
-  if (cv.width >= size && cv.width <= size * 1.45 && cv.width === cv.height) { size = cv.width; sc = size / (2 * half); }
-  else { size = Math.min(MAX, Math.ceil(size / 64) * 64); sc = size / (2 * half); cv.width = size; cv.height = size; }
+  if (cv && cv.width >= size && cv.width <= size * 1.45 && cv.width === cv.height) { size = cv.width; sc = size / (2 * half); }
+  else { size = Math.min(MAX, Math.ceil(size / 64) * 64); sc = size / (2 * half); grow = true; }
+  return { half, sc, size, grow };
+}
+function bodyCanvas(ring, arcs, col, st, k, up, A, scale) {
+  const S = stateOf(ring), key = faceKey(ring, col) + '|' + (up ? 1 : 0) + '|' + (st.alpha || 1) + '|' + (st.shine ? 1 : 0);
+  let d = A - S.bA; d -= Math.round(d / TAU) * TAU;
+  const turn = bodyCache.turn, fits = (bscale, bhi) => scale <= bhi * 1.04 && scale > bscale * 0.6;
+  if (S.bcv && S.bkey === key && fits(S.bscale, S.bhi)) {
+    const N = S.next;
+    if (N && N.step >= LAYERS && N.key === key && fits(N.bscale, N.bhi)) { // the next picture is ready: take it once it is nearer
+      let dn = A - N.A; dn -= Math.round(dn / TAU) * TAU;
+      if (Math.abs(dn) < Math.abs(d)) { swapNext(S); return S.body; }
+    }
+    if (Math.abs(d) < turn) {
+      const w = bodyCache.ahead && ring.body.getAngularVelocity ? ring.body.getAngularVelocity() : 0;
+      if (Math.abs(w) > 0.05) paintAhead(S, ring, arcs, col, st, k, up, A, Math.sign(w), scale, key);
+      return S.body;
+    }
+  }
+  // tools/perf87/why.cjs sets bodyCache.why = {} to count why sprites re-bake (off by default: null)
+  if (bodyCache.why) { const w = !S.bcv ? 'new' : S.bkey !== key ? 'key' : Math.abs(d) >= turn ? 'turn' : 'scale'; bodyCache.why[w] = (bodyCache.why[w] || 0) + 1; if (w === 'key') bodyCache.why[S.bkey + ' -> ' + key] = 1; if (w === 'scale') bodyCache.why['sc ' + (scale / S.bscale).toFixed(2)] = 1; }
+  const cv = S.bcv || document.createElement('canvas'), B = bodyBox(ring, scale, cv);
+  if (B.grow) { cv.width = B.size; cv.height = B.size; }
   const c = cv.getContext('2d');
   if (!c) return null;
-  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, size, size);
-  c.setTransform(sc, 0, 0, sc, size / 2, size / 2);
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, B.size, B.size);
+  c.setTransform(B.sc, 0, 0, B.sc, B.size / 2, B.size / 2);
   paintBody(c, ring, arcs, col, st, k, up, A);
   // 2026-11-20 (perf87): zooming OUT is judged against the scale asked for, not the scale of a larger canvas kept from
   // before (that one can be up to 1.45x bigger, so a slow zoom-out failed the 0.6 test on EVERY frame: levels 27 and
   // 44 re-baked a ring body ~50 times a second while the camera eased out); zooming IN against the sharper of the two
-  S.bcv = cv; S.bkey = key; S.bscale = scale * 1.15; S.bhi = Math.max(sc, scale * 1.15); S.bA = A; S.body = { canvas: cv, half: size / 2 / sc, A };
+  S.bcv = cv; S.bkey = key; S.bscale = scale * 1.15; S.bhi = Math.max(B.sc, scale * 1.15); S.bA = A; S.body = { canvas: cv, half: B.size / 2 / B.sc, A };
+  if (S.next) S.next.step = 0; // (painted for a picture that is gone: start again)
   HELD.add(ring);
   bodyCache.builds++;
   return S.body;
 }
-function paintBody(ctx, ring, arcs, col, st, k, up, A) {
+// one layer of the next picture on the ring's second canvas. It is painted one step (bodyCache.turn) past the shown one
+// as seen from where the ring will be when it is swapped in (half way between the two): 1.5 steps ahead of the ring
+// when it starts. dir: the way the ring turns.
+function paintAhead(S, ring, arcs, col, st, k, up, A, dir, scale, key) {
+  let N = S.next;
+  if (!N) S.next = N = { cv: null, step: 0, A: 0, key: '', bscale: 0, bhi: 0, sc: 0, size: 0 };
+  let dn = N.A - A; dn -= Math.round(dn / TAU) * TAU;
+  if (N.step > 0 && (N.key !== key || dn * dir <= 0)) N.step = 0; // (changed, or the ring turned back or past it: start again)
+  if (N.step >= LAYERS || typeof document === 'undefined') return;
+  if (N.step === 0) {
+    const cv = N.cv || document.createElement('canvas'), B = bodyBox(ring, scale, cv);
+    if (B.grow) { cv.width = B.size; cv.height = B.size; }
+    const c = cv.getContext('2d');
+    if (!c) return;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, B.size, B.size);
+    Object.assign(N, { cv, A: A + dir * bodyCache.turn * 1.5, key, bscale: scale * 1.15, bhi: Math.max(B.sc, scale * 1.15), sc: B.sc, size: B.size });
+  }
+  const c = N.cv.getContext('2d');
+  c.setTransform(N.sc, 0, 0, N.sc, N.size / 2, N.size / 2);
+  paintBody(c, ring, arcs, col, st, k, up, N.A, N.step);
+  N.step++;
+  if (N.step >= LAYERS) bodyCache.ahead++;
+}
+function swapNext(S) {
+  const N = S.next, old = S.bcv;
+  S.bcv = N.cv; S.bkey = N.key; S.bscale = N.bscale; S.bhi = N.bhi; S.bA = N.A; S.body = { canvas: N.cv, half: N.size / 2 / N.sc, A: N.A };
+  N.cv = old; N.step = 0;
+  bodyCache.swaps++;
+}
+function paintBody(ctx, ring, arcs, col, st, k, up, A, part = -1) { // part: one layer only (0 shadow, 1 walls, 2 top, 3 bevel), -1 all
   const r = ring.r, ri = r - RING_TH / 2, ro = r + RING_TH / 2, px = 1 / k;
   const glassy = (st.alpha || 1) < 1;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
+  const all = part < 0;
   // soft drop shadow on whatever is behind the vault (two stacked strokes: a cheap penumbra, no blur)
+  if (all || part === 0) {
   ctx.save();
   ctx.translate(0.07, -0.17);
   ctx.rotate(A);
@@ -451,8 +506,10 @@ function paintBody(ctx, ring, arcs, col, st, k, up, A) {
   ctx.lineWidth = RING_TH + 0.04;
   for (const [a0, a1] of arcs) { ringLine(ctx, ring, r, a0, a1); ctx.stroke(); }
   ctx.restore();
+  }
   // the slab's side wall, straight down the screen
   const ol = Math.max(1.3 * px, 0.02), edge = darken(col.dark, 0.5), wall = mix(col.dark, '#120a10', 0.28);
+  if (all || part === 1) {
   ctx.save();
   ctx.translate(0, up ? WALL : -WALL);
   ctx.rotate(A);
@@ -472,9 +529,11 @@ function paintBody(ctx, ring, arcs, col, st, k, up, A) {
   ctx.lineWidth = RING_TH;
   for (const [a0, a1] of arcs) { ringLine(ctx, ring, r, a0, a1); ctx.stroke(); }
   ctx.restore();
-
+  }
+  if (!(all || part >= 2)) return;
   ctx.save();
   ctx.rotate(A);
+  if (all || part === 2) {
   // outline first (the face covers its inner half, leaving a crisp dark edge outside the band)
   ctx.strokeStyle = edge;
   ctx.lineWidth = RING_TH + ol * 2;
@@ -487,6 +546,8 @@ function paintBody(ctx, ring, arcs, col, st, k, up, A) {
   }
   if (S && S.canvas) ctx.drawImage(S.canvas, -S.half, -S.half, S.half * 2, S.half * 2);
   else paintFace(ctx, ring, arcs, col, st, px);
+  }
+  if (!(all || part === 3)) { ctx.restore(); return; }
   // bevel light: the outer edge is lit where it faces the light, the inner edge where it faces away from the centre's
   // shadow; a world-space linear gradient along the light direction is exactly the Lambert term on a circle
   const R = (ring.prof ? ringReach(ring) : r) + RING_TH, lx = LIGHT.x * Math.cos(-A) - LIGHT.y * Math.sin(-A), ly = LIGHT.x * Math.sin(-A) + LIGHT.y * Math.cos(-A);
