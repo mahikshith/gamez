@@ -3280,6 +3280,9 @@ function drawTreasure() {
   // 0.8.16: the treasure is a page of its own over the dimmed map (it hung under the map's header, and on a squat
   // screen that room was too small: its button fell off the bottom)
   const hb = G.hudBottom, T = G.treasure;
+  // (2026-12-11: a page opened under a save that no longer has it opened, a save swapped under it: a shut chest again,
+  // its old landing and next-level plate gone with it)
+  if (T.openedAt != null && !E.treasureOpened(save.wallet, T.id)) { T.openedAt = null; T.land = 0; T.plateR = null; }
   // 0.8.17: a beaten treasure's page has the purse (and then the bag) on it, top right: on a phone held upright the card starts under them
   if (bossBeaten(T.id) && !T.land && !E.treasureOpened(save.wallet, T.id)) { T.land = 1; land.start({ wait: true, from: save.wallet.coins, to: save.wallet.coins }); }
   G.hudBottom = ui.A.y + (T.land && ui.A.h > ui.A.w ? 70 * ui.u : 0);
