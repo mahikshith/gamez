@@ -19,8 +19,9 @@ EOS
   adb shell pm clear com.eggscape.game >/dev/null  # a new player every time: fresh save, the opening plays
   adb shell wm size "$size"; adb shell wm density "$dens"
   adb shell settings put system user_rotation "$rot"
+  adb shell cmd window user-rotation lock "$rot" 2>/dev/null || adb shell wm user-rotation lock "$rot" 2>/dev/null  # the setting alone did not turn the screen
   sleep 3
   THROTTLE="${thr:-1}" node tools/phone-lab.cjs android "$name" "$OUT" || echo "[phone-lab] $name FAILED"
 done
-adb shell wm size reset; adb shell wm density reset; adb shell settings put system user_rotation 0
+adb shell wm size reset; adb shell wm density reset; adb shell settings put system user_rotation 0; adb shell cmd window user-rotation free 2>/dev/null
 exit 0
