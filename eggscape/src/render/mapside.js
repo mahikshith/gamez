@@ -64,7 +64,19 @@ export function cubic(p0, p1, p2, p3, n) {
 }
 export const plen = (P) => { let a = 0; for (let k = 1; k < P.length; k++) a += Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y); return a; };
 export const forkW = (L) => L.roadW * 0.56; // the fork's width: the road's family, narrower
-function forkOf(L, S, N, E) {
+// 2026-12-11 (mykee on 0.8.30: "it feels like the map is completely attached": the Sunflower Trail's road was pasted over
+// stop 4): a branch leaves the road BESIDE its stop, never through it. The junction: the point on the road's middle line
+// a little way along the road from the stop (dir -1: up the map, toward the next stops; +1: down), clear of the stop's
+// nest, where the branch peels off the road (main.js draws the road's own material over the joint: mapscene.js drawJoin)
+export const JOIN_D = 1.4; // x stopR: how far along the road from the stop's middle the branch leaves
+export function roadAt(L, st, dir, d = L.stopR * JOIN_D) {
+  let y = st.y; for (let k = 0; k < 400; k++) { const y2 = y + dir * 0.5; if (Math.hypot(L.pathX(y2) - st.x, y2 - st.y) > d) break; y = y2; }
+  return { x: L.pathX(y), y };
+}
+function forkOf(L, S0, N, E0) {
+  // the two ends on the road beside their stops: out just above the stop it leaves (toward the door), back in just below
+  // the stop it joins (2026-12-11: they were the stops' middles, the fork's strokes ran under the nests)
+  const S = roadAt(L, S0, E0.y < S0.y ? -1 : 1), E = roadAt(L, E0, E0.y < S0.y ? 1 : -1);
   const c = { x: E.x - S.x, y: E.y - S.y }, cl = Math.hypot(c.x, c.y) || 1, T = { x: c.x / cl, y: c.y / cl }; // through the door: from S towards E
   const dS = roadDir(L, S.y), dE = roadDir(L, E.y), la = Math.hypot(N.x - S.x, N.y - S.y), lb = Math.hypot(E.x - N.x, E.y - N.y);
   const toN = { x: (N.x - S.x) / (la || 1), y: (N.y - S.y) / (la || 1) }, fromN = { x: (E.x - N.x) / (lb || 1), y: (E.y - N.y) / (lb || 1) };
@@ -76,7 +88,7 @@ function forkOf(L, S, N, E) {
   const nrm = (d) => ({ x: -d.y, y: d.x }), na = nrm(toN), nb = nrm(fromN), ba = la * 0.16, bb = lb * 0.16;
   const A = cubic(S, { x: S.x + s1.x * la * 0.5 + na.x * ba, y: S.y + s1.y * la * 0.5 + na.y * ba }, { x: N.x - T.x * la * 0.42 - na.x * ba, y: N.y - T.y * la * 0.42 - na.y * ba }, N, nA);
   const B = cubic(N, { x: N.x + T.x * lb * 0.42 - nb.x * bb, y: N.y + T.y * lb * 0.42 - nb.y * bb }, { x: E.x - e1.x * lb * 0.5 + nb.x * bb, y: E.y - e1.y * lb * 0.5 + nb.y * bb }, E, nB);
-  return { S, E, A, B, la: plen(A), lb: plen(B) };
+  return { S, E, A, B, la: plen(A), lb: plen(B), s0: { x: S0.x, y: S0.y }, e0: { x: E0.x, y: E0.y } };
 }
 // the fork's points as one line S .. N .. E (for drawing, the pulse and the keep-out boxes)
 export const forkPts = (f) => f.A.concat(f.B.slice(1));
@@ -94,7 +106,7 @@ function spSig(L) {
   add(L.W); add(L.H || 0); add(L.u); add(L.roadW); add(L.stopR); add(L.A.x); add(L.A.x1); add(L.BH);
   for (const st of L.stops) { add(st.x); add(st.y); }
   for (const q of SIDE) add(q.i);
-  return v + ':' + h;
+  return v + ':j' + JOIN_D + 't:' + h; // (j: the forks leave beside their stops, 2026-12-11: a plan kept from before is planned again)
 }
 function spRead(L) { try { if (typeof localStorage === 'undefined') return null; const o = JSON.parse(localStorage.getItem(SP_KEY) || 'null'); return o && o.sig === spSig(L) && Array.isArray(o.out) ? o.out : null; } catch (e) { return null; } }
 function spWrite(L, out) { try { if (typeof localStorage !== 'undefined') localStorage.setItem(SP_KEY, JSON.stringify({ sig: spSig(L), out })); } catch (e) { /* no room: planned again next time */ } }
@@ -141,7 +153,7 @@ export function sidePlan(L) {
               let bad = false, lmA = hard.reduce((a2, h) => a2 + (h.lm ? area(b, h) : 0), 0), softA = soft.reduce((a2, h) => a2 + area(b, h), 0);
               if (lmA && strict >= 0) continue; // (2026-12-09: the door itself never stands on a landmark; only its path may cross a corner)
               for (const p of P) {
-                const dS = Math.hypot(p.x - S.x, p.y - S.y), dE = Math.hypot(p.x - E.x, p.y - E.y), dN = Math.hypot(p.x - x, p.y - y);
+                const dS = Math.hypot(p.x - f.S.x, p.y - f.S.y), dE = Math.hypot(p.x - f.E.x, p.y - f.E.y), dN = Math.hypot(p.x - x, p.y - y); // (from the junctions on the road)
                 if (dN < R) continue; // under the door
                 if (p.x - fw / 2 < A.x + 2 * u || p.x + fw / 2 > A.x1 - 2 * u) { bad = true; break; }
                 if (Math.min(dS, dE) > L.stopR * 1.5 && roadDist(L, p) < L.roadW * 0.5 + fw * 0.5 + 5 * u) { bad = true; break; } // it never crosses or runs along the road
@@ -152,8 +164,9 @@ export function sidePlan(L) {
                 pen += hp * 6; lmA += lmP * 2; softA += soft.reduce((a2, h) => a2 + area(pb, h), 0) * 0.3;
               }
               if (bad) continue;
+              const tapless = [1, 0.84].some((Z) => !forkTaps(L, { fork: f, x, y, R }, Z).length); // (2026-12-11: a fork squeezed between two close nests keeps no room of its own for a finger: the roomier one wins; 0.84: main.js mapRestZoom over a world with a side room)
               const bal = Math.abs(f.la - f.lb);
-              const sc = Math.abs(off - (L.roadW * 0.5 + R + 66 * u)) * 1.5 + bal * 0.25 + Math.abs(fy - 0.5) * 40 * u + (j === i + 1 ? 60 * u : 0) + softA / (4 * u) + lmA / ((strict < 0 ? 0.1 : 2) * u) + pen / (u * u);
+              const sc = Math.abs(off - (L.roadW * 0.5 + R + 66 * u)) * 1.5 + bal * 0.25 + Math.abs(fy - 0.5) * 40 * u + (j === i + 1 ? 60 * u : 0) + (tapless ? 1000 * u : 0) + softA / (4 * u) + lmA / ((strict < 0 ? 0.1 : 2) * u) + pen / (u * u);
               if (!best || sc < best.sc) best = { sc, x, y, f, b, j, strict };
             }
           }

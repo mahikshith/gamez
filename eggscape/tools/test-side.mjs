@@ -1,8 +1,8 @@
 // node tools/test-side.mjs : the side quests' forks on the map (0.8.18, mykee: "show a split path towards that level, and
 // it could merge back. If it is unlocked they could tap on it and the hen will move there"). Drives the dev build
 // (dist/dev, `node tools/build.mjs --target web --dev` first):
-//   layout, at four screen sizes: every world's quest has a fork that leaves the road at its branch stop and joins it
-//     again one or two stops on, never crosses or runs along the road between, stays on the screen, its door off the
+//   layout, at four screen sizes: every world's quest has a fork that leaves the road beside its branch stop and joins it
+//     again beside a stop one or two on, never crosses or runs along the road between, stays on the screen, its door off the
 //     road and clear of every other stop;
 //   play, on the phone: shut = no tap; open = the door and the fork take a tap; the hen WALKS (no jump between two frames)
 //     from her nest to the door and the vault's card opens; back from the vault she walks home to her nest; the road's
@@ -44,6 +44,10 @@ for (const [W, H] of [[450, 1000], [384, 853], [360, 640], [853, 384]]) {
     MAP(0);
     const L = __egg.G.mapL, A = L.A, fw = L.roadW * 0.56, out = [];
     const roadD = (q) => { let m = 1e9; for (let y = q.y - 80 * L.u; y <= q.y + 80 * L.u; y += 2) m = Math.min(m, Math.hypot(L.pathX(y) - q.x, y - q.y)); return m; };
+    // 2026-12-11 (mykee on 0.8.30, "it feels like the map is completely attached"): a fork leaves the road BESIDE its stop,
+    // never out of the stop's middle: its end lies on the road's middle line, JOIN_D (1.4) x stopR from the stop's middle,
+    // on the side toward the stop it runs to (mapside.js roadAt). It was: the end on the stop's middle (< 1 px)
+    const beside = (P, a, b) => !!b && Math.abs(P.x - L.pathX(P.y)) < 1 && Math.abs(Math.hypot(P.x - a.x, P.y - a.y) - L.stopR * 1.4) < 1.5 && (P.y - a.y) * (b.y - a.y) > 0;
     for (const q of L._side) {
       const P = q.fork.A.concat(q.fork.B.slice(1)), S = q.fork.S, E = q.fork.E, st = L.stops[q.i], en = L.stops[q.j];
       let cross = 0, off = 0, stopHit = -1;
@@ -55,7 +59,7 @@ for (const [W, H] of [[450, 1000], [384, 853], [360, 640], [853, 384]]) {
       }
       const doorRoad = roadD({ x: q.x, y: q.y }) < L.roadW * 0.5 + q.R;
       const doorStop = L.stops.findIndex((s2) => Math.hypot(q.x - s2.x, q.y - s2.y) < L.stopR + q.R);
-      out.push({ w: q.w, i: q.i, j: q.j, sOk: Math.hypot(S.x - st.x, S.y - st.y) < 1, eOk: en && Math.hypot(E.x - en.x, E.y - en.y) < 1 && en.w === q.w, la: Math.round(q.fork.la), lb: Math.round(q.fork.lb), cross, off, stopHit, doorRoad, doorStop });
+      out.push({ w: q.w, i: q.i, j: q.j, sOk: beside(S, st, en), eOk: en && beside(E, en, st) && en.w === q.w, la: Math.round(q.fork.la), lb: Math.round(q.fork.lb), cross, off, stopHit, doorRoad, doorStop });
     }
     return out;
   });

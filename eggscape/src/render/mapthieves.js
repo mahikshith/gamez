@@ -14,11 +14,11 @@
 //                     weasel in his crates; dust in the light and glints on the gold (mapamb.js)
 //   drawThievesFront  over the landmarks: the Rat King and his coin rats
 // Reduced motion (calm): everything holds still.
-import { planStops, SLOTS_4TH, drawLandmarkBody, drawFarmPlaque, signBox, lmArt } from './mapfarm.js';
+import { planStops, SLOTS_4TH, drawLandmarkBody, drawFarmPlaque, signBox, lmArt, sideRoomBox, sideScatter } from './mapfarm.js';
 import { drawThief, thiefPose } from './thieves.js';
 import { RIG } from '../sim/thieves.js';
 import { drawSnake } from './snake.js';
-import { drawMapAmb } from './mapamb.js';
+import { drawMapAmb, ambWide } from './mapamb.js';
 import { flame } from '../themes.js';
 import { freeCanvas } from './cvfree.js';
 
@@ -147,19 +147,8 @@ export function thievesPlan(L) {
   const sign = signBox(L, WI), sign2 = signBox(L, WI + 1);
   // the boss's treasure chest stands beside the boss stop (main.js): keep it clear
   { const sb = st(4), r = L.stopR * 1.2, cr = Math.min(r * 0.95, 34 * u); let side = sb.x < A.cx ? -1 : 1, cx = sb.x + side * (r + cr * 1.25); if (cx - cr < A.x + 4 * u || cx + cr > A.x1 - 4 * u) cx = sb.x - side * (r + cr * 1.25); const cy = sb.y - r * 0.15; boxes.push({ x0: cx - cr * 1.1, x1: cx + cr * 1.1, y0: cy - cr * 1.2, y1: cy + cr * 1.2 }); }
-  // pillars up both edges of the hall, every few steps; a torch on every other one (its flame is live)
-  const R = rng(17);
-  for (const side of [-1, 1]) {
-    let n = 0;
-    for (let y = top + 150 * u; y < top + BH * 0.98; y += (96 + R() * 20) * u) {
-      const x = side < 0 ? A.x + 6 * u : A.x1 - 6 * u, w = 11 * u * (0.85 + 0.25 * (y - top) / BH), h = 96 * u * (0.85 + 0.2 * (y - top) / BH);
-      const b = { x0: x - w * 1.5, x1: x + w * 1.5, y0: y - h, y1: y + 4 * u };
-      if (hitAny(boxes, b) || roadHit(L, b.x0, b.x1, b.y0, b.y1)) continue;
-      plan.pillars.push({ x, y, w, h, side });
-      if (n++ % 2 === 0) plan.torches.push({ x: x - side * w * 1.15, y: y - h * 0.62, s: u * (0.85 + 0.2 * (y - top) / BH) });
-      boxes.push(b);
-    }
-  }
+  // 2026-12-11 (mykee on the wide map: "remove the side walls"): no more pillars standing in a file up both edges of the
+  // column; the hall runs on across the side rooms, its pillars, torches and loot standing about out there (vaultSide)
   // the props
   for (const [k, fx, fy, sz, [hw0, h0]] of PROPS) {
     const hw = hw0 * u * sz, h = h0 * u * sz;
@@ -291,6 +280,55 @@ function groundFor(c, m) {
   const cx = x + ((S.x0 + S.x1) / 2) * d * f, rx = (S.x1 - S.x0) * d * 0.5;
   softShadow(c, cx + 10 * d, y + 2 * d, rx * 1.05, 14 * d, 0.55);
   if (m.kind === 'door') flatGlow(c, cx, y, rx * 1.2, rx * 0.3, P.gold, 0.3);
+}
+// 2026-12-11: what the side rooms hold, both sides (the hall goes on: flagstones and back wall run the whole width):
+// pillars standing about (a torch on some, its flame live), broken ones, crates, sacks, heaps of loot. Kept off the doors
+// and trails (L.sideKeep) and the column's own things. Cached once the doors are known
+function vaultSide(L) {
+  if (L._vaultSide) return L._vaultSide;
+  const plan = thievesPlan(L), u = L.u, top = L.bandTop(WI), BH = L.BH, keep = L.sideKeep ? L.sideKeep(WI) : [], avoid = [...keep, ...plan.lms.map((m) => lmArt(m)), ...plan.props.map((p) => p.box)];
+  const out = { [-1]: [], [1]: [], torches: [] };
+  for (const sd of [-1, 1]) {
+    const list = sideScatter(sideRoomBox(L, WI, sd, 150, 44), avoid, { seed: sd < 0 ? 529 : 563, n: 10, s0: 34 * u, s1: 104 * u, tall: 1, gap: 40 * u, pad: 6 * u });
+    list.forEach((it, i) => {
+      const near = clamp((it.y - top) / BH, 0, 1);
+      if (it.r < 0.34 && it.s > 62 * u) { // a pillar, a torch on its side toward the column on every other one
+        const w = 11 * u * (0.85 + 0.25 * near), h = Math.min(it.s, 104 * u) * (0.85 + 0.2 * near);
+        it.k = 'pillar'; it.p = { x: it.x, y: it.y, w, h };
+        if (out.torches.filter((q) => q.sd === sd).length % 2 === 0 || it.r2 < 0.3) { it.torch = { x: it.x - sd * w * 1.15, y: it.y - h * 0.62, s: u * (0.85 + 0.2 * near), sd }; out.torches.push(it.torch); }
+      } else if (it.r < 0.46) it.k = 'stump';
+      else it.k = ['crates2', 'heap', 'heap2', 'sacks', 'chest', 'bars'][Math.floor(it.r2 * 6)];
+      it.i = i;
+    });
+    out[sd] = list;
+  }
+  if (L.sideKeep) L._vaultSide = out;
+  return out;
+}
+// a broken pillar: its base, a stub of shaft with a jagged top, a fallen drum beside it
+function stump(c, x, y, s, u, seed) {
+  const R = rng(seed), w = 11 * u * (s / (70 * u)) ** 0.3, h = s * (0.25 + R() * 0.25), d = R() < 0.5 ? -1 : 1;
+  softShadow(c, x + 8 * u, y + 2 * u, w * 2.4, 5 * u, 0.5);
+  fillPoly(c, [x - w * 1.4, y, x + w * 1.4, y, x + w * 1.4, y - 7 * u, x - w * 1.4, y - 7 * u], lg(c, x - w * 1.4, 0, x + w * 1.4, 0, ['#6a88a2', '#3a5670', '#16222e']), P.stoneInk, 0.9 * u);
+  const j = [x - w, y - 6 * u, x - w, y - h, x - w * 0.4, y - h - 5 * u * R(), x, y - h + 3 * u, x + w * 0.5, y - h - 6 * u * R(), x + w, y - h + 2 * u, x + w, y - 6 * u];
+  fillPoly(c, j, lg(c, x - w, 0, x + w, 0, ['#5a7a94', '#3a5670', '#1e3044', '#0e1824']), P.stoneInk, 0.9 * u);
+  c.fillStyle = 'rgba(200,230,250,0.18)'; c.fillRect(x - w * 0.8, y - h + 4 * u, w * 0.25, h - 10 * u);
+  const fx = x + d * w * 3.2, fy = y + 1 * u, r = w * 0.95, ln = w * 1.8; // the drum lies on its side
+  softShadow(c, fx + 4 * u, fy + 1 * u, ln * 0.8, 4 * u, 0.45);
+  fillPoly(c, [fx - ln / 2, fy, fx + ln / 2, fy, fx + ln / 2, fy - r * 1.6, fx - ln / 2, fy - r * 1.6], lg(c, 0, fy - r * 1.6, 0, fy, ['#6a88a2', '#3a5670', '#1e3044']), P.stoneInk, 0.9 * u);
+  ell(c, fx + d * ln / 2, fy - r * 0.8, r * 0.45, r * 0.8, '#7a98b2'); c.strokeStyle = P.stoneInk; c.lineWidth = 0.9 * u; c.stroke();
+}
+export function paintThievesSide(c, L, sd) {
+  const plan = thievesPlan(L); if (plan.lms.length < 5) return;
+  const u = L.u, S = vaultSide(L), list = S[sd] || [];
+  for (const T of S.torches) if (T.sd === sd) flatGlow(c, T.x, T.y + 62 * T.s, 90 * T.s, 34 * T.s, P.torch, 0.3); // the torches' warm pools on the floor
+  for (const it of list) {
+    try {
+      if (it.k === 'pillar') { pillar(c, it.p, u); if (it.torch) torchBracket(c, it.torch.x, it.torch.y, it.torch.s * 1.4); }
+      else if (it.k === 'stump') stump(c, it.x, it.y, it.s, u, 800 + it.i * 7 + (sd > 0 ? 50 : 0));
+      else prop(c, { k: it.k, x: it.x, y: it.y, s: it.s / (70 * u) }, u);
+    } catch (_) { /* a prop never breaks the map */ }
+  }
 }
 // a round pillar on a square base with a capital, lit on its left (the level's pillars), a torch bracket on some
 function pillar(c, p, u) {
@@ -580,7 +618,8 @@ export function drawThievesLive(ctx, L, sy, t, calm, vt = -Infinity, vb = Infini
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   try {
     if (!calm && vis(top - sy, top + L.BH - sy, vt, vb)) drawMapAmb(ctx, 'back', WI, ambG(L, plan, sy, t)); // dust drifting in the light
-    for (let i = 0; i < plan.torches.length; i++) { const q = plan.torches[i]; if (vis(q.y - 40 * u - sy, q.y + 20 * u - sy, vt, vb)) torchFire(ctx, q.x, q.y - sy - 2.6 * q.s * 1.4, q.s * 1.4, T, i * 1.7, calm); }
+    const TT = [...plan.torches, ...(L.S > 0 ? vaultSide(L).torches : [])]; // (2026-12-11: the side rooms' torches too)
+    for (let i = 0; i < TT.length; i++) { const q = TT[i]; if (vis(q.y - 40 * u - sy, q.y + 20 * u - sy, vt, vb)) torchFire(ctx, q.x, q.y - sy - 2.6 * q.s * 1.4, q.s * 1.4, T, i * 1.7 + q.x * 0.013, calm); }
     const ho = spot(plan, 'hoist'); if (ho && vis(ho.y - 130 * u - sy, ho.y - sy, vt, vb)) hoistLife(ctx, ho, sy, u, T, calm);
     const cr = spot(plan, 'crates'); if (cr && vis(cr.y - 110 * u - sy, cr.y + 10 * u - sy, vt, vb)) weasel(ctx, cr, sy, u, T, calm);
   } catch (e) { /* art never breaks the map */ }
@@ -588,7 +627,7 @@ export function drawThievesLive(ctx, L, sy, t, calm, vt = -Infinity, vb = Infini
 }
 function ambG(L, plan, sy, t) {
   const coins = plan.props.filter((p) => p.k.startsWith('heap') || p.k === 'chest').map((p) => ({ x: p.x, y: p.y - sy, s: 40 * L.u }));
-  return { x0: L.A.x, x1: L.A.x1, y: L.bandTop(WI) - sy, h: L.BH, u: L.u, t, spots: (k) => (k === 'coins' ? coins : []) };
+  return { x0: L.A.x, x1: L.A.x1, ...ambWide(L), y: L.bandTop(WI) - sy, h: L.BH, u: L.u, t, spots: (k) => (k === 'coins' ? coins : []) };
 }
 // over the landmarks: the Rat King and his rats at the vault door; glints on the gold and a runaway coin (mapamb.js)
 export function drawThievesFront(ctx, L, sy, t, calm, vt = -Infinity, vb = Infinity) {
@@ -743,4 +782,4 @@ function ratAt(t, ph, hx, px, S, freeze) {
 }
 
 // the registry entry (mapscene.js PLACES)
-export const PLACE = { landmarks: LMS, paintBand: paintThievesBand, drawLive: drawThievesLive, drawFront: drawThievesFront, stop: thievesStop, drawLandmark: drawThievesLandmark, drawPlaque: drawThievesPlaque };
+export const PLACE = { landmarks: LMS, paintBand: paintThievesBand, paintSide: paintThievesSide, drawLive: drawThievesLive, drawFront: drawThievesFront, stop: thievesStop, drawLandmark: drawThievesLandmark, drawPlaque: drawThievesPlaque };

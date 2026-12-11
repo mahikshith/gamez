@@ -12,7 +12,7 @@
 //   drawCaveLive    the life, every frame, only what is on screen, pure functions of the clock: no state, no
 //                   allocation in the loops, no gradients made per frame (glows are cached sprites), no shadowBlur.
 // Reduced motion (calm): everything holds still.
-import { planStops, SLOTS_4TH, drawLandmarkBody, drawFarmPlaque, signBox, lmArt } from './mapfarm.js';
+import { planStops, SLOTS_4TH, drawLandmarkBody, drawFarmPlaque, signBox, lmArt, sideRoomBox, sideScatter } from './mapfarm.js';
 import { freeCanvas } from './cvfree.js';
 import { drawThief, thiefPose } from './thieves.js';
 import { drawCrawler } from './crawlers.js';
@@ -135,11 +135,16 @@ export function cavePlan(L) {
   const br = plan.lms[1], bx = br.x + (br.flip ? -BRIDGE_ARCH[0] : BRIDGE_ARCH[0]) * br.d, by = br.y + BRIDGE_ARCH[1] * br.d;
   const yc = lerp(st(2).y, st(1).y, 0.5), xc = L.pathX(yc), sideB = Math.sign(bx - xc) || -1;
   const src = { x: sideB < 0 ? A.x1 + 6 * u : A.x - 6 * u, y: yc - 0.07 * BH }, out = { x: sideB < 0 ? A.x - 10 * u : A.x1 + 10 * u, y: by + 0.06 * BH };
-  plan.stream = { pts: [src.x, src.y, lerp(src.x, xc, 0.55), lerp(src.y, yc, 0.8) - 4 * u, xc, yc, lerp(xc, bx, 0.5), lerp(yc, by, 0.45), bx, by, lerp(bx, out.x, 0.55), lerp(by, out.y, 0.5), out.x, out.y], cross: { x: xc, y: yc }, w: 20 * u, side: -sideB, fall: src };
+  // 2026-12-11 (mykee: no side walls; the scenery goes on sideways): the stream no longer starts and ends in a wall. It
+  // wells up out of a rock out in the side room and runs on past the column's other edge to a pool there
+  const eS = L.S > 0 ? Math.min(L.S * 0.5, 170 * u) : 0, eO = L.S > 0 ? Math.min(L.S * 0.42, 140 * u) : 0, so = -sideB; // so: the side the fall is on
+  const head = { x: src.x + so * eS, y: src.y - 0.03 * BH }, foot = { x: out.x - so * eO, y: out.y + 0.02 * BH };
+  const ptsS = eS ? [head.x, head.y, lerp(head.x, src.x, 0.5), lerp(head.y, src.y, 0.5) + 8 * u] : [], ptsO = eO ? [lerp(out.x, foot.x, 0.5), lerp(out.y, foot.y, 0.5) - 6 * u, foot.x, foot.y] : [];
+  plan.stream = { pts: [...ptsS, src.x, src.y, lerp(src.x, xc, 0.55), lerp(src.y, yc, 0.8) - 4 * u, xc, yc, lerp(xc, bx, 0.5), lerp(yc, by, 0.45), bx, by, lerp(bx, out.x, 0.55), lerp(by, out.y, 0.5), out.x, out.y, ...ptsO], cross: { x: xc, y: yc }, w: 20 * u, side: -sideB, fall: eS ? head : src, pool: eO ? foot : null };
   boxes.push({ x0: xc - 50 * u, x1: xc + 50 * u, y0: yc - 20 * u, y1: yc + 20 * u });
   // the mine rails: from the wall on the camp's side, past the front of the camp, across the road to a buffer stop
   const cm = plan.lms[2], cs = cm.x < L.pathX(cm.y) ? -1 : 1, yr = cm.y + 18 * u, xr = L.pathX(yr);
-  const xEdge = cs < 0 ? A.x - 10 * u : A.x1 + 10 * u, xEnd = xr - cs * (L.roadW * 0.5 + 46 * u);
+  const eR = L.S > 0 ? Math.min(L.S * 0.36, 120 * u) : 0, xEdge = cs < 0 ? A.x - 10 * u - eR : A.x1 + 10 * u + eR, xEnd = xr - cs * (L.roadW * 0.5 + 46 * u); // (2026-12-11: on into the side room, to a mine's mouth in a rock there)
   plan.rails = { y: yr, x0: Math.min(xEdge, xEnd), x1: Math.max(xEdge, xEnd), cross: xr, tilt: 0.04 * cs, end: xEnd, side: cs };
   const railY = (x) => yr + (x - xr) * plan.rails.tilt;
   plan.rails.at = railY;
@@ -199,7 +204,7 @@ export function paintCaveBand(c, L, E) {
   try {
     farWall(c, L, top, u);
     floor(c, L, plan, top, u);
-    sideWalls(c, L, plan, top, u);
+    floorSides(c, L, plan, top, u); // (2026-12-11, mykee: the side walls gone, the cave's floor runs on across the side rooms)
     // light: cool from the upper left, the snowfield's daylight spilling in at the bottom
     c.fillStyle = rg(c, X(0.05), Y(0.08), 0, Math.max(A.w, BH) * 0.85, ['rgba(190,180,255,0.14)', 'rgba(190,180,255,0)']); c.fillRect(L.x0, top - E, L.x1 - L.x0, BH + E);
     c.fillStyle = lg(c, 0, Y(0.8), 0, Y(1), ['rgba(200,230,255,0)', 'rgba(200,230,255,0.18)']); c.fillRect(L.x0, Y(0.8), L.x1 - L.x0, BH * 0.2);
@@ -208,6 +213,7 @@ export function paintCaveBand(c, L, E) {
     if (plan.rails) rails(c, L, plan, u);
     bridgeOnRoad(c, L, plan, u);
     pebbles(c, L, plan, u);
+    pebblesSides(c, L, plan, u);
     const list = plan.props.slice().sort((a, b) => a.y - b.y);
     for (const p of list) { try { prop(c, p, u); } catch (_) { /* a prop never breaks the map */ } }
     lip(c, L, plan, top, u, crest, E);
@@ -252,24 +258,111 @@ function floor(c, L, plan, top, u) {
     for (let i = 4; i < pts.length; i += 4) { c.strokeStyle = rgba(C.hi, 0.7); c.lineWidth = 0.9 * u; c.beginPath(); c.moveTo(pts[i], pts[i + 1]); c.lineTo(pts[i] + dir * 10 * u, pts[i + 1] + (R() - 0.5) * 14 * u); c.stroke(); }
   }
 }
-// rock walls along both edges: ledges stacked up the band, each a front face with a lit top, far ones bluer
-function sideWalls(c, L, plan, top, u) {
-  const A = L.A, BH = L.BH, R = rng(19), boxes = plan.lms.map((m) => lmArt(m));
-  const busy = (x0, x1, y0, y1) => roadHit(L, x0, x1, y0, y1, 8) || boxes.some((q) => x0 < q.x1 - 10 * u && x1 > q.x0 + 10 * u && y0 < q.y1 - 6 * u && y1 > q.y0 + 20 * u);
-  for (const side of [-1, 1]) {
-    for (let y = top + 30 * u; y < top + BH * 0.97; y += (34 + R() * 26) * u) {
-      const near = (y - top) / BH, depth = (26 + R() * 30) * u * (0.7 + near * 0.6), h = (16 + R() * 14) * u * (0.8 + near * 0.5), lift = (8 + R() * 6) * u;
-      const xe = side < 0 ? A.x - 12 * u : A.x1 + 12 * u, xi = xe - side * depth;
-      if (busy(Math.min(xe, xi), Math.max(xe, xi), y - h - lift, y)) continue;
-      const far = 1 - near, base = mix(P.rock, '#2c3a78', far * 0.45), hi = mix(P.rockHi, '#4a5aa0', far * 0.4);
-      softShadow(c, xi + side * -4 * u, y + 2 * u, depth * 0.5, 5 * u, 0.4);
-      const front = [xe, y, xi, y + (R() - 0.5) * 4 * u, xi - side * 3 * u, y - h, xe, y - h - 4 * u];
-      const topf = [xe, y - h - 4 * u, xi - side * 3 * u, y - h, xi + side * 6 * u, y - h - lift, xe, y - h - lift - 6 * u];
-      rockMass(c, front, topf, base, hi);
-      c.strokeStyle = 'rgba(10,6,30,0.35)'; c.lineWidth = 1 * u; c.beginPath(); c.moveTo(lerp(xe, xi, 0.5), y - 2 * u); c.lineTo(lerp(xe, xi, 0.45), y - h * 0.7); c.stroke();
-      if (R() < 0.4) shard(c, lerp(xi, xe, 0.4), y - h - lift * 0.4, (10 + R() * 10) * u, 3 * u, side * -0.3, [AM, CY, RO][Math.floor(R() * 3)]);
+// 2026-12-11 (mykee on the wide map: "remove the side walls ... the scenery continues sideways"): the walls that stood up
+// both edges of the column are gone. The floor runs on across the side rooms (its slabs, crystal veins and chips, here),
+// and out there rocks stand about the floor as they come: outcrops, spires, crystal clusters, boulders (paintCaveSide)
+function slab(c, x, y, rx, ry, near, seed, R, u) {
+  const pts = wobble(x, y, rx, ry, 9, 0.16, seed);
+  c.save(); c.translate(0, 5 * u); blobPath(c, pts); c.fillStyle = 'rgba(12,8,34,0.35)'; c.fill(); c.restore();
+  blobPath(c, pts); c.fillStyle = lg(c, x - rx, y - ry, x + rx * 0.4, y + ry, [mix(P.floorHi, P.floor, 0.4 + 0.3 * (1 - near)), mix(P.floor, P.floorNear, near), P.floorLo]); c.fill();
+  c.save(); blobPath(c, pts); c.clip(); c.strokeStyle = 'rgba(200,190,255,0.16)'; c.lineWidth = 2 * u; c.translate(1.5 * u, 2 * u); blobPath(c, pts); c.stroke(); c.restore();
+  c.strokeStyle = 'rgba(16,10,40,0.45)'; c.lineWidth = 1.1 * u;
+  for (let k = 0; k < 2; k++) { let px = x + (R() - 0.5) * rx, py = y + (R() - 0.5) * ry; c.beginPath(); c.moveTo(px, py); for (let q = 0; q < 4; q++) { px += (R() - 0.3) * 18 * u; py += (R() - 0.5) * 8 * u; c.lineTo(px, py); } c.stroke(); }
+}
+function floorSides(c, L, plan, top, u) {
+  if (!(L.S > 0)) return;
+  const BH = L.BH, R = rng(83);
+  for (const sd of [-1, 1]) {
+    const B = sideRoomBox(L, WI, sd, 70, 0), wR = B.x1 - B.x0;
+    for (let i = 0; i < 7; i++) { // slabs of every size, anywhere (never in rows)
+      const rx = (46 + R() * 80) * u, x = B.x0 + R() * wR, fy = 0.14 + (i + R()) / 7 * 0.84, y = top + fy * BH, ry = rx * (0.26 + R() * 0.14);
+      slab(c, x, y, rx, ry, fy, 400 + i + (sd > 0 ? 20 : 0), R, u);
+    }
+    for (let i = 0; i < 2; i++) { // a crystal vein each half of the room
+      const C = [AM, CY, RO][Math.floor(R() * 3)], dir = R() < 0.5 ? -1 : 1, pts = [];
+      let x = B.x0 + (0.2 + R() * 0.6) * wR, y = top + (0.25 + i * 0.4 + R() * 0.2) * BH; pts.push(x, y);
+      for (let q = 0; q < 5; q++) { x += dir * (14 + R() * 18) * u; y += (R() - 0.5) * 22 * u; pts.push(x, y); }
+      for (const [lw, col] of [[7, rgba(C.glow, 0.12)], [3.4, rgba(C.glow, 0.3)], [1.3, rgba(C.hi, 0.9)]]) { c.strokeStyle = col; c.lineWidth = lw * u; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let k = 2; k < pts.length; k += 2) c.lineTo(pts[k], pts[k + 1]); c.stroke(); }
     }
   }
+}
+function pebblesSides(c, L, plan, u) {
+  if (!(L.S > 0)) return;
+  const R = rng(131);
+  for (const sd of [-1, 1]) {
+    const B = sideRoomBox(L, WI, sd, 60, 10), n = Math.round(70 * (B.x1 - B.x0) / L.A.w);
+    for (let i = 0; i < n; i++) {
+      const x = B.x0 + R() * (B.x1 - B.x0), y = B.y0 + R() * (B.y1 - B.y0), r = (1.4 + R() * 2.6) * u;
+      if (R() < 0.75) { ell(c, x + 0.8 * u, y + 0.8 * u, r * 1.1, r * 0.6, 'rgba(8,6,24,0.4)'); ell(c, x, y, r, r * 0.62, mix(P.floorHi, P.stoneLo, 0.5)); ell(c, x - r * 0.3, y - r * 0.25, r * 0.4, r * 0.22, 'rgba(210,200,255,0.5)'); }
+      else shard(c, x, y, r * 3, r * 0.7, (R() - 0.5) * 1, [AM, CY, RO][i % 3], false);
+    }
+  }
+}
+// a rock standing free on the floor: a ragged mound lit top-left with a lighter ledge on top, a crack or two (far: 0 near
+// .. 1 at the back of the band, bluer)
+function outcrop(c, x, y, s, seed, far = 0) {
+  const R = rng(seed), w = s * (0.42 + R() * 0.2), h = s * (0.42 + R() * 0.42), n = 6 + Math.floor(R() * 3), lean = (R() - 0.5) * 0.5;
+  const base = mix(P.rock, '#2c3a78', far * 0.45), hi = mix(P.rockHi, '#4a5aa0', far * 0.4);
+  softShadow(c, x + w * 0.18, y + s * 0.02, w * 1.2, s * 0.09, 0.45);
+  const ridge = [];
+  for (let i = 1; i < n; i++) { const f = i / n, k = Math.sin(f * Math.PI) ** 0.6; ridge.push(x - w + f * 2 * w + lean * w * k * 0.5 + (R() - 0.5) * w * 0.16, y - h * k * (0.7 + R() * 0.4)); }
+  rockMass(c, [x - w, y + s * 0.02, ...ridge, x + w, y + s * 0.02, x + w * 0.3, y + s * 0.05, x - w * 0.4, y + s * 0.045], null, base, hi);
+  const top = ridge.slice(); for (let i = ridge.length - 2; i >= 0; i -= 2) top.push(ridge[i] + w * 0.05, ridge[i + 1] + h * (0.14 + R() * 0.1));
+  fillPoly(c, top, lg(c, x - w, y - h, x + w, y - h * 0.4, [mix(P.rockTop, '#5a6ab0', far * 0.3), hi]), P.rockInk, 1);
+  c.strokeStyle = 'rgba(10,6,30,0.4)'; c.lineWidth = Math.max(0.8, s * 0.014);
+  for (let k = 0; k < 2; k++) { const px = x + (R() - 0.5) * w; c.beginPath(); c.moveTo(px, y - 1); c.lineTo(px + (R() - 0.5) * w * 0.3, y - h * (0.3 + R() * 0.3)); c.stroke(); }
+  return { w, h };
+}
+// a group of spires (stalagmites): tapered, lit on the left, the tallest at the back
+function spires(c, x, y, s, seed, far = 0) {
+  const R = rng(seed), n = 2 + Math.floor(R() * 3), base = mix(P.rock, '#2c3a78', far * 0.45), hi = mix(P.rockHi, '#4a5aa0', far * 0.4), L = [];
+  softShadow(c, x + s * 0.1, y + s * 0.02, s * 0.55, s * 0.08, 0.45);
+  for (let i = 0; i < n; i++) L.push([x + (R() - 0.5) * s * 0.7, y + (R() - 0.5) * s * 0.1, s * (0.45 + R() * 0.6) * (i ? 0.75 : 1), s * (0.08 + R() * 0.06)]);
+  L.sort((a, b) => a[1] - b[1] || b[2] - a[2]);
+  for (const [px, py, h, w] of L) {
+    fillPoly(c, [px - w, py, px - w * 0.4, py - h * 0.55, px - w * 0.06, py - h, px + w * 0.25, py - h * 0.6, px + w, py], lg(c, px - w, 0, px + w, 0, [hi, base, P.rockLo]), P.rockInk, 1);
+    c.strokeStyle = 'rgba(210,200,255,0.35)'; c.lineWidth = Math.max(0.6, w * 0.16); c.beginPath(); c.moveTo(px - w * 0.55, py - 2); c.lineTo(px - w * 0.12, py - h * 0.85); c.stroke();
+  }
+}
+// boulders: two or three round stones together
+function boulders(c, x, y, s, seed, far = 0) {
+  const R = rng(seed), n = 2 + Math.floor(R() * 2), base = mix(P.rock, '#2c3a78', far * 0.45), hi = mix(P.rockHi, '#4a5aa0', far * 0.4);
+  softShadow(c, x + s * 0.1, y + s * 0.02, s * 0.6, s * 0.08, 0.45);
+  for (let i = 0; i < n; i++) {
+    const r = s * (0.16 + R() * 0.14) * (i ? 0.8 : 1), bx = x + (i ? (R() - 0.5) * s * 0.7 : 0), by = y - r * 0.6 + (R() - 0.3) * s * 0.06;
+    const pts = wobble(bx, by, r, r * 0.78, 8, 0.12, seed + i * 7);
+    blobPath(c, pts); c.fillStyle = lg(c, bx - r, by - r, bx + r * 0.6, by + r, [hi, base, P.rockLo]); c.fill(); c.strokeStyle = P.rockInk; c.lineWidth = 1; c.stroke();
+    ell(c, bx - r * 0.32, by - r * 0.34, r * 0.34, r * 0.18, 'rgba(200,190,255,0.28)');
+  }
+}
+// what the side rooms hold, both sides: kept off the doors and trails (L.sideKeep), the column's own things, the stream
+// and the rails. Cached once the doors are known
+function caveSide(L) {
+  if (L._caveSide) return L._caveSide;
+  const plan = cavePlan(L), u = L.u, keep = L.sideKeep ? L.sideKeep(WI) : [], avoid = [...keep, ...plan.lms.map((m) => lmArt(m)), ...plan.props.map((p) => p.box)];
+  const S = plan.stream;
+  if (S) {
+    for (let i = 0; i + 3 < S.pts.length; i += 2) for (let k = 0; k < 4; k++) { const x = lerp(S.pts[i], S.pts[i + 2], k / 4), y = lerp(S.pts[i + 1], S.pts[i + 3], k / 4); avoid.push({ x0: x - S.w, x1: x + S.w, y0: y - S.w, y1: y + S.w * 0.8 }); }
+    const F = S.fall; avoid.push({ x0: F.x - 50 * u, x1: F.x + 50 * u, y0: F.y - 70 * u, y1: F.y + 16 * u });
+    if (S.pool) avoid.push({ x0: S.pool.x - 54 * u, x1: S.pool.x + 54 * u, y0: S.pool.y - 22 * u, y1: S.pool.y + 22 * u });
+  }
+  const Rl = plan.rails;
+  if (Rl) { avoid.push({ x0: Rl.x0 - 12 * u, x1: Rl.x1 + 12 * u, y0: Math.min(Rl.at(Rl.x0), Rl.at(Rl.x1)) - 16 * u, y1: Math.max(Rl.at(Rl.x0), Rl.at(Rl.x1)) + 14 * u }); const tx = Rl.side < 0 ? Rl.x0 : Rl.x1; avoid.push({ x0: tx - 56 * u, x1: tx + 56 * u, y0: Rl.at(tx) - 66 * u, y1: Rl.at(tx) + 16 * u }); }
+  const out = { [-1]: [], [1]: [] };
+  for (const sd of [-1, 1]) out[sd] = sideScatter(sideRoomBox(L, WI, sd, 96, 44), avoid, { seed: sd < 0 ? 517 : 547, n: 10, s0: 38 * u, s1: 104 * u, tall: 0.9, gap: 34 * u, pad: 6 * u });
+  if (L.sideKeep) L._caveSide = out;
+  return out;
+}
+export function paintCaveSide(c, L, sd) {
+  const plan = cavePlan(L); if (plan.lms.length < 5) return;
+  const top = L.bandTop(WI), BH = L.BH, list = caveSide(L)[sd] || [];
+  list.forEach((it, i) => {
+    const far = Math.max(0, 1 - (it.y - top) / BH), seed = 600 + i * 13 + (sd > 0 ? 300 : 0), C = [AM, CY, RO][Math.floor(it.r2 * 3)];
+    if (it.r < 0.42) { const o = outcrop(c, it.x, it.y, it.s, seed, far); if (it.r2 < 0.55) { const R = rng(seed + 1); for (let k = 0; k < 1 + Math.floor(R() * 3); k++) shard(c, it.x + (R() - 0.5) * o.w, it.y - o.h * (0.15 + R() * 0.3), it.s * (0.16 + R() * 0.16), it.s * 0.04, (R() - 0.5) * 0.9, C); } }
+    else if (it.r < 0.64) cluster(c, it.x, it.y, it.s * 0.5, C, seed, 4 + Math.floor(it.r2 * 4));
+    else if (it.r < 0.84) spires(c, it.x, it.y, it.s, seed, far);
+    else boulders(c, it.x, it.y, it.s * 0.8, seed, far);
+  });
 }
 function groundFor(c, m) {
   const d = m.d, x = m.x, y = m.y, f = m.flip ? -1 : 1, S = m.S;
@@ -297,8 +390,12 @@ function stream(c, L, plan, u) {
   // glowing light under the water (crystals on the bed)
   const R = rng(5);
   for (let i = 0; i < 14; i++) { const f = R(), k = Math.floor(f * (S.pts.length / 2 - 1)), a = (f * (S.pts.length / 2 - 1)) - k, x = lerp(S.pts[2 * k], S.pts[2 * k + 2], a), y = lerp(S.pts[2 * k + 1], S.pts[2 * k + 3], a); ell(c, x + (R() - 0.5) * w * 0.4, y + (R() - 0.5) * w * 0.3, 2 * u, 1.2 * u, rgba(P.waterGlow, 0.7)); }
-  // the waterfall out of the wall: a rock spout, a sheet of water, a foam pool
+  // 2026-12-11: its foot: a still pool out in the side room (a stone lip, the water, a glint), where it ends
+  if (S.pool) { const Q = S.pool; blobPath(c, wobble(Q.x, Q.y + 2 * u, 46 * u, 15 * u, 11, 0.12, 71)); c.fillStyle = P.stoneLo; c.fill(); blobPath(c, wobble(Q.x, Q.y + 1 * u, 42 * u, 13 * u, 11, 0.12, 71)); c.fillStyle = '#7c7aa2'; c.fill();
+    blobPath(c, wobble(Q.x, Q.y, 37 * u, 11 * u, 11, 0.12, 72)); c.fillStyle = lg(c, 0, Q.y - 11 * u, 0, Q.y + 11 * u, [P.waterLo, P.water]); c.fill(); ell(c, Q.x - 8 * u, Q.y - 3 * u, 16 * u, 3 * u, rgba(P.waterHi, 0.35)); }
+  // the waterfall out of the rock it wells from: the rock, a spout, a sheet of water, a foam pool
   const F = S.fall, sd = F.x > L.cx ? -1 : 1, fx = F.x + sd * 4 * u, fy = F.y;
+  if (S.pool || Math.abs(F.x - L.cx) > L.W * 0.5 + 20 * u) outcrop(c, fx - sd * 22 * u, fy + 2 * u, 92 * u, 93, 0.35); // (2026-12-11: out in the side room it comes from a rock of its own, not from a wall)
   rockMass(c, [fx - sd * 6 * u, fy + 4 * u, fx + sd * 26 * u, fy - 2 * u, fx + sd * 30 * u, fy - 30 * u, fx - sd * 6 * u, fy - 40 * u], [fx - sd * 6 * u, fy - 40 * u, fx + sd * 30 * u, fy - 30 * u, fx + sd * 36 * u, fy - 38 * u, fx - sd * 6 * u, fy - 50 * u]);
   fillPoly(c, [fx + sd * 8 * u, fy - 26 * u, fx + sd * 22 * u, fy - 24 * u, fx + sd * 26 * u, fy + 2 * u, fx + sd * 6 * u, fy + 4 * u], lg(c, 0, fy - 26 * u, 0, fy + 4 * u, ['#9ae6ff', '#3c9ac8']));
   for (let k = 0; k < 5; k++) { ell(c, fx + sd * (8 + k * 4) * u, fy + (3 + (k % 2) * 2) * u, (4 + (k % 3)) * u, 2.2 * u, 'rgba(235,250,255,0.85)'); }
@@ -336,7 +433,8 @@ function rails(c, L, plan, u) {
   const bx = Rl.end, byy = at(bx), sd = Rl.side;
   for (const o of [-g, g]) fillPoly(c, [bx - 2 * u, byy + o + 2 * u, bx + 2 * u, byy + o + 2 * u, bx + 2 * u, byy + o - 10 * u, bx - 2 * u, byy + o - 10 * u], lg(c, bx - 2 * u, 0, bx + 2 * u, 0, [P.woodHi, P.woodLo]), P.woodInk, 0.8 * u);
   fillPoly(c, [bx - 3 * u, byy - g - 12 * u, bx + 3 * u, byy - g - 13 * u, bx + 3 * u, byy + g - 6 * u, bx - 3 * u, byy + g - 5 * u], lg(c, bx - 3 * u, 0, bx + 3 * u, 0, ['#d84a3a', '#8a2a20']), P.woodInk, 0.8 * u);
-  const tx = sd < 0 ? L.A.x + 2 * u : L.A.x1 - 2 * u, ty = at(tx), k = -sd;
+  const tx = sd < 0 ? Rl.x0 + 6 * u : Rl.x1 - 6 * u, ty = at(tx), k = -sd; // (2026-12-11: the mine's mouth is in a rock out in the side room, where the rails end)
+  if (Math.abs(tx - L.cx) > L.W * 0.5 + 20 * u) outcrop(c, tx - k * 22 * u, ty + 12 * u, 100 * u, 97, 0.3);
   fillPoly(c, [tx - k * 8 * u, ty + 12 * u, tx + k * 26 * u, ty + 10 * u, tx + k * 28 * u, ty - 34 * u, tx - k * 8 * u, ty - 40 * u], lg(c, tx, 0, tx + k * 28 * u, 0, [P.rock, P.rockHi]), P.rockInk, 1 * u);
   fillPoly(c, [tx + k * 2 * u, ty + 10 * u, tx + k * 20 * u, ty + 9 * u, tx + k * 20 * u, ty - 22 * u, tx + k * 2 * u, ty - 24 * u], '#0c0820');
   for (const px of [22, 1]) fillPoly(c, [tx + k * (px - 2) * u, ty + 10 * u, tx + k * (px + 2) * u, ty + 10 * u, tx + k * (px + 2) * u, ty - 26 * u, tx + k * (px - 2) * u, ty - 26 * u], lg(c, tx + k * (px - 2) * u, 0, tx + k * (px + 2) * u, 0, [P.woodHi, P.woodLo]), P.woodInk, 0.8 * u);
@@ -866,4 +964,4 @@ function drawBat(ctx, x, y, s, face, fly, flap, hang, t) {
 }
 
 // the registry entry (mapscene.js PLACES)
-export const PLACE = { landmarks: LMS, paintBand: paintCaveBand, drawLive: drawCaveLive, drawFront: drawCaveFront, stop: caveStop, drawLandmark: drawCaveLandmark, drawPlaque: drawCavePlaque };
+export const PLACE = { landmarks: LMS, paintBand: paintCaveBand, paintSide: paintCaveSide, drawLive: drawCaveLive, drawFront: drawCaveFront, stop: caveStop, drawLandmark: drawCaveLandmark, drawPlaque: drawCavePlaque };

@@ -14,10 +14,10 @@
 //                     bubbles popping, three salamanders on their rounds; glows are cached sprites, no shadowBlur
 //   drawVolcanoFront  over the landmarks: the crater's smoke, its eruptions and the drifting embers (mapamb.js)
 // Reduced motion (calm): everything holds still.
-import { planStops, SLOTS_4TH, drawLandmarkBody, drawFarmPlaque, signBox, lmArt } from './mapfarm.js';
+import { planStops, SLOTS_4TH, drawLandmarkBody, drawFarmPlaque, signBox, lmArt, sideRoomBox, sideScatter } from './mapfarm.js';
 import { drawSalamander } from './salamander.js'; // 0.8.18 lava: the salamanders are the game's own (new) rig, faces and all
 import { freeCanvas } from './cvfree.js';
-import { drawMapAmb } from './mapamb.js';
+import { drawMapAmb, ambWide } from './mapamb.js';
 import { flame } from '../themes.js';
 
 const TAU = Math.PI * 2;
@@ -143,7 +143,11 @@ export function volcanoPlan(L) {
       if (!best || hits < best.hits) best = { hits, pts, cross: { x: xc, y: yc }, src, lake, side: sideL };
     }
   }
-  plan.river = { pts: best.pts, cross: best.cross, w: 18 * u, fall: best.src, lake: best.lake, side: best.side };
+  // 2026-12-11 (mykee: no side walls; the scenery goes on sideways): the lava no longer falls out of a wall at the column's
+  // edge: it wells out of a basalt rock out in the side room and runs in from there
+  const eS = L.S > 0 ? Math.min(L.S * 0.5, 170 * u) : 0, so = -best.side, head = { x: best.src.x + so * eS, y: best.src.y - 0.03 * BH };
+  if (eS) best.pts = [head.x, head.y, lerp(head.x, best.src.x, 0.5), lerp(head.y, best.src.y, 0.5) + 8 * u, ...best.pts];
+  plan.river = { pts: best.pts, cross: best.cross, w: 18 * u, fall: eS ? head : best.src, lake: best.lake, side: best.side };
   boxes.push({ x0: best.cross.x - 46 * u, x1: best.cross.x + 46 * u, y0: best.cross.y - 18 * u, y1: best.cross.y + 18 * u });
   boxes.push({ x0: best.lake.x - 62 * u, x1: best.lake.x + 62 * u, y0: best.lake.y - 22 * u, y1: best.lake.y + 20 * u });
   // the boss's treasure chest stands beside the boss stop (main.js): keep it clear
@@ -196,7 +200,7 @@ export function paintVolcanoBand(c, L, E) {
   try {
     skyline(c, L, plan, top, u, E, crest);
     slope(c, L, plan, top, u);
-    terraces(c, L, plan, top, u);
+    groundSides(c, L, plan, top, u); // (2026-12-11, mykee: the basalt terraces up both edges gone, the slope runs on across the side rooms)
     crustFields(c, L, plan, top, u);
     // light: the lava's warm glow from below, a dim cool sky from the upper left
     c.fillStyle = lg(c, 0, Y(0.7), 0, Y(1.02), ['rgba(255,110,40,0)', 'rgba(255,110,40,0.12)']); c.fillRect(L.x0, Y(0.7), L.x1 - L.x0, BH * 0.32);
@@ -219,7 +223,7 @@ export function paintVolcanoBand(c, L, E) {
 function skyline(c, L, plan, top, u, E, crest) {
   const X0 = L.x0 ?? 0, W = L.x1 ?? L.W, cr = plan.lms[4], R = rng(13);
   const gx = cr ? cr.x : L.W * 0.7;
-  c.fillStyle = rg(c, gx, top - E * 0.2, 0, L.W * 0.75, ['rgba(255,100,40,0.3)', 'rgba(255,100,40,0.1)', 'rgba(255,100,40,0)']); c.fillRect(X0, top - E, W - X0, 200 * u);
+  c.fillStyle = rg(c, gx, top - E * 0.2, 0, L.W * 0.75, ['rgba(255,100,40,0.3)', 'rgba(255,100,40,0.1)', 'rgba(255,100,40,0)']); c.fillRect(X0, top - E, W - X0, E + L.W * 0.8); // (2026-12-11: down to the glow's own edge: cut short it left a straight line across the side rooms)
   for (const [k, col, hi, amp, base] of [[0, '#3e2022', '#5a3030', 34, 34], [1, '#2a1618', '#3e2424', 26, 58]]) {
     const y0 = top + base * u;
     c.beginPath(); c.moveTo(X0 - 10, y0 + 60 * u); let x = X0 - 10;
@@ -246,24 +250,74 @@ function slope(c, L, plan, top, u) {
     for (let k = 0; k < 2; k++) { let px = x + (R() - 0.5) * rx * A.w, py = y + (R() - 0.5) * ry * BH; c.beginPath(); c.moveTo(px, py); for (let q = 0; q < 4; q++) { px += (R() - 0.3) * 18 * u; py += (R() - 0.5) * 8 * u; c.lineTo(px, py); } c.stroke(); }
   });
 }
-// basalt terraces up both edges: stepped ledges of columns, each with a lit top, far ones dimmer; glowing seams under some
-function terraces(c, L, plan, top, u) {
-  const A = L.A, BH = L.BH, R = rng(23), boxes = plan.lms.map((m) => lmArt(m));
-  const busy = (x0, x1, y0, y1) => roadHit(L, x0, x1, y0, y1, 8) || boxes.some((q) => x0 < q.x1 - 10 * u && x1 > q.x0 + 10 * u && y0 < q.y1 - 6 * u && y1 > q.y0 + 20 * u);
-  for (const side of [-1, 1]) {
-    for (let y = top + 40 * u; y < top + BH * 0.97; y += (52 + R() * 30) * u) {
-      const near = (y - top) / BH, depth = (34 + R() * 30) * u * (0.7 + near * 0.5), h = (22 + R() * 18) * u * (0.8 + near * 0.4);
-      const xe = side < 0 ? A.x - 14 * u : A.x1 + 14 * u, xi = xe - side * depth;
-      if (busy(Math.min(xe, xi), Math.max(xe, xi), y - h - 8 * u, y)) continue;
-      softShadow(c, xi + side * -6 * u, y + 3 * u, depth * 0.55, 6 * u, 0.5);
-      const cw = 6.5 * u * (0.8 + near * 0.3), n = Math.max(2, Math.round(depth / (cw * 1.55)));
-      for (let q = 0; q < n; q++) { // the columns, the ones at the cliff's front edge shorter
-        const f = (q + 0.5) / n, cx = lerp(xi, xe, f), hh = h * (0.75 + 0.25 * f) + (R() - 0.5) * 6 * u;
-        hexCol(c, cx, y + (R() - 0.5) * 2 * u, cw, hh, 0.25 * (1 - near));
+// 2026-12-11 (mykee on the wide map: "remove the side walls ... the scenery continues sideways"): the basalt terraces up
+// both edges of the column are gone. The slope runs on across the side rooms (its ash shelves, crust plates and pebbles,
+// here) and out there the basalt stands about as it comes: column clumps, lumps, obsidian spikes, burnt snags (paintVolcanoSide)
+function groundSides(c, L, plan, top, u) {
+  if (!(L.S > 0)) return;
+  const BH = L.BH, R = rng(87);
+  for (const sd of [-1, 1]) {
+    const B = sideRoomBox(L, WI, sd, 60, 0), wR = B.x1 - B.x0;
+    for (let i = 0; i < 7; i++) { // ash shelves of every size, anywhere
+      const rx = (46 + R() * 80) * u, x = B.x0 + R() * wR, fy = 0.14 + (i + R()) / 7 * 0.84, y = top + fy * BH, ry = rx * (0.26 + R() * 0.14), pts = wobble(x, y, rx, ry, 9, 0.18, 450 + i + (sd > 0 ? 20 : 0));
+      c.save(); c.translate(0, 5 * u); blobPath(c, pts); c.fillStyle = 'rgba(16,6,6,0.4)'; c.fill(); c.restore();
+      blobPath(c, pts); c.fillStyle = lg(c, x - rx, y - ry, x + rx * 0.4, y + ry, [mix(P.ashHi, P.ash, 0.5 + 0.3 * (1 - fy)), mix(P.ash, P.floorHi, 0.5), P.ashLo]); c.fill();
+      c.save(); blobPath(c, pts); c.clip(); c.strokeStyle = 'rgba(255,220,190,0.14)'; c.lineWidth = 2 * u; c.translate(1.5 * u, 2 * u); blobPath(c, pts); c.stroke(); c.restore();
+      c.strokeStyle = 'rgba(30,14,12,0.45)'; c.lineWidth = 1.1 * u;
+      for (let k = 0; k < 2; k++) { let px = x + (R() - 0.5) * rx, py = y + (R() - 0.5) * ry; c.beginPath(); c.moveTo(px, py); for (let q = 0; q < 4; q++) { px += (R() - 0.3) * 18 * u; py += (R() - 0.5) * 8 * u; c.lineTo(px, py); } c.stroke(); }
+    }
+    for (let f = 0; f < 2; f++) { // a field of crust plates, their seams glowing
+      const cx = B.x0 + (0.2 + R() * 0.6) * wR, cy = top + (0.25 + f * 0.42 + R() * 0.15) * BH, rx = (36 + R() * 18) * u;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + R() * 0.5, d = R() * rx, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.4, r = (8 + R() * 9) * u, pts = wobble(x, y, r, r * 0.45, 6, 0.25, 700 + i * 7 + f * 50 + (sd > 0 ? 25 : 0));
+        c.save(); c.translate(0, 1.6 * u); blobPath(c, pts); c.fillStyle = 'rgba(255,90,20,0.55)'; c.fill(); c.restore();
+        blobPath(c, pts); c.fillStyle = lg(c, x - r, y - r * 0.4, x + r, y + r * 0.4, [P.crustHi, P.crust]); c.fill(); c.strokeStyle = 'rgba(255,150,80,0.25)'; c.lineWidth = 0.8 * u; c.stroke();
       }
-      if (R() < 0.45) { const gx = lerp(xi, xe, 0.3); hotCrack(c, [gx - 10 * u, y + 2 * u, gx, y - 1 * u, gx + 12 * u, y + 2 * u], u); }
+    }
+    const Bp = sideRoomBox(L, WI, sd, 60, 10), n = Math.round(70 * (Bp.x1 - Bp.x0) / L.A.w);
+    for (let i = 0; i < n; i++) {
+      const x = Bp.x0 + R() * (Bp.x1 - Bp.x0), y = Bp.y0 + R() * (Bp.y1 - Bp.y0), r = (1.4 + R() * 2.6) * u;
+      if (R() < 0.8) { ell(c, x + 0.8 * u, y + 0.8 * u, r * 1.1, r * 0.6, 'rgba(14,4,4,0.45)'); ell(c, x, y, r, r * 0.62, mix(P.bas, P.ash, 0.4)); ell(c, x - r * 0.3, y - r * 0.25, r * 0.4, r * 0.22, 'rgba(255,220,200,0.35)'); }
+      else { ell(c, x, y, r * 0.9, r * 0.5, P.crust); ell(c, x, y - r * 0.1, r * 0.4, r * 0.2, 'rgba(255,140,50,0.8)'); }
     }
   }
+}
+// a clump of basalt columns standing free: two to six, of uneven heights, in a loose huddle (the tall ones behind)
+function colClump(c, x, y, s, seed, far = 0) {
+  const R = rng(seed), n = 3 + Math.floor(R() * 5), cw = s * (0.095 + R() * 0.035), L = [];
+  softShadow(c, x + s * 0.12, y + s * 0.02, s * 0.6, s * 0.1, 0.5);
+  for (let i = 0; i < n; i++) { const a = R() * TAU, d = R() * s * 0.36; L.push([x + Math.cos(a) * d, y + Math.sin(a) * d * 0.35, s * (0.34 + R() * 0.6) * (1 - d / (s * 0.7))]); }
+  L.sort((a, b) => a[1] - b[1]);
+  for (const [px, py, h] of L) hexCol(c, px, py, cw, h, 0.25 * far);
+  if (R() < 0.4) { const px = x + (R() - 0.5) * s * 0.3; hotCrack(c, [px - s * 0.15, y + 2, px, y - 1, px + s * 0.16, y + 2], s / 90); }
+}
+// what the side rooms hold, both sides: kept off the doors and trails (L.sideKeep), the column's own things and the
+// lava's course. Cached once the doors are known
+function volcanoSide(L) {
+  if (L._volcSide) return L._volcSide;
+  const plan = volcanoPlan(L), u = L.u, keep = L.sideKeep ? L.sideKeep(WI) : [], avoid = [...keep, ...plan.lms.map((m) => lmArt(m)), ...plan.props.map((p) => p.box)];
+  const S = plan.river;
+  if (S) {
+    for (let i = 0; i + 3 < S.pts.length; i += 2) for (let k = 0; k < 4; k++) { const x = lerp(S.pts[i], S.pts[i + 2], k / 4), y = lerp(S.pts[i + 1], S.pts[i + 3], k / 4); avoid.push({ x0: x - S.w * 1.2, x1: x + S.w * 1.2, y0: y - S.w * 1.1, y1: y + S.w }); }
+    const F = S.fall; avoid.push({ x0: F.x - 56 * u, x1: F.x + 56 * u, y0: F.y - 76 * u, y1: F.y + 18 * u });
+    avoid.push({ x0: S.lake.x - 70 * u, x1: S.lake.x + 70 * u, y0: S.lake.y - 26 * u, y1: S.lake.y + 24 * u });
+  }
+  const out = { [-1]: [], [1]: [] };
+  for (const sd of [-1, 1]) out[sd] = sideScatter(sideRoomBox(L, WI, sd, 90, 44), avoid, { seed: sd < 0 ? 523 : 557, n: 10, s0: 42 * u, s1: 112 * u, tall: 0.9, gap: 34 * u, pad: 6 * u });
+  if (L.sideKeep) L._volcSide = out;
+  return out;
+}
+export function paintVolcanoSide(c, L, sd) {
+  const plan = volcanoPlan(L); if (plan.lms.length < 5) return;
+  const top = L.bandTop(WI), BH = L.BH, u = L.u, list = volcanoSide(L)[sd] || [];
+  list.forEach((it, i) => {
+    const far = Math.max(0, 1 - (it.y - top) / BH), seed = 640 + i * 13 + (sd > 0 ? 300 : 0);
+    if (it.r < 0.36) colClump(c, it.x, it.y, it.s, seed, far);
+    else if (it.r < 0.62) { const R = rng(seed); const d = R() < 0.5 ? -1 : 1; if (R() < 0.6) rockLump(c, it.x + d * it.s * 0.42, it.y - it.s * 0.04, it.s * 0.36, seed + 3, false); rockLump(c, it.x, it.y, it.s * 0.78, seed, it.r2 < 0.45); }
+    else if (it.r < 0.82) spikes(c, it.x, it.y, it.s / 60, seed);
+    else { c.save(); c.translate(it.x, it.y); c.scale(it.s / 70, it.s / 70); snag(c); c.restore(); }
+  });
+  void u;
 }
 // cooling crust: black plates with glowing seams between them, here and there over the slope
 function crustFields(c, L, plan, top, u) {
@@ -315,6 +369,7 @@ function river(c, L, plan, u) {
   for (let i = 0; i < 7; i++) { const a = R() * TAU, r = (4 + R() * 5) * u, x = Lk.x + Math.cos(a) * 40 * u * R(), y = Lk.y + Math.sin(a) * 12 * u * R(); blobPath(c, wobble(x, y, r, r * 0.45, 6, 0.3, 120 + i)); c.fillStyle = P.crust; c.fill(); }
   // the lava fall: a basalt spout in the wall, a sheet of lava down it, a splash pool
   const F = S.fall, sd = F.x > L.cx ? -1 : 1, fx = F.x + sd * 4 * u, fy = F.y;
+  if (Math.abs(F.x - L.cx) > L.W * 0.5 + 20 * u) colClump(c, fx - sd * 20 * u, fy + 4 * u, 96 * u, 91, 0.3); // (2026-12-11: out in the side room it wells from a basalt rock of its own, not from a wall)
   fillPoly(c, [fx - sd * 8 * u, fy + 4 * u, fx + sd * 26 * u, fy - 2 * u, fx + sd * 32 * u, fy - 34 * u, fx - sd * 8 * u, fy - 46 * u], lg(c, fx, fy - 46 * u, fx + sd * 30 * u, fy, [P.basHi, P.bas, P.basLo]), P.basInk, 1.2 * u);
   for (let q = 0; q < 3; q++) hexCol(c, fx + sd * (2 + q * 9) * u, fy - (28 - q * 3) * u, 4.6 * u, (16 + q * 4) * u, 0.3);
   fillPoly(c, [fx + sd * 8 * u, fy - 28 * u, fx + sd * 22 * u, fy - 26 * u, fx + sd * 26 * u, fy + 2 * u, fx + sd * 6 * u, fy + 4 * u], lg(c, 0, fy - 28 * u, 0, fy + 4 * u, [P.lavaCore, P.lavaHot, P.lava]));
@@ -651,7 +706,7 @@ export function drawVolcanoFront(ctx, L, sy, t, calm, vt = -Infinity, vb = Infin
   if (!cr || !vis(top - 120 * u - sy, top + L.BH - sy, vt, vb)) return;
   const s = 120 * cr.d, cx = cr.x + CRATER_TOP[0] * cr.d * (cr.flip ? -1 : 1), cy = cr.y + CRATER_TOP[1] * cr.d - sy;
   const crater = [{ x: cx, y: cy + s * 0.82, s }], none = [];
-  const G = { x0: L.A.x, x1: L.A.x1, y: top - sy, h: L.BH, u, t, spots: (k) => (k === 'volcano' ? crater : none) };
+  const G = { x0: L.A.x, x1: L.A.x1, ...ambWide(L), y: top - sy, h: L.BH, u, t, spots: (k) => (k === 'volcano' ? crater : none) };
   drawMapAmb(ctx, 'back', WI, G);
   drawMapAmb(ctx, 'front', WI, G);
 }
@@ -769,4 +824,4 @@ function pair(ctx, w, sy, u, t, calm) {
 }
 
 // the registry entry (mapscene.js PLACES)
-export const PLACE = { landmarks: LMS, paintBand: paintVolcanoBand, drawLive: drawVolcanoLive, drawFront: drawVolcanoFront, stop: volcanoStop, drawLandmark: drawVolcanoLandmark, drawPlaque: drawVolcanoPlaque };
+export const PLACE = { landmarks: LMS, paintBand: paintVolcanoBand, paintSide: paintVolcanoSide, drawLive: drawVolcanoLive, drawFront: drawVolcanoFront, stop: volcanoStop, drawLandmark: drawVolcanoLandmark, drawPlaque: drawVolcanoPlaque };
