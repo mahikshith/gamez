@@ -106,7 +106,7 @@ function spSig(L) {
   add(L.W); add(L.H || 0); add(L.u); add(L.roadW); add(L.stopR); add(L.A.x); add(L.A.x1); add(L.BH);
   for (const st of L.stops) { add(st.x); add(st.y); }
   for (const q of SIDE) add(q.i);
-  return v + ':j' + JOIN_D + ':' + h; // (j: the forks leave beside their stops, 2026-12-11: a plan kept from before is planned again)
+  return v + ':j' + JOIN_D + 't:' + h; // (j: the forks leave beside their stops, 2026-12-11: a plan kept from before is planned again)
 }
 function spRead(L) { try { if (typeof localStorage === 'undefined') return null; const o = JSON.parse(localStorage.getItem(SP_KEY) || 'null'); return o && o.sig === spSig(L) && Array.isArray(o.out) ? o.out : null; } catch (e) { return null; } }
 function spWrite(L, out) { try { if (typeof localStorage !== 'undefined') localStorage.setItem(SP_KEY, JSON.stringify({ sig: spSig(L), out })); } catch (e) { /* no room: planned again next time */ } }
@@ -164,8 +164,9 @@ export function sidePlan(L) {
                 pen += hp * 6; lmA += lmP * 2; softA += soft.reduce((a2, h) => a2 + area(pb, h), 0) * 0.3;
               }
               if (bad) continue;
+              const tapless = [1, 0.84].some((Z) => !forkTaps(L, { fork: f, x, y, R }, Z).length); // (2026-12-11: a fork squeezed between two close nests keeps no room of its own for a finger: the roomier one wins; 0.84: main.js mapRestZoom over a world with a side room)
               const bal = Math.abs(f.la - f.lb);
-              const sc = Math.abs(off - (L.roadW * 0.5 + R + 66 * u)) * 1.5 + bal * 0.25 + Math.abs(fy - 0.5) * 40 * u + (j === i + 1 ? 60 * u : 0) + softA / (4 * u) + lmA / ((strict < 0 ? 0.1 : 2) * u) + pen / (u * u);
+              const sc = Math.abs(off - (L.roadW * 0.5 + R + 66 * u)) * 1.5 + bal * 0.25 + Math.abs(fy - 0.5) * 40 * u + (j === i + 1 ? 60 * u : 0) + (tapless ? 1000 * u : 0) + softA / (4 * u) + lmA / ((strict < 0 ? 0.1 : 2) * u) + pen / (u * u);
               if (!best || sc < best.sc) best = { sc, x, y, f, b, j, strict };
             }
           }

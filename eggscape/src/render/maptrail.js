@@ -224,6 +224,7 @@ export function trailKeep(L, w) {
   const u = L.u, mm = L.roadW * 0.4 + 10 * u, out = [gateBox(q.gate, u)];
   for (let k = 0; k < q.P.length; k += 3) out.push({ x0: q.P[k].x - mm, x1: q.P[k].x + mm, y0: q.P[k].y - mm, y1: q.P[k].y + mm });
   if (!q.edge) out.push({ x0: q.end.x - 40 * u, x1: q.end.x + 40 * u, y0: q.end.y - 46 * u, y1: q.end.y + 24 * u }); // (2026-12-08: the end's cloud stands taller than its foot: the map's creatures keep off all of it)
+  if (q.PL) for (const p of q.PL.stops) out.push({ x0: p.x - L.stopR * 1.1, x1: p.x + L.stopR * 1.1, y0: p.y - L.stopR * 1.6, y1: p.y + L.stopR * 1.1 }); // (2026-12-11: its stones in the side room too, as the audit boxes them: a pine at the column's edge stood on 2-1's corner)
   return out;
 }
 
