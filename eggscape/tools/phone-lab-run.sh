@@ -1,0 +1,21 @@
+#!/bin/sh
+# Phone lab on one booted emulator: installs the lab APK, then for each screen "label:WxH:density:rotation[:throttle]"
+# resizes the emulator's screen (adb wm), relaunches the app fresh and runs tools/phone-lab.cjs android.
+# Usage (from eggscape/): sh tools/phone-lab-run.sh <apk> <outDir> label:720x1600:280:0:3 label2:...
+set -u
+APK="$1"; OUT="$2"; shift 2
+adb install -r -g "$APK" || exit 1
+adb shell settings put system accelerometer_rotation 0
+for spec in "$@"; do
+  IFS=: read -r name size dens rot thr <<EOS
+$spec
+EOS
+  echo "=== $name: ${size} @ ${dens}dpi, rotation ${rot}, cpu throttle ${thr:-1}"
+  adb shell pm clear com.eggscape.game >/dev/null  # a new player every time: fresh save, the opening plays
+  adb shell wm size "$size"; adb shell wm density "$dens"
+  adb shell settings put system user_rotation "$rot"
+  sleep 3
+  THROTTLE="${thr:-1}" node tools/phone-lab.cjs android "$name" "$OUT" || echo "[phone-lab] $name FAILED"
+done
+adb shell wm size reset; adb shell wm density reset; adb shell settings put system user_rotation 0
+exit 0

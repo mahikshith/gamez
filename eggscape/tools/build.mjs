@@ -74,6 +74,7 @@ async function bundle(portal, { minify, sourcemap }) {
       __GD_ID__: JSON.stringify(gdId),
       __DEV__: JSON.stringify(!minify),
       __TEST__: JSON.stringify(test),
+      __LAB__: JSON.stringify(process.env.EGG_LAB === '1'), // EGG_LAB=1: the phone lab's test app (tools/phone-lab.cjs): a release build that also exposes window.__egg; never a store build
       __UNLOCKED__: JSON.stringify(process.env.EGG_UNLOCKED === '1'), // EGG_UNLOCKED=1: the separate everything-unlocked test app (never a store build)
       __APP__: JSON.stringify(isApp),
       __VERSION__: JSON.stringify(appVersion),

@@ -150,6 +150,7 @@ for (const P of [typeof CanvasRenderingContext2D !== 'undefined' && CanvasRender
 }
 
 const DEV = typeof __DEV__ !== 'undefined' ? __DEV__ : true;
+const PHONE_LAB = typeof __LAB__ !== 'undefined' && __LAB__; // the phone lab's build (tools/phone-lab.cjs): release behaviour, plus window.__egg for the lab to drive
 const PREVIEW = typeof __PREVIEW__ !== 'undefined' ? __PREVIEW__ : ''; // a show build (tools/build.mjs EGG_PREVIEW): opens on one page, saves nothing
 // playtest build (build.mjs --test): every level, booster and skin unlocked, plenty of coins
 const TEST = typeof __TEST__ !== 'undefined' && __TEST__;
@@ -18712,7 +18713,7 @@ async function boot() {
 }
 
 // test hook (used by the QA bot and screenshot tools); compiled out of release builds
-if (DEV) window.__egg = { MZ,
+if (DEV || PHONE_LAB) window.__egg = { MZ,
   diag, rec: REC,
   howto: { drawHowTo, howToPlan, chickPlan, BASIC: HOWTO_BASIC, ROOSTER: HOWTO_ROOSTER, rooster: (c, x, y, s) => allyIcon(c, x, y, s) },
   stampStats,
