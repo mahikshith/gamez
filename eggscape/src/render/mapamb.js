@@ -13,7 +13,8 @@ import { drawChick } from './characters.js';
 
 const TAU = Math.PI * 2;
 const fract = (x) => x - Math.floor(x);
-const hash = (n) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
+let HS = 0; // (2026-12-11: a side room's ambience draws its own scatter: the seed moves on per stretch, 0 on the road's column)
+const hash = (n) => fract(Math.sin((n + HS) * 127.1 + 311.7) * 43758.5453);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // glow sprites: a soft radial dot in a colour, cached per colour
@@ -198,9 +199,9 @@ const AMB = [
       for (let i = 0; i < 34; i++) { const k = fract(t * (0.9 + hash(i) * 0.5) + hash(i + 2)), rx = x0 + hash(i + 5) * (x1 - x0 + 60 * u), ry = y + k * h; ctx.moveTo(rx, ry); ctx.lineTo(rx - 6 * u, ry + 18 * u); }
       ctx.stroke();
       const k = fract(t / 6.5) * 6.5; // lightning: a flash and a bolt
-      if (k < 0.28) {
-        const n = Math.floor(t / 6.5), bx = x0 + (0.2 + hash(n) * 0.6) * (x1 - x0), a = k < 0.07 || (k > 0.14 && k < 0.2) ? 1 : 0.35;
-        ctx.fillStyle = `rgba(230,240,255,${0.22 * a})`; ctx.fillRect(x0 - 40 * u, y, x1 - x0 + 80 * u, h);
+      if (k < 0.28 && !G.side) { // (2026-12-11: one storm over the whole width: the flash lights all of it, the bolt strikes anywhere on it; a side room's stretch adds none of its own)
+        const X0 = G.X0 ?? x0, X1 = G.X1 ?? x1, n = Math.floor(t / 6.5), bx = X0 + (0.12 + hash(n) * 0.76) * (X1 - X0), a = k < 0.07 || (k > 0.14 && k < 0.2) ? 1 : 0.35;
+        ctx.fillStyle = `rgba(230,240,255,${0.22 * a})`; ctx.fillRect(X0 - 40 * u, y, X1 - X0 + 80 * u, h);
         ctx.strokeStyle = `rgba(255,250,200,${a})`; ctx.lineWidth = 3.5 * u; ctx.lineJoin = 'miter'; boltPath(ctx, bx, y + h * 0.05, y + h * (0.45 + hash(n + 1) * 0.3), n * 13, 40 * u); ctx.stroke();
         ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.4 * u; ctx.stroke();
       }
@@ -272,11 +273,24 @@ const AMB = [
 ];
 
 // the band's ambience: layer 'back' (over the land, under the cast) or 'front' (over the cast, under the stops)
+// 2026-12-11 (mykee: "the map look like a vertical pane ... extended horizontally"): G.X0..G.X1, the whole ground's width
+// (the side rooms too): the weather and the life go on over the side rooms, each stretch with its own scatter and its own
+// beat (a seed and a clock of its own: never the column's motion repeated beside it), the landmarks' own (G.spots) on the
+// column only. G.vx0..G.vx1: the map x in view (a stretch out of it is not drawn)
+// the whole ground's width (the side rooms too), and the map x in view (drawCast keeps it on L)
+export function ambWide(L) { return L.S > 0 ? { X0: L.x0, X1: L.x1, vx0: L._avx0, vx1: L._avx1 } : {}; }
+const AMB_SIDE = [[-1, 37.3, 17.9], [1, 61.7, 41.3]];
 export function drawMapAmb(ctx, layer, w, G) {
   const A = AMB[w]; if (!A || !A[layer]) return;
-  ctx.save();
-  try { A[layer](ctx, G); } catch (e) { /* art must never break the frame */ }
-  ctx.restore();
+  const one = (g) => { ctx.save(); try { A[layer](ctx, g); } catch (e) { /* art must never break the frame */ } ctx.restore(); };
+  one(G);
+  if (G.X0 == null || G.X1 == null) return;
+  const none = () => [];
+  for (const [sd, hs, dt] of AMB_SIDE) {
+    const x0 = sd < 0 ? G.X0 : G.x1, x1 = sd < 0 ? G.x0 : G.X1;
+    if (x1 - x0 < 40 * G.u || (G.vx0 != null && (x1 < G.vx0 - 60 * G.u || x0 > G.vx1 + 60 * G.u))) continue;
+    HS = hs; one({ ...G, x0, x1, t: G.t + dt, side: sd, spots: none }); HS = 0;
+  }
 }
 
 // ---- the outfit's theme on the map: a garland strung along the road, dressed by the skin's pack ----

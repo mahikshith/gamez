@@ -17,7 +17,7 @@
 import { planStops, SLOTS_4TH, drawLandmarkBody, drawFarmPlaque, signBox, lmArt, sideRoomBox, sideScatter } from './mapfarm.js';
 import { drawSalamander } from './salamander.js'; // 0.8.18 lava: the salamanders are the game's own (new) rig, faces and all
 import { freeCanvas } from './cvfree.js';
-import { drawMapAmb } from './mapamb.js';
+import { drawMapAmb, ambWide } from './mapamb.js';
 import { flame } from '../themes.js';
 
 const TAU = Math.PI * 2;
@@ -706,7 +706,7 @@ export function drawVolcanoFront(ctx, L, sy, t, calm, vt = -Infinity, vb = Infin
   if (!cr || !vis(top - 120 * u - sy, top + L.BH - sy, vt, vb)) return;
   const s = 120 * cr.d, cx = cr.x + CRATER_TOP[0] * cr.d * (cr.flip ? -1 : 1), cy = cr.y + CRATER_TOP[1] * cr.d - sy;
   const crater = [{ x: cx, y: cy + s * 0.82, s }], none = [];
-  const G = { x0: L.A.x, x1: L.A.x1, y: top - sy, h: L.BH, u, t, spots: (k) => (k === 'volcano' ? crater : none) };
+  const G = { x0: L.A.x, x1: L.A.x1, ...ambWide(L), y: top - sy, h: L.BH, u, t, spots: (k) => (k === 'volcano' ? crater : none) };
   drawMapAmb(ctx, 'back', WI, G);
   drawMapAmb(ctx, 'front', WI, G);
 }

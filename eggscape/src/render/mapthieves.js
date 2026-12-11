@@ -18,7 +18,7 @@ import { planStops, SLOTS_4TH, drawLandmarkBody, drawFarmPlaque, signBox, lmArt,
 import { drawThief, thiefPose } from './thieves.js';
 import { RIG } from '../sim/thieves.js';
 import { drawSnake } from './snake.js';
-import { drawMapAmb } from './mapamb.js';
+import { drawMapAmb, ambWide } from './mapamb.js';
 import { flame } from '../themes.js';
 import { freeCanvas } from './cvfree.js';
 
@@ -627,7 +627,7 @@ export function drawThievesLive(ctx, L, sy, t, calm, vt = -Infinity, vb = Infini
 }
 function ambG(L, plan, sy, t) {
   const coins = plan.props.filter((p) => p.k.startsWith('heap') || p.k === 'chest').map((p) => ({ x: p.x, y: p.y - sy, s: 40 * L.u }));
-  return { x0: L.A.x, x1: L.A.x1, y: L.bandTop(WI) - sy, h: L.BH, u: L.u, t, spots: (k) => (k === 'coins' ? coins : []) };
+  return { x0: L.A.x, x1: L.A.x1, ...ambWide(L), y: L.bandTop(WI) - sy, h: L.BH, u: L.u, t, spots: (k) => (k === 'coins' ? coins : []) };
 }
 // over the landmarks: the Rat King and his rats at the vault door; glints on the gold and a runaway coin (mapamb.js)
 export function drawThievesFront(ctx, L, sy, t, calm, vt = -Infinity, vb = Infinity) {

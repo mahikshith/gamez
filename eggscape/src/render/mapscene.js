@@ -9,7 +9,7 @@
 import { PERF } from '../perf.js'; // 2026-11-19 Low graphics: the cast is painted 12x a second, not every frame
 import { freeCanvas } from './cvfree.js';
 import { drawStar, drawLock, FONT } from '../ui/ui.js';
-import { drawMapAmb } from './mapamb.js';
+import { drawMapAmb, ambWide } from './mapamb.js';
 import { drawVillainPortrait } from './villain-art.js';
 import { drawSpiderArt, drawBeetleArt, drawJackArt } from './clockwork.js'; // 2026-12-09: the Shape Lab spider on its own gantry
 import { drawRooster, roosterPose, drawGoose, goosePose } from './allies.js';
@@ -1026,6 +1026,7 @@ function snakeOnBranch(ctx, x, y, s, t, face, calm) {
 // are moving": a frozen cast while he scrolled read as dead animals). At rest the cast is live again, at full rate.
 let castHoldAt = -9;
 export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
+  L._avx0 = o.vx0 ?? L.A.x; L._avx1 = o.vx1 ?? L.A.x1; // (the map x in view: the ambience's side stretches out of it are not drawn)
   L.sy = sy;
   const hold = !!o.moving && !PERF.low && typeof document !== 'undefined', now = o.now ?? t;
   if (hold) castHoldAt = now; else if (!PERF.low && CASTC.size && now - castHoldAt > 3) { for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); } } // (still for a while: the pictures go back to the phone)
@@ -1088,7 +1089,7 @@ function castCached(ctx, L, w, sy, t, calm, DPR, hold = false, vx0 = 0, vx1 = L.
 function ambBand(L, w, sy, t) {
   const B = bandLayout(L, w), S = STILL[w] || [];
   return {
-    x0: L.A.x, x1: L.A.x1, y: L.bandTop(w) - sy, h: L.BH, u: L.u, t,
+    x0: L.A.x, x1: L.A.x1, y: L.bandTop(w) - sy, h: L.BH, u: L.u, t, ...ambWide(L),
     spots: (kind) => S.map((e, i) => (e[0] === kind && B.still[i] ? { x: B.still[i].x, y: B.still[i].y - sy, s: B.still[i].s } : null)).filter(Boolean),
   };
 }
