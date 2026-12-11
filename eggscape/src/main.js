@@ -16102,30 +16102,30 @@ function drawTrailMap(w, sx, sy, active, TC = null) {
     }
     if (henIn) MS.drawStopCall(ctx, L, p.x, p.y, t, calm, false);
     MS.drawStop(ctx, L, p.x, p.y, st, o);
+    let badge = null;
     if (live && k === next && !walk && henIn) { // the power taken for this stop waits by its nest (it starts the stop, free)
       const lent = TRL.trailLent(save, w, k);
       { // its place: the spot by her nest that the other stops, the chest and the stop's guardians keep clearest of (the pick's hop lands there too)
         const is = L.stopR * 1.2, R = L.stopR; let best = null;
-        for (const [fx, fy] of [[1.3, -1.75], [-1.3, -1.75], [0, -2.7], [2.1, -1.0], [-2.1, -1.0], [2.2, 0.3], [-2.2, 0.3]]) {
+        // (2026-12-11, mykee: "a stray golden egg floating beside it"): no more a thing of its own by the nest: a badge pinned
+        // on the nest's rim, part of the stop, as a lock or a crown is on the road's (the side that keeps clearest)
+        for (const [fx, fy] of [[1.02, -0.42], [-1.02, -0.42]]) {
           const x = p.x + fx * R, y = p.y + fy * R; let m = 1e9;
-          for (const q of [...PL.stops, PL.chest]) if (q !== p) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.7);
-          for (const q of gAt) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.1);
-          if (x < PL.x0 + is * 0.6 || x > PL.x0 + PL.w - is * 0.6) m = -1;
-          { const XF = ui.xf, scx = XF ? x * XF.s + XF.dx : x, sr = is * 0.62 * (XF ? XF.s : 1), zw = Math.max(44 * u, 46) + pad + 6 * u; if (scx + sr > A.x1 - zw || scx - sr < A.x + 6 * u) m -= R * 6; } // (2026-12-11: never under the zoom buttons, nor off the screen's edge)
-          m -= (Math.abs(fx) + Math.abs(fy + 1.75)) * R * 0.05; // (all else equal: up by her head)
+          for (const q of [...PL.stops, PL.chest]) if (q !== p) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 1.2);
+          for (const q of gAt) m = Math.min(m, Math.hypot(q.x - x, q.y - y) - R * 0.9);
+          { const XF = ui.xf, scx = XF ? x * XF.s + XF.dx : x, sr = is * 0.42 * (XF ? XF.s : 1), zw = Math.max(44 * u, 46) + pad + 6 * u; if (scx + sr > A.x1 - zw || scx - sr < A.x + 6 * u) m -= R * 6; } // (never under the zoom buttons, nor off the screen's edge)
+          if (k + 1 < n && Math.sign(PL.stops[k + 1].x - p.x) === Math.sign(fx)) m -= R * 0.4; // (all else equal: away from the way on, by her tail)
           if (!best || m > best.m) best = { x, y, m };
         }
-        const bx = best.x, by = best.y + (calm ? 0 : Math.sin(t * 2.4) * 2.5 * u);
-        G.trailLentAt = { w, k, x: bx, y: best.y, is };
-        if (lent && !(TOOK && TOOK.k === k)) { // (2026-12-11, mykee: "a stray golden egg floating beside it"): the power rides in a bubble the hen holds up, its tail pointing at her
-          const br = is * 0.62, hx = p.x, hy = p.y - hh * 0.62, an = Math.atan2(hy - by, hx - bx), tx = bx + Math.cos(an) * br, ty = by + Math.sin(an) * br, nx2 = -Math.sin(an), ny2 = Math.cos(an), tl = br * 0.62;
-          ctx.save(); ctx.lineJoin = 'round';
-          ctx.beginPath(); ctx.arc(bx, by + 2.5 * u, br, 0, TAU); ctx.fillStyle = 'rgba(40,20,4,0.22)'; ctx.fill(); // its shadow
-          ctx.beginPath(); ctx.moveTo(tx - nx2 * br * 0.42 - Math.cos(an) * br * 0.3, ty - ny2 * br * 0.42 - Math.sin(an) * br * 0.3); ctx.lineTo(tx + Math.cos(an) * tl, ty + Math.sin(an) * tl); ctx.lineTo(tx + nx2 * br * 0.42 - Math.cos(an) * br * 0.3, ty + ny2 * br * 0.42 - Math.sin(an) * br * 0.3); ctx.closePath();
-          ctx.arc(bx, by, br, 0, TAU); ctx.fillStyle = '#fff8e2'; ctx.fill(); ctx.lineWidth = 2.4 * u; ctx.strokeStyle = '#d99a26'; ctx.stroke();
-          ctx.beginPath(); ctx.arc(bx, by, br - 0.5 * u, 0, TAU); ctx.fillStyle = '#fff8e2'; ctx.fill(); // (the tail's seam under the rim hidden)
+        const bx = best.x, by = best.y;
+        G.trailLentAt = { w, k, x: bx, y: best.y, is: is * 0.7 };
+        if (lent && !(TOOK && TOOK.k === k)) badge = () => { // (drawn over the nest's front and the hen)
+          const br = is * 0.4, pop = calm ? 1 : 1 + Math.max(0, Math.sin(t * 2.4)) * 0.05;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(bx, by + 2 * u, br, 0, TAU); ctx.fillStyle = 'rgba(40,20,4,0.28)'; ctx.fill(); // its shadow
+          ctx.beginPath(); ctx.arc(bx, by, br * pop, 0, TAU); ctx.fillStyle = '#fff8e2'; ctx.fill(); ctx.lineWidth = 2.6 * u; ctx.strokeStyle = '#d99a26'; ctx.stroke();
           ctx.restore();
-          drawBoosterIcon(ctx, lent, bx, by, is * 0.78, t); ui.record({ x: bx - is / 2, y: by - is / 2, w: is, h: is }, 'trail:lent', active ? 'btn:tlv:' + k : 'btn:trail:' + w); } // (part of its stop: a tap on it plays the stop)
+          drawBoosterIcon(ctx, lent, bx, by, br * 1.5 * pop, t); ui.record({ x: bx - br, y: by - br, w: br * 2, h: br * 2 }, 'trail:lent', active ? 'btn:tlv:' + k : 'btn:trail:' + w); }; // (part of its stop: a tap on it plays the stop)
       }
     }
     if (henIn) {
@@ -16133,6 +16133,7 @@ function drawTrailMap(w, sx, sy, active, TC = null) {
       ctx.save(); MS.nestClip(ctx, L, p.x, p.y, 'cur', false); drawHenAnim(ctx, 'idle', p.x, fy - hh * 0.5, hh, t, { key: 'map', face: k + 1 < n ? (PL.stops[k + 1].x > p.x ? 1 : -1) : PL.chest.x > p.x ? 1 : -1, calm, shadow: 0 }); ctx.restore();
       MS.drawStop(ctx, L, p.x, p.y, 'cur', { ...o, part: 'front' });
     }
+    if (badge) badge();
   }
   G.trailGuards = guardsNow;
   // the mystery chest at the trail's end; over it, until it is opened, the shape of what waits inside
