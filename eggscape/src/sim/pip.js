@@ -79,6 +79,11 @@ export const pipMethods = {
   },
   pipFloor(ch) { return this.rings[ch].r - RING_TH / 2; },
   pipM(o) { return o[this.mode] ?? o.medium; },
+  // 2026-12-11 (mykee: "make every single villain more aggressive ... more fastness"): his table row's tempo and rest now
+  // also set his waddle, his look round and his time out of the vault (before: only the sulk). The wind-up (the telegraph)
+  // and his slide's push-off are as they were.
+  pipRest(v) { return (v * dynOf(this, 'penguin').rest) / this.menaceHeat(); },
+  pipFast(v) { return v * dynOf(this, 'penguin').tempo * this.menaceHeat(); },
   pipSet(P, ph, t = 0) { P.ph = ph; P.t = P.dur = t; },
   pipLive(P) { return !GONE.has(P.ph) && P.ph !== 'in'; },
   pipTheta(P) { return wrap(P.a + Math.PI / 2 * (this.gy || 1)); }, // angle from the bottom of the channel (+ = counter-clockwise)
@@ -107,11 +112,11 @@ export const pipMethods = {
       case 'wait': if ((P.t -= dt) <= 0) this.pipEnter(P); return;
       case 'away': if ((P.t -= dt) <= 0) this.pipEnter(P); return;
       case 'gone': return;
-      case 'in': if ((P.t -= dt) <= 0) this.pipSet(P, 'look', PIP.look); return;
+      case 'in': if ((P.t -= dt) <= 0) this.pipSet(P, 'look', this.pipRest(PIP.look)); return;
       case 'out': { // dropping out of the bottom of the vault, flippers up
         P.st += dt; const u = clamp(P.st / 1.1, 0, 1);
         P.r = P.r0 + (P.r1 - P.r0) * u * u; P.alpha = 1 - sstep((u - 0.55) / 0.45);
-        if (u >= 1) { P.alpha = 0; this.pipSet(P, 'away', P.why === 'gap' || !(P.t > 0) ? this.pipM(PIP.away) : P.t); }
+        if (u >= 1) { P.alpha = 0; this.pipSet(P, 'away', P.why === 'gap' || !(P.t > 0) ? this.pipRest(this.pipM(PIP.away)) : P.t); }
         return;
       }
       case 'fall': this.pipFall(P, dt); return;
@@ -119,7 +124,7 @@ export const pipMethods = {
       case 'bump': if ((P.t -= dt) <= 0) this.pipSet(P, 'dizzy', P.why === 'hit' ? P.dizT : this.pipM(PIP.dizzy)); break;
       case 'boing': if ((P.t -= dt) <= 0) this.pipSet(P, 'shake', PIP.shake); break;
       case 'dizzy': case 'shake': case 'land': case 'wave': case 'tuck':
-        if ((P.t -= dt) <= 0) { if (P.ph === 'tuck') this.pipTake(P); this.pipSet(P, 'look', P.ph === 'tuck' ? 0.15 : PIP.look); }
+        if ((P.t -= dt) <= 0) { if (P.ph === 'tuck') this.pipTake(P); this.pipSet(P, 'look', P.ph === 'tuck' ? 0.15 : this.pipRest(PIP.look)); }
         break;
       case 'sneeze':
         if ((P.t -= dt) <= 0) { P.face = -P.face; this.pipLaunch(P, 2.2, 'sneeze'); return; }
@@ -213,7 +218,7 @@ export const pipMethods = {
     P.face = q.f >= 0 ? 1 : -1;
     const left = Math.abs(q.f) - (PIP.stand + EGG_H / 2 - 0.1);
     if (left <= 0) { this.pipSet(P, 'tuck', PIP.tuck); this.emit('pipTuck', { id: P.id, egg: e, ...this.pipBody(P) }); return; }
-    const d = Math.min(left, PIP.waddle * dt);
+    const d = Math.min(left, this.pipFast(PIP.waddle) * dt);
     P.a = wrap(P.a + (P.face * d) / P.r); P.st += d; // st: the waddle's odometer (the gait)
   },
   pipTake(P) {
