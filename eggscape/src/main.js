@@ -12761,9 +12761,10 @@ function drawLevelIntro1(L, acc) {
     const foe = kinds.find((k) => !LC_HAZ.test(k)) || 'snake', fk = foe.replace(/^boss:/, '');
     const k = popK(0, 0.3);
     ctx.save(); ctx.translate(V.x + V.w / 2, V.y + V.h / 2); ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); ctx.translate(-(V.x + V.w / 2), -(V.y + V.h / 2));
-    heroDemo(chickPlan(S.id, '', fk in VILLAIN_INFO ? fk : foe), calm ? 0 : G.t - Hc.t0, V.x, V.y, V.w, V.h, 1, howOpts());
-    ctx.restore();
     const PW = POWER_WORDS[S.id] || ['', ''], nfs = 22 * s, wfs = 17 * s, ty = V.y + 14 * s, cx = V.x + V.w / 2;
+    const capB = (ty + nfs + 8 * s + wfs * 0.6 + (PW[1] && V.h > 230 * s ? wfs * 1.7 : 0) + wfs * 0.75 - V.y) / V.h; // card831: how far down its words reach (the chick's button stays under them)
+    heroDemo(chickPlan(S.id, '', fk in VILLAIN_INFO ? fk : foe), calm ? 0 : G.t - Hc.t0, V.x, V.y, V.w, V.h, 1, howOpts({ capB }));
+    ctx.restore();
     ui.text(S.name, cx, ty + nfs * 0.5, { size: nfs, align: 'center', maxW: V.w - 24 * s, color: '#fff', stroke: INK, strokeW: 5 * s, shadow: 'rgba(0,0,0,0.3)', tag: 'intro:pickname' });
     const line = (str, yy, col, icon) => { const iz = wfs * 1.5, tw = ui.measure(str, wfs), lx = cx - (iz + 6 * s + tw) / 2; icon(lx + iz / 2, yy); ui.text(str, lx + iz + 6 * s, yy + 0.5 * s, { size: wfs, color: col, stroke: INK, strokeW: 4.5 * s, maxW: V.w - iz - 30 * s, tag: 'intro:pick' + (col === '#fff3cf' ? 'up' : 'dn') }); };
     let yy = ty + nfs + 8 * s + wfs * 0.6;
