@@ -726,6 +726,36 @@ export function drawRoad(ctx, L, sy, vt, vb, doneTo) {
   }
 }
 
+// 2026-12-11 THE JOIN (mykee on 0.8.30, the Sunflower Trail at level 4: "it feels like the map is completely attached"): where
+// a branch (a star trail, a side quest's fork) peels off the road beside its stop, the two read as one road. Over a disc
+// round the junction J the road's own surface is laid again (its fill, the Farm's crown and ruts, its dashes, the walked
+// gold), so the branch's edges stop at the road's edge and the road's edge opens where the branch leaves: a Y, not a strip
+// pasted across the road. o.mouth: the branch's own strokes first (a branch painted under the road: the trails' lanes are
+// painted with the land, the stroked road lies over them). P: the branch's points from J (map space). o: { w, fw, doneTo }
+export function drawJoin(ctx, L, sy, J, P, o = {}) {
+  if (!J || !P || P.length < 2) return;
+  const u = L.u, K = roadKit(L, ctx), rw = L.roadW, fw = o.fw || rw, R = rw * 2.2, farm = J.y >= K.farmY - rw * 0.5;
+  const RX = (y, off) => { const x = L.pathX(y), dx = (L.pathX(y + 1) - L.pathX(y - 1)) / 2, n = Math.hypot(1, dx); return [x + off / n, y - (off * dx) / n]; };
+  const path = (y0, y1, off = 0) => { ctx.beginPath(); for (let y = y0, f = 1; ; y += 3) { const yy = Math.min(y, y1), [x, y2] = RX(yy, off); if (f) { ctx.moveTo(x, y2); f = 0; } else ctx.lineTo(x, y2); if (yy >= y1) break; } };
+  ctx.save(); ctx.translate(0, -sy); ctx.beginPath(); ctx.arc(J.x, J.y, R, 0, TAU); ctx.clip(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (o.mouth && !farm) { // the branch's mouth over the road's edge, in its own colours
+    const B = roadCols(o.w || 0), n = P.findIndex((p) => Math.hypot(p.x - J.x, p.y - J.y) > R + fw), Q = n < 0 ? P : P.slice(0, n + 1);
+    ctx.beginPath(); Q.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.strokeStyle = 'rgba(20,10,0,0.22)'; ctx.lineWidth = fw + 7 * u; ctx.stroke(); ctx.strokeStyle = B.edge; ctx.lineWidth = fw + 3 * u; ctx.stroke(); ctx.strokeStyle = B.fill; ctx.lineWidth = fw - 2 * u; ctx.stroke();
+  }
+  const y0 = J.y - R - 6 * u, y1 = J.y + R + 6 * u;
+  if (farm) { // the Farm's dirt road (mapfarm.js farmRoad): the packed dirt, its lit crown, the two ruts
+    path(y0, y1); ctx.strokeStyle = FARM_ROAD[0]; ctx.lineWidth = rw - 2 * u; ctx.stroke();
+    path(y0, y1, -2 * u); ctx.strokeStyle = 'rgba(245,222,170,0.55)'; ctx.lineWidth = rw * 0.42; ctx.stroke();
+    for (const off of [-rw * 0.24, rw * 0.24]) { path(y0, y1, off); ctx.strokeStyle = 'rgba(140,96,48,0.45)'; ctx.lineWidth = 2.6 * u; ctx.stroke(); path(y0, y1, off - 1.6 * u); ctx.strokeStyle = 'rgba(255,236,190,0.35)'; ctx.lineWidth = 1 * u; ctx.stroke(); }
+  } else {
+    path(y0, y1); ctx.strokeStyle = K.fill; ctx.lineWidth = rw - 2 * u; ctx.stroke();
+    if (y0 < K.seams[0]) { const i0 = Math.max(0, Math.floor((y0 - K.yEnd) / 6)), i1 = Math.ceil((Math.min(y1, K.seams[0]) - K.yEnd) / 6); ctx.beginPath(); for (let i = i0; i <= i1; i++) { const y = K.yEnd + i * 6, x = L.pathX(y); if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.lineCap = 'butt'; ctx.setLineDash([6 * u, 9 * u]); ctx.lineDashOffset = K.arc[i0] || 0; ctx.strokeStyle = K.dash; ctx.lineWidth = 3 * u; ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'round'; }
+  }
+  if (o.doneTo != null && o.doneTo < y1) { path(Math.max(y0, o.doneTo), y1); ctx.strokeStyle = K.gold; ctx.lineWidth = rw * 0.6; ctx.stroke(); ctx.strokeStyle = K.goldHi; ctx.lineWidth = rw * 0.18; ctx.stroke(); } // (the walked stretch shines on through it)
+  ctx.restore();
+}
+
 // 0.8.23 THE LEAD (mykee 2026-12-03 17:33: "a progressive blinking kind of a thing or golden kind of a thing on the map
 // where the path leads next. Even if it is split, we should show the split direction ... an animated kind of a thing"):
 // a golden bed that breathes and a row of arrowheads that march along it to where the player goes next, for as long as

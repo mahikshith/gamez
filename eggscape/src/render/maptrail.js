@@ -9,7 +9,7 @@
 //               by, the trail's stops along it, a mystery chest at its end. A world paints its own land (the Farm's:
 //               mapfarm.js paintFarmTrail). Shut, it lies under cloud.
 // No DOM but canvases. main.js runs it.
-import { blockers, roadHit, cubic, plen, padlock, forkW, sidePlan, sideKeep, beanKeep, along } from './mapside.js';
+import { blockers, roadHit, cubic, plen, padlock, forkW, sidePlan, sideKeep, beanKeep, along, roadAt, roadDir } from './mapside.js';
 import { roadCols, brightStar } from './mapscene.js';
 import { FONT } from '../ui/ui.js';
 import { TRAILS } from '../trail.js';
@@ -49,12 +49,17 @@ export function trailPlan(L) {
           if (strict > 1) for (const h of soft) if (hit(b, h)) return false;
           return true;
         };
-        for (const sd of st.x - A.x <= A.x1 - st.x ? [-1, 1] : [1, -1]) {
-          const toEdge = sd < 0 ? st.x - A.x : A.x1 - st.x, edge = toEdge <= 180 * u;
+        for (const sd of st.x - A.x <= A.x1 - st.x ? [-1, 1] : [1, -1]) for (const jd of [1, -1]) {
+          // 2026-12-11 (mykee on 0.8.30, the Sunflower Trail at level 4: "it feels like the map is completely attached"): the
+          // branch leaves the road at a junction beside its stop (just below it first, else just above), peeling away from
+          // the road's own line, never out of the stop's middle (mapside.js roadAt)
+          const S = roadAt(L, st, jd), rd = roadDir(L, S.y), away = { x: rd.x * -jd, y: rd.y * -jd }; // (the road's way on, away from the stop)
+          const toEdge = sd < 0 ? S.x - A.x : A.x1 - S.x, edge = toEdge <= 180 * u;
           for (const len of edge ? [toEdge + 16 * u] : strict > 0 ? [150 * u, 128 * u] : [150 * u, 128 * u, 110 * u, 96 * u]) for (const dy of [26, 12, 40, 0, 54, -12, 68, -26, -40, 82, 96, -54].map((v) => v * u)) for (const gf of strict > 0 ? [0.56] : [0.56, 0.7, 0.44]) { // (2026-12-09: with the gate kept off landmarks, the last pass also tries shorter trails and the gate further along)
             if (best) break;
-            const S = { x: st.x, y: st.y }, E = { x: st.x + sd * len, y: st.y + dy };
-            const P = cubic(S, { x: S.x + sd * len * 0.4, y: S.y + dy * 0.15 }, { x: E.x - sd * len * 0.4, y: E.y }, E, 22), tot = plen(P);
+            const E = { x: S.x + sd * len, y: st.y + dy };
+            const t0x = away.x * 0.55 + sd, t0y = away.y * 0.55, t0l = Math.hypot(t0x, t0y) || 1, h0 = len * 0.42; // (its first handle: out to the side, leaning along the road: it peels off, a Y not a T)
+            const P = cubic(S, { x: S.x + (t0x / t0l) * h0, y: S.y + (t0y / t0l) * h0 }, { x: E.x - sd * len * 0.4, y: E.y }, E, 22), tot = plen(P);
             // the gate: past the stop's own box, before the end's cloud
             const s0 = Math.max(37 * u * 1.0, 30) + 6 * u + (GATE.plankW / 2) * u + 3 * u, g = along(P, clamp(tot * gf, s0, tot - 30 * u));
             if (Math.abs(g.x - st.x) < s0 - 1) continue;
@@ -81,7 +86,7 @@ export function trailPlan(L) {
               else if (L.S > 0) { if (strict > -1) continue; P.push(...ext); xedge = true; } // (the continuous map: the branch always reaches the side room, where the trail goes on)
             }
             const xs = P.map((p) => clamp(p.x, A.x, A.x1)), gb = gateBox(g, u);
-            best = { w, T, i, side: sd, P, len: plen(P), gate: { x: g.x, y: g.y }, end: xedge ? { x: sd < 0 ? A.x + 20 * u : A.x1 - 20 * u, y: E.y } : end, edge: xedge, strict,
+            best = { w, T, i, side: sd, join: { x: S.x, y: S.y, dir: jd }, P, len: plen(P), gate: { x: g.x, y: g.y }, end: xedge ? { x: sd < 0 ? A.x + 20 * u : A.x1 - 20 * u, y: E.y } : end, edge: xedge, strict,
               box: { x0: Math.min(...xs, gb.x0), x1: Math.max(...xs, gb.x1), y0: Math.min(gb.y0, ...P.map((p) => p.y - m)), y1: Math.max(gb.y1, ...P.map((p) => p.y + m)) } };
           }
         }

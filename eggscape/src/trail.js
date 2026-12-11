@@ -194,6 +194,10 @@ export const trailPlayable = (save, w, k, all = false) => trailOpen(save, w, all
 export const trailWon = (save, w) => { const T = trailOf(w); return !!T && T.levels.every((_, k) => trailStars(save, w, k) > 0); };
 export const trailChestOpened = (save, w) => !!(save && save.trail && save.trail.chest && save.trail.chest[w]);
 export const trailChestReady = (save, w) => trailWon(save, w) && !trailChestOpened(save, w);
+// 2026-12-11 (mykee on 0.8.30: "the current level that the user needs to play is 4-3 ... Where is the hen?"): the trail his
+// last level was on (a road level played clears it): the map's hen waits there, at its next stop. -> its world, or -1
+export const trailLast = (save) => { const v = kept(save, 'last', 'w'); return v > 0 ? v - 1 : -1; };
+export function trailMarkLast(save, w) { if (trailLast(save) === w) return false; put(save, 'last', 'w', w >= 0 ? w + 1 : 0); return true; }
 export const trailSeen = (save, w) => !!(save && save.trail && save.trail.seen && save.trail.seen[w]);
 export function trailMarkSeen(save, w) { put(save, 'seen', w, 1); }
 // file a win: the best stars are kept; its first win pays the side quest's first-win coins, later wins its replay coins

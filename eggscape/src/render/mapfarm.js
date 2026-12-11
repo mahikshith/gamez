@@ -287,6 +287,26 @@ export function paintFarmSide(c, L, sd, keep) {
   fieldTufts(c, L, B, seed + 2, 40, false);
   fieldProps(c, L, list);
 }
+// 2026-12-11 (mykee on the wide map: "remove the side walls ... the scenery of each world continues sideways"): a side
+// room's ground (sd -1 left, 1 right; y0, y1: units kept clear under the band's top and over its foot) and an irregular
+// scatter over it: no rows, no line along the column's edge, nothing on an avoid box (the doors, the trails' arms, the
+// column's own things). o: { seed, n, s0, s1 (sizes, px), tall (height / size), gap (px), pad (px) } -> [{ x, y, s, r, r2, box }]
+export function sideRoomBox(L, w, sd, y0 = 80, y1 = 20) {
+  const u = L.u, top = L.bandTop(w), BH = L.BH, A = L.A;
+  return sd < 0 ? { x0: L.x0 + 12 * u, x1: A.x - 10 * u, y0: top + y0 * u, y1: top + BH - y1 * u } : { x0: A.x1 + 10 * u, x1: L.x1 - 12 * u, y0: top + y0 * u, y1: top + BH - y1 * u };
+}
+export function sideScatter(B, avoid, o) {
+  const R = rng(o.seed), out = [], tall = o.tall || 0.8, pad = o.pad || 0;
+  if (B.x1 - B.x0 < o.s0 || B.y1 - B.y0 < o.s0) return out;
+  for (let t = 0; t < o.n * 50 && out.length < o.n; t++) {
+    const s = o.s0 + (o.s1 - o.s0) * R() ** 1.5, x = B.x0 + s * 0.55 + R() * Math.max(0, B.x1 - B.x0 - s * 1.1), y = B.y0 + s * tall + R() * Math.max(0, B.y1 - B.y0 - s * tall), gap = o.gap * (0.6 + R() * 0.9);
+    const b = { x0: x - s * 0.6, x1: x + s * 0.6, y0: y - s * tall, y1: y + s * 0.12 };
+    if (avoid.some((q) => b.x0 < q.x1 + pad && b.x1 > q.x0 - pad && b.y0 < q.y1 + pad && b.y1 > q.y0 - pad)) continue;
+    if (out.some((q) => Math.hypot(q.x - x, (q.y - y) * 1.5) < (q.s + s) * 0.5 + gap)) continue;
+    out.push({ x, y, s, r: R(), r2: R(), box: b });
+  }
+  return out.sort((a, b) => a.y - b.y);
+}
 function planProps(L, plan) {
   const u = L.u, A = L.A, top = plan.top, BH = L.BH, out = [];
   const boxes = plan.lms.map((m) => lmArt(m));
@@ -556,14 +576,16 @@ function lanePts(Q, off) { // an offset curve along a polyline [{x, y}]: off > 0
   }
   return out;
 }
-function farmLane(c, PL, u) { // (19:19 "smoother like world map": clean edges, no grass over them, no ruts or stones)
+// (2026-12-11: K.lane, a world's own road: where the trail leaves the road the two are one surface, mapscene.js drawJoin)
+const FARM_LANE = { edge: P.dirtLo, fill: P.dirt, crown: 'rgba(245,224,176,0.5)', dash: 'rgba(255,246,222,0.75)' };
+function farmLane(c, PL, u, K = FARM_LANE) { // (19:19 "smoother like world map": clean edges, no grass over them, no ruts or stones)
   const Q = PL.P, rw = LANE_W * u, mid = lanePts(Q, 0);
   c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
   strokeLine(c, mid); c.strokeStyle = 'rgba(40,60,15,0.2)'; c.lineWidth = rw + 9 * u; c.stroke();
-  strokeLine(c, mid); c.strokeStyle = P.dirtLo; c.lineWidth = rw + 3 * u; c.stroke();
-  strokeLine(c, mid); c.strokeStyle = P.dirt; c.lineWidth = rw - 2 * u; c.stroke();
-  strokeLine(c, lanePts(Q, -2 * u)); c.strokeStyle = 'rgba(245,224,176,0.5)'; c.lineWidth = rw * 0.4; c.stroke();
-  c.lineCap = 'butt'; c.setLineDash([6 * u, 9 * u]); strokeLine(c, mid); c.strokeStyle = 'rgba(255,246,222,0.75)'; c.lineWidth = 2.6 * u; c.stroke(); c.setLineDash([]);
+  strokeLine(c, mid); c.strokeStyle = K.edge; c.lineWidth = rw + 3 * u; c.stroke();
+  strokeLine(c, mid); c.strokeStyle = K.fill; c.lineWidth = rw - 2 * u; c.stroke();
+  strokeLine(c, lanePts(Q, -2 * u)); c.strokeStyle = K.crown; c.lineWidth = rw * 0.4; c.stroke();
+  c.lineCap = 'butt'; c.setLineDash([6 * u, 9 * u]); strokeLine(c, mid); c.strokeStyle = K.dash; c.lineWidth = 2.6 * u; c.stroke(); c.setLineDash([]);
   c.restore();
 }
 
@@ -1356,7 +1378,7 @@ export function paintFarmTrail(c, Q, K = FARM_KIT) {
   if (!inMap) { c.fillStyle = rg(c, x0 + w * 0.1, PL.y0, 0, Math.max(w, PL.h) * 0.9, [K.light, K.light0]); c.fillRect(0, yT, W, yB - yT); }
   // worn earth where the path's stops and the chest stand
   for (const p of [...PL.stops, PL.chest]) { const pts = wobble(p.x, p.y + 6 * u, 46 * u, 17 * u, 10, 0.1, Math.round(p.x)); blobPath(c, pts); c.fillStyle = mixA(P.dirt, K.g1, 0.35, 0.55); c.fill(); }
-  farmLane(c, PL, u); // mykee 2026-12-04 18:13: the trail's path looked thin and see-through next to the map's road: it is now painted as the farm road itself (its width, verge, dirt tones, ruts, stones, creeping grass)
+  farmLane(c, PL, u, K.lane); // mykee 2026-12-04 18:13: the trail's path looked thin and see-through next to the map's road: it is now painted as the farm road itself (its width, verge, dirt tones, ruts, stones, creeping grass)
   // how far a point is from the path and from what stands on it
   const near = (x, y) => { let m = 1e9; for (let k = 0; k < PL.P.length; k += 2) m = Math.min(m, Math.hypot(PL.P[k].x - x, PL.P[k].y - y)); return m; };
   const busy = (x, y, pad = 0) => near(x, y) < 30 * u + pad || PL.stops.some((p) => Math.abs(x - p.x) < 50 * u + pad && y > p.y - 66 * u - pad && y < p.y + 34 * u + pad) || (Math.abs(x - PL.chest.x) < 54 * u + pad && y > PL.chest.y - 70 * u - pad && y < PL.chest.y + 36 * u + pad);
@@ -1433,7 +1455,7 @@ function mossLog(c, x, y, s) {
   ell(c, x + 30 * s, y - 9 * s, 6 * s, 9 * s, '#d9b27a'); c.strokeStyle = 'rgba(120,80,40,0.6)'; c.lineWidth = Math.max(0.8, s); c.beginPath(); c.ellipse(x + 30 * s, y - 9 * s, 3.4 * s, 5.4 * s, 0, 0, TAU); c.stroke();
   c.fillStyle = '#5d9a38'; for (const [dx, w2] of [[-26, 12], [-8, 15], [12, 10]]) { c.beginPath(); c.ellipse(x + dx * s, y - 17 * s, w2 * s, 4.5 * s, 0, 0, TAU); c.fill(); }
 }
-const WOODS_KIT = { farm: false, g0: '#7fb85a', g1: '#69a548', g2: '#558f3b', g3: '#427a2f', light: 'rgba(210,255,190,0.12)', light0: 'rgba(210,255,190,0)', foot: ['rgba(14,40,16,0)', 'rgba(14,40,16,0.22)'], plot: woodsPlot,
+const WOODS_KIT = { farm: false, lane: { edge: '#6e4622', fill: '#c99a62', crown: 'rgba(240,208,156,0.42)', dash: 'rgba(255,240,200,0.5)' }, g0: '#7fb85a', g1: '#69a548', g2: '#558f3b', g3: '#427a2f', light: 'rgba(210,255,190,0.12)', light0: 'rgba(210,255,190,0)', foot: ['rgba(14,40,16,0)', 'rgba(14,40,16,0.22)'], plot: woodsPlot,
   tree: { lo: '#265a26', mid: '#357a33', hi: '#5ea84c' },
   props: (place, PL) => { place('stump', PL.wide ? 0.53 : 0.12, PL.wide ? 0.93 : 0.47, 1); place('log', PL.wide ? 0.9 : 0.86, PL.wide ? 0.3 : 0.6, 1); } };
 export const paintWoodsTrail = (c, Q) => paintFarmTrail(c, Q, WOODS_KIT);
