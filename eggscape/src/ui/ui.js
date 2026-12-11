@@ -532,6 +532,7 @@ export class UI {
   // Chunky game button: outline, base lip, lit face, gloss; squashes when pressed. icon: optional draw(ctx, cx, cy, s).
   // o.kind: primary | secondary | gold | ad | orange | red | tertiary | hud | off;  o.face: a custom palette (faceOf)
   // o.shimmer: a light sweeps the face now and then (primary CTAs);  o.round: radius;  o.ad: ad badge before the label
+  // o.padR: room kept free at the right end of the face (art the caller puts there, the win card's FREE sticker): the label centres in the rest
   // Returns the rect; .dy = how far the face is pushed down this frame (for art drawn on top of it).
   button(id, label, x, y, w, h, o = {}) {
     const ctx = this.ctx;
@@ -605,10 +606,10 @@ export class UI {
     const iconS = (o.iconS || 1.05) * size;
     const adW = o.ad ? Math.min(34 * u, size * 2) : 0;
     let lw = label ? this.measure(label, size, { stroke: 1 }) : 0;
-    const maxLabel = w - 20 * u - (o.icon ? iconS + 8 * u : 0) - adW;
+    const padR = o.padR || 0, maxLabel = w - 20 * u - padR - (o.icon ? iconS + 8 * u : 0) - adW;
     if (lw > maxLabel) lw = maxLabel;
     const total = lw + (o.icon ? iconS + (label ? 8 * u : 0) : 0) + adW;
-    let cx0 = x + w / 2 - total / 2;
+    let cx0 = x + (w - padR) / 2 - total / 2;
     if (o.ad) {
       drawAdBadge(ctx, cx0, cy, adW - 6 * u, (adW - 6 * u) * 0.72);
       cx0 += adW;

@@ -12,18 +12,33 @@
 // Calm: nothing flies; the number still counts up (0.6 s) and the things appear on their chip.
 //
 //   const land = createLanding({ clock, calm, sound, buzz, hold, release });
-//   land.start({ from, to, src: { x, y }, items: [{ art, src, n?, dest: 'bag' | 'shop' | 'next', size?, draw? }], delay?, wait? })
-//   ('next': a booster lent for the next level, 2026-12-04: it flies to a chip with the PLAY arrow, kit.next;
+//   land.start({ from, to, src: { x, y }, items: [{ art, src, n?, dest: 'bag' | 'shop' | 'next' | 'egg', name?, size?, draw? }], delay?, wait?, word? })
+//   ('next': a booster lent for the next level (name: its name): it flies DOWN to the next-level plate, see below;
 //   'egg': an egg skin lent or won on the Lucky Spin, worn at once: it flies to a chip with the hen's nest, kit.egg)
 //   land.go(src?)              // a landing started with wait: true sets off (a reveal's claim)
 //   land.draw(ctx, u, A, kit)  // once a frame, after the page (over its dim). kit: { ui, coin(ctx, x, y, r, t),
 //                              //   art(ctx, art, x, y, size, t), bag(ctx, x, y, s, bump), shop(ctx, x, y, s),
-//                              //   purse?: { x, y, w, h, size } (the page's own purse chip: the landing draws there) }
+//                              //   purse?: { x, y, w, h, size } (the page's own purse chip: the landing draws there),
+//                              //   plate?: { x, y, w, h, fs?: [word, name] } (where the page keeps room for the plate) }
+// 2026-12-11 THE NEXT-LEVEL PLATE (mykee, 13:04, on a boss treasure's tiny NEXT chip at the top: "how come users will
+// understand what exactly is it? Because it is gone ... put it somewhere where the thumb is ... We need at least properly
+// show it"): a booster lent for the next level no longer goes to a chip up in the header. A plate pops up low on the
+// page, in the thumb zone (the page says where: kit.plate, above its dots and buttons; plateBox() is the default), and
+// the booster flies down into it and lands big, with "FREE next level" (start's word) and its name beside it. The
+// plate is the game's own wooden card, no arrow and no video mark: nothing on it asks for a tap. It stays as long as the
+// page draws the landing (it never fades), and the booster on it breathes.
 //   land.busy() / land.finish() / land.active() / land.shown() / land.clear() / land.state (QA)
 
 import { rays, glow, burst, confetti, sparkleRing } from '../render/celebrate.js';
 
 const STAG = 0.075, FLY = 0.55, ROLL = 0.1, BUMP = 0.2, I_FLY = 0.6, I_STAG = 0.14, CALM_ROLL = 0.6;
+export const PLATE_H = 90, PLATE_GAP = 14; // the next-level plate's height and the air a page keeps round it (design units)
+export const PLATE_WORD = 'FREE next level';
+// the plate's default place: centred, its bottom y1 (default: the safe rect's bottom), as wide as a phone allows
+export function plateBox(A, u, y1 = A.y1 - PLATE_GAP * u, maxW = 380 * u) {
+  const h = PLATE_H * u, w = Math.min(A.w - 28 * u, maxW);
+  return { x: A.x + A.w / 2 - w / 2, y: y1 - h, w, h };
+}
 const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 const easeOut = (k) => 1 - (1 - Math.max(0, Math.min(1, k))) ** 3;
 const backOut = (k) => { const x = Math.max(0, Math.min(1, k)); return x <= 0 ? 0 : 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2; };
@@ -40,7 +55,7 @@ export function createLanding(env) {
     const c0 = n ? 0.1 : 0; // things leave just after the first coins
     const items = (o.items || []).slice(0, 4).map((it, j) => ({ ...it, dep: c0 + j * I_STAG, land: calm ? 0.3 : c0 + j * I_STAG + I_FLY, heard: false }));
     const end = Math.max(0, ...coins.map((c) => c.land + (calm ? 0 : ROLL)), ...items.map((q) => q.land));
-    return { from: Math.round(o.from ?? 0), to: Math.round(o.to ?? o.from ?? 0), amt, src: o.src || null, coins, items, end, t0: o.wait ? Infinity : now() + (o.delay || 0), born: now(), calm, done: false, fin: false, lastLand: -9, finalAt: null };
+    return { from: Math.round(o.from ?? 0), to: Math.round(o.to ?? o.from ?? 0), amt, src: o.src || null, coins, items, end, t0: o.wait ? Infinity : now() + (o.delay || 0), born: now(), calm, done: false, fin: false, lastLand: -9, finalAt: null, word: o.word || PLATE_WORD };
   }
   const rel = () => (L ? (L.done ? 1e3 : L.t0 === Infinity ? -1e3 : now() - L.t0) : 0);
   function shownAt(r) {
@@ -67,7 +82,7 @@ export function createLanding(env) {
       if (!quiet) { env.sound('hud_pop', { vol: 0.8 }); if (env.buzz) env.buzz('tick'); }
     },
     shown() { return L ? shownAt(rel()) : null; },
-    get state() { return L ? { from: L.from, to: L.to, shown: shownAt(rel()), busy: api.busy(), coins: L.coins.length, items: L.items.length, end: L.end, rel: rel() } : null; },
+    get state() { return L ? { from: L.from, to: L.to, shown: shownAt(rel()), busy: api.busy(), coins: L.coins.length, items: L.items.length, end: L.end, rel: rel(), plate: L.plateR || null } : null; },
     draw(ctx, u, A, kit) {
       if (!L) return;
       const ui = kit.ui, t = now(), r = rel(), calm = L.calm, val = shownAt(r);
@@ -116,7 +131,7 @@ export function createLanding(env) {
         }
       }
       // ---- the chips for things: the bag (boosters, charges) and the shop (eggs, outfits), left of the purse
-      const dests = [...new Set(L.items.map((q) => q.dest || 'bag'))];
+      const dests = [...new Set(L.items.map((q) => q.dest || 'bag'))].filter((d) => d !== 'next'); // (what is lent for the next level goes to the plate)
       let right = x - 8 * u;
       const at = {};
       for (const d of dests) {
@@ -132,7 +147,7 @@ export function createLanding(env) {
         ui.button('land:' + d, '', cx0, y, cw, h, { kind: 'tertiary', round: h * 0.42 });
         ui.buttons.length = b1;
         const iy = pcy - 2.5 * u, hx = cx0 + 10 * u + 15 * u;
-        if (d === 'shop') kit.shop(ctx, hx, iy, 30 * u); else if (d === 'next' && kit.next) kit.next(ctx, hx, iy, 30 * u, ib); else if (d === 'egg' && kit.egg) kit.egg(ctx, hx, iy, 30 * u, ib); else kit.bag(ctx, hx, iy - 2 * u, 30 * u, ib);
+        if (d === 'shop') kit.shop(ctx, hx, iy, 30 * u); else if (d === 'egg' && kit.egg) kit.egg(ctx, hx, iy, 30 * u, ib); else kit.bag(ctx, hx, iy - 2 * u, 30 * u, ib);
         let px = cx0 + 10 * u + 30 * u + 4 * u;
         for (const q of landed) {
           const z = calm || L.done ? 1 : backOut((t - (q.at ?? t)) / 0.25);
@@ -145,6 +160,16 @@ export function createLanding(env) {
         at[d] = { x: hx, y: iy };
         right = cx0 - 8 * u;
       }
+      // ---- the next-level plate, low on the page: it pops up once the last thing has left its place on the page (a row's
+      // words go with it, so the plate never comes up over them), catches the booster(s) and stays
+      const nx = L.items.filter((q) => q.dest === 'next');
+      L.plateR = null;
+      if (nx.length) {
+        const a0 = Math.max(...L.items.map((q) => q.dep)), pk = L.done ? 1 : calm ? (r >= 0 ? 1 : 0) : (r - a0) / 0.3;
+        const P = plate(ctx, ui, kit, kit.plate || plateBox(A, u), nx, { k: pk > 0 ? (calm ? 1 : backOut(Math.min(1, pk))) : 0, landed: (q) => L.done || r >= q.land, t, calm, word: L.word, age: L.done ? 9 : r - a0 });
+        if (pk > 0) L.plateR = { x: P.x, y: P.y, w: P.w, h: P.h };
+        nx.forEach((q, j) => { at['next' + j] = P.slots[j]; });
+      }
       // ---- the flights, over everything: coins in short arcs (staggered, eased), then the things
       if (!calm && !L.done) {
         if (L.src) L.coins.forEach((c, i) => {
@@ -155,10 +180,10 @@ export function createLanding(env) {
           kit.coin(ctx, fx, fy, (13 - 4 * q) * u, t * 3 + i);
         });
         L.items.forEach((q, j) => {
-          const k = (r - q.dep) / I_FLY, to = at[q.dest || 'bag'];
+          const k = (r - q.dep) / I_FLY, to = q.dest === 'next' ? at['next' + nx.indexOf(q)] : at[q.dest || 'bag'];
           if (k <= 0 || k >= 1 || !q.src || !to) return;
           const e = smooth(k), fx = q.src.x + (to.x - q.src.x) * e, fy = q.src.y + (to.y - q.src.y) * e - Math.sin(k * Math.PI) * (70 + 20 * j) * u;
-          const z0 = q.size || 54 * u, s = 1 - (1 - 26 * u / z0) * e; // from its size on the page to its size on the chip
+          const z0 = q.size || 54 * u, s = 1 - (1 - (to.size || 26 * u) / z0) * e; // from its size on the page to its size on the chip (or the plate)
           ctx.save(); ctx.translate(fx, fy); ctx.rotate((j % 2 ? 1 : -1) * Math.sin(e * Math.PI) * 0.5); ctx.scale(s, s);
           if (q.draw) q.draw(ctx, 0, 0, z0, t); else kit.art(ctx, q.art, 0, 0, z0, t); ctx.restore();
         });
@@ -168,6 +193,46 @@ export function createLanding(env) {
   return api;
 }
 
+// the next-level plate: the game's wooden card with a cream face; the lent booster(s) big on its left in a warm glow, the
+// word ("FREE next level") and the name(s) beside them. o: { k: its pop 0..1+, landed(q), t, calm, word, age (s since
+// it began) }. Returns its rect and where each booster sits on it (slots: { x, y, size }), for their flights.
+function plate(ctx, ui, kit, B, qs, o) {
+  const { y, h } = B, s = h / PLATE_H, lip = 5 * s, fh = h - lip, cy = y + fh / 2, n = qs.length, fs = B.fs || [24 * s, 18 * s];
+  const IS = fh * (n > 1 ? 0.78 : 0.96), step = IS * 0.58, slotW = IS + (n - 1) * step;
+  // as wide as what it says (centred where the page keeps room for it), never wider than that room
+  const nm = qs.map((q) => q.name).filter(Boolean), tw0 = Math.max(ui.measure(o.word, fs[0], { stroke: 1 }), ui.measure(nm.join(' + '), fs[1]));
+  const w = Math.min(B.w, Math.max(240 * s, 14 * s + slotW + 14 * s + tw0 + 24 * s)), x = B.x + B.w / 2 - w / 2, cx = x + w / 2, sx0 = x + 14 * s + IS / 2;
+  const slots = qs.map((q, j) => ({ x: sx0 + j * step, y: cy - 3 * s, size: IS * 1.16 })); // (drawn at the size of its light: a booster's art fills about 0.82 of its box)
+  const landed = qs.filter(o.landed), sc = Math.max(0, o.k);
+  if (sc <= 0) return { slots, x, y, w, h }; // (not up yet: only where it will stand)
+  ctx.save(); ctx.translate(cx, y + h); ctx.scale(sc, sc); ctx.translate(-cx, -(y + h)); if (o.k < 1) ctx.globalAlpha *= Math.min(1, o.k * 2.5); // (it grows up from its foot)
+  ui.frame(x, y, w, fh, { s, r: Math.min(22 * s, fh * 0.34), fw: 6 * s, lip, plain: true });
+  // the light the boosters stand in (a soft gold disc), then the boosters, breathing; each one that lands bumps once
+  const gx = sx0 + (n - 1) * step / 2, g = ctx.createRadialGradient(gx, cy, IS * 0.1, gx, cy, slotW * 0.62);
+  g.addColorStop(0, 'rgba(255,214,90,0.75)'); g.addColorStop(1, 'rgba(255,214,90,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gx, cy, slotW * 0.62, 0, 7); ctx.fill();
+  qs.forEach((q, j) => {
+    if (!o.landed(q)) return;
+    const S = slots[j], z = o.calm ? 1 : (o.t - (q.at ?? -9)) / BUMP, bump = z >= 0 && z < 1 ? 0.22 * Math.sin(z * Math.PI) : 0;
+    const bob = o.calm ? 0 : Math.sin(o.t * 2.4 + j * 1.3) * 1.6 * s, k = 1 + bump + (o.calm ? 0 : 0.03 * Math.sin(o.t * 3.1 + j));
+    ctx.save(); ctx.translate(S.x, S.y + bob); ctx.scale(k, k); if (q.draw) q.draw(ctx, 0, 0, S.size, o.t); else kit.art(ctx, q.art, 0, 0, S.size, o.t); ctx.restore();
+    const f = o.calm ? 1 : (o.t - (q.at ?? -9)) / 0.45; // where it landed: a ring of light and a glint
+    if (f >= 0 && f < 1) { ctx.save(); ctx.globalAlpha *= 1 - f; ctx.strokeStyle = '#fff3b0'; ctx.lineWidth = 5 * s * (1 - f); ctx.beginPath(); ctx.arc(S.x, S.y, S.size * (0.4 + 0.45 * f), 0, 7); ctx.stroke(); ctx.restore(); star(ctx, S.x + S.size * 0.36, S.y - S.size * 0.34, 12 * s * Math.sin(f * Math.PI)); }
+  });
+  if (!o.calm && landed.length) { const tw = (o.t * 0.9 + 0.3) % 1; star(ctx, gx - slotW * 0.42, cy + IS * 0.3, 7 * s * Math.sin(tw * Math.PI)); } // (a glint now and then on the gift)
+  // the words, once the first one is in: the word in the game's green-outlined white, the name(s) in the card's ink
+  if (landed.length) {
+    const tx = x + 14 * s + slotW + 14 * s, tw = x + w - 14 * s - tx;
+    let name = nm.join(' + ');
+    if (nm.length > 1 && ui.measure(name, fs[1]) > tw) name = nm.length + ' boosters';
+    ui.text(o.word, tx, cy - fs[1] * 0.62, { size: fs[0], color: '#fff', stroke: '#1f6b12', strokeW: Math.max(2.5, fs[0] * 0.2), maxW: tw, tag: 'land:plate:word', group: 'land:plate' });
+    if (name) ui.text(name, tx, cy + fs[0] * 0.62, { size: fs[1], color: '#5a2c08', maxW: tw, tag: 'land:plate:name', group: 'land:plate' });
+  }
+  if (!o.calm && o.age > 0.5) { const q = ((o.age - 0.5) % 3.4) / 0.7; if (q < 1) sweep(ctx, ui, x, y, w, fh, q); } // a light runs over it now and then
+  ctx.restore();
+  ui.record({ x, y, w, h }, 'land:plate', 'land:plate');
+  return { slots, x, y, w, h };
+}
 function star(ctx, x, y, g) {
   if (g <= 0.3) return;
   ctx.save(); ctx.fillStyle = '#fffbe0';

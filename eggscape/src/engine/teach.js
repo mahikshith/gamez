@@ -22,7 +22,25 @@ export const TEACH = {
   clockCap: 1.5, // s of sim time per moment the fuse may stand still
   wait: 8, // s a wanted moment may wait (spacing, a busy screen, a finger on another ring) before it is dropped
   turnOk: 0.12, // rad: the player's own turn of the lesson ring that counts as the answer
+  stuck: 3, // fails in a row on a level after which a demo already taught there may come back once, short (a reminder)
 };
+// ---- 2026-12-11 ONE DEMO PER LEVEL (mykee, 13:58: "the tutorial demo is happening multiple times ... if the user focuses on
+// the tutorial and understands how the tutorial works, you don't have to reshoot again and again in that same level").
+// save.taught['<subject>@<level id>'] = 1 once a demo has been done (the player did the gesture, or watched it through, or
+// tapped it away) on that level: it never plays there again, on a retry, a restart or later in the same try, and such a try
+// is no new meeting (the subject's second meeting stays for the next level it shows up in). A player stuck there (TEACH.stuck
+// fails in a row) may get it once more, short (2: the reminder given). The same record holds main.js's own coaches (level
+// 1's ring hand 'coach', the power chick's badge 'stk', Papa Rooster's bubble 'rooster').
+export const lvKey = (subject, level) => subject + '@' + level;
+export function taughtHere(save, subject, level) { return level == null ? 0 : (save && save.taught && save.taught[lvKey(subject, level)]) | 0; }
+export function markTaught(save, subject, level, n = 1) {
+  if (level == null || !save) return;
+  save.taught = save.taught && typeof save.taught === 'object' ? save.taught : {};
+  const k = lvKey(subject, level);
+  save.taught[k] = Math.max(save.taught[k] | 0, n);
+}
+// may a demo already done on this level come back? Only once, for a player stuck there (fails in a row), with help on
+export const remindOk = (save, subject, level, fails, adapt = true) => adapt !== false && taughtHere(save, subject, level) === 1 && (fails | 0) >= TEACH.stuck;
 
 // The gesture vocabulary (docs/teaching.md):
 //   away  the finger drags the ring under the subject so the gap near it moves AWAY (no gap lines up for it)
@@ -105,6 +123,7 @@ export function powerPlan(save, run, subject, ctx) {
   const p = want(save, run, subject, ctx);
   if (p) return { kind: 'moment', plan: { ...p, hold: Math.min(p.hold, p.hold === TEACH.hold ? POWER.hold : POWER.holdShort) } };
   const met = (save && save.met && save.met[subject]) | 0;
+  if (taughtHere(save, subject, ctx.level ?? null)) return { kind: 'pop' }; // (shown on this level already: just the icon)
   return { kind: met >= (ctx.adapt !== false ? TEACH.meetings : 1) || run.n[subject] ? 'pop' : 'wait' };
 }
 
@@ -112,9 +131,10 @@ export function powerPlan(save, run, subject, ctx) {
 const metOf = (save, s) => ((save && save.met && save.met[s]) | 0);
 export function newRun() { return { seen: {}, n: {}, lastEnd: -1e9, active: null, moments: 0 }; }
 // the subject showed up in this level try: count the meeting once per try; returns this meeting's number (1, 2, ...)
-export function meet(save, run, subject) {
+export function meet(save, run, subject, level = null) {
   if (run.n[subject]) return run.n[subject];
   save.met = save.met && typeof save.met === 'object' ? save.met : {};
+  if (taughtHere(save, subject, level)) return (run.n[subject] = Math.max(1, metOf(save, subject))); // (taught on this level already: no new meeting)
   const n = Math.min(99, metOf(save, subject) + 1);
   save.met[subject] = n;
   run.n[subject] = n;
@@ -124,34 +144,38 @@ export function meet(save, run, subject) {
 // Is this appearance a teaching moment? ctx:
 //   now (s, wall), timeLeft (s of fuse left, null without a fuse), held (index of the ring under a finger, or null),
 //   ring (the lesson's ring index, or null), adapt (Settings "Adaptive help", on unless false), calm (save.calm), busy
-//   (a card, the fuse intro, a modal: wait), replayWon (the level was won before)
-// Returns null or the plan { subject, n, hold, calm, lean, dim }.
+//   (a card, the fuse intro, a modal: wait), replayWon (the level was won before), level (the level's id: one demo per
+//   level, see taughtHere), fails (fails in a row on it: a stuck player's one reminder)
+// Returns null or the plan { subject, n, hold, calm, lean, dim, level, remind }.
 export function want(save, run, subject, ctx) {
   const spec = lessonOf(subject);
   if (!spec || spec.g === 'none') return null;
   const n = run.n[subject] || metOf(save, subject) + 1; // the meeting this is (counted by meet, or about to be)
-  const adapt = ctx.adapt !== false;
-  if (n > (adapt ? TEACH.meetings : 1)) return null; // the first two meetings only (adaptive help off: the first)
-  if (ctx.replayWon && n > TEACH.meetings) return null;
+  const adapt = ctx.adapt !== false, level = ctx.level ?? null;
+  const remind = taughtHere(save, subject, level) > 0; // done on this level already: never again here ...
+  if (remind && !remindOk(save, subject, level, ctx.fails, adapt)) return null; // ... but once, short, for a player stuck on it
+  if (!remind && n > (adapt ? TEACH.meetings : 1)) return null; // the first two meetings only (adaptive help off: the first)
+  if (!remind && ctx.replayWon && n > TEACH.meetings) return null;
   if (run.taught && run.taught[subject]) return null; // one moment per subject per try
   if (run.active || ctx.busy) return null; // one at a time
   if (ctx.now - run.lastEnd < TEACH.gap) return null; // never two within 6 s
   if (ctx.timeLeft != null && ctx.timeLeft < TEACH.tail) return null; // never in the last 5 s
   if (ctx.held != null && ctx.held !== ctx.ring) return null; // never while a finger turns another ring
   const ok = save && save.metOk && save.metOk[subject];
-  const hold = !adapt || (n > 1 && ok) ? TEACH.holdShort : TEACH.hold; // answered once already: the second is short
+  const hold = !adapt || remind || (n > 1 && ok) ? TEACH.holdShort : TEACH.hold; // answered once already (or a reminder): short
   const calm = !!ctx.calm;
-  return { subject, n, hold, calm, lean: !calm, dim: calm ? 'soft' : 'spot', g: spec.g, words: spec.w };
+  return { subject, n, hold, calm, lean: !calm, dim: calm ? 'soft' : 'spot', g: spec.g, words: spec.w, level, remind };
 }
 
 // ---- the moment's clock (wall seconds since it began; `out` = when it started easing back, null while it holds)
 const ss = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-export function begin(run, plan, now) {
+export function begin(run, plan, now, save0 = null) {
   const m = { ...plan, t0: now, age: 0, out: null, outLen: TEACH.easeOut, simIn: 0, done: false, ok: false };
   run.active = m;
   run.taught = run.taught || {};
   run.taught[plan.subject] = 1;
   run.moments++;
+  if (plan.remind && save0) markTaught(save0, plan.subject, plan.level, 2); // (a reminder is used up as it starts)
   return m;
 }
 // 0.8.19 (the owner: "show the ghost finger in the level until the user clicks on it ... until the user clicks, we don't
@@ -184,8 +208,11 @@ export function finish(m, ok) {
   m.out = m.age;
   m.outLen = ok ? TEACH.snapOut : TEACH.easeOut;
 }
+// (2026-12-11: m.seen = the player tapped it away; a moment the level's end cut before its hold ran is not done)
+export function watched(m) { return !!(m.ok || m.seen || (m.out != null ? m.out : m.age) >= TEACH.easeIn + Math.min(m.hold, TEACH.holdShort)); }
 export function end(save, run, m, now) {
   if (m.ok) { save.metOk = save.metOk && typeof save.metOk === 'object' ? save.metOk : {}; save.metOk[m.subject] = 1; }
+  if (watched(m)) markTaught(save, m.subject, m.level ?? null, m.remind ? 2 : 1); // done on this level: not again here
   run.active = null;
   run.lastEnd = now;
 }

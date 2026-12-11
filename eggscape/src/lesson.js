@@ -18,8 +18,16 @@ const ss = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x);
 const backOut = (x) => { x = Math.max(0, Math.min(1, x)); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); }; // overshoot, settle
 
 // ---- state per level try
-export function lessonReset() { const G = K.G; G.lrun = T.newRun(); G.lessonQ = []; G.lesson = null; G.pwPops = []; }
+export function lessonReset() {
+  const G = K.G, m = G.lesson;
+  if (m && !m.done && T.watched(m)) { T.markTaught(K.save, m.subject, m.level ?? null, m.remind ? 2 : 1); K.persist(); } // (a try left with a demo up that ran its course: done on that level)
+  G.lrun = T.newRun(); G.lessonQ = []; G.lesson = null; G.pwPops = [];
+}
 export function lessonOn() { const G = K.G; return !!(G.lesson && !G.lesson.done); }
+// 2026-12-11 one demo per level (engine/teach.js taughtHere): the level a demo belongs to, and how many times in a row the
+// player has failed it (a stuck player's one short reminder)
+const lvId = () => (K.G.level ? K.G.level.id : null);
+const failsHere = () => (K.fails ? K.fails() | 0 : 0);
 
 // A tip key from an event (old once(key, text) sites): a lesson when the table has one, the old tip otherwise.
 export function lessonAsk(key, text, ev) {
@@ -28,7 +36,7 @@ export function lessonAsk(key, text, ev) {
   const spec = T.lessonOf(key);
   if (!spec) { if (text) K.tipToast(text); return; } // not teachable by gesture (yet): the tip as before
   if (G.lrun.n[key]) return; // met already in this try (and queued or taught then)
-  T.meet(K.save, G.lrun, key);
+  T.meet(K.save, G.lrun, key, lvId());
   K.persist();
   if (spec.g === 'none') return;
   G.lessonQ.push({ key, ev: ev || {}, until: G.t + T.TEACH.wait });
@@ -172,13 +180,14 @@ export function lessonTick(dt) {
     const ri = ringOf(spec, q, p), held = heldRing();
     const plan = T.want(K.save, G.lrun, q.key, {
       now: G.t, timeLeft: sim.timeLimit ? sim.timeLeft : null, held, ring: spec.g === 'look' || spec.g === 'tap' ? held : ri,
-      adapt: K.save.adapt !== false, calm: !!K.save.calm, busy: K.busy(), replayWon: K.won(),
+      adapt: K.save.adapt !== false, calm: !!K.save.calm, busy: K.busy(), replayWon: K.won(), level: lvId(), fails: failsHere(),
     });
     if (!plan) continue;
     G.lessonQ = G.lessonQ.filter((x) => x !== q);
-    const m = T.begin(G.lrun, plan, G.t);
+    const m = T.begin(G.lrun, plan, G.t, K.save);
+    if (plan.remind) K.persist();
     Object.assign(m, { q, spec, ri, p, path: path(spec, q, p, ri), tap: spec.g === 'tap' ? tapTarget(q, p) : null, ang0: sim.rings[ri] ? sim.rings[ri].body.getAngle() : 0, tapAt: null });
-    m.stay = !!m.path; // 0.8.19: a turn lesson stays until the player turns that ring
+    m.stay = !!m.path && !plan.remind; // 0.8.19: a turn lesson stays until the player turns that ring (a stuck player's reminder: once through, short)
     G.lesson = m;
     if (plan.lean) K.camMoment(p.x, p.y, plan.hold, 0.45); // a lean, not a zoom
     K.audio.play('hud_pop', { vol: 0.35, pitch: 0.7 });
@@ -195,7 +204,7 @@ function watchAnswer(m) {
     const d = wrap(to - m.ang0), need = m.path.dir;
     if (Math.abs(d) >= T.TEACH.turnOk && (!need || Math.sign(d) === need)) return answered(m);
   }
-  if (!m.stay && m.tapAt != null && K.G.t - m.tapAt > 0.08 && !(r && (r.held || r.keyHeld) && m.path)) T.finish(m, false); // a tap elsewhere: it steps aside
+  if (!m.stay && m.tapAt != null && K.G.t - m.tapAt > 0.08 && !(r && (r.held || r.keyHeld) && m.path)) { m.seen = true; T.finish(m, false); } // a tap elsewhere: it steps aside (seen: done on this level)
 }
 function answered(m) {
   T.finish(m, true);
@@ -349,13 +358,13 @@ export function lessonPower(ev) {
   if (!G.lrun) lessonReset();
   if (!ev || !ev.power || !sim) return;
   const key = 'pw:' + ev.power, p = ev.egg && ev.egg.body ? ev.egg.body.getPosition() : { x: ev.x, y: ev.y };
-  const ctx = { now: G.t, timeLeft: sim.timeLimit ? sim.timeLeft : null, held: null, ring: null, adapt: K.save.adapt !== false, calm: !!K.save.calm, busy: K.busy(), replayWon: K.won() };
+  const ctx = { now: G.t, timeLeft: sim.timeLimit ? sim.timeLeft : null, held: null, ring: null, adapt: K.save.adapt !== false, calm: !!K.save.calm, busy: K.busy(), replayWon: K.won(), level: lvId(), fails: failsHere() };
   const P = T.powerPlan(K.save, G.lrun, key, ctx);
   if (P.kind === 'wait') { pop(ev, p); return; }
-  T.meet(K.save, G.lrun, key); K.persist();
+  T.meet(K.save, G.lrun, key, lvId()); K.persist();
   if (P.kind === 'pop') { pop(ev, p); return; }
   const q = { key, ev, until: G.t };
-  const m = T.begin(G.lrun, P.plan, G.t);
+  const m = T.begin(G.lrun, P.plan, G.t, K.save);
   Object.assign(m, { q, spec: T.lessonOf(key), ri: -1, p: { x: p.x, y: p.y }, path: null, tap: null, ang0: 0, tapAt: null, power: ev.power, gag: GAG[ev.power] || null, gagHit: false });
   G.lesson = m;
   if (P.plan.lean) K.camMoment(p.x, p.y, P.plan.hold, 0.45);
