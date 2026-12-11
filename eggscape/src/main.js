@@ -53,6 +53,7 @@ import { createLanding, createPrizePop, plateBox, PLATE_H, PLATE_GAP } from './u
 import * as DR from './director.js'; // 2026-11-20: the Director (help ladder, freebies, trials, home nudges)
 import * as OF from './offers.js'; // 2026-11-16: the offer engine, the age question and child-safe mode
 import { dayOf as dayKeyOf } from './engine/pulse.js'; // 2026-12-08 the Herald's day keys (the personal notes, noteDeals)
+import { taughtHere, markTaught, remindOk } from './engine/teach.js'; // 2026-12-11 one demo per level (the coaches below)
 import * as ENG from './engine/index.js'; // 0.8.15: the background subsystems (Ledger, Pulse, Oracle, Conductor, Herald) behind one safe face
 import * as SP from './spin.js'; // 0.8.15: the Lucky Spin's rules
 import * as PZ from './prize.js'; // 0.8.21: the perfect run (six first-try three-star wins in a row open a chest)
@@ -850,6 +851,13 @@ function startLevel(i, opts = {}) {
   // level 1 until it is first won: the teaching hand drags the inner ring until the player has turned a ring, then
   // shows the next ring the same way whenever they stall for 4 s (drawKeyHint)
   G.teach = !CS && i === 0 && G.level.id === 1 && !bestStarsOf(1) ? { turns: 0, idle: 0, first: true, last: null } : null;
+  // 2026-12-11 one demo per level (mykee: "you don't have to reshoot again and again in that same level"): once the player
+  // has turned a ring on level 1 under the hand, a retry or replay starts with no hand; a player stuck there (fails in a
+  // row) gets it once more, short: the opening drag only, no stall returns (coachOk)
+  G.coachRem = null; G.keyOff = false;
+  if (!CS && i === 0 && G.level.id === 1 && taughtHere(save, 'coach', 1)) {
+    if (coachOk('coach')) { if (G.teach) G.teach.remind = true; } else { G.teach = null; G.keyOff = true; }
+  }
   G.hen = { mood: 'idle', t: 0 };
   G.fx = new FX();
   G.popups = [];
@@ -7534,7 +7542,7 @@ const EV_HURT = {
 // the power chick is ready: the button starts its heartbeat, the phone thumps lub-dub, a "Power ready!" tag pops by it
 function powerReady() {
   G.stkFullT = G.t; G.stkBeats = 0;
-  if ((G.stkHintN || 0) < 2) { G.stkHintN = (G.stkHintN || 0) + 1; G.stkHint = G.t; } // the first two times on a level: the tap coach on the badge
+  if ((G.stkHintN || 0) < 2 && coachOk('stk')) { G.stkHintN = (G.stkHintN || 0) + (G.coachRem && G.coachRem.stk ? 2 : 1); G.stkHint = G.t; } // the first two times on a level: the tap coach on the badge (2026-12-11: not once the chick went under it on this level; a stuck player's reminder: once)
   heartBuzz();
   if (strikeShown()) { const r = strikeBtnRect(); G.popups.push({ x: r.x + r.w / 2, y: r.y - 16 * ui.u, text: 'Power ready!', key: 'pready', n: 1, sub: '', color: '#ffcf3a', life: 1.6, max: 1.6, size: 20 * ui.u, placed: false }); }
 }
@@ -8679,7 +8687,7 @@ function drawStrikeBtn() {
   // 0.8.10 (mykee on L9: "Do they have to click on it?"): the "Power ready!" tag lived 1.6 s and the heartbeat is a gold
   // shimmer in a corner, so a player who did not know the badge was a button never saw either. The first two times it fills
   // on a level, a big gold ring pulses round it and a finger taps it until the chick goes.
-  if (G.stkHint != null && !(G.sim.stkReady && G.sim.stkReady())) G.stkHint = null;
+  if (G.stkHint != null && !(G.sim.stkReady && G.sim.stkReady())) { G.stkHint = null; coachDone('stk'); } // (the chick went: taught on this level)
   if (G.stkHint != null && (EGG_STRIKES.has(K.id) || !G.sim.stkTargets || G.sim.stkTargets().length > 0)) { // (with no villain in yet a tap only says "No villain": the coach waits)
     const cx = r.x + r.w / 2, cy = r.y + r.w / 2, u = ui.u, ph = save.calm ? 0.35 : ((G.t - G.stkHint) * 1.2) % 1, press = !save.calm && ph > 0.35 && ph < 0.6;
     ctx.save();
@@ -10637,8 +10645,9 @@ function drawAllyBtn() {
   const tk = save.wallet.tickets.ally;
   // 0.8.19: the coach shows for 8 s of a level, not the whole level (a bubble that never leaves is a nag)
   const coach0 = !!(can && !G.allyOpen && !(save.seen && save.seen.rooster) && G.li >= 0);
-  if (coach0 && (!G.roosterCoachAt || G.roosterCoachAt.run !== G.run)) G.roosterCoachAt = { run: G.run, t0: G.t };
-  const coach = coach0 && G.t - G.roosterCoachAt.t0 < 8;
+  if (coach0 && (!G.roosterCoachAt || G.roosterCoachAt.run !== G.run)) G.roosterCoachAt = { run: G.run, t0: G.t, off: !coachOk('rooster') }; // (2026-12-11: its 8 s ran once on this level: not again here)
+  const coach = coach0 && !G.roosterCoachAt.off && G.t - G.roosterCoachAt.t0 < 8;
+  if (coach0 && !G.roosterCoachAt.off && G.t - G.roosterCoachAt.t0 >= 8) coachDone('rooster');
   // 0.8.15 speed: the button and its badge stand still (hudLayer) unless it is pressed, coached or open
   const still = !btnLive('ally') && !coach && !G.allyOpen && !pulse; // (a beating button is drawn live)
   const face = () => {
@@ -11396,16 +11405,28 @@ function drawFuseIntro() {
   if (w2 > 0.01) { const y2 = big.y, s2 = 0.8 + 0.2 * w2; ctx.save(); ctx.translate(A.cx, y2); ctx.scale(s2, s2); ctx.translate(-A.cx, -y2); fuseWords(['THE FUSE', 'IS LIT!'], A.cx, y2, maxW, size, w2); ctx.restore(); }
   if (show > 0.5) { ctx.save(); ctx.globalAlpha = 0.7 * show; ctx.font = `600 ${Math.round(14 * u)}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText('Tap to skip', A.cx, A.y + A.h - 22 * u); ctx.restore(); }
 }
+// 2026-12-11 one demo per level for main.js's own coaches (engine/teach.js taughtHere): may this level try show it? Not
+// once it was done here, unless the player is stuck on the level (fails in a row): then once more, and that one is used up
+function coachOk(subj) {
+  const lid = G.level && G.li >= 0 ? G.level.id : null;
+  if (lid == null || !taughtHere(save, subj, lid)) return true;
+  if (G.coachRem && G.coachRem[subj] === G.run) return true;
+  if (!remindOk(save, subj, lid, ads.fails(lid), save.adapt)) return false;
+  markTaught(save, subj, lid, 2); persist();
+  G.coachRem = { ...(G.coachRem || {}), [subj]: G.run };
+  return true;
+}
+function coachDone(subj) { const lid = G.level && G.li >= 0 ? G.level.id : null; if (lid != null && !taughtHere(save, subj, lid)) { markTaught(save, subj, lid, 1); persist(); } }
 function drawKeyHint() {
   const T = G.teach;
   if (G.sim.state !== 'play') return; // the level is decided: no drag hand over a vault that is bursting
-  if (G.level.id !== 1 || G.held.size || (!T && G.sim.savedLog.length > 0)) return;
+  if (G.level.id !== 1 || G.keyOff || G.held.size || (!T && G.sim.savedLog.length > 0)) return;
   const sim = G.sim, L = leadEgg(sim);
   if (!L) return;
   let r = sim.rings[0];
   if (T) {
     if (T.last == null) T.last = G.t;
-    if (sim.turns !== T.turns || sim.rings.some((q) => q.held || q.keyHeld)) { T.turns = sim.turns; T.last = G.t; if (T.turns > 0) T.first = false; }
+    if (sim.turns !== T.turns || sim.rings.some((q) => q.held || q.keyHeld)) { T.turns = sim.turns; T.last = G.t; if (T.turns > 0) { T.first = false; coachDone('coach'); if (T.remind) G.keyOff = true; } } // (turned: taught on level 1; a reminder ends here)
     if (!T.first) {
       if (G.t - T.last < 3 || sim.state !== 'play') return;
       if (L.ch >= sim.rings.length) return;

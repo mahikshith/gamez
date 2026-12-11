@@ -195,5 +195,38 @@ const ctx = (o = {}) => ({ now: 100, timeLeft: 60, held: null, ring: 2, adapt: t
   ok(kpos(H) === kpos(C) && JSON.stringify(H.kitState()) === JSON.stringify(C.kitState()), `holding the clock changes nothing the kits do (${kpos(C)})`);
   ok(A.sim.eggs.every((e) => !e.cracks), 'no egg cracked by the kits in the lesson run');
 }
+{ // 2026-12-11 one demo per level: done on a level (did it, watched it, tapped it away), it never plays there again
+  const save = {}, L = 7, play = (o = {}) => { // one try of level L; returns the moment shown, if any
+    const run = T.newRun();
+    T.meet(save, run, 'snake', L);
+    const p = T.want(save, run, 'snake', ctx({ level: L, ...o }));
+    if (!p) return null;
+    const m = T.begin(run, p, 100, save);
+    if (o.cut != null) { m.age = o.cut; } else while (!T.tick(m, 1 / 60));
+    if (o.tap) { m.seen = true; T.finish(m, false); }
+    T.end(save, run, m, 102);
+    return m;
+  };
+  const m1 = play();
+  ok(!!m1 && !m1.remind && m1.hold === T.TEACH.hold, 'first try on the level: the full demo');
+  ok(T.taughtHere(save, 'snake', L) === 1, 'watched through: remembered in the save for this level');
+  ok(!play() && !play({ fails: 1 }) && !play({ fails: 2 }), 'retries on the same level: no demo');
+  ok(save.met.snake === 1, 'and a retry is no new meeting (the second meeting is kept for the next level)');
+  const m2 = play({ fails: T.TEACH.stuck });
+  ok(!!m2 && m2.remind && m2.hold === T.TEACH.holdShort, `stuck (${T.TEACH.stuck} fails in a row): one short reminder`);
+  ok(!play({ fails: T.TEACH.stuck + 3 }), 'and only one');
+  ok(!play({ fails: 9, adapt: false }), 'Adaptive help off: no reminder');
+  { const s2 = {}, run = T.newRun(); T.meet(s2, run, 'snake', 9); const m = T.begin(run, T.want(s2, run, 'snake', ctx({ level: 9 })), 100, s2); m.age = 0.2; T.end(s2, run, m, 101);
+    ok(!T.taughtHere(s2, 'snake', 9), 'a demo the level cut before it showed is not counted as done'); }
+  { const s3 = {}, run = T.newRun(); T.meet(s3, run, 'snake', 9); const m = T.begin(run, T.want(s3, run, 'snake', ctx({ level: 9 })), 100, s3); m.age = 0.2; m.seen = true; T.finish(m, false); while (!T.tick(m, 1 / 60)); T.end(s3, run, m, 102);
+    ok(T.taughtHere(s3, 'snake', 9) === 1, 'tapped away: done on that level'); }
+  { const run = T.newRun(); T.meet(save, run, 'snake', 8); ok(!!T.want(save, run, 'snake', ctx({ level: 8 })), 'the next level it shows up in: its second meeting still teaches'); }
+  { const s4 = {}, run = T.newRun(), c = ctx({ level: 10 });
+    const P = T.powerPlan(s4, run, 'pw:rooster', c); T.meet(s4, run, 'pw:rooster', 10);
+    ok(P.kind === 'moment', 'a power lesson: the first time on its level, the moment');
+    const m = T.begin(run, P.plan, 100, s4); while (!T.tick(m, 1 / 60)); T.end(s4, run, m, 102);
+    const r2 = T.newRun(), P2 = T.powerPlan(s4, r2, 'pw:rooster', c);
+    ok(P2.kind === 'pop', 'a retry of that level: just the icon pop, no moment'); }
+}
 console.log(bad ? `${bad} FAILED` : 'all ok');
 process.exit(bad ? 1 : 0);
