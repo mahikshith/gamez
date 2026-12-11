@@ -16842,7 +16842,8 @@ function drawLevels() {
     } else if (L.TOP - sy > vt) ui.pushXf({ id: 'map:beyond', x: L.x0, y: vt, w: L.x1 - L.x0, h: Math.min(vb, L.TOP - sy) - vt }); // (a tap up in the clouds: the finale again, or a word that more is coming)
   }
   const wide = mapWide(), gateW = G.mapGate ? G.mapGate.w : -1, ctaOn = !G.mapFin && ((playable(nx) && envOpen(envOf(nx)) && envOf(nx) !== gateW && !(G.midOpen && nx >= G.midOpen.g)) || !!TCm); // (not while its world's gate, or a mid gate before it, opens; 2026-12-11: or Continue 4-3, the hen on a star trail)
-  const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 250 : 440) * u), ctaX = wide ? A.x1 - pad - ctaW : A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u; // 0.8.16: on the page column, clear of the bottom edge
+  const ctaH = (wide ? 52 : 60) * u, ctaW = Math.min(A.w - 2 * pad, (wide ? 330 : 440) * u), ctaX = A.cx - ctaW / 2, ctaY = vb - ctaH - (wide ? 4 : 20) * u; // 0.8.16: on the page column, clear of the bottom edge (2026-12-11 Continue, mykee: "a lower button ... to quickly continue": at the foot's middle on every screen, a tablet's or a phone on its side too; it was in the lower right corner there)
+  const ctaCol = (x0, x1) => ctaOn && wide && x1 > ctaX - 6 * u && x0 < ctaX + ctaW + 6 * u; // (on its side: what lies over the bar's columns, the bar's own lane at the foot)
   const tapBot = ctaOn && !wide ? ctaY - 6 * u : vb; // stops under the PLAY bar keep no tap target
   const wmY = (ctaOn ? ctaY - 12 * u : vb - 16 * u) - 46 * u, wmX = waitShown() ? A.x1 - pad - waitMarkW(46 * u) : Infinity; // 0.8.17: nor under the gift mark (waitMark below)
   G.mapView = { vt, vb: tapBot, cta: ctaOn ? { x: ctaX, y: ctaY, w: ctaW, h: ctaH } : null, // QA: the part of the map that shows
@@ -16914,7 +16915,7 @@ function drawLevels() {
       if (!/^lv:/.test(ob.id) || x1 <= ob.x || x0 >= ob.x + ob.w || y1 <= ob.y || y0 >= ob.y + ob.h) continue;
       if ((y0 + y1) / 2 < ob.y + ob.h / 2) y1 = Math.min(y1, ob.y - 1); else y0 = Math.max(y0, ob.y + ob.h + 1);
     }
-    let tb = ctaOn && wide && x1 > ctaX - 6 * u ? Math.min(tapBot, ctaY - 6 * u) : tapBot;
+    let tb = ctaCol(x0, x1) ? Math.min(tapBot, ctaY - 6 * u) : tapBot;
     if (x1 > wmX - 6 * u && y1 > wmY - 6 * u) tb = Math.min(tb, wmY - 6 * u);
     let p = 0;
     if (state !== 'far' && y0 >= vt + 2 * u && y1 <= tb && !underZoom(x0, y0, x1, y1)) { // a stop half under the header or the PLAY bar keeps no tap target
@@ -16946,10 +16947,10 @@ function drawLevels() {
     if (y < VTz - 120 * u || y > VBz + 90 * u) continue;
     const st = sqState(q), rv = G.sideReveal && G.sideReveal.q === q, popAt = 0.8;
     const b = q.box, by0 = b.y0 - sy, by1 = b.y1 - sy;
-    let tb = tapBot; if (b.x1 > wmX - 6 * u && by1 > wmY - 6 * u) tb = Math.min(tb, wmY - 6 * u); if (ctaOn && wide && b.x1 > ctaX - 6 * u) tb = Math.min(tb, ctaY - 6 * u);
+    let tb = tapBot; if (b.x1 > wmX - 6 * u && by1 > wmY - 6 * u) tb = Math.min(tb, wmY - 6 * u); if (ctaCol(b.x0, b.x1)) tb = Math.min(tb, ctaY - 6 * u);
     let p = 0;
     if (st !== 'locked' && !rv && !G.sideWalk) {
-      const id = 'sq:' + q.w, ok = (r) => r.y0 >= vt + 2 * u && r.y1 <= tb && !underZoom(r.x0, r.y0, r.x1, r.y1) && !(ctaOn && wide && r.x1 > ctaX - 6 * u && r.y1 > ctaY - 6 * u) && !(r.x1 > wmX - 6 * u && r.y1 > wmY - 6 * u) && !ui.buttons.map(obM).some((ob) => /^(lv|tr|trail):/.test(ob.id) && r.x1 > ob.x && r.x0 < ob.x + ob.w && r.y1 > ob.y && r.y0 < ob.y + ob.h);
+      const id = 'sq:' + q.w, ok = (r) => r.y0 >= vt + 2 * u && r.y1 <= tb && !underZoom(r.x0, r.y0, r.x1, r.y1) && !(ctaCol(r.x0, r.x1) && r.y1 > ctaY - 6 * u) && !(r.x1 > wmX - 6 * u && r.y1 > wmY - 6 * u) && !ui.buttons.map(obM).some((ob) => /^(lv|tr|trail):/.test(ob.id) && r.x1 > ob.x && r.x0 < ob.x + ob.w && r.y1 > ob.y && r.y0 < ob.y + ob.h);
       const D = { x0: b.x0, x1: b.x1, y0: by0, y1: by1 }; { const m48 = 48 / Math.min(1, mapZoom()), mx = (D.x0 + D.x1) / 2, my = (D.y0 + D.y1) / 2; if (D.x1 - D.x0 < m48) { D.x0 = mx - m48 / 2; D.x1 = mx + m48 / 2; } if (D.y1 - D.y0 < m48) { D.y0 = my - m48 / 2; D.y1 = my + m48 / 2; } } // (a finger wide on the screen, zoomed out too) // the door's box gives way to a stop's (keeping the bigger part), so one tap is one thing
       for (const ob of ui.buttons.map(obM)) {
         if (!/^(lv|tr|trail):/.test(ob.id) || D.x1 <= ob.x || D.x0 >= ob.x + ob.w || D.y1 <= ob.y || D.y0 >= ob.y + ob.h) continue;
@@ -16973,7 +16974,7 @@ function drawLevels() {
       const b = MSIDE.beanSpot(L, w); if (!b) continue;
       const D = { x0: b.box.x0, x1: b.box.x1, y0: b.box.y0 - sy, y1: b.box.y1 - sy }; if (D.y1 < VTz - 30 * u || D.y0 > VBz + 30 * u) continue;
       let p = 0;
-      const free = D.y0 >= vt + 2 * u && D.y1 <= tapBot && !underZoom(D.x0, D.y0, D.x1, D.y1) && !(ctaOn && wide && D.x1 > ctaX - 6 * u && D.y1 > ctaY - 6 * u) && !(D.x1 > wmX - 6 * u && D.y1 > wmY - 6 * u) && !ui.buttons.map(obM).some((ob) => ob.id === 'lucky' || (D.x1 > ob.x && D.x0 < ob.x + ob.w && D.y1 > ob.y && D.y0 < ob.y + ob.h));
+      const free = D.y0 >= vt + 2 * u && D.y1 <= tapBot && !underZoom(D.x0, D.y0, D.x1, D.y1) && !(ctaCol(D.x0, D.x1) && D.y1 > ctaY - 6 * u) && !(D.x1 > wmX - 6 * u && D.y1 > wmY - 6 * u) && !ui.buttons.map(obM).some((ob) => ob.id === 'lucky' || (D.x1 > ob.x && D.x0 < ob.x + ob.w && D.y1 > ob.y && D.y0 < ob.y + ob.h));
       if (free && !G.sideWalk && !G.mapTravel) { ui.button('lucky', '', D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0, { ghost: true }); p = calm ? 0 : ui.pressAmt('lucky', ui.pressedId === 'lucky'); }
       let grow = 1; // the first time it is seen it grows out of the ground (once: save.seen.bean)
       if (!save.seen.bean && !calm) { if (G.beanT0 == null || G.beanSeq !== G.scrSeq) { G.beanT0 = t; G.beanSeq = G.scrSeq; } grow = clamp((t - G.beanT0 - 0.7) / 1.2, 0, 1); if (grow >= 1) { save.seen.bean = 1; persist(); } else if (grow > 0 && !G.beanSnd) { G.beanSnd = 1; audio.play('hud_pop', { vol: 0.6, pitch: 0.7 }); } }
@@ -17000,7 +17001,7 @@ function drawLevels() {
     }
     const rect = { x: cx - cr, y: cy - cr, w: 2 * cr, h: cr * 1.9 }; { const m48 = 48 / Math.min(1, mapZoom()); if (rect.w < m48) { rect.x -= (m48 - rect.w) / 2; rect.w = m48; } if (rect.h < m48) { rect.y -= (m48 - rect.h) / 2; rect.h = m48; } } // (a finger wide on the screen, zoomed out too)
     const gearZ = 56 * u, underGear = !ctaOn && rect.x < A.x + pad + gearZ + 6 * u && rect.y + rect.h > A.y1 - pad - gearZ - 6 * u; // (0.8.23: with no PLAY bar the gear stands alone at the lower left: a chest that scrolls under it keeps no tap, one tap is one thing)
-    if (rect.y >= vt && rect.y + rect.h <= tapBot && !underGear && !(ctaOn && wide && rect.x + rect.w > ctaX - 6 * u && rect.y + rect.h > ctaY - 6 * u)) {
+    if (rect.y >= vt && rect.y + rect.h <= tapBot && !underGear && !(ctaCol(rect.x, rect.x + rect.w) && rect.y + rect.h > ctaY - 6 * u)) {
       // (a side road's tap squares give way to the chest: one tap is one thing)
       const over = (o0) => { const o = obM(o0); return o.x < rect.x + rect.w && o.x + o.w > rect.x && o.y < rect.y + rect.h && o.y + o.h > rect.y; };
       ui.buttons = ui.buttons.filter((o) => !(/^sq:\d+:path$/.test(o.id) && over(o))); ui.rects = ui.rects.filter((o) => !(/^btn:sq:\d+:path$/.test(o.tag) && over(o)));
@@ -17045,7 +17046,7 @@ function drawLevels() {
     if (gs < 0 && by0 >= vt + 2 * u && by0 + Bd.h <= tapBot) ui.record({ x: Bd.x, y: by0, w: Bd.w, h: Bd.h }, 'levels:gateboard' + w, 'levels:gateboard' + w);
     if (coin) {
       const price = GATE_COINS(w), rich = save.wallet.coins >= price, Bt = g.btn, bty = Bt.y - sy;
-      if (bty + Bt.h < VTz || bty > VBz || (ctaOn && wide && Bt.x + Bt.w > ctaX - 6 * u && bty + Bt.h > ctaY - 6 * u)) continue; // (never under PLAY in the corner)
+      if (bty + Bt.h < VTz || bty > VBz || (ctaCol(Bt.x, Bt.x + Bt.w) && bty + Bt.h > ctaY - 6 * u)) continue; // (never under PLAY in the corner)
       const gearHit = !ctaOn && Bt.x < A.x + pad + 62 * u && bty + Bt.h > A.y1 - pad - 62 * u; // (never under the map's gear in the corner: the gear takes the tap)
       const full = bty >= vt + 2 * u && bty + Bt.h <= tapBot && !gearHit, n0 = ui.rects.length, b0 = ui.buttons.length;
       // 2026-12-05 the toll, plainly, with what he holds: enough, "Open (coin) price" in gold; short, the purse filling
@@ -17099,7 +17100,7 @@ function drawLevels() {
     const price = MINT.gateQuote(g, totalStars, need);
     if (os < 0 && g === gStand && price > 0 && !earlyDays() && (!gm || gm.slotK > 0)) { // coins open the gate he stands at: one tap (short: the purse's own Get more coins)
       const rich = save.wallet.coins >= price, Bt = sp.btn, bty = Bt.y - sy;
-      if (bty + Bt.h < VTz || bty > VBz || (ctaOn && wide && Bt.x + Bt.w > ctaX - 6 * u && bty + Bt.h > ctaY - 6 * u)) continue;
+      if (bty + Bt.h < VTz || bty > VBz || (ctaCol(Bt.x, Bt.x + Bt.w) && bty + Bt.h > ctaY - 6 * u)) continue;
       const gearHit = !ctaOn && Bt.x < A.x + pad + 62 * u && bty + Bt.h > A.y1 - pad - 62 * u;
       const full = bty >= vt + 2 * u && bty + Bt.h <= tapBot && !gearHit, n0 = ui.rects.length, b0 = ui.buttons.length;
       const r = ui.button('mgate:' + g, '', Bt.x, bty, Bt.w, Bt.h, { kind: rich ? 'gold' : 'off', dim: 1 });
