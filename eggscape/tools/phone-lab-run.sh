@@ -21,7 +21,8 @@ EOS
   adb shell settings put system user_rotation "$rot"
   adb shell cmd window user-rotation lock "$rot" 2>/dev/null || adb shell wm user-rotation lock "$rot" 2>/dev/null  # the setting alone did not turn the screen
   sleep 3
-  THROTTLE="${thr:-1}" node tools/phone-lab.cjs android "$name" "$OUT" || echo "[phone-lab] $name FAILED"
+  # one retry: on a cold emulator the first launch can lose its page (the game's slow-drawing watchdog restarts the app)
+  THROTTLE="${thr:-1}" node tools/phone-lab.cjs android "$name" "$OUT" || { echo "[phone-lab] $name: retry once"; adb shell am force-stop com.eggscape.game; sleep 5; THROTTLE="${thr:-1}" node tools/phone-lab.cjs android "$name" "$OUT" || echo "[phone-lab] $name FAILED"; }
 done
 adb shell wm size reset; adb shell wm density reset; adb shell settings put system user_rotation 0; adb shell cmd window user-rotation free 2>/dev/null
 exit 0
