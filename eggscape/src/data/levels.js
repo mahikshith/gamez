@@ -93,7 +93,7 @@ export const LEVELS = [
       {gaps: [{a: -153, x: 2},{a: -18}], thorns: [{a: -48, n: 1}], pads: [{a: 45, len: 1.32},{a: 107, len: 1.04}]},
       {gaps: [{a: 156},{a: 48}], thorns: [{a: 80, n: 1, kind: "blunt"}], pads: [{a: -87, len: 1.38},{a: 134, len: 1.05}]},
       {gaps: [{a: -21, x: 3, len: 0.7},{a: -148}], thorns: [{a: -48, n: 1},{a: 75, n: 1}], pads: [{a: -115, len: 1.42},{a: 16, len: 1.48}]},
-      {gaps: [{a: 146},{a: 37}], thorns: [{a: 89, n: 1}], pads: [{a: 12, len: 1.42},{a: -52, len: 1.18}], creep: {a0: -99, a1: -81, v: 0.35, rest: 1.5, delay: 3, baby: 1}},
+      {gaps: [{a: 146},{a: 37}], thorns: [{a: 89, n: 1}], pads: [{a: 12, len: 1.42},{a: -52, len: 1.18}], creep: {a0: -99, a1: -81, v: 0.35, rest: 1.5, delay: 4, baby: 1}},
     ],
   },
   {

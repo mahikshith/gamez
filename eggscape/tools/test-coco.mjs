@@ -63,7 +63,8 @@ const until = (sim, ph, max = 30) => { for (let i = 0; i < max / DT && sim.cocos
 {
   const sim = fresh(), C = sim.cocos[0], R = sim.rings[1];
   let mn = 0, mx = 0;
-  const ev = run(sim, 7.5, null, () => { const a = R.body.getAngle() * R.r; mn = Math.min(mn, a); mx = Math.max(mx, a); });
+  // (2026-12-11: 6.5 s, was 7.5: the livelier monkey rests less after his first ride and starts the next one by 7 s)
+  const ev = run(sim, 6.5, null, () => { const a = R.body.getAngle() * R.r; mn = Math.min(mn, a); mx = Math.max(mx, a); });
   const r0 = first(ev, 'cocoRide'), i0 = first(ev, 'cocoIn');
   ok(i0 && r0 && r0.t - i0.t > COCO.in + COCO.hang - 0.05, `ride: he swings in, hangs by his tail ${COCO.hang} s (the cheeky grin), then rides (in ${i0 && i0.t.toFixed(2)}, ride ${r0 && r0.t.toFixed(2)})`);
   ok(Math.abs(mx - COCO.rockA.medium) < 0.03 && Math.abs(mn + COCO.rockA.medium) < 0.03, `ride: he rocks his ring ${COCO.rockA.medium} m of rim each way by himself (${mn.toFixed(2)} .. ${mx.toFixed(2)})`);

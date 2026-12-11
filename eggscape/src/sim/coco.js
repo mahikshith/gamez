@@ -130,7 +130,9 @@ export const cocoMethods = {
   cocoM(o) { return o[this.mode] ?? o.medium; },
   // 0.8.19 his temper (data/dynamism.js DYN.monkey) and the menace engine (sim/menace.js): the beat between tricks / heat,
   // the aim (never under TELL_MIN, longer on the edge of a run); a snatch needs an attack token (refused, he rides instead)
-  cocoHang() { return (COCO.hang * dynOf(this, 'monkey').rest) / this.menaceHeat(); },
+  // (2026-12-11: the livelier monkey rests less between tricks, but the hang right after he swings in, the grin before his
+  // first ride, never gets shorter than COCO.hang: the entrance the player has learned to read stays as long as it was)
+  cocoHang(entry = false) { const h = (COCO.hang * dynOf(this, 'monkey').rest) / this.menaceHeat(); return entry ? Math.max(COCO.hang, h) : h; },
   cocoWarn() { return this.cocoTell(COCO.warn); },
   cocoTell(x) { return tellS(this.cocoM(x), dynOf(this, 'monkey').tell) * this.menaceTell(); }, // 0.8.21 every telegraph of his
   cocoSet(C, ph, t = 0) { C.ph = ph; C.t = C.dur = t; },
@@ -236,7 +238,7 @@ export const cocoMethods = {
       case 'wait': case 'away': if ((C.t -= dt) <= 0) this.cocoEnter(C); return;
       case 'gone': return;
       case 'out': { C.t -= dt; const u = clamp(1 - C.t / C.dur, 0, 1); C.alpha = 1 - sstep((u - 0.5) / 0.5); if (C.t <= 0) { C.alpha = 0; this.cocoSet(C, 'away', C.why === 'out' || C.why === 'scare' ? Math.max(C.dizT, 2) : this.cocoM(COCO.away)); } return; }
-      case 'in': if ((C.t -= dt) <= 0) this.cocoSet(C, 'hang', this.cocoHang()); return;
+      case 'in': if ((C.t -= dt) <= 0) this.cocoSet(C, 'hang', this.cocoHang(true)); return;
       case 'hang': if (this.cocoSpot(C)) return; if ((C.t -= dt) <= 0) this.cocoThink(C); return;
       case 'ride': if ((C.t -= dt) <= 0) { C.n++; this.cocoSet(C, 'hang', this.cocoHang()); } return;
       case 'hunt': if (this.cocoSpot(C)) return; this.cocoHunt(C, dt); return;
