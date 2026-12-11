@@ -11426,6 +11426,7 @@ function drawKeyHint() {
   let r = sim.rings[0];
   if (T) {
     if (T.last == null) T.last = G.t;
+    if (T.remind && (T.r0 == null ? (T.r0 = G.t) : T.r0) < G.t - 7) { G.keyOff = true; return; } // (a stuck player's reminder is short: two drags at most)
     if (sim.turns !== T.turns || sim.rings.some((q) => q.held || q.keyHeld)) { T.turns = sim.turns; T.last = G.t; if (T.turns > 0) { T.first = false; coachDone('coach'); if (T.remind) G.keyOff = true; } } // (turned: taught on level 1; a reminder ends here)
     if (!T.first) {
       if (G.t - T.last < 3 || sim.state !== 'play') return;
