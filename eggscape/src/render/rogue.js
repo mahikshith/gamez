@@ -127,6 +127,11 @@ function poseOf(sim, G, t) {
     const u = G.cross, st = Math.abs(Math.sin(u * 9)) * Math.exp(-u * 1.6);
     Q.o.mood = ['rogue', 'crouch', ss(0, 0.25, u)]; Q.o.look = { x: 0.7, y: -0.15 };
     Q.o.squash = 0.16 + 0.14 * st; Q.o.wing = 0.35 * st; Q.o.trail = -0.4; Q.rot = 0.07 * Math.sin(u * 13) * Math.exp(-u * 1.2) - 0.05; Q.dip = 0.04 * st;
+  } else if (G.laugh > 0) { // card831: the level card's harm beat: its throw took the egg's ring, and it cackles on its branch (head
+    // thrown back, beak open on each cackle, a wing slapping its knee), the fit dying down after two seconds
+    const u = G.laugh, f = 1 - ss(1.6, 2.4, u), h = Math.abs(Math.sin(u * 14)) * f;
+    Q.o.mood = h > 0.45 ? 'yell' : 'smug'; Q.o.look = { x: 0.5, y: -0.5 * f };
+    Q.o.squash = 0.12 * h - 0.06 * f; Q.o.wing = 0.25 + 0.6 * h; Q.o.trail = 0.3 * h; Q.rot = -0.14 * f + 0.07 * Math.sin(u * 14) * f; Q.dy = -0.07 * h; Q.dip = 0.03 * h;
   } else if (G.n > 0) { // just thrown: it settles, pleased with itself
     const since = G.every * M.every - G.cd;
     if (since < 1.2) { const w = Math.exp(-since * 3.2); Q.dip = 0.05 * w * Math.cos(since * 14); Q.o.squash += 0.12 * w * Math.cos(since * 14); }
@@ -185,13 +190,15 @@ export function drawRogue(ctx, sim, G, k, t, calm) {
   if (G.ours) return drawTower(ctx, sim, G, k, t, calm); // (Guard the Nest: his own, on its ring)
   {
     const P = sim.roguePerch(G), side = sideOf(P), Q = poseOf(sim, G, calm ? 0 : t), s = ROGUE_ART.size * k, C = COL[G.k] || COL.freeze;
+    const LG = G.lunge || null, LX = LG ? LG.x || 0 : 0, LY = LG ? LG.y || 0 : 0; // card831 (the level card only): the chick springs off its branch and back (metres); the branch stays
     px(ctx, P.x, P.y - ROGUE_ART.feet, k, () => branch(ctx, k * (ROGUE_ART.size / 0.58), side, calm ? 0 : t, Q.dip * k, !!(sim.opts && sim.opts.rogueSide)));
-    px(ctx, P.x, P.y, k, () => {
+    px(ctx, P.x + LX, P.y + LY, k, () => {
       ctx.translate(0, Q.dip * k); ctx.scale(-side, 1); // (the rig faces +x: it faces in, at the eggs)
       ctx.translate(Q.dx * k, Q.dy * k);
-      ctx.save(); ctx.translate(0, 0.5 * s); ctx.rotate(Q.rot); ctx.translate(0, -0.5 * s); // it leans about its feet
+      ctx.save(); ctx.translate(0, 0.5 * s); ctx.rotate(Q.rot + (LG && LG.rot ? LG.rot : 0)); ctx.translate(0, -0.5 * s); // it leans about its feet
       if (Q.hold > 0.02) { const h = { x: -0.66 * s, y: -0.7 * s }; ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(-0.6 + (G.k === 'bomb' ? 0.6 : 0)); THING[G.k](ctx, s * 0.32 * Q.hold * (1 + 0.06 * Math.sin(t * 20)), t + G.id); ctx.restore(); }
-      drawStrikeChick(ctx, G.k, 0, 0, s, t + G.id * 3.1, Q.o);
+      const chick = (c) => drawStrikeChick(c, G.k, 0, 0, s, t + G.id * 3.1, Q.o);
+      if (G.wrap) G.wrap(ctx, chick, s); else chick(ctx); // (card831, the level card only: the player's chick's power on it, the game's own ice or zap round its outline)
       ctx.restore();
       if (Q.stars > 0) { // dazed: three stars round its head
         ctx.save(); ctx.globalAlpha = Q.stars;
@@ -204,7 +211,7 @@ export function drawRogue(ctx, sim, G, k, t, calm) {
       }
     });
     if (G.ph === 'throw') { // the thing in the air: an arc from its wing to the mark, a fading wake behind it
-      const v = clamp(G.t / ROGUE.fly, 0, 1), x0 = P.x - side * 0.15, y0 = P.y + 0.7, at = (q) => ({ x: lerp(x0, G.tx, q), y: lerp(y0, G.ty, q) + 0.7 * Math.sin(Math.PI * q) * (1 - q * 0.35) });
+      const v = clamp(G.t / ROGUE.fly, 0, 1), x0 = P.x + LX - side * 0.15, y0 = P.y + LY + 0.7, at = (q) => ({ x: lerp(x0, G.tx, q), y: lerp(y0, G.ty, q) + 0.7 * Math.sin(Math.PI * q) * (1 - q * 0.35) });
       for (let i = 4; i >= 1; i--) { const q = v - i * 0.07; if (q <= 0) continue; const p = at(q); ctx.save(); ctx.globalAlpha = 0.5 * (1 - i / 5); ctx.fillStyle = C[i % 2 ? 0 : 2]; ctx.beginPath(); ctx.arc(p.x, p.y, 0.1 * (1 - i / 6), 0, TAU); ctx.fill(); ctx.restore(); }
       const p = at(v), p1 = at(Math.min(1, v + 0.02)), dirA = Math.atan2(-(p1.y - p.y), p1.x - p.x);
       px(ctx, p.x, p.y, k, () => { ctx.rotate(G.k === 'freeze' ? dirA + Math.PI / 2 : G.k === 'bomb' ? t * 9 * -side : 0); THING[G.k](ctx, s * 0.32, t + G.id); });

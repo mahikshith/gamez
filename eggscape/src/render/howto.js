@@ -30,7 +30,7 @@ import { GATOR } from '../sim/bayou.js';
 import { drawEagle, drawLavaRock, drawMeltHole, drawIcicle } from './v3art.js';
 import { drawSalHeat, drawEmberBall } from './salamander.js'; // the game's own red-hot wall (the salamander's harm beat)
 import { CREEP_HIT } from './movethorn.js'; // 0.8.18 the moving thorn
-import { RG, rogueScene, TW as TOWER_SC, towerScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock); Guard the Nest's towers
+import { rgLoop, rgHarm, RS as RG_STRIKE, rogueScene, rogueStrikeScene, TW as TOWER_SC, towerScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock); Guard the Nest's towers
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -137,7 +137,9 @@ SHOW.emberspit = P('turn', 'Turn the egg out of his line', { fx: 'bonk' }); THRE
 SHOW.fireup = P('turn', 'Turn its ring: he rides away', { fx: 'bonk' }); THREAT.fireup = 'Goes white-hot'; // 0.8.18 lava (the info panel and the lesson teach the water)
 SHOW.creeper = P('turn', 'Turn it away'); THREAT.creeper = 'Slides, pops'; HARM.creeper = ['creep', 'POP!']; // 0.8.18 the moving thorn
 // 0.8.23 the rogue chicks (a star trail's guardians): their own scene, harm then answer (howact.js rogueScene); the still: the egg on its way home as the throw comes down
-for (const [k, w] of [['roguefreeze', 'Freezes rings'], ['roguebomb', 'Blasts eggs'], ['roguetornado', 'Whirls rings']]) { SHOW[k] = P('rogue', 'Turn the egg away before it lands', { loop: RG.loop, calmT: RG.harm + 1.3 }); THREAT[k] = w; }
+for (const [k, w] of [['roguefreeze', 'Freezes rings'], ['roguebomb', 'Blasts eggs'], ['roguetornado', 'Whirls rings']]) { SHOW[k] = P('rogue', 'Turn the egg away before it lands', { loop: rgLoop(k), calmT: rgHarm(k) + 1.3 }); THREAT[k] = w; }
+// card831 the player's chick against a guardian (howact.js rogueStrikeScene): its badge tapped, its power on the guardian, the egg run home
+export function rogueStrikePlan(kind, id) { return { kind, move: 'rogue', strike: id || 'freeze', power: id || 'freeze', cap: 'Tap your chick: it knocks the guardian out', loop: RG_STRIKE.loop, calmT: RG_STRIKE.calmT }; }
 // 0.8.23 Guard the Nest: his own chick on its ring answers the snake (howact.js towerScene). chick: freeze, bomb or tornado
 export const towerPlan = (chick) => ({ kind: 'snake', move: 'tower', chick, cap: '', loop: TOWER_SC.loop, calmT: TOWER_SC.warn + 1.2 });
 export const threatWords = (kind) => THREAT[kind] || THREAT[String(kind).replace(/^boss:/, '')] || 'Hunts eggs';
@@ -534,7 +536,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     }
   } else if (m === 'rogue') { // 0.8.23 a guardian chick on its branch (howact.js rogueScene): the harm, then the answer
     vAlpha = 0; toy = { deco: { thorns: 0 }, look: null };
-    const q = rogueScene(plan.kind, { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, floor, nest, toy, calm, Wd, ctx, dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1) });
+    const RK = { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, floor, nest, toy, calm, Wd, ctx, capB: o.capB, dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1), tapHand: (b, t0, t1) => tapHand(b, T, t0, t1) };
+    const q = plan.strike ? rogueStrikeScene(plan.kind, plan.strike, RK) : rogueScene(plan.kind, RK); // card831: the player's chick against it
     th = q.th; eA = q.eA; eD = q.eD; done = q.done; eLift = q.eLift; hand = q.hand; miss = q.miss; toy.worry = q.worry;
     o._phase = q.phase; ctx.globalAlpha *= q.fade; // (a soft cut between its two beats, as between a harm beat and its counter)
   } else if (m === 'tower') { // 0.8.23 Guard the Nest: his chick on its perch on the ring (howact.js towerScene)
@@ -844,7 +847,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     // itself as it drops
     const rollA = plan.kind === 'rats' && !done ? ((eA * floor) / (eggS * 0.5)) * 0.55 * (1 - clamp(eD * 2.5, 0, 1)) : 0;
     if (rollA) { ctx.save(); ctx.translate(ex, ey); ctx.rotate(rollA); ctx.translate(-ex, -ey); }
-    if (!(toy && toy.look && toy.look.hide)) drawE(ex, ey, eggS * sq, stone, worry, toy ? toy.look : null); // hide: the toy draws its own actor there (the bulk chick)
+    if (toy && toy.eggIce && Wd) { const EI = toy.eggIce, bz = eggS * 0.62; statusDraw(ctx, { x0: ex - bz, y0: ey - bz * 1.15, x1: ex + bz, y1: ey + bz * 1.05 }, (c) => Wd.egg(c, ex, ey, stone, worry, C, kW, t, toy.look), EI, {}); } // card831: shut in the game's own ice shell (a guardian's frost)
+    else if (!(toy && toy.look && toy.look.hide)) drawE(ex, ey, eggS * sq, stone, worry, toy ? toy.look : null); // hide: the toy draws its own actor there (the bulk chick)
     if (rollA) ctx.restore();
     if (act && act.over && AR) { ctx.save(); try { act.over(ctx, SA, AR); } catch (e) { /* art must never break the card */ } ctx.restore(); } // 0.8.21 coco: an actor's pass over the egg (his tail across its front)
     if (eAlpha < 1) ctx.restore();

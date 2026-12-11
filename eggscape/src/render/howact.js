@@ -30,12 +30,15 @@ import { drawRogue, drawRogueMark, THING, ROGUE_ART, drawTower, drawTowerReach, 
 import { GUARD } from '../sim/guard.js';
 import { ROGUE } from '../sim/rogue.js';
 import { drawRingFrost } from './boss.js'; // (the frozen ring of play)
+import { statusDraw } from './status.js'; // card831: the game's own ice shell and zap on the guardian's card (the egg shut in ice, the guardian struck)
+import { drawStrikeChick, drawStrikeButton } from './strike.js'; // card831: the player's chick and its badge against the guardian
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (u) => { u = clamp(u, 0, 1); return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u); };
 const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
 const lerp = (a, b, k) => a + (b - a) * k;
+const backOut = (u) => { u = clamp(u, 0, 1); const c = 1.7; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); }; // a pop: past 1, then settles
 const TB = 1.85, HIT = 2.15; // the bonk of a 'turn', the moment a power lands
 const GLUE = '#c9a3ff';
 
@@ -448,79 +451,272 @@ ACTORS.creeper = moverActor; PLAYS.creeper = ['turn']; // 0.8.18 the moving thor
 // Their attack card (sim/rogue.js) acted on the level card with the guardian's OWN drawing (render/rogue.js: the masked
 // chick on its branch, its wind-up and throw, the thing it throws, the mark): no second chick is drawn, a stand-in sim
 // (RSIM) gives it a perch at the stage's upper left and its clock. Kids do not read: two beats on one clock (RG).
-//   HARM    it rears up, the mark is painted under the egg (fixed from then on), the throw lands on it. FROST: the ring
-//           ices over and the finger's turn does nothing. BOOM: the egg is blown off its place. TWISTER: the ring turns
-//           an eighth by itself, the gap swings away. A red cross.
+// card831 (mykee 2026-12-11 12:55, Frost Guard: "when it is with an eye mask, it will simply attack ... completely stale
+// animation, so please properly rebuild this attacking animation as well as when the rings are frozen"): the harm is
+// acted in full now, with the game's own pieces (its drawRogue rig, the frozen ring of play, the game's ice shell):
+//   HARM    WIND-UP  it rears back on its branch, the thing it throws grows in its far wing, the mark closes on the egg
+//           STRIKE   it springs off its branch at the egg and lets fly (and back again); the throw lands with a flash and
+//                    the ring shudders, the egg jolts
+//           FROST    ice bursts from the mark and creeps both ways round the ring (a glacier crust, the frost of play on
+//                    it, icicles growing under it, a cold mist); the egg is shut in the game's ice shell. The finger
+//                    pulls at the ring: it trembles, chips fly, nothing turns (a red cross). The guardian cackles on its
+//                    branch. Then the thaw: the ice cracks, drips, shrinks back to the mark; the egg's shell melts off
+//           BOOM     the bomb bounces down beside the egg, its fuse fizzing, then the blast: the egg is thrown up the ring
+//                    away from the gap, tumbling; a scorch mark is left
+//           TWISTER  a twister spins up on the mark, the ring whirls an eighth by itself and the gap swings away
 //   ANSWER  it rears up again, the mark under the egg; the finger turns the ring in time, the egg drops home, the throw
 //           lands on the empty mark and fizzles in a puff. The guardian is cross.
-// howto.js plays it as move 'rogue' (rogueScene returns the stage's motion and sets toy.under / toy.over); the level
-// card writes the two lines of VILLAIN_INFO over the stage's sky, `does` in the harm and `beat` in the answer (o._phase).
-export const RG = { harm: 2.7, loop: 5.6, warn: [0.2, 0.95], hit: 1.45, perch: [1.8, 0.85], size: 0.6 }; // (warn to hit: the wind-up, then ROGUE.fly. perch: its feet left of and above the egg's place, in egg sizes; size: it sits up and away, over the vault's shoulder, as in play: smaller than the egg's close-up)
+// And the player's own chick against it (rogueStrikeScene, the chick's face on the guardian's card): the guardian winds
+// up, the finger taps the chick's badge, the chick flies at the guardian and its power lands on it (Frost: the game's
+// ice shell; Thunder: its zap; Boom: a blast; Twister: a spin; each then the daze of play, stars round its head), the
+// throw it held drops and shatters, and the finger runs the egg home while it is dazed.
+// howto.js plays them as move 'rogue' (each returns the stage's motion and sets toy.under / toy.over); the level card
+// writes the two lines of VILLAIN_INFO over the stage's sky, `does` in the harm and `beat` in the answer (o._phase).
+export const RG = { harm: { freeze: 4.8, bomb: 3.7, tornado: 3.7 }, ans: 2.9, warn: [0.35, 1.25], hit: 1.75, perch: [1.9, 1.55], size: 0.68 }; // (warn to hit: the wind-up, then ROGUE.fly. perch: its feet left of and above the egg's place, in egg sizes; size: it sits up and away, over the vault's shoulder, as in play: smaller than the egg's close-up)
+export const rgHarm = (kind) => RG.harm[String(kind).replace(/^rogue/, '')] || RG.harm.freeze;
+export const rgLoop = (kind) => rgHarm(kind) + RG.ans;
+const RF = { spread: [0.05, 0.8], shell: 0.1, cicle: [0.35, 0.95], push: [1.0, 1.7], crack: [1.72, 2.1], thaw: [2.05, 2.75], half: 1.15 }; // the frost after its hit (s): the crust creeping round, the egg's shell, the icicles, the finger's pull, the cracks, the thaw; half: how far round it reaches each way (rad)
 const RG_BACK = 0.62; // how far the guardian chick reaches behind its feet (its tail and back, rearing up), in its heights
 const RSIM = { opts: {}, P: { x: 0, y: 0 }, M: { every: 1, warn: 1, hold: 1 }, rings: [{ r: 1, thorns: [] }], rogueM: () => RSIM.M, rogueLeader: () => null, roguePerch: () => RSIM.P, thornAt: () => ({ x: 1e3, y: 1e3 }) };
-const RGG = { id: 0, k: 'freeze', ph: 'idle', t: 0, tx: 0, ty: 0, ring: 0, n: 0, dz: 0, hit: 0, oops: 0, every: 10, cd: 10, cross: 0 }, RGF = { ...RGG };
+const RGG = { id: 0, k: 'freeze', ph: 'idle', t: 0, tx: 0, ty: 0, ring: 0, n: 0, dz: 0, hit: 0, oops: 0, every: 10, cd: 10, cross: 0, laugh: 0, lunge: null, wrap: null }, RGF = { ...RGG };
+const LUNGE = { x: 0, y: 0, rot: 0 };
+const hsh = (i) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+// the camera and the perch (shared by both scenes): the camera steps back far enough that the guardian, up and to the
+// left of the egg, stands clear of the egg and of the two lines the card writes over the stage's top fifth; its perch is
+// left of and above the egg, the whole chick inside the stage's left edge where the card melts it into the page (main.js
+// heroDemo: a soft mask min(w, h) * 0.14 wide); only its branch may run off. (In the zoomed picture a point X lands at
+// cx + zm * (X - cx); the chick reaches RG_BACK of its height behind its feet.)
+function rgStage(K, kd) {
+  const { at, eggS, toy, C, Wd, x, y, w, h } = K, k = K.kW;
+  const W = (P) => ({ x: (P.x - C.x) / k, y: -(P.y - C.y) / k }), M = at(0, eggS * 0.5), mW = W(M);
+  const zm = (toy.zoom = clamp((0.8 * h) / (h - (M.y - y) + (RG.perch[1] + 0.93) * eggS), 0.6, 0.8));
+  const cx = x + w / 2, sPx = ROGUE_ART.size * k * RG.size * zm, edge = x + Math.min(w, h) * 0.14 + 0.08 * sPx + 4;
+  RSIM.P = W({ x: Math.max(cx + (edge + RG_BACK * sPx - cx) / zm, M.x - RG.perch[0] * eggS), y: M.y - RG.perch[1] * eggS }); RSIM.rings[0].r = Wd ? Wd.ringR : 3;
+  const G = Object.assign(RGG, { k: kd, ph: 'idle', t: 0, tx: mW.x, ty: mW.y, n: 0, every: 10, cd: 10, cross: 0, laugh: 0, dz: 0, hit: 0, lunge: null, wrap: null });
+  const P = RSIM.P, dx = mW.x - P.x, dy = mW.y - P.y, dl = Math.hypot(dx, dy) || 1;
+  return { W, M, mW, zm, G, P, ux: dx / dl, uy: dy / dl, dist: dl, Ppx: { x: C.x + P.x * k, y: C.y - P.y * k } };
+}
+// the guardian drawn RG.size of its play size about its perch: in that frame its mark (and its spring) lie 1 / size as far
+function rgDraw(K, G) {
+  const { ctx, C, calm, t } = K, k = K.kW, P = RSIM.P, f = RG.size;
+  const GF = Object.assign(RGF, G, { tx: P.x + (G.tx - P.x) / f, ty: P.y + (G.ty - P.y) / f, lunge: G.lunge ? { x: G.lunge.x / f, y: G.lunge.y / f, rot: G.lunge.rot || 0 } : null });
+  ctx.save(); ctx.translate(C.x, C.y); ctx.scale(k, -k); ctx.translate(P.x, P.y); ctx.scale(f, f); ctx.translate(-P.x, -P.y);
+  try { drawRogue(ctx, RSIM, GF, k, calm ? 0 : t, calm); } catch (e) { /* art must never break the card */ }
+  ctx.restore();
+}
+// its spring: it rears back through the wind-up (u 0..1), springs at the egg as it throws (v 0..1), and settles back
+function rgLunge(S, u, v) {
+  const out = v > 0 ? Math.sin(Math.PI * Math.min(1, v * 1.2)) : 0, rear = ease(u) * (1 - ease(Math.min(1, v * 3))), d = S.dist * 0.3 * out - 0.16 * rear;
+  LUNGE.x = S.ux * d; LUNGE.y = S.uy * d + 0.22 * out + 0.05 * rear; LUNGE.rot = 0.3 * out - 0.12 * rear;
+  return LUNGE;
+}
+// ---- the frost of the harm, on the ring (world space about the vault's centre, metres)
+function iceCrust(ctx, r, mid, half, a, t, crack, calm) {
+  if (half <= 0.005 || a <= 0.01) return;
+  const ri = r - RING_TH / 2, ro = r + RING_TH / 2, a0 = mid - half, a1 = mid + half, arc = (r0, r1, b0, b1) => { ctx.beginPath(); ctx.arc(0, 0, r1, b0, b1); ctx.arc(0, 0, r0, b1, b0, true); ctx.closePath(); };
+  ctx.save(); ctx.globalAlpha *= a;
+  arc(ri - 0.03, ro + 0.05, a0, a1);
+  const g = ctx.createRadialGradient(0, 0, ri - 0.03, 0, 0, ro + 0.05);
+  g.addColorStop(0, 'rgba(63,166,220,0.9)'); g.addColorStop(0.35, 'rgba(138,216,248,0.92)'); g.addColorStop(0.62, 'rgba(228,248,255,0.95)'); g.addColorStop(0.8, 'rgba(168,228,251,0.92)'); g.addColorStop(1, 'rgba(79,178,226,0.9)');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.save(); arc(ri - 0.03, ro + 0.05, a0, a1); ctx.clip();
+  const n = Math.max(2, Math.round((2 * half * r) / 0.34));
+  for (let i = 0; i <= n; i++) { // crystal blocks: a seam and a lit facet each
+    const b = a0 + (i / n) * 2 * half, bm = b + half / n;
+    ctx.beginPath(); ctx.moveTo((ri - 0.03) * Math.cos(b), (ri - 0.03) * Math.sin(b)); ctx.lineTo((ro + 0.05) * Math.cos(bm), (ro + 0.05) * Math.sin(bm)); ctx.lineTo((ro + 0.05) * Math.cos(b), (ro + 0.05) * Math.sin(b)); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo((ri - 0.03) * Math.cos(b), (ri - 0.03) * Math.sin(b)); ctx.lineTo((ro + 0.05) * Math.cos(b), (ro + 0.05) * Math.sin(b)); ctx.lineWidth = 0.014; ctx.strokeStyle = 'rgba(25,90,140,0.55)'; ctx.stroke();
+  }
+  if (!calm) { const m = a0 + ((t * 0.5) % 1) * 2 * half; ctx.beginPath(); ctx.arc(0, 0, r, m - 0.04, m + 0.04); ctx.lineWidth = RING_TH * 0.7; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.stroke(); } // a shine running along it
+  if (crack > 0) { // the thaw starts as cracks across it, white over dark
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let j = 0; j < 7; j++) {
+      const b = mid + (hsh(j * 3.3) * 2 - 1) * half * 0.9, L = crack * (0.6 + 0.5 * hsh(j + 9)), sd = hsh(j + 2) > 0.5 ? 1 : -1;
+      ctx.beginPath(); let rr = ri - 0.02, bb = b; ctx.moveTo(rr * Math.cos(bb), rr * Math.sin(bb));
+      for (let q = 1; q <= 5; q++) { rr = ri - 0.02 + ((RING_TH + 0.08) * q * L) / 5; bb = b + sd * (q % 2 ? 0.025 : -0.012) * q * L; ctx.lineTo(rr * Math.cos(bb), rr * Math.sin(bb)); }
+      ctx.lineWidth = 0.035; ctx.strokeStyle = 'rgba(20,70,120,0.55)'; ctx.stroke(); ctx.lineWidth = 0.016; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    }
+  }
+  ctx.restore();
+  for (const b of [a0, a1]) { // the creeping fronts: a bright frosty edge
+    ctx.beginPath(); ctx.arc(0, 0, r, b - 0.03, b + 0.03); ctx.lineWidth = RING_TH + 0.12; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke();
+  }
+  arc(ri - 0.03, ro + 0.05, a0, a1); ctx.lineWidth = 0.02; ctx.strokeStyle = 'rgba(30,110,170,0.8)'; ctx.stroke();
+  ctx.restore();
+}
+// icicles under the ring's outer face (pointing away from the centre: down at the ring's foot); grow 0..1, melt 0..1
+function icicles(ctx, r, mid, half, grow, melt, t, calm) {
+  if (grow <= 0.01 || half <= 0.05) return;
+  const ro = r + RING_TH / 2 + 0.03, n = Math.max(2, Math.round((2 * half * r) / 0.3));
+  ctx.save(); ctx.lineJoin = 'round';
+  for (let i = 0; i < n; i++) {
+    const b = mid - half + ((i + 0.5) / n) * 2 * half + (hsh(i) - 0.5) * 0.03, L = (0.16 + 0.2 * hsh(i + 5)) * ease(clamp(grow * 1.4 - hsh(i + 1) * 0.4, 0, 1)) * (1 - 0.7 * melt), wd = 0.05 + 0.03 * hsh(i + 7);
+    if (L < 0.01) continue;
+    const cx = Math.cos(b), sy = Math.sin(b), tx = -sy, ty = cx, bx = ro * cx, by = ro * sy;
+    ctx.beginPath(); ctx.moveTo(bx + tx * wd, by + ty * wd); ctx.lineTo(bx + cx * L, by + sy * L); ctx.lineTo(bx - tx * wd, by - ty * wd); ctx.closePath();
+    const g = ctx.createLinearGradient(bx, by, bx + cx * L, by + sy * L); g.addColorStop(0, '#e9f8ff'); g.addColorStop(1, '#7cc8f2');
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 0.012; ctx.strokeStyle = '#2f78b4'; ctx.stroke();
+    if (melt > 0 && !calm) { const q = (t * 1.4 + hsh(i + 3)) % 1, d = L + q * q * 0.7; ctx.globalAlpha = (1 - q) * Math.min(1, melt * 3); ctx.beginPath(); ctx.ellipse(bx + cx * d, by + sy * d, 0.025, 0.038, b, 0, TAU); ctx.fillStyle = '#8fd4fb'; ctx.fill(); ctx.globalAlpha = 1; } // drips
+  }
+  ctx.restore();
+}
+// twinkles of frost round the frozen arc (world space)
+function frostSparks(ctx, r, mid, half, a, t) {
+  if (a <= 0.02) return;
+  ctx.save(); ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 12; i++) {
+    const b = mid + (hsh(i * 1.7) * 2 - 1) * half, rr = r + (hsh(i + 4) - 0.5) * 0.7 + 0.12 * Math.sin(t * 1.3 + i), tw = 0.5 + 0.5 * Math.sin(t * 5 + i * 2.1), z = 0.05 * tw;
+    const X = rr * Math.cos(b), Y = rr * Math.sin(b);
+    ctx.globalAlpha = a * (0.4 + 0.6 * tw); ctx.beginPath(); ctx.moveTo(X, Y + z * 2); ctx.lineTo(X + z * 0.4, Y + z * 0.4); ctx.lineTo(X + z * 2, Y); ctx.lineTo(X + z * 0.4, Y - z * 0.4); ctx.lineTo(X, Y - z * 2); ctx.lineTo(X - z * 0.4, Y - z * 0.4); ctx.lineTo(X - z * 2, Y); ctx.lineTo(X - z * 0.4, Y + z * 0.4); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+// the hit's flash (px)
+function flash(ctx, x, y, r, age, col) {
+  if (age < 0 || age > 0.32) return;
+  const q = age / 0.32, g = ctx.createRadialGradient(x, y, 0, x, y, r * (0.5 + q));
+  g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.4, col); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.save(); ctx.globalAlpha *= 1 - q * q; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * (0.5 + q), 0, TAU); ctx.fill(); ctx.restore();
+}
 // K: the stage's kit (howto.js): T (s into the loop), t, at, gap0, eggS, kW, C, x, y, w, h, toy, calm, Wd, ctx, dragHand
 export function rogueScene(kind, K) {
-  const { T, t, at, gap0, eggS, toy, calm, ctx, C, Wd, x, y, w, h } = K, k = K.kW, kd = String(kind).replace(/^rogue/, '');
-  const harm = T < RG.harm, L = harm ? T : T - RG.harm, t0 = harm ? 0 : RG.harm, hit = RG.hit, age = L - hit;
-  const W = (P) => ({ x: (P.x - C.x) / k, y: -(P.y - C.y) / k }), M = at(0, eggS * 0.5), mW = W(M); // the mark: the egg's place
-  const q = { th: 0, eA: 0, eD: 0, done: 0, eLift: 0, hand: null, miss: 0, phase: harm ? 'harm' : 'beat', fade: calm ? 1 : harm ? 1 - seg(L, RG.harm - 0.3, RG.harm) : seg(L, 0, 0.25), worry: L > RG.warn[0] + 0.1 && L < hit + (harm ? 9 : 0) };
-  // the camera steps back far enough that the guardian, up and to the left of the egg, stands clear of the egg and of
-  // the two lines the card writes over the stage's top fifth: further on a short stage (a phone on its side, a tablet)
-  const zm = (toy.zoom = clamp((0.8 * h) / (h - (M.y - y) + (RG.perch[1] + 0.93) * eggS), 0.6, 0.8));
-  // the guardian's own state, as the rules would have it at this moment. Its perch: left of and above the egg, but the
-  // whole chick inside the stage's left edge where the card melts it into the page (main.js heroDemo: a soft mask
-  // min(w, h) * 0.14 wide): on a tall phone the chick's tail and back were cut and faded there; only its branch may run
-  // off. (In the zoomed picture a point X lands at cx + zm * (X - cx); the chick reaches RG_BACK of its height behind its feet.)
-  const cx = x + w / 2, sPx = ROGUE_ART.size * k * RG.size * zm, edge = x + Math.min(w, h) * 0.14 + 0.08 * sPx + 4;
-  RSIM.P = W({ x: Math.max(cx + (edge + RG_BACK * sPx - cx) / zm, M.x - RG.perch[0] * eggS), y: M.y - RG.perch[1] * eggS }); RSIM.rings[0].r = Wd ? Wd.ringR : 3; RSIM.M.warn = (RG.warn[1] - RG.warn[0]) / ROGUE.warn;
-  const G = Object.assign(RGG, { k: kd, ph: 'idle', t: 0, tx: mW.x, ty: mW.y, n: 0, every: 10, cd: 10, cross: 0 });
+  const { T, t, gap0, eggS, toy, calm, ctx, C } = K, k = K.kW, kd = String(kind).replace(/^rogue/, ''), HB = rgHarm(kd);
+  const harm = T < HB, L = harm ? T : T - HB, t0 = harm ? 0 : HB, hit = RG.hit, age = L - hit;
+  const S = rgStage(K, kd), { M, G } = S;
+  const q = { th: 0, eA: 0, eD: 0, done: 0, eLift: 0, hand: null, miss: 0, phase: harm ? 'harm' : 'beat', fade: calm ? 1 : harm ? 1 - seg(L, HB - 0.3, HB) : seg(L, 0, 0.25), worry: L > RG.warn[0] + 0.1 && L < hit + (harm ? 9 : 0) };
+  RSIM.M.warn = (RG.warn[1] - RG.warn[0]) / ROGUE.warn;
+  // the guardian's own state, as the rules would have it at this moment, and its spring
+  const u = seg(L, RG.warn[0], RG.warn[1]), v = seg(L, RG.warn[1], hit);
   if (L >= RG.warn[0] && L < RG.warn[1]) { G.ph = 'warn'; G.t = L - RG.warn[0]; }
   else if (L >= RG.warn[1] && L < hit) { G.ph = 'throw'; G.t = L - RG.warn[1]; }
-  else if (age >= 0) { if (harm) { G.n = 1; G.cd = G.every - age; } else G.cross = age; } // harm: it settles, pleased; answer: cross
-  let frost = 0;
+  else if (age >= 0) { if (harm) { G.n = 1; G.cd = G.every - age; if (age > 0.25) G.laugh = age - 0.25; } else G.cross = age; } // harm: it cackles, pleased; answer: cross
+  if (!calm && L < hit) G.lunge = rgLunge(S, u, v);
+  // the hit: a flash, the ring shudders, the egg jolts
+  const jolt = age >= 0 && age < 0.45 && !calm ? Math.exp(-age * 9) : 0;
+  let frost = 0, half = 0, crack = 0, melt = 0, cicle = 0;
   if (harm) {
-    if (kd === 'freeze') { // the ring ices over; the finger pushes and nothing moves
-      frost = ease(seg(age, 0, 0.35));
-      q.hand = K.dragHand(1.8, 2.3, 0.5, 0.42);
-      if (L > 1.8 && L < 2.35) q.th = 0.01 * Math.sin(t * 55) * seg(L, 1.8, 1.9);
-      if (age > 0 && age < 0.75) toy.word = { s: 'FROZEN!', k: seg(age, 0, 0.75), red: 1, x: M.x + eggS * 1.25, y: M.y - eggS * 0.95 }; // (right of the egg: the guardian is on its left)
-    } else if (kd === 'bomb') { // blown off its place, tumbling up the ring away from the gap
-      const u = seg(age, 0, 0.6);
-      q.eA = -0.18 * ease(u); q.eLift = Math.sin(Math.PI * u) * eggS * 0.6; toy.look = { rot: -TAU * ease(u) }; // (a whole tumble, landing upright clear of the mark and of the guardian's branch)
-      if (age > 0 && age < 0.75) toy.word = { s: 'BOOM!', k: seg(age, 0, 0.75), red: 1, x: M.x + eggS * 1.25, y: M.y - eggS * 0.95 }; // (right of the egg: the guardian is on its left)
-    } else { // the ring turns an eighth by itself: the gap swings away (the way the arrow showed)
-      q.th = (Math.PI / 4) * ease(seg(age, 0.05, 0.75));
-      if (age > 0 && age < 0.75) toy.word = { s: 'WHIRLED!', k: seg(age, 0, 0.75), red: 1, x: M.x + eggS * 1.25, y: M.y - eggS * 0.95 }; // (right of the egg: the guardian is on its left)
+    if (kd === 'freeze') { // the ring ices over; the finger pulls and nothing moves; then the thaw
+      half = RF.half * ease(seg(age, RF.spread[0], RF.spread[1])) * (1 - ease(seg(age, RF.thaw[0], RF.thaw[1])));
+      frost = age >= 0 ? 1 - seg(age, RF.thaw[1] - 0.2, RF.thaw[1]) : 0;
+      crack = seg(age, RF.crack[0], RF.crack[1]); melt = seg(age, RF.crack[1], RF.thaw[1]); cicle = seg(age, RF.cicle[0], RF.cicle[1]);
+      const p0 = hit + RF.push[0], p1 = hit + RF.push[1];
+      q.hand = K.dragHand(p0, p1, 0.5, 0.36);
+      if (L > p0 && L < p1 + 0.05 && !calm) q.th = 0.014 * Math.sin(t * 55) * seg(L, p0, p0 + 0.1);
+      if (age > 0 && age < 0.85) toy.word = { s: 'FROZEN!', k: seg(age, 0, 0.85), red: 1, x: M.x + eggS * 1.3, y: M.y - eggS * 1.0 }; // (right of the egg: the guardian is on its left)
+      if (age >= RF.shell && age < RF.thaw[0]) toy.eggIce = { k: 'ice', age: age - RF.shell, left: 9, hold: 0, zap: -1, crack: L > p0 && L < p1 ? 0.8 : crack > 0 ? 0.5 : 0, seed: 9101 };
+      else if (age >= RF.thaw[0] && age < RF.thaw[0] + 0.9) toy.eggIce = { k: 'thaw', age: age - RF.thaw[0], left: 0, hold: 0, zap: -1, crack: 0, seed: 9101 };
+      if (toy.eggIce) q.worry = true;
+      q.miss = seg(L, p1 - 0.25, p1 + 0.45);
+    } else if (kd === 'bomb') { // it bounces down beside the egg (on its gap side), its fuse fizzing; the blast throws the egg back along the ring, tumbling
+      const bt = age - 0.55, u2 = seg(bt, 0, 0.75);
+      if (bt > 0) { q.eA = -0.2 * ease(u2); q.eLift = Math.sin(Math.PI * u2) * eggS * 0.5; toy.look = { rot: -TAU * ease(u2) }; } // (blown off its place away from the bomb and the gap, a low whole tumble under the guardian's branch, landing upright)
+      if (bt > 0 && bt < 0.8) toy.word = { s: 'BOOM!', k: seg(bt, 0, 0.8), red: 1, x: M.x + eggS * 1.3, y: M.y - eggS * 1.0 };
+      if (age > 0 && bt < 0 && !calm) q.th = 0.006 * Math.sin(t * 60) * seg(age, 0.2, 0.55); // the ring hums under the fizzing fuse
+      q.miss = seg(L, hit + 1.25, hit + 1.85);
+    } else { // a twister spins up on the mark: the ring whirls an eighth by itself, the gap swings away (the way the arrow showed)
+      q.th = (Math.PI / 4) * ease(seg(age, 0.12, 0.85));
+      if (age > 0 && age < 1.0) { toy.look = { rot: 0.5 * Math.sin(age * 20) * (1 - seg(age, 0.6, 1.0)) }; q.eLift = eggS * 0.18 * Math.sin(Math.PI * seg(age, 0, 0.9)); }
+      if (age > 0 && age < 0.85) toy.word = { s: 'WHIRLED!', k: seg(age, 0, 0.85), red: 1, x: M.x + eggS * 1.7, y: M.y - eggS * 1.25 }; // (clear of the twister)
+      q.miss = seg(L, hit + 1.2, hit + 1.8);
     }
-    q.miss = seg(L, 2.05, 2.65);
   } else { // the answer: the turn in time, the egg home before the throw lands
     q.th = -gap0 * ease(seg(L, 0.5, 1.05)); q.hand = K.dragHand(t0 + 0.45, t0 + 1.05, 0.5, 0.5 - gap0);
     q.eD = seg(L, 1.1, 1.45); q.done = seg(L, 1.45, 1.8);
   }
+  if (jolt && harm && kd !== 'bomb') { q.th += 0.03 * Math.sin(age * 70) * jolt; q.eLift += eggS * 0.12 * jolt * Math.abs(Math.sin(age * 22)); }
   if (q.eD > 0 || q.done > 0) q.worry = false;
+  const r0 = RSIM.rings[0].r, mid = Math.atan2(S.mW.y, S.mW.x);
   toy.under = () => { // on the ring, under the egg: the frozen ring, the mark
     ctx.save(); ctx.translate(C.x, C.y); ctx.scale(k, -k);
-    try { if (frost > 0) drawRingFrost(ctx, RSIM.rings[0].r, frost, ctx.globalAlpha, 0, -Math.PI / 2); drawRogueMark(ctx, RSIM, G, k, t, calm); } catch (e) { /* art must never break the card */ }
+    try {
+      if (half > 0) { iceCrust(ctx, r0, mid, half, frost, t, crack, calm); drawRingFrost(ctx, r0, half / Math.PI, ctx.globalAlpha * frost, 0, mid); icicles(ctx, r0, mid, half, cicle, melt, t, calm); }
+      if (harm && kd === 'bomb' && age > 0.55) { const a = 1 - seg(age, 1.6, 2.2), sx = S.mW.x * (1 - 0.04), sy = S.mW.y * (1 - 0.04); ctx.save(); ctx.globalAlpha *= 0.55 * a; ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.ellipse(sx, sy - 0.22, 0.5, 0.12, 0, 0, TAU); ctx.fill(); ctx.restore(); } // the scorch it leaves
+      drawRogueMark(ctx, RSIM, G, k, t, calm);
+    } catch (e) { /* art must never break the card */ }
     ctx.restore();
   };
   toy.over = () => {
+    if (half > 0) { ctx.save(); ctx.translate(C.x, C.y); ctx.scale(k, -k); try { frostSparks(ctx, r0, mid, half, frost, calm ? 0 : t); } catch (e) { /* art must never break the card */ } ctx.restore(); }
     if (age >= 0) { // where the throw landed
       const C0 = THING[kd] || THING.freeze;
       if (!harm) { // on nothing: it fizzles in a puff
-        const u = seg(age, 0, 0.35);
-        if (u < 1) { ctx.save(); ctx.globalAlpha *= 1 - u; ctx.translate(M.x, M.y); C0(ctx, eggS * 0.3 * (1 - 0.7 * u), t); ctx.restore(); }
+        const u3 = seg(age, 0, 0.35);
+        if (u3 < 1) { ctx.save(); ctx.globalAlpha *= 1 - u3; ctx.translate(M.x, M.y); C0(ctx, eggS * 0.3 * (1 - 0.7 * u3), t); ctx.restore(); }
         smokeAt(ctx, M.x, M.y + eggS * 0.2, eggS * 0.7, seg(age, 0, 1.1), 4);
-      } else if (kd === 'bomb') { boom(ctx, M.x, M.y, eggS * 1.5, age); smokeAt(ctx, M.x, M.y + eggS * 0.2, eggS * 0.9, seg(age, 0.1, 1.3), 4); }
-      else if (kd === 'freeze') { // ice shards burst from the mark
-        if (age < 0.5) for (let i = 0; i < 6; i++) { const a = -Math.PI * (0.1 + 0.8 * (i / 5)), d = eggS * (0.3 + 1.3 * ease(age / 0.5)); ctx.save(); ctx.globalAlpha *= 1 - age / 0.5; ctx.translate(M.x + Math.cos(a) * d, M.y + Math.sin(a) * d); ctx.rotate(a + Math.PI / 2); C0(ctx, eggS * 0.16, t); ctx.restore(); }
-      } else if (age < 0.9) { const u = age / 0.9; ctx.save(); ctx.globalAlpha *= 1 - u * u; ctx.translate(M.x, M.y - eggS * 0.2); C0(ctx, eggS * (0.35 + 0.5 * ease(u)), t * 1.6); ctx.restore(); } // the whirl spins on the floor
+      } else if (kd === 'bomb') { // it bounces down by the egg, fizzes, and blows
+        const bt = age - 0.55, bx = M.x + eggS * 0.62, by = M.y + eggS * 0.22 - eggS * 0.45 * Math.abs(Math.sin(Math.PI * seg(age, 0, 0.28))) * (1 - seg(age, 0, 0.28) * 0.5);
+        if (bt < 0) { ctx.save(); const sh = calm ? 0 : Math.sin(t * 50) * eggS * 0.03 * seg(age, 0.2, 0.55), sw = 1 + 0.12 * seg(age, 0.3, 0.55) * Math.abs(Math.sin(t * 30)); ctx.translate(bx + sh, by); ctx.scale(sw, sw); C0(ctx, eggS * 0.34, t * 1.5); ctx.restore(); }
+        else { flash(ctx, bx, by, eggS * 1.8, bt, 'rgba(255,200,90,0.8)'); boom(ctx, bx, by, eggS * 1.9, bt); smokeAt(ctx, bx, by + eggS * 0.2, eggS * 1.0, seg(bt, 0.05, 1.4), 5);
+          if (bt < 0.7) for (let i = 0; i < 7; i++) { const a = -Math.PI * (0.05 + 0.9 * (i / 6)), d = eggS * (0.3 + 2.2 * ease(bt / 0.7)); ctx.save(); ctx.globalAlpha *= 1 - bt / 0.7; ctx.fillStyle = i % 2 ? '#5a3a20' : '#ffb347'; ctx.beginPath(); ctx.arc(bx + Math.cos(a) * d, by + Math.sin(a) * d + d * d * 0.004, eggS * 0.07, 0, TAU); ctx.fill(); ctx.restore(); } }
+      } else if (kd === 'freeze') { // a flash, ice shards burst from the mark, a cold mist rolls along the ring
+        flash(ctx, M.x, M.y, eggS * 1.6, age, 'rgba(160,220,255,0.8)');
+        if (age < 0.55) for (let i = 0; i < 8; i++) { const a = -Math.PI * (0.05 + 0.9 * (i / 7)), d = eggS * (0.3 + 1.5 * ease(age / 0.55)); ctx.save(); ctx.globalAlpha *= 1 - age / 0.55; ctx.translate(M.x + Math.cos(a) * d, M.y + Math.sin(a) * d); ctx.rotate(a + Math.PI / 2); C0(ctx, eggS * 0.17, t); ctx.restore(); }
+        if (age < 1.2) for (let i = 0; i < 6; i++) { const sd = i % 2 ? 1 : -1, m = seg(age, 0.05 * i, 0.6 + 0.08 * i), X = M.x + sd * eggS * (0.3 + 1.6 * ease(m)) * (0.6 + 0.2 * i / 2), Y = M.y + eggS * (0.45 - 0.25 * m); ctx.save(); ctx.globalAlpha *= 0.45 * Math.sin(Math.PI * m); ctx.fillStyle = '#eef9ff'; ctx.beginPath(); ctx.arc(X, Y, eggS * (0.22 + 0.25 * m), 0, TAU); ctx.fill(); ctx.restore(); }
+        if (L > hit + RF.push[0] && L < hit + RF.push[1] + 0.1 && q.hand && !calm) { const ph = ((L - hit - RF.push[0]) * 3.2) % 1; for (let i = 0; i < 4; i++) { const a = -Math.PI / 2 + (i - 1.5) * 0.5, d = eggS * 0.6 * ph; ctx.save(); ctx.globalAlpha *= (1 - ph) * 0.9; ctx.translate(q.hand.x + Math.cos(a) * d, q.hand.y + 6 + Math.sin(a) * d); ctx.rotate(a); C0(ctx, eggS * 0.08, t); ctx.restore(); } } // ice chips fly where the finger pulls
+      } else { // the twister spins up on the mark, then blows itself out
+        flash(ctx, M.x, M.y, eggS * 1.4, age, 'rgba(160,240,215,0.7)');
+        if (age < 1.3) { const u3 = seg(age, 0, 0.3), o = 1 - seg(age, 0.9, 1.3); ctx.save(); ctx.globalAlpha *= o; ctx.translate(M.x, M.y + eggS * 0.15); C0(ctx, eggS * (0.35 + 0.5 * ease(u3)), t * 1.8); ctx.restore(); }
+        if (age > 0.1 && age < 0.95 && !calm) { const R0 = (r0 - RING_TH / 2) * k, a = Math.sin(Math.PI * seg(age, 0.1, 0.95)); ctx.save(); ctx.globalAlpha *= 0.7 * a; ctx.lineCap = 'round'; ctx.strokeStyle = '#eafffa'; ctx.lineWidth = Math.max(2, eggS * 0.06); for (let i = 0; i < 3; i++) { const rr = R0 - eggS * (0.15 + 0.22 * i), b0 = 0.25 + 0.12 * i + q.th; ctx.beginPath(); ctx.arc(C.x, C.y, rr, Math.PI / 2 - b0 - 0.35, Math.PI / 2 - b0); ctx.stroke(); } ctx.restore(); } // the whirl's streaks along the ring
+      }
     }
-    // the guardian drawn RG.size of its play size about its perch: in that frame its mark lies 1 / size as far away
-    const P = RSIM.P, f = RG.size, GF = Object.assign(RGF, G, { tx: P.x + (G.tx - P.x) / f, ty: P.y + (G.ty - P.y) / f });
-    ctx.save(); ctx.translate(C.x, C.y); ctx.scale(k, -k); ctx.translate(P.x, P.y); ctx.scale(f, f); ctx.translate(-P.x, -P.y);
-    try { drawRogue(ctx, RSIM, GF, k, calm ? 0 : t, calm); } catch (e) { /* art must never break the card */ }
-    ctx.restore();
+    rgDraw(K, G);
+  };
+  return q;
+}
+// ---- the player's chick against it (the guardian's card, the chick's face; and the chick's page on a guardian's stop)
+export const RS = { loop: 5.5, tap: [0.85, 1.25], fly: [1.25, 1.75], turn: [2.15, 2.8], drop: [2.85, 3.2], done: [3.2, 3.55], wake: [4.35, 5.0], calmT: 2.3 };
+const RS_FX = { freeze: 'FROZEN!', thunder: 'ZAP!', bomb: 'BOOM!', tornado: 'DIZZY!', glue: 'STUCK!' };
+const RS_COL = { freeze: 'rgba(170,225,255,0.8)', thunder: 'rgba(255,230,80,0.85)', bomb: 'rgba(255,170,80,0.85)', tornado: 'rgba(160,240,215,0.8)', glue: 'rgba(200,160,255,0.85)' };
+export function rogueStrikeScene(kind, id, K) {
+  const { T, t, at, gap0, eggS, toy, calm, ctx, C, x, y, w, h } = K, k = K.kW, kd = String(kind).replace(/^rogue/, ''), Z = K.Z;
+  const S = rgStage(K, kd), { M, G, Ppx } = S, zm = S.zm, hit = RS.fly[1], age = T - hit, cid = id || 'freeze';
+  RSIM.M.warn = (hit - RG.warn[0] + 0.25) / ROGUE.warn; // (a long wind-up: the strike lands in it, before the throw)
+  const q = { th: 0, eA: 0, eD: 0, done: 0, eLift: 0, hand: null, miss: 0, phase: 'beat', fade: calm ? 1 : Math.min(seg(T, 0, 0.25), 1 - seg(T, RS.loop - 0.3, RS.loop)), worry: T > RG.warn[0] + 0.1 && T < RS.drop[0] };
+  if (T >= RG.warn[0] && T < hit) { G.ph = 'warn'; G.t = T - RG.warn[0]; if (!calm) G.lunge = rgLunge(S, seg(T, RG.warn[0], hit), 0); }
+  else if (age >= 0 && T < RS.wake[0]) { G.ph = 'daze'; G.hit = age; G.dz = cid === 'freeze' ? 0 : age; }
+  else if (T >= RS.wake[0]) G.cross = T - RS.wake[0]; // it comes round, cross
+  if (age >= 0 && T < RS.wake[0] + 0.9) { // its power on the guardian: the game's own ice shell or zap round its outline
+    if (cid === 'freeze') { const st = T < RS.wake[0] ? { k: 'ice', age, left: 9, hold: 0, zap: -1, crack: T > RS.wake[0] - 0.5 ? 0.7 : 0, seed: 9203 } : { k: 'thaw', age: T - RS.wake[0], left: 0, hold: 0, zap: -1, crack: 0, seed: 9203 }; G.wrap = (c, draw, s) => statusDraw(c, { x0: -0.62 * s, y0: -0.8 * s, x1: 0.62 * s, y1: 0.6 * s }, draw, st, {}); }
+    else if (cid === 'thunder' && age < 0.5) { const st = { k: 'stun', age, left: 9, hold: 0, zap: age / 0.5, crack: 0, seed: 9204 }; G.wrap = (c, draw, s) => statusDraw(c, { x0: -0.62 * s, y0: -0.8 * s, x1: 0.62 * s, y1: 0.6 * s }, draw, st, {}); }
+    if (cid === 'tornado' && age < 0.9 && !calm) G.lunge = { x: 0, y: 0.12 * Math.sin(Math.PI * seg(age, 0, 0.9)), rot: TAU * ease(seg(age, 0, 0.8)) }; // spun round on its branch
+  }
+  // the badge: up in the sky on the side away from the guardian, under the card's words, clear of the egg; it pops in,
+  // the finger taps it, the chick leaves it, and it shrinks away (back only when the scene begins again)
+  const capB = K.capB != null ? K.capB : 0.21, mk = Math.min(w, h) * 0.14 + 6, cx = x + w / 2, pre = (X) => cx + (X - cx) / zm, top = y + h - (h * (1 - capB)) / zm, gp = Math.max(4, Z * 0.02);
+  let r = Z * 0.2, bx = 0, by = 0;
+  for (let i = 0; i < 7; i++) { bx = pre(x + w - mk - r * zm); by = Math.max(top + r, M.y - eggS * 1.65); if (Math.hypot(bx - M.x, by - M.y) >= r + eggS * 0.75 + gp * 2) break; r *= 0.92; }
+  const btn = { x: bx, y: by, r }, bk = calm ? 1 : Math.min(backOut(seg(T, 0.05, 0.4)), 1 - ease(seg(T, RS.fly[0] + 0.2, RS.fly[0] + 0.6)));
+  if (!calm) q.hand = K.tapHand(btn, RS.tap[0], RS.tap[1]);
+  if (T > RS.turn[0] - 0.1) { q.th = -gap0 * ease(seg(T, RS.turn[0], RS.turn[1])); q.hand = K.dragHand(RS.turn[0] - 0.1, RS.turn[1], 0.5, 0.5 - gap0); }
+  q.eD = seg(T, RS.drop[0], RS.drop[1]); q.done = seg(T, RS.done[0], RS.done[1]);
+  if (q.eD > 0 || q.done > 0) q.worry = false;
+  const tgt = { x: Ppx.x, y: Ppx.y - ROGUE_ART.size * k * RG.size * 0.1 };
+  if (age > 0 && age < 0.85) toy.word = { s: RS_FX[cid] || 'BONK!', k: seg(age, 0, 0.85), red: 0, x: tgt.x + eggS * 1.1, y: tgt.y - eggS * 0.9 };
+  toy.under = () => { ctx.save(); ctx.translate(C.x, C.y); ctx.scale(k, -k); try { drawRogueMark(ctx, RSIM, G, k, t, calm); } catch (e) { /* art must never break the card */ } ctx.restore(); };
+  toy.over = () => {
+    rgDraw(K, G);
+    if (age >= 0) { // its hit on the guardian, in the power's own colours
+      flash(ctx, tgt.x, tgt.y, eggS * 1.5, age, RS_COL[cid] || 'rgba(255,240,170,0.8)');
+      if (cid === 'bomb') { boom(ctx, tgt.x, tgt.y, eggS * 1.5, age); smokeAt(ctx, tgt.x, tgt.y, eggS * 0.8, seg(age, 0.05, 1.2), 4); }
+      else if (cid === 'tornado' && age < 1.0) { ctx.save(); ctx.globalAlpha *= 1 - seg(age, 0.6, 1.0); ctx.translate(tgt.x, tgt.y + eggS * 0.5); THING.tornado(ctx, eggS * 0.9, t * 1.8); ctx.restore(); }
+      else if (cid === 'thunder' && age < 0.5 && !calm) { ctx.save(); ctx.globalAlpha *= 1 - age / 0.5; ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = Math.max(2, eggS * 0.07); ctx.lineJoin = 'miter'; for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + t * 3, r0 = eggS * 0.5, r1 = eggS * (0.9 + 0.3 * hsh(i + Math.floor(t * 20))); ctx.beginPath(); ctx.moveTo(tgt.x + Math.cos(a) * r0, tgt.y + Math.sin(a) * r0); ctx.lineTo(tgt.x + Math.cos(a + 0.18) * (r0 + r1) / 2, tgt.y + Math.sin(a + 0.18) * (r0 + r1) / 2); ctx.lineTo(tgt.x + Math.cos(a - 0.05) * r1, tgt.y + Math.sin(a - 0.05) * r1); ctx.stroke(); } ctx.restore(); }
+      else if (cid === 'glue' && T < RS.wake[0] + 0.3) { const a = 1 - seg(T, RS.wake[0] - 0.2, RS.wake[0] + 0.3); ctx.save(); ctx.globalAlpha *= 0.85 * a * ease(seg(age, 0, 0.2)); ctx.fillStyle = GLUE; for (let i = 0; i < 5; i++) { const a2 = -Math.PI / 2 + (i - 2) * 0.55; ctx.beginPath(); ctx.ellipse(tgt.x + Math.cos(a2) * eggS * 0.45, tgt.y + Math.sin(a2) * eggS * 0.3 + eggS * 0.15 * seg(age, 0.2, 2) * (i % 2), eggS * 0.2, eggS * 0.13, a2, 0, TAU); ctx.fill(); } ctx.restore(); }
+      else if (cid !== 'freeze' && age < 0.6) for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, d = eggS * (0.4 + 0.9 * ease(age / 0.6)); ctx.save(); ctx.globalAlpha *= 1 - age / 0.6; ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.arc(tgt.x + Math.cos(a) * d, tgt.y + Math.sin(a) * d, eggS * 0.08, 0, TAU); ctx.fill(); ctx.restore(); }
+      // the throw it held drops from its wing and shatters below
+      const fl = seg(age, 0, 0.55), sx = tgt.x - eggS * 0.5, sy = tgt.y - eggS * 0.3 + fl * fl * eggS * 2.4;
+      if (fl < 1) { ctx.save(); ctx.translate(sx, sy); ctx.rotate(fl * 5); (THING[kd] || THING.freeze)(ctx, eggS * 0.22, t); ctx.restore(); }
+      else if (age < 1.2) { smokeAt(ctx, sx, sy, eggS * 0.5, seg(age, 0.55, 1.2), 3); }
+    }
+    // the badge, and its chick in the air
+    if (bk > 0.01) {
+      ctx.save(); ctx.globalAlpha *= clamp(bk * 1.6, 0, 1); ctx.translate(btn.x, btn.y); ctx.scale(bk, bk); ctx.translate(-btn.x, -btn.y);
+      if (T > 0.4 && T < RS.tap[1] && !calm) { const p2 = ((T - 0.4) * 1.6) % 1; ctx.save(); ctx.globalAlpha *= (1 - p2) * 0.9; ctx.strokeStyle = '#ffcf3a'; ctx.lineWidth = Math.max(3, r * 0.16 * (1 - p2)); ctx.beginPath(); ctx.arc(btn.x, btn.y, r * (1.15 + 0.6 * p2), 0, TAU); ctx.stroke(); ctx.restore(); }
+      drawStrikeButton(ctx, btn.x - r, btn.y - r, r * 2, { id: cid, m: 1, busy: T > RS.fly[0], t: T, fullT: 0, wobT: -9, pressed: !!(q.hand && q.hand.press && T < RS.tap[1] + 0.05), calm });
+      ctx.restore();
+    }
+    if (T > RS.fly[0] && T < hit && !calm) {
+      const f = ease(seg(T, RS.fly[0], hit)), sx = btn.x + (tgt.x - btn.x) * f, sy = btn.y + (tgt.y - btn.y) * f - Math.sin(f * Math.PI) * h * 0.14;
+      drawStrikeChick(ctx, cid, sx, sy, Z * 0.26, t, { mood: 'ready', feet: false, fog: false, flip: tgt.x < btn.x, wing: Math.abs(Math.sin(t * 24)), trail: 0.8, stretch: 0.18 * Math.sin(f * Math.PI) });
+    }
   };
   return q;
 }
