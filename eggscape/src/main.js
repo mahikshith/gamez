@@ -9649,13 +9649,14 @@ function update(dt) {
   const pzLive = !running || puzzleLive(sim, G, dt); // 0.8.21 Freeze Frame: the world moves only while a ring is being turned
   if (running) puzzleTick(sim, G, dt, pzLive);
   if (G.hitstop > 0) G.hitstop -= dt;
-  else if (running && !G.adBusy && pzLive) {
+  else if (running && !G.adBusy) {
+    sim.frz = !pzLive; // 2026-12-11 Freeze Frame: a pause holds the vault, the eggs and the clock, never the villains (sim.js step)
     // 2026-11-20 pacing: the step count rounds a little early (acc may sit up to a quarter step below zero), so a frame
     // of exactly two steps never wobbles between 1 and 3 on float noise; a long frame catches up over the next few
     // frames (at most 8 steps in one) instead of in one heavy frame that makes the next one late as well
     G.acc = Math.min(G.acc + Math.min(sdt, 0.1), 0.1);
     let n = 0;
-    while (G.acc >= DT * 0.75 && n < 8) { if (DEV && G.autoplay) botTick(sim, G.botMem || (G.botMem = {})); { const lh = lessonHoldsClock(); sim.clockHold = lh || G.resumeAt != null; sim.step(); if (lh) lessonStepped(); } /* 0.8.19: the level clock stands still while the world eases back after Resume */ G.acc -= DT; n++; } // (the fuse stands still while a teaching moment holds)
+    while (G.acc >= DT * 0.75 && n < 8) { if (DEV && G.autoplay) botTick(sim, G.botMem || (G.botMem = {})); { const lh = lessonHoldsClock(); sim.clockHold = lh || G.resumeAt != null || sim.frz; sim.step(); if (lh) lessonStepped(); } /* 0.8.19: the level clock stands still while the world eases back after Resume */ G.acc -= DT; n++; } // (the fuse stands still while a teaching moment holds)
     sim.clockHold = false;
     handleEvents();
   }

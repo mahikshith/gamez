@@ -571,10 +571,16 @@ export class Sim {
     this.t += dt;
     const L = this.level;
 
+    // 2026-12-11 FREEZE FRAME (mykee: "when the things freeze ... don't freeze those villains"): while no hand turns a ring
+    // (main.js sets frz), the vault stands still (rings, motors, doors, moving thorns, the nest, the wind, the orbs, the
+    // clock) and every egg hangs where it is, but the villains keep coming. Each egg's motion is kept and given back on the thaw.
+    const frz = !!this.frz && this.state === 'play';
+    this.frzEggs(frz);
     for (const ring of this.rings) {
       const a = ring.body.getAngle();
       let w;
-      if (ring.stun > 0 || ring.lock > 0) {
+      if (frz && !ring.held) { w = 0; ring.target = a; }
+      else if (ring.stun > 0 || ring.lock > 0) {
         // a zapped ring locks up (bosses v3.1: so does a frozen or punched one)
         if (ring.stun > 0) ring.stun -= dt;
         w = 0;
@@ -609,9 +615,11 @@ export class Sim {
         r.follower = true;
       }
     }
-    this.v3Rings();
-    this.p2Rings(); // v3.4 spin storm
-    rockStep(this, dt); // v3.3 M10: the rocking vault leans every ring
+    if (!frz) {
+      this.v3Rings();
+      this.p2Rings(); // v3.4 spin storm
+      rockStep(this, dt); // v3.3 M10: the rocking vault leans every ring
+    }
     this.cocoRings(dt); // 0.8.17 coco: the ring he rides swings by itself; a hard flick of it throws him off
     this.bandRings(dt); // 0.8.18 bandit: the ring he sits on turns as he cranks it; turned briskly against him, he is shaken
     for (const ring of this.rings) {
@@ -640,7 +648,7 @@ export class Sim {
         for (const th of ring.thorns) if (!th.mv || this.creepLive(th.mv)) th.ext += clamp(want - th.ext, -dt * 5, dt * 5); // (a moving thorn cut back to its stub stays in: sim/creeper.js)
       }
       for (const g of ring.gaps) {
-        if (!g.shut || this.p2.dark > 0) continue; // v3.4 thunderclap: doors black out where they are
+        if (!g.shut || this.p2.dark > 0 || frz) continue; // v3.4 thunderclap: doors black out where they are
         const { period, open, phase = 0 } = g.shut;
         const want = g.shut.co ? (g.shut.want ?? 1) : ((((this.t + phase) % period) + period) % period) / period < open ? 1 : 0; // (co: a co-op Lockdown door, opened and shut by the match)
         g.o += clamp(want - g.o, -dt * 2.5, dt * 2.5);
@@ -650,13 +658,15 @@ export class Sim {
     }
 
     // nest motion
-    if (this.nestAmp) {
+    if (frz) { if (this.nestAmp) { this.nestT0 = (this.nestT0 || 0) + dt; this.nest.setLinearVelocity(Vec2(0, 0)); } }
+    else if (this.nestAmp) {
       const cur = this.nest.getPosition().x;
-      this.nest.setLinearVelocity(Vec2((this.nestXAt(this.t) - cur) / dt, 0));
+      this.nest.setLinearVelocity(Vec2((this.nestXAt(this.t - (this.nestT0 || 0)) - cur) / dt, 0));
     } else if (this.reach) this.reachStep(dt);
 
     // wind gusts, or a steady underwater current
-    if (L.wind) {
+    if (frz) this.wind = 0;
+    else if (L.wind) {
       const { strength, period = 5 } = L.wind;
       const s = Math.sin((this.t * TAU) / period);
       const w0 = this.wind;
@@ -665,7 +675,7 @@ export class Sim {
     } else if (this.weather === 'current') this.wind = L.weatherOpts?.strength ?? 1.4;
 
     for (const egg of this.eggs) {
-      if (!egg.alive || egg.saved || egg.phx) continue; // (an egg in the Phoenix's talons is out of the world: sim/strike.js)
+      if (!egg.alive || egg.saved || egg.phx || egg.frz) continue; // (an egg in the Phoenix's talons is out of the world: sim/strike.js; a Freeze Frame egg hangs)
       const b = egg.body;
       egg.impact = 0;
       if (egg.crackCD > 0) egg.crackCD -= dt;
@@ -730,7 +740,7 @@ export class Sim {
     }
     for (const r of this.rocks) if (r.alive && this.wind) r.body.applyForceToCenter(Vec2(this.wind * r.body.getMass() * 0.5, 0), true);
 
-    for (const o of this.orbs) if (o.alive) this.moveOrb(o, dt);
+    if (!frz) for (const o of this.orbs) if (o.alive) this.moveOrb(o, dt);
     this.portals.forEach((pt, i) => {
       if (!pt.emit || !pt.emit.length || this.state !== 'play' || (pt.timer -= dt) > 0) return; // (no new orbs once the level is decided: one used to pop out of thin air after the vault had burst)
       pt.timer = pt.every;
@@ -753,7 +763,7 @@ export class Sim {
     this.creepStep(dt); // 0.8.18 creeper: a plant, not fooled by the decoy chick
     this.cwStep(cdt); // v4 the clockwork cast
     this.bayouStep(cdt); // v3.7 gators, turtles, mosquitoes
-    if (this.weather && this.state === 'play') this.weatherStep(dt);
+    if (this.weather && this.state === 'play' && !frz) this.weatherStep(dt);
     if (this.state === 'play') this.v3Step(dt);
     this.p2Step(dt); // v3.4 powers
     this.stkStep(dt); // Chick Strike powers

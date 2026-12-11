@@ -2,7 +2,8 @@
 // puzzle ... levels that I haven't seen before ... reuse all the assets that we have". A campaign level may carry
 // `rule`, one twist on the game's premise, with every villain, chick, power and weather still at work:
 //   'freeze' FREEZE FRAME: time moves only while a hand turns a ring (or a chick's power is going off). Let go and the
-//            villains, the thorns, the falling eggs and the clock all stand still. A crowded vault becomes a thinking game.
+//            vault, the thorns, the falling eggs and the clock all stand still, but the villains keep coming (2026-12-11,
+//            mykee: "don't freeze those villains ... that's when things will be more tempting"): sim.frz, sim.js step.
 //   'dark'   LIGHTS OUT: a night vault. The glow chick is the lantern; every other egg, and the nest, glimmers a little.
 //            The glow chick's tap (its FLASH) lights the whole vault for a moment.
 // (Mama Catch, a finger dragging the nest, was dropped on 2026-12-04 on mykee's word: "it's not good enough".)
@@ -15,6 +16,7 @@ export function puzzleReset(G) { G.pz = null; }
 // FREEZE FRAME: may the world step this frame? (dt: real seconds)
 export function puzzleLive(sim, G, dt) {
   if (ruleOf(sim) !== 'freeze') return true;
+  if (sim.state !== 'play') return true; // 2026-12-11 (mykee: all eggs home and the level never ended): a decided level runs on to its card
   const S = st(G);
   let live = false;
   for (const r of sim.rings) if (r.held && Math.abs(r.target - r.body.getAngle()) > 0.012) { live = true; break; }

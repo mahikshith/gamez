@@ -9,6 +9,7 @@ import { LEVELS } from '../src/data/levels.js';
 import { CASTS, CAST_KEYS, VILLAIN_KEYS, MODS, MOD_KEYS, PAIR_OK, EARLY_TOP, mixLevel, dealMix, dealPick, twistOfDay, dailyTwist } from '../src/data/twists.js';
 import { DECK } from '../src/data/twistdeck.js';
 import { puzzleLive, ruleOf } from '../src/puzzle.js';
+import { Vec2 } from 'planck';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const run = (L, s = 10) => { const sim = new Sim(L, { mode: 'medium' }); for (let i = 0; i < s / DT; i++) sim.step(DT); return sim; };
@@ -122,6 +123,23 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   r.held = false; let coast = 0; for (let i = 0; i < 60; i++) if (puzzleLive(sim, G, DT)) coast++;
   ok(coast > 0 && coast < 0.3 / DT, 'let go: a short coast, then still again');
   ok(puzzleLive(new Sim(mixLevel(LEVELS[8], { cast: ['raccoon'] }), { mode: 'medium' }), {}, DT) === true, 'no rule: always live');
+  // 2026-12-11 (mykee): a pause holds the vault, the eggs and the clock, but the villains keep coming; a decided level
+  // always runs on to its card (all eggs home under a pause used to stand still for ever)
+  { const S2 = new Sim(mixLevel(LEVELS[8], { rule: 'freeze', cast: ['raccoon'] }), { mode: 'medium' }); for (let i = 0; i < 1.5 / DT; i++) S2.step(DT);
+    const eg = () => S2.eggs.filter((e) => e.alive && !e.saved).map((e) => { const p = e.body.getPosition(); return [p.x, p.y]; }), ang = () => S2.rings.map((r) => r.body.getAngle());
+    const vil = () => JSON.stringify([S2.band && [S2.band.x, S2.band.y, S2.band.a, S2.band.ph, S2.band.t], S2.snakes.map((q) => q.pts && q.pts[0])]);
+    { const b0 = S2.eggs[0].body; b0.setLinearVelocity(Vec2(0.9, 0.6)); b0.setAwake(true); } // (an egg on its way when the hand lets go)
+    const e0 = eg(), a0 = ang(), t0 = S2.timeLeft, v0 = vil();
+    for (let i = 0; i < 3 / DT; i++) { S2.frz = true; S2.clockHold = true; S2.step(DT); }
+    const e1 = eg(), moved = e1.some((p, i) => Math.hypot(p[0] - e0[i][0], p[1] - e0[i][1]) > 0.02), turned = ang().some((x, i) => Math.abs(x - a0[i]) > 1e-3);
+    ok(!moved && !turned && S2.timeLeft === t0, 'paused: the eggs hang, the rings and the clock stand still');
+    ok(vil() !== v0, 'paused: the villain keeps going');
+    S2.frz = false; S2.clockHold = false; for (let i = 0; i < 0.5 / DT; i++) S2.step(DT);
+    ok(eg().some((p, i) => Math.hypot(p[0] - e1[i][0], p[1] - e1[i][1]) > 0.02) || S2.state !== 'play', 'thawed: the egg goes on with the motion it had');
+    for (const e of S2.eggs) if (e.alive && !e.saved) S2.saveEgg(e);
+    const G2 = {}; let n = 0; while (S2.state !== 'won' && n++ < 4 / DT) { S2.frz = !puzzleLive(S2, G2, DT); S2.step(DT); }
+    ok(S2.state === 'won', `every egg home under a pause: the level is won (${S2.state})`);
+  }
 }
 { // the Daily Twist: today's deal from the proven deck, only one the player is ready for
   const all = Array.from({ length: 60 }, (_, i) => i), first = {}; for (const k of CAST_KEYS) { const L = LEVELS.find((l) => l[CASTS[k].key]); first[k] = L ? L.id : 1e9; }

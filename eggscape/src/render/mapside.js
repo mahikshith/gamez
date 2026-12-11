@@ -55,7 +55,7 @@ export function roadHit(L, b, pad) { for (let y = b.y0; y <= b.y1 + 0.1; y += 4)
 // main road under the branch stop's nest, swings out to the quest's door and swings back to join the road again under the
 // nest one or two levels on. Two cubic legs, S -> N (the door) -> E, smooth through the door (its tangent there runs from
 // S to E), each end leaving / meeting the road along the road's own direction.
-export function roadDist(L, p) { let m = 1e9; for (let y = p.y - 70 * L.u; y <= p.y + 70 * L.u; y += 3) m = Math.min(m, Math.hypot(L.pathX(y) - p.x, y - p.y)); return m; } // how far a point is from the road's middle line
+export function roadDist(L, p) { let m = 1e18; const y1 = p.y + 70 * L.u; for (let y = p.y - 70 * L.u; y <= y1; y += 3) { const dx = L.pathX(y) - p.x, dy = y - p.y, d = dx * dx + dy * dy; if (d < m) m = d; } return Math.sqrt(m); } // how far a point is from the road's middle line (2026-12-11: squares, one root: Math.hypot was most of the opening's first map frame)
 export function roadDir(L, y) { const dx = L.pathX(y - 2) - L.pathX(y + 2), d = Math.hypot(dx, 4) || 1; return { x: dx / d, y: -4 / d }; } // the road's way on (up the map)
 export function cubic(p0, p1, p2, p3, n) {
   const out = [];
@@ -83,10 +83,26 @@ export const forkPts = (f) => f.A.concat(f.B.slice(1));
 
 // where every side quest goes in this layout (cached on L). -> [{ w, key, i (the branch stop), j (where it joins again), x, y,
 // R, fork, box }]
+// 2026-12-11 (mykee on 0.8.30: "the app logo for more than 5 seconds"): the plan is the same for the same screen and the
+// same game, and it was most of the opening's first map frame (about a second on a phone). It is kept in storage under
+// the game's version and the layout's own numbers, and read back on the next launch.
+/* global __VERSION__, __BUILD__ */
+const SP_KEY = 'eggscape_sideplan';
+function spSig(L) {
+  const v = (typeof __VERSION__ !== 'undefined' ? __VERSION__ : '') + '/' + (typeof __BUILD__ !== 'undefined' ? __BUILD__ : '');
+  let h = 0; const add = (n) => { h = (Math.imul(h, 31) + Math.round(n * 100)) | 0; };
+  add(L.W); add(L.H || 0); add(L.u); add(L.roadW); add(L.stopR); add(L.A.x); add(L.A.x1); add(L.BH);
+  for (const st of L.stops) { add(st.x); add(st.y); }
+  for (const q of SIDE) add(q.i);
+  return v + ':' + h;
+}
+function spRead(L) { try { if (typeof localStorage === 'undefined') return null; const o = JSON.parse(localStorage.getItem(SP_KEY) || 'null'); return o && o.sig === spSig(L) && Array.isArray(o.out) ? o.out : null; } catch (e) { return null; } }
+function spWrite(L, out) { try { if (typeof localStorage !== 'undefined') localStorage.setItem(SP_KEY, JSON.stringify({ sig: spSig(L), out })); } catch (e) { /* no room: planned again next time */ } }
 export function sidePlan(L) {
   if (L._side) return L._side;
   const u = L.u, A = L.A, R = doorR(L), DB = doorBox(L), out = [], fw = forkW(L);
   L._side = out; L.sideKeep = (w) => [...sideKeep(L, w), ...beanKeep(L, w), ...(L.trailKeep ? L.trailKeep(w) : [])]; // (mapscene bandLayout keeps the props off them; set first: a band painted while this runs reads what is placed so far)
+  { const kept = spRead(L); if (kept) { out.push(...kept); return out; } }
   for (const q of SIDE) {
     const i = q.i, st = L.stops[i];
     if (!st) continue;
@@ -147,6 +163,7 @@ export function sidePlan(L) {
     if (!best) { const j = Math.min(i + 1, L.stops.length - 1), en = L.stops[j], y = (st.y + en.y) / 2, s = L.pathX(y) < L.cx ? 1 : -1, x = clamp(L.pathX(y) + s * (L.roadW * 0.5 + R + 30 * u), A.x + R + 6 * u, A.x1 - R - 6 * u); best = { x, y, j, f: forkOf(L, { x: st.x, y: st.y }, { x, y }, { x: en.x, y: en.y }), b: { x0: x + DB.x0, x1: x + DB.x1, y0: y + DB.y0, y1: y + DB.y1 } }; } // (never: a layout with no room)
     out.push({ w, key: q.key, i, j: best.j, at: q.at, x: best.x, y: best.y, R, fork: best.f, box: best.b, two: /2$/.test(q.key), kind: q.level.wonder.kind });
   }
+  spWrite(L, out);
   return out;
 }
 // the boxes a world's still props and walking cast keep clear of (mapscene bandLayout): the door and the whole fork, with

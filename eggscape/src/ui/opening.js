@@ -53,7 +53,7 @@ export const BEATS = {
   // abruptly"; "do not keep the loading on the home page or the map"): the loading is done under the still picture
   // (env.ready: the page's warm-up is through), and the move waits for calm frames after it, up to `hold` s; on the phone
   // the move starts only once Android's own start screen has really gone (the shell answers window.__opGo), never under it
-  hold: 2.5,
+  hold: 0.9, // 2026-12-11 12:57 (mykee: "the logo and the sun for 5 seconds ... keep it under 2 seconds"): was 2.5
   shell: 1.2, // the most the move waits for the shell's answer
 };
 // the circle: drawn at 4x the egg's window (rx, ry of the egg's box S), dy below the middle; grows as k ** pace from a
@@ -81,6 +81,11 @@ export function createOpening(env) {
   const calm = !still && (!!env.calm || !waapi), short = !!env.short, B = calm ? BEATS.calm : short ? BEATS.short : BEATS.first;
   const sec = () => performance.now() / 1000, born = (typeof window !== 'undefined' && window.__t0 ? window.__t0 : performance.now()) / 1000;
   let frames = 0, f1 = null, lastF = null, calmN = 0, wf = null, pend = false, t0 = null, len = still ? OP.c.len / 1000 : B.len, done = false, clock = null, rushed = false, heard = false, wait = 0;
+  // 2026-12-11 12:57 (mykee on 0.8.30: "after reopening ... the ring is at 3/4 of the screen ... it already expanded, but
+  // is not showing it to the user"): the move's clock is the page's own frames, not the wall clock. Its animations are
+  // held paused and moved on each frame by that frame's time, at most STEP ms: a phone that stalls (or a screen not yet
+  // on show) holds the circle where it is, it never jumps ahead. The first HOLD frames after the start show it at 0.
+  let prog = 0, fT = null, fN = 0, stepped = false; const STEP = 34, HOLDF = 2;
   let cv = null, home = null; // the game's canvas while it is in the circle, and where it goes back to
   const all = still ? OP.all.slice() : [];
   if (still) { clock = OP.all[0]; t0 = born; wait = (OP.wait || 0) / 1000; }
@@ -159,6 +164,8 @@ export function createOpening(env) {
     anim(cam, zs, { duration: ms });
     if (ring) anim(ring.querySelector('#spRim'), [{ opacity: 1 }, { opacity: 0.85, offset: 0.55 }, { opacity: 0 }], { duration: ms });
     if (clock) clock.onfinish = end; else end();
+    for (const a of all) { try { a.pause(); a.currentTime = 0; } catch (e) { /* it plays on its own clock */ } }
+    stepped = true; prog = 0; fT = null; fN = 0;
     try { window.addEventListener('resize', end); } catch (e) { /* no window */ } // (turned on its side mid-way: straight to the page)
     if (env.sound) env.sound('egg_crack', { vol: 0.45 });
   }
@@ -174,7 +181,7 @@ export function createOpening(env) {
       if (done || frames < 1) return false;
       if (t0 == null) { go(true); return true; }
       if (calm || rushed || kNow() >= B.show) return false; // (the page is there: the tap is the page's)
-      rushed = true; for (const a of all) { try { a.playbackRate = 3; } catch (e) { /* it plays on at its own pace */ } }
+      rushed = true; if (!stepped) for (const a of all) { try { a.playbackRate = 3; } catch (e) { /* it plays on at its own pace */ } }
       return true;
     },
     get state() { return { t: t0 == null ? 0 : sec() - t0, k: kNow(), age: sec() - born, len, go: t0 != null, done, short, calm, hole: !calm, frames, wait: f1 == null || t0 == null ? 0 : t0 - f1 }; },
@@ -198,12 +205,19 @@ export function createOpening(env) {
         if (frames >= BEATS.frames && ((warm && calmN >= BEATS.calmN && now - wf > 0.1) || now - f1 >= BEATS.hold)) go(false);
         return;
       }
+      if (stepped) { // the frame-stepped clock (above)
+        fN++;
+        const dt = fT == null || fN <= HOLDF ? 0 : Math.min(STEP, (now - fT) * 1000);
+        fT = now; prog = Math.min(len * 1000, prog + dt * (rushed ? 3 : 1));
+        for (const a of all) { try { a.currentTime = prog; } catch (e) { /* gone */ } }
+        if (prog >= len * 1000) { end(); return; }
+      }
       const k = kNow();
       if (!heard && k > 0.4 && !calm) { heard = true; if (env.sound) env.sound('wind_gust', { vol: 0.4 }); }
       // the move's own clock ends it (onfinish, or its time at the end); the wall clock only as a last word, well after: a
       // busy phone can hold the animation back, and the old 0.6 s cut it off before it was seen (mykee on 0.8.28: "stuck,
       // then straight to the world map, the ring animation is gone")
-      if (k >= 1 || now - t0 >= len / (rushed ? 3 : 1) + 3) end();
+      if (k >= 1 || now - t0 >= len / (rushed ? 3 : 1) + (stepped ? 6 : 3)) end();
     },
   };
   return api;

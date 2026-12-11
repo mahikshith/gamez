@@ -259,7 +259,18 @@ export const stkMethods = {
   },
   // ---------- Tick-Tock: stopped time. Every live villain is held (a stun topped up every 2 s, quietly: the clock face is the
   // look, not sparks); the lava and moving thorns wait (sim.js reads stkFrozen); a tick each second
-  stkFrozen() { return !!(this.stk && this.stk.tock > 0); },
+  stkFrozen() { return !!((this.stk && this.stk.tock > 0) || (this.frz && this.state === 'play')); }, // (2026-12-11 also a Freeze Frame pause: moving thorns and lava wait, the villains do not)
+  // Freeze Frame (sim.js step): on a pause every egg in play keeps its motion aside and hangs; on the thaw it gets it back
+  frzEggs(on) {
+    for (const e of this.eggs) {
+      const b = e.body;
+      if (!e.alive || e.saved || e.phx || !b) { e.frz = null; continue; }
+      if (on) {
+        if (!e.frz) { const v = b.getLinearVelocity(); e.frz = { vx: v.x, vy: v.y, w: b.getAngularVelocity(), g: b.getGravityScale() }; b.setGravityScale(0); }
+        b.setLinearVelocity(Vec2(0, 0)); b.setAngularVelocity(0);
+      } else if (e.frz) { const F = e.frz; e.frz = null; b.setGravityScale(F.g); b.setLinearVelocity(Vec2(F.vx, F.vy)); b.setAngularVelocity(F.w); b.setAwake(true); }
+    }
+  },
   stkTockAll(first) {
     const K = this.stk, n = this.events.length, marks = this.p2 ? { ...this.p2.fx } : null, B = this.bx && this.bx.boss;
     const left = Math.min(2.6, K.tock + 0.1);
