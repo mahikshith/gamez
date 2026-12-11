@@ -434,8 +434,21 @@ export const kitMethods = {
   // put the egg down on solid floor of their ring just beside them (down the slope), unharmed
   kitPutDown(G, e) {
     const c = G.c >= 0 ? G.c : this.rings.length - 1, a0 = G.c >= 0 ? G.a : EXIT, r = this.kitFloor(c) - EGG_W / 2 - 0.04, s = Math.sign(wrap(DOWN - a0)) || 1;
-    let a = a0;
-    for (let k = 0; k < 40; k++) { const q = a0 + (k % 2 ? -1 : 1) * s * Math.ceil(k / 2) * (0.06 / r); if (this.kitSolid(c, q, EGG_W / 2)) { a = q; break; } }
+    // 2026-12-11: the livelier kits tumble more often while a ring is turned briskly: the spot is also clear of a floor
+    // thorn (0.8 m, as a level thief's let-go, thieves.js thSafeDrop), so the egg they let go is never set down to break
+    // (also clear of where the thorn is still going: a ring the player is turning carries its thorns to the target angle;
+    // and no thorn between the spot and the bottom, where the egg rolls)
+    const ring = this.rings[c], ra = ring.body.getAngle(), sw = Number.isFinite(ring.target) ? ring.target - ra : 0;
+    const near = (q, p) => { const d = wrap(p - q), b = wrap(DOWN - q); return Math.abs(d) * r < 0.8 || (Math.sign(d) === Math.sign(b) && Math.abs(d) < Math.abs(b)); };
+    const clear = (q) => !(ring.thorns || []).some((th) => th.alive && th.side !== 'out' && [0, 0.25, 0.5, 0.75, 1].some((u) => near(q, ra + u * sw + th.a)));
+    let a = a0, solid = null;
+    for (let k = 0; k < 80; k++) {
+      const q = a0 + (k % 2 ? -1 : 1) * s * Math.ceil(k / 2) * (0.06 / r);
+      if (!this.kitSolid(c, q, EGG_W / 2)) continue;
+      if (solid == null) solid = q;
+      if (clear(q)) { a = q; solid = null; break; }
+    }
+    if (solid != null) a = solid;
     const P = { x: r * Math.cos(a), y: r * Math.sin(a) };
     e.body.setTransform(P, e.body.getAngle());
     this.reefFree(e, 0, 0, 0.9);

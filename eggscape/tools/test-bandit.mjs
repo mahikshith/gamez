@@ -429,7 +429,8 @@ function cranking(o = {}) { const sim = setup(o); until(sim, 'crank'); run(sim, 
   // (taken with the egg in his paw: an egg rolling on a turning floor would differ only by the physics engine's contact
   // warm start, which no snapshot in the game carries)
   const s1 = grabbing(), S = s1.fullState(), s2 = Sim.fromState(L6, S, { mode: 'medium' });
-  const l1 = run(s1, 14), l2 = run(s2, 14);
+  // (2026-12-11: 9 s, was 14: the livelier raccoon now also hops and reaches for a rolling egg inside 14 s, which the note above leaves out)
+  const l1 = run(s1, 9), l2 = run(s2, 9);
   ok(has(l1, 'bandCrank') && JSON.stringify(l1) === JSON.stringify(l2) && JSON.stringify(s1.bandState()) === JSON.stringify(s2.bandState()) && Math.abs(s1.rings[3].body.getAngle() - s2.rings[3].body.getAngle()) < 1e-9, `a snapshot taken mid-grab resumes exactly through his next crank (${l1.length} events, the same ring angle)`);
 }
 

@@ -21,7 +21,7 @@ Numbers are multipliers on the villain's own 0.8.18 Medium numbers unless a unit
 | `threat` | 1..10, how much pressure it puts on a level (set by hand; a constructor adds these up) |
 | `moves` | what it can do (below) |
 
-`DYN_MODE` scales tempo, rest, tell, snatch and chase per mode (2026-12-11: Easy x1 tempo, x1.05 rest, x1.25 tell, x1.08 snatch, x0.95 chase; Hard x1.2 tempo, x0.78 rest, x0.85 tell, x0.85 snatch) and sets the engine's **tokens** (Easy 1, Medium 1, Hard 2) and **breather** (Easy 4 s, Medium 3.5 s, Hard 2.5 s). Every row but the snake's was made faster and meaner on 2026-12-11 (mykee: "make every single villain more aggressive ... except for the snakes"); no tell got shorter. The rows' numbers live in src/data/dynamism.js. A level may carry `dyn: { raccoon: { tempo: 1.2 }, tokens: 2 }`: a kind's fields replace the row's before the mode is applied.
+`DYN_MODE` scales tempo, rest, tell, snatch and chase per mode (2026-12-11: Easy x0.97 tempo, x1.05 rest, x1.25 tell, x1.08 snatch, x0.95 chase; Hard x1.2 tempo, x0.78 rest, x0.85 tell, x0.85 snatch) and sets the engine's **tokens** (Easy 1, Medium 1, Hard 2) and **breather** (Easy 4 s, Medium 3.5 s, Hard 2.5 s). Every row but the snake's was made faster and meaner on 2026-12-11 (mykee: "make every single villain more aggressive ... except for the snakes"); no tell got shorter. The rows' numbers live in src/data/dynamism.js. A level may carry `dyn: { raccoon: { tempo: 1.2 }, tokens: 2 }`: a kind's fields replace the row's before the mode is applied.
 
 `dyn(kind, mode, over)` returns the row; sims read it through `dynOf(sim, kind)` (cached per sim).
 
@@ -79,14 +79,14 @@ The crawlers (salamander, chameleon, thornback, frog) have their own rows, added
 
 `menaceBudget(level, mode)` returns `{ load, budget, ratio, list }`:
 
-- `load` = sum of `threat x count` of the level's villains, times the mode's pressure (`tempo / rest` of `DYN_MODE`: Easy 0.95, Medium 1, Hard 1.54; 2026-12-11, was 0.63 / 1 / 1.32).
+- `load` = sum of `threat x count` of the level's villains, times the mode's pressure (`tempo / rest` of `DYN_MODE`: Easy 0.92, Medium 1, Hard 1.54; 2026-12-11, was 0.63 / 1 / 1.32).
 - `budget` = `level.budget`, or by default `4 + 0.1 x (id - 1)` (4 at level 1, about 10 at level 60).
 - `ratio` = load / budget. Around 1 is on budget; well over is a crowded level, well under a quiet one.
 
 **Worked example: a new level 70 with a raccoon and the kits.**
 
 1. Load on Medium: raccoon 6 + kits 4 = **10**. Default budget at 70: 4 + 6.9 = **10.9**. Ratio 0.92: on budget.
-2. The same on Easy: load 10 x 0.95 = 9.5 against 10.9: still a real level. On Hard: 15.4: over budget, which is what Hard is for.
+2. The same on Easy: load 10 x 0.92 = 9.2 against 10.9: still a real level. On Hard: 15.4: over budget, which is what Hard is for.
 3. In play nothing more is needed: the engine gives one token on Medium, so the raccoon's reach and the kits' lift never start together; after a loss the breather holds both; the heat paces the opening, and the finale style follows the run.
 4. Too hot when proved? Lower the load: delay a villain, cut a count (two rats to one), or give the level `dyn: { kits: { rest: 1.2 } }`. Never the clock.
 

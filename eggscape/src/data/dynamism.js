@@ -70,7 +70,7 @@ export const DYN = {
 };
 
 export const DYN_MODE = {
-  easy: { tempo: 1, rest: 1.05, tell: 1.25, snatch: 1.08, chase: 0.95, tokens: 1, breather: 4 }, // 2026-12-11 13:00 (mykee: "the weasel is never aggressive ... tune that attacking engine for the medium as well, for easy as well ... let the users fall, let them come back"): was 0.85 / 1.35 / 1.35 / 1.3 / 0.8 / 5; 13:09-13:12 ("make every single villain more aggressive, more powerful ... more fastness"): tempo 0.95 -> 1, rest 1.15 -> 1.05, snatch 1.15 -> 1.08, chase 0.9 -> 0.95. tell stays: a warning the player has learned is never shorter
+  easy: { tempo: 0.97, rest: 1.05, tell: 1.25, snatch: 1.08, chase: 0.95, tokens: 1, breather: 4 }, // 2026-12-11 13:00 (mykee: "the weasel is never aggressive ... tune that attacking engine for the medium as well, for easy as well ... let the users fall, let them come back"): was 0.85 / 1.35 / 1.35 / 1.3 / 0.8 / 5; 13:09-13:12 ("make every single villain more aggressive, more powerful ... more fastness"): tempo 0.95 -> 0.97 (still under Medium: Easy stays the softer mode), rest 1.15 -> 1.05, snatch 1.15 -> 1.08, chase 0.9 -> 0.95. tell stays: a warning the player has learned is never shorter
   medium: { tokens: 1, breather: 3.5 },
   hard: { tempo: 1.2, rest: 0.78, tell: 0.85, snatch: 0.85, chase: 1, tokens: 2, breather: 2.5 }, // (2026-12-11: tempo 1.12 -> 1.2, rest 0.85 -> 0.78, snatch 0.9 -> 0.85)
 };

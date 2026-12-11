@@ -127,7 +127,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 14, theme: "blizzard", name: "Icicle Hollow", eggs: 3, target: 2, time: 45, spacing: 1, material: "stone", nest: {w: 2.8}, snake: {delay: 10, speed: 0.35}, bonus: {kind: "time", s: 33}, icicles: {every: 5, delay: 4, big: 3}, tip: "Ice leaves a slippery patch. The frost orb freezes the ring under your egg.", orbs: [{type: "stone", ch: 1, a: -71},{type: "fire_green", ch: 3, a: -81},{type: "frost", ch: 2, a: -166}], kits: {delay: 6}, seed: 95034, world: 3, intro: {title: "Falling ice", line: "An icicle grows over an egg and shakes before it drops: turn the ring above to swing it away. Big chunks freeze a ring."},
+    id: 14, theme: "blizzard", name: "Icicle Hollow", eggs: 3, target: 2, time: 45, spacing: 1, material: "stone", nest: {w: 2.8}, snake: {delay: 10, speed: 0.35}, bonus: {kind: "time", s: 33}, icicles: {every: 5, delay: 4, big: 3}, tip: "Ice leaves a slippery patch. The frost orb freezes the ring under your egg.", orbs: [{type: "stone", ch: 1, a: -71},{type: "fire_green", ch: 3, a: -81},{type: "frost", ch: 2, a: -166}], kits: {delay: 7}, seed: 95034, world: 3, intro: {title: "Falling ice", line: "An icicle grows over an egg and shakes before it drops: turn the ring above to swing it away. Big chunks freeze a ring."},
     rings: [
       {gaps: [{a: 46}], thorns: [{a: 107, n: 1}]},
       {mat: "ice", oneway: -1, gear: 2, gaps: [{a: 106, x: 2}], thorns: [{a: 143, n: 2, side: "out", h: 0.26},{a: 67, n: 2, side: "out", h: 0.26}], pads: [{a: -136, len: 1.85},{a: -13, len: 1.56}]},
@@ -147,7 +147,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 16, theme: "blizzard", name: "Pip's Rink", eggs: 3, target: 2, time: 52, spacing: 1, material: "stone", nest: {w: 2.8}, bonus: {kind: "time", s: 42}, penguin: {ch: 2, a: -125, delay: 3}, tip: "Line a gap up in front of Pip: he shoves the egg through it for you.", barriers: [{ring: 3, a: -58}], orbs: [{type: "frost", ch: 2, a: 6},{type: "stone", ch: 3, a: 123}], seed: 918605, world: 3, intro: {title: "Pip the Penguin", line: "Pip belly-slides on the ice and shoves eggs along. Turn a wall or a sponge into his path: bonk!"},
+    id: 16, theme: "blizzard", name: "Pip's Rink", eggs: 3, target: 2, time: 56, spacing: 1, material: "stone", nest: {w: 2.8}, bonus: {kind: "time", s: 46}, penguin: {ch: 2, a: -125, delay: 5}, tip: "Line a gap up in front of Pip: he shoves the egg through it for you.", barriers: [{ring: 3, a: -58}], orbs: [{type: "frost", ch: 2, a: 6},{type: "stone", ch: 3, a: 123}], seed: 918605, world: 3, intro: {title: "Pip the Penguin", line: "Pip belly-slides on the ice and shoves eggs along. Turn a wall or a sponge into his path: bonk!"},
     rings: [
       {gaps: [{a: 44}], thorns: [{a: 100, n: 2}]},
       {mat: "ice", gaps: [{a: 151, x: 2}], thorns: [{a: -141, n: 2}], pads: [{a: 105, len: 1.46}]},
@@ -157,7 +157,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 17, theme: "frozen", name: "Drifting Nest", eggs: 3, target: 2, time: 58, spacing: 1, material: "wood", nest: {w: 2.7, amp: 1.3, period: 8, pattern: "slide"}, weather: "current", weatherOpts: {strength: 0.7}, bonus: {kind: "turns", n: 12}, icicles: {every: 5, delay: 4, big: 3}, tip: "The ice ring has one gap. Drill a closer one with the purple chick, then drop fast: it freezes over in 6 s.", portals: [{a: [0,1.65], b: [0,1.65], emit: ["hatch_pick"], every: 9, pull: 0}], orbs: [{type: "hourglass", ch: 2, a: -112},{type: "thunder", ch: 4, a: 120},{type: "frost", ch: 3, a: -67},{type: "hatch_pick", ch: 1, a: -178}], seed: 110881, world: 3, intro: {title: "Drill Chick", chick: "pick", line: "Hard ice is too tough for eggs. The purple orb hatches the Drill Chick: tap it on the ice and it drills a hole that freezes over 6 s later."},
+    id: 17, theme: "frozen", name: "Drifting Nest", eggs: 3, target: 2, time: 60, spacing: 1, material: "wood", nest: {w: 2.7, amp: 1.3, period: 8, pattern: "slide"}, weather: "current", weatherOpts: {strength: 0.7}, bonus: {kind: "turns", n: 12}, icicles: {every: 6, delay: 5, big: 3}, tip: "The ice ring has one gap. Drill a closer one with the purple chick, then drop fast: it freezes over in 6 s.", portals: [{a: [0,1.65], b: [0,1.65], emit: ["hatch_pick"], every: 9, pull: 0}], orbs: [{type: "hourglass", ch: 2, a: -112},{type: "thunder", ch: 4, a: 120},{type: "frost", ch: 3, a: -67},{type: "hatch_pick", ch: 1, a: -178}], seed: 110881, world: 3, intro: {title: "Drill Chick", chick: "pick", line: "Hard ice is too tough for eggs. The purple orb hatches the Drill Chick: tap it on the ice and it drills a hole that freezes over 6 s later."},
     rings: [
       {gaps: [{a: 1}], thorns: [{a: 65, n: 2}]},
       {mat: "ice", ice: true, gaps: [{a: 117}], pads: [{a: -86, len: 1.25},{a: 62, len: 1.6}]},
