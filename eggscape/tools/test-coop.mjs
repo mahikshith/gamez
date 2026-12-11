@@ -130,6 +130,7 @@ const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fa
   let r = CP.wavesTick(W, 0.2); ok(r.ev === 'wave' && r.k === 1 && r.n[1] === K.base[0] + K.extra && r.n[0] === K.base[0] && W.add[1] === 0, 'the wave hits both vaults at once, the extras on their side');
   r = CP.wavesTick(W, K.every); ok(r.ev === 'wave' && r.k === 2 && r.n[0] === K.base[1], 'the next one is bigger');
   for (let q = 0; q < 99 && !W.golden && !W.over; q++) CP.wavesTick(W, 1);
+  ok(K.n === 5 && K.base.length === K.n && K.base[K.n - 1] > K.base[0], 'Snake Waves: five waves (mykee 2026-12-11: five rounds), the last the biggest');
   ok(W.over && W.winner === 0 && W.k === K.n, 'after ' + K.n + ' waves the more eggs win');
   const T = CP.wavesNew(); CP.wavesEgg(T, 0); CP.wavesEgg(T, 1); for (let q = 0; q < 99 && !T.golden; q++) CP.wavesTick(T, 1);
   ok(T.golden && !T.over && CP.wavesEgg(T, 1).won && T.winner === 1, 'a tie: the golden egg decides');

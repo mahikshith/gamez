@@ -52,7 +52,9 @@ export const COOP = {
   // seperate"): both play the same vaults (Medium); a wave of snakes hits both vaults at the same moment, each bigger than
   // the last; every egg a player saves adds a snake to the OTHER one's next wave (a few at most). After the last wave has
   // had its time, the more eggs home wins; a tie plays on to the golden egg.
-  waves: { n: 4, first: 6, every: 20, base: [1, 2, 3, 4], extra: 2, stay: 12, gap: 1.1 },
+  // 2026-12-11 (mykee 13:24: five rounds, not three): five waves, 18 s apart (the match about as long as four were), the
+  // fourth no bigger than the third so the fifth is the big one
+  waves: { n: 5, first: 6, every: 18, base: [1, 2, 3, 3, 4], extra: 2, stay: 12, gap: 1.1 },
   boosts: ['stone', 'golden', 'sponge', 'nest', 'snips', 'scare'], // one each, free in co-op, on every vault they play
   names: ['Clucky', 'Sunny', 'Peep', 'Nugget', 'Waffles', 'Pip', 'Biscuit', 'Doodle', 'Pebble', 'Mango'],
 };
@@ -70,8 +72,8 @@ export const MODE_INFO = {
     rules: ['You both get the same vault: clear it first to win the round', 'Move eggs out to fill your power bar', 'Send a villain or a Wormhole. Tap what comes at you to send it back'],
     goal: 'Win 3 rounds out of 5' },
   waves: { name: 'Snake Waves', line: 'Snakes attack in waves, each one bigger', team: false,
-    rules: ['Turn your rings to roll eggs into your nest', 'Every 20 s a wave of snakes hits both vaults', 'Each egg you save adds a snake to your friend\'s next wave'],
-    goal: 'Most eggs after 4 waves wins' },
+    rules: ['Turn your rings to roll eggs into your nest', 'Every 18 s a wave of snakes hits both vaults', 'Each egg you save adds a snake to your friend\'s next wave'],
+    goal: 'Most eggs after 5 waves wins' },
 };
 // 2026-12-10 THE COMIC CARDS (mykee 07:32 "the instructions should be easy to follow and should be cool", 07:54 "go ahead
 // with the co-op instructions that u have shown"): one move per card, a big comic word, a moving picture, one short line;
@@ -85,7 +87,7 @@ export const COMIC = { // sc: the scene each card acts (main.js coopHowScene), i
   clock: [{ word: 'SAVE!', say: 'Turn your ring', line: 'Turn your rings. Roll eggs into your nest', sc: 'save', act: 'drag' }, { word: 'HURRY!', say: 'Too slow? Locked!', line: 'No egg for a while? The doors slam shut', sc: 'hurry' }, { word: 'BURST!', say: 'Egg home: all open', line: 'Any egg home: +5 s and every door opens', sc: 'burst', act: 'drag' }],
   pest: [{ word: 'SAVE!', say: 'Turn your ring', line: 'Turn your rings. Roll eggs into your nest', sc: 'save', act: 'drag' }, { word: 'SEND!', say: 'Tap your chick', line: 'An egg home lights your chick. Tap it to send it over', sc: 'send', act: 'tap' }, { word: 'SWAT!', say: 'Tap it back!', line: 'A chick coming at you? Tap it back!', sc: 'swat', act: 'tap' }],
   mirror: [{ word: 'RACE!', say: 'Same vault. Go!', line: 'Same vault for both. Clear it first to win the round', sc: 'race', act: 'drag' }, { word: 'CHARGE!', say: 'Eggs fill the bar', line: 'Every egg you move out fills your power bar', sc: 'charge' }, { word: 'SEND!', say: 'Tap a card', line: 'Tap a card: a villain or a Wormhole hits your friend', sc: 'sendv', act: 'tap' }],
-  waves: [{ word: 'SAVE!', say: 'Turn your ring', line: 'Turn your rings. Roll eggs into your nest', sc: 'save', act: 'drag' }, { word: 'WAVES!', say: 'Snakes! Turn away', line: 'Every 20 s a wave of snakes hits you. Turn them away', sc: 'waves', act: 'drag' }, { word: 'SEND!', say: 'Your eggs send snakes', line: 'Each egg you save adds a snake to your friend\'s wave', sc: 'sendw' }],
+  waves: [{ word: 'SAVE!', say: 'Turn your ring', line: 'Turn your rings. Roll eggs into your nest', sc: 'save', act: 'drag' }, { word: 'WAVES!', say: 'Snakes! Turn away', line: 'Every 18 s a wave of snakes hits you. Turn them away', sc: 'waves', act: 'drag' }, { word: 'SEND!', say: 'Your eggs send snakes', line: 'Each egg you save adds a snake to your friend\'s wave', sc: 'sendw' }],
 };
 // the last beat's few words (WIN!) and the game's card in the setup carousel: a moving scene and a tag of a few words
 export const WIN_SAY = { clock: '20 eggs: 3 stars', pest: 'First to 6 eggs', mirror: 'Win 3 rounds', waves: 'Most eggs wins' };
