@@ -30,12 +30,13 @@ import { GATOR } from '../sim/bayou.js';
 import { drawEagle, drawLavaRock, drawMeltHole, drawIcicle } from './v3art.js';
 import { drawSalHeat, drawEmberBall } from './salamander.js'; // the game's own red-hot wall (the salamander's harm beat)
 import { CREEP_HIT } from './movethorn.js'; // 0.8.18 the moving thorn
-import { RG, rogueScene, TW as TOWER_SC, towerScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock); Guard the Nest's towers
+import { rgLoop, rgHarm, RS as RG_STRIKE, rogueScene, rogueStrikeScene, TW as TOWER_SC, towerScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock); Guard the Nest's towers
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (u) => { u = clamp(u, 0, 1); return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u); };
 const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const backOut = (u) => { u = clamp(u, 0, 1); const c = 1.7; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); }; // a pop: past 1, then settles
 export const LOOP = 4.6;
 let ERR1 = false; // an actor that throws is reported once, and its portrait plays instead
 
@@ -136,7 +137,9 @@ SHOW.emberspit = P('turn', 'Turn the egg out of his line', { fx: 'bonk' }); THRE
 SHOW.fireup = P('turn', 'Turn its ring: he rides away', { fx: 'bonk' }); THREAT.fireup = 'Goes white-hot'; // 0.8.18 lava (the info panel and the lesson teach the water)
 SHOW.creeper = P('turn', 'Turn it away'); THREAT.creeper = 'Slides, pops'; HARM.creeper = ['creep', 'POP!']; // 0.8.18 the moving thorn
 // 0.8.23 the rogue chicks (a star trail's guardians): their own scene, harm then answer (howact.js rogueScene); the still: the egg on its way home as the throw comes down
-for (const [k, w] of [['roguefreeze', 'Freezes rings'], ['roguebomb', 'Blasts eggs'], ['roguetornado', 'Whirls rings']]) { SHOW[k] = P('rogue', 'Turn the egg away before it lands', { loop: RG.loop, calmT: RG.harm + 1.3 }); THREAT[k] = w; }
+for (const [k, w] of [['roguefreeze', 'Freezes rings'], ['roguebomb', 'Blasts eggs'], ['roguetornado', 'Whirls rings']]) { SHOW[k] = P('rogue', 'Turn the egg away before it lands', { loop: rgLoop(k), calmT: rgHarm(k) + 1.3 }); THREAT[k] = w; }
+// card831 the player's chick against a guardian (howact.js rogueStrikeScene): its badge tapped, its power on the guardian, the egg run home
+export function rogueStrikePlan(kind, id) { return { kind, move: 'rogue', strike: id || 'freeze', power: id || 'freeze', cap: 'Tap your chick: it knocks the guardian out', loop: RG_STRIKE.loop, calmT: RG_STRIKE.calmT }; }
 // 0.8.23 Guard the Nest: his own chick on its ring answers the snake (howact.js towerScene). chick: freeze, bomb or tornado
 export const towerPlan = (chick) => ({ kind: 'snake', move: 'tower', chick, cap: '', loop: TOWER_SC.loop, calmT: TOWER_SC.warn + 1.2 });
 export const threatWords = (kind) => THREAT[kind] || THREAT[String(kind).replace(/^boss:/, '')] || 'Hunts eggs';
@@ -266,9 +269,29 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
       btn.r = Z * 0.2; btn.x = x + Math.max(w * 0.12, btn.r * 1.25); btn.y = y + U * 0.76;
       btn.m = 0.6 + 0.4 * ease(seg(T, 0.6, 1.0)); btn.busy = T > 1.62;
       const sv = { x: nest.x - eggS * 0.45, y: nest.y - eggS * 0.42 }; btn.saved = { x: sv.x, y: T < 0.45 ? y - eggS + (sv.y - y + eggS) * Math.pow(seg(T, 0.1, 0.45), 2) : sv.y, a: seg(T, 0.05, 0.12) }; // an egg comes home first: that is what fills the badge
-      if (T > 0.45 && T < 1.0) { const k = ease(seg(T, 0.45, 0.95)); btn.spark = { x: sv.x + (btn.x - sv.x) * k, y: sv.y + (btn.y - sv.y) * k - Math.sin(k * Math.PI) * U * 0.2, k }; }
     }
-    { const zB = o.zoom || (Wd ? 0.8 : 1), pB = SG && SG.pan ? SG.pan * w : 0, minX = cx + (x + w * 0.17 + btn.r * zB - cx - pB) / zB; if (btn.x < minX) btn.x = minX; } // card819: the camera's step to the villain's side took the rooster's button off the stage
+    // card831 (mykee 2026-12-11 13:01, the Thunder Chick on Freeze Frame: "the power-up ... is overlapping the egg ... even
+    // after the animation, it is still over there"): the button stands up in the sky inside the ring, on the side AWAY
+    // from the villain, its foot just over the ring's arm, never on the basket or an egg; it pops in as the loop starts,
+    // and once its chick (or Papa Rooster) has flown it shrinks away, back only when the loop begins again.
+    {
+      const zB = o.zoom || (Wd ? 0.8 : 1), pB = SG && SG.pan ? SG.pan * w : !act && plan.kind && zB !== 1 ? 0.05 * w : 0; // (the camera below: its step back and its step to the villain's side)
+      const pre = (X) => cx + (X - cx - pB) / zB, gp = Math.max(4, btn.r * 0.12), e0 = at(SG && SG.egg ? SG.egg(1.5) : 0, eggS * 0.5); // (the egg where it stands as the finger taps: the rats have rolled theirs)
+      const vP = act && act.aim ? act.aim(SA) : at(vEnd, vLift), side = vP.x > e0.x ? -1 : 1; // the villain's side of the egg; the button takes the other
+      const mk = Math.min(w, h) * 0.14 + 6, armY = (X) => { const s = clamp((X - C.x) / floor, -0.98, 0.98); return C.y + Math.sqrt(1 - s * s) * floor; }; // mk: the page's soft edge (main.js heroDemo); armY: the ring's inner face under X
+      const top = y + h - (h * (1 - (o.capB != null ? o.capB : 0.21))) / zB; // under the words the card writes over the stage's top (o.capB: how far down they reach, a share of h), as the camera shows it
+      const place = (r) => { // as far out as the soft edge lets the whole button show, up in the sky over the ring's arm, under the words
+        const bx = side < 0 ? pre(x + mk + r * zB) : pre(x + w - mk - r * zB);
+        return { bx, by: Math.max(top + r, Math.min(armY(bx + side * r * 0.85) - r - gp, e0.y - eggS * 1.65)), r }; // (up beside the egg: its pulse and the finger's tap stay off it)
+      };
+      const room = (P) => Math.hypot(P.bx - e0.x, P.by - e0.y) - (P.r + eggS * 0.75 + gp * 2); // from the egg's middle: the egg, its worry and the finger's tap all keep apart
+      let Pq = place(btn.r);
+      for (let i = 0; i < 6 && room(Pq) < 0; i++) Pq = place(Pq.r * 0.92); // a squat or narrow stage: a size smaller, never over the egg nor off the stage
+      const bx = Pq.bx, by = Pq.by; btn.r = Pq.r;
+      btn.x = bx; btn.y = by;
+      btn.k = calm ? 1 : Math.min(backOut(seg(T, 0.05, 0.4)), 1 - ease(seg(T, 1.85, 2.25))); // pops in; shrinks away once the chick has flown (it leaves the badge at 1.62)
+      if (btn.saved) { const sv = btn.saved; if (T > 0.45 && T < 1.0) { const k = ease(seg(T, 0.45, 0.95)); btn.spark = { x: sv.x + (btn.x - sv.x) * k, y: sv.y + (btn.y - sv.y) * k - Math.sin(k * Math.PI) * U * 0.2, k }; } }
+    }
     hand = tapHand(btn, T, 1.25, 1.7);
     const hit = 2.15;
     const onEgg = plan.fx === 'carry' || plan.fx === 'bubble'; // the phoenix and the bubble go for the egg, not the villain
@@ -513,7 +536,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     }
   } else if (m === 'rogue') { // 0.8.23 a guardian chick on its branch (howact.js rogueScene): the harm, then the answer
     vAlpha = 0; toy = { deco: { thorns: 0 }, look: null };
-    const q = rogueScene(plan.kind, { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, floor, nest, toy, calm, Wd, ctx, dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1) });
+    const RK = { T, t, at, gap0, eggS, kW, Z, U, x, y, w, h, C, band, floor, nest, toy, calm, Wd, ctx, capB: o.capB, dragHand: (t0, t1, a0, a1) => dragHand(at, T, t0, t1, a0, a1), tapHand: (b, t0, t1) => tapHand(b, T, t0, t1) };
+    const q = plan.strike ? rogueStrikeScene(plan.kind, plan.strike, RK) : rogueScene(plan.kind, RK); // card831: the player's chick against it
     th = q.th; eA = q.eA; eD = q.eD; done = q.done; eLift = q.eLift; hand = q.hand; miss = q.miss; toy.worry = q.worry;
     o._phase = q.phase; ctx.globalAlpha *= q.fade; // (a soft cut between its two beats, as between a harm beat and its counter)
   } else if (m === 'tower') { // 0.8.23 Guard the Nest: his chick on its perch on the ring (howact.js towerScene)
@@ -823,7 +847,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     // itself as it drops
     const rollA = plan.kind === 'rats' && !done ? ((eA * floor) / (eggS * 0.5)) * 0.55 * (1 - clamp(eD * 2.5, 0, 1)) : 0;
     if (rollA) { ctx.save(); ctx.translate(ex, ey); ctx.rotate(rollA); ctx.translate(-ex, -ey); }
-    if (!(toy && toy.look && toy.look.hide)) drawE(ex, ey, eggS * sq, stone, worry, toy ? toy.look : null); // hide: the toy draws its own actor there (the bulk chick)
+    if (toy && toy.eggIce && Wd) { const EI = toy.eggIce, bz = eggS * 0.62; statusDraw(ctx, { x0: ex - bz, y0: ey - bz * 1.15, x1: ex + bz, y1: ey + bz * 1.05 }, (c) => Wd.egg(c, ex, ey, stone, worry, C, kW, t, toy.look), EI, {}); } // card831: shut in the game's own ice shell (a guardian's frost)
+    else if (!(toy && toy.look && toy.look.hide)) drawE(ex, ey, eggS * sq, stone, worry, toy ? toy.look : null); // hide: the toy draws its own actor there (the bulk chick)
     if (rollA) ctx.restore();
     if (act && act.over && AR) { ctx.save(); try { act.over(ctx, SA, AR); } catch (e) { /* art must never break the card */ } ctx.restore(); } // 0.8.21 coco: an actor's pass over the egg (his tail across its front)
     if (eAlpha < 1) ctx.restore();
@@ -842,7 +867,9 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     ctx.restore();
   }
   // the power or the rooster on its way
-  if (btn && btn.m != null) { // the real HUD badge (render/strike.js): its meter, its gold heartbeat, a pulsing ring while it waits for the tap
+  const bk = btn ? (btn.k == null ? 1 : btn.k) : 0, bOn = bk > 0.01; // card831: the button's pop in and its shrink away
+  if (btn && bOn && bk !== 1) { ctx.save(); ctx.globalAlpha *= clamp(bk * 1.6, 0, 1); ctx.translate(btn.x, btn.y); ctx.scale(bk, bk); ctx.translate(-btn.x, -btn.y); }
+  if (btn && !bOn) { /* gone until the loop begins again */ } else if (btn && btn.m != null) { // the real HUD badge (render/strike.js): its meter, its gold heartbeat, a pulsing ring while it waits for the tap
     if (btn.spark) { const S2 = btn.spark; ctx.save(); ctx.globalAlpha *= 1 - seg(S2.k, 0.85, 1); ctx.fillStyle = 'rgba(255,230,120,0.45)'; ctx.beginPath(); ctx.arc(S2.x, S2.y, Z * 0.09, 0, TAU); ctx.fill(); star5(ctx, S2.x, S2.y, Z * 0.07 * (1 + 0.25 * Math.sin(S2.k * 9))); ctx.restore(); }
     if (T > 1.0 && T < 1.7) { const q = calm ? 0.4 : ((T - 1.0) * 1.6) % 1; ctx.save(); ctx.globalAlpha *= (1 - q) * 0.9; ctx.strokeStyle = '#ffcf3a'; ctx.lineWidth = Math.max(3, btn.r * 0.16 * (1 - q)); ctx.beginPath(); ctx.arc(btn.x, btn.y, btn.r * (1.15 + 0.6 * q), 0, TAU); ctx.stroke(); ctx.restore(); }
     drawStrikeButton(ctx, btn.x - btn.r, btn.y - btn.r, btn.r * 2, { id: btn.id, m: btn.m, busy: btn.busy, t: T, fullT: 1.0, wobT: -9, pressed: !!(hand && hand.press), calm });
@@ -855,6 +882,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     else drawStrikeChick(ctx, btn.id, btn.x, btn.y + pr * 0.15, pr * 1.45, t, {});
     ctx.restore();
   }
+  if (btn && bOn && bk !== 1) ctx.restore();
   if (shot) {
     const col = PCOL[btn.id] || '#fff';
     ctx.save(); ctx.globalAlpha *= 0.9;

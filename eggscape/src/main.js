@@ -128,7 +128,7 @@ import { cvStats, freeCanvas } from './render/cvfree.js';
 import * as CP from './coop.js'; // 0.8.25 co-op on one device: its rules
 import * as CB from './render/celebrate.js'; // 0.8.15 the celebration kit: rays, bursts, confetti, arcs, the gift box, the bag
 import { REC, recInit, recWindow, recProbe, recDue, recPre, recGo, recIll } from './recover.js';
-import { drawHowTo, howToPlan, towerPlan, chickPlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
+import { drawHowTo, howToPlan, towerPlan, chickPlan, rogueStrikePlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
 import { createWonder } from './wonder.js'; // WONDER: the bonus world (own screen, own loop) and the Extras menu screen
 import * as SQ from './side.js'; // 0.8.17: the side quests (a Wonder Vault a world, off the road on the map)
 import * as MSIDE from './render/mapside.js';
@@ -12448,7 +12448,13 @@ function drawLevelIntro1(L, acc) {
   // it"): no vault. Every thing the level holds acts its own scene, one at a time, big: the new ones first, then each face
   // in the row's order (the one playing lit in the row); a tapped face plays at once (twice, then the turn goes on from
   // it); a booster just ticked plays its own scene; a tap on the stage moves on. A level with nothing in it: the basic move.
-  const cyc = (() => { const seen = new Set(), out = []; for (const q of [...demos, ...faces]) if (q.plan && !seen.has(q.key)) { seen.add(q.key); out.push(q); } return out.length ? out : [{ key: 'basic', type: 'teach', plan: HOWTO_BASIC, n: 0 }]; })();
+  // card831 (mykee 2026-12-11 12:55, Frost Guard: "the good chick without the mask does not have any relevant animation over
+  // there"): the chick's face on the dial acts its OWN power, for the player: on a guardian's stop it knocks the guardian out
+  // (howact.js rogueStrikeScene) and plays in the turn right after the guardian's own scene; elsewhere its power on the
+  // level's villain (the chicks' page's scene), when the dial is turned to it
+  const chId = T.id || (items[0] && items[0].S.id), rgK = L.rule !== 'guard' ? kinds.find((k) => /^rogue/.test(k)) : null, foe0 = (kinds.find((k) => !LC_HAZ.test(k)) || 'snake').replace(/^boss:/, '');
+  const chFace = hasCh && chId ? { key: 'chick', type: 'chick', n: 9, plan: rgK ? rogueStrikePlan(rgK, chId) : chickPlan(chId, '', foe0 in VILLAIN_INFO ? foe0 : 'snake') } : null;
+  const cyc = (() => { const seen = new Set(), out = []; for (const q of [...demos, ...faces]) if (q.plan && !seen.has(q.key)) { seen.add(q.key); out.push(q); if (chFace && rgK && q.key === 'v:' + rgK && !seen.has('chick')) { seen.add('chick'); out.push(chFace); } } return out.length ? out : [{ key: 'basic', type: 'teach', plan: HOWTO_BASIC, n: 0 }]; })();
   const H = G.lcHero && G.lcHero.lid === LT.lid ? G.lcHero : (G.lcHero = { lid: LT.lid, i: 0, cur: { ...cyc[0] }, prev: null, tx: G.t - 9, t0: G.t, pt0: G.t, pin: null, reps: 0 });
   H.cyc = cyc;
   { const BD = G.lcBoostDemo; if (BD && BD.lid === LT.lid && !BD.taken) { BD.taken = true; lcSwap(H, { key: 'boost:' + BD.id, plan: orbPlan('boost:' + BD.id), boost: 1 }); H.pin = 'boost:' + BD.id; } }
@@ -12596,7 +12602,7 @@ function drawLevelIntro1(L, acc) {
   const stageBack = (V, shade) => heroBackdrop(V ? V.y + V.h * 0.9 : null, null, shade);
   const drawStage = (V) => {
     ui.buttons.push({ id: 'hero:tap', ...V }); ui.record(V, 'panel:hero');
-    const fa = calm ? 1 : ease01(clamp((G.t - H.tx) / 0.3, 0, 1)), op = popK(0.05, 0.4), ho = howOpts({ boost: drawBoosterIcon }); G.howO = ho;
+    const fa = calm ? 1 : ease01(clamp((G.t - H.tx) / 0.3, 0, 1)), op = popK(0.05, 0.4), ho = howOpts({ boost: drawBoosterIcon, capB: (H.cur.plan && H.cur.plan.move === 'rogue' ? 16 * s + 2 * 23 * s + 6 * s : 8 * s) / Math.max(1, V.h) }); G.howO = ho; // (capB: how far down the words over the stage reach: a guardian's two lines)
     const layers = [...(H.prev && fa < 1 ? [[H.prev, 1 - fa, H.pt0, true]] : []), [H.cur, fa, H.t0, false]];
     { // 0.8.22 Lights Out's scene: the whole page goes to night with it (the faces and the buttons, drawn after, stay lit), never a dark box on a daylight page
       let nk = 0; for (const [Q, a, t0] of layers) nk = Math.max(nk, a * ruleNight(Q.plan, G.t - t0, calm));
@@ -12620,7 +12626,7 @@ function drawLevelIntro1(L, acc) {
   };
 
   // ---- the faces: one row of round pictures, the chick first; tap: its demo in the hero (the chick: the picker)
-  const fcs = [...(hasCh ? [{ key: 'chick', type: 'chick' }] : []), ...faces];
+  const fcs = [...(hasCh ? [chFace || { key: 'chick', type: 'chick' }] : []), ...faces];
   let dialE = 1;
   const paintFace = (F, X, Y, r, i, ad) => { // one face on the dial (the shop's dial draws the track, the fan and the gold ring)
     const playing = H.cur.key === F.key, demo = !F.plan ? false : demos.some((q) => q.key === F.key), isNew = F.type !== 'chick' && F.n < 2;
@@ -12803,9 +12809,11 @@ function drawLevelIntro1(L, acc) {
     const foe = kinds.find((k) => !LC_HAZ.test(k)) || 'snake', fk = foe.replace(/^boss:/, '');
     const k = popK(0, 0.3);
     ctx.save(); ctx.translate(V.x + V.w / 2, V.y + V.h / 2); ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); ctx.translate(-(V.x + V.w / 2), -(V.y + V.h / 2));
-    heroDemo(chickPlan(S.id, '', fk in VILLAIN_INFO ? fk : foe), calm ? 0 : G.t - Hc.t0, V.x, V.y, V.w, V.h, 1, howOpts());
-    ctx.restore();
     const PW = POWER_WORDS[S.id] || ['', ''], nfs = 22 * s, wfs = 17 * s, ty = V.y + 14 * s, cx = V.x + V.w / 2;
+    const capB = (ty + nfs + 8 * s + wfs * 0.6 + (PW[1] && V.h > 230 * s ? wfs * 1.7 : 0) + wfs * 0.75 - V.y) / V.h; // card831: how far down its words reach (the chick's button stays under them)
+    const rgP = L.rule !== 'guard' && kinds.find((q) => /^rogue/.test(q)); // card831: on a guardian's stop the chick's power acts on the guardian, as in play
+    heroDemo(rgP ? rogueStrikePlan(rgP, S.id) : chickPlan(S.id, '', fk in VILLAIN_INFO ? fk : foe), calm ? 0 : G.t - Hc.t0, V.x, V.y, V.w, V.h, 1, howOpts({ capB }));
+    ctx.restore();
     ui.text(S.name, cx, ty + nfs * 0.5, { size: nfs, align: 'center', maxW: V.w - 24 * s, color: '#fff', stroke: INK, strokeW: 5 * s, shadow: 'rgba(0,0,0,0.3)', tag: 'intro:pickname' });
     const line = (str, yy, col, icon) => { const iz = wfs * 1.5, tw = ui.measure(str, wfs), lx = cx - (iz + 6 * s + tw) / 2; icon(lx + iz / 2, yy); ui.text(str, lx + iz + 6 * s, yy + 0.5 * s, { size: wfs, color: col, stroke: INK, strokeW: 4.5 * s, maxW: V.w - iz - 30 * s, tag: 'intro:pick' + (col === '#fff3cf' ? 'up' : 'dn') }); };
     let yy = ty + nfs + 8 * s + wfs * 0.6;
