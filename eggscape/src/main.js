@@ -11,6 +11,7 @@ import { DECK } from './data/twistdeck.js';
 import * as RUN from './run.js';
 import { THEMES, createBackdrop, setSceneCalm } from './themes.js';
 import { bodyCache, ringCache, releaseRings } from './render/ringart.js';
+import { shutterCache } from './render/boardart.js';
 import { dragTo, grab, glideStep, snapPx, scrollFeel } from './scroll.js';
 import { diag } from './diag.js'; // 0.8.7: the built-in speed log (Settings > Display > Share log)
 import { formStats } from './render/castkit.js';
@@ -5284,7 +5285,13 @@ function coopGeo() { // (mykee 11:40: phone and tablet alike, the two players fa
 // the set a hen outfit belongs to (economy.js SETS), or null: the cast wears that set's accessories
 function setOfHen(h) { if (!h || h === 'classic') return null; for (const id of E.SET_ORDER) if (E.SETS[id].hen === h) return id; return null; }
 // swap a half's play state in (and the screen size, the canvas and the UI's records with it), and back out
-function swapG(g) { for (const k of new Set([...Object.keys(G), ...Object.keys(g)])) { const a = G[k]; G[k] = g[k]; g[k] = a; } }
+// 2026-12-11 ring stutter pass: no key list is built (it ran 4 times a half a frame: two arrays and a Set of every key of
+// the game state, garbage for the collector each frame of a match). G's keys first; then the keys only the half has
+// (after the first loop the half holds every key of G, so what G lacks is the half's own: swapped once, then shared)
+function swapG(g) {
+  for (const k in G) { const a = G[k]; G[k] = g[k]; g[k] = a; }
+  for (const k in g) if (!Object.prototype.hasOwnProperty.call(G, k)) { G[k] = g[k]; g[k] = undefined; }
+}
 function inSlot(S, fn) {
   swapG(S.g);
   const hs = CO.hens && CO.hens[S.i]; if (hs) { setHenSkin(hs); setCastWear(setOfHen(hs), save.calm); } // 2026-12-08 each half's hen in her player's outfit (12-09: her set dresses that half's cast)
@@ -19011,7 +19018,7 @@ if (DEV || PHONE_LAB) window.__egg = { MZ,
   diag, rec: REC,
   howto: { drawHowTo, howToPlan, chickPlan, BASIC: HOWTO_BASIC, ROOSTER: HOWTO_ROOSTER, rooster: (c, x, y, s) => allyIcon(c, x, y, s) },
   stampStats,
-  perf: { bodyCache, ringCache, stampStats, PERF, STEPS, hud: HUD_CACHE, hudLayers: HL, applySettings: () => { applySettings(save); setDPR(); } },
+  perf: { bodyCache, ringCache, stampStats, shutterCache, PERF, STEPS, hud: HUD_CACHE, hudLayers: HL, applySettings: () => { applySettings(save); setDPR(); } },
   mapJump(w) { G.world = w; G.mscroll.focus = ''; }, // map shots: show world w
   curSpot() { const L = mapLayoutNow(), sp = curSpot(L); return { x: sp.x, y: sp.y, w: sp.w, label: sp.tc ? sp.tc.label : null, pri: sp.tc ? sp.tc.pri : 0, camX: spotCamX(L, sp) }; }, // 2026-12-11 QA: where the hen waits (a trail stop or her nest on the road)
   beanPlan() { const L = mapLayoutNow(); return Array.from({ length: L.nw }, (_, w) => MSIDE.beanSpot(L, w)); }, // 0.8.22 QA: the Lucky Run's beanstalk, its spot in every world

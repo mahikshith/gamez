@@ -57,8 +57,11 @@ function stateOf(ring) {
 // keep: the rings of the level that is starting. Every other ring that still holds a picture lets it go: the old level's,
 // and the rings of level card scenes and demos, which belong to no sim.
 const HELD = new Set(); // rings with a picture (strong on purpose: they are let go here, at the next level start)
+const RELEASE = []; // 2026-12-11: other ring pictures (render/boardart.js door stamps) go back with these
+export function onRingRelease(f) { RELEASE.push(f); }
 export function releaseRings(keep) {
   const K = new Set(keep || []);
+  for (const f of RELEASE) f(K);
   for (const ring of HELD) {
     if (K.has(ring)) continue;
     HELD.delete(ring);
