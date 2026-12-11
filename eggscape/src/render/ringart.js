@@ -66,7 +66,7 @@ export function releaseRings(keep) {
     if (K.has(ring)) continue;
     HELD.delete(ring);
     const S = STATE.get(ring); if (!S) continue;
-    freeCanvas(S.canvas); freeCanvas(S.bcv); if (S.next) { freeCanvas(S.next.cv); S.next = null; }
+    freeCanvas(S.canvas); freeCanvas(S.bcv); if (S.next) { freeCanvas(S.next.cv); S.next = null; } AHEAD.delete(ring);
     S.canvas = null; S.key = ''; S.scale = 0; S.bcv = null; S.bkey = ''; S.body = null; S.memo.clear();
   }
 }
@@ -459,12 +459,16 @@ function bodyCanvas(ring, arcs, col, st, k, up, A, scale) {
   bodyCache.builds++;
   return S.body;
 }
+const AHEAD = new Set(); // rings holding a second picture, the most recently turned last
 // one layer of the next picture on the ring's second canvas. It is painted one step (bodyCache.turn) past the shown one
 // as seen from where the ring will be when it is swapped in (half way between the two): 1.5 steps ahead of the ring
 // when it starts. dir: the way the ring turns.
 function paintAhead(S, ring, arcs, col, st, k, up, A, dir, scale, key) {
   let N = S.next;
   if (!N) S.next = N = { cv: null, step: 0, A: 0, key: '', bscale: 0, bhi: 0, sc: 0, size: 0 };
+  // a second picture only for the rings turning lately (one or two at a time per player): graphics memory stays as it was
+  if (!AHEAD.has(ring)) { AHEAD.add(ring); if (AHEAD.size > 4) { const r0 = AHEAD.values().next().value, S0 = STATE.get(r0); AHEAD.delete(r0); if (S0 && S0.next) { freeCanvas(S0.next.cv); S0.next = null; } } }
+  else { AHEAD.delete(ring); AHEAD.add(ring); }
   let dn = N.A - A; dn -= Math.round(dn / TAU) * TAU;
   if (N.step > 0 && (N.key !== key || dn * dir <= 0)) N.step = 0; // (changed, or the ring turned back or past it: start again)
   if (N.step >= LAYERS || typeof document === 'undefined') return;
