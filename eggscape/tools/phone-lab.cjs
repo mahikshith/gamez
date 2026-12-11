@@ -76,6 +76,8 @@ async function run(page, device) {
     const tag = String(n++).padStart(2, '0') + '-' + name;
     try {
       const bk = await page.evaluate((code) => { const E = __egg; const bk = JSON.stringify(E.save); try { E.G.settingsOpen = false; } catch (_) {} (0, eval)('(' + code + ')')(); return bk; }, fn.toString());
+      // the map opens with a pulled-back overview (2026-12-11) that records no taps until it ends: wait it out, as a player does
+      await page.waitForFunction(() => !(__egg.MZ && __egg.MZ.tour), null, { timeout: 20000 }).catch(() => {});
       await page.waitForTimeout(900); // the real loop runs: pop-ups finish opening, as a player would see them
       const r = await page.evaluate(() => { const E = __egg, G = E.G; let lint = [];
         try { lint = E.ui.lint({ screen: G.screen, play: G.screen === 'play' }).map((f) => `${f.rule} ${f.tag}: ${f.msg}`); } catch (e) { lint = ['lint failed: ' + e.message]; }
