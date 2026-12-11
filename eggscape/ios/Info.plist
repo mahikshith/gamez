@@ -4,9 +4,9 @@
 <dict>
 	<!-- keep in step with android/app/build.gradle (versionName, versionCode) -->
 	<key>CFBundleShortVersionString</key>
-	<string>0.8.29</string>
+	<string>0.8.30</string>
 	<key>CFBundleVersion</key>
-	<string>37</string>
+	<string>38</string>
 	<!-- merged over xtool's defaults (bundle ID, version, executable) -->
 	<key>CFBundleDisplayName</key>
 	<string>Eggscape</string>
