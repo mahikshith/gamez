@@ -25,8 +25,8 @@ export const TELL_MIN = 0.45; // s
 
 export const DYN = {
   // --- den and yard villains (aggroA)
-  raccoon: { tempo: 1.25, rest: 0.6, tell: 0.7, snatch: 0.8, chase: 1, threat: 6, moves: ['sneak', 'climb', 'crank', 'reach', 'grab', 'shift', 'hop', 'whistle', 'catch', 'standoff'] },
-  weasel: { tempo: 1.25, rest: 0.7, tell: 0.75, snatch: 0.8, chase: 1, threat: 5, moves: ['prowl', 'dart', 'stalk', 'lunge', 'pounce', 'carry', 'stash', 'standoff'] },
+  raccoon: { tempo: 1.4, rest: 0.45, tell: 0.7, snatch: 0.7, chase: 1, threat: 6, moves: ['sneak', 'climb', 'crank', 'reach', 'grab', 'shift', 'hop', 'whistle', 'catch', 'standoff'] },
+  weasel: { tempo: 1.4, rest: 0.5, tell: 0.75, snatch: 0.7, chase: 1, threat: 5, moves: ['prowl', 'dart', 'stalk', 'lunge', 'pounce', 'carry', 'stash', 'standoff'] },
   rat: { tempo: 1.15, rest: 0.75, tell: 0.8, snatch: 0.85, chase: 0.8, threat: 3, moves: ['scurry', 'brace', 'roll', 'stash', 'squabble'] },
   kits: { tempo: 1.3, rest: 0.7, tell: 0.8, snatch: 0.8, chase: 1, threat: 4, moves: ['pop', 'scamper', 'climb', 'cross', 'lift', 'carry', 'lookout'] },
   monkey: { tempo: 1.08, rest: 0.85, tell: 0.85, snatch: 0.85, chase: 0.6, threat: 4, moves: ['hunt', 'aim', 'snatch', 'throw', 'coconut', 'ride', 'peel'] },
@@ -62,7 +62,7 @@ export const DYN = {
 };
 
 export const DYN_MODE = {
-  easy: { tempo: 0.85, rest: 1.35, tell: 1.35, snatch: 1.3, chase: 0.8, tokens: 1, breather: 5 },
+  easy: { tempo: 0.95, rest: 1.15, tell: 1.25, snatch: 1.15, chase: 0.9, tokens: 1, breather: 4 }, // 2026-12-11 (mykee: "the weasel is never aggressive ... tune that attacking engine for the medium as well, for easy as well ... let the users fall, let them come back"): was 0.85 / 1.35 / 1.35 / 1.3 / 0.8 / 5; the den villains' rows above too
   medium: { tokens: 1, breather: 3.5 },
   hard: { tempo: 1.12, rest: 0.85, tell: 0.85, snatch: 0.9, chase: 1, tokens: 2, breather: 2.5 },
 };

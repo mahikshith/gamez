@@ -210,7 +210,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 22, theme: "crystal", name: "Thief in the Dark", eggs: 3, target: 2, time: 50, spacing: 1, material: "stone", nest: {w: 2.9}, bonus: {kind: "prize"}, weasel: {a: -40, delay: 8}, eggKinds: ["quail"], tip: "Trap the weasel behind a turned ring, then drop an egg on him: he gives one back.", portals: [{a: [-2.29,1.32], b: [4.03,-2.32], emit: ["fire_green"], every: 10},{a: [-0.82,-1.43], b: [1.83,3.16]}], orbs: [{type: "fire_red", ch: 2, a: -27},{type: "hatch_glow", ch: 1, a: 87}], seed: 966128, world: 4, intro: {title: "A thief in the dark", line: "The weasel followed you into the caves. Send your eggs through the portals, out of his reach."},
+    id: 22, theme: "crystal", name: "Thief in the Dark", eggs: 3, target: 2, time: 50, spacing: 1, material: "stone", nest: {w: 2.9}, bonus: {kind: "prize"}, weasel: {a: -40, delay: 4}, eggKinds: ["quail"], tip: "Trap the weasel behind a turned ring, then drop an egg on him: he gives one back.", portals: [{a: [-2.29,1.32], b: [4.03,-2.32], emit: ["fire_green"], every: 10},{a: [-0.82,-1.43], b: [1.83,3.16]}], orbs: [{type: "fire_red", ch: 2, a: -27},{type: "hatch_glow", ch: 1, a: 87}], seed: 966128, world: 4, intro: {title: "A thief in the dark", line: "The weasel followed you into the caves. Send your eggs through the portals, out of his reach."},
     rings: [
       {gaps: [{a: 177}], thorns: [{a: 48, n: 1}]},
       {gaps: [{a: 20, x: 2},{a: 173, grate: 1}], thorns: [{a: 82, n: 2},{a: 107, n: 2, side: "out", h: 0.26}], pads: [{a: -139, len: 1.03}]},
@@ -372,7 +372,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 37, theme: "vault", name: "The Thieves' Gate", eggs: 3, target: 2, time: 155, spacing: 1, material: "metal", nest: {w: 2.7, amp: 1, period: 9, pattern: "stopgo"}, weather: "current", weatherOpts: {strength: 0.6}, bonus: {kind: "turns", n: 19}, weasel: {a: 30, delay: 7}, rats: {a: -40, n: 2, ch: 3, delay: 12}, eggKinds: ["duck"], tip: "The nest moves now: the hen keeps it away from the thieves. Drop when she stops.", portals: [{a: [0,2.65], b: [0,2.65], emit: ["hatch_pick","curse"], every: 9, pull: 0}], orbs: [{type: "twin", ch: 1, a: 25},{type: "hourglass", ch: 3, a: 174},{type: "hatch_pick", ch: 2, a: 136},{type: "frost", ch: 4, a: -114}], seed: 245525, world: 7, intro: {title: "The Thieves' Vault", line: "A weasel and a pack of rats raid this vault, and the hen moves her nest to stay out of their reach. New: gate doors slide shut on a beat."},
+    id: 37, theme: "vault", name: "The Thieves' Gate", eggs: 3, target: 2, time: 155, spacing: 1, material: "metal", nest: {w: 2.7, amp: 1, period: 9, pattern: "stopgo"}, weather: "current", weatherOpts: {strength: 0.6}, bonus: {kind: "turns", n: 19}, weasel: {a: 30, delay: 4}, rats: {a: -40, n: 2, ch: 3, delay: 12}, eggKinds: ["duck"], tip: "The nest moves now: the hen keeps it away from the thieves. Drop when she stops.", portals: [{a: [0,2.65], b: [0,2.65], emit: ["hatch_pick","curse"], every: 9, pull: 0}], orbs: [{type: "twin", ch: 1, a: 25},{type: "hourglass", ch: 3, a: 174},{type: "hatch_pick", ch: 2, a: 136},{type: "frost", ch: 4, a: -114}], seed: 245525, world: 7, intro: {title: "The Thieves' Vault", line: "A weasel and a pack of rats raid this vault, and the hen moves her nest to stay out of their reach. New: gate doors slide shut on a beat."},
     rings: [
       {gaps: [{a: 118}], thorns: [{a: 52, n: 2}]},
       {gaps: [{a: 39, x: 2, shut: {period: 4, open: 0.5, phase: 3.86}}], thorns: [{a: 135, n: 2},{a: -40, n: 2, side: "out", h: 0.26}], pads: [{a: -158, len: 1.03}]},
@@ -404,7 +404,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 40, theme: "vault", name: "Den of Thieves", eggs: 3, target: 2, time: 75, spacing: 1, material: "metal", nest: {w: 2.7, amp: 1, period: 9, pattern: "stopgo"}, bonus: {kind: "turns", n: 15}, weasel: {a: 150, delay: 7}, rats: {a: -60, n: 2, ch: 2, delay: 10}, tip: "Water and light send the rats home. Shut the weasel out behind a door.", orbs: [{type: "water", ch: 2, a: -174},{type: "hatch_glow", ch: 1, a: 176},{type: "fire_red", ch: 4, a: -161}], seed: 1108661, world: 7,
+    id: 40, theme: "vault", name: "Den of Thieves", eggs: 3, target: 2, time: 75, spacing: 1, material: "metal", nest: {w: 2.7, amp: 1, period: 9, pattern: "stopgo"}, bonus: {kind: "turns", n: 15}, weasel: {a: 150, delay: 4}, rats: {a: -60, n: 2, ch: 2, delay: 10}, tip: "Water and light send the rats home. Shut the weasel out behind a door.", orbs: [{type: "water", ch: 2, a: -174},{type: "hatch_glow", ch: 1, a: 176},{type: "fire_red", ch: 4, a: -161}], seed: 1108661, world: 7,
     rings: [
       {gaps: [{a: 103}], thorns: [{a: -176, n: 1}]},
       {gaps: [{a: -11, x: 2, shut: {period: 4, open: 0.5, phase: 0.94}}], thorns: [{a: 146, n: 2},{a: -162, n: 2, side: "out", h: 0.26}], pads: [{a: 62, len: 1.45}]},

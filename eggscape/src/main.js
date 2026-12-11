@@ -118,7 +118,7 @@ import { drawPremiumBadge } from './render/premium.js'; // the premium chicks' c
 import { STRIKES, STRIKE, STRIKE_FROM, EGG_STRIKES } from './data/strikes.js';
 import { focusAsk, focusStart, focusEnd, focusY, focusTrip, focusLook, focusDraw, focusUseHand, tabForKey } from './ui/focus.js'; // 0.8.16: scroll to the thing and point at it
 import { drawHand as teachHand } from './render/wonder.js';
-import { lessonKit, lessonReset, lessonAsk, lessonLevel, lessonPower, lessonTick, lessonTap, lessonHoldsClock, lessonStepped, lessonOn, drawLesson, lessonFrozen, pinchZoom, drawRingFocus } from './lesson.js';
+import { lessonKit, lessonReset, lessonAside, lessonAsk, lessonLevel, lessonPower, lessonTick, lessonTap, lessonHoldsClock, lessonStepped, lessonOn, drawLesson, lessonFrozen, pinchZoom, drawRingFocus } from './lesson.js';
 import * as SHOTS from './engine/shots.js'; // 0.8.19 the camera director (villains in frame, entrances, a power's hit)
 import { castOf } from './engine/shotcast.js'; // 0.8.18 teaching moments (docs/teaching.md)
 focusUseHand(teachHand); // the teaching hand (Papa Rooster's first call)
@@ -1807,6 +1807,7 @@ async function press(id) {
   // the day's free help spent on nothing). Now such a tap opens the reveal at once and does nothing else.
   if (G.screen === 'fail' && !G.got && !modalOpen()) { const GR = failGiftOn(); if (GR && !GR.shown) { startGiftReveal(GR); return; } }
   { const k = tallyKey(id); if (k) ENG.tally.took(save, k); }
+  if (G.screen === 'play' && (id === 'strike' || id === 'ally' || id === 'bank' || id.startsWith('ally:') || id.startsWith('pw'))) lessonAside(); // (a called power: the lesson's cover lifts)
   ledger(ledWhy); ledWhy = ledWhyOf(id); // what changed before this press is filed under the last reason; what this press changes, under its own
   { const b = ui.buttons.find((q) => q.id === id); if (b && b.w < ui.w * 1.5) { G.pressAt = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; G.pressT = G.t; if (G.screen !== 'play' && !save.calm && !PERF.low && b.w < ui.w * 0.95 && b.h < ui.h * 0.4) G.tapFx = { x: b.x, y: b.y, w: b.w, h: b.h, t0: G.t, seed: G.t * 997 }; } } // coins a press brings fly from its button (purse.gain); 2026-12-05 every menu tap answers with a burst (tapFxDraw)
   audio.play(id === 'pause' || id === 'levels' || id === 'practice' ? 'ui_back' : 'ui_tap');

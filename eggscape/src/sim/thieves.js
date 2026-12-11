@@ -52,7 +52,7 @@ export const HUNT = {
   lunge: 0.32, hop: 0.45, bonk: 1.0, hurt: 0.5, stunned: 2.2, stash: 0.6, laugh: 0.9, in: 0.8, drop: 0.35,
   trap: m3(5.5, 4.2, 3.4), // s trapped
   hold: m3(2.6, 0, 0), // s it carries an egg before letting go by itself (0 = all the way to the den)
-  next: 2.4, // s between hunts (x rest)
+  next: 1.7, // s between hunts (x rest; 2026-12-11: was 2.4)
   away: m3(14, 10, 8), // s a hit level weasel hides in its den
   wriggle: m3(6, 8, 11), // s an egg in a level thief's den wriggles free on its own (2026-11-20: no endless loop)
   wriggleBoss: m3(12, 15, 19), // the same in a boss's den

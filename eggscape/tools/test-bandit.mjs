@@ -334,7 +334,7 @@ function cranking(o = {}) { const sim = setup(o); until(sim, 'crank'); run(sim, 
 {
   const sim = setup();
   sim.eggs[0].stone = 60;
-  const log = run(sim, 30);
+  const log = run(sim, 20); // 0.8.31: he is quicker, so by ~24 s he has given up and bagged ANOTHER egg (eggs[0] still stays)
   ok(has(log, 'bandStrain') && has(log, 'bandHeavy') && !has(log, 'bandGrab') && !sim.eggs[0].hc, 'a stone egg is too heavy: he tugs, gives up, the egg stays');
 }
 {

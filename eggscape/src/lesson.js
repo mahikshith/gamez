@@ -212,6 +212,10 @@ export function lessonTap(x, y) {
   if (m.tap) { const s = K.toScreen(m.tap.x, m.tap.y); if (Math.hypot(s.x - x, s.y - y) < 70 * K.ui.u) return answered(m); }
   m.tapAt = K.G.t;
 }
+// 2026-12-11 (mykee: a ring-turn lesson's dark cover stayed over the whole screen while the rooster / goose he had just
+// called did its work): a power the player calls (a strike, a farm friend, a kept chick) puts any lesson aside at once,
+// the dim fading with it; the ring's lesson comes back another time
+export function lessonAside() { const m = K.G.lesson; if (m && !m.done && m.out == null) T.finish(m, false); if (K.G.coachRing) K.G.coachRing = null; }
 // the time scale this frame (update multiplies the world's dt by it)
 export function lessonScale() { const m = K.G.lesson; return m && !m.done ? T.scaleAt(m) : 1; }
 export function lessonHoldsClock() { return T.holdsClock(K.G.lesson); }
