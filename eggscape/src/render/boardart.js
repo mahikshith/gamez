@@ -12,6 +12,8 @@ const sm = (v) => v * v * (3 - 2 * v);
 // ---------- honey: a thick glossy pour on the ring's inner face that laps onto the band; drips hang with gravity ----------
 // A pad holding an egg blinks before it lets go; a pad that just let go is dull for a moment.
 const HONEY = { body: '#f3a312', deep: '#c96a04', under: '#8f4706', line: '#7a3a04', lit: '#ffd76a', spec: '#fff6d2' };
+const HB = [new Float64Array(0), new Float64Array(0), new Float64Array(0)], TH = [0, 0];
+const hbuf = (i, n) => (HB[i].length >= 2 * (n + 1) ? HB[i] : (HB[i] = new Float64Array(2 * (n + 1) + 64)));
 export function drawHoney(ctx, ring, px, t, stuck = []) {
   if (!ring.honey.length) return;
   const ri = ring.r - RING_TH / 2, ro = ring.r + RING_TH / 2, A = ring.body.getAngle();
@@ -24,24 +26,25 @@ export function drawHoney(ctx, ring, px, t, stuck = []) {
     let al = h.dry > 0 && !hold ? 0.5 : 1;
     if (hold && hold.honey < 0.8) al = Math.sin(t * 28) > 0 ? 1 : 0.38;
     ctx.globalAlpha = al;
-    const n = Math.max(10, Math.ceil(h.len / 0.028)), inn = new Array(n + 1), out = new Array(n + 1), mid = new Array(n + 1);
+    const n = Math.max(10, Math.ceil(h.len / 0.028)), inn = hbuf(0, n), out = hbuf(1, n), mid = hbuf(2, n); // (2026-12-11: flat scratch, no arrays a point a frame)
     const thick = (th) => {
       const s = (th - h.a) * ring.r, ed = Math.min(th - a0, a1 - th) * ring.r, end = ed < 0.1 ? Math.sqrt(Math.max(0, ed) / 0.1) : 1;
       // the slow ooze: two fat lumps creeping along the pad in opposite directions
       const l1 = 0.5 + 0.5 * Math.sin(s * 15 + t * 0.8 + k * 2.1), l2 = 0.5 + 0.5 * Math.sin(s * 6.3 - t * 0.5 + k);
-      return [(0.058 + 0.04 * l1 + 0.022 * l2) * end, RING_TH * (0.3 + 0.28 * (0.5 + 0.5 * Math.sin(s * 9.5 + 1.3 + k * 1.7))) * end];
+      TH[0] = (0.058 + 0.04 * l1 + 0.022 * l2) * end; TH[1] = RING_TH * (0.3 + 0.28 * (0.5 + 0.5 * Math.sin(s * 9.5 + 1.3 + k * 1.7))) * end;
+      return TH;
     };
     for (let i = 0; i <= n; i++) {
-      const th = a0 + ((a1 - a0) * i) / n, c = Math.cos(th), s = Math.sin(th), [hi, ho] = thick(th);
-      inn[i] = [(ri - hi) * c, (ri - hi) * s]; out[i] = [(ri + ho) * c, (ri + ho) * s]; mid[i] = [(ri - hi * 0.42) * c, (ri - hi * 0.42) * s];
+      const th = a0 + ((a1 - a0) * i) / n, c = Math.cos(th), s = Math.sin(th), T = thick(th), hi = T[0], ho = T[1];
+      inn[2 * i] = (ri - hi) * c; inn[2 * i + 1] = (ri - hi) * s; out[2 * i] = (ri + ho) * c; out[2 * i + 1] = (ri + ho) * s; mid[2 * i] = (ri - hi * 0.42) * c; mid[2 * i + 1] = (ri - hi * 0.42) * s;
     }
     const shape = (ox, oy) => {
       ctx.beginPath();
-      for (let i = 0; i <= n; i++) { if (i) ctx.lineTo(out[i][0] + ox, out[i][1] + oy); else ctx.moveTo(out[i][0] + ox, out[i][1] + oy); }
-      for (let i = n; i >= 0; i--) ctx.lineTo(inn[i][0] + ox, inn[i][1] + oy);
+      for (let i = 0; i <= n; i++) { if (i) ctx.lineTo(out[2 * i] + ox, out[2 * i + 1] + oy); else ctx.moveTo(out[0] + ox, out[1] + oy); }
+      for (let i = n; i >= 0; i--) ctx.lineTo(inn[2 * i] + ox, inn[2 * i + 1] + oy);
       ctx.closePath();
     };
-    const line = (pts, i0 = 0, i1 = n) => { ctx.beginPath(); for (let i = i0; i <= i1; i++) { if (i > i0) ctx.lineTo(pts[i][0], pts[i][1]); else ctx.moveTo(pts[i][0], pts[i][1]); } };
+    const line = (pts, i0 = 0, i1 = n) => { ctx.beginPath(); for (let i = i0; i <= i1; i++) { if (i > i0) ctx.lineTo(pts[2 * i], pts[2 * i + 1]); else ctx.moveTo(pts[2 * i], pts[2 * i + 1]); } };
     const lw = Math.max(1.1 * px, 0.014);
     // drips first (they hang from under the body): each grows slowly, lets a drop go, and starts again
     const nd = Math.max(2, Math.round(h.len / 0.19)), R = rng(ring.i * 131 + k * 17 + 5);
@@ -49,7 +52,7 @@ export function drawHoney(ctx, ring, px, t, stuck = []) {
     for (let j = 0; j < nd; j++) {
       const th = a0 + ((j + 0.3 + 0.4 * R()) / nd) * (a1 - a0), sd = R(), hang = Math.sin(A + th); // > 0: the pad is overhead here
       const ph = fr(t * (0.1 + 0.05 * sd) + sd * 7), g = ph < 0.82 ? sm(ph / 0.82) : 1 - sm((ph - 0.82) / 0.18) * 0.55;
-      const [hi] = thick(th), rb = hang > 0 ? ri - hi * 0.6 : ri + 0.02, bx = rb * Math.cos(th), by = rb * Math.sin(th);
+      const hi = thick(th)[0], rb = hang > 0 ? ri - hi * 0.6 : ri + 0.02, bx = rb * Math.cos(th), by = rb * Math.sin(th);
       // overhead it hangs into the channel; underfoot it runs across the band and down the slab's front
       const L = hang > 0 ? (0.05 + 0.1 * g) * Math.sqrt(hang) + hi * 0.4 : (0.05 + (RING_TH * 0.75 + WALL * 0.8 * g) * Math.sqrt(-hang));
       const w = 0.03 + 0.008 * sd, tx = bx + gx * L, ty = by + gy * L, bulb = w * (0.62 + 0.3 * g);
