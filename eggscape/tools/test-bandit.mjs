@@ -7,7 +7,7 @@
 // whistle, every other counter (the glow flash, a zap, a hot or fast egg, a stone egg, the Scarecrow, the rooster, the
 // frost, the yard catch), each store booster and chick power, determinism (the same fight twice, a snapshot resumed
 // mid-crank), the lesson hooks, and that he can never make the level unwinnable.
-import { Sim, DT } from '../src/sim/sim.js';
+import { Sim, DT, SCARE_S } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import { BAND } from '../src/sim/bandit.js';
 import { dyn, tellS, TELL_MIN } from '../src/data/dynamism.js';
@@ -339,8 +339,8 @@ function cranking(o = {}) { const sim = setup(o); until(sim, 'crank'); run(sim, 
 }
 {
   const sim = setup({ opts: { scare: true } });
-  const log = run(sim, 19);
-  ok(has(log, 'bandScared') && !has(log, 'bandClimb') && sim.band.x <= sim.bandGeo().x0 + 0.05, 'the Scarecrow: he keeps to the far end of his yard while it stands (no climb in 19 s)');
+  const log = run(sim, SCARE_S - 0.5);
+  ok(has(log, 'bandScared') && !has(log, 'bandClimb') && sim.band.x <= sim.bandGeo().x0 + 0.05, `the Scarecrow: he keeps to the far end of his yard while it stands (no climb in ${SCARE_S - 0.5} s)`);
   const more = run(sim, 15);
   ok(has(more, 'bandClimb'), 'and he is back once it is gone');
   const s2 = cranking();
@@ -391,7 +391,7 @@ function cranking(o = {}) { const sim = setup(o); until(sim, 'crank'); run(sim, 
   ok(R.time.sim.timeLimit === new Sim(L6, { mode: 'medium' }).timeLimit + 15 && has(R.time.log, 'bandStuff'), 'Extra time: 15 s more fuse; he is unchanged');
   ok(has(R.sponge.log, 'bandStuff') && has(R.snips.log, 'bandStuff'), 'Sponge pad, Snips: nothing of his changes');
   { const s = R.nest.sim, g = s.bandGeo(), nl = s.nestX0 - s.nestW / 2; ok(g.x1 <= nl - BAND.room + 1e-9 && has(R.nest.log, 'bandClimb'), `Wider basket: his yard shrinks with it (to x ${g.x1.toFixed(2)}), he still works`); }
-  ok(has(R.scare.log, 'bandScared') && !R.scare.log.some((e) => e.type === 'bandClimb' && e.t < 20), 'Scarecrow: he keeps away while it stands (20 s)');
+  ok(has(R.scare.log, 'bandScared') && !R.scare.log.some((e) => e.type === 'bandClimb' && e.t < SCARE_S), `Scarecrow: he keeps away while it stands (${SCARE_S} s)`);
   {
     const s = R.rewind.sim, S = s.fullState(), back = Sim.fromState(L6, S, { mode: 'medium' });
     ok(back.band && back.band.sack.join() === s.band.sack.join() && back.eggs.every((e, i) => e.hc === s.eggs[i].hc), 'Rewind: his sack and the eggs in it come back exactly');

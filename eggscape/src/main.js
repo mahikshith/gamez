@@ -359,7 +359,18 @@ const helpUse = (what) => { save.mint = MINT.helpTake(save.mint, today()); BR.wh
 // 2026-12-04 (the accepted draft 7.2b): a free booster is lent for the next road try, not put in the bag (save.lent)
 const lend = (id) => { save.lent = E.lendNext(save.lent, id); };
 // the next road try takes every lent booster (used or not, they are gone after it): -> { id: true, ... }
-const lentTake = () => { const L = E.lendNext(save.lent, null); save.lent = []; return Object.fromEntries(L.map((b) => [b, true])); };
+const lentTake = (Lv = null) => { const L = E.lendNext(save.lent, null).map((b) => fitBoost(b, Lv)); save.lent = []; return Object.fromEntries(L.map((b) => [b, true])); };
+// 2026-12-11 (mykee: "if there are no villains in such levels, the scarecrow would be useless ... show a different kind of
+// a power up"): a vault with no villain (hazards do not count) never gets the Scarecrow. A free one meant for the next
+// level is swapped, where it is dealt, for one that works anywhere (the level after this one is the one it is for;
+// lentTake checks again at the start, as a retry or another level may come first). The level card hides its tile there.
+const foesIn = (Lv) => !!Lv && (!!Lv.boss || villainKinds(Lv).some((k) => (VILLAIN_INFO[k] || {}).group !== 'hazard'));
+const nextLv = () => (G.li >= 0 ? LEVELS[G.li + 1] || LEVELS[G.li] : null);
+function fitBoost(id, Lv = nextLv()) {
+  if (id !== 'scare' || !Lv || foesIn(Lv)) return id;
+  const lent = save.lent || [];
+  return ['time', 'stone', 'nest', 'sponge', 'golden'].find((b) => !lent.includes(b)) || 'time';
+}
 function adCd() {
   if (adCoins() > 0) return E.adCooldownLeft(save.adClaim, Date.now());
   if (adSoon()) return 3600; // (the shop's tile and the Get more sheet say "Soon": a win raises the budget)
@@ -1942,11 +1953,11 @@ async function press(id) {
       }
       G.boostSel.clear();
       // the win streak's free start boosters (Director: two or more levels won in a row)
-      const hot = G.li >= 0 && !(G.dare && G.dare.kind === 'noboost') ? DR.hotBoosts(save).filter((b) => !boost[b]) : []; // (a "no boosters" dare takes the streak's free ones' place)
+      const hot = G.li >= 0 && !(G.dare && G.dare.kind === 'noboost') ? DR.hotBoosts(save).map((b) => fitBoost(b, G.level)).filter((b) => !boost[b]) : []; // (a "no boosters" dare takes the streak's free ones' place)
       for (const b of hot) { boost[b] = true; picked++; }
       const pg = !(G.dare && G.dare.kind === 'noboost') ? pacerRetry() : {}; // the Pacer's free booster after "Keep trying", when he comes back by the level card
-      for (const b of Object.keys(pg.boost || {})) if (!boost[b]) { boost[b] = true; picked++; }
-      const lent = G.li >= 0 ? lentTake() : {}; // 2026-12-04: the boosters lent for the next try (a chest, a treasure, a gift, a video) start this one, and are gone after it
+      for (const b0 of Object.keys(pg.boost || {})) { const b = fitBoost(b0, G.level); if (!boost[b]) { boost[b] = true; picked++; } }
+      const lent = G.li >= 0 ? lentTake(G.level) : {}; // 2026-12-04: the boosters lent for the next try (a chest, a treasure, a gift, a video) start this one, and are gone after it
       for (const b of Object.keys(lent)) if (!boost[b]) { boost[b] = true; picked++; }
       if (picked || save.mode !== mode0) { // (a try moved to Easy by the stake: the vault is dealt again on Easy)
         persist();
@@ -2392,7 +2403,7 @@ async function press(id) {
         startLevel(G.li);
         break;
       }
-      if (G.li >= 0 && (save.lent || []).length) { po.boost = { ...lentTake(), ...(po.boost || {}) }; persist(); } // 2026-12-04: and what was lent for the next try
+      if (G.li >= 0 && (save.lent || []).length) { po.boost = { ...lentTake(LEVELS[G.li]), ...(po.boost || {}) }; persist(); } // 2026-12-04: and what was lent for the next try
       startLevel(G.li, { direct: true, ...po, golden: !!(po.boost && po.boost.golden) });
       if (po.boost) pacerGiftPop(po.boost);
       break;
@@ -2467,7 +2478,7 @@ async function press(id) {
       if (G.doubled || !G.result || !G.result.chest || !(G.li >= 0 && G.level)) break;
       const src = G.pressAt;
       if (!(await rewarded('bonus'))) break; // Premium: granted at once, no video (ads.rewarded)
-      const R0 = E.bonusChest(G.level.id), first = !G.result.purseGo, FP = MINT.videoPay(save.mint, today(), R0.coins), R = { ...R0, coins: FP.n }; // (2026-12-04: its coins stay under the Mint's video budget; the booster comes all the same, lent for the next try)
+      const R0 = E.bonusChest(G.level.id), first = !G.result.purseGo, FP = MINT.videoPay(save.mint, today(), R0.coins), R = { ...R0, coins: FP.n, booster: fitBoost(R0.booster) }; // (2026-12-04: its coins stay under the Mint's video budget; the booster comes all the same, lent for the next try)
       save.wallet = E.openBonusChest(save.wallet, G.level.id, { lend: true }); save.wallet = { ...save.wallet, coins: save.wallet.coins - (R0.coins - R.coins) }; lend(R.booster);
       G.doubled = true; G.result.chestOpen = true; save.mint = MINT.winVideoTake(FP.mint, today(), R.coins);
       recordResult(); persist();
@@ -9431,7 +9442,7 @@ function recordResult() {
     if (r.stars > 0) {
       if (r.stamp && save.daily.paid !== today()) { // the stamp, and on a full card its booster (the chest's coins came with the win's)
         save.daily.card = r.stamp.full ? 0 : r.stamp.n; save.daily.cards = (save.daily.cards || 0) + (r.stamp.full ? 1 : 0);
-        if (r.stamp.full) { r.stamp.booster = E.BOOSTER_ORDER[(save.daily.cards - 1) % E.BOOSTER_ORDER.length]; lend(r.stamp.booster); } // (2026-12-04: lent for the next road try)
+        if (r.stamp.full) { r.stamp.booster = fitBoost(E.BOOSTER_ORDER[(save.daily.cards - 1) % E.BOOSTER_ORDER.length]); lend(r.stamp.booster); } // (2026-12-04: lent for the next road try)
       }
       save.daily.best = Math.max(save.daily.best, r.total); save.daily.paid = today();
     }
@@ -9491,7 +9502,7 @@ function onWin() {
     G.result.hot = DR.hotCount(save);
     // 2026-11-20 shop 2.0 (no interstitials in the app): when an ad break would have been due, the win card offers a
     // Bonus chest video instead of Double coins. Never on a losing streak.
-    if (!earlyDays() && MINT.winVideoOk(save.mint, today(), E.BONUS_CHEST.coins) && MINT.videoLeft(save.mint, today()) > 0 && ads.bonusDue({ levelId: G.level.id, frustrated: DR.frustration(save, G.level.id) >= 0.5 })) { ads.noteBonus(); G.result.chest = E.bonusChest(G.level.id); }
+    if (!earlyDays() && MINT.winVideoOk(save.mint, today(), E.BONUS_CHEST.coins) && MINT.videoLeft(save.mint, today()) > 0 && ads.bonusDue({ levelId: G.level.id, frustrated: DR.frustration(save, G.level.id) >= 0.5 })) { ads.noteBonus(); const bc = E.bonusChest(G.level.id); G.result.chest = { ...bc, booster: fitBoost(bc.booster) }; }
   }
   G.trialChick = null;
   G.result.prevBest = G.li >= 0 ? save.best[sk(L.id, G.sim.mode)] || 0 : null; // the card's "NEW BEST!" compares with the best before this run
@@ -9515,6 +9526,7 @@ function onWin() {
     const taste = BR.model(save, { now: Date.now() }).taste; // (2026-12-04: the player's taste orders the rotation, the rules' section 6)
     let T = DR.winTaste(save, { levelId: L.id, boss: !!L.boss, chicks, taste });
     if (T && T.first && !helpOk()) { BR.why(save, 'taste', null, `first taste ${T.first} held back: the day's free help is used`); T = null; } // (the first tastes are new free help: inside the day's allowance)
+    if (T && T.kind === 'boost') T = { ...T, id: fitBoost(T.id) }; // (2026-12-11: no Scarecrow for a level with no villain)
     if (T) {
       if (T.first) helpUse('first taste ' + T.first);
       BR.why(save, 'taste', T.kind + ':' + T.id, T.first ? `the first tastes: ${T.first} at level ${L.id}` : `the rotation, ${taste} taste first`);
@@ -11834,7 +11846,7 @@ function introBackdrop() {
 // card819 (ui/nudge.js): PLAY or NEXT with owned boosters that fit and none ticked: the first tap shows them. -> nudged
 function introNudge() {
   if (!(G.screen === 'intro' && G.li >= 0 && save.wallet)) return false;
-  const U = boostUse(G.level), nid = playNudge({ won3: !earlyDays(), owned: save.wallet.owned || {}, order: E.BOOSTER_ORDER, first: U.first, last: U.last, hide: G.golden ? ['golden'] : [], ticked: G.boostSel ? G.boostSel.size : 0, nudged: !!(G.goNudge && G.goNudge.lid === G.level.id && G.goNudge.seq === G.scrSeq) });
+  const U = boostUse(G.level), nid = playNudge({ won3: !earlyDays(), owned: save.wallet.owned || {}, order: E.BOOSTER_ORDER, first: U.first, last: U.last, hide: [...(G.golden ? ['golden'] : []), ...(foesIn(G.level) ? [] : ['scare'])], ticked: G.boostSel ? G.boostSel.size : 0, nudged: !!(G.goNudge && G.goNudge.lid === G.level.id && G.goNudge.seq === G.scrSeq) });
   if (!nid) return false;
   G.goNudge = { lid: G.level.id, seq: G.scrSeq, t0: G.t, id: nid }; audio.play('hud_pop', { vol: 0.5 }); buzz('settle');
   return true;
@@ -12445,7 +12457,7 @@ function drawLevelIntro1(L, acc) {
   if (G.stripLid !== pg.lid) { G.stripLid = pg.lid; G.stripVisits = (G.stripVisits || 0) + (showBoost ? 1 : 0); }
   // 0.8.17: the strip blinks its rim and a hand taps it on the first three level cards of a session (ui/store.js stripAttn)
   const stripAttn = (Lv) => (G.li < 0 || (save.seen || {})['strip:' + Lv.id] ? null : { calm: !!calm, pointer: G.stripVisits <= 3 ? (px, py, c, t) => { const q = calm ? 0.5 : (t % 1.1) / 1.1, down = q > 0.45 && q < 0.7; teachHand(ctx, px, py + (calm ? 0 : -Math.abs(Math.sin(q * Math.PI)) * c * 0.14), Math.min(c * 0.62, 40 * s), down, 1); } : null });
-  const boostState = () => ({ wallet: G.golden ? { ...save.wallet, owned: { ...save.wallet.owned, golden: 0 } } : save.wallet, hide: G.golden ? ['golden'] : [], selected: G.boostSel, lastTapped: G.boostLast, t: G.t, land,
+  const boostState = () => ({ wallet: G.golden ? { ...save.wallet, owned: { ...save.wallet.owned, golden: 0 } } : save.wallet, hide: [...(G.golden ? ['golden'] : []), ...(foesIn(L) ? [] : ['scare'])], selected: G.boostSel, lastTapped: G.boostLast, t: G.t, land,
     ad: adOn ? AD_BOOST[Math.abs(L.id) % AD_BOOST.length] : null, mark: null, attn: spendFx.on('strip') ? null : stripAttn(L), s, scroll: G.boostPg && G.boostPg.lid === L.id ? G.boostPg : (G.boostPg = { lid: L.id, k: 0 }), ...boostUse(L), teach: boostTeach(L), spot: stripSpot(L), buy: G.li >= 0 && !earlyDays() && !G.golden }); // (0.8.21 buy: a booster the purse covers is bought and armed in one tap on its tile)
   const gp = (land ? 10 : 12) * s, mb = land ? 10 * s : clamp(A.h * 0.02, 10 * s, 22 * s);
   // card819: the strip follows a finger (a drag never ticks), glides on with the fling and settles on a whole tile; its
@@ -12984,7 +12996,7 @@ function pauseHelpApply() {
   const H = G.pauseHelp, sim = G.sim;
   if (!H || H.run !== G.run || H.used || !sim || sim.state !== 'play') return;
   H.used = true;
-  if (H.id === 'scare') { sim.scareT = sim.scare0 = SCARE_S; sim.scareTick = 0; }
+  if (H.id === 'scare') { sim.scareT = sim.scare0 = SCARE_S; sim.scareTick = 0; sim.scareGo = false; }
   else if (H.id === 'stone') { const e = sim.aliveEggs()[0]; if (e) { sim.setStone(e, true); e.stone = Math.max(e.stone || 0, 8); } }
   else G.freeRewind = true;
   popPrize(E.BOOSTERS[H.id].name, (c, x, y, S, t) => drawBoosterIcon(c, H.id, x, y, S, t), null, 0.5);
@@ -17837,7 +17849,7 @@ function luckyPick(id, take) { // a tap on a power shows what it does; PLAY (or 
   audio.play('power_pickup', { vol: 0.7 }); buzz('settle');
 }
 // what each power does, in six words at most (the page may carry twelve: its name, the power's, this line)
-const LUCKY_LINE = { stone: 'A stone shell for 8 s', golden: 'Survives one thorn hit', time: '15 more seconds', sponge: 'A soft first drop', nest: 'A wider basket', snips: 'No thorns at the start', scare: 'Villains stay away 20 s' };
+const LUCKY_LINE = { stone: 'A stone shell for 8 s', golden: 'Survives one thorn hit', time: '15 more seconds', sponge: 'A soft first drop', nest: 'A wider basket', snips: 'No thorns at the start', scare: 'Villains stay away 6 s' };
 const LUCKY_PICK_T = 0.95; // s from the tap on a power to the next vault's card
 function luckyTick() { const R = G.lucky; if (G.screen !== 'lucky' || !R) return; if (R.pick && !R.left && G.t - R.pick.t0 >= (save.calm ? 0.3 : LUCKY_PICK_T)) { R.left = true; startLevel(-3); } if (R.mode === 'end' && R.shown && !G.got && !land.busy()) luckyDone(); }
 // the run is over (a loss, a vault left in play, or the fifth win): the chest is his, whatever it holds

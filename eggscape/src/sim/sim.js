@@ -137,7 +137,7 @@ export const MODES = {
 // Medium and Hard, for everyone alike. It pays half as many coins again (economy.js levelCoins) and says so on its
 // card and on the map. Easy is left alone. tools/planner-modes.mjs must still win each of them (the list lives here,
 // not in the generated level data, so the levels themselves are untouched).
-export const SCARE_S = 20; // the Scarecrow booster stands this long
+export const SCARE_S = 6; // the Scarecrow booster stands this long (2026-12-11 mykee: 20 s -> under 6-7 s, "make it a bit challenging")
 export const HARD_IDS = Array.from({ length: WORLD_N - 1 }, (_, k) => hardOf(k + 1)); // 0.8.17: 11, 17 .. 59 (road.js: six a world)
 export const HARD_LEVEL = { easy: 1, medium: 0.8, hard: 0.9 };
 export const isHardLevel = (level) => !!level && HARD_IDS.includes(level.id);
@@ -3330,9 +3330,11 @@ export class Sim {
     off('skinT', 'rockskin');
     off('curseT', 'curse');
     if (this.scareT > 0) { // the Scarecrow: whoever is in the vault, or comes in, is scared off again and again until it falls
+      // 2026-12-11 (mykee: 20 s -> 6 s, "make it a bit challenging"): its 6 s start with the first villain in the vault
+      // (a short Scarecrow that ran out before a late villain came would be no help at all); until then it stands and waits
       const first = this.scareT === (this.scare0 || SCARE_S);
-      if ((this.scareTick -= DT) <= 0) { this.scareTick = 0.6; this.scareQuiet = !first; this.p2All('scare', Math.min(2.5, this.scareT + 0.6)); this.scareQuiet = false; }
-      off('scareT', 'scarecrow');
+      if ((this.scareTick -= DT) <= 0) { this.scareTick = 0.6; if (!this.scareGo && this.stkTargets().length) this.scareGo = true; this.scareQuiet = !first; this.p2All('scare', Math.min(2.5, this.scareT + 0.6)); this.scareQuiet = false; }
+      if (this.scareGo) off('scareT', 'scarecrow');
     }
     if (this.curseT > 0 && (this.jitT -= DT) <= 0) {
       this.jitT = 0.18; // cursed eggs twitch
@@ -3458,14 +3460,14 @@ export class Sim {
 
   v3State() {
     return {
-      slowT: this.slowT, curseT: this.curseT, jitT: this.jitT, guardT: this.guardT || 0, skinT: this.skinT || 0, scareT: this.scareT || 0, scareTick: this.scareTick || 0, v3T: { ...this.v3T },
+      slowT: this.slowT, curseT: this.curseT, jitT: this.jitT, guardT: this.guardT || 0, skinT: this.skinT || 0, scareT: this.scareT || 0, scareTick: this.scareTick || 0, scareGo: !!this.scareGo, v3T: { ...this.v3T },
       lavaRocks: this.lavaRocks.map((k) => ({ ...k })), icicles: this.icicles.map((c) => ({ ...c })),
       rings: this.rings.map((r) => ({ melt: r.segs.map((g) => g.melt || 0), cur: r.gaps.map((g) => (g.curtain ? [g.curtain.alive, g.curtain.burn, g.curtain.burning, g.curtain.u, g.curtain.w, g.curtain.venom || 0] : null)) })),
     };
   }
   v3Restore(V) {
     if (!V) return;
-    Object.assign(this, { slowT: V.slowT, curseT: V.curseT, jitT: V.jitT, guardT: V.guardT, skinT: V.skinT, scareT: V.scareT || 0, scareTick: V.scareTick || 0, v3T: { ...V.v3T } });
+    Object.assign(this, { slowT: V.slowT, curseT: V.curseT, jitT: V.jitT, guardT: V.guardT, skinT: V.skinT, scareT: V.scareT || 0, scareTick: V.scareTick || 0, scareGo: !!V.scareGo, v3T: { ...V.v3T } });
     this.lavaRocks = V.lavaRocks.map((k) => ({ ...k }));
     this.icicles = V.icicles.map((c) => ({ ...c }));
     V.rings.forEach((rs, i) => {

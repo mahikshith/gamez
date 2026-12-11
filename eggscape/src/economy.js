@@ -75,7 +75,7 @@ export const BOOSTERS = {
   scare: {
     id: 'scare',
     name: 'Scarecrow',
-    line: 'Villains keep away for the first 20 seconds.',
+    line: 'Villains keep away for the first 6 seconds.',
     price: shopPrice('booster', 450),
     sku: 'booster_scare',
   },

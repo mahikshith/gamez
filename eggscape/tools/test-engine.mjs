@@ -247,8 +247,10 @@ const HOUR = 3600000, DAY = 24 * HOUR, T0 = new Date(2026, 10, 24, 18, 0, 0).get
   ok(scared >= 5, `villains are scared off on ${scared} of ${tried} sampled levels within 12 s`);
   ok(exact === tried, `a sim saved with the Scarecrow up restores with its clock and its eggs where they were (${exact}/${tried})`);
   ok(same === tried, 'without the booster nothing in the sim changes');
-  const z = new Sim(LEVELS[fromOld(12) - 1], { mode: 'easy', scare: true }); run(z, SCARE_S + 1);
-  ok(z.state !== 'play' || z.scareT === 0, `it stands ${SCARE_S} s and then falls`);
+  const z = new Sim(LEVELS[fromOld(12) - 1], { mode: 'easy', scare: true });
+  for (let i = 0; i < 40 / DT && z.state === 'play' && !z.scareGo; i++) { z.step(); z.events.length = 0; } // (2026-12-11: its clock starts with the first villain)
+  const zt = z.t, zfull = z.scareT > SCARE_S - 0.1; run(z, SCARE_S + 1);
+  ok(zfull && (z.state !== 'play' || z.scareT === 0), `it waits for the first villain (${zt.toFixed(1)} s), then stands ${SCARE_S} s and falls`);
 }
 console.log(bad ? `\n${bad} FAILED` : '\nall engine checks passed');
 process.exit(bad ? 1 : 0);

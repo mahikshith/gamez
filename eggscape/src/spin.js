@@ -97,7 +97,7 @@ export const STAGES = 4;
 export const TABLES = Object.fromEntries(Object.entries(STAGE_W).map(([k, W]) => [k, Object.keys(ROW).filter((id) => W[id]).map((id) => ({ id, ...ROW[id], w: W[id] }))]));
 export const table = (st = STAGES) => TABLES[Math.max(1, Math.min(STAGES, Math.floor(st) || STAGES))];
 export const TABLE = TABLES[STAGES]; // the whole wheel (the last stage): every row there is
-export const WARD = { secs: 6, max: 3, scareS: 20 };
+export const WARD = { secs: 3, max: 3, share: 0.3 }; // 2026-12-11: the Scarecrow is 6 s now, a head start half of it; its worth stays 0.3 of a Scarecrow's price (as when it was 6 s of 20)
 export const wardsHeld = (wallet, who) => Math.max(0, Math.min(WARD.max, Math.floor(Number(((wallet && wallet.wards) || {})[who]) || 0)));
 const TOTAL = 100; // every stage's weights add up to this (tools/test-spin.mjs)
 // the villains' row: no prize
@@ -209,7 +209,7 @@ export function prizeFor(slice, wallet, rand = Math.random, x = 1, ctx = {}) {
   if (slice.kind === 'ward') { // ctx.wardWho: a villain still ahead of him (main.js); none, or the most already held: coins
     const who = ctx && ctx.wardWho;
     if (!who || wardsHeld(wallet, who) >= WARD.max) { const n = Math.round((FAUCETS.spin.coins[1] * x) / 5) * 5; return { id: slice.id, kind: 'coins', n, name: `${n} coins`, worth: n, instead: 'ward' }; }
-    return { id: slice.id, kind: 'ward', n: 1, item: who, name: 'Head start', worth: Math.round((BOOSTERS.scare.price * WARD.secs) / WARD.scareS / 5) * 5 };
+    return { id: slice.id, kind: 'ward', n: 1, item: who, name: 'Head start', worth: Math.round((BOOSTERS.scare.price * WARD.share) / 5) * 5 };
   }
   if (slice.kind === 'coins') { const n = Math.round((slice.n * x) / 5) * 5; return { id: slice.id, kind: 'coins', n, name: `${n} coins`, worth: n }; }
   if (slice.kind === 'loan') { // ctx.loan: the egg skin to lend (spin() picks it from the save); none to lend: a booster instead (the odds page says so)

@@ -151,8 +151,8 @@ const dashScene = (mode = 'medium', hook, opts = {}, L = {}, secs = 16) => {
   run(sim, 2);
   ok(U.ph === 'scare', `Scarecrow booster: he is scared (${U.ph})`);
   put(sim, sim.eggs[0], 3, 95);
-  const log = run(sim, 10);
-  ok(!at(log, 'urDash') && sim.eggs[0].cracks === 0, 'while the Scarecrow stands he never dashes or cracks');
+  const log = run(sim, Math.max(0, sim.scareT - 0.1)); // (2026-12-11: the Scarecrow stands 6 s from the first villain)
+  ok(sim.scareT > 0 && !at(log, 'urDash') && sim.eggs[0].cracks === 0, 'while the Scarecrow stands he never dashes or cracks');
 }
 { // the other boosters do not touch him: Slow fuse, Free rewind (he rewinds with the vault), Sponge pad, Wide Nest, Thorn Snips
   const sim = fresh('medium', { time: 15, sponge: true, nest: true, snips: true });
