@@ -7002,7 +7002,9 @@ function drawCoopSetup() {
   coopStage(V, it, i, st, popK, its, clamp(D.y / step, 0, n - 1));
   CO.stageRect = V; D.gainDial = step / Math.max(1, V.w); // 2026-12-09 (mykee: "use exactly the same carousel as the level card and the shop"): as in the shop, a sideways drag on the stage rolls the row too, the pictures following the finger
   if (n > 1) { // the shop's side arrows: one step each way
-    const az = 50 * s, ay = V.y + V.h * 0.46 - az / 2;
+    // 2026-12-11 (mykee 13:20: a ring's arc and a thorn ran off the stage's edge right behind the arrow): the arrows stand
+    // low, beside the nest, where the scenes leave the sides empty (their rings cross the sides at mid height)
+    const az = 50 * s, ay = V.y + V.h * 0.7 - az / 2;
     if (fi > 0) ui.button('co:dial:prev', '', V.x + 4 * s, ay, az, az, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: az / 2 });
     if (fi < n - 1) ui.button('co:dial:next', '', V.x + V.w - 4 * s - az, ay, az, az, { kind: 'hud', icon: ICON.right, iconS: 1.3, round: az / 2 });
   }
@@ -7033,7 +7035,7 @@ function coopStage(V, it, i, st, popK, its, f) {
     // (the two vaults face to face, the thing flung across, the swat), with a few words on top. The full show plays on
     // the first match of each game (phase 'how'); the ? on this card plays it again.
     const m = coopMode(), sc = COOP_CARD_SC[m] || 'save', LP = HOW_LOOP[sc] || 4.6, tg = CP.TAG[m] || I.name, tfs = Math.min(24 * s, SV.w * 0.07);
-    const top = SV.y + 2 * s, th0 = tfs * 1.5, bw = Math.min(SV.w - 24 * s, (SV.h - th0) * 0.82), bh = Math.min(SV.h - th0 - 6 * s, bw * 1.22), b = { x: cx - bw / 2, y: top + th0 + 4 * s, w: bw, h: bh };
+    const top = SV.y + 2 * s, th0 = tfs * 1.5, bw = Math.min(SV.w - 2 * 54 * s, (SV.h - th0) * 0.82), bh = Math.min(SV.h - th0 - 6 * s, bw * 1.22), b = { x: cx - bw / 2, y: top + th0 + 4 * s, w: bw, h: bh };
     { const ra = calm ? 1 : clamp((t - fT - 0.1) / 0.35, 0, 1), k = calm ? 1 : backK(ra); ctx.save(); ctx.globalAlpha *= ra; ctx.translate(cx, top + th0 / 2); ctx.scale(k, k); ui.text(tg, 0, 0, { size: tfs, align: 'center', color: '#fff6b0', stroke: INKc, strokeW: 5 * s, maxW: SV.w - 20 * s, wave: !calm, tag: foc ? 'coop:rule0.0' : undefined, noRecord: !foc }); ctx.restore(); }
     const R = 22 * s; ctx.save(); ui.roundRect(b.x, b.y + 5 * s, b.w, b.h, R); ctx.fillStyle = 'rgba(40,4,28,0.35)'; ctx.fill(); ui.roundRect(b.x, b.y, b.w, b.h, R); ctx.clip();
     try { coopHowScene(m, sc, b, calm ? null : (t - fT) % LP, LP, calm, s * Math.min(1, b.w / (380 * s)), coopPk()); } catch (e) { if (DEV) console.warn('coopCardScene', e); }
