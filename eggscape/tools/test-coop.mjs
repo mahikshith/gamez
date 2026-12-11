@@ -110,8 +110,16 @@ const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fa
   ok(ev === 'deal' && R.eggs[0] === 0 && R.left === K.len && CP.mirrorDiff(R) === 'hard', 'the next round is dealt on Hard, the eggs and the clock fresh');
   R.eggs = [1, 1]; ev = CP.mirrorTick(R, K.len + 1).ev; ok(ev === 'golden' && R.golden && !R.over, 'a tie at the bell: the golden egg');
   ok(CP.mirrorEgg(R, 0).won && R.wins[0] === 1 && R.round === 2, 'the golden egg takes the round');
-  for (let t = 0; t < 5 && R.between > 0; t += 0.1) CP.mirrorTick(R, 0.1);
-  R.eggs = [0, 2]; ev = CP.mirrorTick(R, K.len + 1).ev; ok(ev === 'bell' && R.over && R.winner === 1 && R.wins[1] === K.need, 'at the bell the more eggs take it; first to ' + K.need + ' rounds wins the match');
+  // 2026-12-11 (mykee: five rounds): best of five, first to 3; every round after the first on Hard
+  ok(K.need === 3 && K.diff.length >= 2 * K.need - 1, 'Mirror Race: best of ' + (2 * K.need - 1) + ', first to ' + K.need + ' rounds');
+  let bells = 0;
+  for (let q = 0; q < 9 && !R.over; q++) {
+    for (let t = 0; t < 5 && R.between > 0; t += 0.1) CP.mirrorTick(R, 0.1);
+    ok(CP.mirrorDiff(R) === 'hard', 'round ' + (R.round + 1) + ' on Hard');
+    R.eggs = [0, 2]; ev = CP.mirrorTick(R, K.len + 1).ev; if (ev === 'bell') bells++;
+    if (!R.over) ok(R.wins[1] < K.need && R.between > 0, 'round ' + R.round + ': ' + R.wins[1] + ' of ' + K.need + ', the match goes on');
+  }
+  ok(bells === K.need - 1 && R.over && R.winner === 1 && R.wins[1] === K.need && R.hist.length === K.need + 1, 'at the bell the more eggs take it; first to ' + K.need + ' rounds wins the match');
 }
 { // 2026-12-10 SNAKE WAVES: a wave on both vaults every so often, each bigger; eggs saved add snakes to the other's next
   const K = CP.COOP.waves, W = CP.wavesNew();

@@ -30,7 +30,7 @@ export const COOP = {
   },
   // 2026-12-10 MIRROR RACE (mykee 07:53: "shorter for 3 rounds with increasing difficulty ... the first round in medium
   // mode and the next two in hardmode"): both players get the same vault at the same moment; the first to clear it wins
-  // the round; first to 2 rounds wins. A round lasts `len` s at most: at the bell the more eggs home wins it, a tie plays
+  // the round; first to 2 rounds wins (2026-12-11: first to 3 of 5). A round lasts `len` s at most: at the bell the more eggs home wins it, a tie plays
   // on to the golden egg. A vault lost is dealt again (the same one) on that half.
   // The sabotage (mykee 08:01: "why do we have 3 egg rule ... players can move multiple eggs at the same time"): no egg
   // counts. Each player has a POWER BAR of 2 notches. It fills as the eggs make headway (every egg out one more ring, more
@@ -38,7 +38,9 @@ export const COOP = {
   // it faster. A Snake or a Wormhole costs 1 notch. Both fly across and can be tapped back, like the chicks.
   // (08:11 mykee: "lets make the snake wave seperate": it is a game of its own now, COOP.waves)
   mirror: {
-    need: 2, len: 75, next: 2.4, diff: ['medium', 'hard', 'hard'],
+    // 2026-12-11 (mykee 13:24: "rather than having 3 rounds, they would like to increase it to 5 or 6 rounds"): best of
+    // five, first to 3 rounds; the first round on Medium, the rest on Hard; a round a little shorter (60 s) so five fit
+    need: 3, len: 60, next: 2.4, diff: ['medium', 'hard', 'hard', 'hard', 'hard'],
     bar: { max: 2, ring: 0.2, home: 0.4, idle: 1 / 15, behind: 1.5 },
     cost: { villain: 1, worm: 1 },
     // WORMHOLE (mykee 07:56 "lets use portals for something else"): a portal opens in the rival's busiest channel for `life`
@@ -66,7 +68,7 @@ export const MODE_INFO = {
     goal: 'First to save 6 eggs wins' },
   mirror: { name: 'Mirror Race', line: 'Same vault, same time: clear it first', team: false,
     rules: ['You both get the same vault: clear it first to win the round', 'Move eggs out to fill your power bar', 'Send a villain or a Wormhole. Tap what comes at you to send it back'],
-    goal: 'Win 2 rounds out of 3' },
+    goal: 'Win 3 rounds out of 5' },
   waves: { name: 'Snake Waves', line: 'Snakes attack in waves, each one bigger', team: false,
     rules: ['Turn your rings to roll eggs into your nest', 'Every 20 s a wave of snakes hits both vaults', 'Each egg you save adds a snake to your friend\'s next wave'],
     goal: 'Most eggs after 4 waves wins' },
@@ -74,12 +76,20 @@ export const MODE_INFO = {
 // 2026-12-10 THE COMIC CARDS (mykee 07:32 "the instructions should be easy to follow and should be cool", 07:54 "go ahead
 // with the co-op instructions that u have shown"): one move per card, a big comic word, a moving picture, one short line;
 // the last card is always WIN! with the game's goal. (pic: which moving picture, main.js coopHowPic)
+// 2026-12-11 THE FIRST-TIME SHOW (mykee 13:19: "None of them read the instructions ... a 6-year-old or 12-year-old kid
+// ... they could simply look at the animations and understand in a split second"): each beat is a moving scene in the
+// game's own art with a big comic word and at most four small words (say). A beat with `act` waits at its moment with
+// a ghost finger until a player does it ('drag': turn your ring, 'tap': tap the card or the thing flying at you); a
+// beat without one plays through. The longer line stays for the screen reader of the page (line), never drawn.
 export const COMIC = { // sc: the scene each card acts (main.js coopHowScene), in the game's own art
-  clock: [{ word: 'SAVE!', line: 'Turn your rings. Roll eggs into your nest', sc: 'save' }, { word: 'HURRY!', line: 'No egg for a while? The doors slam shut', sc: 'hurry' }, { word: 'BURST!', line: 'Any egg home: +5 s and every door opens', sc: 'burst' }],
-  pest: [{ word: 'SAVE!', line: 'Turn your rings. Roll eggs into your nest', sc: 'save' }, { word: 'SEND!', line: 'An egg home lights your chick. Tap it to send it over', sc: 'send' }, { word: 'SWAT!', line: 'A chick coming at you? Tap it back!', sc: 'swat' }],
-  mirror: [{ word: 'RACE!', line: 'Same vault for both. Clear it first to win the round', sc: 'race' }, { word: 'CHARGE!', line: 'Every egg you move out fills your power bar', sc: 'charge' }, { word: 'SEND!', line: 'Tap a card: a villain or a Wormhole hits your friend', sc: 'sendv' }],
-  waves: [{ word: 'SAVE!', line: 'Turn your rings. Roll eggs into your nest', sc: 'save' }, { word: 'WAVES!', line: 'Every 20 s a wave of snakes hits you. Turn them away', sc: 'waves' }, { word: 'SEND!', line: 'Each egg you save adds a snake to your friend\'s wave', sc: 'sendw' }],
+  clock: [{ word: 'SAVE!', say: 'Turn your ring', line: 'Turn your rings. Roll eggs into your nest', sc: 'save', act: 'drag' }, { word: 'HURRY!', say: 'Too slow? Locked!', line: 'No egg for a while? The doors slam shut', sc: 'hurry' }, { word: 'BURST!', say: 'Egg home: all open', line: 'Any egg home: +5 s and every door opens', sc: 'burst', act: 'drag' }],
+  pest: [{ word: 'SAVE!', say: 'Turn your ring', line: 'Turn your rings. Roll eggs into your nest', sc: 'save', act: 'drag' }, { word: 'SEND!', say: 'Tap your chick', line: 'An egg home lights your chick. Tap it to send it over', sc: 'send', act: 'tap' }, { word: 'SWAT!', say: 'Tap it back!', line: 'A chick coming at you? Tap it back!', sc: 'swat', act: 'tap' }],
+  mirror: [{ word: 'RACE!', say: 'Same vault. Go!', line: 'Same vault for both. Clear it first to win the round', sc: 'race', act: 'drag' }, { word: 'CHARGE!', say: 'Eggs fill the bar', line: 'Every egg you move out fills your power bar', sc: 'charge' }, { word: 'SEND!', say: 'Tap a card', line: 'Tap a card: a villain or a Wormhole hits your friend', sc: 'sendv', act: 'tap' }],
+  waves: [{ word: 'SAVE!', say: 'Turn your ring', line: 'Turn your rings. Roll eggs into your nest', sc: 'save', act: 'drag' }, { word: 'WAVES!', say: 'Snakes! Turn away', line: 'Every 20 s a wave of snakes hits you. Turn them away', sc: 'waves', act: 'drag' }, { word: 'SEND!', say: 'Your eggs send snakes', line: 'Each egg you save adds a snake to your friend\'s wave', sc: 'sendw' }],
 };
+// the last beat's few words (WIN!) and the game's card in the setup carousel: a moving scene and a tag of a few words
+export const WIN_SAY = { clock: '20 eggs: 3 stars', pest: 'First to 6 eggs', mirror: 'Win 3 rounds', waves: 'Most eggs wins' };
+export const TAG = { clock: 'Beat the clock together', pest: 'Send pests. Swat back!', mirror: 'Same vault. Race!', waves: 'Snakes in waves' };
 export const PEST_INFO = {
   villain: { name: 'Snake', line: 'It raids your eggs' }, // (the card's villain: a snake or the eagle, main.js CO.vk)
   worm: { name: 'Wormhole', line: 'Keep your eggs away from it' },

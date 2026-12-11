@@ -795,9 +795,16 @@ function paintEggBody(ctx, egg, rot, t, k, px, ds, special) {
   ctx.stroke();
   ctx.rotate(rot);
 }
-const EGG_SPR = new Map();
+const EGG_ATL = new Map();
 const EGG_ANIM_SKIN = new Set(['galaxy', 'lava', 'pearl', 'robot']);
-const EGG_STEP = TAU / 48;
+const EGG_STEP = TAU / 48, EGG_COLS = 8, EGG_MAXATL = 16;
+// 2026-12-11 (mykee: "the rings are jitterish again ... beyond 15 ... the same in the normal game ... as the level
+// progresses ... filling up the GPUs with the images"; co-op worst): every egg picture used to be a canvas of its own,
+// one per 7.5 degrees of turn, per look (cracks, golden, stone...) and per zoom step, 240 kept. A rolling egg made a new
+// canvas every few frames (25-40 a second in a co-op match, each a new picture on the graphics chip), and once thorns
+// had cracked a few eggs (later vaults: thorns on every ring) the looks outgrew the 240 and the oldest were thrown out
+// and made again, over and over. Now each look at each zoom step has ONE picture, a sheet of its 48 turns, filled in a
+// cell at a time as the egg reaches that turn: a new canvas only for a new look (a handful a level), never for a turn.
 function eggSprite(ctx, egg, rot, t, k, px, ds, special) {
   if (!stampStats.on || special || egg.curse > 0 || typeof document === 'undefined' || !ctx.getTransform) return false;
   const plain = egg.stone > 0 || egg.golden || egg.fire > 0 || skin === 'classic';
@@ -809,29 +816,46 @@ function eggSprite(ctx, egg, rot, t, k, px, ds, special) {
   const sq = Math.pow(1.15, Math.ceil(Math.log(sc) / Math.log(1.15)));
   const bi = ((Math.round(rot / EGG_STEP) % 48) + 48) % 48, rb = bi * EGG_STEP;
   const look = (egg.stone > 0 ? 's' : egg.golden ? 'g' : egg.fire > 0 ? 'f' : 'n' + skin) + '|' + (egg.prize ? egg.seed : 0) + '|' + (egg.honey > 0 ? 1 : 0) + '|' + Math.min(egg.cracks || 0, 3) + (egg.seed & 1) + '|' + ds.toFixed(3);
-  const key = look + '|' + bi + '|' + sq.toFixed(1);
-  let cv = EGG_SPR.get(key);
+  const key = look + '|' + sq.toFixed(1);
   const B = 0.36; // half box, egg units (shell 0.21 x 0.28 plus honey and rims)
-  if (!cv) {
-    const W = Math.max(8, Math.ceil(2 * B * sq));
-    if (W > 512) return false;
-    cv = document.createElement('canvas'); cv.width = cv.height = W;
+  const W = Math.max(8, Math.ceil(2 * B * sq));
+  if (W > 512) return false;
+  let A = EGG_ATL.get(key);
+  if (!A) {
+    const cell = W + 2, cv = document.createElement('canvas'); // (a pixel of clear gutter round each cell: no neighbour bleeds in)
+    cv.width = cell * EGG_COLS; cv.height = cell * Math.ceil(48 / EGG_COLS);
     const c = cv.getContext('2d');
     if (!c) return false;
-    c.setTransform(W / (2 * B), 0, 0, W / (2 * B), W / 2, W / 2);
+    A = { cv, c, cell, W, done: new Uint8Array(48), used: 0 };
+    EGG_ATL.set(key, A);
+    if (stampStats.dbg) { const D = stampStats.dbg; D.atl = (D.atl || 0) + 1; D.seen = D.seen || new Set(); if (D.seen.has(key)) D.eggAgain = (D.eggAgain || 0) + 1; D.seen.add(key); D.sq = D.sq || {}; D.sq[sq.toFixed(2)] = 1; }
+    if (EGG_ATL.size > EGG_MAXATL) { // the sheet used least lately goes back at once
+      let ko = null, ku = Infinity; for (const [q, v] of EGG_ATL) if (v !== A && v.used < ku) { ku = v.used; ko = q; }
+      if (ko != null) { freeCanvas(EGG_ATL.get(ko).cv); EGG_ATL.delete(ko); }
+    }
+  }
+  A.used = ++EGG_USE;
+  const ox = (bi % EGG_COLS) * A.cell + 1, oy = Math.floor(bi / EGG_COLS) * A.cell + 1;
+  if (!A.done[bi]) {
+    const c = A.c;
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(ox - 1, oy - 1, A.cell, A.cell);
+    c.beginPath(); c.rect(ox, oy, W, W); c.clip();
+    c.setTransform(W / (2 * B), 0, 0, W / (2 * B), ox + W / 2, oy + W / 2);
     c.rotate(rb);
     paintEggBody(c, egg, rb, t, k, px, ds, special);
-    EGG_SPR.set(key, cv);
+    c.restore();
+    A.done[bi] = 1;
     // tools/perf87/eggwhy.cjs: egg sprite churn (off by default)
-    if (stampStats.dbg) { const D = stampStats.dbg; D.egg = (D.egg || 0) + 1; D.seen = D.seen || new Set(); if (D.seen.has(key)) D.eggAgain = (D.eggAgain || 0) + 1; D.seen.add(key); D.sq = D.sq || {}; D.sq[sq.toFixed(2)] = 1; }
+    if (stampStats.dbg) { const D = stampStats.dbg; D.egg = (D.egg || 0) + 1; }
     stampStats.builds++; // (perf.js: a frame that bakes a picture is not a measure of the phone)
-    if (EGG_SPR.size > 240) { const k0 = EGG_SPR.keys().next().value; freeCanvas(EGG_SPR.get(k0)); EGG_SPR.delete(k0); } // 0.8.10: the picture goes back at once
   }
   ctx.rotate(rot - rb);
-  ctx.drawImage(cv, -B, -B, 2 * B, 2 * B);
+  ctx.drawImage(A.cv, ox, oy, W, W, -B, -B, 2 * B, 2 * B);
   ctx.rotate(rb);
   return true;
 }
+let EGG_USE = 0;
 
 export function drawEgg(ctx, egg, t, k) {
   const b = egg.body;

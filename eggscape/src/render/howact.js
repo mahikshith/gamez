@@ -689,7 +689,11 @@ export function orbScene(id, K) {
   // a flame scene's way home: the second turn, from where the take left the ring (th0) until the gap (at `g`) is under the egg
   const homeF = (t0, span, g) => { const d = ease(seg(T, t0, t0 + span)); R.th = FT.th0 + (-g - FT.th0) * d; if (T > t0 - 0.3) R.hand = K.dragHand(t0, t0 + span, 0.5 + FT.th0, 0.5 - g); R.eD = seg(T, t0 + span + 0.12, t0 + span + 0.5); R.done = seg(T, t0 + span + 0.5, t0 + span + 0.85); return d; };
   const out = () => { if (R.done > 0 && R.done < 1) { const q = R.done; toy.over = chain(toy.over, () => smokeAt(ctx0(), K.nest.x, K.nest.y - eggS * 0.75, eggS * 0.5, q, 4)); } }; // home: the flame goes out in a puff of smoke
-  const boostPic = B && K.boost ? pop((c, X, Y, S) => K.boost(c, B, X, Y, S, t), 0.15, 1.25, x + w / 2, y + h * 0.2, eggS * 1.3) : null;
+  // 2026-12-11 (mykee on the co-op carousel: "the top egg power, it is just coinciding on the ring animations ... we have a
+  // lot of empty space on the top right"): a stage may say where the booster's own picture stands (boostAt: fractions of
+  // the stage), clear of the egg; the level card keeps it over the middle
+  const BX = K.boostAt ? x + w * K.boostAt[0] : x + w / 2, BY = K.boostAt ? y + h * K.boostAt[1] : y + h * 0.2, BS = eggS * (K.boostAt ? K.boostAt[2] || 1.3 : 1.3);
+  const boostPic = B && K.boost ? pop((c, X, Y, S) => K.boost(c, B, X, Y, S, t), 0.15, 1.25, BX, BY, BS) : null;
   const e0 = egg0();
   if (EK) toy.look = { kind: EK };
   switch (O || B || EK || sub) {
@@ -839,7 +843,7 @@ export function orbScene(id, K) {
       const off = ease(seg(T, 0.5, 1.3)), bk = ease(seg(T, 1.7, 2.5));
       R.eA = -0.75 * off * (1 - bk); R.miss = T > 1.2 && T < 1.75 ? seg(T, 1.2, 1.75) : 0;
       toy.look = off > 0.95 && bk < 0.05 ? { cracks: 3 } : null;
-      toy.over = chain(pop((c, X, Y, S) => K.boost && K.boost(c, 'rewind', X, Y, S, calm ? 0 : -t * 3), 1.55, 2.65, x + w / 2, y + h * 0.22, eggS * 1.3));
+      toy.over = chain(pop((c, X, Y, S) => K.boost && K.boost(c, 'rewind', X, Y, S, calm ? 0 : -t * 3), 1.55, 2.65, BX, K.boostAt ? BY : y + h * 0.22, BS));
       if (T > 2.6) home(2.7); break;
     }
     case 'sponge': { // a soft pad on the basket: the egg lands with a squash and a bounce
