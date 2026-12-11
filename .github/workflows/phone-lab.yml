@@ -53,7 +53,7 @@ jobs:
             api: 34
             cores: 4
             ram: 4096
-            screens: "pixel-7:1080x2400:420:0:1 foldable-open:1768x2208:420:0:1 tablet-portrait:1600x2560:320:0:1 tablet-landscape:1600x2560:320:1:1 phone-landscape:1080x2400:420:1:1"
+            screens: "pixel-7:1080x2400:420:0:1 foldable-open:1768x2208:420:0:1 tablet-portrait:1600x2560:320:0:1 tablet-landscape:2560x1600:320:0:1 phone-landscape:2400x1080:420:0:1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
