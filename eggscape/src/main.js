@@ -16805,7 +16805,8 @@ function drawLevels() {
     // (2026-12-11: only the branch's part on the road's column and its gate: the box no longer takes in the trail's way through the side room, which zoomed out stood tall over the road's own stops)
     const cp = q.P.filter((p) => p.x >= A.x && p.x <= A.x1), mm = MSIDE.forkW(L) * 0.5 + 8 * u, gb = { y0: q.gate.y - 40 * u, y1: q.gate.y + 16 * u }, qy0 = Math.min(gb.y0, ...cp.map((p) => p.y - mm)), qy1 = Math.max(gb.y1, ...cp.map((p) => p.y + mm));
     const nx = L.stops[q.i].x, cl = L.stopR * 1.5, bx = Math.max(A.x, q.side > 0 ? Math.max(q.box.x0, nx + cl) : q.box.x0), bw = Math.min(A.x1, q.side > 0 ? q.box.x1 : Math.min(q.box.x1, nx - cl)) - bx; let by = qy0 - sy, bh = qy1 - qy0; if (bh < 48) { by -= (48 - bh) / 2; bh = 48; }
-    if (!ctaOn && bx < A.x + pad + 60 * u && by + bh > A.y1 - pad - 60 * u) bh = A.y1 - pad - 60 * u - by; // (no PLAY bar: the gear stands at the foot on the left; the gate's tap box stops short of it)
+    if (!ctaOn && bx < A.x + pad + 60 * u && by + bh > A.y1 - pad - 60 * u) bh = A.y1 - pad - 60 * u - by;
+    for (const ob of ui.buttons.map(obM)) { if (!/^(sq|lv|tr):/.test(ob.id) || bx + bw <= ob.x || bx >= ob.x + ob.w || by + bh <= ob.y || by >= ob.y + ob.h) continue; if (by + bh / 2 > ob.y + ob.h / 2) { const y1 = by + bh; by = ob.y + ob.h + 1; bh = y1 - by; } else bh = ob.y - 1 - by; } // (phone lab 2026-12-11, an open foldable: the gate's tap gives way to a door or nest beside it, one tap is one thing) // (no PLAY bar: the gear stands at the foot on the left; the gate's tap box stops short of it)
     if (!tvQ && bw >= 40 && bh >= 40 && by >= vt + 2 * u && by + bh <= tapBot && !underZoom(bx, by, bx + bw, by + bh)) ui.button('trail:' + q.w, '', bx, by, bw, bh, { ghost: true });
   }
   const PL = MS.PLACES;
@@ -16872,10 +16873,10 @@ function drawLevels() {
     let tb = tapBot; if (b.x1 > wmX - 6 * u && by1 > wmY - 6 * u) tb = Math.min(tb, wmY - 6 * u); if (ctaOn && wide && b.x1 > ctaX - 6 * u) tb = Math.min(tb, ctaY - 6 * u);
     let p = 0;
     if (st !== 'locked' && !rv && !G.sideWalk) {
-      const id = 'sq:' + q.w, ok = (r) => r.y0 >= vt + 2 * u && r.y1 <= tb && !underZoom(r.x0, r.y0, r.x1, r.y1) && !(ctaOn && wide && r.x1 > ctaX - 6 * u && r.y1 > ctaY - 6 * u) && !(r.x1 > wmX - 6 * u && r.y1 > wmY - 6 * u) && !ui.buttons.map(obM).some((ob) => /^(lv|tr):/.test(ob.id) && r.x1 > ob.x && r.x0 < ob.x + ob.w && r.y1 > ob.y && r.y0 < ob.y + ob.h);
+      const id = 'sq:' + q.w, ok = (r) => r.y0 >= vt + 2 * u && r.y1 <= tb && !underZoom(r.x0, r.y0, r.x1, r.y1) && !(ctaOn && wide && r.x1 > ctaX - 6 * u && r.y1 > ctaY - 6 * u) && !(r.x1 > wmX - 6 * u && r.y1 > wmY - 6 * u) && !ui.buttons.map(obM).some((ob) => /^(lv|tr|trail):/.test(ob.id) && r.x1 > ob.x && r.x0 < ob.x + ob.w && r.y1 > ob.y && r.y0 < ob.y + ob.h);
       const D = { x0: b.x0, x1: b.x1, y0: by0, y1: by1 }; { const m48 = 48 / Math.min(1, mapZoom()), mx = (D.x0 + D.x1) / 2, my = (D.y0 + D.y1) / 2; if (D.x1 - D.x0 < m48) { D.x0 = mx - m48 / 2; D.x1 = mx + m48 / 2; } if (D.y1 - D.y0 < m48) { D.y0 = my - m48 / 2; D.y1 = my + m48 / 2; } } // (a finger wide on the screen, zoomed out too) // the door's box gives way to a stop's (keeping the bigger part), so one tap is one thing
       for (const ob of ui.buttons.map(obM)) {
-        if (!/^(lv|tr):/.test(ob.id) || D.x1 <= ob.x || D.x0 >= ob.x + ob.w || D.y1 <= ob.y || D.y0 >= ob.y + ob.h) continue;
+        if (!/^(lv|tr|trail):/.test(ob.id) || D.x1 <= ob.x || D.x0 >= ob.x + ob.w || D.y1 <= ob.y || D.y0 >= ob.y + ob.h) continue;
         const cuts = [{ ...D, y1: Math.min(D.y1, ob.y - 1) }, { ...D, y0: Math.max(D.y0, ob.y + ob.h + 1) }, { ...D, x1: Math.min(D.x1, ob.x - 1) }, { ...D, x0: Math.max(D.x0, ob.x + ob.w + 1) }];
         Object.assign(D, cuts.reduce((a2, c) => ((c.x1 - c.x0) * (c.y1 - c.y0) > (a2.x1 - a2.x0) * (a2.y1 - a2.y0) ? c : a2)));
       }
