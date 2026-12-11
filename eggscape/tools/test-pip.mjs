@@ -108,7 +108,9 @@ function fresh(R, pen, mode = 'medium', egg = null) {
 {
   const sim = fresh({ 2: { gaps: [100, 150], thorns: [5, 175] } }, { a: -104, delay: 1.6 }, 'medium', [2, -91]);
   const e = sim.eggs[0], P = sim.pips[0];
-  const ev = run(sim, 4.3);
+  // 2026-12-11: 4.3 -> 4.0 s. His livelier look round (pip.js pipRest: the table's rest) has him tuck and wind up 0.3 s
+  // sooner (wind-up at 3.82 s, was 4.14 s), so the wall is turned in at the same beat of his wind-up as before (0.18 s in)
+  const ev = run(sim, 4.0);
   ok(has(ev, 'pipTuck') && has(ev, 'pipGrab') && P.eid === e.id, 'carry: an egg resting beside him is tucked under his flipper');
   const a0 = eggA(e);
   // he winds up to carry it off: turn the thorn cluster on the side he faces into his path
