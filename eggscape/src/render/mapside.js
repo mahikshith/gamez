@@ -179,12 +179,12 @@ export function along(P, s) {
 }
 // the fork's touch boxes (a tap on the path walks the hen there too): squares along it, clear of the two nests at its ends
 // and off the door's middle (its own box). map space
-export function forkTaps(L, q) {
-  const u = L.u, P = forkPts(q.fork), s = Math.max(30 * u, 44), out = [];
+export function forkTaps(L, q, Z = 1) { // (Z: the map's zoom: a tap square stays a finger wide on the screen, 2026-12-11)
+  const u = L.u, P = forkPts(q.fork), s1 = Math.max(30 * u, 44), s = s1 / Math.min(1, Z), out = []; // (s1: its size at 1, which the nearness to a nest is measured with: zoomed out the square grows, the lane does not)
   let last = null;
   for (const p of P) {
     if (Math.hypot(p.x - q.fork.S.x, p.y - q.fork.S.y) < L.stopR * 1.8 || Math.hypot(p.x - q.fork.E.x, p.y - q.fork.E.y) < L.stopR * 1.8) continue;
-    if ((L.stops || []).some((st) => Math.abs(st.x - p.x) < L.stopR * 1.3 + s * 0.5 + 6 * u && Math.abs(st.y - p.y) < L.stopR * 1.3 + s * 0.5 + 6 * u)) continue; // (2026-12-09 the curved lanes pass nearer the road's nests: a nest's own tap wins there)
+    if ((L.stops || []).some((st) => Math.abs(st.x - p.x) < L.stopR * 1.3 + s1 * 0.5 + 6 * u && Math.abs(st.y - p.y) < L.stopR * 1.3 + s1 * 0.5 + 6 * u)) continue; // (2026-12-09 the curved lanes pass nearer the road's nests: a nest's own tap wins there)
     const b = { x0: p.x - s / 2, x1: p.x + s / 2, y0: p.y - s / 2, y1: p.y + s / 2 };
     if (Math.hypot(p.x - q.x, p.y - q.y) < q.R + s * 0.35 || (last && hit(b, last))) continue; // (it may share a corner with the door's box: the same tap)
     out.push(b); last = b;

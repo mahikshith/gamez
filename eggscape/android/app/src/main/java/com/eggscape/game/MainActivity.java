@@ -91,7 +91,9 @@ public class MainActivity extends Activity {
         /** ads and in-app products (src/ads.js): each answers later through window.__eggAd / __eggBuy / __eggGrant */
         /** 0.8.21: the page's opening is over: ads and billing may start now (Monetization.start) */
         /** 0.8.24: the page's one move starts now (src/ui/opening.js): Android 12+'s own start screen, held until now, goes */
-        @JavascriptInterface public void openingGo() { runOnUiThread(new Runnable() { @Override public void run() { dropSplash(); } }); }
+        @JavascriptInterface public void openingGo() { runOnUiThread(new Runnable() { @Override public void run() { dropSplash(false); } }); }
+        /** 2026-12-11: the page is ready to start its move; the start screen goes first, then the page is told (window.__opGo), so the circle never starts under it */
+        @JavascriptInterface public void openingReady() { runOnUiThread(new Runnable() { @Override public void run() { dropSplash(true); } }); }
         @JavascriptInterface public void booted() { runOnUiThread(new Runnable() { @Override public void run() { if (money != null) money.start(); } }); }
         @JavascriptInterface public void showRewarded(String tag, String id) { if (money != null) money.showRewarded(tag, id); }
         @JavascriptInterface public void showInterstitial(String id) { if (money != null) money.showInterstitial(id); }
@@ -408,18 +410,22 @@ public class MainActivity extends Activity {
     private void holdSplash() {
         if (Build.VERSION.SDK_INT < 31) return;
         try {
-            getSplashScreen().setOnExitAnimationListener(v -> { heldSplash = v; if (splashGone) { splashGone = false; dropSplash(); } });
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::dropSplash, SPLASH_MAX);
+            getSplashScreen().setOnExitAnimationListener(v -> { heldSplash = v; if (splashGone) { splashGone = false; dropSplash(false); } });
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> dropSplash(false), SPLASH_MAX);
         } catch (Throwable e) { /* the system drops it by itself */ }
     }
-    private void dropSplash() {
+    // tell: answer the page (window.__opGo) once the start screen is off the screen, so its circle starts in full view
+    // (2026-12-11, mykee on 0.8.29: "on reopening, the rings start in the middle, abruptly": the circle had been running
+    // under the start screen while it was still up)
+    private void dropSplash(boolean tell) {
         final View v = heldSplash;
-        if (v == null) { splashGone = true; return; } // (the page was quicker than the start screen's hand-over)
+        if (v == null) { splashGone = true; if (tell) opGo(); return; } // (the page was quicker than the start screen's hand-over, or there is none)
         heldSplash = null; splashGone = true;
         try {
-            v.animate().alpha(0f).setDuration(160).withEndAction(() -> { try { ((android.window.SplashScreenView) v).remove(); } catch (Throwable e) { /* gone */ } }).start();
-        } catch (Throwable e) { try { ((android.window.SplashScreenView) v).remove(); } catch (Throwable e2) { /* gone */ } }
+            v.animate().alpha(0f).setDuration(160).withEndAction(() -> { try { ((android.window.SplashScreenView) v).remove(); } catch (Throwable e) { /* gone */ } if (tell) opGo(); }).start();
+        } catch (Throwable e) { try { ((android.window.SplashScreenView) v).remove(); } catch (Throwable e2) { /* gone */ } if (tell) opGo(); }
     }
+    private void opGo() { try { if (web != null) web.evaluateJavascript("window.__opGo&&window.__opGo()", null); } catch (Throwable e) { /* the page starts by itself after a moment */ } }
 
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     @Override

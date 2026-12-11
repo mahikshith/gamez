@@ -49,6 +49,12 @@ export const BEATS = {
   settle: 34,
   calmN: 3, // this many settled frames in a row
   wait: 0.8,
+  // 2026-12-11 (mykee on 0.8.29: "on reopening, the logo on the sunlight, a 2-3 s wait, then the rings start in the middle,
+  // abruptly"; "do not keep the loading on the home page or the map"): the loading is done under the still picture
+  // (env.ready: the page's warm-up is through), and the move waits for calm frames after it, up to `hold` s; on the phone
+  // the move starts only once Android's own start screen has really gone (the shell answers window.__opGo), never under it
+  hold: 2.5,
+  shell: 1.2, // the most the move waits for the shell's answer
 };
 // the circle: drawn at 4x the egg's window (rx, ry of the egg's box S), dy below the middle; grows as k ** pace from a
 // dot (h0) until its edge is past the screen's corners (reach of the diagonal); the egg is pushed in by `push`
@@ -74,7 +80,7 @@ export function createOpening(env) {
   if (OP) OP.taken = true; // (from here on the template's script must not start it)
   const calm = !still && (!!env.calm || !waapi), short = !!env.short, B = calm ? BEATS.calm : short ? BEATS.short : BEATS.first;
   const sec = () => performance.now() / 1000, born = (typeof window !== 'undefined' && window.__t0 ? window.__t0 : performance.now()) / 1000;
-  let frames = 0, f1 = null, lastF = null, calmN = 0, t0 = null, len = still ? OP.c.len / 1000 : B.len, done = false, clock = null, rushed = false, heard = false, wait = 0;
+  let frames = 0, f1 = null, lastF = null, calmN = 0, wf = null, pend = false, t0 = null, len = still ? OP.c.len / 1000 : B.len, done = false, clock = null, rushed = false, heard = false, wait = 0;
   let cv = null, home = null; // the game's canvas while it is in the circle, and where it goes back to
   const all = still ? OP.all.slice() : [];
   if (still) { clock = OP.all[0]; t0 = born; wait = (OP.wait || 0) / 1000; }
@@ -114,11 +120,21 @@ export function createOpening(env) {
     img.remove();
     try { window.addEventListener('resize', end); } catch (e) { /* no window */ }
   }
+  // the shell (Android 12+) takes its start screen away first and answers window.__opGo; an older shell, or the web: at once
   function go(fast) {
+    if (t0 != null || pend) return;
+    let bridge = null; try { bridge = window.EggApp && typeof window.EggApp.openingReady === 'function' ? window.EggApp : null; } catch (e) { bridge = null; }
+    if (!bridge) { tellShell(); start(fast); return; }
+    pend = true;
+    let fired = false; const fire = () => { if (fired) return; fired = true; pend = false; try { delete window.__opGo; } catch (e) { window.__opGo = null; } start(fast); };
+    window.__opGo = () => { try { requestAnimationFrame(() => fire()); } catch (e) { fire(); } }; // (the next frame: the screen under the start screen is on show)
+    setTimeout(fire, BEATS.shell * 1000);
+    try { bridge.openingReady(); } catch (e) { fire(); }
+  }
+  function start(fast) {
     if (t0 != null) return;
     t0 = sec(); len = fast ? Math.min(B.len, BEATS.tap) : B.len;
     const ms = len * 1000;
-    tellShell();
     if (calm) { // the still picture dissolves into the page
       const ring = $('spHole'); if (ring) ring.style.display = 'none';
       clock = anim(root, [{ opacity: 1 }, { opacity: 0 }], { duration: ms * (1 - B.show), delay: ms * B.show, easing: 'ease-in-out' });
@@ -148,7 +164,8 @@ export function createOpening(env) {
   }
   const api = {
     get done() { return done; },
-    get moving() { return !done && t0 != null; }, // the circle is opening (the page may hold its picture still meanwhile)
+    get moving() { return !done && t0 != null; },
+    get frames() { return frames; }, // (the page may hold its picture still under the still from its second frame) // the circle is opening (the page may hold its picture still meanwhile)
     still,
     covers() { return !done && (t0 == null || (still && frames < 2) || kNow() < B.show); }, // (still: the first two frames are the kept picture's own state, the page's pieces not yet started)
     warming() { return false; },
@@ -174,7 +191,13 @@ export function createOpening(env) {
         else if (frames >= 2 && now - (OP.goT ? OP.goT / 1000 : born) > wait + len / (rushed ? 3 : 1) + 1.5) end(); // (the clock has the last word; 2026-12-09: counted from when the circle started, not from the page's birth: a slow boot cut the circle off half way, a jump)
         return;
       }
-      if (t0 == null) { if (env.quick ? frames >= 2 : frames >= BEATS.frames && (calmN >= BEATS.calmN || now - f1 >= BEATS.wait)) go(false); return; } // (quick: the map, whose picture holds still while the circle opens: its second frame is whole, it goes at once)
+      if (t0 == null) { // (2026-12-11: no quick start on the map any more: its first frames were the heaviest and the circle started in them)
+        if (pend) return; // (waiting for the shell to take its start screen away)
+        const warm = !env.ready || env.ready();
+        if (warm && wf == null) { wf = now; calmN = 0; } // (the warm-up's own long frames do not count as calm)
+        if (frames >= BEATS.frames && ((warm && calmN >= BEATS.calmN && now - wf > 0.1) || now - f1 >= BEATS.hold)) go(false);
+        return;
+      }
       const k = kNow();
       if (!heard && k > 0.4 && !calm) { heard = true; if (env.sound) env.sound('wind_gust', { vol: 0.4 }); }
       // the move's own clock ends it (onfinish, or its time at the end); the wall clock only as a last word, well after: a

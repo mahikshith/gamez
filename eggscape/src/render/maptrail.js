@@ -35,8 +35,12 @@ export function trailPlan(L) {
     const w = T.w, { out: hard, soft } = blockers(L, w, { noProps: true }), keep = [...sideKeep(L, w), ...beanKeep(L, w)], top = L.bandTop(w);
     let best = null;
     const order = [T.at, T.at + 1, T.at - 1, T.at + 2, T.at + 3, T.at - 2].filter((k) => k >= 0 && k < 5); // (never the boss's stop)
-    for (const strict of [2, 1, 0, -1]) { // 2: clear of everything; 1: may cross a small prop; 0: may cross a landmark's corner too; -1: its end's cloud too (a crowded narrow screen)
-      for (const k of order) {
+    // 2026-12-11 (mykee on 0.8.29: "the stones say 4-1, 4-2 but you attached it to level 3"): its own stop first, at every
+    // strictness, before any neighbour (the stones are numbered from the stop it leaves at)
+    // (then its neighbours, the cleanest fit first; the stones then carry that stop's number: main.js trailNo)
+    const SX = [2, 1, 0, -1], tries = [...SX.map((strict) => [T.at, strict]), ...SX.flatMap((strict) => order.slice(1).map((k) => [k, strict]))];
+    for (const [k, strict] of tries) { // strict 2: clear of everything; 1: may cross a small prop; 0: may cross a landmark's corner too; -1: its end's cloud too (a crowded narrow screen)
+      {
         const i = w * 6 + k, st = L.stops[i]; if (!st || best) continue;
         const free = (b, far, gate) => {
           if (b.y0 < top + L.BH * 0.02 || b.y1 > top + L.BH * 0.98) return false;
