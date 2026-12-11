@@ -6938,7 +6938,12 @@ function drawCoopSetup() {
   // ---- the header: Back, the ribbon with the player, the two steps
   const hy = A.y + 8 * s;
   ui.button('co:back', '', A.x + 8 * s, hy, HDR, HDR, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: HDR / 2 });
-  for (let k = 0; k < 2; k++) { const ex = A.x1 - 22 * s - (1 - k) * 28 * s, on = k === i, b = on ? 1 + coopBeat(0) * 0.6 : 1; ctx.save(); ctx.translate(ex, hy + HDR / 2); ctx.scale(b, b); coopEgg(ctx, 0, 0, (on ? 26 : 19) * s, k <= i ? COOP_EGG[k] : null); ctx.restore(); }
+  // the two players' eggs (whose turn it is, big): 2026-12-11 (mykee: the dots ran into the pictures) in the empty corner
+  // at the top right, level with Back, clear of the ribbon's tail and of everything under the header (recorded: the
+  // layout check sees them)
+  { const ez = 26 * s, gx = 30 * s, ex1 = A.x1 - 8 * s - ez * 0.45, ey = hy + HDR / 2;
+    for (let k = 0; k < 2; k++) { const ex = ex1 - (1 - k) * gx, on = k === i, b = on ? 1 + coopBeat(0) * 0.6 : 1; ctx.save(); ctx.translate(ex, ey); ctx.scale(b, b); coopEgg(ctx, 0, 0, (on ? 26 : 19) * s, k <= i ? COOP_EGG[k] : null); ctx.restore(); }
+    ui.record({ x: ex1 - gx - ez * 0.45, y: ey - ez * 0.62, w: gx + ez * 0.9, h: ez * 1.24 }, 'coop:dots'); }
   { const lab = 'Player ' + (i + 1), fs = 24 * s, rw = Math.min(A.w - 2 * HDR - 90 * s, ui.measure(lab, fs) + 70 * s), k = popK(0, 0.35); ctx.save(); ctx.translate(A.cx, hy + 6 * s); ctx.scale(k, k); ctx.translate(-A.cx, -(hy + 6 * s)); ui.ribbon(lab, A.cx, hy + 6 * s, rw, HDR - 12 * s, { s, color: i ? '#3d8fd6' : '#e8a116', size: fs, tag: 'coop:ribbon' + i }); ctx.restore(); }
   // ---- the dial (bottom edge) and the column over it: the big button, what the player brings
   const D = CO.dial && CO.dial.who === i && CO.dial.mode === m ? CO.dial : (CO.dial = { who: i, mode: m, y: 0, v: 0, max: 0, t, tgt: null, at: 0, user: false });
@@ -7047,12 +7052,16 @@ function coopStage(V, it, i, st, popK, its, f) {
     henAs(it.id, 'happy', cx, gy - (calm ? 0 : Math.abs(Math.sin(t * 4)) * 8 * s), hh, { key: 'cooplook', face: 1 });
   } else {
     // 2026-12-11 (mykee 13:20, the co-op carousel: the booster's picture sat on the egg, the ring's arcs and a thorn ran
-    // off the edge behind the side arrows): the scene stands between the two arrows, as tall as the level card's (never
-    // a crop of a bigger one), and the booster's own picture waits in the empty sky at the top right
-    const lane = 52 * s, dw = Math.min(SV.w - 2 * lane, SV.h * 1.05), dh = Math.min(SV.h, dw * 1.12), D = { x: cx - dw / 2, y: SV.y + (SV.h - dh) / 2, w: dw, h: dh };
-    const ho = { rooster: allyIcon, world: howWorld(), calm, boost: drawBoosterIcon, boostAt: [0.8, 0.17, 1.05], sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
-    const plan = it.type === 'chick' ? chickPlan(it.id, '', 'snake') : orbPlan('boost:' + it.id);
-    heroDemo(plan, calm ? 0 : t - fT, D.x, D.y, D.w, D.h, 1, ho);
+    // off the edge behind the side arrows): the scene stands between the two arrows, and the booster's own picture waits
+    // in the empty sky at the top right. 2026-12-11 (mykee: the chick and booster pages must play as the level card's):
+    // the level card's own scene in its world, framed as the game's card beside it (white rim, rounded), so the ring's
+    // arcs and the snake end at the frame, never fading out on the bare page
+    const lane = 54 * s, dw = Math.min(SV.w - 2 * lane, (SV.h - 4 * s) / 1.02), dh = Math.min(SV.h - 4 * s, dw * 1.02), D = { x: cx - dw / 2, y: SV.y + (SV.h - dh) / 2, w: dw, h: dh };
+    const ho = { calm, boostAt: [0.8, 0.17, 1.05], ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
+    const plan = it.type === 'chick' ? chickPlan(it.id, '', 'snake') : orbPlan('boost:' + it.id), R = 22 * s;
+    ctx.save(); ui.roundRect(D.x, D.y + 5 * s, D.w, D.h, R); ctx.fillStyle = 'rgba(40,4,28,0.35)'; ctx.fill(); ui.roundRect(D.x, D.y, D.w, D.h, R); ctx.clip();
+    try { coopHowStage(D, plan, calm ? null : t - fT, ho); } catch (e) { if (DEV) console.warn('coopDemo', e); }
+    ctx.restore(); ui.roundRect(D.x, D.y, D.w, D.h, R); ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
     if (foc) ui.record(D, 'coop:demo');
   }
   };
@@ -12073,8 +12082,8 @@ function howWorld() {
         try {
           const cv = HOWW.bcv || (HOWW.bcv = document.createElement('canvas'));
           cv.width = Math.max(2, Math.ceil(w * DPR)); cv.height = Math.max(2, Math.ceil(h * DPR));
-          const b = G.backdrop || backdropFor(G.theme, L.id * 97), q = cv.getContext('2d'), sc = w / W_, gy = H_ * 0.8;
-          q.setTransform(DPR * sc, 0, 0, DPR * sc, 0, DPR * (h * 0.9 - gy * sc));
+          const b = G.backdrop || backdropFor(G.theme, L.id * 97), q = cv.getContext('2d'), gy = H_ * 0.8, sc = Math.max(w / W_, (h * 0.9) / gy); // (2026-12-11 a box taller than the screen's shape, as a card on a wide screen: the picture grows to fill it, its middle kept, never a bare band over its sky)
+          q.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (w - W_ * sc) / 2, DPR * (h * 0.9 - gy * sc));
           b.draw(q, 0, { x: 0, y: 0, zoom: 1 });
           b.drawGround(q, 0, gy, W_, H_ - gy, 0);
           HOWW.bk = bk;
