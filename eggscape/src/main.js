@@ -8527,6 +8527,7 @@ lessonKit({
   clockAt: () => G.fiSlot || null, // the HUD timer's slot (power moments fly seconds to it)
   busy: () => G.screen !== 'play' || !!G.coopSlot || fuseIntroOn() || !!G.card || modalOpen(), // (0.8.25: no teaching moments in a co-op half)
   won: () => !!G.level && G.li >= 0 && bestStarsOf(G.level.id) > 0,
+  fails: () => (G.level && G.li >= 0 ? ads.fails(G.level.id) : 0), // (2026-12-11: fails in a row here; a stuck player's one reminder)
 });
 function strikeFrom() { return G.henAt ? strikeSeat(G.henAt) : {}; }
 // ---- 2026-12-05 THE IN-LEVEL CHICK CHARGE (mykee 11:17: "if the user do not have enough coins or want to immediately use
