@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/project-thread-omhx0f']
-    paths: ['.github/workflows/phone-lab.yml', 'eggscape/tools/phone-lab*']
+    paths: ['.github/workflows/phone-lab.yml', 'eggscape/tools/phone-lab*', 'eggscape/src/**']
 permissions:
   contents: read # the lab only reads the code and uploads its results
 concurrency:
