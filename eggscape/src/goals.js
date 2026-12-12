@@ -11,8 +11,8 @@
 // A star is its goal: the three are judged on their own, so a run can earn the 3rd without the 2nd.
 // Pure data in, data out: main.js draws them (level card, HUD stars, win card) and asks which are met.
 
-import { PER_ENV } from './road.js';
-const PER_WORLD = PER_ENV; // 0.8.17: six a world
+import { worldOfId, START } from './road.js'; // 2026-12-12 22:36: uneven worlds
+const wsOf = (id) => { const world = worldOfId(id); return { world, slot: id - 1 - START[world] }; };
 
 // -> [g1, g2, g3]; g = { kind, n?, s?, short (the level card, a few words), long (the win card's row) }
 // fuse: the mode's time factor (sim.MD.fuse); level < 0 or no level data: the plain trio
@@ -28,7 +28,7 @@ export function levelGoals(L, fuse = 1, campaign = true, mode = 'medium') {
   const all = { kind: 'all', short: 'Lose none', long: 'Lose no eggs' };
   const clean = { kind: 'clean', short: 'No cracks', long: 'No cracked eggs' };
   const perfect = { kind: 'perfect', short: 'Flawless', long: 'No egg lost or cracked' };
-  const id = L.id || 0, world = Math.floor((id - 1) / PER_WORLD), slot = (id - 1) % PER_WORLD;
+  const id = L.id || 0, { world, slot } = id >= 1 ? wsOf(id) : { world: -1, slot: 0 };
   // the first five (2026-11-20): always the same kind of thing early. L1 counts eggs home (1, 2, all 3: it wins with
   // one), L2-L3 add the care goals, the level's own challenge only from L4 (never a time goal before it)
   if (campaign && id === 1 && t < n) {
@@ -67,7 +67,7 @@ function easyGoals(L, fuse) {
   const home = { kind: 'home', n: t, short: t === n ? `All ${n} home` : `${t} of ${n} home`, long: t === n ? `All ${n} eggs home` : `${t} of ${n} eggs home` };
   // every egg; and never less than Medium's second star asks: where that is "No cracks", every egg AND no cracks
   // (0.8.19: Medium's second star became "Lose none" wherever the target is under the eggs; Easy keeps asking what it asked)
-  const id = L.id || 0, world = Math.floor((id - 1) / PER_WORLD), slot = (id - 1) % PER_WORLD;
+  const id = L.id || 0, { world, slot } = id >= 1 ? wsOf(id) : { world: -1, slot: 0 };
   const m2 = world >= 1 && t < n && world < 6 && slot % 2 ? 'clean' : levelGoals(L, fuse, true, 'medium')[1].kind;
   const every = t === n || m2 !== 'all' ? { kind: 'perfect', short: 'Flawless', long: 'No egg lost or cracked' } : { kind: 'all', short: 'Lose none', long: 'Lose no eggs' };
   // (the card's row reads star by star: "Lose none", then "+ Under 96 s" on top of it; the win page says it whole, short)

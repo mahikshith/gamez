@@ -5,27 +5,48 @@
 // opens when the level before it is won, like any level. Level ids are the position on the road (1..100), so code keyed
 // by a level id keeps working. World 1: 1..4 its first four, 5..8 its trail, 9 the weasel boss, 10 Midnight Raid; in
 // worlds 2 to 10 the hard level and the boss are the last two. Pure data and functions: no imports.
-export const PER_ENV = 10, WORLD_N = 10, ROAD_N = PER_ENV * WORLD_N;
-export const TRAIL_AT = 4, TRAIL_N = 4; // a world's trail: its levels 5..8 (0-based places 4..7), after the 4th
+// 2026-12-12 22:36 (mykee, on the card: "Keep all, uneven worlds"): the Farm keeps all NINE of its Sunflower Trail stops
+// and the Wild Woods all TEN of its Toadstool Trail stops, as required road levels; every other world gets four. So the
+// worlds are uneven: 15, 16, then 10 each, 111 levels. Every world: its first four core levels, its trail, then its last
+// two core levels (World 1: the weasel boss and Midnight Raid; the others: the hard level and the boss).
+export const WORLD_N = 10, CORE_N = 6, TRAIL_AT = 4;
 const OLD_PER = 5, OLD_N = 50; // the 50-level road (before 0.8.17)
 const MID_PER = 6, MID_N = 60; // the 60-level road (0.8.17 to 2026-12-12)
+export const TRAIL_NS = [9, 10, 4, 4, 4, 4, 4, 4, 4, 4]; // a world's trail levels
+export const trailN = (w) => TRAIL_NS[w] || 0;
+export const sizeOf = (w) => CORE_N + trailN(w); // a world's levels
+export const START = [0]; for (let w = 0; w < WORLD_N; w++) START.push(START[w] + sizeOf(w)); // START[w]: the index of world w's first level (START[WORLD_N]: the road's length)
+export const ROAD_N = START[WORLD_N];
+export const TRAIL_N = 4; // (the fewest a world has: tools that ask "a trail's length" ask trailN(w))
 
 // world w (0-based) -> the id of its first level, its boss, the hard level before the boss (none in world 1)
-export const firstOf = (w) => w * PER_ENV + 1;
-export const bossOf = (w) => (w === 0 ? TRAIL_AT + TRAIL_N + 1 : (w + 1) * PER_ENV);
+export const firstOf = (w) => START[w] + 1;
+export const bossOf = (w) => (w === 0 ? START[0] + TRAIL_AT + trailN(0) + 1 : START[w + 1]);
 export const hardOf = (w) => (w === 0 ? 0 : bossOf(w) - 1);
-export const worldOfId = (id) => Math.floor((id - 1) / PER_ENV);
-// trail levels: world w's k-th (0..3) is id trailId(w, k); trailOfId(id) -> { w, k } or null
-export const trailId = (w, k) => w * PER_ENV + TRAIL_AT + k + 1;
-export const isTrail = (id) => { id = Math.floor(+id); if (!(id >= 1 && id <= ROAD_N)) return false; const k = (id - 1) % PER_ENV; return k >= TRAIL_AT && k < TRAIL_AT + TRAIL_N; };
-export const trailOfId = (id) => (isTrail(id) ? { w: worldOfId(id), k: ((id - 1) % PER_ENV) - TRAIL_AT } : null);
+export const worldOfIdx = (i) => { i = Math.floor(+i); if (!(i >= 0)) return 0; for (let w = 0; w < WORLD_N; w++) if (i < START[w + 1]) return w; return WORLD_N - 1; };
+export const worldOfId = (id) => worldOfIdx(id - 1);
+export const placeOfIdx = (i) => i - START[worldOfIdx(i)]; // 0-based place of a level index in its world
+export const isWorldStart = (i) => i > 0 && START.includes(i); // a level index that opens a world (2..10)
+// trail levels: world w's k-th (0-based) is id trailId(w, k); trailOfId(id) -> { w, k } or null
+export const trailId = (w, k) => START[w] + TRAIL_AT + k + 1;
+export const isTrail = (id) => { id = Math.floor(+id); if (!(id >= 1 && id <= ROAD_N)) return false; const w = worldOfId(id), k = id - 1 - START[w]; return k >= TRAIL_AT && k < TRAIL_AT + trailN(w); };
+export const trailOfId = (id) => (isTrail(id) ? { w: worldOfId(id), k: id - 1 - START[worldOfId(id)] - TRAIL_AT } : null);
+// a column slot c (0..5: the six core levels) of world w -> its level index, and back (-1: a trail level)
+export const coreIdx = (w, c) => START[w] + (c < TRAIL_AT ? c : c + trailN(w));
+export const colOfIdx = (i) => { const w = worldOfIdx(i), k = i - START[w]; return k < TRAIL_AT ? k : k >= TRAIL_AT + trailN(w) ? k - trailN(w) : -1; };
+// an id on the ten-a-world road the trail work was first written for (ids 5..8 of every world its trail) -> this road
+export function from10(id) {
+  id = Math.floor(+id); if (!(id >= 1 && id <= 100)) return 0;
+  const w = Math.floor((id - 1) / 10), k = (id - 1) % 10;
+  return k < TRAIL_AT ? START[w] + k + 1 : k < 8 ? START[w] + k + 1 : START[w] + TRAIL_AT + trailN(w) + (k - 8) + 1;
+}
 
 // an id on the 60-level road -> its id on this one (its world's places 0..3 stay, 4 and 5 move past the trail)
 export function from60(id) {
   id = Math.floor(+id);
   if (!(id >= 1 && id <= MID_N)) return 0;
   const w = Math.floor((id - 1) / MID_PER), k = (id - 1) % MID_PER;
-  return w * PER_ENV + (k < TRAIL_AT ? k : k + TRAIL_N) + 1;
+  return START[w] + (k < TRAIL_AT ? k : k + trailN(w)) + 1;
 }
 const BACK60 = {};
 for (let i = 1; i <= MID_N; i++) BACK60[from60(i)] = i;
@@ -99,7 +120,7 @@ function moveIds(s, f, cap, per) {
 }
 // the old optional trails' stops that are road levels now: world -> { old stop place k: its trail place (0..3) }
 // (src/trail.js PLAN picks them; written here so the save move stays pure)
-export const TRAIL_FROM = { 0: { 0: 0, 1: 1, 4: 2, 7: 3 }, 1: { 1: 0, 6: 1, 7: 2, 9: 3 } }; // (the Woods: FORGED[1]'s stops 1, 6, 7, 9: trail.js WOODS_PICK)
+export const TRAIL_FROM = { 0: { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8 }, 1: { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9 } }; // (22:36: every stop of both old trails, in its old order)
 export function migrateRoad(s) {
   if (!s || typeof s !== 'object' || s.road >= ROAD_V) return s;
   let out = s;
@@ -108,7 +129,7 @@ export function migrateRoad(s) {
   const before = out;
   out = { ...moveIds(before, from60, MID_N, MID_PER), road: ROAD_V };
   const front = out.unlocked || 1, moved = {};
-  for (let w = 0; w < WORLD_N; w++) for (let k = 0; k < TRAIL_N; k++) { const id = trailId(w, k); if (id < front) moved[id] = 1; }
+  for (let w = 0; w < WORLD_N; w++) for (let k = 0; k < trailN(w); k++) { const id = trailId(w, k); if (id < front) moved[id] = 1; }
   // the old trail's stars (save.trail.stars 'w:k', one count for every mode) go onto the road levels they became
   const ts = before.trail && before.trail.stars && typeof before.trail.stars === 'object' ? before.trail.stars : null;
   const mk = (id) => (before.mode && before.mode !== 'medium' ? before.mode[0] + id : String(id));

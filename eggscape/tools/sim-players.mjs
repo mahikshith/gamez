@@ -20,6 +20,7 @@ import * as OR from '../src/engine/oracle.js';
 import * as HE from '../src/engine/herald.js';
 import * as ENG from '../src/engine/index.js';
 import { ROAD_N } from '../src/road.js';
+import * as ROAD from '../src/road.js';
 import { BOSS_TREASURE_IDS } from '../src/economy.js';
 import * as MINT from '../src/engine/mint.js';
 import { LEVELS } from '../src/data/levels.js';
@@ -90,7 +91,8 @@ export const WORLD = {
   spendDice: 53,
 };
 // 0.8.17 the world gates (main.js envOpen / GATE_COINS, the Mint's rules): levels per world, counted from the levels
-export const PER_ENV = LEVELS.filter((l) => l.world === LEVELS[0].world).length;
+export const START = ROAD.START, PER_ENV = START; // 2026-12-12 22:36 uneven worlds: the gate rules read each world's start (the Mint takes START for perEnv)
+const wS = (k) => START[k] ?? LEVELS.length;
 // skill 0..1; days: chance to play on a living day [weekday, weekend]; sess: sessions on such a day; mins: minutes each;
 // patience: losses in a row on one level before the session ends; quit: base chance a day to stop for good;
 // video: yes to an offered video; coin: spends coins on help when stuck; boost: uses a booster he holds on a level he lost;
@@ -126,20 +128,20 @@ export function wants(w) {
 const totalStars = (save) => LEVELS.reduce((a, L) => a + (save.stars[L.id] || 0), 0) + SQ.sideTotal(save); // 0.8.17: the side quests' bonus stars count (main.js bestTotal)
 // the same rule as main.js: world k is open when every world up to it is ready (the one before open, its boss passed)
 // and has its stars or its bought gate
-const envBoss = (save, k) => { const Lw = LEVELS.slice(k * PER_ENV, (k + 1) * PER_ENV), b = Lw.find((L) => L.boss) || Lw[Lw.length - 1]; return !!b && ((save.stars[b.id] || 0) > 0 || !!(save.skipped && save.skipped[b.id])); };
+const envBoss = (save, k) => { const Lw = LEVELS.slice(wS(k), wS(k + 1)), b = Lw.find((L) => L.boss) || Lw[Lw.length - 1]; return !!b && ((save.stars[b.id] || 0) > 0 || !!(save.skipped && save.skipped[b.id])); };
 // 2026-12-05 (mykee 00:57 "make it scarce"): and, from world 2 on, its coin toll paid (save.tolls, main.js tollPaid)
 export const tollPaid = (save, j) => j <= 0 || !!(save.tolls && save.tolls[j]);
 export function envOpen(save, k) {
   if (save.wallet.noAds) return true; // Unlock Everything opens every level
   const st = totalStars(save);
-  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, (i) => envBoss(save, i)) || !(gateOk(save, j * PER_ENV, st) || !!(save.gates && save.gates[j])) || !tollPaid(save, j)) return false;
+  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, (i) => envBoss(save, i)) || !(gateOk(save, wS(j), st) || !!(save.gates && save.gates[j])) || !tollPaid(save, j)) return false;
   return true;
 }
 // 0.8.21 gates821: the star gates between the levels, the same rule as main.js (gateNeed / gateOk / gateSync / midShutAt):
 // a gate before every third level (MINT.gateSpots); its need is fixed when he reaches it (save.gateNeed) from the Pacer's
 // heat and only ever eases (MINT.gateStep). It reads stars, wins and losses only.
 export const GATE_AT = MINT.gateSpots(LEVELS.length, PER_ENV);
-const isMid = (g) => g % PER_ENV === MINT.GATE.mid;
+const isMid = (g) => MINT.isMidGateAt(g, START);
 export const gateNeed = (save, g) => { const r = save.gateNeed && save.gateNeed[g]; return r ? r.n : MINT.gateBase(g, MINT.gateRate(ENG.pacer.heat(save), save.adapt !== false)); };
 export const gateOk = (save, g, st = totalStars(save)) => { const r = save.gateNeed && save.gateNeed[g]; return r ? MINT.gateMet(r, st) : st >= gateNeed(save, g); };
 export function gateSync(save) {
@@ -201,7 +203,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
   };
   // what is waiting (as main.js waitingCtx: what each note of the Herald's catalogue needs to be true)
   const waiting = () => { const tot = totalStars(save), ch = E.chestFor(tot, save.wallet.chests), on = SP.open(save), spins = on ? SP.banked(save) : 0, left = on ? SP.left(save) : 0, w = save.wallet, lv = save.unlocked;
-    const att = (save.dir && save.dir.att && save.dir.att[lv]) || {}, bag = Object.keys(w.owned || {}).filter((b) => w.owned[b] > 0), wk = Math.floor((lv - 1) / PER_ENV) + 1, need = gateNeed(save, wk * PER_ENV) - tot, stuck = att.streak >= 3 && !save.stars[lv] ? lv : 0;
+    const att = (save.dir && save.dir.att && save.dir.att[lv]) || {}, bag = Object.keys(w.owned || {}).filter((b) => w.owned[b] > 0), wk = ROAD.worldOfId(lv) + 1, need = gateNeed(save, wS(wk)) - tot, stuck = att.streak >= 3 && !save.stars[lv] ? lv : 0;
     return { spins, spinLeft: spins ? 0 : left, starsToChest: ch && !ch.ready ? ch.at - tot : 0, chestSkin: !!(ch && ch.reward.skin && !E.ownsSkin(w, ch.reward.skin)), daily: true, child: false, waiting: spins > 0 || left === 1,
       chestDay: w.daily || '', dailyOn: true, videosOn: !premium, videoDay: save.adDay && save.adDay.n > 0 ? save.adDay.day : '', premium, charges: w.charges || 0, chargeMax: E.MAX_CHARGES, premDay: w.premDay || '',
       starsToWorld: wk < 10 && need > 0 ? need : 0, nextWorld: wk < 10 ? 'World ' + (wk + 1) : '', nextBoss: BOSS_TREASURE_IDS.includes(lv) && !save.stars[lv] ? lv : 0, flame: DR.hotCount(save), stuck, stuckBoost: stuck && bag.length ? bag[0] : '', unlocked: lv, allDone: lv >= LEVELS.length && !!save.stars[LEVELS.length], newContent: false, giftOk: !DR.earlyDays(save),
@@ -334,7 +336,7 @@ export function life(P, seed, days = 30, watch = null, opt = {}) {
         let L = LEVELS[Math.min(LEVELS.length, save.unlocked) - 1];
         if (done || yes(P.stars)) { const old = LEVELS.filter((l) => l.id < save.unlocked + (done ? 1 : 0) && (save.stars[l.id] || 0) < 3); if (old.length) L = old[Math.floor(R() * old.length)]; else if (done) break; }
         gateSync(save);
-        const gF = L.id - 1, kF = Math.floor(gF / PER_ENV), mF = save.wallet.noAds ? -1 : GATE_AT.find((m) => isMid(m) && m <= gF && !gateOk(save, m)) ?? -1;
+        const gF = L.id - 1, kF = ROAD.worldOfIdx(gF), mF = save.wallet.noAds ? -1 : GATE_AT.find((m) => isMid(m) && m <= gF && !gateOk(save, m)) ?? -1;
         if (!done && L.id === Math.min(LEVELS.length, save.unlocked) && (!envOpen(save, kF) || mF >= 0)) { // a shut star gate (0.8.17 the world gates; 0.8.21 a mid gate too): he pays for the stars it misses (when he can and will, never in the early days), else replays for stars
           const mid = envOpen(save, kF), g = mid ? mF : gF, k = kF;
           // 2026-12-05: the one quote for missing stars (MINT.gateQuote: counted against the flat need, never his heat) and,
@@ -627,8 +629,8 @@ export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 2
     for (let i = 0; i < LEVELS.length; i++) {
       const L = LEVELS[i];
       if (i === 0) newDay(L.id);
-      if (toll && i > 0 && i % PER_ENV === 0) { // a world gate: its stars, then its toll
-        const k = i / PER_ENV, need = MINT.gateBase(i, MINT.gateRate(heat)), row = { k, toll: MINT.tollPrice(k), play: playW, before: save.wallet.coins, replays: 0, starRuns: 0, days: 0 }, d0 = dn;
+      if (toll && START.slice(1, -1).includes(i)) { // a world gate: its stars, then its toll
+        const k = START.indexOf(i), need = MINT.gateBase(i, MINT.gateRate(heat)), row = { k, toll: MINT.tollPrice(k), play: playW, before: save.wallet.coins, replays: 0, starRuns: 0, days: 0 }, d0 = dn;
         for (let j = i - 1; j >= 0 && totalStars(save) < need; j--) { // short of stars: a third star on a level behind it (a new star pays a whole win)
           const Lj = LEVELS[j]; if ((save.stars[Lj.id] || 0) >= 3) continue;
           step(Lj.id); const c = E.levelCoins({ stars: 3, saved: Lj.target || 1, eggs: 3, hard: HARD_IDS.includes(Lj.id), fresh: true }).total, p = E.payWin(save.wallet, c + MINT.onlineBonus(c), true);
@@ -654,7 +656,7 @@ export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 2
       spins(R);
       if (out[L.id] != null) out[L.id] += save.wallet.coins / seeds;
     }
-    G.push({ k: LEVELS.length / PER_ENV, toll: 0, play: playW, before: save.wallet.coins, after: save.wallet.coins, replays: 0, starRuns: 0, days: 0, walled: 0, end: true }); // the road's end
+    G.push({ k: ROAD.WORLD_N, toll: 0, play: playW, before: save.wallet.coins, after: save.wallet.coins, replays: 0, starRuns: 0, days: 0, walled: 0, end: true }); // the road's end
     if (gates) G.forEach((r, j) => { const g = gates[j] || (gates[j] = { k: r.k, end: !!r.end, toll: r.toll, play: 0, before: 0, after: 0, replays: 0, starRuns: 0, days: 0, most: 0, walled: 0 }); for (const key of ['play', 'before', 'after', 'replays', 'starRuns', 'days']) g[key] += r[key] / seeds; g.most = Math.max(g.most, r.replays); g.walled += r.walled; });
   }
   for (const k of Object.keys(out)) out[k] = Math.round(out[k]);

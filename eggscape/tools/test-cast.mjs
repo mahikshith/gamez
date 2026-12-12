@@ -8,9 +8,10 @@ import { HERMIT } from '../src/sim/reef.js';
 import { JACK } from '../src/sim/clockwork.js';
 import { P2 } from '../src/sim/powers2.js';
 import { POWER_DEMOS } from '../src/data/power-demos.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
-const lv = (id) => LEVELS.find((l) => l.id === id);
+const lv = (id) => LEVELS.find((l) => l.id === from60(id));
 const hold = (sim) => { for (const r of sim.rings) if (!r.motor) r.target = r.body.getAngle(); };
 // run T s; returns the events as [t, type, ev]
 function run(sim, T, each) { const out = []; for (let i = 0; i < T / DT; i++) { hold(sim); if (each) each(sim); sim.step(); for (const e of sim.events) out.push([sim.t, e.type, e]); sim.events.length = 0; } return out; }

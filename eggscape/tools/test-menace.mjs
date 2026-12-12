@@ -6,9 +6,10 @@ import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import { HEAT, MARGIN, AMBUSH, menaceBudget, menaceStyleFor } from '../src/sim/menace.js';
 import { DYN_MODE } from '../src/data/dynamism.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
-const L = (id) => LEVELS.find((l) => l.id === id);
+const L = (id) => LEVELS.find((l) => l.id === from60(id));
 const steps = (sim, secs, each) => { for (let i = 0, n = Math.round(secs / DT); i < n && sim.state === 'play'; i++) { sim.step(); if (each) each(sim); } };
 
 // ---------- the heat: the opening, a glide, the finale
@@ -20,7 +21,7 @@ const steps = (sim, secs, each) => { for (let i = 0, n = Math.round(secs / DT); 
   ok(jump < 0.01, `the heat glides (largest change in one step ${jump.toFixed(4)})`);
   ok(sim.menaceHeat() >= HEAT.open - 1e-9 && sim.menaceHeat() <= HEAT.top + 1e-9, `never under ${HEAT.open}, never over ${HEAT.top} (${sim.menaceHeat().toFixed(3)})`);
   // a cruising finale: the rush (or the ambush on every third level)
-  const c = new Sim(L(22), { mode: 'medium' });
+  const c = new Sim(LEVELS.find((l) => l.id >= from60(22) && l.id % 3 !== 0 && !l.trail), { mode: 'medium' }); // (a rush level: old L22 was, its new id is a multiple of three)
   c.mn.fin = 1; steps(c, 8);
   ok(!c.mn.edge && c.mn.style === menaceStyleFor(c.level, 0) && c.menaceHeat() > 1.2, `a cruising run's finale: '${c.mn.style}', heat climbs to ${c.menaceHeat().toFixed(2)}`);
   ok(c.menaceNear() === 1 && c.menaceTell() === 1, 'a cruising run gets real takes and plain telegraphs');
@@ -88,9 +89,10 @@ for (const mode of ['easy', 'medium', 'hard']) {
 
 // ---------- the ambush: quiet, then ONE clearly telegraphed strike
 {
-  const s = new Sim(L(21), { mode: 'medium' }); // 21 % 3 === 0
+  const AMB = LEVELS.find((l) => l.id >= from60(21) && l.id % 3 === 0 && !l.trail); // (an ambush level: its id a multiple of three; old L21 was, on the 111-level road it is the first such core level from there)
+  const s = new Sim(AMB, { mode: 'medium' });
   s.mn.fin = 1; steps(s, 0.05);
-  ok(s.mn.style === 'ambush' && !s.menaceMay('a', 'grab'), `level 21 cruising: the ambush goes quiet (style ${s.mn.style})`);
+  ok(s.mn.style === 'ambush' && !s.menaceMay('a', 'grab'), `level ${AMB.id} cruising: the ambush goes quiet (style ${s.mn.style})`);
   steps(s, AMBUSH.quiet);
   ok(s.menaceMay('a', 'grab') && s.menaceTell() === AMBUSH.tell && !s.menaceMay('b', 'grab'), `then ONE strike, its telegraph x ${AMBUSH.tell}`);
   s.menaceDone('a', 'grab', 0);

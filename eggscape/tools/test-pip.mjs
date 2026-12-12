@@ -9,6 +9,7 @@ import { PIP } from '../src/sim/pip.js';
 import { animalsHit } from '../src/sim/boss.js';
 import { LEVELS } from '../src/data/levels.js';
 import { solve } from './planner.mjs';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
@@ -224,7 +225,7 @@ function standing(egg = true) {
 
 // ---------------------------------------------------------------- never unwinnable (level 16 itself)
 {
-  const L = LEVELS.find((l) => l.id === 16);
+  const L = LEVELS.find((l) => l.id === from60(16));
   ok(L && L.penguin && L.name === "Pip's Rink", 'level 16 is Pip\'s Rink with Pip in it');
   // a clumsy player: turns rings at random (seeded) for 100 s. Pip never holds an egg more than 12 s at a stretch, never
   // holds one while out of the vault, and never cracks one himself (the only harm is a thorn an egg is shoved into)

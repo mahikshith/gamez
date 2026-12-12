@@ -19,6 +19,7 @@ import { Sim, isHardLevel, AGGRO } from '../src/sim/sim.js';
 import * as HC from '../src/data/heatcaps.js';
 import { LEVELS } from '../src/data/levels.js';
 import { fromOld } from '../src/road.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 
 let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('FAIL ' + m); } else console.log('ok   ' + m); };
@@ -177,7 +178,7 @@ const plan = (s, id, o = {}) => PA.failPlan(s, { levelId: id, boss: id % 5 === 0
   ok(PA.heat(s) === H.top - H.eased && at(s, 10).tier === H.top - H.eased, `won only after its easing: his heat comes down by ${H.eased} (it was over his head), and the level is back at his heat`);
   // the deal: from tier HEATS.more on the nest asks for one more egg, on every level, the vault itself untouched
   {
-    const L4 = LEVELS.find((L) => L.id === 4), L3 = LEVELS.find((L) => L.id === 3), h = at(s, 4), d = PA.dealLevel(L4, h);
+    const L4 = LEVELS.find((L) => L.id === from60(4)), L3 = LEVELS.find((L) => L.id === from60(3)), h = at(s, 4), d = PA.dealLevel(L4, h);
     ok(h.more === 1 && d !== L4 && d.target === L4.target + 1 && L4.target === 2 && d.rings === L4.rings && d.time === L4.time, `level 4 at tier ${h.tier}: ${d.target} of ${d.eggs} eggs (as built ${L4.target}), the same rings and time; the level's own data is not changed`);
     ok(PA.dealLevel(L3, at(s, 3)) === L3, 'a level that already asks for every egg is dealt as it is');
     ok(PA.dealLevel(L4, at(fresh(), 4)) === L4 && PA.dealLevel(L4, { tier: 0, k: 0.9, more: 0 }) === L4, 'at tier 1 and under: the level as built');
@@ -191,7 +192,7 @@ const plan = (s, id, o = {}) => PA.failPlan(s, { levelId: id, boss: id % 5 === 0
   let capOk = true, n = 0; for (const mode of ['easy', 'medium', 'hard']) for (const L of LEVELS) { const c = HC.heatCap(L.id, mode); n++; if (!(c >= 1 && c <= HC.HEAT_TOP) || real(hot, L.id, mode).tier > c) capOk = false; }
   ok(capOk, `no level is played hotter than the planner has won it (${n} level/mode pairs against src/data/heatcaps.js)`);
   // what the number changes in the sim: the villains' pace, never the level's time, its layout or a telegraph
-  const L8 = LEVELS.find((L) => L.id === 8), a = new Sim(L8, { mode: 'medium' }), b = new Sim(L8, { mode: 'medium', aggro: H.k[H.top] });
+  const L8 = LEVELS.find((L) => L.id === from60(8)), a = new Sim(L8, { mode: 'medium' }), b = new Sim(L8, { mode: 'medium', aggro: H.k[H.top] });
   const lay = (sim) => JSON.stringify({ t: sim.timeLimit, rings: sim.rings.map((r) => [r.i, r.speed, r.gaps && r.gaps.length, r.thorns && r.thorns.length]), eggs: sim.eggs.length, pm: sim.PM });
   ok(lay(a) === lay(b), 'the hottest tier leaves the time, the rings, the thorns, the eggs and the telegraph table as they are');
   ok(Math.abs(b.snakes[0].speed / a.snakes[0].speed - H.k[H.top]) < 1e-9 && b.snakes[0].wait < a.snakes[0].wait, `the snake crawls x${H.k[H.top]} and comes in sooner (${a.snakes[0].wait} s, then ${b.snakes[0].wait.toFixed(1)} s)`);

@@ -13,16 +13,18 @@
 // No DOM but canvases. main.js runs it.
 import { blockers, roadDist, cubic, plen, sidePlan, sideKeep, along, roadAt, roadDir, JOIN_D } from './mapside.js';
 import { roadCols } from './mapscene.js';
-import { PER_ENV, TRAIL_AT, TRAIL_N } from '../road.js';
+import { chestSpot } from './mapfarm.js';
+import { START, TRAIL_AT, trailN, isTrail } from '../road.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerpN = (a, b, t) => a + (b - a) * t;
 const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const area = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 const OWN = { 0: 1, 1: 1 }; // the worlds that paint their trail's room themselves (mapfarm.js paintFarmTrail, paintWoodsTrail)
 
 // the level indices of world w's loop: the stop it leaves after (its 4th), its four trail stops, the stop it joins before
-export const loopIdx = (w) => ({ i: w * PER_ENV + TRAIL_AT - 1, t: Array.from({ length: TRAIL_N }, (_, k) => w * PER_ENV + TRAIL_AT + k), j: w * PER_ENV + TRAIL_AT + TRAIL_N });
-export const isTrailIdx = (i) => { const k = i % PER_ENV; return k >= TRAIL_AT && k < TRAIL_AT + TRAIL_N; };
+export const loopIdx = (w) => ({ i: START[w] + TRAIL_AT - 1, t: Array.from({ length: trailN(w) }, (_, k) => START[w] + TRAIL_AT + k), j: START[w] + TRAIL_AT + trailN(w) });
+export const isTrailIdx = (i) => isTrail(i + 1);
 // a stop's box as the map's things keep clear of it (its nest, badge and plate, the hen standing in it: mapside.js blockers)
 const stopBox = (L, p) => { const u = L.u, rx = Math.max(37 * u, 30) + 6 * u; return { x0: p.x - rx, x1: p.x + rx, y0: Math.min(p.y - L.stopR * 2.2, p.y - 100 * u), y1: p.y + Math.max(44 * u, 30) }; };
 // the box the overlap audit gives a stop with its hen (mapside.js mapAudit)
@@ -52,8 +54,18 @@ function ringOf(L, w, sd, cy, rx, ry, ctx) {
   const ocx = clamp(S * 0.5, lo, hi);
   const E = (deg, key) => { const a = (deg * Math.PI) / 180; return { x: X(ocx + rx * Math.cos(a)), y: cy + ry * Math.sin(a), key }; };
   // round the far side: in at its near foot, out at its near head; the four stops evenly along the way
-  const DEG = [150, 112.5, 75, 37.5, 0, -37.5, -75, -112.5, -150], KEY = { 112.5: 1, 37.5: 2, '-37.5': 3, '-112.5': 4 };
-  const ring = DEG.map((d) => E(d, KEY[d])), stops = ring.filter((p) => p.key);
+  let ring;
+  if (ctx.n === 4) {
+    const DEG = [150, 112.5, 75, 37.5, 0, -37.5, -75, -112.5, -150], KEY = { 112.5: 1, 37.5: 2, '-37.5': 3, '-112.5': 4 };
+    ring = DEG.map((d) => E(d, KEY[d]));
+  } else { // 2026-12-12 22:36 (the Farm's nine, the Woods' ten): a long loop, its stops in two rows: out along the bottom
+    // row, round the far end, back along the top row (the top row's hens stand clear of the bottom row's plates)
+    const n = ctx.n, nb = Math.ceil(n / 2), nt = n - nb, yb = cy + ry, yt = cy - ry, xin = 40 * u, xout = S - 50 * u - 26 * u; // (the rows run the room's width: the far bend in its last strip)
+    const row = (m, y, k0, back) => Array.from({ length: m }, (_, q) => { const f = m === 1 ? 0.5 : q / (m - 1), x = back ? xout - (xout - xin) * f : xin + (xout - xin) * f; return { x: X(x), y, key: k0 + q + 1 }; });
+    const bend = (y0, y1, a) => ({ x: X(xout + 34 * u * a), y: lerpN(y0, y1, 0.5) });
+    ring = [{ x: X(xin - 22 * u), y: yb + ry * 0.12 }, ...row(nb, yb, 0, false), bend(yb, yt, 1), ...row(nt, yt, nb, true), { x: X(xin - 22 * u), y: yt - ry * 0.12 }];
+  }
+  const stops = ring.filter((p) => p.key);
   let bad = 0, pen = 0;
   const yT = top + L.BH * 0.03, yB = top + L.BH * 0.97, xF = sd > 0 ? L.x1 : L.x0;
   for (const p of stops) {
@@ -65,6 +77,14 @@ function ringOf(L, w, sd, cy, rx, ry, ctx) {
     const A1 = auditBox(L, stops[a]), B1 = auditBox(L, stops[b]);
     if (hit({ x0: A1.x0 - 4 * u, x1: A1.x1 + 4 * u, y0: A1.y0 - 4 * u, y1: A1.y1 + 4 * u }, B1)) bad++;
     pen += (area(stopBox(L, stops[a]), stopBox(L, stops[b])) / (u * u)) * 0.2;
+  }
+  { // 2026-12-12 (the Volcano's lava ran across the loop): the ring's own lane keeps off what stands in the room too
+    const m = L.roadW * 0.5 + 4 * u, C = through(ring, 6);
+    for (let k = 0; k < C.length; k += 2) {
+      const p = C[k], b = { x0: p.x - m, x1: p.x + m, y0: p.y - m, y1: p.y + m };
+      for (const h of ctx.hard) { if (!hit(b, h)) continue; if (h.stop != null && ctx.idx.t.includes(h.stop)) continue; if (h.lm) { const ar = area(b, h); if (ar > (b.x1 - b.x0) * (b.y1 - b.y0) * 0.3) bad++; else pen += (ar / (u * u)) * 0.6; } else bad++; }
+      for (const h of ctx.keep) if (hit(b, h)) bad++;
+    }
   }
   return { ring, xa, xF, sd, cy, rx, ry, bad, pen, yo: ring[0].y + ry * 0.04, yi: ring[ring.length - 1].y - ry * 0.04 };
 }
@@ -87,7 +107,7 @@ function armOf(L, J, dirY, sd, xa, ye, own, ctx) {
     for (const h of hard) {
       if (!hit(b, h)) continue;
       if (h.stop != null) { if ((h.stop === idx.i || h.stop === idx.j) && d < R * 2.6) continue; if (h.stop === own) { pen += 40; continue; } if (idx.t.includes(h.stop)) continue; bad++; continue; } // (the forks stand between the loop's own two nests: beside them, by design)
-      if (h.lm) pen += (area(b, h) / (u * u)) * 0.6; else bad++; // (a landmark's corner may be crossed; a sign, a gate, a chest never)
+      if (h.lm) { const ar = area(b, h); if (ar > (b.x1 - b.x0) * (b.y1 - b.y0) * 0.3) bad++; else pen += (ar / (u * u)) * 0.6; } else bad++; // (a landmark's corner may be crossed, never its body (2026-12-12: the lane ran through the Farm's mill and barn); a sign, a gate, a chest never)
     }
     for (const h of keep) if (hit(b, h)) bad++; // (a bonus door and its fork)
     for (const h of soft) if (hit(b, h)) pen += (area(b, h) / (u * u)) * 0.15;
@@ -128,8 +148,8 @@ export function trailPlan(L) {
   for (let w = 0; w < L.nw; w++) {
     const idx = loopIdx(w), s4 = L.stops[idx.i], s9 = L.stops[idx.j];
     if (!s4 || !s9 || idx.t.some((i) => !L.stops[i])) continue;
-    const { out: hard0, soft } = blockers(L, w, { noProps: true }), hard = hard0.filter((h) => h.stop == null || !idx.t.includes(h.stop));
-    const ctx = { hard, soft, keep: sideKeep(L, w), top: L.bandTop(w), idx };
+    const { out: hard0, soft } = blockers(L, w, { noProps: true, wet: true }), hard = hard0.filter((h) => h.stop == null || !idx.t.includes(h.stop));
+    const ctx = { hard, soft, keep: sideKeep(L, w), top: L.bandTop(w), idx, n: idx.t.length };
     const J1s = [JOIN_D, 2, 2.6].map((d) => roadAt(L, s4, -1, R * d)), J2s = [JOIN_D, 2, 2.6].map((d) => roadAt(L, s9, 1, R * d));
     const midY = (J1s[0].y + J2s[0].y) / 2;
     // the rings first (the room they need), then the arms for the most promising few
@@ -154,7 +174,11 @@ export function trailPlan(L) {
     }
     if (!best) continue;
     const { P, si } = laneOf(best.ao.pts, best.g.ring, best.ai.pts);
-    if (si.length !== TRAIL_N || si.some((k) => k == null)) continue;
+    { // 2026-12-12: the boss's chest beside the stop the loop joins before stands on the far side of the road from the lane
+      const cs = (L.chestStops || []).includes(idx.j) ? chestSpot(L, idx.j, L.A, u) : null;
+      if (cs && P.some((p) => Math.abs(p.x - cs.x) < cs.cr * 1.2 + L.roadW * 0.5 && Math.abs(p.y - cs.y) < cs.cr * 1.6 + L.roadW * 0.5)) (L.chestSide || (L.chestSide = {}))[idx.j] = cs.x < L.stops[idx.j].x ? 1 : -1;
+    }
+    if (si.length !== idx.t.length || si.some((k) => k == null)) continue;
     // the trail stops stand where the loop puts them (the same objects: whoever holds one sees it move)
     idx.t.forEach((i, k) => Object.assign(L.stops[i], { x: P[si[k]].x, y: P[si[k]].y, trail: 1, side: best.g.sd }));
     const cum = cumOf(P), len = cum[cum.length - 1], stopS = si.map((k) => cum[k]);

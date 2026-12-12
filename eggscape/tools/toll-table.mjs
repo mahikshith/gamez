@@ -16,7 +16,7 @@ import * as M from '../src/engine/mint.js';
 import * as E from '../src/economy.js';
 import { LEVELS } from '../src/data/levels.js';
 import { HARD_IDS } from '../src/sim/sim.js';
-import { PER_ENV, WORLD_N, worldOfId } from '../src/road.js';
+import { sizeOf, WORLD_N, worldOfId } from '../src/road.js';
 import * as SQ from '../src/side.js';
 
 const STARS = 2, SIDE_STARS = 2;
@@ -26,7 +26,7 @@ export function worldPlay(k) {
   const Lw = LEVELS.filter((L) => worldOfId(L.id) === k);
   const wins = Lw.reduce((a, L) => { const c = E.levelCoins({ stars: STARS, saved: L.target || 1, eggs: 3, hard: HARD_IDS.includes(L.id) }).total; return a + c + M.onlineBonus(c); }, 0);
   const side = SQ.SIDE.some((q) => q.w === k) ? M.FAUCETS.sideQuest.first : 0;
-  const perWorld = STARS * PER_ENV + (side ? SIDE_STARS : 0), before = Array.from({ length: k }, (_, j) => STARS * PER_ENV + (SQ.SIDE.some((q) => q.w === j) ? SIDE_STARS : 0)).reduce((a, b) => a + b, 0);
+  const perWorld = STARS * sizeOf(k) + (side ? SIDE_STARS : 0), before = Array.from({ length: k }, (_, j) => STARS * sizeOf(j) + (SQ.SIDE.some((q) => q.w === j) ? SIDE_STARS : 0)).reduce((a, b) => a + b, 0);
   const c0 = Math.min(E.CHEST_COUNT, Math.floor(before / E.STARS_PER_CHEST)), c1 = Math.min(E.CHEST_COUNT, Math.floor((before + perWorld) / E.STARS_PER_CHEST));
   let chests = 0; for (let i = c0; i < c1; i++) chests += M.chestCoins(i);
   const boss = E.BOSS_TREASURE_IDS.filter((b) => worldOfId(b) === k).reduce((a, b) => a + E.bossTreasure(b).coins, 0);

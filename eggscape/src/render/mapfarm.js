@@ -16,7 +16,7 @@ import { drawRooster, roosterPose, drawGoose, goosePose } from './allies.js';
 import { freeCanvas } from './cvfree.js';
 import { drawChick } from './characters.js';
 import { drawThief, thiefPose } from './thieves.js';
-import { bossOf } from '../road.js'; // 0.8.17: the boss stop of a world (its chest stands beside it)
+import { bossOf, worldOfIdx } from '../road.js'; // 0.8.17: the boss stop of a world (its chest stands beside it)
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -115,9 +115,9 @@ export const SLOTS_4TH = [0, 1, 2, 4, 5];
 // the boss stop on the outer side, unless the screen edge or a neighbouring stop (six a band sit closer) is in the way.
 // -> { x, y (its centre, map space), r (the room kept round the boss stop), cr (the chest's half size) }
 // the stops of band w that have a treasure chest beside them (main.js sets L.chestStops; before that: the boss's, and the Farm's level 6)
-export const chestsOf = (L, w) => (L.chestStops || [bossOf(w) - 1, ...(w === 0 ? [9] : [])]).filter((i) => L.stops[i] && L.stops[i].w === w);
+export const chestsOf = (L, w) => (L.chestStops || [bossOf(w) - 1, ...(w === 0 ? [bossOf(0)] : [])]).filter((i) => L.stops[i] && L.stops[i].w === w);
 export function chestSpot(L, i, A, u) {
-  const st = L.stops[i], r = Math.max(L.stopR * 1.2, 46 * u), cr = Math.min(L.stopR * 1.14, 34 * u), side = st.x < A.x + A.w / 2 ? -1 : 1, d = r + cr * 1.25, y = st.y - r * 0.15;
+  const st = L.stops[i], r = Math.max(L.stopR * 1.2, 46 * u), cr = Math.min(L.stopR * 1.14, 34 * u), side = (L.chestSide && L.chestSide[i]) || (st.x < A.x + A.w / 2 ? -1 : 1), d = r + cr * 1.25, y = st.y - r * 0.15;
   const fits = (cx) => cx - cr >= A.x + 4 * u && cx + cr <= A.x1 - 4 * u;
   const nb = (j, d) => { while (L.stops[j] && L.stops[j].trail) j += d; return L.stops[j]; }; // (2026-12-12: its neighbours on the road's column: a trail stop stands in the side room)
   const near = (cx) => [nb(i - 1, -1), nb(i + 1, 1)].filter((q) => q && Math.abs(q.x - cx) <= cr + L.stopR * 1.3);
@@ -130,7 +130,7 @@ export function chestSpot(L, i, A, u) {
   return { x: fits(b) && clear(b, y) ? b : fits(a) ? a : b, y, r, cr };
 }
 export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
-  const u = L.u, A = L.A, top = L.bandTop(w), lms = [], gi = (c) => (L.colIdx ? L.colIdx(w, c) : w * (L.per || 5) + c), n = LMSw.filter((_, i) => gi(slots[i]) < L.stops.length).length; // (2026-12-12: slots are the column's: L.colIdx)
+  const u = L.u, A = L.A, top = L.bandTop(w), lms = [], gi = (c) => L.colIdx(w, c), n = LMSw.filter((_, i) => gi(slots[i]) < L.stops.length).length; // (2026-12-12: slots are the column's: L.colIdx)
   // the plaques first (they only depend on the stops): on a post at the road side, beside the stop
   const plq = [];
   for (let i = 0; i < n; i++) {
@@ -744,8 +744,8 @@ function fencePost(c) { // the rooster's post (taller, with a cap)
 const SPR = new Map();
 // 0.8.10: the landmark pictures of every world but `keepWorld` go back to the phone (called when a level starts: the
 // map is not on screen then; a landmark is repainted the next time its band is drawn)
-export function freeLandmarks(keepWorld = -1, per = 5) {
-  for (const [gi, e] of SPR) if (Math.floor(gi / per) !== keepWorld) { freeCanvas(e.cv); SPR.delete(gi); }
+export function freeLandmarks(keepWorld = -1) {
+  for (const [gi, e] of SPR) if (worldOfIdx(gi) !== keepWorld) { freeCanvas(e.cv); SPR.delete(gi); }
 }
 // a landmark's body painted once into its own canvas (keyed by the stop's map index), stamped every frame; paint(c, m)
 // draws it in design units with the foot at the origin (shared with the other places: mapcave.js)

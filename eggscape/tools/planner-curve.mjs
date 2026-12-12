@@ -5,7 +5,7 @@ import { fork } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LEVELS } from '../src/data/levels.js';
-import { PER_ENV } from '../src/road.js';
+import { START } from '../src/road.js';
 
 export const hardness = (c) => c.moves * 1.5 + c.plannerT / 8 + (c.roughBroken || 0) * 2 + (c.stars === 2 ? 1 : 0) + (c.hard === 1 ? 2 : 0);
 
@@ -34,7 +34,7 @@ if (process.argv[2] === '--one') {
   if (opt('--out')) writeFileSync(opt('--out'), JSON.stringify(out, null, 1));
   const max = Math.max(...out.map((r) => r.hardness));
   for (const r of out) {
-    const k = (r.id - 1) % PER_ENV;
+    const k = START.includes(r.id - 1) ? 0 : 1;
     console.log(`${k === 0 ? '\n' : ''}L${String(r.id).padStart(2)} ${r.name.padEnd(22)} ${String(r.hardness).padStart(5)} ${'#'.repeat(Math.round((r.hardness / max) * 40))}`);
   }
 }

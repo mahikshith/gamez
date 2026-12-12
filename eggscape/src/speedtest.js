@@ -18,6 +18,7 @@
 
 import { Sim, DT } from './sim/sim.js';
 import { LEVELS } from './data/levels.js';
+import { from60 } from './road.js';
 import { THEMES, createBackdrop } from './themes.js';
 import { PERF, STEPS, TIER_NAME, deviceGuess, benchStep } from './perf.js';
 import * as W from './render/world.js';
@@ -29,7 +30,7 @@ import { drawClockwork } from './render/clockwork.js';
 import { drawOrb } from './render/powers.js';
 import { stampStats } from './render/stamp.js';
 
-const LEVEL_ID = 24; // (0.8.17: 20 on the 50-level road; the same level)
+const LEVEL_ID = from60(24); // (0.8.17: 20 on the 50-level road; 24 on the 60-level road, 2026-12-12: road.js from60; the same level)
 // seconds per graphics step / per micro test. A step's warm-up lasts until the art stops baking pictures for the new
 // resolution (at least WARM, at most WARM_MAX); frames right after a bake are not counted (like the Auto governor)
 const WARM = 0.3, WARM_MAX = 1.6, MEASURE = 1.2, MWARM = 0.2, MMEASURE = 0.7;

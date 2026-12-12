@@ -12,6 +12,7 @@ import { HARD_IDS } from '../src/sim/sim.js';
 import { bossOf } from '../src/road.js';
 import { worldOfId } from '../src/road.js'; // 0.8.17 bandit
 import { purse, owning, town, life, crowd, PERSONAS, PER_ENV, CATALOGUE, envOpen } from './sim-players.mjs';
+import { START } from '../src/road.js'; // 2026-12-12: uneven worlds (PER_ENV above is START too)
 import { tollTable, worldPlay } from './toll-table.mjs';
 import * as SQ from '../src/side.js';
 let bad = 0;
@@ -37,7 +38,7 @@ E.setPlatform(false);
   ok(!/daily\.card\s*=\s*0\s*;/.test(MAIN.replace(/save\.daily\.card = r\.stamp\.full \? 0 : r\.stamp\.n;/, '')) && !/daily\.card\s*(-=|--)/.test(MAIN), 'the stamp card only ever adds: no line takes a stamp away or empties a card that is not full');
   // (0.8.21 gates821: the need is the one this player has, tools/test-gates.mjs; 2026-12-05: the price is the world's toll
   // and the one quote for missing stars, MINT.worldBuy, no longer MINT.gatePriceFor on his own need)
-  ok(/const gateBuyNow = \(k\) => MINT\.worldBuy\(k, \{ stars: bestTotal\(\), need: envNeed\(k\)/.test(MAIN) && /const GATE_COINS = \(k\) => \{ const B = gateBuyNow\(k\);/.test(MAIN) && /const envNeed = \(k\) => \(TEST \? 0 : gateNeed\(k \* PER_ENV\)\)/.test(MAIN), 'main.js: the world gates use the table\'s rules (GATE_COINS keeps its name)');
+  ok(/const gateBuyNow = \(k\) => MINT\.worldBuy\(k, \{ stars: bestTotal\(\), need: envNeed\(k\)/.test(MAIN) && /const GATE_COINS = \(k\) => \{ const B = gateBuyNow\(k\);/.test(MAIN) && /const envNeed = \(k\) => \(TEST \? 0 : gateNeed\(wStart\(k\)\)\)/.test(MAIN), 'main.js: the world gates use the table\'s rules (GATE_COINS keeps its name)');
   ok(/MINT\.onlineBonus\(/.test(MAIN) && /MINT\.winVideoOk\(/.test(MAIN) && /const fresh = G\.li >= 0 \? stars > bestStarsOf\(L\.id\)/.test(MAIN) && /E\.levelCoins\(\{[^\n]*fresh, easy/.test(MAIN), 'main.js: the online share, the win-video pot and the replay share are paid through the table');
   ok(!/Date\.now|setTimeout|setInterval|performance\.now|wallet\.spend|\.payer/.test(MINT_SRC.replace(/\/\/.*$/gm, '')), 'the table has no clock and nothing in it reads who the player is');
 }
@@ -56,9 +57,9 @@ E.setPlatform(false);
   ok(!M.gateBuy(2, { stars: 10, perEnv: 5, coins: 1499, open: open([0, 1]), bossPassed: boss([0, 1]) }).ok, 'too few coins: refused');
   // the simulator's copy of main.js envOpen: a bought far gate opens nothing before its turn
   const S = { stars: {}, wallet: E.defaultWallet(), gates: { 4: 1 }, skipped: {}, tolls: { 1: 1, 2: 1, 3: 1, 4: 1 } }; // (2026-12-05: every toll paid, so this checks the order alone)
-  for (let id = 1; id <= 12; id++) S.stars[id] = 2;
+  for (let id = 1; id <= START[2]; id++) S.stars[id] = 2; // (2026-12-12: the first two worlds, 31 levels on the 111-level road)
   ok(envOpen(S, 2) && !envOpen(S, 3) && !envOpen(S, 4), 'a gate bought far ahead (an old save) opens nothing before the worlds in front of it');
-  S.skipped = { [bossOf(2)]: 1 }; for (let id = 13; id < bossOf(2); id++) S.stars[id] = 3; // (0.8.17: world 3's boss is 18 on the 60-level road; it was 15)
+  S.skipped = { [bossOf(2)]: 1 }; for (let id = START[2] + 1; id < bossOf(2); id++) S.stars[id] = 3; // (0.8.17: world 3's boss is 18 on the 60-level road; it was 15)
   ok(envOpen(S, 3), 'a skipped boss counts as passed (a skip never leaves a dead end)');
 }
 { // replays, the online share, the pot
@@ -89,7 +90,7 @@ E.setPlatform(false);
 {
   const all = purse({ all: true }), none = purse({ all: false }), chick = Math.min(...E.CHICK_IDS.map((id) => E.CHICK_PRICES[id]));
   console.log('     purse after level ' + Object.keys(all).join(' / ') + ': every free thing ' + Object.values(all).join(' / ') + '; no videos ' + Object.values(none).join(' / '));
-  const at = M.TARGETS.purseAt, p = all[at], w = Math.floor((at - 1) / PER_ENV); // the world he is in at that level (0.8.23: level 20, it was 12: chicks cost twice as much)
+  const at = M.TARGETS.purseAt, p = all[at], w = worldOfId(at); // the world he is in at that level (0.8.23: level 20, it was 12: chicks cost twice as much)
   // 2026-12-05 (mykee 00:57 "make it scarce"; the world toll): it was "about one chick" at level 20. Past two world tolls,
   // play and every free thing reach a cheap thing to own, never the chicks
   const skin = Math.min(...Object.values(E.SKINS).filter((x) => x.price > 0).map((x) => x.price));
@@ -124,7 +125,7 @@ E.setPlatform(false);
   const rich = E.addCoins(E.defaultWallet(), 99999);
   ok(E.buyHenSkin(rich, 'golden') === null && E.HEN_SKINS.golden.premium, 'money only: the Golden Hen (with Unlock Everything; no videos and every level open come only with it too)');
   ok(E.SKINS.golden.price > 0 && Object.keys(E.PREMIUM_CHICKS).every((id) => E.CHICK_PRICES[id] > 0), 'coin-buyable, as before: the golden egg and the three premium chicks (they are part of the coin catalogue)');
-  ok(HARD_IDS.length > 0 && LEVELS.length % PER_ENV === 0, 'every world is whole (the gate rules count levels per world, never 50 or 5)');
+  ok(HARD_IDS.length > 0 && START[START.length - 1] === LEVELS.length && START.length === 11, 'every world is whole (the gate rules read each world\'s start, never a fixed count a world)');
 }
 // ---- 7. side quests (0.8.17, src/side.js): the Mint's sideQuest row, paid once in full, then a little; their stars count
 {
@@ -172,14 +173,14 @@ E.setPlatform(false);
   ok(JSON.stringify(T) === JSON.stringify(M.TOLL.wins), `the toll table is the model's (node tools/toll-table.mjs --write): ${M.TOLL.wins.join(' / ')} typical wins` + (JSON.stringify(T) !== JSON.stringify(M.TOLL.wins) ? ' | the model says ' + T.join(' / ') : ''));
   const rows = M.TOLL.wins.map((w, k) => ({ k: k + 1, toll: M.tollPrice(k + 1), play: worldPlay(k).total }));
   ok(rows.every((r) => Math.abs(r.toll / r.play - M.TOLL.share) <= 0.04), `each toll is about ${M.TOLL.share * 100}% of what a typical player earns playing the world before it: ` + rows.map((r) => `world ${r.k + 1} ${r.toll} of ${r.play}`).join(', '));
-  ok(M.tollPrice(0) === 0 && M.tollPrice(LEVELS.length / PER_ENV) === 0 && rows.every((r, i) => i === 0 || r.toll >= rows[i - 1].toll) && M.TOLL.wins.length === LEVELS.length / PER_ENV - 1, 'no toll in front of world 1 or past the last; it never falls along the road');
+  ok(M.tollPrice(0) === 0 && M.tollPrice(START.length - 1) === 0 && rows.every((r, i) => i === 0 || r.toll >= rows[i - 1].toll) && M.TOLL.wins.length === START.length - 2, 'no toll in front of world 1 or past the last; it never falls along the road');
   ok(rows.every((r) => r.toll % M.TOLL.step === 0 && Math.abs(r.toll - M.TOLL.wins[r.k - 1] * W) <= M.TOLL.step / 2), 'in wins, in steps of 50: if a win\'s coins change, the tolls move with them');
   const open = (set) => (j) => set.includes(j), boss = (set) => (j) => set.includes(j), base = { stars: 99, need: 10, perEnv: PER_ENV, open: open([0, 1]), bossPassed: boss([0, 1]) };
   const B = M.worldBuy(2, { ...base, coins: 0 }), B2 = M.worldBuy(2, { ...base, coins: M.tollPrice(2) }), B3 = M.worldBuy(2, { ...base, coins: 0, tollPaid: true });
   ok(!B.ok && B.price === M.tollPrice(2) && B.quote === 0 && B2.ok && B3.ok && B3.price === 0, `stars there, the toll still asked (${M.tollPrice(2)}): short, refused (the Get more sheet); paid once, nothing more`);
   const B4 = M.worldBuy(2, { ...base, stars: 4, need: 30, coins: 1e6 }), B5 = M.worldBuy(3, { ...base, coins: 1e6 });
-  ok(B4.ok && B4.price === M.tollPrice(2) + M.gateQuote(2 * PER_ENV, 4, 30) && B5.why === 'order', 'short of stars too: the toll and the one quote together; never a world out of order');
-  const S = { stars: {}, wallet: E.defaultWallet(), gates: {}, skipped: {}, gateNeed: {} }; for (const L of LEVELS.slice(0, PER_ENV)) S.stars[L.id] = 3;
+  ok(B4.ok && B4.price === M.tollPrice(2) + M.gateQuote(START[2], 4, 30) && B5.why === 'order', 'short of stars too: the toll and the one quote together; never a world out of order');
+  const S = { stars: {}, wallet: E.defaultWallet(), gates: {}, skipped: {}, gateNeed: {} }; for (const L of LEVELS.slice(0, START[1])) S.stars[L.id] = 3;
   ok(!envOpen(S, 1) && envOpen({ ...S, tolls: { 1: 1 } }, 1) && envOpen({ ...S, wallet: { ...S.wallet, noAds: true } }, 1), 'the simulator: a world with its stars but no toll stays shut; its toll paid it opens; Unlock Everything ($2.99) opens it with no toll');
   ok(/const allOpen = \(\) => [^\n]*save\.wallet && save\.wallet\.noAds/.test(MAIN) && /function envOpen\(k\) \{\n  if \(allOpen\(\)\) return true;/.test(MAIN) && /\|\| !tollPaid\(j\)\) return false;/.test(MAIN), 'main.js: the toll is asked in envOpen, after Unlock Everything (allOpen) has opened everything');
   ok(/if \(!s \|\| !s\.tollV\) tollMigrate\(\);/.test(MAIN) && /tolls: \{\}, tollV: 1/.test(MAIN), 'main.js: an old save keeps every world it had open (once, on load); a new save starts with no toll paid');

@@ -134,7 +134,7 @@ export function volcanoPlan(L) {
   let best = null;
   for (const [ka, kb] of [[1, 2], [2, 3], [0, 1]]) {
     const yc = lerp(st(ka).y, st(kb).y, 0.5), xc = L.pathX(yc);
-    for (const sideL of [-1, 1]) { // sideL: the lake's side
+    for (const sideL of L.S > 0 ? [1] : [-1, 1]) { // sideL: the lake's side (2026-12-12: with side rooms, the lava wells up in the left one: the right one is the trail loop's)
       const src = { x: sideL < 0 ? A.x1 + 8 * u : A.x - 8 * u, y: yc - 0.08 * BH }, lake = { x: sideL < 0 ? A.x + 22 * u : A.x1 - 22 * u, y: yc + 0.1 * BH };
       const pts = [src.x, src.y, lerp(src.x, xc, 0.5), lerp(src.y, yc, 0.75) - 6 * u, xc, yc, lerp(xc, lake.x, 0.45), lerp(yc, lake.y, 0.35) + 4 * u, lake.x, lake.y];
       let hits = 0;
@@ -181,6 +181,15 @@ export function volcanoPlan(L) {
   return (L._volc = plan);
 }
 // the river's centre at f (0 source .. 1 lake) and its y at x (its points run one way in x)
+// 2026-12-12 the trail loop keeps off the lava (maptrail.js via mapside.js blockers({ wet })): the river's course, its
+// welling rock out in the side room. Out in the room: hard; on the column (where the road bridges it): a cost
+export function volcanoWet(L) {
+  const plan = volcanoPlan(L), S = plan.river; if (!S) return [];
+  const u = L.u, A = L.A, out = [];
+  for (let i = 0; i <= 60; i++) { const p = riverAt(S.pts, i / 60), inA = p.x > A.x && p.x < A.x1; out.push({ x0: p.x - S.w * 1.3, x1: p.x + S.w * 1.3, y0: p.y - S.w * 1.2, y1: p.y + S.w * 1.1, lm: inA ? 1 : 0, wet: 1 }); }
+  const F = S.fall; out.push({ x0: F.x - 56 * u, x1: F.x + 56 * u, y0: F.y - 76 * u, y1: F.y + 18 * u, lm: F.x > A.x && F.x < A.x1 ? 1 : 0, wet: 1 });
+  return out;
+}
 function riverAt(pts, f) { const n = pts.length / 2 - 1, k = Math.min(n - 1, Math.floor(f * n)), a = f * n - k; return { x: lerp(pts[2 * k], pts[2 * k + 2], a), y: lerp(pts[2 * k + 1], pts[2 * k + 3], a) }; }
 function riverYAt(pts, x) { for (let i = 0; i < pts.length - 2; i += 2) { const xa = pts[i], xb = pts[i + 2]; if ((x - xa) * (x - xb) <= 0 && xa !== xb) return lerp(pts[i + 1], pts[i + 3], (x - xa) / (xb - xa)); } return Infinity; }
 function spot(plan, k) { for (const p of plan.props) if (p.k === k) return p; return null; }
@@ -824,4 +833,4 @@ function pair(ctx, w, sy, u, t, calm) {
 }
 
 // the registry entry (mapscene.js PLACES)
-export const PLACE = { landmarks: LMS, paintBand: paintVolcanoBand, paintSide: paintVolcanoSide, drawLive: drawVolcanoLive, drawFront: drawVolcanoFront, stop: volcanoStop, drawLandmark: drawVolcanoLandmark, drawPlaque: drawVolcanoPlaque };
+export const PLACE = { landmarks: LMS, wet: volcanoWet, paintBand: paintVolcanoBand, paintSide: paintVolcanoSide, drawLive: drawVolcanoLive, drawFront: drawVolcanoFront, stop: volcanoStop, drawLandmark: drawVolcanoLandmark, drawPlaque: drawVolcanoPlaque };

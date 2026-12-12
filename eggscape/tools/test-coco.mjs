@@ -9,6 +9,7 @@
 import { Sim, DT } from '../src/sim/sim.js';
 import { COCO } from '../src/sim/coco.js';
 import { dyn, tellS } from '../src/data/dynamism.js'; // 0.8.19 his aim's length comes from the dynamism table
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 const WARN = tellS(COCO.warn.medium, dyn('monkey', 'medium').tell); // (his m3 table keeps the mode; the row is on top)
 const WIND = tellS(COCO.wind.medium, dyn('monkey', 'medium').tell), NUTUP = tellS(COCO.nutUp.medium, dyn('monkey', 'medium').tell);
 import { animalsHit } from '../src/sim/boss.js';
@@ -360,7 +361,7 @@ function holding() {
 
 // ---------------------------------------------------------------- never unwinnable (level 10 itself)
 {
-  const L = LEVELS.find((l) => l.id === 10);
+  const L = LEVELS.find((l) => l.id === from60(10));
   ok(L && L.monkey && L.name === 'Monkey Business', 'level 10 is Monkey Business with Coco in it');
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

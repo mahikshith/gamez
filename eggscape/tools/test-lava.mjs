@@ -12,6 +12,7 @@ import { SAL, BRAIN, FIRE, FIRE_M, LASH, DIVE, VOLC } from '../src/sim/salamande
 import { dyn } from '../src/data/dynamism.js';
 import { LEVELS } from '../src/data/levels.js';
 import { RING_TH } from '../src/sim/geom.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
@@ -131,7 +132,7 @@ for (const mode of ['easy', 'medium', 'hard']) {
 }
 // 6b. the volcano (L26): rumble first, then the bombs fall on the seeded spots and heat the floor; no blast
 {
-  const sim = new Sim(LEVELS.find((l) => l.id === 26), { mode: 'medium' });
+  const sim = new Sim(LEVELS.find((l) => l.id === from60(26)), { mode: 'medium' });
   const evs = run(sim, 30);
   const r = evs.filter((e) => e.type === 'volcRumble'), w = evs.filter((e) => e.type === 'lavaWarn' && e.volc), l = evs.filter((e) => e.type === 'lavaLand' && e.volc);
   ok(r.length >= 3 && r.length === w.length && w.every((x, i) => Math.abs(x.at - r[i].at - VOLC.rumble) < 0.05), `volcano: ${r.length} rumbles, each ${VOLC.rumble} s before its bombs`);
@@ -190,7 +191,7 @@ for (const mode of ['easy', 'medium', 'hard']) {
   const snaps = [];
   { const { sim, C } = scene('medium', { fireup: 1 }); run(sim, 4, () => { if (C.ph === 'reel' && C.dur - C.t > 0.2) { C.wh = 2.5; C.whD = 6; snaps.push(['mid-reel', sim]); return false; } }); }
   { const sim = fresh({ 1: [], 2: [], 3: [] }); putEgg(sim, 3, -90); const C = putSal(sim, 1, -75, -1); run(sim, 9, () => { if (C.ph === 'under') { snaps.push(['under the floor', sim]); return false; } }); }
-  { const sim = new Sim(LEVELS.find((l) => l.id === 26), { mode: 'medium' }); run(sim, 20, () => { if (sim.lavaRocks.some((k) => k.v && k.ph === 'fly')) { snaps.push(['volcano bomb in flight', sim]); return false; } }); }
+  { const sim = new Sim(LEVELS.find((l) => l.id === from60(26)), { mode: 'medium' }); run(sim, 20, () => { if (sim.lavaRocks.some((k) => k.v && k.ph === 'fly')) { snaps.push(['volcano bomb in flight', sim]); return false; } }); }
   ok(snaps.length === 3, `rewind: ${snaps.length}/3 snapshots taken (${snaps.map((x) => x[0]).join(', ')})`);
   for (const [name, sim] of snaps) {
     const S = sim.snapshot(), a = Sim.fromState(sim.level, S), b = Sim.fromState(sim.level, S);
@@ -202,7 +203,7 @@ for (const mode of ['easy', 'medium', 'hard']) {
 }
 // 10. the boss: the powers come from its phase flags (L30 The Eruption)
 {
-  const L = LEVELS.find((l) => l.id === 30);
+  const L = LEVELS.find((l) => l.id === from60(30));
   const ph = L.bossFight.phases;
   const sim = new Sim(L, { mode: 'medium' });
   for (let i = 0; i < 4 / DT; i++) { sim.step(); sim.events.length = 0; }

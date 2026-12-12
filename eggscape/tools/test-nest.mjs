@@ -10,10 +10,11 @@ import { GUARD } from '../src/sim/guard.js';
 import { ROGUE } from '../src/sim/rogue.js';
 import { value, actions } from '../src/sim/search.js';
 import { trailById, trailOf } from '../src/trail.js';
+import { trailId } from '../src/road.js'; // 2026-12-12: the trail's stops are road levels (Guard the Nest: level 13)
 import * as GL from '../src/goals.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
-const T = trailById(709), L = T && T.T.levels[T.k];
+const T = trailById(trailId(0, 8)), L = T && T.T.levels[T.k];
 const run = (sim, s, hook) => { const log = []; for (let i = 0; i < Math.round(s / DT) && sim.state !== 'won' && sim.state !== 'failed'; i++) { for (const r of sim.rings) r.target = r.body.getAngle(); if (hook && hook(sim, log) === false) break; sim.step(); for (const e of sim.events) log.push({ ...e, at: sim.t }); sim.events.length = 0; } return log; };
 const of = (log, type) => log.filter((e) => e.type === type);
 // a small stand-in: the same rule on a plain vault, every gap at the top so no egg rolls out, one raider at a time
@@ -23,7 +24,7 @@ const mini = (o = {}) => ({ id: 997, theme: 'farm', material: 'wood', spacing: 1
 // ---- the stop as the trail deals it
 {
   const F = trailOf(0);
-  ok(!!L && T.k === 8 && F.levels.length === 9 && L.name === 'Guard the Nest' && L.id === 709, 'Guard the Nest is the Farm trail\'s ninth stop (id 709)');
+  ok(!!L && T.k === 8 && F.levels.length === 9 && L.name === 'Guard the Nest' && L.id === trailId(0, 8), `Guard the Nest is the Farm trail's ninth stop (road level ${trailId(0, 8)})`);
   ok(L.rule === 'guard' && L.rings.length === 4 && L.rings.every((r) => !r.shape) && L.twist.vault === 6, 'a round four-ring Farm vault (level 6), dealt like every stop');
   ok(L.eggs === 5 && L.target === 3 && !L.time && !L.orbs, 'five eggs, three to keep, no clock, no power orbs');
   const R = L.rogue || [];

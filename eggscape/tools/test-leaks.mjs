@@ -11,6 +11,7 @@ import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import * as PAC from '../src/engine/pacer.js';
 import { neverShops, purse, PROOF, TOLL_TARGETS } from './sim-players.mjs';
+import * as ROAD from '../src/road.js'; import { from60 } from '../src/road.js'; // 2026-12-12: the uneven road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const MAIN = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -23,7 +24,7 @@ const F = M.FAUCETS, day = '2026-12-04';
   for (let i = 0; i < F.replay.perDay; i++) { ok(M.replayPays(m, day), `replay ${i + 1} of the day pays its share`); m = M.replayTake(m, day); }
   ok(!M.replayPays(m, day) && M.replayPays(m, '2026-12-05'), `the ${F.replay.perDay + 1}th replay pays no coins; the next day they pay again`);
   ok(F.replay.perDay === 5, 'five paid replays a day (the review\'s C4)');
-  ok(/rpOff = replay && !MINT\.replayPays\(save\.mint, today\(\)\)/.test(MAIN) && /\(rpOff \? 0 : E\.levelCoins\(/.test(MAIN) && /if \(\(G\.result\.replay && !G\.result\.rpOff\) \|\| G\.result\.trRp\) save\.mint = MINT\.replayTake\(/.test(MAIN), 'main.js: a replay past the day\'s paid ones is computed at 0 coins, and a paid one is counted');
+  ok(/rpOff = replay && !MINT\.replayPays\(save\.mint, today\(\)\)/.test(MAIN) && /\(rpOff \? 0 : E\.levelCoins\(/.test(MAIN) && /if \(G\.result\.replay && !G\.result\.rpOff\) save\.mint = MINT\.replayTake\(/.test(MAIN) /* 2026-12-12: a trail level is a road level now: its replay is a replay (the old trail's own count, trRp, is gone) */, 'main.js: a replay past the day\'s paid ones is computed at 0 coins, and a paid one is counted');
   ok(/const coinH = G\.li === -3 \|\| \(!\(r\.coins > 0\) && !r\.dbl\) \? 0/.test(MAIN) && /dblOk = G\.result\.coins > 0 &&/.test(MAIN), 'the win page says nothing false: no coin row and no Double when the win paid nothing');
 }
 // ---- A2. a Double kept for later counts in the win-video pot when claimed; the waiting list's cap is the Mint's ceiling
@@ -140,7 +141,7 @@ const F = M.FAUCETS, day = '2026-12-04';
   for (let j = 0; j < G.plain.length; j++) { const p = G.plain[j], m = G.maxer[j]; console.log(`     ${p.end ? 'road end ' : 'world ' + String(p.k + 1).padEnd(3)}: ${String(p.toll).padStart(4)} | ${f0(p.play).padStart(5)} ${f0(p.after).padStart(6)} (${(p.after / p.play).toFixed(2)}) ${p.replays.toFixed(1)} | ${f0(m.after).padStart(6)} (${(m.after / Math.max(1, p.after)).toFixed(2)}x)`); }
   const all = [['plain', G.plain], ['video maxer', G.maxer], ['plain at 3 a day', N.paces.slow], ['plain at 12 a day', N.paces.fast], ['plain, hot (2.4 stars a level)', N.paces.hot], ['plain without the Daily Vault', N.paces.strict]];
   const walled = all.filter(([, R]) => R.some((g) => g.walled > 0)).map(([k]) => k);
-  ok(!walled.length && all.every(([, R]) => R.length === LEVELS.length / 6), 'never a dead end: every never-shops player opens every world gate from play coins alone (' + all.map(([k, R]) => `${k}: ${R.reduce((a, g) => a + g.replays, 0).toFixed(1)} replays for coins, ${R.reduce((a, g) => a + g.starRuns, 0).toFixed(1)} for stars`).join('; ') + ')' + (walled.length ? ' | walled: ' + walled.join(', ') : ''));
+  ok(!walled.length && all.every(([, R]) => R.length === ROAD.WORLD_N), 'never a dead end: every never-shops player opens every world gate from play coins alone (' + all.map(([k, R]) => `${k}: ${R.reduce((a, g) => a + g.replays, 0).toFixed(1)} replays for coins, ${R.reduce((a, g) => a + g.starRuns, 0).toFixed(1)} for stars`).join('; ') + ')' + (walled.length ? ' | walled: ' + walled.join(', ') : ''));
   const tolls = G.plain.reduce((a, g) => a + g.toll, 0), endP = G.plain[G.plain.length - 1].after;
   const free = purse({ all: false, vault: true, perDay: 6, seeds: 60, at: [L], toll: false })[L];
   ok(G.plain.every((g) => g.end || g.toll === M.tollPrice(g.k)) && endP <= free - tolls + 1, `the tolls are paid at every gate (${tolls.toLocaleString('en-US')} coins over the road): the plain player ends the road with ${f0(endP)} (${f0(free)} without them)`);
@@ -183,7 +184,7 @@ const F = M.FAUCETS, day = '2026-12-04';
   const BEFORE = {"1:medium": "7baf89cf", "1:hard": "988df8bd", "1:easy": "cd9908bb", "5:medium": "a20cd666", "5:hard": "f5dd10de", "5:easy": "de6d608", "12:medium": "f6dabf2b", "12:hard": "f4404f13", "12:easy": "96e85b1c", "24:medium": "4d4dada7", "24:hard": "eb696cdc", "24:easy": "9354a7e9", "36:medium": "dd8f408a", "36:hard": "cc591cd9", "36:easy": "d243b7ab", "48:medium": "b1ce7bb", "48:hard": "7eb86f4c", "48:easy": "f09c88ea", "60:medium": "51f0d54a", "60:hard": "d43cfc93", "60:easy": "1f47b33c"};
   const diff = [];
   for (const id of [1, 5, 12, 24, 36, 48, 60]) for (const [mode, heat] of [['medium', null], ['hard', { k: 1.3, more: 1, slack: 0 }], ['easy', { k: 1, more: 0, slack: 0.25 }]]) {
-    const L = PAC.dealLevel(LEVELS.find((l) => l.id === id), heat);
+    const L = PAC.dealLevel(LEVELS.find((l) => l.id === from60(id)), heat); // (ids on the 60-level road: from60)
     let r = id * 49297 + 7; const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     const sim = new Sim(L, { mode, aggro: heat ? heat.k : 1, strike: 'freeze' }), log = [];
     let ring = 0, until = 0, dir = 1;
@@ -199,7 +200,7 @@ const F = M.FAUCETS, day = '2026-12-04';
     const hh = h32(log.join('|') + '#' + eggs.join(';') + '#' + sim.state + sim.t.toFixed(3)); if (process.env.LEAKS_HASH) console.log('hash', `${id}:${mode}`, hh);
     if (hh !== BEFORE[`${id}:${mode}`]) diff.push(`${id}:${mode}`);
   }
-  ok(!diff.length, `21 plays (levels 1 to 60, three modes and heats) end exactly as before: the same events, the same eggs${diff.length ? ' | differ: ' + diff.join(' ') : ''}`);
+  ok(!diff.length, `21 plays (old levels 1 to 60, three modes and heats) end exactly as before: the same events, the same eggs${diff.length ? ' | differ: ' + diff.join(' ') : ''}`);
 }
 { // 2026-12-05 the in-level Chick Charge (mykee 11:17, 11:18): never before level 6, one price never read from the purse, its video counted
   const { STRIKE_FROM } = await import('../src/data/strikes.js');

@@ -7,9 +7,10 @@
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import { DASH_T, DASH_REACH, CHICK_R } from '../src/sim/chicks.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
-const L = LEVELS.find((l) => l.id === 27);
+const L = LEVELS.find((l) => l.id === from60(27));
 const mid = (ring, th) => { const a = ring.body.getAngle() + th.a, r = (th.base + th.tip) / 2, c = ring.body.getPosition(); return { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) }; };
 const all = (sim) => sim.rings.flatMap((ring) => ring.thorns.map((th) => ({ ring, th })));
 const alive = (sim) => all(sim).filter((q) => q.th.alive).length;

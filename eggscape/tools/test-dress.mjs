@@ -53,11 +53,12 @@ for (const [W, H, nm] of [[390, 844, 'phone'], [844, 390, 'side']]) for (const o
   await p.waitForFunction(() => window.__egg && ['title', 'levels', 'play'].includes(__egg.G.screen), null, { timeout: 60000 });
   const R0 = await p.evaluate((owned) => {
     const E = __egg; window.requestAnimationFrame = () => 0; window.F = (k) => { for (let i = 0; i < k; i++) E.frame(1 / 60); };
-    const st = {}; for (let i = 1; i < 14; i++) st[i] = 3;
-    E.setSave({ unlocked: 14, stars: st, wallet: { coins: 400, henSkins: owned ? ['classic', 'santa', 'snowy', 'elf', 'reindeer', 'cocoa', 'farmer', 'lumberjack', 'skier', 'miner', 'firefighter', 'raincoat', 'pirate', 'diver', 'fisher', 'scientist', 'royal'] : ['classic'] } });
-    const s = E.save; for (let i = 1; i <= 60; i++) s.intro[i] = 1; s.strikeSeen = new Proxy({}, { get: () => 1 });
+    const LV = 33; // (old level 14, Icicle... on the 60-level road: 33 on the 111-level road, 2026-12-12)
+    const st = {}; for (let i = 1; i < LV; i++) st[i] = 3;
+    E.setSave({ unlocked: LV, stars: st, wallet: { coins: 400, henSkins: owned ? ['classic', 'santa', 'snowy', 'elf', 'reindeer', 'cocoa', 'farmer', 'lumberjack', 'skier', 'miner', 'firefighter', 'raincoat', 'pirate', 'diver', 'fisher', 'scientist', 'royal'] : ['classic'] } });
+    const s = E.save; for (let i = 1; i <= 111; i++) s.intro[i] = 1; s.strikeSeen = new Proxy({}, { get: () => 1 });
     const D = E.DR.dirState(s); D.tasteN = 3; D.winsToSkin = 99; D.dress = { wins: 30, last: 20, days: 2, winDay: 'old', day: '', n: 0, seen: [] }; D.xg = 1; // (the Christmas gift already given: this win is about the dress-up)
-    E.start(13); F(20);
+    E.start(LV - 1); F(20);
     for (let k = 0; k < 4 && E.G.screen === 'intro'; k++) { E.press(k % 2 ? 'inext' : 'go'); F(3); } if (E.G.screen === 'intro') E.G.screen = 'play'; F(2);
     E.step(1); for (const e of E.G.sim.aliveEggs()) E.G.sim.saveEgg(e);
     E.G.checkOverlaps = true;

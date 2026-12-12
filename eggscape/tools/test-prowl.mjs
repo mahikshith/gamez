@@ -5,6 +5,7 @@
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import { FURY } from '../src/sim/fury.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const busy = (S) => S.stun > 0 || S.wait > 0 || S.spit || S.duel || S.back > 0 || S.rival > 0 || S.strike > 0 || S.knock > 0;
@@ -28,7 +29,7 @@ const watch = (sim, secs, each) => {
   // held here with that rule off; the line after it holds what FURY does on the same level.)
   FURY.off = true;
   for (const mode of ['easy', 'medium', 'hard']) {
-    const sim = new Sim(LEVELS[6], { mode }), S = sim.snakes[0];
+    const sim = new Sim(LEVELS[from60(7) - 1], { mode }), S = sim.snakes[0];
     let hiss = 0, deep = 9, span = [9, -9];
     const worst = watch(sim, 45, (sim) => { for (const e of sim.events) if (e.type === 'snakeProwl') hiss++; sim.events.length = 0; if (S.inside) { deep = Math.min(deep, sim.chAt(S.rad)); if (hiss && sim.chAt(S.rad) === 3) { span[0] = Math.min(span[0], S.a); span[1] = Math.max(span[1], S.a); } } });
     ok(worst <= 1.5, `level 7 ${mode}: the snake never stands still (longest ${worst} s)`);
@@ -37,13 +38,13 @@ const watch = (sim, secs, each) => {
     ok((span[1] - span[0]) * S.rad > 1.5, `level 7 ${mode}: after its first hiss it paces along the ring (${((span[1] - span[0]) * S.rad).toFixed(1)} m)`);
   }
   FURY.off = false;
-  const sim = new Sim(LEVELS[6], { mode: 'medium' }), S = sim.snakes[0], C = sim.rings[2].gaps[0].curtain;
+  const sim = new Sim(LEVELS[from60(7) - 1], { mode: 'medium' }), S = sim.snakes[0], C = sim.rings[2].gaps[0].curtain;
   let hiss = 0, hole = -1, inAt = -1;
   for (let i = 0; i < 45 / DT && sim.state === 'play' && inAt < 0; i++) { sim.step(DT); for (const e of sim.events) { if (e.type === 'snakeProwl') hiss++; if (e.type === 'venomHole' && e.fury && hole < 0) hole = sim.t; } sim.events.length = 0; if (S.inside && sim.chAt(S.rad) < 3) inAt = sim.t; }
   ok(hiss >= 1 && hole > 0 && inAt > hole && C.alive, `level 7 medium with FURY: it prowls at the thorns, then melts plain wall (${hole.toFixed(1)} s) and comes in by its hole (${inAt.toFixed(1)} s); the thorns still stand`);
 }
 { // 2. the curtain turns with its ring: the snake follows it
-  const sim = new Sim(LEVELS[6], { mode: 'medium' }), S = sim.snakes[0], ring = sim.rings[2];
+  const sim = new Sim(LEVELS[from60(7) - 1], { mode: 'medium' }), S = sim.snakes[0], ring = sim.rings[2];
   watch(sim, 22, (sim) => { sim.events.length = 0; });
   const a0 = ring.body.getAngle();
   ring.held = true; ring.target = a0 + 1.6;
@@ -52,7 +53,7 @@ const watch = (sim, secs, each) => {
   ok(Math.abs(ring.body.getAngle() - a0) > 0.5 && off < 1.2, `the ring turned ${(ring.body.getAngle() - a0).toFixed(2)} rad: the snake is still at its curtain (${off.toFixed(2)} rad from it)`);
 }
 { // 3. the curtain gone: it goes in
-  const sim = new Sim(LEVELS[6], { mode: 'medium' }), S = sim.snakes[0];
+  const sim = new Sim(LEVELS[from60(7) - 1], { mode: 'medium' }), S = sim.snakes[0];
   watch(sim, 25, (sim) => { sim.events.length = 0; });
   sim.rings[2].gaps[0].curtain.alive = false;
   let t = 0; while (t < 12 && sim.chAt(S.rad) >= 3) { sim.step(DT); sim.events.length = 0; t += DT; }

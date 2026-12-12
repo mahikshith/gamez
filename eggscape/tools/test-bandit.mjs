@@ -11,6 +11,7 @@ import { Sim, DT, SCARE_S } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import { BAND } from '../src/sim/bandit.js';
 import { dyn, tellS, TELL_MIN } from '../src/data/dynamism.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 // 0.8.19 his telegraphs come from the dynamism table (data/dynamism.js): each lasts exactly its tellS, never under TELL_MIN
 const TELL = (base, mode) => tellS(base, dyn('raccoon', mode).tell);
 const tellOk = (d, base, mode) => d >= TELL_MIN - 1e-6 && Math.abs(d - TELL(base, mode)) < 0.04;
@@ -21,7 +22,7 @@ import { STRIKES } from '../src/data/strikes.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
-const L6 = LEVELS.find((L) => L.id === 6);
+const L6 = LEVELS.find((L) => L.id === from60(6));
 const M = (o, mode = 'medium') => o[mode] ?? o;
 
 // the outer ring turned so its first gap is at angle gap (deg, world); egg 0 resting on the outer channel floor at angle
@@ -470,12 +471,13 @@ function cranking(o = {}) { const sim = setup(o); until(sim, 'crank'); run(sim, 
 {
   const { KITS } = await import('../src/sim/kits.js');
   const { costumeOf } = await import('../src/render/costume.js');
-  const KL = LEVELS.filter((L) => L.kits);
-  const banned = new Set([1, 2, 3, 4, 5, 6, 9, 25, 26, 27, 28, 29, 30, 49, 52]);
+  const { isTrail } = await import('../src/road.js');
+  const KL = LEVELS.filter((L) => L.kits && !isTrail(L.id)); // (the core road's: a trail level REMIXED on a vault keeps that vault's own villains, kits too)
+  const banned = new Set([1, 2, 3, 4, 5, 6, 9, 25, 26, 27, 28, 29, 30, 49, 52].map(from60));
   const worlds = KL.map((L) => L.world);
   ok(KL.length >= 1 && KL.length <= 5 && new Set(worlds).size === worlds.length && KL.every((L) => !banned.has(L.id) && !L.water && !L.shape && !L.raccoon), `the kits play in ${KL.map((L) => 'L' + L.id).join(', ')}: at most five, one per world, never L1-6, the frog's, Volcano, underwater or shaped vaults`);
   ok(KL.every((L) => costumeOf(L.theme) !== 'bow') && new Set(KL.map((L) => costumeOf(L.theme))).size === KL.length, `each wears its world's costume (${KL.map((L) => costumeOf(L.theme)).join(', ')})`);
-  const KLV = KL.find((L) => L.id === 19) || KL[0];
+  const KLV = KL.find((L) => L.id === from60(19)) || KL[0];
   const lvK = { ...KLV, icicles: undefined, kits: { ...KLV.kits, n: undefined, delay: 1 } }; // (no falling ice: the kits alone; the mode's own number of kits)
   ok(KL.every((L) => new Sim(L, { mode: 'medium' }).kit.n === (L.kits.n || KITS.n.medium)), `a level may set its number of kits (${KL.map((L) => 'L' + L.id + ' ' + new Sim(L, { mode: 'medium' }).kit.n).join(', ')})`);
   // the outer ring turned so no gap is near the bottom; egg 0 resting on the outer floor at angle egg (deg)

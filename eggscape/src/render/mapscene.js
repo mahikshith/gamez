@@ -17,6 +17,7 @@ import { drawChick } from './characters.js';
 import { drawSnake } from './snake.js';
 import { drawHenAnim } from './hen.js';
 import { drawEggFriend } from './title.js';
+import { ROAD_N, WORLD_N, START, worldOfIdx, coreIdx, colOfIdx, trailN, TRAIL_AT } from '../road.js'; // 2026-12-12 22:36: uneven worlds
 import * as BEY from './mapbeyond.js'; // 0.8.25 the map's end: clouds, more road, half-seen worlds (mapbeyond.js)
 import { drawCrawler } from './crawlers.js';
 import { PLACE as FARM_PLACE, freeLandmarks, farmProp, chestSpot, chestsOf, lmArt as lmArtOf } from './mapfarm.js'; // 0.8.7: World 1 is one painted farm with landmark stops
@@ -37,7 +38,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const ss = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 function rng(seed) { let s = (seed * 9301 + 49297) % 233280 || 1; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
 
-export const NW = 10, PER = 10, COLS = 6;
+export const NW = WORLD_N, COLS = 6;
 // per-stop height fractions inside a band (bottom to top); the strip under the first stop holds the world sign / gate.
 // 0.8.17: six stops, the first and the last where the five stood, evenly between. 2026-12-12 (the 100-level road): a world
 // has ten levels; six stand on the road's column (its first four, its last two) and its four TRAIL levels (5..8) stand in
@@ -45,8 +46,8 @@ export const NW = 10, PER = 10, COLS = 6;
 // The column's gap there is wider: the loop's two forks (out, and back in) sit in it, a road's width and more apart.
 const STOP_FY = [0.86, 0.72, 0.58, 0.44, 0.235, 0.095], STEP_FY = 0.14;
 // a level's place in its world (0..9) -> its slot on the column (0..5), or -1 for a trail level (it stands in the side room)
-export const colOf = (k) => (k < 4 ? k : k >= 8 ? k - 4 : -1);
-const TRAIL_FY = [0.4, 0.36, 0.32, 0.28]; // (a trail level's stand-in spot on the column, for a layout with no side room: tools)
+export const colOf = colOfIdx; // (2026-12-12 22:36: by level INDEX now, road.js: worlds are uneven)
+const TRAIL_FY = (k, n) => 0.4 - (0.12 * k) / Math.max(1, n - 1); // (a trail level's stand-in spot on the column, for a layout with no side room: tools)
 
 // ------------------------------------------------------------------ the look of each world
 // ground: band top/bottom colours; road: fill, edge, dash; sky: whether the band's upper part is sky (open worlds)
@@ -67,8 +68,8 @@ export const WORLD_LOOK = [
 // L = mapLayout({ W, A, u, n }): bandH, total height H, band tops, the road's x at any map y, every stop's (x, y),
 // and place() for scenery: a spot beside the road (never on it).
 export function mapLayout(o) {
-  const { A, u } = o, n = o.n || NW * PER, S = Math.max(0, Math.round(o.side || 0)); // S: the side room on each side (2026-12-10 the continuous map: the trails wind there)
-  const nw = Math.ceil(n / PER);
+  const { A, u } = o, n = o.n || ROAD_N, S = Math.max(0, Math.round(o.side || 0)); // S: the side room on each side (2026-12-10 the continuous map: the trails wind there)
+  const nw = worldOfIdx(n - 1) + 1;
   const BH = Math.round(A.w > A.h * 1.25 ? clamp(540 * u, 480, 900) : clamp(Math.max(640 * u, (A.h - 200 * u) * 0.95), 560, 1100)); // landscape: shorter worlds, more stops on screen
   const TOP = Math.round(Math.max(BH * 2.6, 1500 * u)), BOT = 120 * u; // room above World 10 (0.8.25: the beyond, clouds and more worlds; it scrolls) and below World 1 (the start)
   const H = TOP + nw * BH + BOT;
@@ -79,7 +80,7 @@ export function mapLayout(o) {
   const bandTop = (w) => TOP + (nw - 1 - w) * BH;
   const pathX = (y) => cx + amp * Math.sin(((H - y) / period) * TAU + 0.5);
   const stops = [];
-  for (let i = 0; i < n; i++) { const w = Math.floor(i / PER), k = i % PER, c = colOf(k), y = bandTop(w) + BH * (c >= 0 ? STOP_FY[c] : TRAIL_FY[k - 4]); stops.push(c >= 0 ? { x: pathX(y), y, w, k } : { x: pathX(y), y, w, k, trail: 1 }); } // (a trail level's spot is its loop's, once maptrail.js trailPlan lays it)
+  for (let i = 0; i < n; i++) { const w = worldOfIdx(i), k = i - START[w], c = colOfIdx(i), y = bandTop(w) + BH * (c >= 0 ? STOP_FY[c] : TRAIL_FY(k - TRAIL_AT, trailN(w))); stops.push(c >= 0 ? { x: pathX(y), y, w, k } : { x: pathX(y), y, w, k, trail: 1 }); } // (a trail level's spot is its loop's, once maptrail.js trailPlan lays it)
   const clear = roadW * 0.5 + stopR + 14 * u;
   // a spot for a prop of height h whose foot is at fy (0 = band top, 1 = band bottom): left or right of the road,
   // whichever side has more room unless asked; fx 0..1 across that free strip
@@ -95,8 +96,8 @@ export function mapLayout(o) {
     const x = b >= a ? lerp(a, b, s < 0 ? 1 - fx : fx) : (a + b) / 2;
     return { x, y, side: s, room: Math.max(0, b - a) + 2 * wHalf, fit: b >= a };
   }
-  const colIdx = (w, c) => w * PER + (c < 4 ? c : c + 4); // column slot c (0..5) of world w -> its level index
-  return { BH, H, TOP, BOT, FOOT, nw, n, amp, period, roadW, stopR, bandTop, pathX, stops, place, u, A, cx, W: o.W, per: PER, cols: COLS, colIdx, stepFY: STEP_FY, S, x0: -S, x1: o.W + S }; // x0..x1: the whole ground (the screen's column, and the side rooms either side)
+  const colIdx = coreIdx; // column slot c (0..5) of world w -> its level index (road.js)
+  return { BH, H, TOP, BOT, FOOT, nw, n, amp, period, roadW, stopR, bandTop, pathX, stops, place, u, A, cx, W: o.W, cols: COLS, colIdx, stepFY: STEP_FY, S, x0: -S, x1: o.W + S }; // x0..x1: the whole ground (the screen's column, and the side rooms either side)
 }
 
 // ------------------------------------------------------------------ painting kit (static)
@@ -1068,7 +1069,7 @@ export function mapRelease(keepWorld = -1) {
   if (BEYC.cv) { freeCanvas(BEYC.cv); BEYC.cv = null; BEYC.key = ''; }
   for (const [k, e] of cache) if (e.w !== keepWorld) { freeCanvas(e.canvas); cache.delete(k); }
   for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); }
-  freeLandmarks(keepWorld, PER);
+  freeLandmarks(keepWorld);
   freeThieves(); freeSalamanders(); freeStops(); // 0.8.12: the Vault's thieves and the Volcano's salamanders are stamped from small pictures
 }
 // 2026-11-19 Low graphics: a band's creatures are painted onto their own canvas 12 times a second (bands take turns)

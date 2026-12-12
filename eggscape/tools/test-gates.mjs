@@ -13,8 +13,12 @@ const G = M.GATE, spots = M.gateSpots(LEVELS.length, PER_ENV);
 const step = (rec, o) => M.gateStep(rec, { hot: 1, adaptive: true, soft: {}, stars: 0, ...o });
 
 // ---- where the gates stand
-ok(spots[0] === 3 && spots[1] === PER_ENV && spots.every((g, i) => i === 0 || g - spots[i - 1] === 3), `a gate every three levels: before level ${spots.slice(0, 5).map((g) => g + 1).join(', ')} ... (${spots.length} gates)`);
-ok(spots.filter((g) => g % PER_ENV === G.mid).length === LEVELS.length / PER_ENV && spots.filter((g) => g % PER_ENV === 0).length === LEVELS.length / PER_ENV - 1, 'a mid gate in every world (before its 4th level) and a world gate before every world but the first');
+// 2026-12-12 (the 111-level road, worlds of uneven size: a world's trail runs between its 4th level and its last two): a
+// world gate before every world but the first and a mid gate before every world's 4th level, and nothing in between
+// (the trail's levels open one after another: mykee 20:40, no lock on them)
+const S = PER_ENV, want = []; for (let k = 0; k < S.length - 1; k++) { if (k) want.push(S[k]); want.push(S[k] + 3); }
+ok(Array.isArray(S) && S[S.length - 1] === LEVELS.length && JSON.stringify(spots) === JSON.stringify(want), `a gate before every world and before its 4th level: before level ${spots.slice(0, 5).map((g) => g + 1).join(', ')} ... (${spots.length} gates)`);
+ok(spots.filter((g) => M.isMidGateAt(g, S)).length === S.length - 1 && spots.filter((g) => M.isWorldGate(g, S)).length === S.length - 2, 'a mid gate in every world (before its 4th level) and a world gate before every world but the first');
 ok([0, 1, 1.5, 2, 3, 4].every((h) => M.gateBase(3, M.gateRate(h)) === 0 && M.gateBase(3, G.flat) === 0) && spots.filter((g) => g <= 5).length === 1, "world 1's mid gate (before level 4) asks nothing: the first five levels stay free of gates");
 
 // ---- the need per heat band

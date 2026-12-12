@@ -417,8 +417,9 @@ export function openChest(wallet, chest, o = {}) {
 // The chick that joins at the next level (strikes.js unlock = boss + 1) is shown in it as part of the reward.
 // 0.8.17: the bosses of the 60-level road (5, 12, 18 .. 60: road.js bossOf)
 export const BOSS_TREASURE_IDS = Array.from({ length: WORLD_N }, (_, w) => bossOf(w));
-BOSS_TREASURE_IDS.splice(1, 0, 6); // 0.8.17 bandit: world 1's second boss (L6, Bandit the raccoon) has a chest too
-const EXTRA_CHEST = { 6: { booster: 'time' } }; // 0.8.17 bandit: his chest (world 1 has two): the world's coins, a different booster, a charge
+const RAID = bossOf(0) + 1; // Midnight Raid, the level after the weasel (6 on the 60-level road, 15 on the 111-level one)
+BOSS_TREASURE_IDS.splice(1, 0, RAID); // 0.8.17 bandit: world 1's second boss (Bandit the raccoon) has a chest too
+const EXTRA_CHEST = { [RAID]: { booster: 'time' } }; // 0.8.17 bandit: his chest (world 1 has two): the world's coins, a different booster, a charge
 const TREASURE_BOOSTS = ['stone', 'time', 'golden', 'rewind', 'sponge', 'nest', 'snips', 'golden', 'time', 'stone'];
 export function bossTreasure(bossId) {
   if (!BOSS_TREASURE_IDS.includes(bossId)) return null;

@@ -14,7 +14,7 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   await p.goto(`http://localhost:${srv.address().port}/`);
   await p.waitForFunction(() => window.__egg && ['title', 'levels', 'play'].includes(__egg.G.screen), null, { timeout: 60000 });
   const ev = (f, a) => p.evaluate(f, a), pre = tag + ': ';
-  const open = (won) => ev((won) => { const E = __egg, st = {}; for (let i = 1; i <= won; i++) st[i] = 3; E.setSave({ unlocked: Math.min(60, won + 1), stars: st, wallet: { coins: 300 }, calm: true }); window.requestAnimationFrame = () => 0; window.F = (k) => { for (let i = 0; i < k; i++) E.frame(1 / 30); }; E.G.mapFin = null; E.G.screen = 'levels'; E.G.screenT = 0; E.G.mscroll.seenT = Infinity; F(12); E.save.calm = false; E.G.mapFin = null; delete E.save.finaleSeen; E.G.screenT = 0; F(3); /* (calm files the star trails' puzzle news at once: no puzzle show holds the camera here) */ window.HAS = (id) => E.ui.buttons.some((q) => q.id === id); }, won);
+  const open = (won) => ev((won) => { const E = __egg, st = {}; for (let i = 1; i <= won; i++) st[i] = 3; E.setSave({ unlocked: Math.min(111, won + 1), stars: st, wallet: { coins: 300 }, calm: true }); window.requestAnimationFrame = () => 0; window.F = (k) => { for (let i = 0; i < k; i++) E.frame(1 / 30); }; E.G.mapFin = null; E.G.screen = 'levels'; E.G.screenT = 0; E.G.mscroll.seenT = Infinity; F(12); E.save.calm = false; E.G.mapFin = null; delete E.save.finaleSeen; E.G.screenT = 0; F(3); /* (calm files the star trails' puzzle news at once: no puzzle show holds the camera here) */ window.HAS = (id) => E.ui.buttons.some((q) => q.id === id); }, won);
   await open(40);
   ok(await ev(() => { const L = __egg.G.mapL; return L.TOP > L.BH * 1.2 && L.TOP < L.H; }), pre + 'above World 10 the map goes on (the beyond is over a screen tall)');
   await ev(() => { __egg.G.mscroll.y = 0; F(40); }); // (as a long drag up would leave it)
@@ -22,9 +22,9 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   ok(await ev(() => __egg.ui.rects.some((q) => q.tag === 'levels:title') && __egg.ui.texts !== null), pre + 'the header still names a world up there');
   await ev(() => { __egg.press('map:beyond'); F(5); });
   ok(await ev(() => !__egg.G.mapFin && !!(__egg.G.toast || (__egg.G.toasts || []).length)), pre + 'a tap in the clouds before the end: a word that more is up here, no finale');
-  await open(60); await ev(() => F(60));
+  await open(111); await ev(() => F(60)); // (2026-12-12: the road ends at 111)
   ok(await ev(() => !!__egg.G.mapFin), pre + 'the last level won: the finale starts by itself');
-  ok(await ev(() => !HAS('lv:59') && !HAS('settings')), pre + 'nothing else on the map is tapped while it plays');
+  ok(await ev(() => !HAS('lv:110') && !HAS('settings')), pre + 'nothing else on the map is tapped while it plays');
   await ev(() => F(60));
   ok(await ev(() => { const L = __egg.G.mapL, S = __egg.G.mscroll; return S.y < L.TOP; }), pre + 'the camera has climbed into the clouds');
   await ev(() => { __egg.press('fin:skip'); F(20); });

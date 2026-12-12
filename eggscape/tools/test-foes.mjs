@@ -8,6 +8,7 @@ import { SAL, BRAIN, GECKO, BITE, FACE, SHAKE } from '../src/sim/salamander.js';
 import { THORN } from '../src/sim/thornback.js';
 import { dyn } from '../src/data/dynamism.js';
 import { LEVELS } from '../src/data/levels.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
@@ -188,7 +189,7 @@ for (const sp of ['gecko', 'thornback']) {
 {
   const fold = (C) => { let m = 0, s = 0; for (let i = 2; i < C.pts.length; i++) { const a0 = C.pts[i - 2], a1 = C.pts[i - 1], a2 = C.pts[i]; s = Math.max(s, Math.hypot(a2.x - a1.x, a2.y - a1.y)); const a = Math.atan2(a1.y - a0.y, a1.x - a0.x), b = Math.atan2(a2.y - a1.y, a2.x - a1.x); m = Math.max(m, Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))); } return [(m * 180) / Math.PI, s]; };
   for (const id of [18, 24, 25, 31]) for (const pw of ['pepper', 'spin', 'twister']) {
-    const sim = new Sim(LEVELS.find((l) => l.id === id), { mode: 'medium' });
+    const sim = new Sim(LEVELS.find((l) => l.id === from60(id)), { mode: 'medium' });
     while (sim.t < 6 && sim.state === 'play') sim.step();
     const e = sim.aliveEggs()[0];
     if (pw === 'twister') { sim.p2Take(e, 'pepper'); sim.p2Take(e, 'spin'); } else sim.p2Take(e, pw);
@@ -215,7 +216,7 @@ for (const sp of ['gecko', 'thornback']) {
 }
 // the thorn-back's spike roll (L24): lined up in his channel, he curls (the tell), rolls, then hits the egg or bonks
 {
-  const sim = new Sim(LEVELS.find((l) => l.id === 24), { mode: 'medium' });
+  const sim = new Sim(LEVELS.find((l) => l.id === from60(24)), { mode: 'medium' });
   run(sim, 14);
   const S = sim.sals.find((C) => C.role === 'spike' && C.pts.length > 2) || sim.sals.find((C) => C.pts.length > 2);
   const ch = 2; putSal(sim, ch, -150, 1, S); putEgg(sim, ch, -150 + (2.2 / sim.salMid(ch)) * (180 / Math.PI)); S.rcd = 0; S.bored = 0; S.dropT = 9;
@@ -226,7 +227,7 @@ for (const sp of ['gecko', 'thornback']) {
 }
 // the chameleon's vanish: far from any orb he fades to a ghost and pops back near one (chamFade, chamPop)
 {
-  const sim = new Sim(LEVELS.find((l) => l.id === 31), { mode: 'medium' });
+  const sim = new Sim(LEVELS.find((l) => l.id === from60(31)), { mode: 'medium' });
   const evs = run(sim, 40);
   const f = evs.filter((x) => x.type === 'chamFade'), p = evs.filter((x) => x.type === 'chamPop');
   ok(f.length >= 1 && p.length >= 1 && p[0].at > f[0].at, `vanish: L31 ${f.length} fades, ${p.length} pops in 40 s`);

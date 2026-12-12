@@ -12,6 +12,7 @@ import { Sim, DT } from '../src/sim/sim.js';
 import { CREEP } from '../src/sim/creeper.js';
 import { LEVELS } from '../src/data/levels.js';
 import { villainKinds, VILLAIN_INFO } from '../src/data/villain-info.js';
+import { from60, isTrail } from '../src/road.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
@@ -225,23 +226,25 @@ const hold = (sim) => { const e = sim.eggs[0]; if (e.body) { put(sim, e, 2, 90);
 {
   const with_ = LEVELS.filter((L) => L.rings.some((r) => r.creep));
   ok(with_.length >= 5, `moving thorns are in ${with_.length} levels (${with_.map((L) => 'L' + L.id).join(' ')})`);
-  ok(with_.every((L) => L.id > 5 && L.id !== 23 && ![25, 27, 29, 30].includes(L.id)), 'never in levels 1-5 or level 23; L25, L27, L29, L30 are left alone');
+  // 2026-12-12 (the 111-level road: the Farm's Sunflower Trail is levels 5-13, required; mykee 22:38 "let them try"): the
+  // core road keeps its rule (never in its first five or in old L23, L25, L27, L29, L30: from60 gives their ids now), and
+  // the first meeting of all is the trail's first level, level 5, a young thorn
+  const core = with_.filter((L) => !isTrail(L.id)), bar = [23, 25, 27, 29, 30].map(from60);
+  ok(core.every((L) => L.id > from60(5) && !bar.includes(L.id)) && with_.every((L) => L.id > 4), 'never in levels 1-4; on the core road never before old level 6 nor in old L23, L25, L27, L29, L30');
   const first = with_[0];
-  ok(first && first.world === 2, `its first level is in world 2 (L${first && first.id})`);
+  ok(first && first.id === 5 && isTrail(first.id), `its first level is the Farm trail's first, level 5 (L${first && first.id})`);
   if (first) {
     const c = first.rings.find((r) => r.creep).creep;
     ok(c.v <= 0.35 && c.a1 - c.a0 <= 40 && c.rest >= 1.4, `its first appearance is gentle (v ${c.v} m/s, groove ${c.a1 - c.a0} deg, rest ${c.rest} s)`);
-    // 0.8.23 (mykee 2026-12-03 19:33: the hurdles are to be seen within the first ten levels): the first meeting moved
-    // from level 11 to level 10, which also brings Coco. So the rule "its first level introduces nothing else" is now:
-    // the young thorn stands on the OUTERMOST ring and waits, the level's own new thing is met first, deeper in; and the
-    // second meeting (level 11, a young one too) is the level that introduces nothing else.
-    const ri = first.rings.findIndex((r) => r.creep);
-    ok(c.baby === 1 && first.id <= 10, `its first level marks it a baby (only shoves), within the first ten levels (L${first.id})`);
-    ok(ri === first.rings.length - 1 && c.delay >= 4, `on a level that brings something else new it stands on the outermost ring and waits ${c.delay} s (ring ${ri + 1} of ${first.rings.length})`);
+    ok(c.baby === 1, `its first level marks it a baby (only shoves) (L${first.id})`);
   }
-  const babies = with_.filter((L) => L.rings.some((r) => r.creep && r.creep.baby));
-  ok(babies.length === 2 && babies[0] === with_[0] && babies[1] === with_[1], `only the first two meetings are babies (${babies.map((L) => 'L' + L.id).join(', ')})`);
-  ok(with_[1] && !with_[1].intro, `the second meeting introduces nothing else (L${with_[1] && with_[1].id})`);
+  // the core road's own first meeting (old level 10, which also brings Coco): the young thorn on the OUTERMOST ring, waiting
+  const cf = core[0];
+  if (cf) { const ri = cf.rings.findIndex((r) => r.creep), c = cf.rings[ri].creep; ok(cf.id === from60(10) && c.baby === 1 && ri === cf.rings.length - 1 && c.delay >= 4, `on the core road's first (L${cf.id}, old L10), a level that brings something else new, it stands on the outermost ring and waits ${c.delay} s (ring ${ri + 1} of ${cf.rings.length})`); }
+  // (a trail level dealt on a vault keeps that vault's own young thorn: the core road's rule is about the core road)
+  const babies = core.filter((L) => L.rings.some((r) => r.creep && r.creep.baby));
+  ok(babies.length === 2 && babies[0] === core[0] && babies[1] === core[1], `on the core road only the first two meetings are babies (${babies.map((L) => 'L' + L.id).join(', ')})`);
+  ok(core[1] && !core[1].intro, `the core road's second meeting introduces nothing else (L${core[1] && core[1].id})`);
   for (const w of [2, 3, 4, 5, 6, 7, 8, 9, 10]) { const L = with_.filter((q) => q.world === w); ok(L.length >= 1, `world ${w}: ${L.map((q) => 'L' + q.id).join(', ') || 'none'}`); }
   for (const L of with_) {
     ok(villainKinds(L).includes('creeper'), `L${L.id}: the level card lists the moving thorn`);

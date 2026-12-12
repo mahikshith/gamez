@@ -12,14 +12,14 @@ import { FONT } from '../ui/ui.js';
 import { chestSpot, chestsOf, lmArt, farmPlan } from './mapfarm.js';
 import { gateSpot, signSpot, brightStar, roadCols, PLACES, WORLD_LOOK, bandBoxes } from './mapscene.js';
 import { SIDE } from '../side.js';
-import { bossOf, TRAIL_AT } from '../road.js';
+import { bossOf, TRAIL_AT, START, placeOfIdx } from '../road.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ss = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const area = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
-const PLAN_KEY = { 0: '_farm', 3: '_cave', 4: '_volc', 6: '_thieves' }; // where each painted world keeps its plan (its props)
+const PLAN_KEY = { 0: '_farm', 3: '_cave', 4: '_volc', 6: '_vault' }; // where each painted world keeps its plan (its props)
 
 // the door's radius and its box round the centre (the bob, the "II" tag above, the star plate below)
 export const doorR = (L) => clamp(L.stopR * 1.0, 26 * L.u, 36 * L.u);
@@ -30,7 +30,7 @@ export function blockers(L, w, o = {}) {
   const u = L.u, out = [], soft = [];
   for (let j = 0; j < L.stops.length; j++) {
     const st = L.stops[j]; if (Math.abs(st.w - w) > 1 || (st.trail && st.side == null)) continue; // (a trail stop not yet on its loop: maptrail.js lays it)
-    const b = (j + 1) % (L.per || 10) === 0 ? 1.22 : 1, rx = Math.max(37 * u * b, 30) + 6 * u; // (a stop's touch box is at least 48 px wide)
+    const b = START.includes(j + 1) ? 1.22 : 1, rx = Math.max(37 * u * b, 30) + 6 * u; // (a stop's touch box is at least 48 px wide)
     out.push({ x0: st.x - rx, x1: st.x + rx, y0: Math.min(st.y - L.stopR * 2.2, st.y - 100 * u), y1: st.y + Math.max(44 * u * b, 30), stop: j }); // the nest, its badge and plate, the hen in it
   }
   for (const k of [w, w + 1]) {
@@ -45,6 +45,7 @@ export function blockers(L, w, o = {}) {
     for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m); out.push({ x0: r.x0 - 2 * u, x1: r.x1 + 2 * u, y0: r.y0 + 8 * u, y1: r.y1, lm: 1 }); } } // (lm: may be covered a little where nothing else fits; 2026-12-09: the full width and a hair of air, so a door beside a barn never touches its wall)
     const plan = L[PLAN_KEY[w]];
     for (const p of (plan && plan.props) || []) if (p.box) soft.push(p.box);
+    if (o.wet && P.wet) out.push(...P.wet(L)); // 2026-12-12: the lava river, for the trail loop (maptrail.js)
   }
   return { out, soft };
 }
@@ -118,7 +119,7 @@ export function sidePlan(L) {
   for (const q of SIDE) {
     const i = q.i, st = L.stops[i];
     if (!st) continue;
-    const w = q.w, top = L.bandTop(w), { out: hard, soft } = blockers(L, w);
+    const w = q.w, top = L.bandTop(w), { out: hard, soft } = blockers(L, w, { wet: true }); // (2026-12-12: and off the Volcano's lava)
     let best = null;
     // candidates: out from the road along its normal (the road runs steep on a phone, nearly flat on a phone on its side),
     // half way between the two stops first. strict 2: clear of everything; 1: may cross a landmark's corner; 0: may cross
@@ -126,7 +127,7 @@ export function sidePlan(L) {
     for (const strict of [2, 1, 0, -1]) { // (-1: the last resort, the door may stand a little into the next band)
       if (best) break;
       const bandLo = strict < 0 ? -0.12 : 0.03, bandHi = strict < 0 ? 1.1 : 0.95;
-      for (const j of [i + 2, i + 1].filter((j) => j % (L.per || 10) <= TRAIL_AT - 2)) { // (2026-12-12: it joins the road again before the world's 4th stop, where the trail loop leaves)
+      for (const j of [i + 2, i + 1].filter((j) => placeOfIdx(j) <= TRAIL_AT - 2)) { // (2026-12-12: it joins the road again before the world's 4th stop, where the trail loop leaves)
         const en = L.stops[j]; if (!en || en.w !== w) continue;
         const S = { x: st.x, y: st.y }, E = { x: en.x, y: en.y };
         const C = []; // the spots to try: out along the road's normal from points between the two stops (each ray stops at the screen's or the band's edge)
@@ -437,9 +438,9 @@ export function mapAudit(L, w) {
     if (q) {
       const own = [q.i, q.j].map((k) => L.stops[k]), mine = q.t.map((k) => L.stops[k]);
       for (let k = 0; k < q.P.length; k += 2) {
-        const p = q.P[k]; if (own.some((st) => Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 2.4)) continue; // (where it leaves the road beside its stop)
-        const near = mine.map((st, n) => (Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 3 ? q.t[n] + 1 : 0)).filter(Boolean); // (its own nests stand on it)
-        B.push({ n: 'arm', near, mine: q.t.map((t) => t + 1), x0: p.x - hw, x1: p.x + hw, y0: p.y - hw, y1: p.y + hw });
+        const p = q.P[k]; if (own.some((st) => Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 3.2)) continue; // (where it leaves the road beside its stop, a Y beside the nest)
+        const near = mine.map((st, n) => (Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 3 ? q.t[n] + 1 : 0)).filter(Boolean); // (its own nests stand on it; mine: it runs under the hens of its own stops and of the two it leaves and joins beside)
+        B.push({ n: 'arm', near, mine: [...q.t, q.i, q.j].map((t) => t + 1), x0: p.x - hw, x1: p.x + hw, y0: p.y - hw, y1: p.y + hw });
       }
     }
   }

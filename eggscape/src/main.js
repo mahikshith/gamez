@@ -170,7 +170,7 @@ let save = defaultSave();
 const MODE_LIST = ['easy', 'medium', 'hard'];
 const sk = (id, mode = save.mode) => (mode === 'medium' ? String(id) : mode[0] + id);
 // star gates (I5): environment k (0-based) opens at GATE * k stars, counting each level's best over all modes
-const GATE = 7, PER_ENV = ROAD.PER_ENV; // 0.8.17: six levels a world (road.js)
+const GATE = 7, WSTART = ROAD.START, wStart = (k) => WSTART[k] ?? LEVELS.length; // 2026-12-12 22:36: uneven worlds (road.js START: the index each world begins at)
 const bestStarsOf = (id) => Math.max(0, ...MODE_LIST.map((m) => save.stars[sk(id, m)] || 0));
 // 2026-12-10 (tools/test-progress.cjs): a map stop shows the level's best stars over every mode, as the gates count them. It
 // showed only the current mode's row, so a level won on Medium read 0 stars while "Easy for this level" was on.
@@ -186,8 +186,8 @@ const bestTotal = () => LEVELS.reduce((a, L) => a + bestStarsOf(L.id), 0) + SQ.s
 const firstRun = () => !TEST && !allOpen() && bestTotal() === 0 && (save.unlocked || 1) <= 1;
 // 0.8.19: the home page shows PLAY alone only on the very first opening; from the second opening on (save.launches) it shows the regular options
 const homeBare = () => firstRun() && (save.launches || 0) <= 1;
-const envOf = (i) => Math.floor(i / PER_ENV);
-const envNeed = (k) => (TEST ? 0 : gateNeed(k * PER_ENV)); // 0.8.21 gates821: the world gate is a star gate like the rest (MINT.gateStep: the need this player has); was MINT.worldNeed (1.4 a level for everyone)
+const envOf = (i) => ROAD.worldOfIdx(i);
+const envNeed = (k) => (TEST ? 0 : gateNeed(wStart(k))); // 0.8.21 gates821: the world gate is a star gate like the rest (MINT.gateStep: the need this player has); was MINT.worldNeed (1.4 a level for everyone)
 // a world gate opens by stars, or for coins (2026-11-15: "or they can buy with the coins they earn"); a tester switch opens all.
 // 0.8.17 (mykee: "users cannot unlock a far distant world without unlocking the previous one"; the Mint): only the next
 // world, once the one before is open and its boss is won or skipped, for the stars it is missing. It was a flat 80 + 40 a
@@ -197,10 +197,10 @@ const envNeed = (k) => (TEST ? 0 : gateNeed(k * PER_ENV)); // 0.8.21 gates821: t
 // table, the same for everyone), paid once (save.tolls). Missing stars are quoted once for all (MINT.gateQuote: counted
 // against the flat need, never his heat). Unlock Everything opens every level: no toll (allOpen).
 const tollPaid = (k) => k <= 0 || !!(save.tolls && save.tolls[k]);
-const gateBuyNow = (k) => MINT.worldBuy(k, { stars: bestTotal(), need: envNeed(k), perEnv: PER_ENV, coins: save.wallet.coins, open: envOpen, bossPassed: envBoss, tollPaid: tollPaid(k), starsBought: !!(save.gates && save.gates[k]) || gateOk(k * PER_ENV) });
+const gateBuyNow = (k) => MINT.worldBuy(k, { stars: bestTotal(), need: envNeed(k), perEnv: WSTART, coins: save.wallet.coins, open: envOpen, bossPassed: envBoss, tollPaid: tollPaid(k), starsBought: !!(save.gates && save.gates[k]) || gateOk(wStart(k)) });
 const GATE_COINS = (k) => { const B = gateBuyNow(k); return B.why === 'coins' ? B.price : 0; }; // what opening world k costs now: its toll, and the quote for stars it still misses
 // world k's boss (or its last level) is won or skipped: the next world may open
-const envBoss = (k) => { const Lw = LEVELS.slice(k * PER_ENV, (k + 1) * PER_ENV), b = Lw.find((L) => L.boss) || Lw[Lw.length - 1]; return !!b && (bestStarsOf(b.id) > 0 || SK.isSkipped(save, b.id)); };
+const envBoss = (k) => { const Lw = LEVELS.slice(wStart(k), wStart(k + 1)), b = Lw.find((L) => L.boss) || Lw[Lw.length - 1]; return !!b && (bestStarsOf(b.id) > 0 || SK.isSkipped(save, b.id)); };
 // Settings (2026-11-15): how fast the rings follow a finger, 0.6x .. 2x of the designed speed
 const RING_SPEEDS = [0.6, 0.8, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5]; // 2026-11-16 mykee: experienced players want even faster (300%; no extra tunnelling seen in a 3x wall-crossing check)
 const ringSpeed = () => (RING_SPEEDS.includes(+save.ringSpeed) ? +save.ringSpeed : RING_SPEED_DEFAULT);
@@ -213,7 +213,7 @@ const allOpen = () => TEST || UNLOCKED || (TESTER_OK && !!save.tester) || !!(sav
 function envOpen(k) {
   if (allOpen()) return true;
   const st = bestTotal();
-  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, envBoss) || !(gateOk(j * PER_ENV, st) || !!(save.gates && save.gates[j])) || !tollPaid(j)) return false;
+  for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, envBoss) || !(gateOk(wStart(j), st) || !!(save.gates && save.gates[j])) || !tollPaid(j)) return false;
   return true;
 }
 // a save from before the world toll (2026-12-05): every world open by the old rule stays open (its toll counts as paid),
@@ -221,18 +221,18 @@ function envOpen(k) {
 function tollMigrate() {
   save.tollV = 1;
   if (TEST || allOpen()) return;
-  const nW = Math.ceil(LEVELS.length / PER_ENV), all = {}; for (let k = 1; k < nW; k++) all[k] = 1;
+  const nW = ROAD.WORLD_N, all = {}; for (let k = 1; k < nW; k++) all[k] = 1;
   save.tolls = all;
   const keep = {}; for (let k = 1; k < nW && envOpen(k); k++) keep[k] = 1;
   save.tolls = keep;
 }
 // 0.8.21 gates821 (mykee, 2026-12-02: "star gates BETWEEN the levels, not only at the boss, with a buffer ... and the star
-// goals themselves should follow how the user plays"): a gate before every third level, the world gates (k * PER_ENV) and
-// a mid gate before each world's 4th level (k * PER_ENV + 3; world 1's asks nothing). The rule is MINT.gateStep (src/engine
+// goals themselves should follow how the user plays"): a gate before every third level, the world gates (road.js START[k]) and
+// a mid gate before each world's 4th level (START[k] + 3; world 1's asks nothing). The rule is MINT.gateStep (src/engine
 // /mint.js): its need is fixed when the player reaches it (save.gateNeed[level index]) from the Pacer's heat, and only ever
 // goes down. It reads stars, wins and losses only. The everything-unlocked build (allOpen) has no gate at all.
-const GATE_AT = MINT.gateSpots(LEVELS.length, PER_ENV);
-const isMidGate = (g) => g > 0 && g % PER_ENV === MINT.GATE.mid;
+const GATE_AT = MINT.gateSpots(LEVELS.length, WSTART);
+const isMidGate = (g) => MINT.isMidGateAt(g, WSTART);
 const gateRec = (g) => (save.gateNeed && save.gateNeed[g]) || null;
 // what gate g asks of this player: the need fixed when he reached it, else what it would ask him now
 function gateNeed(g) { if (TEST || allOpen()) return 0; const r = gateRec(g); return r ? r.n : MINT.gateBase(gateAt(g), MINT.gateRate(ENG.pacer.heat(save), save.adapt !== false)); }
@@ -260,7 +260,7 @@ function gateMigrate() {
   const st = bestTotal();
   for (const g of GATE_AT) {
     if (g >= (save.unlocked || 1)) break;
-    const k = g / PER_ENV, old = MINT.worldNeed(k, PER_ENV);
+    const k = WSTART.indexOf(g), old = MINT.worldNeed(k, WSTART);
     if (isMidGate(g) || st >= old || (save.gates && save.gates[k])) save.gateNeed[g] = { n: Math.min(old, gateNeed(g)), lc: {}, ok: 1 };
     else save.gateNeed[g] = { n: Math.min(old, gateNeed(g)), lc: {} };
   }
@@ -439,7 +439,7 @@ const ledger = (why) => ENG.sync(save, why, today());
 // CATALOGUE), and the Oracle's "something is waiting"
 function waitingCtx() {
   const total = bestTotal(), ch = E.chestFor(total, save.wallet.chests), on = SP.open(save), spins = on ? SP.banked(save) : 0, left = on ? SP.left(save) : 0, w = save.wallet;
-  let wk = -1; for (let k = 1; k < WORLDS.length && k * PER_ENV < LEVELS.length; k++) if (!envOpen(k)) { wk = k; break; } // the next world still behind its star gate
+  let wk = -1; for (let k = 1; k < WORLDS.length && wStart(k) < LEVELS.length; k++) if (!envOpen(k)) { wk = k; break; } // the next world still behind its star gate
   const nx = LEVELS[nextIdx()], won = (id) => bestStarsOf(id) > 0, att = save.dir && save.dir.att && nx ? save.dir.att[nx.id] : null;
   const bag = Object.keys(w.owned || {}).filter((b) => w.owned[b] > 0 && E.BOOSTERS[b]), stuck = nx && !won(nx.id) && att && att.streak >= 3 ? nx.id : 0;
   const adDay = save.adDay && save.adDay.n > 0 ? save.adDay.day : '';
@@ -1926,7 +1926,7 @@ async function press(id) {
       if (G.li === -3 && (G.screen === 'pause' || G.screen === 'play')) { luckyEnd(); break; } // leaving a run's vault in play ends the run (the chest stays his)
       if (G.li === -3 && G.screen === 'intro') { luckyOpen(); break; } // from a run vault's card: back to the run's page, nothing lost
       if (G.screen !== 'title' && G.demo && G.level === G.demo) { setScreen('practice'); break; } // a practice vault goes back to the Practice screen, where it was opened
-      G.world = clamp(envOf(nextIdx()), 0, Math.ceil(LEVELS.length / ROAD.PER_ENV) - 1);
+      G.world = clamp(envOf(nextIdx()), 0, ROAD.WORLD_N - 1);
       setScreen('levels');
       break;
     case 'go': {
@@ -3253,13 +3253,13 @@ const bossTreasureName = (L) => { const n = bossCalled(L).replace(/^The /, ''); 
 // world's new villains, so the reward points at the levels ahead. Bosses 36-60 add no free chick: the shop's premium
 // chicks are offered instead (one button, never a popup).
 const bossBeaten = (id) => bestStarsOf(id) > 0;
-function newKindsFor(w) { // villains that first appear in world w (its PER_ENV levels), in order of appearance
+function newKindsFor(w) { // villains that first appear in world w (its levels), in order of appearance
   const seen = new Set(), out = [];
   for (const Lv of LEVELS) {
     const ks = villainKinds(Lv).filter((k) => hasPortrait(k) || VILLAIN_INFO[k]);
-    const inW = Lv.id > w * ROAD.PER_ENV && Lv.id <= (w + 1) * ROAD.PER_ENV;
+    const inW = Lv.id > wStart(w) && Lv.id <= wStart(w + 1);
     for (const k of ks) { if (inW && !seen.has(k) && !out.includes(k)) out.push(k); }
-    if (Lv.id <= w * ROAD.PER_ENV) ks.forEach((k) => seen.add(k));
+    if (Lv.id <= wStart(w)) ks.forEach((k) => seen.add(k));
   }
   return out;
 }
@@ -11768,7 +11768,7 @@ function bossStage(x, y, w, h, s) { // (frame818: a dark red pool, no box)
 }
 
 // first level of a world, first visit: its intro line rides on the level card (one card, no extra tap)
-function worldOpener(L) { return !!(L && L.intro && !L.boss && G.li >= 0 && (L.id - 1) % ROAD.PER_ENV === 0 && !save.intro[L.id]); }
+function worldOpener(L) { return !!(L && L.intro && !L.boss && G.li >= 0 && (L.id - 1 === 0 || ROAD.isWorldStart(L.id - 1)) && !save.intro[L.id]); }
 function drawIntro() {
   const L = G.level, C = ui.C;
   const acc = /^#[0-9a-f]{6}$/i.test(G.theme.palette.accent || '') ? G.theme.palette.accent : '#ee5a36';
@@ -16398,7 +16398,7 @@ function mapFocusWorld(w) {
   G.mapFocusX = 0;
   if (envOf(nx) === w && envOpen(w)) { mapFocusY(L.stops[nx].y, 0.55); const cx = spotCamX(L, L.stops[nx]); if (cx != null) G.mscroll.x = G.mapFocusX = cx; return; } // (2026-12-12: her nest may be on the trail loop, in the side room)
   if (!envOpen(w)) mapFocusY(L.bandTop(w) + L.BH * 0.9, 0.62); // the gate card
-  else mapFocusY(L.stops[Math.min(LEVELS.length - 1, w * ROAD.PER_ENV)].y, 0.62);
+  else mapFocusY(L.stops[Math.min(LEVELS.length - 1, wStart(w))].y, 0.62);
 }
 // 0.8.25 the map's end: its finale (see drawLevels). Times in s from its start: the camera climbs (0-1.9), the clouds part
 // (1.3-2.5), the island rises (1.9-3.0), confetti (2.5), the card (3.0); its button closes it all again (0.9 s)
@@ -16745,7 +16745,7 @@ function drawLevels() {
   const PL = MS.PLACES;
   const placeW = Object.keys(PL).map(Number).sort((a, b) => b - a);
   for (const w of placeW) {
-    const Pz = PL[w], i0 = w * ROAD.PER_ENV;
+    const Pz = PL[w], i0 = wStart(w);
     for (let k = Math.min(LEVELS.length - i0, Pz.landmarks.length) - 1; k >= 0; k--) {
       const m = Pz.stop(L, k), i = m ? m.gi : i0 + k; // (0.8.17: a landmark stands by its own stop, not always the k-th)
       if (!m || L.stops[i].w !== w || m.y - sy - 230 * u > VBz || m.y - sy + 60 * u < VTz) continue;
@@ -16889,8 +16889,8 @@ function drawLevels() {
     // coins (0.8.17): its coin button hangs under the board (not before level 3 is won); farther worlds show the board only
     // coins open a world only when it may open right now (envReady on the coin branch: the world before is open and its boss
     // won or skipped; until that merges, the same rule inline) and stars alone do not already open it (price 0)
-    const bi = Math.min(LEVELS.length, w * PER_ENV) - 1, ready = typeof envReady === 'function' ? envReady(w) : w === firstShut && bi >= 0 && (bestStarsOf(LEVELS[bi].id) > 0 || SK.isSkipped(save, LEVELS[bi].id));
-    const gmW = gmS && gmS.g === w * PER_ENV ? gmS : null; // (0.8.21 gates821: the gate moment counts its stars up on this board)
+    const bi = Math.min(LEVELS.length, wStart(w)) - 1, ready = typeof envReady === 'function' ? envReady(w) : w === firstShut && bi >= 0 && (bestStarsOf(LEVELS[bi].id) > 0 || SK.isSkipped(save, LEVELS[bi].id));
+    const gmW = gmS && gmS.g === wStart(w) ? gmS : null; // (0.8.21 gates821: the gate moment counts its stars up on this board)
     const coin = ready && GATE_COINS(w) > 0 && gs < 0 && !earlyDays() && (!gmW || gmW.slotK > 0), g = MS.drawGate(ctx, L, w, sy, { have: gmW ? gmW.shown : totalStars, need: envNeed(w), s: gs, calm, coin });
     if (gmW) { const Bd2 = g.board; G.gmTo = { x: Bd2.x + Bd2.w * 0.3, y: Bd2.y - sy + 21 * u }; MG.drawMore(ctx, Bd2.x + Bd2.w / 2, Bd2.y - sy - 22 * u, Math.max(0, envNeed(w) - totalStars), gmW.more, u, calm ? 1 : 0.6 + 0.4 * Math.min(1, gmW.more * 1.6), gmW.slotK > 0 ? Math.min(MG.SLOTS, Math.max(0, envNeed(w) - totalStars)) : 0, gmW.ms); }
     const Bd = g.board, by0 = Bd.y - sy;
@@ -17787,7 +17787,7 @@ function luckyEnd() {
   G.lucky = { mode: 'end', t0: G.t, S, pay, shown: false };
   setScreen('lucky');
 }
-function luckyDone() { G.lucky = null; G.world = clamp(envOf(nextIdx()), 0, Math.ceil(LEVELS.length / ROAD.PER_ENV) - 1); setScreen('levels'); }
+function luckyDone() { G.lucky = null; G.world = clamp(envOf(nextIdx()), 0, ROAD.WORLD_N - 1); setScreen('levels'); }
 // the striped egg of a twist won (the Daily's stamp, a run's vault): standing on (0, 0), ew wide, eh tall
 const stampEggPath = (x, yb, w, h) => { ctx.beginPath(); for (let j = 0; j <= 28; j++) { const an = (j / 28) * TAU, sy = Math.sin(an), px = x + (w / 2) * Math.cos(an) * (1 + 0.15 * sy), py = yb - h / 2 + (h / 2) * sy; if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); };
 function drawStampEgg(ew, eh, s) {
@@ -18715,7 +18715,7 @@ if (DEV || PHONE_LAB) window.__egg = { MZ,
   pullArm: () => { pullArm(); return G.pull && { b: G.pull.b.pk }; }, // 2026-12-09 the pull back (shots)
   perfNow: () => ({ step: PERF.step, tier: PERF.tier, dpr: DPR, cap: PERF.fpsCap, why: PERF.why, half: CO.s ? CO.s[0].dpr : null }), // 2026-12-09 Auto graphics during a co-op match (tests)
   shelf: (tab) => (SHELF[tab] || []).slice(), // 2026-12-09 test-season: what a shop page's dial holds
-  prog: () => ({ unlocked: save.unlocked || 1, total: bestTotal(), next: nextIdx(), stand: gateStand(), play: LEVELS.map((_, i) => playable(i)), envOpen: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => envOpen(k)), need: Object.fromEntries(GATE_AT.map((g) => [g, gateNeed(g)])), ok: Object.fromEntries(GATE_AT.map((g) => [g, gateOk(g)])), best: LEVELS.map((L) => bestStarsOf(L.id)), shown: LEVELS.map((L) => mapStars(L.id)), toll: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => GATE_COINS(k)), ready: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => envReady(k)), early: earlyDays() }), // 2026-12-10 tools/test-progress.cjs: stars and unlocks as the game sees them
+  prog: () => ({ unlocked: save.unlocked || 1, total: bestTotal(), next: nextIdx(), stand: gateStand(), play: LEVELS.map((_, i) => playable(i)), envOpen: Array.from({ length: ROAD.WORLD_N }, (_, k) => envOpen(k)), need: Object.fromEntries(GATE_AT.map((g) => [g, gateNeed(g)])), ok: Object.fromEntries(GATE_AT.map((g) => [g, gateOk(g)])), best: LEVELS.map((L) => bestStarsOf(L.id)), shown: LEVELS.map((L) => mapStars(L.id)), toll: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => GATE_COINS(k)), ready: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => envReady(k)), early: earlyDays() }), // 2026-12-10 tools/test-progress.cjs: stars and unlocks as the game sees them
   paid: () => ({ chicks: strikesOpen().map((S) => S.id), allOpen: allOpen(), breaks: !!(save.wallet && (save.wallet.noAds || save.wallet.payer)) }), // 2026-12-09 test-paid: what a purchase opens in play
   DR, // 2026-12-08 the Director (test-dress)
   noteCtx: () => waitingCtx(), // 2026-12-08 the personal notes' context (tools/test-notes.mjs)

@@ -15,7 +15,7 @@ import { LEVELS } from './data/levels.js';
 import { mixLevel } from './data/twists.js';
 import { FORGED } from './data/forged.js';
 import { forge } from './forge.js';
-import { trailId, TRAIL_N, WORLD_N } from './road.js';
+import { trailId, trailN, from60, WORLD_N } from './road.js';
 
 // ---- the parts a trail level may add to a vault (data only: the engine has them all)
 // a free stretch of a ring: `len` degrees wide, at least `pad` degrees from every gap, thorn and pad of the ring. The
@@ -58,30 +58,63 @@ export function dealTrail(spec, id) {
 
 // ---- the plan: world (0-based) -> its four trail levels (specs dealTrail builds), its name and prize egg
 const strip = ({ pick, proof, forge: f, ...s }) => s; // (a forged stop's record: the spec is what is dealt)
-// THE FARM'S SUNFLOWER TRAIL (0.8.23 to 2026-12-11: nine stops behind its puzzle lock). Its four best, each proven on Easy,
-// Medium and Hard (tools/prove-trail.mjs), one of each kind, climbing: a new SHAPE with a young moving thorn, a GUARDIAN
-// (a rogue Frost Chick, the same chick lent to him), the Bandit in a SQUARE vault, and VILLAIN BRAWL. (Guard the Nest, the
-// old trail's finale, is a game of its own with no basket and no clock: not a road level.)
+// THE FARM'S SUNFLOWER TRAIL: all nine stops, in their old order (2026-12-12 22:36, mykee on the card: "Keep all, uneven
+// worlds"; 22:38: "let them try ... if they are not able to do it after 2 to 3 times, you can reduce the difficulty":
+// the Director's easing after fails, as on every level). A twist, then a guardian, by turns, Villain Brawl and Guard the
+// Nest last. Vault ids: B5 / B6 are the Farm's 60-road levels 5 and 6 (the weasel boss and Midnight Raid) on this road.
+const B5 = from60(5), B6 = from60(6);
 const FARM = [
-  { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 45 }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
-  { base: 9, name: 'Frost Guard', target: 3, time: 42, set: { rogue: [{ k: 'freeze' }], lend: 'freeze' } },
-  { base: 10, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60 },
-  // VILLAIN BRAWL (mykee 2026-12-04 03:25): the way out is sealed by thorns, and thorns stop snakes here as everywhere. The
-  // two snakes wait outside, each prowling at its own curtain. The doors open only to the villains' powers: the Boom
-  // guardian's bomb (sim/rogue.js), or a snake kept out until it is FURIOUS melts the thorns it prowls at (sim.js
-  // furyBrawl). No chick and no fire in the vault; the loan is the Frost Chick. (Snakes 0.35 m/s, in at 4 and 6.5 s: the
-  // browser bot, a move at a time as a person plays, saves three of five on Medium.)
-  { base: 10, name: 'Villain Brawl', rule: 'brawl', drop: ['orbs'], eggs: 5, target: 3, time: 50, set: { rogue: [{ k: 'bomb', side: 1 }], lend: 'freeze', snake: [{ delay: 4, speed: 0.35, a: 20 }, { delay: 6.5, speed: 0.35, a: 160, brain: 'greedy' }] } },
+    { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 45 }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
+    { base: B5, name: 'Frost Guard', target: 3, time: 42, set: { rogue: [{ k: 'freeze' }], lend: 'freeze' } },
+    // LUCKY RUN (mykee 03:19: "integrate bean stack lucky run into the farm star trail but ditch the ladder, but integrate the
+    // levels and like I said make them harder"): its two twists as stops, each with a villain AND a moving thorn on top of the
+    // run's own deal. Freeze Frame: time moves only while a ring is turned (the planner plays it with time always running: a
+    // harder game than his, so its proof holds). Lights Out: the vault at night, the glow chick is the lantern.
+    { base: B6, name: 'Freeze Frame', rule: 'freeze', cast: ['snake'], creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], eggs: 5, target: 4, time: 50 },
+    { base: 4, name: 'Boom Guard', creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 36, set: { rogue: [{ k: 'bomb' }], lend: 'bomb' } },
+    { base: B6, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60 },
+    { base: B6, name: 'Twin Guards', cast: ['raccoon'], eggs: 5, target: 4, time: 55, set: { rogue: [{ k: 'tornado' }, { k: 'freeze' }], lend: 'tornado' } },
+    { base: B5, name: 'Lights Out', rule: 'dark', cast: ['raccoon'], creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 58 }, // (all three; the plain planner is an egg short on Medium, the deeper one wins in 38 s)
+    // VILLAIN BRAWL (mykee 03:25: "villain brawl could also be introduced into the farm trail itself"): the way out is sealed by
+    // thorns, and thorns stop snakes here as everywhere (08:50: "the snakes doesn't follow the rules ... normally snakes enter
+    // from the gaps right??"). The two snakes wait outside, each prowling at its own curtain. The doors open only to the
+    // villains' powers: the Boom guardian's bomb (sim/rogue.js, brawl: lead an egg to the thorns and the blast tears them
+    // down, and throws clear a snake waiting there), or a snake kept out until it is FURIOUS melts the thorns it prowls at
+    // (08:56: "use the venomous power to let the snakes enter through vine spikes too"; sim.js furyBrawl). A door open for the
+    // eggs is open for the snakes: which door first, for whom and when is the player's play. No chick and no fire in the
+    // vault (a glow chick's flash would burn the thorns by itself); the loan is the Frost Chick.
+    { base: B6, name: 'Villain Brawl', rule: 'brawl', drop: ['orbs'], eggs: 5, target: 3, time: 50, set: { rogue: [{ k: 'bomb', side: 1 }], lend: 'freeze', snake: [{ delay: 4, speed: 0.35, a: 20 }, { delay: 6.5, speed: 0.35, a: 160, brain: 'greedy' }] } }, // (three of five: a brawl costs eggs. Snakes 0.35 m/s, in at 4 and 6.5 s (twists.js: 0.4, 3, 4.5): the browser bot, a move at a time as a person plays, saves three of five on Medium with them, none at 0.4 or with the second in at 8 s, all five at 0.3 in at 5 and 8 s; a longer fury patience lost every egg. The guardian sits on the right shoulder, the left one is by the gap a snake comes in through)
+    // GUARD THE NEST (mykee 2026-12-02 17:44: "a simple tower defense ... villains could snatch away eggs from us"; 03:25 today:
+    // "build a proper guard the nest. Don't make it too easy, and don't make it a slop"): the finale. The three guardians he
+    // beat ride rings 1 to 3 as HIS towers (sim/guard.js); snakes raid the nest in three waves; no basket, no clock.
+    // Wave 1 teaches (one slow sneak), wave 2 is two plain snakes from opposite sides 5 s apart, wave 3 the boss (a bruiser
+    // with 7 hearts), two sneaks and a plain snake from four sides within 2 s of each other, fast. Three things make him play
+    // rather than watch: the chicks sit OFF the raiders' one natural way in (with no ring turned they take few hearts; he must
+    // bring them, and opening a door for a chick is the trade); the boss and the sneaks come at once from all round, more
+    // than three resting chicks can meet; and these raiders lose patience sooner than the table's (0.8 x DYN.snake.fury:
+    // sim/fury.js), so a gap held away from one buys a few seconds, not the wave. (The lead's stage A2 retune, 2026-12-04: at
+    // most 4 raiders a wave, 9 in all; left alone it is lost in every mode with an egg taken in every wave on Medium and Hard;
+    // the planner keeps 5 / 5 / 3 on Easy / Medium / Hard in 108 / 98 / 83 s, most hearts EARNED (the chick's ring turned
+    // within 3 s of its throw); the browser bot, a move at a time as a person plays, keeps 4 on Medium and 5 on Easy, about
+    // 16 ring turns a minute in waves 2 and 3. See tools/prove-trail.mjs 709.) Every raider comes in above the ground (the
+    // lead, 2026-12-04: "raiders rise out of the ground"; sim/powers2.js GROUND_ARC, 40 deg either side of straight down).
+    { base: B6, name: 'Guard the Nest', rule: 'guard', drop: ['orbs', 'time'], eggs: 5, target: 3, set: {
+      dyn: { snake: { fury: { sneak: 4.8, hunter: 7.2, greedy: 8.8, bruiser: 10.4 } } },
+      rogue: [{ k: 'freeze', ours: true, ring: 1, a: -30 }, { k: 'bomb', ours: true, ring: 2, a: -135 }, { k: 'tornado', ours: true, ring: 3, a: -30 }],
+      waves: [
+        [{ delay: 2, speed: 0.3, a: 30, size: 0.8, kind: 'fast', brain: 'sneak' }],
+        [{ delay: 2, speed: 0.55, a: -115, brain: 'hunter' }, { delay: 7, speed: 0.55, a: 65, brain: 'greedy' }],
+        [{ delay: 1, speed: 0.8, a: -35, size: 1.35, kind: 'constrictor', brain: 'bruiser', hp: 7 }, { delay: 1, speed: 0.85, a: -90, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 3, speed: 0.85, a: 25, brain: 'greedy' }, { delay: 2.5, speed: 0.85, a: 105, size: 0.8, kind: 'fast', brain: 'sneak' }],
+      ] } },
 ];
-// THE WILD WOODS' TOADSTOOL TRAIL (2026-12-08: ten forged stops). Its four best: varied, and climbing the forge's menace
-// ladder (cost 2, 4, 4, 5). The first carries the forest's LEAF BEAM (sim/beam.js; proven with it: tools/prove-trail.mjs)
-export const WOODS_PICK = [1, 6, 7, 9];
+// THE WILD WOODS' TOADSTOOL TRAIL (2026-12-08: ten forged stops): all ten, in their old order. Stop 2 carries the forest's
+// LEAF BEAM (sim/beam.js; proven with it: tools/prove-trail.mjs)
 const W1 = FORGED[1] || [];
-const WOODS = WOODS_PICK.map((k) => strip(W1[k])).filter(Boolean);
-if (WOODS[0]) WOODS[0] = { ...WOODS[0], name: 'Leafbeam Square', set: { ...WOODS[0].set, beam: { kind: 'leaf', side: -1, warn: 1.2, fire: 1.0, rest: 0.6, every: 3.6 }, beamMirrors: 1 } };
+const WOODS = W1.map((q) => strip(q));
+if (WOODS[1]) WOODS[1] = { ...WOODS[1], name: 'Leafbeam Square', set: { ...WOODS[1].set, beam: { kind: 'leaf', side: -1, warn: 1.2, fire: 1.0, rest: 0.6, every: 3.6 }, beamMirrors: 1 } };
 // the forged worlds: their proven four, else (a world the forge has not finished: development only, tools/test-forge.mjs
 // fails it) the freshest candidates
-const forgedOf = (w) => ((FORGED[w] || []).length >= TRAIL_N ? FORGED[w].slice(0, TRAIL_N).map(strip) : forge(w).map((alts) => strip(alts[0])));
+const forgedOf = (w) => ((FORGED[w] || []).length >= trailN(w) ? FORGED[w].slice(0, trailN(w)).map(strip) : forge(w, { n: trailN(w) }).map((alts) => strip(alts[0])));
 const NAMES = ['Sunflower Trail', 'Toadstool Trail', 'Snowdrift Trail', 'Geode Trail', 'Cinder Trail', 'Thunder Trail', 'Cog Trail', 'Kelp Trail', 'Cypress Trail', 'Circuit Trail'];
 const SKIN = { 0: 'sunflower', 1: 'toadstool' };
 export const PLAN = Array.from({ length: WORLD_N }, (_, w) => ({ w, name: NAMES[w], skin: SKIN[w] || null, levels: w === 0 ? FARM : w === 1 ? WOODS : forgedOf(w) }));
@@ -91,4 +124,4 @@ export const trailOf = (w) => TRAILS.find((T) => T.w === w) || null;
 export const trailLevel = (w, k) => { const T = trailOf(w); return (T && T.levels[k]) || null; };
 export const trailById = (id) => { for (const T of TRAILS) for (let k = 0; k < T.levels.length; k++) if (T.levels[k].id === id) return { T, k, w: T.w }; return null; };
 // ---- the prize: the trail's egg (economy SKINS with trail: w) with the first win of the world's 4th trail level -> skin or null
-export const trailPrize = (id) => { const t = trailById(id); return t && t.k === TRAIL_N - 1 && t.T.skin ? t.T.skin : null; };
+export const trailPrize = (id) => { const t = trailById(id); return t && t.k === trailN(t.w) - 1 && t.T.skin ? t.T.skin : null; };

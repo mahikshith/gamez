@@ -308,7 +308,10 @@ export const tryTake = (mint, day, id) => { const m = dayOf(mint, day), rt = { .
 export const tryWon = (mint, day, id) => { const m = dayOf(mint, day), rt = { ...(m.rt && typeof m.rt === 'object' ? m.rt : {}) }; delete rt[id]; return { ...m, rt }; };
 
 // worlds: k is 0-based. need = stars that open world k; ready = the world before is open and its boss passed.
-export const worldNeed = (k, perEnv) => Math.round(SINKS.gate.starsPerLevel * perEnv * int(k));
+// perEnv: the levels a world (a number) or, since the uneven road (2026-12-12 22:36), road.js START (the index each world
+// begins at): startOf reads either
+export const startOf = (k, perEnv) => (Array.isArray(perEnv) ? int(perEnv[int(k)]) : int(k) * perEnv);
+export const worldNeed = (k, perEnv) => Math.round(SINKS.gate.starsPerLevel * startOf(k, perEnv));
 // open(j): world j is open; bossPassed(j): world j's boss is won (or skipped). World 0 is always ready.
 export const worldReady = (k, open, bossPassed) => int(k) <= 0 || (!!open(k - 1) && !!bossPassed(k - 1));
 // the coin price of opening world k with `stars` stars: the stars it is missing, at least the floor; 0 when no star
@@ -344,8 +347,9 @@ export const GATE = {
   buffer: 0.2,
 };
 // the level indices that have a gate in front of them (0-based, in road order): 3, 6, 9, ...
-export const gateSpots = (n, perEnv) => { const r = []; for (let i = 1; i < int(n); i++) if (i % perEnv === 0 || i % perEnv === GATE.mid) r.push(i); return r; };
-export const isWorldGate = (i, perEnv) => int(i) > 0 && int(i) % perEnv === 0;
+export const gateSpots = (n, perEnv) => { const r = []; if (Array.isArray(perEnv)) { for (let k = 0; k < perEnv.length; k++) for (const i of [int(perEnv[k]), int(perEnv[k]) + GATE.mid]) if (i > 0 && i < int(n) && (k + 1 >= perEnv.length || i < int(perEnv[k + 1]))) r.push(i); return r.sort((a, b) => a - b); } for (let i = 1; i < int(n); i++) if (i % perEnv === 0 || i % perEnv === GATE.mid) r.push(i); return r; };
+export const isWorldGate = (i, perEnv) => int(i) > 0 && (Array.isArray(perEnv) ? perEnv.slice(0, -1).includes(int(i)) : int(i) % perEnv === 0);
+export const isMidGateAt = (i, perEnv) => int(i) > 0 && (Array.isArray(perEnv) ? perEnv.some((s) => int(s) + GATE.mid === int(i)) : int(i) % perEnv === GATE.mid);
 // the rate for a heat; adaptive = the Adaptive help switch (save.adapt !== false)
 export function gateRate(hot, adaptive = true) {
   if (!adaptive) return GATE.flat;
@@ -395,7 +399,7 @@ export function gateBuy(k, { stars, perEnv, coins, open, bossPassed }) {
 // for coins (main.js replayPick, the Get more sheet). Unlock Everything ($2.99) opens every level: no toll (it is what
 // he bought).
 export const TOLL = { share: 0.6, step: 50,
-  wins: [3, 3.85, 3.9, 4, 4.05, 4.15, 4.2, 4.3, 4.35],
+  wins: [7.45, 8.6, 5.85, 6.15, 6, 6.5, 5.75, 5.8, 5.8],
   why: 'progress costs most of what playing a world pays; the rest buys a few things over the whole road' };
 // the coin toll in front of world k (0-based; world 0 has none)
 export const tollPrice = (k) => { const w = TOLL.wins[int(k) - 1]; return int(k) >= 1 && w > 0 ? Math.max(TOLL.step, Math.round((w * typicalWin()) / TOLL.step) * TOLL.step) : 0; };
@@ -415,7 +419,7 @@ export function gateQuote(i, stars, need) {
 export function worldBuy(k, { stars, need, coins, open, bossPassed, tollPaid = false, starsBought = false, perEnv }) {
   if (open(k)) return { ok: false, why: 'open', price: 0, toll: 0, quote: 0 };
   if (!worldReady(k, open, bossPassed)) return { ok: false, why: 'order', price: 0, toll: 0, quote: 0 };
-  const toll = tollPaid ? 0 : tollPrice(k), quote = starsBought ? 0 : gateQuote(int(k) * perEnv, stars, need), price = toll + quote;
+  const toll = tollPaid ? 0 : tollPrice(k), quote = starsBought ? 0 : gateQuote(startOf(k, perEnv), stars, need), price = toll + quote;
   return { ok: int(coins) >= price, why: 'coins', price, toll, quote };
 }
 
