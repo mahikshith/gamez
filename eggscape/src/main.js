@@ -13505,13 +13505,26 @@ function shareNow(kind, o = {}) {
   let png = ''; try { png = shareCard(kind, { ...o, line: card }); } catch (_) { png = ''; }
   try { appBridge().shareGame(text, png); } catch (_) { /* no shell */ }
   audio.play('ui_open'); diag.note({ share: kind });
+  shareThanks();
+}
+// 2026-12-12 (mykee: "when the user share the game ... we forgot to reward them ... a power up, or ... coins ... players
+// should never have excess coins"): the first share of a local day lends one booster for the next level (no coins: a
+// share cannot be checked, so coins would be farmed; the low-coins rule). Shown as a YOU GOT! page waiting when the
+// player comes back from the share sheet; its booster lands on the FREE next level plate.
+const shareGiftDue = () => shareCan() && save.shareDay !== today();
+const shareGiftId = () => { const pool = E.BOOSTER_ORDER.filter((b) => b !== 'scare'); return pool[(save.shareN || 0) % pool.length]; };
+function shareThanks() {
+  if (save.shareDay === today()) return;
+  const id = fitBoost(shareGiftId());
+  save.shareDay = today(); save.shareN = (save.shareN || 0) + 1; lend(id); ledger('gift'); persist();
+  startGot({ name: 'Thanks for sharing!', art: 'boost:' + id, what: E.BOOSTERS[id].line, items: [{ art: 'boost:' + id, label: E.BOOSTERS[id].name, lent: true }], line: NEXT_LINE });
 }
 // 2026-12-08 Settings > Ad privacy: the Android shell says whether the player's region needs the choice (UMP); asked once a second at most
 const adPrivacyOn = (() => { let t = -9, v = false; return () => { if (G.t - t > 1) { t = G.t; const b = appBridge(); try { v = !!(b && typeof b.privacyRequired === 'function' && b.privacyRequired()); } catch (_) { v = false; } } return v; }; })();
 function setTopGrid(s) { // Rate | No videos, Restore | Reminders (what is offered on this phone; an odd last one takes the row)
   const T = [];
   if (rateUrl()) T.push({ id: 'set:rate', label: 'Rate us', col: '#f5a815', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; const q = S * 0.64; for (const [dx, k] of [[-0.6, 0.7], [0, 0.98], [0.6, 0.7]]) SI.star(c, X + dx * q, Y - (k < 0.9 ? 0 : q * 0.06), q * k); c.restore(); }, iw: 2.3 }); // (the three stars inside the icon's own width: they no longer touch the words)
-  if (shareCan()) T.push({ id: 'set:share', label: 'Tell a friend', col: '#e0508a', icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 1.1) }); // 2026-12-08 (beside Rate us: the two ways to tell others)
+  if (shareCan()) T.push({ id: 'set:share', label: 'Tell a friend', col: '#e0508a', icon: (c, X, Y, S) => { shareIcon(c, X, Y, S * 1.1); if (shareGiftDue()) { c.save(); c.translate(X + S * 0.78, Y - S * 0.62); const b = save.calm ? 1 : 1 + 0.08 * Math.sin(G.t * 4); c.scale(b, b); drawBoosterIcon(c, shareGiftId(), 0, 0, S * 0.85, save.calm ? 0 : G.t); c.restore(); } } }); // (2026-12-12: a booster on it while today's share gift waits) // 2026-12-08 (beside Rate us: the two ways to tell others)
   if (ads.moneyShop && !ads.premium && !OF.childSafe(save)) T.push({ id: 'set:novideo', label: 'No videos', col: '#8a55ee', icon: (c, X, Y, S) => SI.novideo(c, X, Y, S) });
   if (adPrivacyOn()) T.push({ id: 'set:adprivacy', label: 'Ad privacy', col: '#4f7d5a', icon: (c, X, Y, S) => { c.save(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(X, Y - S * 0.5); c.lineTo(X + S * 0.42, Y - S * 0.32); c.quadraticCurveTo(X + S * 0.4, Y + S * 0.3, X, Y + S * 0.52); c.quadraticCurveTo(X - S * 0.4, Y + S * 0.3, X - S * 0.42, Y - S * 0.32); c.closePath(); c.fill(); c.restore(); } }); // 2026-12-08 the consent choice, where the law asks for one (Google's form)
   if (ads.canBuyPremium || ads.premium) T.push({ id: 'set:restore', label: 'Restore', col: '#24a39a', icon: (c, X, Y, S) => { c.save(); c.fillStyle = c.strokeStyle = '#fff'; SI.ring(c, X, Y, S * 1.1); c.restore(); } });
