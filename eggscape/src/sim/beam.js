@@ -1,5 +1,7 @@
 // 2026-12-12 (mykee 18:34-20:25): THE BEAM. A lava or crystal-laser emitter rides a bar on the vault's left or right side
-// (one or two of them, L.beam = spec | [spec, spec]). Each shot it glides along its bar to where the eggs are, warns
+// (one or two of them, L.beam = spec | [spec, spec]). kind: 'lava' (Volcano), 'laser' (Crystal), 'leaf' (green, the
+// forest worlds), 'eel' (an electric bolt, underwater, where the eggs float UP so it comes from below them), 'frost' (it
+// freezes every ring it crosses solid for a while instead of cutting it). Each shot it glides along its bar to where the eggs are, warns
 // (an aiming line, the emitter charging), then fires right across the vault:
 //  - the eggs only ever FALL (mykee 19:51), so a shot never wastes itself up top: it comes just over the highest egg
 //    still in the vault, now and then right onto the eggs' own line, or (19:56) under them as a still, pulsing floor
@@ -30,15 +32,16 @@ export const beamMethods = {
     this.beam = this.beams[0];
   },
   beamAim(B) {
-    let hi = -Infinity, lo = Infinity;
-    for (const e of this.eggs) { if (!e.alive || e.saved) continue; const y = e.body.getPosition().y; if (y > -this.outerR && y < this.outerR) { hi = Math.max(hi, y); lo = Math.min(lo, y); } }
-    if (hi === -Infinity) return null;
+    // "behind" the eggs is the way they came from: above them on land, below them underwater (they float up, sim.gy -1)
+    const g = this.gy || 1; let back = -Infinity, front = Infinity;
+    for (const e of this.eggs) { if (!e.alive || e.saved) continue; const y = e.body.getPosition().y * g; if (Math.abs(y) < this.outerR) { back = Math.max(back, y); front = Math.min(front, y); } }
+    if (back === -Infinity) return null;
     const other = this.beams.find((o) => o !== B && o.ph !== 'wait');
     const r = this.rand();
-    const under = lo > -this.outerR + 1.2 && (other ? other.dir === 1 : B.below && r < B.below);
-    if (under) { B.dir = 0; return Math.max(-this.outerR + 0.3, lo - 0.7 - this.rand() * 0.6); }
+    const ahead = front > -this.outerR + 1.2 && (other ? other.dir === 1 : B.below && r < B.below);
+    if (ahead) { B.dir = 0; return g * Math.max(-this.outerR + 0.3, front - 0.7 - this.rand() * 0.6); }
     B.dir = 1; const off = r > 0.8 ? 0 : 0.35 + this.rand() * 0.8;
-    return Math.min(this.outerR - 0.2, hi + off);
+    return g * Math.min(this.outerR - 0.2, back + off);
   },
   // the Mirror Shield: to the beam that fires next (one already firing is too late)
   beamMirror() {
@@ -64,7 +67,7 @@ export const beamMethods = {
     for (const c of B.cuts) c.t -= dt;
     if (B.cuts.length && B.cuts[0].t <= 0) B.cuts = B.cuts.filter((c) => c.t > 0);
     if (B.ph === 'wait') { const d = B.aim - B.y, v = 3.2 * dt; B.y += Math.abs(d) < v ? d : Math.sign(d) * v; }
-    if (B.ph === 'fire' || B.ph === 'rest') B.y = Math.max(B.bot, B.y - B.slide * B.dir * dt * (B.ph === 'fire' ? 0.6 : 1));
+    if (B.ph === 'fire' || B.ph === 'rest') { const g = this.gy || 1; B.y = Math.max(B.bot, Math.min(-B.bot, B.y - g * B.slide * B.dir * dt * (B.ph === 'fire' ? 0.6 : 1))); } // (it drags after the eggs: down on land, up underwater)
     if (B.ph === 'wait' && B.t < 0.7 && !B.aimed) { const a = this.beamAim(B); if (a == null) B.t = 0.7; else { B.aim = a; B.aimed = 1; } }
     if (B.t <= 0) {
       if (B.ph === 'wait') { if (Math.abs(B.aim - B.y) > 0.05) B.t = 0.05; else { B.ph = 'warn'; B.t = B.warn; B.aimed = 0; B.dazed = 0; this.emit('beamWarn', { y: B.y, side: B.side, kind: B.kind }); } }
@@ -104,6 +107,10 @@ export const beamMethods = {
       const x = Math.sqrt(ring.r * ring.r - Y * Y), A0 = ring.body.getAngle(), band = (h + 0.1) / ring.r;
       for (const sx of [-x, x]) {
         const la = wrapA(Math.atan2(Y, sx) - A0); let cut = false;
+        if (B.kind === 'frost') { // the frost beam cuts nothing: it freezes the ring it crosses solid (no turning) for a while
+          if (!(ring.stun > 0.3)) { ring.stun = Math.max(ring.stun || 0, B.freeze || 2.2); B.cuts.push({ ring: ring.i, la, band, t: B.freeze || 2.2, max: B.freeze || 2.2 }); this.emit('beamFreeze', { x: sx, y: Y, ring: ring.i }); }
+          continue;
+        }
         for (const g of ring.segs) if (g.alive && Math.abs(wrapA((g.a0 + g.a1) / 2 - la)) < band + (g.a1 - g.a0) / 2) { if (!(g.melt > 0)) cut = true; g.melt = Math.max(g.melt || 0, B.hole); g.vh = 0; }
         if (cut) { B.cuts.push({ ring: ring.i, la, band, t: B.hole, max: B.hole }); this.emit('beamBurn', { x: sx, y: Y, ring: ring.i, kind: B.kind }); }
       }

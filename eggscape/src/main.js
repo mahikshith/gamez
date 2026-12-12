@@ -8549,6 +8549,7 @@ function handleEvents() {
         if (!save.calm) { fx.flash = 0.32; fx.flashColor = ev.kind === 'lava' ? '#ffb070' : '#e2b8ff'; }
         fx.shake = Math.max(fx.shake, 0.45); buzz('hit');
         break;
+      case 'beamFreeze': fx.chips(ev.x, ev.y, '#e8f8ff', 6, 2); audio.play('frost_lick', { vol: 0.5 }); break;
       case 'beamBurn': if (Math.random() < 0.5) fx.chips(ev.x, ev.y, ev.kind === 'lava' ? '#ff9a3a' : '#c9a2ff', 3, 2); break;
       case 'beamHit': fx.chips(ev.x, ev.y, ev.kind === 'lava' ? '#ffcf70' : '#e8d8ff', 10, 3); fx.smoke(ev.x, ev.y, 3, 'rgba(40,30,30,0.6)'); break;
       case 'beamMirror': audio.play('power_pickup', { vol: 0.7, pitch: 1.2 }); audio.play('flap', { vol: 0.5, pitch: 1.4 }); G.mirrorUsedRun = G.run; if (!(save.seen || {}).mirrorTap) { save.seen = { ...save.seen, mirrorTap: 1 }; persist(); } break;
@@ -13532,7 +13533,8 @@ const setRise = (b, i) => ({ ...b, draw: (x, y, w) => {
 // coloured beam with heat haze, crackling arcs along it, flares where it cuts each ring; the cut glows (red-hot for lava,
 // violet for the laser) and cools as the ring heals. The Mirror Shield flies in on an arc, spinning, and parks in front of
 // the emitter; the shot bounces off it into a villain (or back into the emitter, which then smokes).
-const BEAM_HOT = { lava: ['#fff4c0', '#ffb020', '#ff4d10', 'rgba(255,70,10,'], laser: ['#ffffff', '#9ff3ff', '#d040ff', 'rgba(200,60,255,'] };
+const BEAM_HOT = { lava: ['#fff4c0', '#ffb020', '#ff4d10', 'rgba(255,70,10,'], laser: ['#ffffff', '#9ff3ff', '#d040ff', 'rgba(200,60,255,'], leaf: ['#f4ffe0', '#9dff5a', '#2fbf3a', 'rgba(60,220,70,'], eel: ['#ffffff', '#b8f4ff', '#3aa8ff', 'rgba(70,170,255,'], frost: ['#ffffff', '#d6f6ff', '#7cc8ff', 'rgba(150,215,255,'] };
+const BEAM_CUT = { lava: [255, 90, 20], laser: [200, 90, 255], leaf: [90, 230, 60], eel: [80, 180, 255], frost: [200, 240, 255] }; // the glow a cut (or a frozen spot) shows
 const bHash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 function beamBar(c, B, R, t, calm) { // the column the emitter rides
   const lava = B.kind === 'lava', x = B.side * (R + BEAM_BAR), y0 = R + 0.6, y1 = -R - 0.4, w = lava ? 0.36 : 0.3;
@@ -13553,6 +13555,27 @@ function beamBar(c, B, R, t, calm) { // the column the emitter rides
       c.beginPath(); c.moveTo(x + d * w * 0.45, yc); c.lineTo(x + d * w * 0.1, yc - 0.1); c.lineTo(x - d * w * 0.05, yc - 0.06); c.lineTo(x - d * w * 0.2, yc - 0.2); c.stroke();
       c.strokeStyle = 'rgba(255,230,150,0.6)'; c.lineWidth = 0.012; c.stroke();
     }
+  } else if (B.kind === 'leaf') { // a mossy log standing on end, a vine winding up it, leaves
+    const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0); g.addColorStop(0, '#3b2414'); g.addColorStop(0.45, '#7a5232'); g.addColorStop(1, '#2e1a0e');
+    c.fillStyle = g; c.strokeStyle = '#1e1009'; c.lineWidth = 0.035; c.beginPath(); c.roundRect(x - w / 2, y1, w, y0 - y1, 0.1); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(30,16,8,0.6)'; c.lineWidth = 0.018; for (let i = 0; i < 9; i++) { const yy = y1 + (y0 - y1) * (i + 0.5) / 9; c.beginPath(); c.moveTo(x - w * 0.3, yy); c.quadraticCurveTo(x, yy + 0.08, x + w * 0.25, yy - 0.02); c.stroke(); } // bark
+    c.strokeStyle = '#3f8f2a'; c.lineWidth = 0.05; c.beginPath(); for (let i = 0; i <= 40; i++) { const yy = y1 + (y0 - y1) * i / 40, xx = x + Math.sin(i * 0.7) * w * 0.55; i ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke(); // the vine
+    for (let i = 0; i < 10; i++) { const yy = y1 + (y0 - y1) * (i + 0.3) / 10, xx = x + Math.sin(i * 2.8) * w * 0.55, a = (i % 2 ? 0.7 : -0.7) + (calm ? 0 : Math.sin(t * 1.5 + i) * 0.12); c.save(); c.translate(xx, yy); c.rotate(a); c.fillStyle = i % 3 ? '#5cbf3a' : '#7fd94e'; c.strokeStyle = '#2a6a1a'; c.lineWidth = 0.015; c.beginPath(); c.ellipse(0.08, 0, 0.1, 0.045, 0, 0, 7); c.fill(); c.stroke(); c.restore(); }
+    c.fillStyle = '#6fae44'; c.beginPath(); c.ellipse(x, y0, w * 0.62, 0.08, 0, 0, 7); c.fill(); // moss cap
+  } else if (B.kind === 'eel') { // a coral pillar, pink and pocked, with a glow running through it
+    c.beginPath(); const n = 16;
+    for (let i = 0; i <= n; i++) { const yy = y0 + (y1 - y0) * (i / n); c.lineTo(x - w / 2 - 0.06 * Math.sin(i * 1.9), yy); }
+    for (let i = n; i >= 0; i--) { const yy = y0 + (y1 - y0) * (i / n); c.lineTo(x + w / 2 + 0.06 * Math.sin(i * 2.3 + 1), yy); }
+    c.closePath(); const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0); g.addColorStop(0, '#9c3a58'); g.addColorStop(0.45, '#f08aa4'); g.addColorStop(1, '#7a2a44');
+    c.fillStyle = g; c.fill(); c.strokeStyle = '#4a1426'; c.lineWidth = 0.035; c.stroke();
+    c.fillStyle = 'rgba(90,20,40,0.55)'; for (let i = 0; i < 14; i++) { c.beginPath(); c.arc(x + (bHash(i * 3.3) - 0.5) * w * 0.7, y1 + (y0 - y1) * bHash(i * 7.1), 0.03 + 0.02 * bHash(i), 0, 7); c.fill(); } // pores
+    if (!calm) { const gy = y1 + (y0 - y1) * ((t * 0.4) % 1); c.strokeStyle = 'rgba(150,230,255,0.8)'; c.lineWidth = 0.025; beamArc(c, x, x + 0.001, gy, 0, 0, 'rgba(0,0,0,0)', 0); c.beginPath(); c.moveTo(x, gy - 0.25); c.lineTo(x + 0.05, gy - 0.1); c.lineTo(x - 0.04, gy); c.lineTo(x + 0.03, gy + 0.15); c.stroke(); } // a spark running up it
+  } else if (B.kind === 'frost') { // an ice pillar with a snow cap and icicles
+    const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0); g.addColorStop(0, '#5a8fc0'); g.addColorStop(0.4, '#dff4ff'); g.addColorStop(0.55, '#ffffff'); g.addColorStop(1, '#4a7fb0');
+    c.fillStyle = g; c.strokeStyle = '#2a5a8a'; c.lineWidth = 0.035; c.beginPath(); c.moveTo(x - w / 2, y1); c.lineTo(x - w / 2, y0 - 0.1); c.lineTo(x, y0 + 0.05); c.lineTo(x + w / 2, y0 - 0.1); c.lineTo(x + w / 2, y1); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 0.015; c.beginPath(); c.moveTo(x - w * 0.15, y1 + 0.1); c.lineTo(x - w * 0.15, y0 - 0.2); c.stroke();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(x, y0 - 0.02, w * 0.7, 0.1, 0, 0, 7); c.fill(); // snow cap
+    c.fillStyle = 'rgba(220,245,255,0.9)'; for (const dx of [-0.12, 0.02, 0.13]) { c.beginPath(); c.moveTo(x + dx - 0.035, y0 - 0.08); c.lineTo(x + dx, y0 - 0.3 - 0.1 * bHash(dx * 9)); c.lineTo(x + dx + 0.035, y0 - 0.08); c.closePath(); c.fill(); } // icicles
   } else {
     const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0); g.addColorStop(0, '#3a2380'); g.addColorStop(0.35, '#a98cff'); g.addColorStop(0.5, '#e4dbff'); g.addColorStop(0.65, '#8f6cf0'); g.addColorStop(1, '#2a1866');
     c.fillStyle = g; c.strokeStyle = '#1d1050'; c.lineWidth = 0.035;
@@ -13583,6 +13606,8 @@ function beamRay(c, ax, ay, bx, by, B, t, calm, k0) { // one straight stretch of
     const sd = Math.floor(t * 22);
     c.lineJoin = 'round'; c.lineCap = 'round';
     beamArc(c, 0, L, 0, w * 1.4, sd * 3.3, hot[0], 0.03); beamArc(c, 0, L, 0, w * 2.2, sd * 5.1 + 9, hot[1], 0.022); if (B.kind !== 'lava') beamArc(c, 0, L, 0, w * 2.8, sd * 2.7 + 4, 'rgba(255,255,255,0.7)', 0.014);
+    // thunder along it (mykee 20:38: "on a horizontal kind of a thing"): forks crawl out of the beam and run alongside it
+    for (let f = 0; f < 4; f++) { const fx0 = L * bHash(sd * 1.3 + f * 4.1), fl = 0.6 + 1.2 * bHash(sd * 2.9 + f), up = bHash(sd + f * 9.7) > 0.5 ? 1 : -1; c.strokeStyle = f % 2 ? hot[0] : hot[1]; c.lineWidth = 0.02; c.beginPath(); let px = fx0, py = 0; c.moveTo(px, py); for (let i = 1; i <= 5; i++) { px = fx0 + fl * i / 5; py = up * (w * 0.8 + w * 2.4 * (i / 5) * bHash(sd * 7 + f * 3 + i)); c.lineTo(px, py); } c.stroke(); }
     for (let j = 0; j < 6; j++) { const q = (t * 0.9 + j / 6) % 1, x = L * ((j * 0.37 + 0.1) % 1); c.strokeStyle = hot[3] + (0.28 * (1 - q)) + ')'; c.lineWidth = 0.025; c.beginPath(); for (let i = 0; i <= 6; i++) { const yy = -w * 2 - q * 0.9 - i * 0.07, xx = x + Math.sin(t * 9 + i + j) * 0.05; i ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke(); }
   }
   c.restore();
@@ -13610,7 +13635,7 @@ function drawBeams(c, sim, t, calm) {
     for (const q of B.cuts) {
       const ring = sim.rings[q.ring]; if (!ring) continue;
       const a = q.la + ring.body.getAngle(), f = Math.max(0, q.t / q.max), sp = q.band * 2.6;
-      c.strokeStyle = lava ? `rgba(255,${60 + 120 * f | 0},20,${0.85 * f})` : `rgba(${190 + 50 * f | 0},90,255,${0.85 * f})`; c.lineWidth = RING_TH * (1.1 + 0.6 * f); c.lineCap = 'round';
+      const cc = BEAM_CUT[B.kind] || BEAM_CUT.lava; c.strokeStyle = `rgba(${cc[0]},${Math.min(255, cc[1] + 80 * f) | 0},${cc[2]},${0.85 * f})`; c.lineWidth = RING_TH * (1.1 + 0.6 * f); c.lineCap = 'round';
       c.beginPath(); c.arc(0, 0, ring.r, a - sp, a + sp); c.stroke();
       c.strokeStyle = `rgba(255,240,200,${0.7 * f * f})`; c.lineWidth = RING_TH * 0.35; c.beginPath(); c.arc(0, 0, ring.r, a - sp * 0.6, a + sp * 0.6); c.stroke();
     }
@@ -13641,6 +13666,14 @@ function drawBeams(c, sim, t, calm) {
       c.beginPath(); c.moveTo(-0.22, -0.3); c.lineTo(0.12, -0.24); c.lineTo(0.3, -0.1); c.lineTo(0.3, 0.1); c.lineTo(0.12, 0.24); c.lineTo(-0.22, 0.3); c.lineTo(-0.28, 0); c.closePath(); c.fill(); c.stroke();
       c.fillStyle = '#4a3a33'; c.beginPath(); c.moveTo(-0.15, -0.22); c.lineTo(0.08, -0.17); c.lineTo(-0.02, -0.06); c.closePath(); c.fill();
       c.strokeStyle = `rgba(255,140,40,${0.4 + 0.5 * charge})`; c.lineWidth = 0.025; c.beginPath(); c.moveTo(-0.2, 0.18); c.lineTo(0.02, 0.1); c.lineTo(0.12, 0.17); c.stroke();
+    } else if (B.kind === 'leaf') { // a seed pod, split open at the mouth
+      c.fillStyle = '#5a3a1e'; c.strokeStyle = '#24140a'; c.lineWidth = 0.035; c.beginPath(); c.ellipse(0, 0, 0.3, 0.24, 0, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = '#4caf3a'; for (const d of [-1, 1]) { c.beginPath(); c.moveTo(-0.25, 0); c.quadraticCurveTo(-0.05, d * 0.42, 0.25, d * 0.12); c.quadraticCurveTo(0, d * 0.15, -0.25, 0); c.fill(); c.stroke(); }
+    } else if (B.kind === 'eel' || B.kind === 'frost') { // a conch with a sparking mouth / an ice crystal
+      const pg = c.createLinearGradient(0, -0.32, 0, 0.32); pg.addColorStop(0, B.kind === 'eel' ? '#ffe0ea' : '#ffffff'); pg.addColorStop(0.5, B.kind === 'eel' ? '#f08aa4' : '#a8dcff'); pg.addColorStop(1, B.kind === 'eel' ? '#9c3a58' : '#4a8fd0');
+      c.fillStyle = pg; c.strokeStyle = B.kind === 'eel' ? '#4a1426' : '#2a5a8a'; c.lineWidth = 0.035;
+      if (B.kind === 'eel') { c.beginPath(); c.moveTo(-0.28, -0.2); c.quadraticCurveTo(0.05, -0.38, 0.32, -0.05); c.lineTo(0.32, 0.05); c.quadraticCurveTo(0.05, 0.38, -0.28, 0.2); c.quadraticCurveTo(-0.36, 0, -0.28, -0.2); c.fill(); c.stroke(); c.beginPath(); c.moveTo(-0.15, -0.18); c.quadraticCurveTo(-0.02, 0, -0.15, 0.18); c.stroke(); }
+      else { c.beginPath(); c.moveTo(-0.25, 0); c.lineTo(0, -0.34); c.lineTo(0.32, 0); c.lineTo(0, 0.34); c.closePath(); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.moveTo(0, -0.34); c.lineTo(0.1, -0.06); c.lineTo(-0.14, -0.03); c.closePath(); c.fill(); }
     } else {
       const pg = c.createLinearGradient(0, -0.32, 0, 0.32); pg.addColorStop(0, '#c8b6ff'); pg.addColorStop(0.5, '#6b4fd8'); pg.addColorStop(1, '#3a2390');
       c.fillStyle = pg; c.strokeStyle = '#1d1050'; c.lineWidth = 0.035; c.beginPath(); c.moveTo(-0.25, 0); c.lineTo(0, -0.34); c.lineTo(0.32, 0); c.lineTo(0, 0.34); c.closePath(); c.fill(); c.stroke();
