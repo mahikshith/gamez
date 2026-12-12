@@ -114,7 +114,7 @@ const F = M.FAUCETS, day = '2026-12-04';
   const paths = ["E.openChest(save.wallet, ch, { lend: true })", "E.openBossTreasure(save.wallet, T.id, { lend: true })", "E.openBossTreasure(save.wallet, L.id, { lend: true })", "E.openBonusChest(save.wallet, G.level.id, { lend: true })", "E.claimSample(save.wallet, today(), { lend: true })", "PZ.claimPrize(save, { lend: true })", "if (T.kind === 'boost') { lend(T.id);", "lend(r.stamp.booster)", "if (pay.booster) lend(pay.booster)", "lend(b); // (2026-12-04: the booster is lent for the next try)"];
   const miss = paths.filter((p) => !MAIN.includes(p));
   ok(!miss.length, 'main.js: the star chest, both treasures, Bonus chest, sample, Perfect chest, taste, stamp card, Lucky Run and welcome back all lend' + miss.map((p) => ' | missing: ' + p).join(''));
-  ok(/const lent = G\.li >= 0 \? lentTake\(\) : \{\};/.test(MAIN) && /po\.boost = \{ \.\.\.lentTake\(\), \.\.\.\(po\.boost \|\| \{\}\) \}/.test(MAIN), 'main.js: the next road try (PLAY or RETRY) takes every lent booster, and they are gone after it');
+  ok(/const lent = G\.li >= 0 \? lentTake\((G\.level)?\) : \{\};/.test(MAIN) && /po\.boost = \{ \.\.\.lentTake\((LEVELS\[G\.li\])?\), \.\.\.\(po\.boost \|\| \{\}\) \}/.test(MAIN) /* 2026-12-11: lentTake(level) also swaps a Scarecrow for a vault with no villain */, 'main.js: the next road try (PLAY or RETRY) takes every lent booster, and they are gone after it');
   ok(/E\.useBooster\(save\.wallet, res\./.test(MAIN), 'main.js: a cheer-up spin\'s booster is lent too (a paid or daily pull still fills the bag)');
 }
 // ---- B9. the daily chest's Chick Charge comes about one day in three, from the date alone; the free sample ends
