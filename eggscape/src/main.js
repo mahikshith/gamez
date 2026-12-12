@@ -13100,30 +13100,60 @@ function pauseTiles(items, s, cols = 3, th0 = 0) {
     });
   } };
 }
-// a turtle and a hare (0.8.19): the two ends of the pause page's ring speed row; the turtle is also the Easy mark
-function pictoTurtle(c, x, y, S) {
-  const r = S * 0.34, ln = '#1f4d22';
-  c.save(); c.lineJoin = c.lineCap = 'round'; c.lineWidth = Math.max(1.5, S * 0.055); c.strokeStyle = ln;
-  c.fillStyle = '#9bd66b';
-  for (const d of [-0.55, 0.5]) { c.beginPath(); c.ellipse(x + d * r, y + r * 0.62, r * 0.2, r * 0.3, 0, 0, 7); c.fill(); c.stroke(); } // feet
-  c.beginPath(); c.moveTo(x - r * 0.95, y + r * 0.3); c.lineTo(x - r * 1.3, y + r * 0.42); c.stroke(); // tail
-  c.beginPath(); c.arc(x + r * 1.08, y + r * 0.02, r * 0.36, 0, 7); c.fill(); c.stroke(); // head
-  c.beginPath(); c.arc(x, y + r * 0.42, r, Math.PI, 0); c.closePath(); c.fillStyle = '#3fa046'; c.fill(); c.stroke(); // shell
-  c.save(); c.clip(); c.fillStyle = 'rgba(255,255,255,0.28)'; c.beginPath(); c.ellipse(x - r * 0.25, y - r * 0.45, r * 0.5, r * 0.26, -0.4, 0, 7); c.fill();
-  c.strokeStyle = 'rgba(20,70,26,0.55)'; c.lineWidth = Math.max(1, S * 0.035); c.beginPath(); c.moveTo(x - r * 0.35, y - r * 0.5); c.lineTo(x - r * 0.5, y + r * 0.42); c.moveTo(x + r * 0.35, y - r * 0.5); c.lineTo(x + r * 0.5, y + r * 0.42); c.stroke(); c.restore();
-  c.fillStyle = '#17300f'; c.beginPath(); c.arc(x + r * 1.2, y - r * 0.06, r * 0.085, 0, 7); c.fill();
+// a turtle and a hare (0.8.19): the two ends of the pause page's ring speed row; the turtle is also the Easy mark.
+// 2026-12-12 redrawn (mykee: "both look completely stale, hand-drawn ... does not go with the theme"): shaded and glossy in
+// the game's own manner, and alive: t (s) animates them, the turtle plodding (legs stepping, head bobbing, a blink), the
+// hare hopping (squash and stretch, ears flopping, a nose twitch); go (0..1) is how lively each one is. t undefined: still.
+function pictoTurtle(c, x, y, S, t, go = 1) {
+  const r = S * 0.34, ln = '#173a12', lw = Math.max(1.4, S * 0.05), an = t != null && !save.calm;
+  const st = an ? Math.sin(t * 3.2) * go : 0, bob = an ? Math.abs(Math.sin(t * 3.2)) * go : 0, blink = an && (t % 3.7) < 0.12;
+  c.save(); c.translate(x, y - bob * r * 0.06); c.lineJoin = c.lineCap = 'round'; c.lineWidth = lw; c.strokeStyle = ln;
+  c.fillStyle = 'rgba(0,0,0,0.18)'; c.beginPath(); c.ellipse(0, r * 0.86 + bob * r * 0.06, r * 1.15, r * 0.14, 0, 0, 7); c.fill(); // ground shadow
+  const skin = c.createLinearGradient(0, -r, 0, r); skin.addColorStop(0, '#b8ec86'); skin.addColorStop(1, '#6fbf4a');
+  const leg = (lx, ph) => { const k = an ? Math.sin(t * 3.2 + ph) * go : 0; c.fillStyle = skin; c.beginPath(); c.ellipse(lx + k * r * 0.12, r * 0.62 - Math.max(0, k) * r * 0.08, r * 0.2, r * 0.27, k * 0.3, 0, 7); c.fill(); c.stroke(); };
+  leg(-r * 0.55, Math.PI); leg(r * 0.5, 0); // the near pair (the far pair hides under the shell)
+  c.fillStyle = skin; c.beginPath(); c.moveTo(-r * 0.92, r * 0.28); c.quadraticCurveTo(-r * 1.28, r * 0.36, -r * 1.3, r * 0.5); c.quadraticCurveTo(-r * 1.1, r * 0.48, -r * 0.88, r * 0.42); c.fill(); c.stroke(); // tail
+  const hx = r * 1.08 + st * r * 0.05, hy = -r * 0.02 + bob * r * 0.05; // neck and head
+  c.beginPath(); c.moveTo(r * 0.7, r * 0.15); c.quadraticCurveTo(r * 0.92, r * 0.05, hx - r * 0.18, hy + r * 0.08); c.lineTo(hx - r * 0.1, hy + r * 0.32); c.quadraticCurveTo(r * 0.9, r * 0.36, r * 0.72, r * 0.42); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(hx, hy, r * 0.4, r * 0.34, 0, 0, 7); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,140,150,0.45)'; c.beginPath(); c.arc(hx + r * 0.12, hy + r * 0.12, r * 0.08, 0, 7); c.fill(); // cheek
+  if (blink) { c.beginPath(); c.moveTo(hx + r * 0.02, hy - r * 0.08); c.lineTo(hx + r * 0.2, hy - r * 0.08); c.stroke(); }
+  else { c.fillStyle = '#fff'; c.beginPath(); c.arc(hx + r * 0.12, hy - r * 0.08, r * 0.12, 0, 7); c.fill(); c.fillStyle = '#17300f'; c.beginPath(); c.arc(hx + r * 0.15, hy - r * 0.08, r * 0.075, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(hx + r * 0.12, hy - r * 0.12, r * 0.03, 0, 7); c.fill(); }
+  c.lineWidth = lw * 0.7; c.beginPath(); c.arc(hx + r * 0.2, hy + r * 0.06, r * 0.12, 0.3, 1.3); c.stroke(); c.lineWidth = lw; // smile
+  c.fillStyle = '#d9b25e'; c.beginPath(); c.ellipse(0, r * 0.42, r * 1.02, r * 0.17, 0, 0, 7); c.fill(); c.stroke(); // the shell's rim
+  const sh = c.createRadialGradient(-r * 0.3, -r * 0.45, r * 0.1, 0, r * 0.1, r * 1.15); sh.addColorStop(0, '#72cf52'); sh.addColorStop(0.6, '#3d9a3a'); sh.addColorStop(1, '#25692a');
+  c.beginPath(); c.moveTo(-r * 0.98, r * 0.4); c.bezierCurveTo(-r * 0.98, -r * 0.62, r * 0.98, -r * 0.62, r * 0.98, r * 0.4); c.closePath(); c.fillStyle = sh; c.fill(); c.stroke();
+  c.save(); c.clip(); // the scutes: a big middle plate and its neighbours, lighter, and a gloss
+  c.strokeStyle = 'rgba(16,60,18,0.6)'; c.lineWidth = lw * 0.75; c.fillStyle = 'rgba(160,230,110,0.35)';
+  const hex = (cx, cy, R) => { c.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; c.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.8); } c.closePath(); c.fill(); c.stroke(); };
+  hex(0, -r * 0.02, r * 0.34); hex(-r * 0.62, r * 0.18, r * 0.3); hex(r * 0.62, r * 0.18, r * 0.3);
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(-r * 0.32, -r * 0.3, r * 0.34, r * 0.12, -0.45, 0, 7); c.fill();
+  c.restore();
   c.restore();
 }
-function pictoHare(c, x, y, S) {
-  const r = S * 0.3, ln = '#6b4a3a';
-  c.save(); c.lineJoin = c.lineCap = 'round'; c.lineWidth = Math.max(1.5, S * 0.055); c.strokeStyle = ln; c.fillStyle = '#fff4e6';
-  for (const [dx, a] of [[0.5, -0.5], [0.82, -0.28]]) { c.beginPath(); c.ellipse(x + r * dx - r * 0.3, y - r * 1.0, r * 0.17, r * 0.62, a, 0, 7); c.fill(); c.stroke(); } // ears, laid back
-  c.beginPath(); c.arc(x - r * 1.0, y + r * 0.22, r * 0.24, 0, 7); c.fill(); c.stroke(); // tail
-  c.beginPath(); c.ellipse(x - r * 0.2, y + r * 0.3, r * 0.85, r * 0.6, -0.12, 0, 7); c.fill(); c.stroke(); // body
-  c.beginPath(); c.ellipse(x + r * 0.55, y + r * 0.86, r * 0.42, r * 0.15, -0.2, 0, 7); c.fill(); c.stroke(); // a paw reaching out
-  c.beginPath(); c.arc(x + r * 0.72, y - r * 0.22, r * 0.44, 0, 7); c.fill(); c.stroke(); // head
-  c.fillStyle = '#2a1a12'; c.beginPath(); c.arc(x + r * 0.86, y - r * 0.3, r * 0.085, 0, 7); c.fill();
-  c.fillStyle = '#f08a9a'; c.beginPath(); c.arc(x + r * 1.14, y - r * 0.14, r * 0.07, 0, 7); c.fill();
+function pictoHare(c, x, y, S, t, go = 1) {
+  const r = S * 0.3, ln = '#5a3a2c', lw = Math.max(1.4, S * 0.05), an = t != null && !save.calm;
+  const per = 0.62 / Math.max(0.4, go), q = an ? (t % per) / per : 0.8; // one hop: crouch, spring, flight, land
+  const air = an ? Math.max(0, Math.sin(Math.PI * clamp((q - 0.15) / 0.65, 0, 1))) : 0, crouch = an ? (q < 0.15 ? 1 - q / 0.15 : q > 0.85 ? (q - 0.85) / 0.15 : 0) : 0;
+  const lift = air * r * 0.5, sy = 1 + air * 0.08 - crouch * 0.1, sx = 1 - air * 0.05 + crouch * 0.08, flop = air * 0.5 - crouch * 0.2;
+  const twitch = an && (t % 1.3) < 0.1 ? r * 0.03 : 0;
+  c.save(); c.lineJoin = c.lineCap = 'round'; c.lineWidth = lw; c.strokeStyle = ln;
+  c.fillStyle = `rgba(0,0,0,${0.18 - air * 0.08})`; c.beginPath(); c.ellipse(x, y + r * 0.98, r * (1.05 - air * 0.3), r * 0.13, 0, 0, 7); c.fill(); // shadow stays on the ground
+  c.translate(x, y - lift + r * 0.98); c.scale(sx, sy); c.translate(0, -r * 0.98);
+  const fur = c.createLinearGradient(0, -r * 1.6, 0, r); fur.addColorStop(0, '#fffdf8'); fur.addColorStop(1, '#ead7c0');
+  const ear = (ex, a) => { c.save(); c.translate(ex, -r * 0.6); c.rotate(a); c.fillStyle = fur; c.beginPath(); c.ellipse(0, -r * 0.55, r * 0.17, r * 0.58, 0, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#f6a9b6'; c.beginPath(); c.ellipse(0, -r * 0.52, r * 0.08, r * 0.42, 0, 0, 7); c.fill(); c.restore(); };
+  ear(r * 0.42, -0.55 - flop * 0.5); ear(r * 0.66, -0.25 - flop * 0.35); // ears, laid back, flopping as he flies
+  c.fillStyle = fur; c.beginPath(); c.arc(-r * 0.98, r * 0.18, r * 0.24, 0, 7); c.fill(); c.stroke(); // tail puff
+  c.beginPath(); c.ellipse(-r * 0.45, r * 0.6 + air * r * 0.1, r * 0.42 + air * r * 0.12, r * 0.2, 0.1 - air * 0.5, 0, 7); c.fill(); c.stroke(); // the big hind foot, kicking out in flight
+  c.beginPath(); c.ellipse(-r * 0.15, r * 0.25, r * 0.82, r * 0.58, -0.15 - air * 0.25, 0, 7); c.fill(); c.stroke(); // body
+  c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.ellipse(r * 0.15, r * 0.42, r * 0.38, r * 0.25, -0.3, 0, 7); c.fill(); // belly
+  c.fillStyle = fur; c.beginPath(); c.ellipse(r * 0.5 + air * r * 0.15, r * 0.72 - air * r * 0.12, r * 0.18, r * 0.12, -0.3 - air * 0.6, 0, 7); c.fill(); c.stroke(); // front paw reaching
+  const hx = r * 0.72, hy = -r * 0.22; // head
+  c.beginPath(); c.ellipse(hx, hy, r * 0.48, r * 0.42, 0.1, 0, 7); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,140,160,0.5)'; c.beginPath(); c.arc(hx + r * 0.18, hy + r * 0.12, r * 0.09, 0, 7); c.fill(); // cheek
+  c.fillStyle = '#2a1a12'; c.beginPath(); c.ellipse(hx + r * 0.12, hy - r * 0.1, r * 0.1, r * 0.13, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(hx + r * 0.09, hy - r * 0.15, r * 0.04, 0, 7); c.fill(); // eye
+  c.fillStyle = '#f07a8e'; c.beginPath(); c.ellipse(hx + r * 0.46, hy + r * 0.02 - twitch, r * 0.07, r * 0.055, 0, 0, 7); c.fill(); // nose
+  c.lineWidth = lw * 0.5; c.strokeStyle = 'rgba(90,58,44,0.7)'; for (const d of [-1, 1]) { c.beginPath(); c.moveTo(hx + r * 0.42, hy + r * 0.08); c.lineTo(hx + r * 0.72, hy + r * 0.08 + d * r * 0.08); c.stroke(); } // whiskers
   c.restore();
 }
 // the pause page's ring speed (0.8.19): one slim slider, turtle to hare. The knob is the level card's little ring
@@ -13143,7 +13173,8 @@ function pauseRingRow(x, y, w, s, h) {
   ctx.beginPath(); ctx.arc(kx, cy, rr + 3 * s, 0, 7); ctx.fillStyle = '#fff6e0'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#6b3f17'; ctx.stroke();
   ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(kx, cy, rr - 3 * s, ang + 0.55, ang + Math.PI * 2 - 0.55); ctx.lineWidth = 4.5 * s; ctx.strokeStyle = col; ctx.stroke();
   drawEggIcon(ctx, kx, cy, rr * 0.95, 'alive');
-  pictoTurtle(ctx, x + e / 2 - 2 * s, cy, e * 1.04); pictoHare(ctx, x + w - e / 2 + 2 * s, cy + 2 * s, e * 1.04);
+  const slow = k <= dfl ? 1 : 0.35, fast = k > dfl ? 0.6 + 0.4 * (k - dfl) / Math.max(1, n - 1 - dfl) : 0.45; // the end the knob leans to is the lively one
+  pictoTurtle(ctx, x + e / 2 - 2 * s, cy, e * 1.04, G.t, slow); pictoHare(ctx, x + w - e / 2 + 2 * s, cy + 2 * s, e * 1.04, G.t + 0.3, fast);
   ctx.restore();
   if (k > 0) ui.buttons.push({ id: 'rs:-', x, y, w: tx - x, h }); // (lint819: the turtle and the hare reach the track: one control, no 6 px dead strip between)
   if (k < n - 1) ui.buttons.push({ id: 'rs:+', x: tx + tw, y, w: x + w - tx - tw, h });
