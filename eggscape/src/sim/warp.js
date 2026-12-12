@@ -75,6 +75,7 @@ export const warpMethods = {
     else if (kind === 'oct') ok = this.warpOcto(W, X, info);
     else if (kind === 'boss') ok = this.warpBoss(W, X);
     else if (kind === 'thief') ok = this.warpThief(W, X); // v3.6 (sim/thieves.js): swallowed as it springs, spat out across its run
+    else if (kind === 'gator' || kind === 'turtle') ok = this.bayouWarp ? this.bayouWarp(W, kind, X) : false; // world 9 (sim/bayou.js), 0.8.15
     else if (this.reefWarp) ok = this.reefWarp(W, kind, X); // world 8 (sim/reef.js, sim/kingcrab.js): the hermit crab, a King Crab claw
     if (!ok) return false;
     W.n++;
@@ -299,16 +300,35 @@ export const warpMethods = {
   warpPull(W) {
     const n = this.rings.length, M = this.p2M, R = WARP.pull * Math.sqrt(M.down);
     for (const g of W.gates) {
-      if (g.k !== 'in' || !g.pull || g.t < 0.08 || g.life - g.t < 0.3 || g.ch >= n) continue;
+      if (g.k !== 'in' || !g.pull || g.t < 0.08 || g.life - g.t < 0.3 || g.ch >= n || g.took) continue;
       for (const e of this.aliveEggs()) {
         if (!e.body.isActive() || e.octo > 0) continue;
         const p = e.body.getPosition(), d = Math.hypot(p.x - g.x, p.y - g.y);
         if (d > WARP.suck || chAtPt(this.rings, p.x, p.y) !== g.ch) continue;
-        if (d < R) { this.warpEggThrough(W, g, e); continue; }
+        if (d < R) { if (g.worm) { if (!g.took) this.wormTake(W, g, e); } else this.warpEggThrough(W, g, e); continue; }
         const m = e.body.getMass(), k = (1 - d / WARP.suck) * m * this.g * 1.15;
         e.body.applyForceToCenter({ x: ((g.x - p.x) / d) * k, y: ((g.y - p.y) / d) * k + m * this.g * 0.5 * (1 - d / WARP.suck) }, true);
       }
     }
+  },
+  // 2026-12-10 WORMHOLE (co-op Mirror Race): the rival's portal, opened from outside: a gate in channel c at angle a that
+  // pulls like the Warp Gate's, but the egg it swallows does not come back out here (it is stolen into the rival's nest,
+  // main.js). One egg at most: then it snaps shut. Not a break: no shards, no crack count.
+  wormOpen(c, a, life, r = 0.46) {
+    const P = this.p2, W = P.warp || (P.warp = { arm: 0, max: 0, ch: 0, gates: [], holds: [], n: 0, id: 0 });
+    const n = this.rings.length, cc = clamp(c, 0, n - 1), rr = this.chMid(cc), x = rr * Math.cos(a), y = rr * Math.sin(a);
+    const g = this.warpGate('in', x, y, r, 0, life, { pull: 1, worm: 1 });
+    g.ch = cc; // (the channel asked for, whatever the shape of the rings at that spot)
+    this.emit('wormOpen', { x, y, r });
+    return g;
+  },
+  wormTake(W, g, e) {
+    const p = e.body.getPosition();
+    g.took = 1; g.life = Math.min(g.life, g.t + 0.45); // (it gulps and closes)
+    if (e.joint) this.unMagnet(e);
+    e.alive = false; e.stolen = 1;
+    this.kill.push(e.body);
+    this.emit('wormEgg', { x: p.x, y: p.y, gx: g.x, gy: g.y, golden: !!e.golden });
   },
   warpEggThrough(W, g, e) {
     const n = this.rings.length, p = e.body.getPosition();

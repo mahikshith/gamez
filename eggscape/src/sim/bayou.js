@@ -33,20 +33,21 @@ const m3 = (easy, medium, hard) => ({ easy, medium, hard });
 const deg = (d) => (d * Math.PI) / 180;
 export const GATOR = {
   L: 1.7, h: 0.36, // m long, back height (size 1)
-  speed: m3(0.13, 0.2, 0.26), flee: 0.9, // m/s creeping / sneezing away
+  speed: m3(0.16, 0.24, 0.3), flee: 0.9, // m/s creeping / sneezing away (2026-12-11 mykee, every villain but the snakes more aggressive: was 0.13 / 0.2 / 0.26)
   wake: 3.4, // m of arc: it stalks eggs this close
   jawR: 0.95, snapR: 0.64, // m from the jaw point: the telegraph starts / the snap catches
-  warn: m3(1.3, 0.9, 0.72), snap: 0.28, after: 1.0, next: m3(3.2, 2.2, 1.7),
+  warn: m3(1.3, 0.9, 0.72), snap: 0.28, after: 1.0, next: m3(2.6, 1.8, 1.4), // (2026-12-11: next was 3.2 / 2.2 / 1.7; the warning is as it was)
   crack: m3(1, 2, 2), fling: 3.0,
   span: 1.05, // rad either side of the bottom it keeps to
 };
-export const BOSSG = { s: 1.95, hp: 3, dizzy: m3(4.5, 3.2, 2.6), dizzySweep: m3(3.2, 2.3, 1.9), roll: m3(Math.PI / 3, Math.PI / 2, 1.9), sweep: m3(0.04, 0.07, 0.09), hitV: 0.8 };
+export const BOSSG = { s: 1.95, hp: 3, dizzy: m3(4, 2.8, 2.3), dizzySweep: m3(2.8, 2.0, 1.7), /* (2026-12-11: dizzy was 4.5 / 3.2 / 2.6, dizzySweep 3.2 / 2.3 / 1.9) */ roll: m3(Math.PI / 3, Math.PI / 2, 1.9), sweep: m3(0.04, 0.07, 0.09), hitV: 0.8 };
 export const TURTLE = {
-  L: 1.35, h: 0.38, speed: m3(0.1, 0.14, 0.18), wake: 4, reach: 0.6, grab: 0.58,
-  warn: m3(0.95, 0.6, 0.5), hold: m3(5, 7, 9), flip: m3(8, 6, 5), right: 0.7, next: m3(4, 3, 2.5), drop: 1.5, shell: 2.5,
+  L: 1.35, h: 0.38, speed: m3(0.12, 0.17, 0.21), wake: 4, reach: 0.6, grab: 0.58,
+  warn: m3(0.95, 0.6, 0.5), hold: m3(5.5, 7.5, 9.5), flip: m3(7, 5.2, 4.4), right: 0.7, next: m3(3.2, 2.4, 2), drop: 1.5, shell: 2.5,
+  // (2026-12-11: speed was 0.1 / 0.14 / 0.18, hold 5 / 7 / 9, flip 8 / 6 / 5, next 4 / 3 / 2.5; the warning is as it was)
 };
 export const MOSQ = {
-  hunt: 3.2, speed: m3(0.65, 0.95, 1.15), latch: m3(1.0, 0.7, 0.55), lift: m3(2.2, 3, 3.4), rest: m3(8, 6, 5),
+  hunt: 3.2, speed: m3(0.75, 1.08, 1.3), latch: m3(1.0, 0.7, 0.55), lift: m3(2.4, 3.2, 3.6), rest: m3(6.5, 4.8, 4), // (2026-12-11: speed was 0.65 / 0.95 / 1.15, lift 2.2 / 3 / 3.4, rest 8 / 6 / 5)
   up: 1.32, hover: 0.72, settle: 0.7, scatter: 4, back: 0.6, first: 2, rise: 1.0, // rise: the most it lifts an egg (m)
 };
 const CAT_BY = 512, MASK_BY = 2 | 64; // eggs and the decoy only (sim.js adds this category to the egg mask)
@@ -64,7 +65,7 @@ export const bayouMethods = {
       const G = {
         id: i, boss: P.boss ? 1 : 0, s, ch, a: 0, face: P.face === -1 ? -1 : 1, ph: P.call ? 'hid' : 'log', t: 0, dur: 0,
         next: P.delay ?? 2, eid: 0, frz: 0, frzMax: 0, stn: 0, stnMax: 0, zap: 0, dz: 0, dzMax: 0, hp: P.boss ? F.hp || BOSSG.hp : 0, hpMax: P.boss ? F.hp || BOSSG.hp : 0,
-        hitCD: 0, roll: 0, flinch: 0, bump: 0, call: P.call ? 1 : 0, sneeze: 0, x: 0, y: 0,
+        hitCD: 0, roll: 0, flinch: 0, bump: 0, call: P.call ? 1 : 0, sneeze: 0, x: 0, y: 0, lu: 0, wa: 0,
       };
       G.a = this.byKeep(deg(P.a ?? -90), ch, this.gLen(G));
       this.gators.push(G);
@@ -75,7 +76,7 @@ export const bayouMethods = {
     });
     list(L.turtle).forEach((P, i) => {
       const ch = clamp(P.ch ?? n - 1, 0, n - 1);
-      const T = { id: i, ch, a: this.byKeep(deg(P.a ?? -90), ch, TURTLE.L), face: P.face === -1 ? -1 : 1, ph: 'crawl', t: 0, dur: 0, next: P.delay ?? 2, eid: 0, hold: 0, frz: 0, frzMax: 0, stn: 0, stnMax: 0, zap: 0, x: 0, y: 0 };
+      const T = { id: i, ch, a: this.byKeep(deg(P.a ?? -90), ch, TURTLE.L), face: P.face === -1 ? -1 : 1, ph: 'crawl', t: 0, dur: 0, next: P.delay ?? 2, eid: 0, hold: 0, frz: 0, frzMax: 0, stn: 0, stnMax: 0, zap: 0, x: 0, y: 0, lu: 0, wa: 0 };
       this.turtles.push(T);
       const b = this.world.createBody({ type: 'kinematic', position: Vec2(0, -60) });
       b.createFixture({ shape: new Polygon(this.byPoly(ch, TURTLE.L, TURTLE.h, 0.8).map((p) => Vec2(p[0], p[1]))), friction: 0.7, restitution: 0.1, filterCategoryBits: CAT_BY, filterMaskBits: MASK_BY, userData: { kind: 'bayou', w: 't', idx: i } });
@@ -105,7 +106,8 @@ export const bayouMethods = {
   // the collider in the creature's frame (x along the floor, y up into the channel): the bottom follows the floor's curve
   byPoly(ch, len, h, nose) {
     const rf = this.byFloor(ch), sag = (d) => (d * d) / (2 * rf), H = len / 2;
-    return [[-H, sag(H) + 0.015], [-H * 0.4, sag(H * 0.4)], [H * 0.4, sag(H * 0.4)], [H, sag(H) + 0.015], [H, sag(H) + h * nose], [H * 0.45, sag(H * 0.45) + h], [-H * 0.45, sag(H * 0.45) + h], [-H, sag(H) + h * 0.45]];
+    // the back is a low ridge, never a flat shelf: an egg that lands on it rolls off one end instead of resting there
+    return [[-H, sag(H) + 0.015], [-H * 0.4, sag(H * 0.4)], [H * 0.4, sag(H * 0.4)], [H, sag(H) + 0.015], [H, sag(H) + h * nose], [H * 0.45, sag(H * 0.45) + h * 0.86], [0, h], [-H * 0.45, sag(H * 0.45) + h * 0.86], [-H, sag(H) + h * 0.45]];
   },
   // feet point (floor, middle of the body) and the frame: n = up into the channel, tx = along the floor (counter-clockwise)
   byFrame(C, rad) {
@@ -153,6 +155,27 @@ export const bayouMethods = {
     this.gators.forEach((G, i) => { this.gOne(G, dt, play); this.byDrive(this.gBody[i], G, dt); const F = this.byFrame(G); G.x = F.x; G.y = F.y; });
     this.turtles.forEach((T, i) => { this.tOne(T, dt, play); this.byDrive(this.tBody[i], T, dt); const F = this.byFrame(T); T.x = F.x; T.y = F.y; });
     for (const Q of this.mosqs) this.qOne(Q, dt, play);
+    if (play) { this.gators.forEach((G) => this.byShrug(G, this.gLen(G), Math.min(G.boss ? 0.55 : 0.42, GATOR.h * Math.sqrt(G.s) * (G.boss ? 1.1 : 1)), dt)); this.turtles.forEach((T) => this.byShrug(T, TURTLE.L, TURTLE.h, dt)); }
+  },
+  // an egg that comes to rest on a creature's back (where no ring can reach it) is shrugged off the nearer end after a
+  // moment, so it can never sit there for good (2026-11-15: eggs wedged on gator/turtle backs softlocked a level)
+  byShrug(C, len, h, dt) {
+    if (C.ph === 'hid' || C.ph === 'gone') { C.restE = 0; C.restT = 0; return; }
+    const F = this.byFrame(C);
+    let on = null;
+    for (const e of this.aliveEggs()) {
+      if (!this.byFree(e)) continue;
+      const p = e.body.getPosition(), dx = p.x - F.x, dy = p.y - F.y, al = dx * F.tx + dy * F.ty, up = dx * F.nx + dy * F.ny;
+      if (Math.abs(al) < len / 2 + 0.05 && up > h * 0.6 && up < h + 0.5 && e.body.getLinearVelocity().length() < 0.35) { on = { e, al }; break; }
+    }
+    if (!on) { C.restE = 0; C.restT = 0; return; }
+    if (C.restE !== on.e.id) { C.restE = on.e.id; C.restT = 0; }
+    C.restT = (C.restT || 0) + dt;
+    if (C.restT < 0.9) return;
+    C.restT = 0;
+    const b = on.e.body, m = b.getMass(), dir = Math.abs(on.al) > 0.05 ? Math.sign(on.al) : -(C.face || 1);
+    b.applyLinearImpulse(Vec2((F.tx * dir * 2.2 + F.nx * 1.1) * m, (F.ty * dir * 2.2 + F.ny * 1.1) * m), b.getPosition(), true);
+    this.emit('byShrug', { egg: on.e, x: b.getPosition().x, y: b.getPosition().y });
   },
   byTimers(C, dt) {
     if (C.zap > 0) C.zap = Math.max(0, C.zap - dt); else if (C.stn > 0) C.stn = Math.max(0, C.stn - dt);
@@ -167,6 +190,12 @@ export const bayouMethods = {
   byNear(C, chs, far) {
     let best = null, bd = far;
     const rf = this.byFloor(C.ch);
+    // 0.8.15: the decoy first (the level 44 card always said it pulls them off the real eggs; only the swarm went for it)
+    const D = this.p2Lure && this.p2Lure();
+    if (D && chs.includes(this.channelOf(D))) {
+      const p = D.body.getPosition(), a = Math.atan2(p.y, p.x), d = Math.abs(wrap(a - C.a)) * rf;
+      if (Math.sin(a) <= -0.2 && d < far * 1.5) return { e: D, a, d, decoy: 1 };
+    }
     for (const e of this.aliveEggs()) {
       if (!this.byFree(e) || !chs.includes(this.channelOf(e))) continue;
       const p = e.body.getPosition(), a = Math.atan2(p.y, p.x);
@@ -175,6 +204,36 @@ export const bayouMethods = {
       if (d < bd) { bd = d; best = { e, a, d }; }
     }
     return best;
+  },
+
+  // ---------- the decoy and the Warp Gate (0.8.15: Bait and switch works in the bayou; it used to fire its banner and do nothing,
+  // because no bayou creature ever met the gate). C.lu: it is after the decoy (the hearts; one 'baitLure' as it turns to it).
+  byLure(C, tg) {
+    const on = tg && tg.decoy ? 1 : 0;
+    if (on && !C.lu) this.emit('baitLure', { x: C.x, y: C.y, id: C.id, w: C.hp != null ? 'g' : 't' });
+    C.lu = on;
+  },
+  // sim/warp.js warpStrike: a gator's or a turtle's snap goes into the gate. It comes out on the far side of its stretch of
+  // floor, dazed, and the decoy (if one is out) goes through with it: warpBait.
+  bayouWarp(W, kind, C) {
+    if (kind !== 'gator' && kind !== 'turtle') return false;
+    const len = kind === 'gator' ? this.gLen(C) : TURTLE.L, off = wrap(C.a + Math.PI / 2), side = off >= 0 ? -1 : 1;
+    const wa = this.byKeep(-Math.PI / 2 + side * Math.max(Math.abs(off), 0.5), C.ch, len);
+    if (Math.abs(wrap(wa - C.a)) * this.byFloor(C.ch) < 1.2) return false; // no room to send it anywhere: the gate stays armed
+    const J = kind === 'gator' ? this.gJaw(C) : this.tMouth(C), rf = this.byFloor(C.ch) - 0.3, ex = rf * Math.cos(wa), ey = rf * Math.sin(wa);
+    C.wa = wa; C.lu = 0;
+    this.bySet(C, 'warp', 1.1);
+    const gin = this.warpGate('in', J.x, J.y, 0.6, 0, 1.6, { pull: 1 });
+    gin.ex = ex; gin.ey = ey; // an egg the gate pulls in comes out at the exit too
+    this.warpGate('out', ex, ey, 0.55, 0.55, 1.1, {});
+    this.emit('warpOpen', { x: J.x, y: J.y, r: 0.6, kind: kind === 'gator' ? 'g' : 't' });
+    this.warpBait(ex, ey);
+    return true;
+  },
+  byWarpStep(C, dt) {
+    const half = C.dur / 2;
+    if (C.t >= half && C.t - dt < half) { C.a = C.wa; const F = this.byFrame(C); this.emit('warpOut', { x: F.x + F.nx * 0.3, y: F.y + F.ny * 0.3, kind: C.hp != null ? 'g' : 't' }); }
+    if (C.t >= C.dur) { const T = 3 * (this.p2M?.up || 1); this.bySet(C, C.hp != null ? 'log' : 'crawl'); C.stn = C.stnMax = Math.max(C.stn, T); C.next = Math.max(C.next, 1); }
   },
 
   // ---------- the gator
@@ -190,11 +249,13 @@ export const bayouMethods = {
     if (G.ph === 'in') { if (G.t >= G.dur) this.bySet(G, 'log'); return; }
     if (G.ph === 'beaten') { if (G.t >= G.dur) { this.bySet(G, 'gone'); this.emit('gatorGone', { x: G.x, y: G.y, id: G.id }); } return; }
     if (!play) { if (G.boss && this.state === 'won') this.bySet(G, 'beaten', 1.8); else if (G.ph !== 'log') this.bySet(G, 'log'); return; }
+    if (G.ph === 'warp') { this.byWarpStep(G, dt); return; }
     if (held) { if (G.ph === 'warn' || G.ph === 'snap') this.bySet(G, 'log'); return; }
     const len = this.gLen(G);
     switch (G.ph) {
       case 'log': case 'stalk': {
         const tg = this.byNear(G, [G.ch - 1, G.ch], GATOR.wake * Math.sqrt(G.s));
+        this.byLure(G, tg);
         if (!tg) { if (G.ph !== 'log') this.bySet(G, 'log'); break; }
         if (G.ph === 'log' && G.next > 0.6) break; // still dozing
         if (G.ph !== 'stalk') this.bySet(G, 'stalk');
@@ -205,7 +266,7 @@ export const bayouMethods = {
         if (G.next <= 0 && this.gPrey(G, GATOR.jawR * Math.sqrt(G.s))) { this.bySet(G, 'warn', GATOR.warn[M] * (G.boss ? 1.1 : 1)); this.emit('gatorWarn', { x: G.x, y: G.y, id: G.id, boss: G.boss, ...this.gJaw(G) }); }
         break;
       }
-      case 'warn': if (G.t >= G.dur) this.gSnap(G); break;
+      case 'warn': if (G.t >= G.dur) { if (!G.boss && this.warpStrike && this.warpStrike('gator', G)) break; this.gSnap(G); } break; // 0.8.15: a warp gate takes the snap
       case 'after': if (G.t >= G.dur) { this.bySet(G, 'log'); G.next = GATOR.next[M]; } break;
       case 'flee': {
         this.byMv(G, G.fd || -G.face, GATOR.flee, dt, len);
@@ -321,10 +382,12 @@ export const bayouMethods = {
     const held = this.byTimers(T, dt);
     if (T.eid) this.tPin(T, dt);
     if (!play) { if (T.eid) this.tLet(T, 'end'); return; }
+    if (T.ph === 'warp') { this.byWarpStep(T, dt); return; }
     if (held) return;
     switch (T.ph) {
       case 'crawl': {
         const tg = this.byNear(T, [T.ch], TURTLE.wake);
+        this.byLure(T, tg);
         if (!tg || T.next > 0) break;
         const side = Math.sign(wrap(tg.a - T.a)) || T.face;
         if (side !== T.face && tg.d > 0.3) T.face = side;
@@ -335,7 +398,12 @@ export const bayouMethods = {
       }
       case 'warn': {
         if (T.t < T.dur) break;
+        if (this.warpStrike && this.warpStrike('turtle', T)) break; // 0.8.15: a warp gate takes the snap
         const m = this.tMouth(T);
+        { // the decoy in its beak: wood! It pops and the turtle reels (as the gator does)
+          const D = this.p2Lure && this.p2Lure();
+          if (D) { const p = D.body.getPosition(); if (Math.hypot(p.x - m.x, p.y - m.y) < TURTLE.grab + 0.15) { this.p2Pop('turtle'); T.stn = T.stnMax = 2; this.bySet(T, 'crawl'); T.next = 1; this.emit('turtleMiss', { ...m, id: T.id, decoy: 1 }); break; } }
+        }
         let best = null, bd = TURTLE.grab;
         for (const e of this.aliveEggs()) { if (!this.byFree(e)) continue; const p = e.body.getPosition(), d = Math.hypot(p.x - m.x, p.y - m.y); if (d < bd) { bd = d; best = e; } }
         if (!best) { this.bySet(T, 'crawl'); T.next = 1; this.emit('turtleMiss', { ...m, id: T.id }); break; }
@@ -496,18 +564,6 @@ export const bayouMethods = {
       else this.qScatter(Q, kind === 'pepper' ? T : 3, kind);
     }
     void mode;
-  },
-  // the laser beak's line (sim/powers2.js p2Cut): gators on it back off (a dizzy Grandpa takes a hit), swarms scatter
-  bayouLaser(test, T) {
-    if (!this.gators) return;
-    for (const G of this.gators) {
-      if (G.ph === 'hid' || G.ph === 'gone' || G.ph === 'beaten') continue;
-      const F = this.byFrame(G), len = this.gLen(G);
-      let on = false;
-      for (let k = -2; k <= 2 && !on; k++) { const d = (k / 2) * len * 0.45; on = test(F.x + F.tx * d + F.nx * 0.15, F.y + F.ty * d + F.ny * 0.15, 0.2 * G.s); }
-      if (on && !this.gatorHurt(G, 'laser')) this.gFlee(G, T * (G.boss ? 0.4 : 1), 'laser');
-    }
-    for (const Q of this.mosqs) if (Q.ph !== 'scatter' && test(Q.x, Q.y, 0.35)) this.qScatter(Q, MOSQ.scatter, 'laser');
   },
   bayouHit(kind, o) {
     if (!this.turtles) return 0;

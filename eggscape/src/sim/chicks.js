@@ -9,7 +9,8 @@
 // One tap = one power (sim.tapChick(id)). Every chick still never cracks, counts as a saved egg and is bait.
 //   glow  : FLASH (GLOW_R): burns thorns in range, stuns snakes and the salamander, dazes the eagle, scares rats home. Blows nearby eggs outward.
 //   dash  : shoots along its channel the way it faces for DASH_T: knocks snakes (and the salamander) dizzy, takes orbs it passes,
-//           pecks grey spikes away. It can shoot right over a gap.
+//           and CLEARS ITS PATH (0.8.21): every thorn it passes on the rings of its channel is knocked off, red or grey, a
+//           whole cluster at a time, and a thorn curtain in its way is torn down. It can shoot right over a gap.
 //   swoop : flies up through the ring above (clearing a thorn curtain and thorns it passes), then glides
 //           and plucks the thorns on the ring it lands on. Going up costs progress.
 //   bulk  : puffs up for BULK_T: heavy, too long to fit a gap, snakes bounce off it (it plugs the channel),
@@ -20,20 +21,29 @@ import { Vec2, Polygon, Circle } from 'planck';
 import { RING_TH, TAU, wrap, clamp } from './geom.js';
 
 export const CHICK_KINDS = ['glow', 'dash', 'swoop', 'bulk', 'pick'];
-const TAP = new Set(CHICK_KINDS); // the classic 'peck' chick has no tap power
+const TAP = new Set(CHICK_KINDS); // the kinds a hatch orb can tint an egg with
+// 0.8.21 (mykee: "what is the use of Sun flame chick ... a chick with no powers", then "the powers that you are trying
+// to implement for the chick, another chick already has ... like a wave effect or haki effect"): the classic chick of
+// the gold flame has a tap power of its OWN, the SUN ROAR. One cheep and a wave rolls out through the WHOLE vault:
+// every villain in it is knocked out for ROAR_T (longer than a flash) and drops what it carries. It is not the glow
+// chick's flash: it burns no thorn, lights no curtain and pushes no egg; it is for villains only, and it reaches
+// all of them. One tap, once.
+const POWER = new Set([...CHICK_KINDS, 'peck']);
+export const ROAR_T = 4.5, ROAR_FX = 1.2; // s the villains stay down; s the wave plays (art)
+const ROAR_R = 99; // every villain, wherever it is
 // egg fields: tint (kind before hatching), hatchT (hatch countdown), chickKind, powU (1 = power used / none),
 // powK (active phase, 0 = none), powT (phase time left), powA (ring index / dash direction), face (-1 | 1),
 // bulk (puffed time left), powX/powY (where the power went off, for the art)
-export const CHICK_KEYS = ['tint', 'hatchT', 'chickKind', 'powU', 'powK', 'powT', 'powA', 'face', 'bulk', 'powX', 'powY'];
+export const CHICK_KEYS = ['tint', 'hatchT', 'chickKind', 'powU', 'powK', 'powT', 'powA', 'face', 'bulk', 'powX', 'powY', 'dashN'];
 
 export const HATCH_DELAY = 0.6;
 export const GLOW_R = 1.6;
-export const DASH_T = 1.2, DASH_V = 6.5;
+export const DASH_T = 1.2, DASH_V = 6.5, DASH_REACH = 0.42; // DASH_REACH: how far beyond its body (m) a dashing chick knocks thorns off
 const SWOOP_V = 4.5, SWOOP_RISE_MAX = 1.1, SWOOP_GLIDE = 1.6, PLUCK_LEN = 0.9;
 export const BULK_T = 5, BULK_LEN = 0.62; // half length of the puffed body along the channel (2.2x the chick)
 export const PICK_T = 0.55, ICE_LEN = 0.8, ICE_GAP_T = 6;
 const STUN_T = 3, DAZE_EAGLE = 2.2, EAGLE_UP = 1.2;
-const CHICK_R = 0.3;
+export const CHICK_R = 0.3;
 
 const P = (rad, ang) => Vec2(rad * Math.cos(ang), rad * Math.sin(ang));
 
@@ -73,7 +83,7 @@ export const chickMethods = {
     egg.hatchT = 0;
     if (!egg.chickKind) egg.chickKind = egg.tint || 'peck';
     if (!quiet) {
-      egg.powU = TAP.has(egg.chickKind) ? 0 : 1;
+      egg.powU = POWER.has(egg.chickKind) ? 0 : 1;
       egg.powK = egg.powT = egg.bulk = 0;
       egg.face = egg.body.getLinearVelocity().x < -0.2 ? -1 : 1;
       const p = egg.body.getPosition();
@@ -82,7 +92,7 @@ export const chickMethods = {
   },
 
   canTap(egg) {
-    return !!egg && egg.alive && !egg.saved && !!egg.chick && TAP.has(egg.chickKind) && !egg.powU && this.state === 'play';
+    return !!egg && egg.alive && !egg.saved && !!egg.chick && POWER.has(egg.chickKind) && !egg.powU && this.state === 'play';
   },
   // the ready chick nearest (x, y) within r (input: a generous screen radius turned into meters)
   chickAt(x, y, r) {
@@ -104,6 +114,7 @@ export const chickMethods = {
     egg.powX = p.x; egg.powY = p.y;
     this.emit('chickPower', { egg, kind: k, x: p.x, y: p.y });
     if (k === 'glow') this.glowFlash(egg);
+    else if (k === 'peck') this.sunRoar(egg);
     else if (k === 'dash') {
       const th = Math.atan2(p.y, p.x);
       egg.powA = Math.sign(-Math.sin(th) * (egg.face || 1)) || (egg.face || 1); // the way it faces, along the channel
@@ -122,6 +133,25 @@ export const chickMethods = {
     return true;
   },
 
+  // 2026-11-16 (mykee: "until the user taps it we should not take the power away"): a chick that reaches the nest
+  // with its power unused keeps it. The HUD shows it; a tap sets off a flash at the egg furthest out (it burns the
+  // thorns ahead of it, dazes snakes, rats and the eagle). Derived from egg fields, so rewind stays exact.
+  banked() { return this.eggs.filter((e) => e.saved && e.chick && POWER.has(e.chickKind) && !e.powU); },
+  fireBanked() {
+    if (this.state !== 'play') return false;
+    const b = this.banked()[0];
+    const pool = this.aliveEggs().filter((e) => !e.chick);
+    const lead = (pool.length ? pool : this.aliveEggs()).sort((x, y) => this.channelOf(y) - this.channelOf(x))[0];
+    if (!b || !lead) return false;
+    b.powU = 1;
+    const q = lead.body.getPosition(), p = { x: q.x, y: q.y };
+    const roar = b.chickKind === 'peck'; // the sun chick keeps its own power in the nest too
+    const proxy = { id: b.id, body: { getPosition: () => p }, powK: 0, powT: 0, chickKind: roar ? 'peck' : 'glow', skip: lead };
+    this.emit('chickPower', { egg: proxy, kind: proxy.chickKind, x: p.x, y: p.y, banked: b.chickKind });
+    if (roar) this.sunRoar(proxy); else this.glowFlash(proxy);
+    return true;
+  },
+
   // ---------- every step (before the world step)
   chickStep(dt) {
     for (const S of this.snakes) if (S.daze > 0) S.daze = Math.max(0, S.daze - dt);
@@ -137,7 +167,7 @@ export const chickMethods = {
       if (!egg.powK) continue;
       egg.powT -= dt;
       const k = egg.chickKind;
-      if (k === 'glow') { if (egg.powT <= 0) egg.powK = 0; }
+      if (k === 'glow' || k === 'peck') { if (egg.powT <= 0) egg.powK = 0; }
       else if (k === 'dash') this.dashStep(egg);
       else if (k === 'swoop') this.swoopStep(egg);
       else if (k === 'bulk') this.bulkStep(egg);
@@ -148,7 +178,8 @@ export const chickMethods = {
 
   // ---------- glow
   glowFlash(egg) {
-    const p = egg.body.getPosition(), R = GLOW_R;
+    const R = GLOW_R;
+    const p = egg.body.getPosition();
     egg.powK = 1; egg.powT = 0.7; // the flash plays out (art)
     let n = 0;
     for (const ring of this.rings) {
@@ -171,6 +202,10 @@ export const chickMethods = {
     for (const C of this.salsNear?.(p.x, p.y, R + 0.2) || []) { this.hitSalamander?.(C, 'flash', { x: p.x, y: p.y }); this.chickGain += 2; } // v3.2: stuns the salamander
     this.chickGain += 2 * (this.seaHit?.('flash', { x: p.x, y: p.y, r: R }) || 0); // v3.3: the octopus lets go, fish scatter
     this.chickGain += 2 * (this.thiefHit?.('flash', { x: p.x, y: p.y, r: R }) || 0); // v3.6: rats run from the light, the weasel is dazed
+    this.chickGain += 2 * (this.pipHit?.('flash', { x: p.x, y: p.y, r: R }) || 0); // 0.8.17 pip
+    this.chickGain += 2 * (this.cocoHit?.('flash', { x: p.x, y: p.y, r: R }) || 0); // 0.8.17 coco
+    if (this.band) this.chickGain += 2 * this.bandHit('flash', { x: p.x, y: p.y, r: R }); // 0.8.17 bandit: the flash on his paw hurts it
+    if (this.kit) this.chickGain += 2 * this.kitHit('flash', { x: p.x, y: p.y, r: R }); // 0.8.18 kits: they dive back into the sack
     const E = this.eagle;
     if (E && E.phase !== 'away' && E.phase !== 'up' && (Math.hypot(E.x - p.x, E.y - p.y) < R + 1.6 || E.tid === egg.id)) {
       if (this.hitEagle) this.hitEagle('flash', { x: p.x, y: p.y });
@@ -180,7 +215,7 @@ export const chickMethods = {
     }
     // the downside: the blast blows nearby eggs outward a little
     for (const e of this.aliveEggs()) {
-      if (e === egg || e.chick || e.honey > 0) continue;
+      if (e === egg || e === egg.skip || e.chick || e.honey > 0) continue;
       const q = e.body.getPosition(), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.01;
       if (d > R) continue;
       const f = e.body.getMass() * 2.4 * (1 - d / R);
@@ -190,9 +225,40 @@ export const chickMethods = {
     this.emit('chickFlash', { egg, x: p.x, y: p.y, R, n });
   },
 
+  // ---------- the sun roar (the gold flame's chick): every villain in the vault, no thorn, no egg
+  sunRoar(egg) {
+    const p = egg.body.getPosition(), at = { x: p.x, y: p.y, r: ROAR_R };
+    egg.powK = 1; egg.powT = ROAR_FX; // the wave plays out (art)
+    let n = 0;
+    for (const S of this.snakes) {
+      if (S.gone || !S.inside || !S.pts.length) continue;
+      this.stunSnake(S, 'flash', p);
+      S.wait = Math.max(S.wait, ROAR_T); S.daze = ROAR_T;
+      n++;
+    }
+    for (const C of this.salsNear?.(p.x, p.y, ROAR_R) || []) { this.hitSalamander?.(C, 'flash', { x: p.x, y: p.y }); n++; }
+    n += this.seaHit?.('flash', at) || 0;
+    n += this.thiefHit?.('flash', at) || 0;
+    n += this.pipHit?.('flash', at) || 0;
+    n += this.cocoHit?.('flash', at) || 0;
+    if (this.band) n += this.bandHit('flash', at) || 0;
+    if (this.kit) n += this.kitHit('flash', at) || 0;
+    const E = this.eagle;
+    if (E && E.phase !== 'away' && E.phase !== 'up') {
+      if (this.hitEagle) this.hitEagle('flash', { x: p.x, y: p.y });
+      else { E.phase = 'up'; E.t = EAGLE_UP + 1.5; E.carry = null; E.reach = 0; }
+      E.daze = DAZE_EAGLE;
+      this.emit('eagleDaze', { x: E.x, y: E.y });
+      n++;
+    }
+    this.chickGain += 2 * n;
+    this.emit('chickRoar', { egg, x: p.x, y: p.y, n });
+  },
+
   // a stunned snake: it stops (and loses a spit) for STUN_T, with stars round its head
   stunSnake(S, why, p) {
     if (this.hitSnake) this.hitSnake(S, why, { x: p.x, y: p.y, power: 1 });
+    if (this.guardHit) this.guardHit(S); // 0.8.21 Guard the Nest: a hit costs the snake heart
     if (S.spit) { const bar = this.barriers[S.spit.b]; if (bar) bar.venom = 0; S.spit = null; }
     S.wait = Math.max(S.wait, STUN_T);
     S.mood = 'ouch'; S.moodT = 0.7;
@@ -217,6 +283,8 @@ export const chickMethods = {
       }
     }
     this.chickGain += 2 * (this.seaHit?.('dash', { x: p.x, y: p.y, r: CHICK_R }) || 0); // v3.3: bonks the octopus loose
+    this.chickGain += 2 * (this.pipHit?.('dash', { x: p.x, y: p.y, r: CHICK_R }) || 0); // 0.8.17 pip
+    this.chickGain += 2 * (this.cocoHit?.('dash', { x: p.x, y: p.y, r: CHICK_R }) || 0); // 0.8.17 coco
     for (const C of this.salsNear?.(p.x, p.y, CHICK_R + 0.3) || []) { // v3.2: bonks the salamander
       if (C.ph === 'daze') continue;
       this.hitSalamander?.(C, 'dash', { x: p.x, y: p.y });
@@ -228,7 +296,33 @@ export const chickMethods = {
       this.takeOrb(egg, o);
       this.chickGain += 3;
     }
-    if (egg.powT <= 0) { egg.powK = 0; this.emit('chickDashEnd', { egg, x: p.x, y: p.y }); }
+    // 0.8.21 THE DASH CLEARS ITS PATH (mykee 2026-12-02: "right now the dash chick is redundant, it dashes through and
+    // does nothing. What if the dash chick dashes and clears the obstacles in that ring?"). Until now it only pecked
+    // grey spikes it happened to touch. Now every thorn within DASH_REACH of it goes, with its whole cluster, on the
+    // floor it runs on and on the ceiling over it; a thorn curtain it reaches is torn down. Plain rule, no dice.
+    const reach = CHICK_R + DASH_REACH;
+    for (const ring of this.rings) {
+      for (const th of ring.thorns) {
+        if (!th.alive) continue;
+        const q = ring.body.getWorldPoint(P((th.base + th.tip) / 2, th.a));
+        if (Math.hypot(q.x - p.x, q.y - p.y) > reach) continue;
+        const cl = this.thornCluster(th);
+        for (const x of cl) this.removeThorn(x, 'peck');
+        this.chickGain += cl.length; egg.dashN = (egg.dashN || 0) + cl.length;
+        this.emit('chickDashClear', { egg, x: q.x, y: q.y, n: cl.length, total: egg.dashN, dx: tx, dy: ty });
+      }
+      for (const g of ring.gaps) {
+        const C = g.curtain;
+        if (!C || !C.alive || C.burning) continue;
+        const q = ring.body.getWorldPoint(P(ring.r, g.a));
+        if (Math.hypot(q.x - p.x, q.y - p.y) > reach + 0.1) continue;
+        C.alive = false; C.burn = 1; // torn down, nothing left to draw
+        for (const f of C.fixes) this.killFix.push([ring.body, f]);
+        this.chickGain += 4; egg.dashN = (egg.dashN || 0) + 1;
+        this.emit('chickDashClear', { egg, x: q.x, y: q.y, n: 1, total: egg.dashN, dx: tx, dy: ty, curtain: true });
+      }
+    }
+    if (egg.powT <= 0) { egg.powK = 0; this.emit('chickDashEnd', { egg, x: p.x, y: p.y, n: egg.dashN || 0 }); }
   },
 
   // ---------- swoop: phase 1 rises through ring powA, phase 2 glides down, landing plucks thorns
@@ -400,7 +494,7 @@ export const chickMethods = {
     const k = egg.chickKind;
     if (other.kind === 'thorn' && other.thorn.alive && other.thorn.ext >= 0.5) {
       const th = other.thorn;
-      if (k === 'dash' && th.kind === 'blunt') {
+      if (k === 'dash') { // (0.8.21: any thorn, not only the grey ones; dashStep's sweep usually has it first)
         c.setEnabled(false);
         this.defer(() => { if (!th.alive) return; const cl = this.thornCluster(th), p = egg.body.getPosition(); for (const x of cl) this.removeThorn(x, 'peck'); this.chickGain += cl.length; this.emit('chickPeck', { egg, x: p.x, y: p.y, n: cl.length }); });
         return true;

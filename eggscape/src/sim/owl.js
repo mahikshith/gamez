@@ -22,8 +22,8 @@ import { ringPt, ringSpd } from './shapes.js';
 const m3 = (easy, medium, hard) => ({ easy, medium, hard });
 export const OWL = {
   hp: m3(2, 3, 3), // gears it can lose
-  jam: m3(5, 4, 3.5), // s seized up after an iron egg
-  slam: m3(2.6, 2, 1.7), // s reeling after hitting the brass
+  jam: m3(4.4, 3.4, 3), // s seized up after an iron egg (2026-12-11 mykee, every villain but the snakes more aggressive: was 5 / 4 / 3.5)
+  slam: m3(2.2, 1.7, 1.45), // s reeling after hitting the brass (2026-12-11: was 2.6 / 2 / 1.7)
   fling: 3.4, // m/s an egg it catches is flung inward
   wind: Math.PI / 2, // rad per wound ring
   fly: 0.6, tick: m3(2.6, 1.9, 1.6), blast: 0.85, thorn: 0.8, hole: 0.5, holeT: 4, // gear bombs

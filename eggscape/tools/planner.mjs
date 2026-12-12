@@ -11,18 +11,23 @@ export { act, value };
 // opts.noTap: never use chick powers (proves a demo needs them)
 export function solve(level, opts = {}) {
   const actions = (s) => allActions(s).filter((a) => !(opts.noTap && a.tap));
-  let sim = new Sim(level, { mode: opts.mode });
+  let sim = new Sim(level, { mode: opts.mode, aggro: opts.aggro });
   const plan = [];
   let guard = 0;
   let lastMove = 0;
-  while (sim.state === 'play' && guard++ < 70 && sim.t - lastMove < 14) {
+  // 0.8.23 Guard the Nest (level.rule 'guard') has no clock: the waves are its clock and it always ends (all raiders gone,
+  // or too few eggs). Waiting while the towers work is play there, not being stuck; the search runs to the level's end.
+  const GN = level.rule === 'guard', cap = opts.moves ?? (GN ? 600 : 70), idle = GN ? Infinity : 14;
+  while (sim.state === 'play' && guard++ < cap && sim.t - lastMove < idle) {
     const S = sim.fullState();
     const v0 = value(sim);
     const scored = [];
     for (const a of actions(sim)) {
       const c = Sim.fromState(level, S);
       act(c, a);
-      if (a.ring >= 0 && c.turns === S.turns) continue; // a locked (stunned) ring did not move
+      // a locked (stunned) ring did not move. By its angle, not by the turn count: since the 0.8.21 turn rule a second
+      // move of the same ring within TURN.regrip is the same turn, and the count would throw that move away
+      if (a.ring >= 0 && Math.abs(c.rings[a.ring].body.getAngle() - S.rings[a.ring].a) < 0.02) continue;
       scored.push({ a, v: value(c), c, S2: c.state === 'play' ? c.fullState() : null });
     }
     scored.sort((x, y) => y.v - x.v);
@@ -72,13 +77,15 @@ export function solve(level, opts = {}) {
   // special eggs (ostrich, quail, duck) must make it, not just the target count
   const sp = sim.eggs.filter((e) => e.kind);
   const special = { saved: sp.filter((e) => e.saved).length, total: sp.length };
-  return { id: level.id, special, state: sim.state, t: +sim.t.toFixed(1), left: +sim.timeLeft.toFixed(1), moves: plan.length, turns: sim.turns, taps: plan.filter((a) => a.tap).length, combos: sim.p2?.n || 0, plan, ...st }; // combos: v3.4 power combos fired on the way
+  const out = { id: level.id, special, state: sim.state, t: +sim.t.toFixed(1), left: +sim.timeLeft.toFixed(1), moves: plan.length, turns: sim.turns, taps: plan.filter((a) => a.tap).length, combos: sim.p2?.n || 0, plan, ...st }; // combos: v3.4 power combos fired on the way
+  if (opts.sim) out.sim = sim; // the finished world (tools/planner-easy.mjs scores it against the star goals)
+  return out;
 }
 
 // The exploit check (F15): turn every ring so a gap sits at the bottom, all at once, and wait.
 // Returns the stars that earns; a level a player can clear this way (2+ stars) is rejected.
 export function alignAll(level, opts = {}) {
-  const sim = new Sim(level, { mode: opts.mode });
+  const sim = new Sim(level, { mode: opts.mode, aggro: opts.aggro });
   for (const r of sim.rings) {
     if (r.motor || !r.gaps.length) continue;
     const a = r.body.getAngle();

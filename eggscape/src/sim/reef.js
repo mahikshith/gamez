@@ -26,25 +26,27 @@ import { RING_TH, wrap, clamp } from './geom.js';
 const m3 = (easy, medium, hard) => ({ easy, medium, hard });
 export const HERMIT = {
   shell: 0.42, bodyH: 0.3, eggH: 0.3, // m: shell radius (the art is drawn 1.55x: render/reef.js HERMIT_ART), body centre above the floor, held egg centre above the floor
-  walk: m3(0.28, 0.4, 0.48), stalk: m3(0.45, 0.62, 0.75), carry: m3(0.24, 0.32, 0.38), // m/s
+  walk: m3(0.32, 0.46, 0.55), stalk: m3(0.52, 0.7, 0.85), carry: m3(0.28, 0.36, 0.42), // m/s (2026-12-11 mykee, every villain but the snakes more aggressive: was 0.28/0.4/0.48, 0.45/0.62/0.75, 0.24/0.32/0.38)
   warn: m3(1.25, 0.85, 0.65), reach: 0.62, see: 2.4, // s telegraph, m grab reach, m it notices an egg
-  hold: m3(3.5, 6, 8), flip: m3(4, 3, 2.4), rest: 2, ban: 6, in: 0.7, // s
+  hold: m3(3.5, 6, 8), flip: m3(3.5, 2.6, 2.1), rest: 1.5, ban: 6, in: 0.7, // s (2026-12-11: flip was 4 / 3 / 2.4, rest 2)
+  roll: 0.5, pop: 0.48, // s: the entrance (render/reef.js). Its empty shell rolls in for the last `roll` s of the wait and the crab pops out `pop` s
+  // before it starts to walk. Both only emit events ('hermitRoll', 'hermitPop'): `delay` + `in` still say when it is live.
   hit: 1.6, // m/s: an egg or rock this fast hitting it flips it
 };
 export const PUFF = {
   r: 0.4, // m: the swollen ball's radius (it fills a 1 m channel)
-  drift: 0.22, dart: m3(1.0, 1.5, 1.8), // m/s
+  drift: 0.22, dart: m3(1.15, 1.7, 2.0), // m/s (2026-12-11: dart was 1.0 / 1.5 / 1.8)
   watch: 1.6, from: 3.2, // m: an egg this close to a floor gap, the puffer this close to that gap
-  swell: m3(0.8, 0.5, 0.4), big: m3(3, 4.5, 5.5), shrink: 0.45, rest: m3(5, 3.5, 2.5), pop: 0.6, stun: 2, // s
+  swell: m3(0.8, 0.5, 0.4), big: m3(3, 4.5, 5.5), shrink: 0.45, rest: m3(4.2, 2.8, 2.0), pop: 0.6, stun: 2, // s (2026-12-11: rest was 5 / 3.5 / 2.5)
   spine: m3(4.4, 3.4, 3.0), // m/s: a harder hit than this cracks the egg on its spines; softer is a bouncy landing
   spineW: m3(2.0, 1.5, 1.3), // the same underwater, where eggs only drift (a fast-rising egg is pricked)
   bounce: 0.75,
 };
 export const JELLY = {
   r: 0.38, // m: the bell (its sting reaches a little below it; the art is drawn 1.3x of 0.32)
-  w: m3(0.055, 0.085, 0.1), u: m3(0.26, 0.34, 0.42), // rad/s round the vault, rad/s of its in-out bob
-  cd: m3(4, 2.5, 2), again: 3, // s between stings, s before it stings the same egg again
-  flush: 8, stun: m3(5, 4, 3.2), wet: 0.85, light: 1.5, in: 1.2, // s, s, m water reach, m glow radius
+  w: m3(0.065, 0.1, 0.115), u: m3(0.26, 0.34, 0.42), // rad/s round the vault, rad/s of its in-out bob (2026-12-11: w was 0.055 / 0.085 / 0.1)
+  cd: m3(3.4, 2.1, 1.7), again: 3, // s between stings, s before it stings the same egg again (2026-12-11: cd was 4 / 2.5 / 2)
+  flush: 8, stun: m3(4.5, 3.5, 2.8), /* (2026-12-11: stun was 5 / 4 / 3.2) */ wet: 0.85, light: 1.5, in: 1.2, // s, s, m water reach, m glow radius
 };
 const deg = (d) => (d * Math.PI) / 180;
 const list = (v) => (!v ? [] : Array.isArray(v) ? v : [v]);
@@ -53,6 +55,7 @@ const PUFF_FILT = { filterCategoryBits: 1, filterMaskBits: 2 | 4 | 64 | 128 }; /
 export const reefMethods = {
   // ---------- build
   reefInit(L) {
+    this.urInit(L); // 0.8.17 urchin (sim/urchin.js)
     this.hermits = []; this.puffs = []; this.jellies = []; this.pfFix = [];
     const n = this.rings.length;
     if (n < 2) return;
@@ -81,6 +84,7 @@ export const reefMethods = {
     for (const P of this.puffs) this.puffOne(P, dt, end);
     for (const J of this.jellies) this.jellyOne(J, dt, end);
     if (this.kc) this.kcStep(dt, end); // the King Crab (sim/kingcrab.js)
+    this.urStep(dt, end); // 0.8.17 urchin
   },
 
   // ---------- held eggs (egg.hc: 1 in a hermit's shell, 2 in a King Crab claw, 3 in the King Crab's pile)
@@ -173,7 +177,13 @@ export const reefMethods = {
   hermitOne(H, dt, end) {
     if (H.banT > 0 && (H.banT -= dt) <= 0) H.ban = 0;
     if (H.hitCD > 0) H.hitCD -= dt;
-    if (H.ph === 'wait') { if (!end && (H.t -= dt) <= 0) { this.hermitSet(H, 'in', HERMIT.in); this.emit('hermitIn', { ...this.hermitBody(H), id: H.id }); } return; }
+    if (H.ph === 'wait') {
+      if (end) return;
+      const t0 = H.t;
+      if ((H.t -= dt) <= 0) { this.hermitSet(H, 'in', HERMIT.in); this.emit('hermitIn', { ...this.hermitBody(H), id: H.id }); }
+      else if (t0 > HERMIT.roll && H.t <= HERMIT.roll) this.emit('hermitRoll', { ...this.hermitBody(H), id: H.id });
+      return;
+    }
     const e = H.eid ? this.eggs.find((q) => q.id === H.eid && q.alive) : null;
     if (H.eid && !e) H.eid = 0;
     if (end) { if (H.eid) this.hermitLetGo(H, 'end'); if (H.ph !== 'flip') this.hermitSet(H, 'rest', 9); return; }
@@ -187,7 +197,7 @@ export const reefMethods = {
       return;
     }
     switch (H.ph) {
-      case 'in': if ((H.t -= dt) <= 0) this.hermitSet(H, 'walk'); break;
+      case 'in': { const t0 = H.t; if ((H.t -= dt) <= 0) this.hermitSet(H, 'walk'); else if (t0 > HERMIT.pop && H.t <= HERMIT.pop) this.emit('hermitPop', { ...this.hermitBody(H), id: H.id }); break; }
       case 'walk': case 'rest': {
         if (H.ph === 'rest' && (H.t -= dt) > 0) { this.hermitWalk(H, null, this.reefM(HERMIT.walk) * 0.3, dt); break; }
         H.ph = 'walk';
@@ -414,6 +424,7 @@ export const reefMethods = {
   // the warp gate (sim/warp.js) takes the hermit crab as it grabs; kingcrab.js handles a claw
   reefWarp(W, kind, X) {
     if (kind === 'kclaw') return this.kcWarp ? this.kcWarp(W, X) : false;
+    if (kind === 'urchin') return this.urWarp(W, X); // 0.8.17 urchin
     if (kind !== 'hermit') return false;
     const b = this.hermitBody(X), r = this.reefFloor(X.ch) - HERMIT.bodyH, far = wrap(X.a + Math.PI * 0.8 * (X.a > -Math.PI / 2 ? -1 : 1));
     X.wa = far; X.tgt = 0;
@@ -455,6 +466,7 @@ export const reefMethods = {
     const R = this.rings[ri].r;
     for (const J of this.jellies) if (!(J.stn > 0) && Math.abs(Math.hypot(J.x, J.y) - R) < JELLY.r + 0.15 && this.jellyStun(J, this.reefM(JELLY.stun), true)) this.emit('p2Hit', { kind: 'zap', x: J.x, y: J.y });
     this.kcShock?.(ri, T);
+    this.urShock(ri, T); // 0.8.17 urchin
   },
   // hazards (boss.js animalsHit via sea.js seaHit) and the chick powers: gust rock lava ice bolt quake flash dash
   reefHit(kind, o = {}) {
@@ -465,6 +477,7 @@ export const reefMethods = {
     for (const P of this.puffs) if (P.ph !== 'wait' && near(this.puffXY(P), 0.4)) { if (kind === 'quake') continue; if (this.puffPop(P, kind)) n++; else if (kind === 'bolt' || kind === 'flash') { P.stn = 2; n++; } }
     for (const J of this.jellies) if (near(J, 0.35) && (kind === 'bolt' || kind === 'flash') && this.jellyStun(J, kind === 'bolt' ? 3 : 2, kind === 'bolt')) n++;
     if (this.kcHit) n += this.kcHit(kind, o);
+    n += this.urHit(kind, o); // 0.8.17 urchin
     return n;
   },
 
@@ -478,13 +491,13 @@ export const reefMethods = {
       const p = e.body.getPosition(), d = Math.hypot(p.x - J.x, p.y - J.y + 0.1);
       if (d < 1.1) v = Math.max(v, 0.25 * (1 - d / 1.1));
     }
-    return Math.max(v, this.kcThreat ? this.kcThreat(e) : 0);
+    return Math.max(v, this.kcThreat ? this.kcThreat(e) : 0, this.urThreat(e)); // 0.8.17 urchin
   },
   reefScore() { return this.kcScore ? this.kcScore() : 0; },
 
   // ---------- state
   reefState() {
-    return { hermits: this.hermits.map((H) => ({ ...H })), puffs: this.puffs.map((P) => ({ ...P })), jellies: this.jellies.map((J) => ({ ...J })), kc: this.kcState ? this.kcState() : null };
+    return { hermits: this.hermits.map((H) => ({ ...H })), puffs: this.puffs.map((P) => ({ ...P })), jellies: this.jellies.map((J) => ({ ...J })), kc: this.kcState ? this.kcState() : null, ur: this.urState() }; // 0.8.17 urchin: ur
   },
   reefLoad(S) {
     if (!S) return;
@@ -494,6 +507,7 @@ export const reefMethods = {
     this.pfFix = [];
     for (const P of this.puffs) if (P.ph === 'big') this.puffFixOn(P);
     if (S.kc && this.kcLoad) this.kcLoad(S.kc);
+    this.urLoad(S.ur); // 0.8.17 urchin
     for (const e of this.eggs) if (e.hc && e.body) e.body.setActive(false);
   },
 };

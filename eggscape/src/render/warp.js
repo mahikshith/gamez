@@ -12,6 +12,7 @@ const OUT = '#1b1410';
 const PAL = {
   in: { a: '#9b7bff', b: '#4fe3ff', hi: '#efe8ff', lo: '#35249a', glow: '120,90,255', deep: '#0a0620' },
   out: { a: '#ffa04a', b: '#ffe08a', hi: '#fff4d6', lo: '#a2481a', glow: '255,150,60', deep: '#1a0a05' },
+  worm: { a: '#ff6fcf', b: '#ffd1f0', hi: '#fff0fa', lo: '#8a1a6a', glow: '255,90,200', deep: '#1a0414' }, // 2026-12-10 the co-op Wormhole (the rival's portal)
 };
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const ease = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
@@ -20,7 +21,7 @@ const back = (u) => { u = clamp01(u); const c = 2.2; return 1 + (c + 1) * Math.p
 // A swirling hole of radius R centred on the origin. dir +1 pulls inward (entry), -1 pushes outward (exit). px = size of
 // one screen pixel in these units (outline widths), s = open amount 0..1 (an iris: the arms wind up as it opens).
 export function paintVortex(ctx, R, t, kind, px, s = 1) {
-  const P = PAL[kind], dir = kind === 'in' ? 1 : -1, lw = Math.max(px * 1.6, R * 0.1);
+  const P = PAL[kind] || PAL.in, dir = kind === 'out' ? -1 : 1, lw = Math.max(px * 1.6, R * 0.1);
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   // the glow it throws on the world
@@ -123,7 +124,7 @@ export function drawWarp(ctx, sim, k, t) {
     if (g.k === 'in' && g.pull) pullField(ctx, g, t, Math.min(1, g.t / 0.3) * close, px);
     ctx.rotate((1 - close) * 2.4 * (g.k === 'in' ? 1 : -1) + (1 - Math.min(1, g.t / 0.24)) * 1.5);
     ctx.scale(sc, sc);
-    paintVortex(ctx, g.r, t + g.id * 0.7, g.k, px, Math.min(1, 0.4 + g.t * 4));
+    paintVortex(ctx, g.r, t + g.id * 0.7, g.worm ? 'worm' : g.k, px, Math.min(1, 0.4 + g.t * 4));
     ctx.restore();
   }
   // armed: a small swirl circling the hen and a ring that runs down with the time left; a pip per charge
@@ -221,15 +222,29 @@ export function warpEvent(ev, fx, api) {
       fx.wave(ev.x, ev.y, 0.9, '#ffc27a', 0.4, 0.1);
       fx.sparkle(ev.x, ev.y, 10, '#ffe08a');
       return true;
+    case 'wormOpen': // 2026-12-10 co-op Mirror Race: the rival's portal opens in this vault
+      audio.play('portal_enter', { vol: 0.8, pitch: 0.8 });
+      fx.wave(ev.x, ev.y, 1, '#ff8fd8', 0.45, 0.12); fx.sparkle(ev.x, ev.y, 14, '#ffb3ec');
+      label(api, ev, ev.x, ev.y, ev.r || 0.46, 'Wormhole!', { color: '#ffb3ec', size: 22, life: 1.2 });
+      return true;
+    case 'wormEgg': // it swallowed an egg: gone to the rival's nest
+      audio.play('portal_enter', { vol: 0.9, pitch: 1.5 }); audio.play('bubble_pop', { vol: 0.6, pitch: 0.6 });
+      fx.wave(ev.gx, ev.gy, 0.7, '#ff8fd8', 0.35, 0.1); fx.sparkle(ev.gx, ev.gy, 16, '#ffd1f0');
+      label(api, ev, ev.gx, ev.gy, 0.4, 'Stolen!', { color: '#ff9cc8', size: 20, life: 1.1 });
+      return true;
     case 'warpEgg':
       audio.play('portal_enter', { vol: 0.7, pitch: 1.3 }); setTimeout(() => audio.play('portal_exit', { vol: 0.6 }), 90);
       fx.burst(ev.x, ev.y, 10, (i, a, b) => ({ x: ev.x + (ev.x2 - ev.x) * a, y: ev.y + (ev.y2 - ev.y) * a, vx: (b - 0.5) * 1.2, vy: (b - 0.5) * 1.2, drag: 3, life: 0.45, size: 0.05, color: '#d8ccff' }));
       label(api, ev, ev.x2, ev.y2, 0.36, 'Pulled through!', { color: '#ffb27a', size: 18, life: 1.1 });
       once('warpEgg', 'Careful: the open gate pulls in eggs too, and drops them further in.');
       return true;
-    case 'warpBait':
-      audio.play('twin_hatch', { vol: 0.6 });
-      fx.sparkle(ev.x2, ev.y2, 12, '#ffcf8a');
+    case 'warpBait': // the switch (0.8.15: seen): the decoy pops out of where it stood, a streak crosses the vault, it lands in a flash
+      audio.play('twin_hatch', { vol: 0.6 }); audio.play('portal_enter', { vol: 0.6, pitch: 1.4 }); setTimeout(() => audio.play('portal_exit', { vol: 0.7, pitch: 1.2 }), 110);
+      fx.wave(ev.x, ev.y, 0.8, '#c8b6ff', 0.35, 0.1); fx.sparkle(ev.x, ev.y, 10, '#d8ccff');
+      fx.burst(ev.x, ev.y, 16, (i, a, b) => ({ x: ev.x + (ev.x2 - ev.x) * a, y: ev.y + (ev.y2 - ev.y) * a, vx: (b - 0.5) * 0.9, vy: (b - 0.5) * 0.9, drag: 3, life: 0.5, size: 0.06, color: i % 2 ? '#ffcf8a' : '#d8ccff' }));
+      fx.wave(ev.x2, ev.y2, 1.1, '#ffcf8a', 0.5, 0.14); fx.wave(ev.x2, ev.y2, 0.6, '#ffffff', 0.3, 0.1);
+      fx.sparkle(ev.x2, ev.y2, 16, '#ffcf8a');
+      fx.flash = Math.max(fx.flash || 0, 0.3); fx.flashColor = '#fff1d0';
       return true;
   }
   return false;

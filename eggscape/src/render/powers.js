@@ -29,7 +29,7 @@ export const POWER_INFO = {
   thunder: { name: 'Thunder ball', line: 'Zap! The next ring locks up and the egg cracks.', color: '#7a6cff' },
   thorn: { name: 'Thorn ball', line: 'Ouch! It cracks the egg.', color: '#b3263a' },
   magnet: { name: 'Magnet', line: 'Ties this egg to its nearest friend for a while.', color: '#ff4f7b' },
-  twin: { name: 'Twin egg', line: 'A second egg pops out, with one crack.', color: '#ffe38a' },
+  twin: { name: 'Twin egg', line: 'A second egg pops out, whole and ready to roll.', color: '#ffe38a' },
   golden: { name: 'Golden shell', line: 'Survives one thorn hit.', color: '#ffcf3a' },
   // v3
   hourglass: { name: 'Hourglass', line: 'Time slows for 6 s and the fuse stops.', color: '#e8c36a' },
@@ -894,6 +894,15 @@ function drawEmblem(ctx, id, t) {
   else if (EMBLEM_ART[id]) EMBLEM_ART[id](ctx, t);
 }
 
+// 0.8.21 fx821: a power's emblem alone in world space (y up), s metres across its 100-unit box (render/powerfx.js)
+export function drawPowerEmblem(ctx, id, x, y, s, t = 0) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s / 100, -s / 100);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  try { drawEmblem(ctx, id, t); } catch (e) { /* art must never break the frame */ }
+  ctx.restore();
+}
+
 // v3.1 frost orb: a six-armed snowflake that turns slowly
 function emblemFrost(ctx, t) {
   ctx.save();
@@ -1097,7 +1106,7 @@ export function drawOrb(ctx, id, cx, cy, r, t = 0, known = true) {
 /* -------------------------------------------------------- egg overlays */
 
 // Fire hugging the shell (egg-local units: h = 100): a wavy rim of flame plus tongues on top.
-function eggFlames(ctx, pal, t, edge) {
+function eggFlames(ctx, pal, t, edge, o = {}) {
   for (let layer = 0; layer < 2; layer++) {
     const base = layer ? 1.03 : 1.1, amp = layer ? 0.035 : 0.06, lift = layer ? 6 : 12;
     ctx.beginPath();
@@ -1112,7 +1121,7 @@ function eggFlames(ctx, pal, t, edge) {
       else ctx.moveTo(x, y);
     }
     ctx.closePath();
-    eggPath(ctx, 100, 0, 0, false); // hole: keeps the face readable
+    if (!o.solid) eggPath(ctx, 100, 0, 0, false); // hole: keeps the face readable (the streak's flame has no face: it is solid)
     ctx.fillStyle = pal[layer];
     ctx.fill('evenodd');
     if (!layer && edge) {
@@ -1121,7 +1130,7 @@ function eggFlames(ctx, pal, t, edge) {
       ctx.stroke();
     }
   }
-  const n = 5;
+  const n = o.n || 5, tall = o.tall || 1;
   for (let layer = 0; layer < 4; layer++) {
     const sc = [1, 0.74, 0.5, 0.27][layer];
     ctx.fillStyle = pal[layer];
@@ -1132,7 +1141,7 @@ function eggFlames(ctx, pal, t, edge) {
       const [px, py] = eggPoint(a, 100);
       const up = -Math.sin(a);
       const w = 12 + up * 6;
-      const h = 22 + up * 22 + hash(i) * 6;
+      const h = (22 + up * 22 + hash(i) * 6) * tall;
       flamePath(ctx, px * 0.96, py * 0.96 + 4, w * sc, h * (layer ? sc * 1.1 : 1), t, i * 1.9 + layer);
     }
     ctx.fill();
@@ -1145,14 +1154,14 @@ function eggFlames(ctx, pal, t, edge) {
 }
 
 // Overlay on an egg while a power is active. Egg at (0,0), height h, y-down, already rotated.
-export function drawEggPower(ctx, id, t, h) {
+export function drawEggPower(ctx, id, t, h, o) {
   if (!(h > 0)) return;
   ctx.save();
   try {
     ctx.scale(h / 100, h / 100);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    if (id === 'fire_red' || id === 'fire_black') overlayFire(ctx, id, t);
+    if (FLAME[id]) overlayFire(ctx, id, t, o);
     else if (id === 'stone' || id === 'rockskin') overlayStone(ctx, t, h);
     else if (id === 'bubble') overlayBubble(ctx, t);
     else if (id === 'water') overlayWater(ctx, t);
@@ -1167,33 +1176,116 @@ export function drawEggPower(ctx, id, t, h) {
   ctx.restore();
 }
 
-function overlayFire(ctx, id, t) {
-  const black = id === 'fire_black';
-  const rgb = black ? '170,70,255' : '255,120,30';
-  const g = ctx.createRadialGradient(0, -10, 20, 0, -10, 95);
-  g.addColorStop(0, `rgba(${rgb},0.45)`);
-  g.addColorStop(1, `rgba(${rgb},0)`);
-  ctx.fillStyle = g;
-  ctx.fillRect(-100, -110, 200, 200);
-  // heat tint on the shell
+// The streak's flame (ui/flame.js): the fire egg's own flame (same rim, tongues, colours and motion), solid instead of
+// ringed round a face, and hotter with heat 0..1. Drawn at the egg's centre in the egg's 100-unit space, y down.
+export function drawFireBody(ctx, t, heat = 0, calm = false) {
+  const pal = FLAME.fire_red, hot = heat > 0.5 ? pal[3] : pal[2];
+  ctx.save();
+  ctx.lineJoin = 'round';
+  eggFlames(ctx, pal, t, null, { solid: true, n: heat > 0.65 ? 7 : 5, tall: 1.05 + 0.5 * heat });
+  ctx.fillStyle = pal[2]; eggPath(ctx, 56 + 6 * heat, 0, 14); ctx.fill();
+  ctx.fillStyle = hot; eggPath(ctx, 30 + 12 * heat, 0, 22); ctx.fill();
+  if (!calm) { // sparks climbing off it, as off the fire egg
+    ctx.fillStyle = '#ffd36a';
+    const ns = 4 + Math.round(5 * heat);
+    for (let i = 0; i < ns; i++) {
+      const k = mod(t * 0.8 + i / ns, 1), x = (hash(i * 5.3) - 0.5) * 70 + Math.sin(t * 4 + i) * 6, y = -40 - k * 70;
+      ctx.globalAlpha = Math.sin(k * Math.PI); ctx.beginPath(); ctx.arc(x, y, 2.6 * (1 - k * 0.5), 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/* THE BURNING EGG (2026-12-04; his words: "a proper flame animation on the egg", not "five to six flames as top hair").
+   The egg sits INSIDE one living flame: eggFireBack goes behind the shell (one tall body with shoulders, waves that climb
+   its edges, flamelets tearing off the tip), overlayFire before it (low licks across the foot of the shell, embers).
+   Egg-local units (h = 100), y down. o: { lean: -0.4..0.4, the tip trails behind a rolling egg; grow: 0..1.3, how tall } */
+// one tongue: a closed tear from a round foot (x0, yb) up to a point H higher; half width W at its belly
+function fireTongue(ctx, x0, yb, W, H, t, ph, lean) {
+  const N = 11, P = [];
+  for (let s = 0; s < 2; s++) for (let j = 0; j <= N; j++) {
+    const i = s ? N - j : j, v = i / N, u = (v - 0.2) / 0.8;
+    const prof = v < 0.2 ? Math.sqrt(1 - (1 - v / 0.2) ** 2) : Math.pow(1 - u, 1.35);
+    const cx = x0 + lean * H * v * v + W * (0.2 * Math.sin(v * 4.6 - t * 7 + ph * 1.3) * Math.pow(v, 1.3) + 0.07 * Math.sin(v * 11 - t * 12.5 + ph * 2.7) * v);
+    const w = W * prof * (1 + 0.14 * Math.sin(v * 8.5 - t * 9.5 + ph + s * 2.2) * Math.min(1, v * 2.5));
+    P.push([cx + (s ? -w : w), yb - v * H]);
+  }
+  const n = P.length;
+  ctx.moveTo((P[n - 1][0] + P[0][0]) / 2, (P[n - 1][1] + P[0][1]) / 2);
+  for (let i = 0; i < n; i++) { const q = P[(i + 1) % n]; ctx.quadraticCurveTo(P[i][0], P[i][1], (P[i][0] + q[0]) / 2, (P[i][1] + q[1]) / 2); }
+  ctx.closePath();
+}
+// [x, foot y, half width, height, phase, how restless]
+const FIRE_BODY = [[0, 60, 62, 190, 0, 1], [-27, 46, 36, 128, 2.1, 1.4], [29, 48, 34, 144, 4.2, 1.2], [-46, 30, 20, 84, 5.5, 1.8], [47, 34, 18, 74, 0.9, 1.7]];
+const FIRE_LICK = [[-26, 62, 17, 60, 1.3, 1.5], [4, 65, 21, 44, 3.4, 1.9], [28, 62, 16, 64, 5.1, 1.3], [-9, 65, 13, 32, 0.4, 2.2]];
+// how tall the fire stands `age` seconds after it caught: it leaps up past its height, then settles
+export const fireGrow = (age) => { const a = Math.max(0, Math.min(1, age / 0.22)), b = Math.max(0, Math.min(1, (age - 0.08) / 0.6)); return a * a * (3 - 2 * a) * (1 + 0.22 * Math.sin(Math.PI * b)); };
+function fireMass(ctx, L, sc, sh, t, lean, grow, dph) {
+  ctx.beginPath();
+  for (const [x, yb, W, H, ph, pu] of L) {
+    const hh = H * sh * grow * (1 + 0.1 * pu * Math.sin(t * 5.3 * pu + ph * 3) + 0.05 * Math.sin(t * 12.7 + ph));
+    fireTongue(ctx, x * sc, 60 - (60 - yb) * sc, W * sc, hh, t, ph + dph, lean);
+  }
+}
+export function eggFireBack(ctx, id, t, h, o = {}) {
+  const pal = FLAME[id] || FLAME.fire_red;
+  if (!(h > 0)) return;
+  const black = id === 'fire_black', lean = o.lean || 0, grow = o.grow == null ? 1 : o.grow;
+  if (!(grow > 0.02)) return;
+  ctx.save();
+  try {
+    ctx.scale(h / 100, h / 100);
+    ctx.lineJoin = 'round';
+    const rgb = RGB[id] || '255,120,30';
+    const g = ctx.createRadialGradient(0, -20, 20, 0, -20, 150);
+    g.addColorStop(0, `rgba(${rgb},${(0.42 * Math.min(1, grow)).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(-150, -170, 300, 300);
+    // flamelets that tore off the tip and climb away
+    for (let i = 0; i < 3; i++) {
+      const k = mod(t * 0.85 + i / 3, 1), sz = 10 * (1 - k * 0.7) * grow;
+      const x = lean * 190 * grow + (hash(i * 3.1 + Math.floor(t * 0.85 + i / 3) * 1.7) - 0.5) * 56 + Math.sin(t * 5 + i * 2) * 5, y = 60 - 150 * grow - k * 70;
+      ctx.globalAlpha = Math.sin(Math.min(1, k * 4) * Math.PI / 2) * (1 - k);
+      ctx.beginPath(); fireTongue(ctx, x, y, sz, sz * 3.2, t, i * 2.3, lean); ctx.fillStyle = pal[1]; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    fireMass(ctx, FIRE_BODY, 1, 1, t, lean, grow, 0); ctx.fillStyle = pal[0]; ctx.fill();
+    if (black) { ctx.strokeStyle = '#c35cff'; ctx.lineWidth = 3; ctx.stroke(); }
+    fireMass(ctx, FIRE_BODY, 0.82, 0.84, t, lean, grow, 0.35); ctx.fillStyle = pal[1]; ctx.fill();
+    fireMass(ctx, FIRE_BODY.slice(0, 3), 0.62, 0.68, t, lean, grow, 0.8); ctx.fillStyle = pal[2]; ctx.fill();
+    fireMass(ctx, FIRE_BODY.slice(0, 1), 0.4, 0.5, t, lean, grow, 1.3); ctx.fillStyle = pal[3]; ctx.fill();
+  } catch (e) {
+    // art must never break the frame
+  }
+  ctx.restore();
+}
+function overlayFire(ctx, id, t, o = {}) {
+  const black = id === 'fire_black', pal = FLAME[id] || FLAME.fire_red;
+  const lean = (o.lean || 0) * 0.6, grow = o.grow == null ? 1 : o.grow;
+  // the shell glows from its foot, where the fire is hottest
   eggPath(ctx, 100);
   const tg = ctx.createLinearGradient(0, -50, 0, 50);
-  tg.addColorStop(0, black ? 'rgba(40,10,60,0.55)' : 'rgba(255,120,30,0.5)');
-  tg.addColorStop(1, black ? 'rgba(40,10,60,0.1)' : 'rgba(255,120,30,0.05)');
+  tg.addColorStop(0, black ? 'rgba(40,10,60,0.12)' : `rgba(${RGB[id] || '255,120,30'},0.08)`);
+  tg.addColorStop(1, black ? 'rgba(40,10,60,0.6)' : `rgba(${RGB[id] || '255,120,30'},${id === 'fire_green' ? 0.34 : 0.5})`);
   ctx.fillStyle = tg;
   ctx.fill();
-  ctx.globalAlpha = 0.95;
-  eggFlames(ctx, FLAME[id], t, black ? '#c35cff' : null);
-  ctx.globalAlpha = 1;
-  // sparks
-  ctx.fillStyle = black ? '#e3a0ff' : '#ffd36a';
-  for (let i = 0; i < 7; i++) {
-    const k = mod(t * 0.8 + i / 7, 1);
-    const x = (hash(i * 5.3) - 0.5) * 70 + Math.sin(t * 4 + i) * 6;
-    const y = -40 - k * 70;
-    ctx.globalAlpha = Math.sin(k * Math.PI);
+  if (grow > 0.02) {
+    // licks before the shell: the egg is in the fire, not under it
+    fireMass(ctx, FIRE_LICK, 1, 1, t, lean, Math.min(1.15, grow), 0); ctx.fillStyle = pal[1]; ctx.fill();
+    if (black) { ctx.strokeStyle = '#c35cff'; ctx.lineWidth = 2.5; ctx.stroke(); }
+    fireMass(ctx, FIRE_LICK, 0.72, 0.7, t, lean, Math.min(1.15, grow), 0.4); ctx.fillStyle = pal[2]; ctx.fill();
+    fireMass(ctx, FIRE_LICK.slice(0, 3), 0.4, 0.42, t, lean, Math.min(1.15, grow), 0.9); ctx.fillStyle = pal[3]; ctx.fill();
+  }
+  // embers climbing off it
+  ctx.fillStyle = black ? '#e3a0ff' : pal[2];
+  for (let i = 0; i < 8; i++) {
+    const k = mod(t * 0.7 + i / 8, 1);
+    const x = (hash(i * 5.3) - 0.5) * 96 + Math.sin(t * 4 + i) * 7 + lean * 160 * k;
+    const y = 30 - k * 170 * Math.max(0.4, grow);
+    ctx.globalAlpha = Math.sin(k * Math.PI) * Math.min(1, grow * 2);
     ctx.beginPath();
-    ctx.arc(x, y, (black ? 3.2 : 2.6) * (1 - k * 0.5), 0, TAU);
+    ctx.arc(x, y, (black ? 3.2 : 2.8) * (1 - k * 0.55), 0, TAU);
     ctx.fill();
   }
   ctx.globalAlpha = 1;

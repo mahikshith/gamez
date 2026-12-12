@@ -10,7 +10,8 @@
 //   thunderclap : every creature stunned CLAP.stun s (the big ones CLAP.big s) | gate doors and portals black out:
 //                 doors stay as they are, portals neither pull nor send, multiplier gates pay nothing
 //   laser       : LASER.shots taps within LASER.t s: a beam from the centre cuts thorns, barriers, thorn curtains and
-//                 walls on its line and scares creatures off it | it also burns every sponge pad it crosses
+//                 walls on its line; every villain it crosses is singed and stunned or driven off (bosses flinch:
+//                 p2LaserFoes) | it also burns every sponge pad it crosses
 //   spin        : the whole rig spins as one for SPIN.t s and flings creatures out to the rim | eggs tumble too
 //   pepper      : creatures sneeze and flee for PEPPER.flee s | a smoke cloud hides part of the board PEPPER.cloud s
 //   shrink      : eggs shrink to quail size SHRINK.t s: through grates, creatures lose track | they crack easier
@@ -30,6 +31,22 @@ import { ringSpd, segQuad } from './shapes.js';
 
 const DT = 1 / 120; // sim.js DT: power timers run in real time, also under the hourglass
 const TRAIL = 0.05; // sim.js snake trail spacing
+// THE GROUND ARC (2026-12-04, the lead's review of Guard the Nest: "raiders rise out of the ground ... Boom's throw lays
+// snakes in the ground"): the arc of the vault's outside, either side of straight down (straight up underwater, where the
+// boat is), where the basket, the hen and the soil are drawn. Measured on a phone (450 x 1000, k ~ 45 px/m) on the Farm
+// vault (outerR 4.35 m): sim.groundY = -(outerR + drop 0.6 + 0.35); the basket's rim (render/world.js drawNest) stands
+// 0.6 m over it and 1.05 m to each side; the grass tufts reach ~0.6 m over it; the hen (main.js drawHenAt) stands right of
+// the basket from x 1.75 to 3.1 m, her comb ~1.4 m over the ground. A body laid at outerR + 0.9 (Boom's 'out') meets the
+// hen at 36 deg off straight down and the basket and grass inside 27 deg; at outerR + 0.35 (the spin) inside 34 deg. 40 deg
+// either side holds all of it with the body's own width to spare. A snake thrown out is laid clear of it (p2Fling); a
+// snake may still crawl in through a gap at the bottom (shutting that would make every snake level easier).
+export const GROUND_ARC = (40 * Math.PI) / 180;
+// THROWN OUT BY TEMPER (2026-12-04, mykee on the Villain Brawl clip: the two blasted snakes "are following the same
+// patterns exactly, moving and falling the same way"): a snake blown out of the vault comes to after the blast's wait x
+// its temper (sim.js SNAKE_BRAIN). The hunter (a lone classic snake's brain) keeps the wait exactly, so one-snake levels do
+// not change. Two of one temper in one blast still wake OUT_STAGGER s apart.
+export const OUT_WAIT = { sneak: 0.7, hunter: 1, greedy: 1.2, bruiser: 1.4 };
+const OUT_STAGGER = 0.4;
 export const P2_TYPES = ['frostnova', 'shock', 'thunderclap', 'laser', 'spin', 'pepper', 'shrink', 'iron', 'decoy', 'warp'];
 export const P2_KEYS = ['shrink', 'iron', 'zapCD']; // egg fields (seconds left; iron is a flag that lives as long as the stone shell)
 
@@ -40,6 +57,7 @@ export const P2 = {
   laser: { t: 10, shots: 3, w: 0.16, sweep: 1.3 },
   spin: { t: 3, w: 1.6 },
   pepper: { flee: 8, cloud: 3, r: 1.7, stink: 12, stinkR: 2.6 },
+  twist: { wind: 0.75, flee: 10 }, // Pepper twister: s the creatures wind up ("ah... ah...") before the sneeze that throws them to the rim; s they flee
   shrink: { t: 8, s: 0.75, crack: 1.25 },
   iron: { t: 7, gap: 0.76, sink: 0.45 },
   decoy: { t: 8, s: 1.5 },
@@ -50,6 +68,7 @@ const P2_MODE = { easy: { up: 1.15, down: 0.7 }, medium: { up: 1, down: 1 }, har
 const BOSS_RESIST = 0.4;
 const FIRE_RESIST = 0.5; // frost on the lava salamander
 const BIG = 0.6; // the eagle (a big one): stun share
+const LASER_FLINCH = 0.6; // s a boss flinches when the beam crosses it (no stun, no kill)
 
 // The combo album (future page): pairs, names and one line each, in discovery order.
 export const COMBOS = [
@@ -72,8 +91,8 @@ export const p2Methods = {
     this.p2M = P2_MODE[this.mode] || P2_MODE.medium;
     this.p2 = {
       nova: 0, shock: 0, shockR: -1, dark: 0, clap: 0, laser: 0, shots: 0, aim: -Math.PI / 2, sweep: -1, sweepA: 0, sweepDir: 1,
-      spin: 0, spinMax: 0, spinDir: 1, pep: 0, cloud: null, shrink: 0, iron: 0, decoy: null,
-      beams: [], fx: {}, pads: [], n: 0, warp: null,
+      spin: 0, spinMax: 0, spinDir: 1, pep: 0, cloud: null, shrink: 0, iron: 0, decoy: null, tw: 0, twX: 0, twY: 0, mag: 0, magR: -1, hum: 0,
+      beams: [], fx: {}, lz: {}, pads: [], n: 0, warp: null,
     };
     this.p2d = null; // the decoy's body ({decoy, id, alive, chick, body}); its plain state is p2.decoy
     // narrow gaps get a bar only an iron egg feels (switched in p2Pass); drawn while iron is on.
@@ -152,7 +171,7 @@ export const p2Methods = {
         e.body.applyLinearImpulse(Vec2((-q.y / d) * m * P.spinDir, (q.x / d) * m * P.spinDir), q, true);
         e.body.setAngularVelocity(e.body.getAngularVelocity() + 9 * P.spinDir);
       }
-      this.p2All('spin', 1.5);
+      if (!this.p2On('pepper')) this.p2All('spin', 1.5); // with pepper out it is a Pepper twister: the sneeze throws them (p2Combo, p2Step)
     } else if (t === 'pepper') {
       P.pep = dur = P2.pepper.flee * M.up;
       P.cloud = { x: p.x, y: p.y, t: P2.pepper.cloud * M.down, max: P2.pepper.cloud * M.down, r: P2.pepper.r * Math.sqrt(M.down) };
@@ -186,7 +205,12 @@ export const p2Methods = {
       this.emit('p2Combo', { id: C.id, name: C.name, x: p.x, y: p.y });
       if (C.id === 'shatter') this.p2All('out', 8 * this.p2M.up);
       else if (C.id === 'sweep') { P.sweep = 0; P.sweepA = P.aim; P.sweepDir = -P.spinDir; P.shots = 0; } // against the spin: the beam meets every thorn
-      else if (C.id === 'twister') { P.cloud = null; this.p2All('spin', 1.5); this.p2All('pepper', 10 * this.p2M.up); }
+      else if (C.id === 'twister') {
+        // 0.8.15: the order is smoke -> wind-up -> SNEEZE -> thrown to the rim (they used to be flung at once and sneeze at the
+        // rim). The pepper bites now (they stop hunting and start to back off); the fling waits P2.twist.wind s (p2Step).
+        P.cloud = null; P.tw = P2.twist.wind; P.twX = p.x; P.twY = p.y;
+        if (t !== 'pepper') this.p2All('pepper', P2.twist.flee * this.p2M.up);
+      }
       else if (C.id === 'stink' && P.decoy) P.decoy.pepper = 1;
     }
   },
@@ -204,8 +228,11 @@ export const p2Methods = {
     this.seaP2?.(kind, T); // v3.5: the octopus (sim/sea.js): frozen, or stunned
     for (const S of this.schools || []) this.p2Fish(S, kind, T);
     this.reefP2?.(kind, T); // world 8: hermit crabs, puffers, jellyfish, the King Crab
+    this.urP2?.(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // 0.8.17 urchin
     this.cwP2?.(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // v4: the clockwork cast (sim/clockwork.js)
     this.bayouP2?.(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // v3.7: gators, turtles, mosquitoes
+    this.pipP2?.(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // 0.8.17 pip
+    this.cocoP2?.(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // 0.8.17 coco
   },
   // fish schools: frozen by ice, stunned by lightning; they just carry on for the rest
   p2Fish(S, kind, T) {
@@ -213,9 +240,9 @@ export const p2Methods = {
     if (kind === 'ice' ? this.fishFreeze(S, T) : kind === 'bolt' ? this.fishStun(S, Math.min(T, P2.thunderclap.stun), true) : false) this.emit('p2Hit', { kind: kind === 'ice' ? 'ice' : 'zap', x: at.x, y: at.y });
   },
   p2Snakes() { return this.snakes.filter((S) => !S.gone && S.inside && S.pts.length > 1 && !S.carried && !S.warp && !(S.flee >= 0)); },
-  p2Sals() { return (this.sals || []).filter((C) => this.salLive(C) && C.ph !== 'in' && C.ph !== 'dive' && C.ph !== 'grin' && C.ph !== 'warp'); },
+  p2Sals() { return (this.sals || []).filter((C) => this.salLive(C) && C.ph !== 'in' && C.ph !== 'dive' && C.ph !== 'grin' && C.ph !== 'warp' && !(this.salHidden && this.salHidden(C))); }, // (aggroB) not while under the lava floor
   p2Eagle() { const E = this.eagle; return E && !E.end && !E.warp && E.phase !== 'away' && E.phase !== 'enter' ? E : null; },
-  p2Mark(key, k, t, x, y) { this.p2.fx[key] = { k, t, max: t }; if (x != null) this.emit('p2Hit', { kind: k, x, y }); },
+  p2Mark(key, k, t, x, y) { this.p2.fx[key] = { k, t, max: t }; if (x != null && !this.scareQuiet) this.emit('p2Hit', { kind: k, x, y }); }, // (the Scarecrow re-scares quietly: one cue, not one every beat)
 
   p2Snake(S, kind, T) {
     const f = this.level.bossFight && this.level.bossFight.kind === 'snake' ? BOSS_RESIST * 1.5 : 1, h = S.pts[0];
@@ -232,16 +259,107 @@ export const p2Methods = {
     } else if (kind === 'spin' || kind === 'out') {
       this.p2Fling(S, kind === 'out' ? this.outerR + 0.9 : this.outerR + 0.35);
       S.stun = Math.max(S.stun, kind === 'out' ? 1.5 : T * f); S.hurt = kind === 'out' ? 'ice' : 'drop';
-      if (kind === 'out') S.wait = Math.max(S.wait, T * f);
+      if (kind === 'out') { const B = this.p2B && this.p2B.t === this.t && this.p2B.L[S.id]; S.wait = Math.max(S.wait, T * f * (OUT_WAIT[S.brain] || 1) + (B ? B.late : 0)); }
       this.p2Mark(key, kind === 'out' ? 'ice' : 'spin', kind === 'out' ? 1.5 : 1, S.pts[0].x, S.pts[0].y);
     }
+  },
+  // ONE BLAST, SEVERAL SNAKES (2026-12-04, mykee on the Villain Brawl clip: the two blasted snakes "are following the same
+  // patterns exactly, moving and falling the same way", and they overlapped). A blast that throws two or more snakes out
+  // (rogue.js rogueLand, guard.js towerLand call this first with the snakes it will throw) lays them out AWAY from its
+  // centre, each on its own side: by where their heads were round the vault from the blast (equal: by id), the more
+  // clockwise half goes clockwise, the rest anticlockwise, the nearest first, each next one beyond the last with a drawn
+  // body's width between them; all of them above the GROUND ARC (a body that would reach into it goes on past it, the
+  // same way). Head away from the blast. Each then crawls back its own way round (S.side) and comes to by its temper
+  // (OUT_WAIT). One snake alone is laid as before (p2Fling). Lives for this step only (p2B.t): nothing to snapshot.
+  p2Blast(x, y, list) {
+    this.p2B = null;
+    if (!list || list.length < 2) return;
+    const R = this.outerR + 0.9, down = (this.gy || 1) < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const hd = (S) => (S.pts.length ? Math.atan2(S.pts[0].y, S.pts[0].x) : S.a);
+    const be = Math.hypot(x, y) > 0.05 ? Math.atan2(y, x) : Math.atan2(list.reduce((a, S) => a + Math.sin(hd(S)), 0), list.reduce((a, S) => a + Math.cos(hd(S)), 0));
+    const M = list.map((S) => ({ S, rel: wrap(hd(S) - be) })).sort((p, q) => p.rel - q.rel || p.S.id - q.S.id), k = Math.ceil(M.length / 2), L = {};
+    const perch = this.p2PerchArcs(R, 0);
+    for (const [dir, side] of [[-1, M.slice(0, k).reverse()], [1, M.slice(k)]]) {
+      let c = 0, wPrev = 0, seen = {};
+      for (const { S } of side) {
+        const w = (0.29 * (S.size || 1)) / R, ext = (Math.ceil(S.len / TRAIL) * TRAIL) / R, ud = dir * wrap(down - be);
+        c = Math.max(c + wPrev + w + 0.12 / R, (0.35 + 0.29 * (S.size || 1)) / R); // (beyond the last one; the first clear of the blast's centre)
+        for (let k = 0; k < 3; k++) { // the ground and every live guardian's perch (p2PerchArcs): on past them
+          const c0 = c;
+          for (const u of [ud - TAU, ud, ud + TAU]) if (c - w < u + GROUND_ARC && c + ext + w > u - GROUND_ARC) c = u + GROUND_ARC + w + 1e-3;
+          for (const A of perch) { const u0 = dir * wrap(A.c - be), lo = u0 + (dir > 0 ? A.lo : -A.hi), hi = u0 + (dir > 0 ? A.hi : -A.lo); for (const u of [-TAU, 0, TAU]) if (c - w < hi + u && c + ext + w > lo + u) c = hi + u + w + 1e-3; }
+          if (c === c0) break;
+        }
+        const late = (seen[S.brain] || 0) * OUT_STAGGER; seen[S.brain] = (seen[S.brain] || 0) + 1;
+        L[S.id] = { dir, a: be + dir * (c + ext), late };
+        c += ext; wPrev = w;
+      }
+    }
+    this.p2B = { t: this.t, L };
+  },
+  // THE GUARDIAN'S PERCH (2026-12-04, the lead on the Villain Brawl: a snake thrown out by the blast was laid across the
+  // Boom guardian's branch): the arcs of a lane of radius r outside the vault that a live guardian covers as drawn
+  // (render/rogue.js: the chick ROGUE_ART.size 0.92 m tall with its feet 0.49 m under the perch point; its branch level under
+  // its feet, out to the screen's side on a tall screen, up past the top on a wide one), widened by m metres (a body's half
+  // width). His own towers ride the rings inside: not these. -> [{ c, lo, hi }]: rad from c (the perch's angle), lo < 0 < hi.
+  p2PerchArcs(r, m) {
+    const out = [], top = !!(this.opts && this.opts.rogueSide);
+    for (const G of this.rogues || []) {
+      if (G.ours) continue;
+      const P = this.roguePerch(G), sx = Math.sign(P.x) || 1, c = Math.atan2(P.y, P.x);
+      const inZ = (x, y) => Math.hypot(x - P.x, y - (P.y - 0.05)) < 0.55 + m || ((x - P.x) * sx > -0.85 - m && y > P.y - 0.81 - m && (top || y < P.y - 0.41 + m));
+      let lo = 0, hi = 0, any = false;
+      for (let d = 0; d <= 1.2; d += 0.02) { if (inZ(r * Math.cos(c + d), r * Math.sin(c + d))) { hi = d; any = true; } if (inZ(r * Math.cos(c - d), r * Math.sin(c - d))) { lo = -d; any = true; } }
+      if (any) out.push({ c, lo: lo - 0.02, hi: hi + 0.02 });
+    }
+    return out;
   },
   // lay the snake down whole in the channel at radius rad (outside the vault when rad > outerR), head where it was
   p2Fling(S, rad) {
     const from = S.pts[0];
     const m = Math.ceil(S.len / TRAIL) + 1;
-    S.rad = rad; S.pts = [];
-    for (let i = 0; i < m; i++) S.pts.push(this.trailPt(S, {}, S.a - (i * TRAIL) / Math.max(rad, 0.3), rad));
+    const B = rad > this.outerR && this.p2B && this.p2B.t === this.t ? this.p2B.L[S.id] : null; // one of a blast's several (p2Blast)
+    const dir = B ? B.dir : 1;
+    if (B) { S.a = B.a; S.side = B.dir; }
+    const lay0 = (r, a) => { const P = []; for (let i = 0; i < m; i++) P.push(this.trailPt(S, {}, a - (dir * i * TRAIL) / Math.max(r, 0.3), r)); return P; };
+    // out of the vault the body is laid ABOVE the ground (GROUND_ARC): a body that would reach into it slides along its
+    // lane, on the side its head is on, until all of it is clear (its half width counted: SNAKE_BODY 0.29 x size)
+    const down = (this.gy || 1) < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const lay = (r) => {
+      let P = lay0(r, S.a);
+      if (r > this.outerR && !B) { // (and never across a guardian's perch, p2PerchArcs: past the first one met, on the same way past any next one)
+        const w = (0.29 * (S.size || 1)) / r, obs = [{ c: down, lo: -GROUND_ARC - w, hi: GROUND_ARC + w }, ...this.p2PerchArcs(r, 0.29 * (S.size || 1))];
+        let way = 0;
+        for (let k = 0; k < 6; k++) {
+          let hit = false;
+          for (const A of obs) {
+            const h0 = wrap(S.a - A.c), d = P.map((q) => h0 + (q.a - S.a)), lo = Math.min(...d), hi = Math.max(...d); // (angles from its middle, unwrapped along the body: a body over the top is not split)
+            if (hi > A.lo && lo < A.hi) { if (!way) way = d[0] >= 0 ? 1 : -1; S.a = wrap(S.a + (way > 0 ? A.hi - lo + 1e-3 : A.lo - hi - 1e-3)); P = lay0(r, S.a); hit = true; }
+          }
+          if (!hit) break;
+        }
+      }
+      return P;
+    };
+    let pts = lay(rad);
+    // "two creatures overlapping is a bug" (mykee): the last fallback (a blast's several are laid apart by p2Blast): a snake
+    // thrown out onto one already lying there takes the lane beyond it, never its back.
+    // (As DRAWN two snakes touch at 0.29 x (size + size) m between their middle lines, sim.js SNAKE_BODY: keep a little more.)
+    const near = (O) => O !== S && !(B && this.p2B.L[O.id]) && !O.gone && O.pts.length > 1 && O.pts.some((q, i) => i % 3 === 0 && pts.some((p, j) => j % 3 === 0 && Math.hypot(p.x - q.x, p.y - q.y) < 0.34 * ((S.size || 1) + (O.size || 1))));
+    if (rad > this.outerR) {
+      const r0 = rad, a0 = S.a;
+      for (let k = 0; k < 4 && this.snakes.some(near); k++) { rad += 0.25; pts = lay(rad); }
+      // ... and when four lanes out it still lies on one (2026-12-05, tools/audit-snakes.mjs, Guard the Nest on Easy: a raider
+      // thrown out onto the boss, whose body came in across every lane from outside), it is laid in its first lane further
+      // round, either way, clear of every body and of the ground (GROUND_ARC); none clear: as before.
+      if (this.snakes.some(near)) {
+        const ground = (P) => P.some((q) => { const u = wrap(q.a - down); return u > -GROUND_ARC && u < GROUND_ARC; });
+        let ok = false;
+        for (let k = 1; k <= 16 && !ok; k++) for (const sg of [1, -1]) { S.a = wrap(a0 + (sg * k * 0.35) / r0); const P = lay(r0); if (!ground(P)) { pts = P; if (!this.snakes.some(near)) { rad = r0; ok = true; break; } } }
+        if (!ok) { S.a = a0; pts = lay(rad); }
+      }
+    }
+    S.rad = rad; S.pts = pts;
     S.back = 0; S.knock = 0; S.shove = 0; S.blocked = 0;
     this.emit('p2Fling', { who: 'snake', x: from.x, y: from.y, x2: S.pts[0].x, y2: S.pts[0].y });
   },
@@ -254,7 +372,9 @@ export const p2Methods = {
     else if (kind === 'spin') {
       // it grips both walls: flung to the outermost channel, dizzy
       const n = this.rings.length, r = this.salMid(n - 1);
-      if (!C.boss && Math.abs(C.rad - r) > 0.2) { for (const q of C.pts) this.salPt(q, q.a, r); C.rad = r; C.climb = null; C.car = -1; this.salCarry(C); }
+      // 0.8.19: laid down whole round that channel behind its head (each point used to keep its own angle: a body across a
+      // ring or in a gap folded onto itself, and the art turned only half of it)
+      if (!C.boss && Math.abs(C.rad - r) > 0.2) { const a = C.pts[0].a, m = C.pts.length; C.pts = []; for (let i = 0; i < m; i++) C.pts.push(this.salPt({}, a - (C.dir * i * 0.05) / r, r)); C.rad = r; C.a = a; C.climb = null; C.car = -1; this.salCarry(C); }
       this.salDaze(C, 1.5 * (C.boss ? 0.6 : 1));
       this.p2Mark(key, 'spin', 1, h.x, h.y);
     } else if (kind === 'out') {
@@ -301,6 +421,44 @@ export const p2Methods = {
     B.flinch = Math.max(B.flinch, 0.9);
     if (kind === 'ice' || kind === 'bolt' || kind === 'out' || kind === 'zap') B.dizzy = Math.max(B.dizzy, t);
     this.p2Mark('b', kind === 'out' ? 'ice' : kind === 'bolt' ? 'zap' : kind === 'pepper' ? 'pep' : kind, Math.max(1, t), B.x, B.y);
+  },
+
+  // ---------- the beam on the villains (v0.8.9, mykee: "the laser could also affect the villains"). Each one once per beam
+  // (P.lz: key -> s, so the sweep does not hit it every step). A plain villain is singed and stunned or driven off ~3 s in
+  // its own stun / flee state and lets go of what it holds; a boss only flinches (LASER_FLINCH s) and takes a hit only where
+  // powers already hurt it (a dizzy Grandpa Gator, a trapped thief boss). One 'laserHit' {kind, x, y, boss} per villain.
+  p2LaserFoes(test) {
+    const P = this.p2, T = 3 * this.p2M.up, F = LASER_FLINCH, lz = P.lz || (P.lz = {});
+    const hit = (key, kind, x, y, boss) => { if (lz[key] > 0) return false; lz[key] = 1.4; this.emit('laserHit', { kind, x, y, boss: boss ? 1 : 0 }); return true; };
+    for (const V of this.stkTargets()) {
+      const R = V.ref, ty = V.type;
+      if (ty === 'snake') {
+        if (!R.pts.some((q, i) => i % 3 === 0 && test(q.x, q.y, 0.25)) || !hit(V.key, 'snake', V.x, V.y, V.boss)) continue;
+        if (V.boss) { R.stun = Math.max(R.stun, F); R.hurt = 'drop'; R.strike = 0; R.mood = 'shock'; R.moodT = F; this.p2Mark('s' + R.id, 'scare', F); } // a snake boss: flinch
+        else this.p2Snake(R, 'scare', T);
+      } else if (ty === 'sal') {
+        if (!R.pts.some((q, i) => i % 3 === 0 && test(q.x, q.y, 0.3)) || !hit(V.key, R.sp === 'sal' ? 'salamander' : R.sp, V.x, V.y, R.boss)) continue;
+        if (R.boss) this.salDaze(R, F, 'bolt'); else this.p2Sal(R, 'scare', T);
+      } else if (ty === 'gator') {
+        const Fr = this.byFrame(R), len = this.gLen(R);
+        let on = false;
+        for (let k = -2; k <= 2 && !on; k++) { const d = (k / 2) * len * 0.45; on = test(Fr.x + Fr.tx * d + Fr.nx * 0.15, Fr.y + Fr.ty * d + Fr.ny * 0.15, 0.2 * R.s); }
+        if (!on || !hit(V.key, 'gator', Fr.x, Fr.y, R.boss)) continue;
+        if (!R.boss) this.gFlee(R, T, 'laser');
+        else if (!this.gatorHurt(R, 'laser')) { R.flinch = Math.max(R.flinch || 0, F); R.stn = R.stnMax = Math.max(R.stn, F); } // Grandpa: a tooth only while dizzy
+      } else {
+        const reach = { eagle: 0.9, thief: 0.3, frog: 0.4, octo: 0.5, fish: 0.6, hermit: 0.35, puff: 0.4, jelly: 0.35, kc: 0.9, spider: 0.3, beetle: 0.35, jack: 0.3, turtle: 0.45, mosq: 0.35, bx: 0.9 }[ty] ?? 0.4;
+        let on = !(ty === 'octo' && R.ph === 'in') && test(V.x, V.y, reach); // an octopus still climbing in cannot be stunned yet
+        if (ty === 'kc') for (const C of R.claws) if (this.kcIn(C) && test(this.kcTip(C).x, this.kcTip(C).y, 0.3)) { on = true; this.kcRecoil(C, 'zap'); } // claws on the line let go
+        if (!on || !hit(V.key, ty === 'thief' ? R.kind : ty, V.x, V.y, V.boss)) continue;
+        if (ty === 'eagle') this.p2EagleHit('scare', T); // it drops a carried egg
+        else if (ty === 'thief') { if (!R.boss) this.thiefP2Only(R, 'scare', T); else if (R.ph === 'trapped') this.thHurt(R, 'zap', this.thBody(R)); else { R.zap = 0.3; this.thDaze(R, F, 'zap'); } }
+        else if (ty === 'turtle') { if (R.eid) this.tLet(R, 'laser'); this.stkApply(V, 'bolt', T, 'laser'); }
+        else if (ty === 'mosq') this.qScatter(R, Math.max(T, 3), 'laser');
+        else if (ty === 'kc' || ty === 'bx') { const B = this.bx && this.bx.boss; if (B) { B.flinch = Math.max(B.flinch || 0, F); B.dizzy = Math.max(B.dizzy || 0, F); this.p2Mark('b', 'scare', F); } }
+        else this.stkApply(V, 'bolt', T, 'laser'); // frog, octopus, fish, crabs, puffers, jellies, spiders, beetles, jacks: their own stun
+      }
+    }
   },
 
   // ---------- the decoy
@@ -407,16 +565,7 @@ export const p2Methods = {
       const q = ringPoint(this, W.ri, W.la, this.rings[W.ri].r - RING_TH / 2 - 0.25);
       if (test(q.x, q.y, W.w / 2 + 0.05)) { removeWall(this, W, 'laser'); n++; }
     }
-    // creatures on the line back off
-    const T = 3 * this.p2M.up;
-    for (const S of this.p2Snakes()) if (S.pts.some((q, i) => i % 3 === 0 && test(q.x, q.y, 0.25)) && !(this.p2.fx['s' + S.id]?.k === 'scare')) this.p2Snake(S, 'scare', T);
-    for (const C of this.p2Sals()) if (C.pts.some((q, i) => i % 3 === 0 && test(q.x, q.y, 0.3)) && C.ph !== 'retreat') this.p2Sal(C, 'scare', T);
-    const E = this.p2Eagle();
-    if (E && test(E.x, E.y, 0.9) && E.phase !== 'dazed' && E.phase !== 'up') this.p2EagleHit('scare', T);
-    for (const V of this.thieves || []) { if (!this.thLive(V)) continue; const b = this.thBody(V); if (test(b.x, b.y, 0.3) && V.ph !== 'home') this.thiefP2Only(V, 'scare', T); }
-    this.bayouLaser?.(test, T); // v3.7
-    const B = this.bx && this.bx.boss;
-    if (B && test(B.x, B.y, 0.9) && this.p2.fx.b?.k !== 'scare') this.p2Boss('scare', T);
+    this.p2LaserFoes(test); // v0.8.9: every villain on the line reacts
     return n;
   },
   p2Curtain(ring, g, why) {
@@ -537,10 +686,23 @@ export const p2Methods = {
     off('iron', 'iron');
     if (P.laser > 0 && ((P.laser -= DT) <= 0 || (P.shots <= 0 && P.sweep < 0 && !P.beams.length))) { P.laser = 0; P.shots = 0; this.emit('powerOff', { power: 'laser' }); }
     if (P.clap > 0) P.clap = Math.max(0, P.clap - DT);
+    // Electromagnet (shock + iron): on / off and a hum while it pulls. Events only (sound, the field's look): nothing reads them
+    {
+      const mag = P.shock > 0 && P.iron > 0 && P.shockR >= 0 ? 1 : 0;
+      if (mag !== (P.mag || 0)) { if (mag) P.magR = P.shockR; P.mag = mag; P.hum = 0; this.emit(mag ? 'emagOn' : 'emagOff', { ring: P.magR }); }
+      if (mag && (P.hum -= DT) <= 0) { P.hum = 0.5; this.emit('emagHum', { ring: P.shockR }); }
+    }
     if (P.cloud && (P.cloud.t -= DT) <= 0) P.cloud = null;
+    if (P.tw > 0 && (P.tw -= DT) <= 0) { // the Pepper twister's sneeze: it throws every creature out to the rim, and they flee
+      P.tw = 0;
+      this.emit('p2Sneeze', { x: P.twX, y: P.twY });
+      this.p2All('spin', 1.5);
+      this.p2All('pepper', (P2.twist.flee - P2.twist.wind) * this.p2M.up);
+    }
     for (const B of P.beams) B.t += DT;
     while (P.beams.length && P.beams[0].t > 0.5) P.beams.shift();
     for (const k in P.fx) if ((P.fx[k].t -= DT) <= 0) delete P.fx[k];
+    if (P.lz) for (const k in P.lz) if ((P.lz[k] -= DT) <= 0) delete P.lz[k];
     if (P.warp) this.warpStep(dt); // sim/warp.js: the gate, the swallowed creature, the pulled eggs
     // the sweep beam (laser + spin): a full circle in P2.laser.sweep s
     if (P.sweep >= 0) {
@@ -615,6 +777,8 @@ export const p2Methods = {
     for (const S of this.schools || []) if (!(S.sn > 0 || S.fz > 0) && S.f.some((f) => Math.abs(f.r - R) < touch + 0.25)) this.p2Fish(S, 'bolt', 2.5);
     this.thiefShock(P.shockR, T); // v3.6: a thief standing on the live ring
     this.reefShock?.(P.shockR, T); // world 8
+    this.pipShock?.(P.shockR, T); // 0.8.17 pip
+    this.cocoShock?.(P.shockR, T); // 0.8.17 coco
     if (P.shockR !== this.rings.length - 1) return; // the eagle and the bosses only meet the outer ring
     const E = this.p2Eagle();
     if (E && !P.fx.e && Math.abs(Math.hypot(E.x, E.y) - R) < 0.9) { this.eagleDaze('shock'); E.t = 2.5; this.p2Mark('e', 'zap', 1.5, E.x, E.y); }
