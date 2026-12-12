@@ -12,7 +12,7 @@
 export function canSkip(save, lv) {
   if (!lv || !lv.journey || lv.coaching || lv.won) return false;
   if (!(lv.id >= 1) || !(lv.count > 0) || lv.id >= lv.count) return false; // the last level has nothing after it
-  return !(save.skipped && save.skipped[lv.id]); // never twice
+  return !isSkipped(save, lv.id); // never twice (nor a level the road's move already passed)
 }
 
 // applies the skip to the save (it mutates save, like the rest of the save code); false when not allowed
@@ -25,7 +25,9 @@ export function applySkip(save, lv) {
   return true;
 }
 
-export const isSkipped = (save, id) => !!(save && save.skipped && save.skipped[id]);
+// 2026-12-12 (the 100-level road, road.js migrateRoad): a trail level the move opened behind the player (save.moved) is
+// passed in the same sense, no stars, never in his way, each one playable for its stars
+export const isSkipped = (save, id) => !!(save && ((save.skipped && save.skipped[id]) || (save.moved && save.moved[id])));
 
 // 0.8.14 (mykee: "along with the retry ... we might want to show an option to skip the level as well"): the fail card
 // offers Skip level from the first loss, whenever canSkip says yes. One skip, one ending (applySkip and the trip to the

@@ -12,7 +12,7 @@ import { FONT } from '../ui/ui.js';
 import { chestSpot, chestsOf, lmArt, farmPlan } from './mapfarm.js';
 import { gateSpot, signSpot, brightStar, roadCols, PLACES, WORLD_LOOK, bandBoxes } from './mapscene.js';
 import { SIDE } from '../side.js';
-import { bossOf } from '../road.js';
+import { bossOf, TRAIL_AT } from '../road.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -29,8 +29,8 @@ export function doorBox(L) { const u = L.u, R = doorR(L); return { x0: -R - 5 * 
 export function blockers(L, w, o = {}) {
   const u = L.u, out = [], soft = [];
   for (let j = 0; j < L.stops.length; j++) {
-    const st = L.stops[j]; if (Math.abs(st.w - w) > 1) continue;
-    const b = (j + 1) % 6 === 0 ? 1.22 : 1, rx = Math.max(37 * u * b, 30) + 6 * u; // (a stop's touch box is at least 48 px wide)
+    const st = L.stops[j]; if (Math.abs(st.w - w) > 1 || (st.trail && st.side == null)) continue; // (a trail stop not yet on its loop: maptrail.js lays it)
+    const b = (j + 1) % (L.per || 10) === 0 ? 1.22 : 1, rx = Math.max(37 * u * b, 30) + 6 * u; // (a stop's touch box is at least 48 px wide)
     out.push({ x0: st.x - rx, x1: st.x + rx, y0: Math.min(st.y - L.stopR * 2.2, st.y - 100 * u), y1: st.y + Math.max(44 * u * b, 30), stop: j }); // the nest, its badge and plate, the hen in it
   }
   for (const k of [w, w + 1]) {
@@ -106,7 +106,7 @@ function spSig(L) {
   add(L.W); add(L.H || 0); add(L.u); add(L.roadW); add(L.stopR); add(L.A.x); add(L.A.x1); add(L.BH);
   for (const st of L.stops) { add(st.x); add(st.y); }
   for (const q of SIDE) add(q.i);
-  return v + ':j' + JOIN_D + 't:' + h; // (j: the forks leave beside their stops, 2026-12-11: a plan kept from before is planned again)
+  return v + ':j' + JOIN_D + 't:r100:' + h; // (j: the forks leave beside their stops, 2026-12-11: a plan kept from before is planned again)
 }
 function spRead(L) { try { if (typeof localStorage === 'undefined') return null; const o = JSON.parse(localStorage.getItem(SP_KEY) || 'null'); return o && o.sig === spSig(L) && Array.isArray(o.out) ? o.out : null; } catch (e) { return null; } }
 function spWrite(L, out) { try { if (typeof localStorage !== 'undefined') localStorage.setItem(SP_KEY, JSON.stringify({ sig: spSig(L), out })); } catch (e) { /* no room: planned again next time */ } }
@@ -126,7 +126,7 @@ export function sidePlan(L) {
     for (const strict of [2, 1, 0, -1]) { // (-1: the last resort, the door may stand a little into the next band)
       if (best) break;
       const bandLo = strict < 0 ? -0.12 : 0.03, bandHi = strict < 0 ? 1.1 : 0.95;
-      for (const j of [i + 2, i + 1]) {
+      for (const j of [i + 2, i + 1].filter((j) => j % (L.per || 10) <= TRAIL_AT - 2)) { // (2026-12-12: it joins the road again before the world's 4th stop, where the trail loop leaves)
         const en = L.stops[j]; if (!en || en.w !== w) continue;
         const S = { x: st.x, y: st.y }, E = { x: en.x, y: en.y };
         const C = []; // the spots to try: out along the road's normal from points between the two stops (each ray stops at the screen's or the band's edge)
@@ -362,7 +362,7 @@ export function beanSpot(L, w) {
   L._bean = L._bean || {};
   if (w in L._bean) return L._bean[w];
   L._bean[w] = null; // (a band laid out while this runs asks for it again: nothing yet)
-  const u = L.u, { out: hard, soft } = blockers(L, w), keep = (L._side || []).some((p) => p.w === w) ? sideKeep(L, w) : [];
+  const u = L.u, { out: hard, soft } = blockers(L, w), keep = [...((L._side || []).some((p) => p.w === w) ? sideKeep(L, w) : []), ...(L.trailKeep ? L.trailKeep(w) : [])]; // (2026-12-12: and off the trail loop's lane)
   const hit = (b, B) => b.x0 < B.x1 && b.x1 > B.x0 && b.y0 < B.y1 && b.y1 > B.y0;
   // every treasure chest near this band (L.chestStops, main.js: a world can hold more than its boss's, and the world
   // below keeps one at this band's foot). The plant is tapped as a whole box: never across a chest's own touch box
@@ -424,7 +424,7 @@ export function drawBean(ctx, x, y, h, t, o = {}) {
 // and the pairs that cross. Landmarks are trimmed a little (their soft edges and shadows may touch).
 export function mapAudit(L, w) {
   const u = L.u, B = [];
-  for (let j = 0; j < L.stops.length; j++) { const st = L.stops[j]; if (st.w !== w && st.w !== w - 1) continue; if (st.w === w - 1 && L.stops[j + 1] && L.stops[j + 1].w === w - 1) continue; const rx = 30 * u; B.push({ n: 'stop' + (j + 1), x0: st.x - rx, x1: st.x + rx, y0: st.y - L.stopR * 1.9, y1: st.y + 34 * u }); B.push({ n: 'hen' + (j + 1), x0: st.x - 24 * u, x1: st.x + 24 * u, y0: st.y - 96 * u, y1: st.y - L.stopR }); } // (and the last stop below the band, with the hen that may stand there)
+  for (let j = 0; j < L.stops.length; j++) { const st = L.stops[j]; if (st.w !== w && st.w !== w - 1) continue; if (st.w === w - 1 && L.stops[j + 1] && L.stops[j + 1].w === w - 1) continue; const rx = 30 * u; const t = st.trail && L.S > 0 ? 1 : 0; B.push({ n: 'stop' + (j + 1), t, x0: st.x - rx, x1: st.x + rx, y0: st.y - L.stopR * 1.9, y1: st.y + 34 * u }); B.push({ n: 'hen' + (j + 1), t, x0: st.x - 24 * u, x1: st.x + 24 * u, y0: st.y - 96 * u, y1: st.y - L.stopR }); } // (and the last stop below the band, with the hen that may stand there)
   for (const k of [w, w + 1]) { if (k <= 0 || k >= L.nw) continue; const g = gateSpot(L, k); if (g && g.box) B.push({ n: 'gateBoard' + k, ...g.box }); }
   for (const b of bandBoxes(L, w)) B.push(b);
   if (w === 0) for (const p of farmPlan(L).props || []) B.push({ n: 'prop:' + p.k, ...p.box });
@@ -432,22 +432,22 @@ export function mapAudit(L, w) {
   const P = PLACES[w];
   if (P) for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m), t = 12 * u; B.push({ n: 'lm:' + m.kind, x0: r.x0 + t, x1: r.x1 - t, y0: r.y0 + t, y1: r.y1 - 4 * u }); } }
   for (const q of L._side || []) if (q.w === w && q.box) B.push({ n: 'door:' + q.key, ...q.box });
-  { const T = L.trailKeep ? L.trailKeep(w) : []; if (T.length) B.push({ n: 'trailGate', ...T[0] }); }
-  { // 2026-12-10 the star trail's arm (its road, as wide as drawn, past its nest's box): nothing may stand on it
-    const q = (L._trail || []).find((p) => p.w === w), hw = L.roadW * 0.4 + 2 * u, st = q && L.stops[q.i];
-    if (q) for (let k = 0; k < q.P.length; k += 2) { const p = q.P[k]; if (Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 2.4 || p.x < L.A.x + hw || p.x > L.A.x1 - hw) continue; B.push({ n: 'arm', x0: p.x - hw, x1: p.x + hw, y0: p.y - hw, y1: p.y + hw }); }
-    // the continuous map (L.S > 0): the trail's own road on into the side room, its stones and its chest
-    if (q && q.PL && L.S > 0) {
-      for (let k = 0; k < q.PL.P.length; k += 3) { const p = q.PL.P[k]; if (Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 2.4) continue; B.push({ n: 'arm', x0: p.x - hw, x1: p.x + hw, y0: p.y - hw, y1: p.y + hw }); }
-      q.PL.stops.forEach((p, k) => B.push({ n: 'tstop' + (k + 1), x0: p.x - L.stopR * 1.1, x1: p.x + L.stopR * 1.1, y0: p.y - L.stopR * 1.6, y1: p.y + L.stopR * 1.1 }));
-      if (q.PL.chest) { const c = q.PL.chest, r = L.stopR * 1.2; B.push({ n: 'tchest', x0: c.x - r, x1: c.x + r, y0: c.y - r * 1.2, y1: c.y + r }); }
+  { // 2026-12-12 the trail loop (render/maptrail.js): its lane, as wide as drawn, past its two forks and its own stops
+    const q = (L._trail || []).find((p) => p.w === w), hw = L.roadW * 0.43 + 2 * u;
+    if (q) {
+      const own = [q.i, q.j].map((k) => L.stops[k]), mine = q.t.map((k) => L.stops[k]);
+      for (let k = 0; k < q.P.length; k += 2) {
+        const p = q.P[k]; if (own.some((st) => Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 2.4)) continue; // (where it leaves the road beside its stop)
+        const near = mine.map((st, n) => (Math.hypot(p.x - st.x, p.y - st.y) < L.stopR * 3 ? q.t[n] + 1 : 0)).filter(Boolean); // (its own nests stand on it)
+        B.push({ n: 'arm', near, mine: q.t.map((t) => t + 1), x0: p.x - hw, x1: p.x + hw, y0: p.y - hw, y1: p.y + hw });
+      }
     }
   }
   const bs = beanSpot(L, w); if (bs && bs.box) B.push({ n: 'bean', ...bs.box });
   const hit = [], A = L.A;
   for (let i = 0; i < B.length; i++) {
-    const a = B[i]; if ((a.x0 < A.x - 2 * u || a.x1 > A.x1 + 2 * u) && !(L.S > 0 && /^(arm|tstop|tchest|trailGate)/.test(a.n)) && !/^still:(tree|pine|peak|rock|coral|weed|cypress|swamp|lake|crystal|stalag)/.test(a.n)) hit.push([a.n, 'screenEdge']); // (big scenery may frame the screen's edge)
-    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (/^hen/.test(a.n) && b.n === 'stop' + a.n.slice(3) || /^hen/.test(b.n) && a.n === 'stop' + b.n.slice(3)) continue; if ((a.n === 'arm' || b.n === 'arm') && /^(arm|trailGate|tstop\d+|tchest)$/.test(a.n === 'arm' ? b.n : a.n)) continue; if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
+    const a = B[i]; if ((a.x0 < A.x - 2 * u || a.x1 > A.x1 + 2 * u) && !(L.S > 0 && (a.t || a.n === 'arm')) && !/^still:(tree|pine|peak|rock|coral|weed|cypress|swamp|lake|crystal|stalag)/.test(a.n)) hit.push([a.n, 'screenEdge']); // (big scenery may frame the screen's edge)
+    for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (/^hen/.test(a.n) && b.n === 'stop' + a.n.slice(3) || /^hen/.test(b.n) && a.n === 'stop' + b.n.slice(3)) continue; if (a.n === 'arm' && b.n === 'arm') continue; { const m = a.n === 'arm' ? a : b.n === 'arm' ? b : null, o = m === a ? b : a; if (m && ((/^stop\d+$/.test(o.n) && m.near.includes(+o.n.slice(4))) || (/^hen\d+$/.test(o.n) && m.mine.includes(+o.n.slice(3))))) continue; } /* (the lane is its own stops' road: it runs into each nest and on out under its hen) */ if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) hit.push([a.n, b.n]); }
   }
   return { boxes: B, hit };
 }

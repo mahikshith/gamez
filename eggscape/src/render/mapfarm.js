@@ -115,11 +115,12 @@ export const SLOTS_4TH = [0, 1, 2, 4, 5];
 // the boss stop on the outer side, unless the screen edge or a neighbouring stop (six a band sit closer) is in the way.
 // -> { x, y (its centre, map space), r (the room kept round the boss stop), cr (the chest's half size) }
 // the stops of band w that have a treasure chest beside them (main.js sets L.chestStops; before that: the boss's, and the Farm's level 6)
-export const chestsOf = (L, w) => (L.chestStops || [bossOf(w) - 1, ...(w === 0 ? [5] : [])]).filter((i) => L.stops[i] && L.stops[i].w === w);
+export const chestsOf = (L, w) => (L.chestStops || [bossOf(w) - 1, ...(w === 0 ? [9] : [])]).filter((i) => L.stops[i] && L.stops[i].w === w);
 export function chestSpot(L, i, A, u) {
   const st = L.stops[i], r = Math.max(L.stopR * 1.2, 46 * u), cr = Math.min(L.stopR * 1.14, 34 * u), side = st.x < A.x + A.w / 2 ? -1 : 1, d = r + cr * 1.25, y = st.y - r * 0.15;
   const fits = (cx) => cx - cr >= A.x + 4 * u && cx + cr <= A.x1 - 4 * u;
-  const near = (cx) => [i - 1, i + 1].map((j) => L.stops[j]).filter((q) => q && Math.abs(q.x - cx) <= cr + L.stopR * 1.3);
+  const nb = (j, d) => { while (L.stops[j] && L.stops[j].trail) j += d; return L.stops[j]; }; // (2026-12-12: its neighbours on the road's column: a trail stop stands in the side room)
+  const near = (cx) => [nb(i - 1, -1), nb(i + 1, 1)].filter((q) => q && Math.abs(q.x - cx) <= cr + L.stopR * 1.3);
   const clear = (cx, cy) => near(cx).every((q) => q.y - L.stopR * 1.9 > cy + cr * 0.9 || q.y + L.stopR * 1.3 < cy - cr);
   const a = st.x + side * d, b = st.x - side * d;
   if (fits(a) && clear(a, y)) return { x: a, y, r, cr };
@@ -129,11 +130,11 @@ export function chestSpot(L, i, A, u) {
   return { x: fits(b) && clear(b, y) ? b : fits(a) ? a : b, y, r, cr };
 }
 export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
-  const u = L.u, A = L.A, top = L.bandTop(w), lms = [], i0 = w * (L.per || 5), n = LMSw.filter((_, i) => i0 + slots[i] < L.stops.length).length;
+  const u = L.u, A = L.A, top = L.bandTop(w), lms = [], gi = (c) => (L.colIdx ? L.colIdx(w, c) : w * (L.per || 5) + c), n = LMSw.filter((_, i) => gi(slots[i]) < L.stops.length).length; // (2026-12-12: slots are the column's: L.colIdx)
   // the plaques first (they only depend on the stops): on a post at the road side, beside the stop
   const plq = [];
   for (let i = 0; i < n; i++) {
-    const st = L.stops[i0 + slots[i]], s = LMSw[i].pref, py = st.y + 54 * u, px = roadEdge(L, py - (PLQ.post + PLQ.h) * u, py, s) + s * (3 + PLQ.w / 2) * u;
+    const st = L.stops[gi(slots[i])], s = LMSw[i].pref, py = st.y + 54 * u, px = roadEdge(L, py - (PLQ.post + PLQ.h) * u, py, s) + s * (3 + PLQ.w / 2) * u;
     plq.push({ x: px, y: py, board: { x: px - (PLQ.w / 2) * u, y: py - (PLQ.post + PLQ.h) * u, w: PLQ.w * u, h: PLQ.h * u } });
   }
   const sign2 = L.nw > w + 1 ? signBox(L, w + 1) : null;
@@ -146,7 +147,7 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
   // 2026-12-09 18:34 (mykee: 'make it spacious'): a landmark keeps off every OTHER nest near it and the hen standing in it
   const hitsHen = (own, x0, x1, y0, y1) => L.stops.some((q) => q !== own && Math.abs(q.w - w) <= 1 && x0 < q.x + 30 * u && x1 > q.x - 30 * u && y0 < q.y + 30 * u && y1 > q.y - 100 * u);
   for (let i = 0; i < n; i++) {
-    const S = LMSw[i], st = L.stops[i0 + slots[i]];
+    const S = LMSw[i], st = L.stops[gi(slots[i])];
     let best = null;
     const pf = S.upright && A.w < (A.y1 - A.y) * 0.62 ? S.upright : S.pref; // 2026-12-11 (mykee: the Sunflower Trail leaves at level 4): on an upright phone the windmill stands left of the road, so the trail has level 4's right side
     for (const s of [pf, -pf]) {
@@ -178,7 +179,7 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
     // the plaque is part of the button when it touches the landmark; else the button is the landmark alone (the plaque is drawn)
     if (pb.x < tx1 + 30 * u && pb.x + pb.w > tx0 - 30 * u) { tx0 = Math.min(tx0, pb.x); tx1 = Math.max(tx1, pb.x + pb.w); ty0 = Math.min(ty0, pb.y); ty1 = Math.max(ty1, py + 2 * u); }
     tx0 = Math.max(tx0, A.x); tx1 = Math.min(tx1, A.x1);
-    lms.push({ i, gi: i0 + slots[i], S, kind: S.kind, x: best.x, y: best.y, d, side: s, flip: best.flip, plaque: { x: px, y: py, board: pb }, tap: { x0: tx0, y0: ty0, x1: tx1, y1: ty1 }, hen: { x: st.x - s * 6 * u, y: st.y, face: s } });
+    lms.push({ i, gi: gi(slots[i]), S, kind: S.kind, x: best.x, y: best.y, d, side: s, flip: best.flip, plaque: { x: px, y: py, board: pb }, tap: { x0: tx0, y0: ty0, x1: tx1, y1: ty1 }, hen: { x: st.x - s * 6 * u, y: st.y, face: s } });
   }
   // touch boxes never overlap: the nearer (lower) landmark gives up the top of its box where the one above sits
   for (let i = 0; i < lms.length; i++) for (let j = i + 1; j < lms.length; j++) {

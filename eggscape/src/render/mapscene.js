@@ -37,10 +37,16 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const ss = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 function rng(seed) { let s = (seed * 9301 + 49297) % 233280 || 1; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
 
-export const NW = 10, PER = 6;
+export const NW = 10, PER = 10, COLS = 6;
 // per-stop height fractions inside a band (bottom to top); the strip under the first stop holds the world sign / gate.
-// 0.8.17: six stops, the first and the last where the five stood, evenly between
-const STOP_FY = [0.84, 0.7, 0.56, 0.42, 0.28, 0.14], STEP_FY = 0.14;
+// 0.8.17: six stops, the first and the last where the five stood, evenly between. 2026-12-12 (the 100-level road): a world
+// has ten levels; six stand on the road's column (its first four, its last two) and its four TRAIL levels (5..8) stand in
+// its side room, on a loop that leaves the road after the 4th stop and joins it again before the 5th (render/maptrail.js).
+// The column's gap there is wider: the loop's two forks (out, and back in) sit in it, a road's width and more apart.
+const STOP_FY = [0.86, 0.72, 0.58, 0.44, 0.235, 0.095], STEP_FY = 0.14;
+// a level's place in its world (0..9) -> its slot on the column (0..5), or -1 for a trail level (it stands in the side room)
+export const colOf = (k) => (k < 4 ? k : k >= 8 ? k - 4 : -1);
+const TRAIL_FY = [0.4, 0.36, 0.32, 0.28]; // (a trail level's stand-in spot on the column, for a layout with no side room: tools)
 
 // ------------------------------------------------------------------ the look of each world
 // ground: band top/bottom colours; road: fill, edge, dash; sky: whether the band's upper part is sky (open worlds)
@@ -73,7 +79,7 @@ export function mapLayout(o) {
   const bandTop = (w) => TOP + (nw - 1 - w) * BH;
   const pathX = (y) => cx + amp * Math.sin(((H - y) / period) * TAU + 0.5);
   const stops = [];
-  for (let i = 0; i < n; i++) { const w = Math.floor(i / PER), k = i % PER, y = bandTop(w) + BH * STOP_FY[k]; stops.push({ x: pathX(y), y, w, k }); }
+  for (let i = 0; i < n; i++) { const w = Math.floor(i / PER), k = i % PER, c = colOf(k), y = bandTop(w) + BH * (c >= 0 ? STOP_FY[c] : TRAIL_FY[k - 4]); stops.push(c >= 0 ? { x: pathX(y), y, w, k } : { x: pathX(y), y, w, k, trail: 1 }); } // (a trail level's spot is its loop's, once maptrail.js trailPlan lays it)
   const clear = roadW * 0.5 + stopR + 14 * u;
   // a spot for a prop of height h whose foot is at fy (0 = band top, 1 = band bottom): left or right of the road,
   // whichever side has more room unless asked; fx 0..1 across that free strip
@@ -89,7 +95,8 @@ export function mapLayout(o) {
     const x = b >= a ? lerp(a, b, s < 0 ? 1 - fx : fx) : (a + b) / 2;
     return { x, y, side: s, room: Math.max(0, b - a) + 2 * wHalf, fit: b >= a };
   }
-  return { BH, H, TOP, BOT, FOOT, nw, n, amp, period, roadW, stopR, bandTop, pathX, stops, place, u, A, cx, W: o.W, per: PER, stepFY: STEP_FY, S, x0: -S, x1: o.W + S }; // x0..x1: the whole ground (the screen's column, and the side rooms either side)
+  const colIdx = (w, c) => w * PER + (c < 4 ? c : c + 4); // column slot c (0..5) of world w -> its level index
+  return { BH, H, TOP, BOT, FOOT, nw, n, amp, period, roadW, stopR, bandTop, pathX, stops, place, u, A, cx, W: o.W, per: PER, cols: COLS, colIdx, stepFY: STEP_FY, S, x0: -S, x1: o.W + S }; // x0..x1: the whole ground (the screen's column, and the side rooms either side)
 }
 
 // ------------------------------------------------------------------ painting kit (static)

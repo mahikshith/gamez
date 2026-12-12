@@ -99,7 +99,7 @@ function moveIds(s, f, cap, per) {
 }
 // the old optional trails' stops that are road levels now: world -> { old stop place k: its trail place (0..3) }
 // (src/trail.js PLAN picks them; written here so the save move stays pure)
-export const TRAIL_FROM = { 0: { 0: 0, 1: 1, 4: 2, 7: 3 }, 1: { 3: 0, 5: 1, 7: 2, 9: 3 } };
+export const TRAIL_FROM = { 0: { 0: 0, 1: 1, 4: 2, 7: 3 }, 1: { 1: 0, 6: 1, 7: 2, 9: 3 } }; // (the Woods: FORGED[1]'s stops 1, 6, 7, 9: trail.js WOODS_PICK)
 export function migrateRoad(s) {
   if (!s || typeof s !== 'object' || s.road >= ROAD_V) return s;
   let out = s;

@@ -127,7 +127,7 @@ const roadHit = (L, x0, x1, y0, y1, m = 4) => { for (let y = y0; y <= y1 + 0.1; 
 
 export function cavePlan(L) {
   if (L._cave) return L._cave;
-  const plan = planStops(L, WI, LMS, SLOTS_4TH), u = L.u, A = L.A, top = plan.top, BH = L.BH, st = (k) => L.stops[WI * L.per + SLOTS_4TH[k]]; // k: the old five
+  const plan = planStops(L, WI, LMS, SLOTS_4TH), u = L.u, A = L.A, top = plan.top, BH = L.BH, st = (k) => L.stops[L.colIdx(WI, SLOTS_4TH[k])]; // k: the old five (2026-12-12: a column slot: L.colIdx)
   if (plan.lms.length < 5) { plan.props = []; return (L._cave = plan); }
   const boxes = plan.lms.map((m) => lmArt(m)).concat(plan.lms.map((m) => { const b = m.plaque.board; return { x0: b.x - 4 * u, x1: b.x + b.w + 4 * u, y0: b.y, y1: m.plaque.y + 6 * u }; }));
   // the stream: from a waterfall in the right wall, across the road on a stone bridge, under the Crystal Bridge, into a

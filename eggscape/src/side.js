@@ -6,8 +6,12 @@
 // Pure: no DOM. main.js draws and runs it, tools/sim-players.mjs plays it, tools/test-mint.mjs checks the pay.
 import { wonderByKey } from './data/wonder-levels.js';
 import { FAUCETS } from './engine/mint.js';
+import { PER_ENV } from './road.js';
 
-export const BRANCH_K = 3; // the trail leaves the road at each world's fourth stop (level 4 in world 1: never before level 3 is won)
+// 2026-12-12 (the 100-level road): every world's road now leaves at its 4th stop for its four trail levels and joins again
+// before its last two (render/maptrail.js), so a Wonder Vault's door moves down the road to the world's SECOND stop: two
+// forks at one stop would sit on each other (mykee's standing rule on joined forks). It opens once that level is won.
+export const BRANCH_K = 1; // the side quest leaves the road at each world's second stop
 // world (0-based) -> its vault. A world whose vault is not in wonder-levels.js simply has no side path.
 const PLAN = [
   // 2026-12-10 (mykee 16:24: "too early to keep a bonus level ... the first level where we're going to introduce the moving
@@ -16,7 +20,7 @@ const PLAN = [
   { w: 1, key: 'hatch' }, { w: 2, key: 'twin2' }, { w: 3, key: 'planet' }, { w: 4, key: 'twin' },
   { w: 5, key: 'mama2' }, { w: 6, key: 'plan' }, { w: 7, key: 'planet2' }, { w: 8, key: 'plan2' }, { w: 9, key: 'hatch2' },
 ];
-export const SIDE = PLAN.filter((q) => wonderByKey(q.key)).map((q) => ({ ...q, at: q.w * 6 + BRANCH_K + 1, i: q.w * 6 + BRANCH_K, level: wonderByKey(q.key) }));
+export const SIDE = PLAN.filter((q) => wonderByKey(q.key)).map((q) => ({ ...q, at: q.w * PER_ENV + BRANCH_K + 1, i: q.w * PER_ENV + BRANCH_K, level: wonderByKey(q.key) }));
 export const sideOf = (w) => SIDE.find((q) => q.w === w) || null;
 export const sideByKey = (k) => SIDE.find((q) => q.key === k) || null;
 export const SIDE_MAX = SIDE.length * 3; // the most bonus stars there are
