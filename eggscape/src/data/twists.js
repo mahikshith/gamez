@@ -11,6 +11,7 @@
 //          gravity, gusts, thunder. mykee 2026-12-02 17:56: "two opposite rings that one twists the other ... we could
 //          also make the portal kind of a level ... space kind of levels as well, with a different set of twists".
 // mixLevel(base, pick) returns plain level data for the Sim. Pure data: no DOM, no save, no coins.
+import { midOf } from '../road.js'; // 2026-12-12 the 100-level road: a deal reads a vault by its place on the 60-level road it was proven on
 export const TWIST_NAME = { freeze: 'Freeze Frame', dark: 'Lights Out', brawl: 'Villain Brawl' };
 
 // every key of level data that brings a villain or a fight in: a mix starts from an empty vault
@@ -51,16 +52,19 @@ export const MODS = {
 };
 export const MOD_KEYS = Object.keys(MODS);
 
-export const EARLY_TOP = 10; // the road levels whose early hurdles a deal leaves off (see mixLevel)
+export const EARLY_TOP = 10; // the road levels whose early hurdles a deal leaves off (see mixLevel): the first ten of the 60-level road (ids 1-4, 9-14 now)
 // base: a campaign level (never changed). pick: { rule, cast: ['snake', ...], mods: ['gears', ...], theme, name, id }
 export function mixLevel(base, pick = {}) {
   const L = JSON.parse(JSON.stringify(base));
   // 0.8.23: the hurdles brought forward into the first ten levels (a ring's own six-sided or square shape on levels 2
   // and 9, the young moving thorn on level 10) belong to the road. A deal is made on the vault the deck was proven on:
   // round rings, without that thorn. (A spiral ring, and the thorns of level 11 on, are part of their vaults.)
-  if ((base.id || 0) <= EARLY_TOP) for (const r of L.rings) { if (r.shape && r.shape !== 'spiral') delete r.shape; delete r.creep; }
-  for (const k of VILLAIN_KEYS) delete L[k];
-  delete L.intro; delete L.tip; // they speak of the villain that left
+  const m60 = midOf(base.id || 0);
+  if (m60 && m60 <= EARLY_TOP) for (const r of L.rings) { if (r.shape && r.shape !== 'spiral') delete r.shape; delete r.creep; }
+  // pick.keep (2026-12-12, a forged trail level's REMIX): the vault keeps its own villains; only a boss fight leaves
+  for (const k of VILLAIN_KEYS) if (!pick.keep || k === 'boss' || k === 'bossFight') delete L[k];
+  delete L.intro; if (!pick.keep) delete L.tip; // they speak of the villain that left
+  delete L.trail;
   const top = Math.max(1, L.rings.length - 2); // the outermost channel a villain may be put in
   let k = 0;
   for (const c of pick.cast || []) {
@@ -92,7 +96,7 @@ export function mixLevel(base, pick = {}) {
 // the n-th mix of a deck, the same on every phone: walks vaults, twists and casts at coprime strides so no two
 // neighbours share a vault, a twist or a villain. (Which mixes SHIP is decided by proofs, not by this walk.)
 export function dealMix(n, levels, rules = ['freeze', 'dark', ''], pickOnly = false) {
-  const vaults = levels.filter((l) => !l.boss && !l.bossFight && !l.water && !l.shape);
+  const vaults = levels.filter((l) => !l.trail && !l.boss && !l.bossFight && !l.water && !l.shape); // (the road's trail levels are deals themselves: the deck was proven on the others)
   const base = vaults[(n * 7 + 3) % vaults.length], rule = rules[n % rules.length];
   const a = CAST_KEYS[(n * 5 + 1) % CAST_KEYS.length], b = CAST_KEYS[(n * 3 + 4) % CAST_KEYS.length];
   const own = menaceKey(base);
@@ -111,7 +115,7 @@ const menaceKey = (L) => CAST_KEYS.find((k) => L[CASTS[k].key]) || '';
 let FIRST = null; // the first road level each villain is met on
 // the deals of a deck this player is ready for (the Daily Twist and Lucky Run, src/run.js, share this)
 export function deckFit(levels, deck, unlocked) {
-  if (!FIRST) { FIRST = {}; for (const k of CAST_KEYS) { const L = levels.find((l) => l[CASTS[k].key]); FIRST[k] = L ? L.id : 1e9; } }
+  if (!FIRST) { FIRST = {}; for (const k of CAST_KEYS) { const L = levels.find((l) => !l.trail && l[CASTS[k].key]); FIRST[k] = L ? L.id : 1e9; } }
   return deck.filter((n) => { const T = dealPick(n, levels); return T.vault < unlocked && T.cast.every((c) => FIRST[c] < unlocked); });
 }
 export function twistOfDay(day, levels, deck, unlocked) {

@@ -35,10 +35,12 @@ if (cmd === 'worker') {
   process.exit(0);
 }
 
+const CAP = +(process.argv.find((a) => a.startsWith('--cap='))?.slice(6) || 900); // s: a play that runs longer is stopped and counts as lost (a deep search on a vault it cannot win)
 const play = (spec, id, mode, time, plain = false) => new Promise((res) => {
   const p = fork(fileURLToPath(import.meta.url), ['worker', JSON.stringify({ spec, id, mode, time, plain })], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
-  let buf = ''; p.stdout.on('data', (d) => { buf += d; });
-  p.on('exit', () => { try { res(JSON.parse(buf.trim().split('\n').pop())); } catch (_) { res({ mode, won: false, state: 'crash' }); } });
+  let buf = '', late = false; p.stdout.on('data', (d) => { buf += d; });
+  const kill = setTimeout(() => { late = true; p.kill('SIGKILL'); }, CAP * 1000);
+  p.on('exit', () => { clearTimeout(kill); if (late) return res({ mode, won: false, state: 'timeout' }); try { res(JSON.parse(buf.trim().split('\n').pop())); } catch (_) { res({ mode, won: false, state: 'crash' }); } });
 });
 const clockOf = (t) => Math.max(35, Math.min(95, Math.round((t * 1.45) / 5) * 5));
 

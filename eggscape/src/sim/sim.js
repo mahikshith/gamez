@@ -3040,6 +3040,7 @@ export class Sim {
       cw: this.cwState(), owl: this.owlState(), // v4 the clockwork cast and the Clockwork Owl
       bayou: this.bayouState(), // v3.7 Gator Bayou
       perk: this.perkState(), // egg skin powers: what is used up
+      ...(this.beams ? { beam: JSON.parse(JSON.stringify({ b: this.beams, r: this.beamRage || null })) } : {}), // 2026-12-12 the beam: its phase, aim, mirror and cuts (so the planner plays the beam that is really there)
     };
   }
 
@@ -3111,6 +3112,7 @@ export class Sim {
     sim.cwLoad(S.cw); sim.owlLoad(S.owl); // v4
     sim.bayouLoad(S.bayou); // v3.7 Gator Bayou
     sim.perkLoad(S.perk); // egg skin powers
+    if (S.beam && sim.beams) { sim.beams = JSON.parse(JSON.stringify(S.beam.b)); sim.beam = sim.beams[0]; sim.beamRage = S.beam.r ? { ...S.beam.r, keys: { ...(S.beam.r.keys || {}) } } : null; } // 2026-12-12 the beam
     sim.events.length = 0;
     S.bombs.forEach((bs, i) => { const b = sim.bombs[i]; Object.assign(b, { lit: bs.lit, fuse: bs.fuse }); if (!bs.alive) { b.alive = false; sim.world.destroyBody(b.body); } else setB(b.body, bs.b); });
     S.rocks.forEach((rs, i) => setB(sim.rocks[i].body, rs.b));
