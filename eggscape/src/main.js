@@ -3,6 +3,7 @@ import './polyfill.js'; // first: canvas roundRect on old WebViews (phone lab, 2
 import { Sim, DT, LEGACY_ORB, EAGLE_LEN, REWIND_S, SCARE_S, isHardLevel } from './sim/sim.js';
 import { hintSearch, actSteps, value as searchValue, actions as searchActions, act as searchAct } from './sim/search.js';
 import { RING_TH, clamp, lerp } from './sim/geom.js';
+import { BEAM_BAR } from './sim/beam.js';
 import { curtainFront, vineFront, drawEagle as devEagle } from './render/v3art.js'; // where a burning thorn curtain's fire has got to; the eagle rig (dev face strips)
 import { LEVELS } from './data/levels.js';
 import { DAILY } from './data/daily.js';
@@ -1065,6 +1066,7 @@ function frameOf(all, maxCh) {
     if (all) { R = Math.max(R, Math.abs(hd.x) + 0.6); yMin = Math.min(yMin, hd.y - 0.6); yMax = Math.max(yMax, hd.y + 0.6); }
     else { R = Math.max(R, Math.hypot(hd.x, hd.y) + 0.6); yMin = -R; yMax = R; }
   }
+  if (sim.beams) { R = Math.max(R, sim.outerR + BEAM_BAR + 0.35); if (!all) { yMin = Math.min(yMin, -R + 0.3); yMax = Math.max(yMax, R - 0.3); } } // 2026-12-12 the beam's bars and emitters stay in the shot
   const P = G.play;
   // a wide play area is height-limited: keep an even margin all round so the rings and the hen never touch the edge
   const m = camWide() ? 10 * ui.u : 0;
@@ -1875,6 +1877,7 @@ async function press(id) {
     }
     case 'bank': if (G.screen === 'play' && G.sim && G.sim.fireBanked()) audio.play('unlock', { pitch: 1.3 }); break; // a saved chick's kept power
     case 'stk:gotit': { const id = G.stkCard; save.strikeSeen = { ...(save.strikeSeen || {}) }; for (const S of strikesOpen()) if (S.id !== DR.trialChick(save)) save.strikeSeen[S.id] = 1; /* a chick on free try still gets its own card when it really joins */ if (id) { G.stkSel = { lid: G.level.id, id }; stkEquipNow(); } G.stkCard = null; persist(); break; }
+    case 'beam:mirror': if (G.screen === 'play' && G.sim && G.sim.beams && (G.mirrorN | 0) > 0 && G.sim.beamMirror()) G.mirrorN--; break; // 2026-12-12 the Mirror Shield
     case 'ally': {
       // allies (v3.5): free on Easy and after a fail; otherwise a rewarded ad (never costs progress, the button stays on a miss)
       if (G.screen !== 'play' || !allyShown() || allyGone()) break;
@@ -8540,6 +8543,18 @@ function handleEvents() {
         audio.play('level_fail');
         toast("Time's up!", 2.2);
         break;
+      case 'beamWarn': audio.play('beam_charge', { vol: 0.55 }); break; // 2026-12-12 the beam (sim/beam.js)
+      case 'beamFire':
+        audio.play('beam_fire', { vol: 0.8, d: ev.d, lava: ev.kind === 'lava' });
+        if (!save.calm) { fx.flash = 0.32; fx.flashColor = ev.kind === 'lava' ? '#ffb070' : '#e2b8ff'; }
+        fx.shake = Math.max(fx.shake, 0.45); buzz('hit');
+        break;
+      case 'beamBurn': if (Math.random() < 0.5) fx.chips(ev.x, ev.y, ev.kind === 'lava' ? '#ff9a3a' : '#c9a2ff', 3, 2); break;
+      case 'beamHit': fx.chips(ev.x, ev.y, ev.kind === 'lava' ? '#ffcf70' : '#e8d8ff', 10, 3); fx.smoke(ev.x, ev.y, 3, 'rgba(40,30,30,0.6)'); break;
+      case 'beamMirror': audio.play('power_pickup', { vol: 0.7, pitch: 1.2 }); audio.play('flap', { vol: 0.5, pitch: 1.4 }); G.mirrorUsedRun = G.run; if (!(save.seen || {}).mirrorTap) { save.seen = { ...save.seen, mirrorTap: 1 }; persist(); } break;
+      case 'beamBounce': audio.play('mirror_ping', { vol: 0.8 }); fx.sparkle(ev.x, ev.y, 16, '#ffffff'); if (!save.calm) { fx.flash = 0.25; fx.flashColor = '#ffffff'; } break;
+      case 'beamRage': popup(ev.x, ev.y + 0.7, 'Furious!', { color: '#ff5a3a', size: 24 }); audio.play('sal_huff', { vol: 0.7, pitch: 0.8 }); break;
+      case 'beamDaze': audio.play('glass_crack', { vol: 0.5, pitch: 0.7 }); break;
       case 'laserHit': // v0.8.9: the beam singes a villain (sim/powers2.js p2LaserFoes): sizzle, soot and smoke, a buzz
         audio.play('lava_sizzle', { vol: 0.6, pitch: 1.6 }); audio.play('glass_crack', { vol: 0.35, pitch: 2.2 });
         fx.chips(ev.x, ev.y, '#2b1a12', 8, 2); fx.smoke(ev.x, ev.y + 0.1, ev.boss ? 3 : 5, 'rgba(50,44,44,0.6)');
@@ -10218,7 +10233,7 @@ function render() {
   for (const b of sim.bombs) if (b.alive) b.spark = W.drawBomb(ctx, b, t);
   for (const d of sim.debris) W.drawDebris(ctx, d, G.theme);
   blastXf(() => { W.drawLavaRocks(ctx, sim, k, t, !!save.calm); W.drawIcicles(ctx, sim, k, t); }, 16.2); // v3
-  if (sim.beam) drawBeam(ctx, sim, t, !!save.calm); // 2026-12-12 DRAFT the Sweeper beam
+  if (sim.beams) drawBeams(ctx, sim, t, !!save.calm); // 2026-12-12 the beam (sim/beam.js)
   blastXf(() => drawBossUnder(ctx, sim, k, t), 4.3);
   W.drawEagleAt(ctx, sim, t, k, 'back'); // predators (v3): eagle shadow under the eggs
   SL(['sal'], (c) => drawSalamanders(c, sim, t, k, !!save.calm)); // v3.2: the lava salamander walks the floor, under the eggs
@@ -10919,7 +10934,7 @@ function drawHUD() {
   }
   G.infoLow = 0;
   if (G.bossBar && sim.bx && sim.bx.boss) drawBossBar(ctx, ui, sim, Y.bossX, Y.bossY, Y.bossW, Y.bossH, G.t); // (its iron housing is in the layer)
-  if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); }
+  if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); drawMirrorBtn(); }
 }
 // the HUD's still parts (the scrim, pause, the score chip, the level pill, the egg tray, the boss bar's housing), and
 // the layout the live parts are placed by. V: what is drawn live this frame instead (see drawHUD).
@@ -11181,7 +11196,7 @@ function drawSideHUD() {
       else stakeBtn('retry', 'Stuck? Retry', X0, fy, cw, fh, { kind: 'secondary', icon: ICON.retry, size: 15 * u }, stakeNow(), u);
     }
   }
-  if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); }
+  if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); drawMirrorBtn(); }
 }
 
 // the HUD's "i": a round info glyph; while the level holds a kind this player has never opened, it pulses and wears a "New!" tag
@@ -11218,6 +11233,28 @@ function zoomWanted() {
   if (!(G.li >= 0 && G.li <= 1 && G.level && G.level.id <= 2) || G.zm != null) return true;
   const F = G.cv && G.cv.F;
   return !F || F.k * 0.56 < 30 * ui.u;
+}
+// 2026-12-12 the Mirror Shield's button (a beam level only): in the bottom-left row, a silver mirror in a gold frame with its count.
+// The first time a beam charges while a mirror is in hand, a finger taps it and a bubble says "Block it!".
+function drawMirrorBtn() {
+  const sim = G.sim; if (!sim || !sim.beams) return;
+  if (G.mirrorRun !== G.run) { G.mirrorRun = G.run; G.mirrorN = sim.level.beamMirrors != null ? sim.level.beamMirrors : 1; }
+  const { bs, pad } = G.zb, u = ui.u, gap = 8 * u, n = G.mirrorN | 0, k = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0);
+  const x = ui.A.x + pad + k * (bs + gap), y = G.zb.bot; // (next in the bottom-left row, after the strike, ally and bank buttons)
+  const can = n > 0 && sim.beams.some((B) => !B.mirror && !B.dazed && B.ph !== 'fire');
+  const icon = (c, cx, cy, S) => { c.save(); c.translate(cx, cy); const h = S * 0.36, w = S * 0.15; c.fillStyle = '#e8b830'; c.beginPath(); c.roundRect(-w - 2 * u, -h - 2 * u, 2 * w + 4 * u, 2 * h + 4 * u, 5 * u); c.fill(); const g = c.createLinearGradient(-w, 0, w, 0); g.addColorStop(0, '#8090a8'); g.addColorStop(0.45, '#fff'); g.addColorStop(1, '#6a7690'); c.fillStyle = g; c.beginPath(); c.roundRect(-w, -h, 2 * w, 2 * h, 3 * u); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 2 * u; c.beginPath(); c.moveTo(-w * 0.35, -h * 0.65); c.lineTo(-w * 0.35, h * 0.2); c.stroke(); c.restore(); };
+  ui.button('beam:mirror', '', x, y, bs, bs, { kind: 'gold', icon, iconS: 1.3, disabled: !can, round: 15 * u });
+  ctx.save(); const bx = x + bs - 6 * u, by = y + 6 * u; ctx.fillStyle = n > 0 ? '#c9342c' : '#7a6a60'; ctx.beginPath(); ctx.arc(bx, by, 9 * u, 0, TAU); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
+  ui.text(String(n), bx, by + 0.5 * u, { size: 12 * u, align: 'center', color: '#fff', tag: 'mirror:n' });
+  const warn = sim.beams.some((B) => B.ph === 'warn' && !B.mirror);
+  if (can && warn && G.mirrorUsedRun !== G.run && !(save.seen || {}).mirrorTap && !G.lesson) {
+    const msg = 'Block it!', ts = 15 * u, tw = ui.measure(msg, ts) + 28 * u, th2 = 34 * u, bx2 = x + bs / 2 - tw / 2, by2 = y - th2 - 26 * u;
+    ui.roundRect(bx2, by2, tw, th2, th2 / 2); ctx.fillStyle = '#fff8e6'; ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = '#c9342c'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + bs / 2 - 8 * u, by2 + th2); ctx.lineTo(x + bs / 2, by2 + th2 + 10 * u); ctx.lineTo(x + bs / 2 + 8 * u, by2 + th2); ctx.closePath(); ctx.fillStyle = '#fff8e6'; ctx.fill();
+    ui.text(msg, bx2 + tw / 2, by2 + th2 / 2 + 0.5 * u, { size: ts, align: 'center', color: '#7a1f12', maxW: tw - 16 * u, tag: 'coach:mirror' });
+    const ph = (G.t * 1.1) % 1, press = ph > 0.35 && ph < 0.6;
+    if (!save.calm) teachHand(ctx, x + bs * 0.62, y + bs * (press ? 0.3 : 0.42), bs * 0.8, press, 1);
+  }
 }
 function drawZoomBtns() {
   const { bs, pad, side } = G.zb, P = G.play, u = ui.u, gap = 8 * u;
@@ -13458,51 +13495,146 @@ const setRise = (b, i) => ({ ...b, draw: (x, y, w) => {
   ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, (1 - CB.smooth(k)) * 26 * ui.u); b.draw(x, y, w); ctx.restore();
 } });
 // 2026-12-12 DRAFT the Sweeper beam (sim/beam.js), drawn in the vault's world units (y up)
-function drawBeam(c, sim, t, calm) {
-  const B = sim.beam, R = sim.outerR, sd = B.side, ex = sd * (R + 0.22), y = B.y, lava = B.kind === 'lava';
-  const hot = lava ? ['#fff4c0', '#ffb020', '#ff4d10', 'rgba(255,70,10,'] : ['#ffffff', '#9ff3ff', '#d040ff', 'rgba(200,60,255,'];
+// 2026-12-12 THE BEAM (sim/beam.js), drawn in world units. Each emitter rides its own bar beside the vault (BEAM_BAR m past
+// the outer ring, never on a ring): lava = a rugged, cracked basalt column with magma glowing in the cracks; laser = a
+// faceted crystal column. Warn: the emitter charges, an aiming line blinks faster and faster. Fire: a white-hot core in a
+// coloured beam with heat haze, crackling arcs along it, flares where it cuts each ring; the cut glows (red-hot for lava,
+// violet for the laser) and cools as the ring heals. The Mirror Shield flies in on an arc, spinning, and parks in front of
+// the emitter; the shot bounces off it into a villain (or back into the emitter, which then smokes).
+const BEAM_HOT = { lava: ['#fff4c0', '#ffb020', '#ff4d10', 'rgba(255,70,10,'], laser: ['#ffffff', '#9ff3ff', '#d040ff', 'rgba(200,60,255,'] };
+const bHash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function beamBar(c, B, R, t, calm) { // the column the emitter rides
+  const lava = B.kind === 'lava', x = B.side * (R + BEAM_BAR), y0 = R + 0.6, y1 = -R - 0.4, w = lava ? 0.36 : 0.3;
   c.save();
-  // the rail it rides down the wall
-  c.lineCap = 'round'; c.strokeStyle = lava ? 'rgba(40,24,18,0.85)' : 'rgba(40,30,70,0.8)'; c.lineWidth = 0.14;
-  c.beginPath(); c.moveTo(ex, B.top + 0.2); c.lineTo(ex, B.bot - 0.2); c.stroke();
-  c.strokeStyle = lava ? 'rgba(255,120,40,0.35)' : 'rgba(170,120,255,0.35)'; c.lineWidth = 0.04; c.stroke();
-  const flick = calm ? 1 : 0.85 + 0.15 * Math.sin(t * 61) * Math.sin(t * 37);
-  if (B.ph === 'warn') { // the aim: a thin line that blinks faster as it charges
-    const q = 1 - B.t / B.warn, on = calm || Math.sin(t * (10 + 30 * q)) > -0.2;
-    if (on) { c.setLineDash([0.18, 0.12]); c.strokeStyle = hot[3] + (0.35 + 0.5 * q) + ')'; c.lineWidth = 0.04 + 0.05 * q; c.beginPath(); c.moveTo(ex, y); c.lineTo(-sd * (R + 0.9), y); c.stroke(); c.setLineDash([]); }
+  if (lava) {
+    c.beginPath(); const n = 18;
+    for (let i = 0; i <= n; i++) { const y = y0 + (y1 - y0) * (i / n); c.lineTo(x - w / 2 - 0.07 * bHash(i * 3.1), y); }
+    for (let i = n; i >= 0; i--) { const y = y0 + (y1 - y0) * (i / n); c.lineTo(x + w / 2 + 0.07 * bHash(i * 5.7 + 2), y); }
+    c.closePath();
+    const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0); g.addColorStop(0, '#120c0b'); g.addColorStop(0.45, '#2e2320'); g.addColorStop(1, '#0d0908');
+    c.fillStyle = g; c.fill(); c.strokeStyle = '#070505'; c.lineWidth = 0.035; c.stroke();
+    for (let i = 0; i < n; i += 2) { const y = y0 + (y1 - y0) * ((i + 0.5) / n); c.fillStyle = 'rgba(90,70,62,0.55)'; c.beginPath(); c.moveTo(x - w * 0.3, y); c.lineTo(x + w * 0.1, y + 0.05); c.lineTo(x - w * 0.05, y - 0.12); c.closePath(); c.fill(); } // facets
+    const pulse = calm ? 0.7 : 0.55 + 0.45 * Math.sin(t * 2.3);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let k = 0; k < 7; k++) { // magma cracks
+      const yc = y0 + (y1 - y0) * ((k + 0.3 + 0.4 * bHash(k * 9.3)) / 7), d = bHash(k * 4.4) > 0.5 ? 1 : -1;
+      c.strokeStyle = `rgba(255,${110 + 60 * pulse | 0},30,${0.5 + 0.4 * pulse})`; c.lineWidth = 0.035;
+      c.beginPath(); c.moveTo(x + d * w * 0.45, yc); c.lineTo(x + d * w * 0.1, yc - 0.1); c.lineTo(x - d * w * 0.05, yc - 0.06); c.lineTo(x - d * w * 0.2, yc - 0.2); c.stroke();
+      c.strokeStyle = 'rgba(255,230,150,0.6)'; c.lineWidth = 0.012; c.stroke();
+    }
+  } else {
+    const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0); g.addColorStop(0, '#3a2380'); g.addColorStop(0.35, '#a98cff'); g.addColorStop(0.5, '#e4dbff'); g.addColorStop(0.65, '#8f6cf0'); g.addColorStop(1, '#2a1866');
+    c.fillStyle = g; c.strokeStyle = '#1d1050'; c.lineWidth = 0.035;
+    c.beginPath(); c.moveTo(x - w / 2, y1 + 0.1); c.lineTo(x - w / 2, y0 - 0.25); c.lineTo(x, y0 + 0.05); c.lineTo(x + w / 2, y0 - 0.25); c.lineTo(x + w / 2, y1 + 0.1); c.lineTo(x, y1 - 0.15); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 0.015; c.beginPath(); c.moveTo(x - w * 0.12, y1); c.lineTo(x - w * 0.12, y0 - 0.2); c.stroke();
+    for (const [dx, dy, s] of [[-0.24, y1 + 0.05, 0.6], [0.22, y1 + 0.1, 0.45], [-0.2, y0 - 0.4, 0.4]]) { // little crystals sprouting at its foot and head
+      c.fillStyle = '#7b5ce0'; c.strokeStyle = '#1d1050'; c.beginPath(); c.moveTo(x + dx - 0.08 * s, dy); c.lineTo(x + dx, dy + 0.4 * s); c.lineTo(x + dx + 0.08 * s, dy); c.closePath(); c.fill(); c.stroke();
+    }
+    if (!calm) { const gy = y1 + (y0 - y1) * ((t * 0.25) % 1); const gl = c.createRadialGradient(x, gy, 0, x, gy, 0.25); gl.addColorStop(0, 'rgba(255,255,255,0.7)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gl; c.beginPath(); c.arc(x, gy, 0.25, 0, 7); c.fill(); } // a glint running up it
   }
-  if (B.ph === 'fire') { // the beam right across, flickering, with a glow and sparks where it bites the rings
-    const k0 = Math.min(1, (B.fire - B.t) / 0.12), x1 = B.stopX != null ? B.stopX : -sd * (R + 0.9), w = B.half * 2 * k0 * flick;
-    const g = c.createLinearGradient(0, y - w * 1.8, 0, y + w * 1.8);
-    g.addColorStop(0, hot[3] + '0)'); g.addColorStop(0.3, hot[3] + '0.45)'); g.addColorStop(0.42, hot[1]); g.addColorStop(0.5, hot[0]); g.addColorStop(0.58, hot[1]); g.addColorStop(0.7, hot[3] + '0.45)'); g.addColorStop(1, hot[3] + '0)');
-    const bx = Math.min(ex, x1), bw = Math.abs(x1 - ex);
-    c.fillStyle = hot[3] + '0.18)'; c.fillRect(bx, y - w * 3, bw, w * 6); // the heat haze around it
-    c.fillStyle = g; c.fillRect(bx, y - w * 1.8, bw, w * 3.6);
-    c.fillStyle = hot[0]; c.fillRect(bx, y - w * 0.18, bw, w * 0.36); // the white-hot core
-    if (!calm && !B.mirror) for (const ring of sim.rings) { if (Math.abs(y) >= ring.r) continue; const xr = Math.sqrt(ring.r * ring.r - y * y); for (const sx of [-xr, xr]) { const fl = c.createRadialGradient(sx, y, 0, sx, y, 0.45); fl.addColorStop(0, hot[0]); fl.addColorStop(0.4, hot[3] + '0.6)'); fl.addColorStop(1, hot[3] + '0)'); c.fillStyle = fl; c.beginPath(); c.arc(sx, y, 0.45, 0, 7); c.fill(); for (let j = 0; j < 4; j++) { const a = t * 13 + j * 1.7 + sx * 3, d = 0.12 + ((t * 3 + j * 0.21) % 0.45); c.fillStyle = j % 2 ? hot[1] : hot[0]; c.beginPath(); c.arc(sx + Math.cos(a) * d, y + Math.sin(a) * d, 0.035, 0, 7); c.fill(); } } } // every cut it makes
-    // where it bites: a white-hot splash on the wall that holds it, growing as the wall heats, and a spray of sparks
-    const heat = B.at ? B.at.heat : 0, sr = 0.22 + 0.3 * heat;
-    const sp = c.createRadialGradient(x1, y, 0, x1, y, sr * 1.8); sp.addColorStop(0, hot[0]); sp.addColorStop(0.35, hot[1]); sp.addColorStop(1, hot[3] + '0)');
-    c.fillStyle = sp; c.beginPath(); c.arc(x1, y, sr * 1.8, 0, 7); c.fill();
-    if (!calm) for (let j = 0; j < 9; j++) { const a = t * 11 + j * 2.1, d = 0.1 + ((t * 2.7 + j * 0.13) % 0.55); c.fillStyle = j % 3 ? hot[1] : hot[0]; c.beginPath(); c.arc(x1 + sd * Math.abs(Math.cos(a)) * d, y + Math.sin(a) * d * 1.3, 0.03 + 0.02 * (j % 2), 0, 7); c.fill(); }
-  }
-  if (B.mirror) { // the Mirror Shield: a tall silver plate in a gold frame on the beam's side, riding with it
-    const mx = sd * (R + 0.02), mh = 0.85, mw = 0.3;
-    c.fillStyle = 'rgba(200,230,255,0.25)'; c.beginPath(); c.ellipse(mx, y, mw * 2.2, mh * 1.4, 0, 0, 7); c.fill();
-    const mg = c.createLinearGradient(mx - mw / 2, 0, mx + mw / 2, 0); mg.addColorStop(0, '#7d8aa0'); mg.addColorStop(0.4, '#ffffff'); mg.addColorStop(0.6, '#dfe8f6'); mg.addColorStop(1, '#5e6a82');
-    c.fillStyle = mg; c.strokeStyle = '#e8b830'; c.lineWidth = 0.07; c.beginPath(); c.roundRect(mx - mw / 2, y - mh, mw, mh * 2, 0.12); c.fill(); c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 0.04; c.beginPath(); c.moveTo(mx - mw * 0.15, y - mh * 0.7); c.lineTo(mx - mw * 0.15, y + mh * 0.2); c.stroke();
-    if (B.ph === 'fire' && !calm) { const q = (t * 4) % 1; c.strokeStyle = `rgba(255,255,255,${0.8 * (1 - q)})`; c.lineWidth = 0.05; c.beginPath(); c.arc(mx, y, 0.2 + q * 0.6, 0, 7); c.stroke(); }
-  }
-  // the emitter: a basalt head with a molten mouth, or a crystal prism; it glows as it charges and fires
-  const charge = B.dazed ? 0 : B.ph === 'warn' ? 1 - B.t / B.warn : B.ph === 'fire' ? 1 : 0.15;
-  const gl = c.createRadialGradient(ex, y, 0, ex, y, 0.75); gl.addColorStop(0, hot[3] + (0.7 * charge) + ')'); gl.addColorStop(1, hot[3] + '0)'); c.fillStyle = gl; c.beginPath(); c.arc(ex, y, 0.75, 0, 7); c.fill();
-  c.save(); c.translate(ex, y); c.scale(sd * 1.35, 1.35);
-  if (lava) { c.fillStyle = '#3a2620'; c.strokeStyle = '#1c1210'; c.lineWidth = 0.04; c.beginPath(); c.moveTo(-0.32, -0.3); c.lineTo(0.18, -0.22); c.lineTo(0.3, 0); c.lineTo(0.18, 0.22); c.lineTo(-0.32, 0.3); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#5a3a2c'; c.fillRect(-0.24, -0.2, 0.14, 0.12); }
-  else { c.fillStyle = '#6b4fd8'; c.strokeStyle = '#2c1d6a'; c.lineWidth = 0.04; c.beginPath(); c.moveTo(-0.3, 0); c.lineTo(-0.05, -0.34); c.lineTo(0.3, 0); c.lineTo(-0.05, 0.34); c.closePath(); c.fill(); c.stroke(); c.fillStyle = 'rgba(220,240,255,0.6)'; c.beginPath(); c.moveTo(-0.05, -0.34); c.lineTo(0.06, -0.05); c.lineTo(-0.2, -0.02); c.closePath(); c.fill(); }
-  c.fillStyle = B.dazed ? '#555' : charge > 0.5 ? hot[0] : hot[2]; c.beginPath(); c.arc(0.2, 0, 0.07 + 0.06 * charge * flick, 0, 7); c.fill();
   c.restore();
-  if (B.dazed) for (let j = 0; j < 4; j++) { const q = (t * 0.7 + j / 4) % 1; c.fillStyle = `rgba(90,90,100,${0.5 * (1 - q)})`; c.beginPath(); c.arc(ex + sd * 0.1 + Math.sin(t * 3 + j) * 0.08, y + 0.2 + q * 0.9, 0.08 + q * 0.18, 0, 7); c.fill(); if (!calm && j < 2 && Math.sin(t * 23 + j * 4) > 0.7) { c.fillStyle = hot[1]; c.beginPath(); c.arc(ex + sd * 0.25, y + (j - 0.5) * 0.2, 0.04, 0, 7); c.fill(); } }
+}
+function beamArc(c, x0, x1, y, amp, seed, col, lw) { // a crackling arc along the beam
+  c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
+  const n = Math.max(6, Math.round(Math.abs(x1 - x0) / 0.35));
+  for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * (i / n), j = i === 0 || i === n ? 0 : (bHash(seed + i * 7.7) - 0.5) * 2 * amp; i ? c.lineTo(x, y + j) : c.moveTo(x, y + j); }
+  c.stroke();
+}
+function beamRay(c, ax, ay, bx, by, B, t, calm, k0) { // one straight stretch of beam, any direction
+  const hot = BEAM_HOT[B.kind] || BEAM_HOT.lava, L = Math.hypot(bx - ax, by - ay), flick = calm ? 1 : 0.85 + 0.15 * Math.sin(t * 61) * Math.sin(t * 37), w = B.half * 2 * k0 * flick;
+  c.save(); c.translate(ax, ay); c.rotate(Math.atan2(by - ay, bx - ax));
+  c.fillStyle = hot[3] + '0.16)'; c.fillRect(0, -w * 3.2, L, w * 6.4); // heat haze
+  const g = c.createLinearGradient(0, -w * 1.8, 0, w * 1.8);
+  g.addColorStop(0, hot[3] + '0)'); g.addColorStop(0.3, hot[3] + '0.5)'); g.addColorStop(0.42, hot[1]); g.addColorStop(0.5, hot[0]); g.addColorStop(0.58, hot[1]); g.addColorStop(0.7, hot[3] + '0.5)'); g.addColorStop(1, hot[3] + '0)');
+  c.fillStyle = g; c.fillRect(0, -w * 1.8, L, w * 3.6);
+  c.fillStyle = hot[0]; c.fillRect(0, -w * 0.2, L, w * 0.4); // white-hot core
+  if (!calm) { // crackling arcs that jump every few frames, and heat shimmer rising off the top
+    const sd = Math.floor(t * 22);
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    beamArc(c, 0, L, 0, w * 1.4, sd * 3.3, hot[0], 0.03); beamArc(c, 0, L, 0, w * 2.2, sd * 5.1 + 9, hot[1], 0.022); if (B.kind !== 'lava') beamArc(c, 0, L, 0, w * 2.8, sd * 2.7 + 4, 'rgba(255,255,255,0.7)', 0.014);
+    for (let j = 0; j < 6; j++) { const q = (t * 0.9 + j / 6) % 1, x = L * ((j * 0.37 + 0.1) % 1); c.strokeStyle = hot[3] + (0.28 * (1 - q)) + ')'; c.lineWidth = 0.025; c.beginPath(); for (let i = 0; i <= 6; i++) { const yy = -w * 2 - q * 0.9 - i * 0.07, xx = x + Math.sin(t * 9 + i + j) * 0.05; i ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke(); }
+  }
+  c.restore();
+}
+function beamFlare(c, x, y, r, B, t) {
+  const hot = BEAM_HOT[B.kind] || BEAM_HOT.lava, fl = c.createRadialGradient(x, y, 0, x, y, r);
+  fl.addColorStop(0, hot[0]); fl.addColorStop(0.35, hot[1]); fl.addColorStop(1, hot[3] + '0)');
+  c.fillStyle = fl; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+}
+function drawBeams(c, sim, t, calm) {
+  const R = sim.outerR;
+  for (const B of sim.beams) beamBar(c, B, R, t, calm);
+  const Rg = sim.beamRage; // the furious ones: a red, pulsing aura and angry sparks while the rage lasts
+  if (Rg && Rg.t > 0) for (const V of sim.stkTargets()) {
+    if (!Rg.keys[V.key]) continue;
+    const f = Math.min(1, Rg.t / 1.5), p = calm ? 0.7 : 0.6 + 0.4 * Math.sin(t * 9), r = V.boss ? 1.3 : 0.85;
+    const ag = c.createRadialGradient(V.x, V.y, r * 0.2, V.x, V.y, r); ag.addColorStop(0, `rgba(255,40,20,${0.45 * f * p})`); ag.addColorStop(1, 'rgba(255,40,20,0)');
+    c.fillStyle = ag; c.beginPath(); c.arc(V.x, V.y, r, 0, 7); c.fill();
+    if (!calm) for (let j = 0; j < 3; j++) { const a = t * 4 + j * 2.1, d = r * 0.75; c.strokeStyle = `rgba(255,80,40,${0.8 * f})`; c.lineWidth = 0.05; c.beginPath(); const ax = V.x + Math.cos(a) * d, ay = V.y + Math.sin(a) * d; c.moveTo(ax - 0.08, ay - 0.08); c.lineTo(ax + 0.08, ay + 0.08); c.moveTo(ax + 0.08, ay - 0.08); c.lineTo(ax - 0.08, ay + 0.08); c.stroke(); }
+  }
+  for (const B of sim.beams) {
+    const sd = B.side, inw = -sd, ex = sd * (R + BEAM_BAR), y = B.y, lava = B.kind === 'lava', hot = BEAM_HOT[B.kind] || BEAM_HOT.lava;
+    c.save();
+    // the cuts it left: the ring glows there (red-hot, violet) and cools back to stone as it heals
+    for (const q of B.cuts) {
+      const ring = sim.rings[q.ring]; if (!ring) continue;
+      const a = q.la + ring.body.getAngle(), f = Math.max(0, q.t / q.max), sp = q.band * 2.6;
+      c.strokeStyle = lava ? `rgba(255,${60 + 120 * f | 0},20,${0.85 * f})` : `rgba(${190 + 50 * f | 0},90,255,${0.85 * f})`; c.lineWidth = RING_TH * (1.1 + 0.6 * f); c.lineCap = 'round';
+      c.beginPath(); c.arc(0, 0, ring.r, a - sp, a + sp); c.stroke();
+      c.strokeStyle = `rgba(255,240,200,${0.7 * f * f})`; c.lineWidth = RING_TH * 0.35; c.beginPath(); c.arc(0, 0, ring.r, a - sp * 0.6, a + sp * 0.6); c.stroke();
+    }
+    const charge = B.dazed ? 0 : B.ph === 'warn' ? 1 - B.t / B.warn : B.ph === 'fire' ? 1 : 0.12;
+    if (B.ph === 'warn') { // the aim: a thin line that blinks faster as it charges, and sparks gathering at the mouth
+      const q = 1 - B.t / B.warn, on = calm || Math.sin(t * (10 + 30 * q)) > -0.2;
+      if (on) { c.setLineDash([0.18, 0.12]); c.strokeStyle = hot[3] + (0.35 + 0.5 * q) + ')'; c.lineWidth = 0.04 + 0.05 * q; c.beginPath(); c.moveTo(ex, y); c.lineTo(-sd * (R + BEAM_BAR + 0.3), y); c.stroke(); c.setLineDash([]); }
+      if (!calm) for (let j = 0; j < 6; j++) { const a = j * 1.05 + t * 3, d = 0.55 * (1 - ((t * 1.7 + j / 6) % 1)); c.fillStyle = j % 2 ? hot[1] : hot[0]; c.beginPath(); c.arc(ex + inw * 0.3 + Math.cos(a) * d, y + Math.sin(a) * d, 0.03, 0, 7); c.fill(); }
+    }
+    if (B.ph === 'fire') {
+      const k0 = Math.min(1, (B.fire - B.t) / 0.1), mx = B.mirror && B.mirror.age >= 0.7 ? B.stopX : null;
+      if (mx != null) { // into the mirror and off it
+        beamRay(c, ex + inw * 0.3, y, mx, y, B, t, calm, k0);
+        if (B.refl) { beamRay(c, mx, y, B.refl.x, B.refl.y, B, t + 0.37, calm, k0); beamFlare(c, B.refl.x, B.refl.y, 0.55, B, t); }
+        beamFlare(c, mx, y, 0.45, B, t);
+      } else {
+        const x1 = B.stopX != null ? B.stopX : -sd * (R + BEAM_BAR + 0.3);
+        beamRay(c, ex + inw * 0.3, y, x1, y, B, t, calm, k0);
+        if (!calm) for (const ring of sim.rings) { if (Math.abs(y) >= ring.r) continue; const xr = Math.sqrt(ring.r * ring.r - y * y); for (const sx of [-xr, xr]) { beamFlare(c, sx, y, 0.42, B, t); for (let j = 0; j < 4; j++) { const a = t * 13 + j * 1.7 + sx * 3, d = 0.12 + ((t * 3 + j * 0.21) % 0.45); c.fillStyle = j % 2 ? hot[1] : hot[0]; c.beginPath(); c.arc(sx + Math.cos(a) * d, y + Math.sin(a) * d, 0.035, 0, 7); c.fill(); } } }
+      }
+    }
+    if (B.mirror) drawBeamMirror(c, B, R, t, calm);
+    // the emitter: a basalt head with a molten maw, or a crystal prism, pointing in; it glows as it charges and fires
+    const gl = c.createRadialGradient(ex + inw * 0.2, y, 0, ex + inw * 0.2, y, 0.85); gl.addColorStop(0, hot[3] + (0.75 * charge) + ')'); gl.addColorStop(1, hot[3] + '0)'); c.fillStyle = gl; c.beginPath(); c.arc(ex + inw * 0.2, y, 0.85, 0, 7); c.fill();
+    c.save(); c.translate(ex, y); c.scale(inw * 1.3, 1.3);
+    if (lava) {
+      c.fillStyle = '#2a1e1a'; c.strokeStyle = '#0c0807'; c.lineWidth = 0.035;
+      c.beginPath(); c.moveTo(-0.22, -0.3); c.lineTo(0.12, -0.24); c.lineTo(0.3, -0.1); c.lineTo(0.3, 0.1); c.lineTo(0.12, 0.24); c.lineTo(-0.22, 0.3); c.lineTo(-0.28, 0); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#4a3a33'; c.beginPath(); c.moveTo(-0.15, -0.22); c.lineTo(0.08, -0.17); c.lineTo(-0.02, -0.06); c.closePath(); c.fill();
+      c.strokeStyle = `rgba(255,140,40,${0.4 + 0.5 * charge})`; c.lineWidth = 0.025; c.beginPath(); c.moveTo(-0.2, 0.18); c.lineTo(0.02, 0.1); c.lineTo(0.12, 0.17); c.stroke();
+    } else {
+      const pg = c.createLinearGradient(0, -0.32, 0, 0.32); pg.addColorStop(0, '#c8b6ff'); pg.addColorStop(0.5, '#6b4fd8'); pg.addColorStop(1, '#3a2390');
+      c.fillStyle = pg; c.strokeStyle = '#1d1050'; c.lineWidth = 0.035; c.beginPath(); c.moveTo(-0.25, 0); c.lineTo(0, -0.34); c.lineTo(0.32, 0); c.lineTo(0, 0.34); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(240,240,255,0.65)'; c.beginPath(); c.moveTo(0, -0.34); c.lineTo(0.1, -0.06); c.lineTo(-0.14, -0.03); c.closePath(); c.fill();
+    }
+    c.fillStyle = B.dazed ? '#4a4444' : charge > 0.5 ? hot[0] : hot[2]; c.beginPath(); c.arc(0.24, 0, 0.065 + 0.06 * charge, 0, 7); c.fill();
+    c.restore();
+    if (B.dazed) for (let j = 0; j < 4; j++) { const q = (t * 0.7 + j / 4) % 1; c.fillStyle = `rgba(80,80,90,${0.55 * (1 - q)})`; c.beginPath(); c.arc(ex + inw * 0.15 + Math.sin(t * 3 + j) * 0.08, y + 0.25 + q * 1.0, 0.09 + q * 0.2, 0, 7); c.fill(); if (!calm && j < 2 && Math.sin(t * 23 + j * 4) > 0.7) { c.fillStyle = hot[1]; c.beginPath(); c.arc(ex + inw * 0.35, y + (j - 0.5) * 0.2, 0.045, 0, 7); c.fill(); } }
+    c.restore();
+  }
+}
+function drawBeamMirror(c, B, R, t, calm) { // the Mirror Shield: flies in on an arc from below the vault, spinning, then stands guard
+  const sd = B.side, age = B.mirror.age, q = Math.min(1, age / 0.7), e = 1 - (1 - q) * (1 - q) * (1 - q);
+  const px = sd * (R + 0.3), py = B.y, sx = sd * 0.6, sy = -R - 1.2, cx = sd * (R + 1.6), cy = (sy + py) / 2 + 1.6;
+  const x = (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * cx + e * e * px, y = (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * cy + e * e * py;
+  let tilt = 0; if (B.refl && q >= 1) tilt = Math.atan2(B.refl.y - py, B.refl.x - px) / 2; // it leans to send the beam on
+  const spin = q < 1 ? (1 - e) * 6 : 0, mh = 0.78, mw = 0.3, sq = Math.cos(spin);
+  c.save();
+  if (q < 1 && !calm) for (let j = 1; j <= 5; j++) { const e2 = Math.max(0, e - j * 0.06), x2 = (1 - e2) * (1 - e2) * sx + 2 * (1 - e2) * e2 * cx + e2 * e2 * px, y2 = (1 - e2) * (1 - e2) * sy + 2 * (1 - e2) * e2 * cy + e2 * e2 * py; c.fillStyle = `rgba(220,240,255,${0.5 - j * 0.08})`; c.beginPath(); c.arc(x2, y2, 0.12 - j * 0.015, 0, 7); c.fill(); } // sparkle trail
+  c.translate(x, y); c.rotate(tilt);
+  c.fillStyle = `rgba(200,230,255,${q >= 1 ? 0.28 : 0.15})`; c.beginPath(); c.ellipse(0, 0, mw * 2, mh * 1.35, 0, 0, 7); c.fill();
+  c.scale(Math.max(0.15, Math.abs(sq)), 1);
+  const mg = c.createLinearGradient(-mw / 2, 0, mw / 2, 0); mg.addColorStop(0, '#7d8aa0'); mg.addColorStop(0.4, '#ffffff'); mg.addColorStop(0.6, '#dfe8f6'); mg.addColorStop(1, '#5e6a82');
+  c.fillStyle = mg; c.strokeStyle = '#e8b830'; c.lineWidth = 0.07; c.beginPath(); c.roundRect(-mw / 2, -mh, mw, mh * 2, 0.12); c.fill(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 0.04; c.beginPath(); c.moveTo(-mw * 0.15, -mh * 0.7); c.lineTo(-mw * 0.15, mh * 0.2); c.stroke();
   c.restore();
 }
 // 2026-12-08 (mykee: "the share option, where players could share the game ... the play link can be shareable"): the

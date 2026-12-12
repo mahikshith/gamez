@@ -757,7 +757,7 @@ export class Sim {
       const o = this.addOrb(type, ch, Math.atan2(pt.by, pt.bx), src, Math.hypot(pt.bx, pt.by));
       this.emit('orbSpawn', { power: type, x: o.x, y: o.y });
     });
-    const cdt = this.stkDt(dt); // Chick Strike: creatures fooled by the decoy chick rush (dt itself otherwise)
+    const cdt = this.beams ? this.beamDt(this.stkDt(dt)) : this.stkDt(dt); // (2026-12-12: and a beam-hit cast comes back furious, sim/beam.js BEAM_RAGE) // Chick Strike: creatures fooled by the decoy chick rush (dt itself otherwise)
     this.predStep(cdt);
     this.allyStep(dt); // v3.4: after the animals move, so a knocked-out one stays knocked out
     this.chickStep(dt); // v3.2 chick kinds
@@ -769,7 +769,7 @@ export class Sim {
     this.cwStep(cdt); // v4 the clockwork cast
     this.bayouStep(cdt); // v3.7 gators, turtles, mosquitoes
     if (this.weather && this.state === 'play' && !frz) this.weatherStep(dt);
-    if (this.beam && this.state === 'play' && !frz) this.beamStep(dt);
+    if (this.beams && this.state === 'play' && !frz) this.beamStep(dt);
     if (this.state === 'play') this.v3Step(dt);
     this.p2Step(dt); // v3.4 powers
     this.stkStep(dt); // Chick Strike powers

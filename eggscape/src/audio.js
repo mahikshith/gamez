@@ -57,6 +57,7 @@ export const SFX_NAMES = [
   'gecko_chirp', 'frost_lick', 'sal_call', 'sal_charge', 'sal_breath', 'sal_yelp', 'sal_huff', 'ember_hiss',
   'crab_snap', 'ink_squirt', 'gator_snap', 'gear_whir', 'mosquito', 'jelly_zap', 'puff_swell', 'creature_hurt', 'stun_stars',
   'boss_roar', 'boss_slam',
+  'beam_charge', 'beam_fire', 'mirror_ping', // 2026-12-12 the sweeping beam: its charge, the shot (a thunder crack into a buzzing roar), the Mirror Shield's bounce
 ];
 // Hero beats: short, dry, on top of everything; playing one ducks the ring ticks / creak and dips the music.
 const HERO = new Set(['egg_save', 'egg_crack', 'egg_break', 'star', 'combo', 'level_win', 'level_fail', 'unlock', 'treasure_open',
@@ -2334,6 +2335,28 @@ export function createAudioEngine(externalCtx = null, options = {}) {
       for (const t of [0.06, 0.072]) nz(v, { t, a: 0.0003, d: 0.005, g: 0.3, type: 'bandpass', f: 1600 * p, q: 3 });   // sticky
       tone(v, { t: 0.09, f: 1400 * p, f2: 620 * p, gl: 0.035, a: 0.002, d: 0.04, g: 0.2 });
       modal(v, { t: 0.125, f: 1100 * p, r: [1, 1.8], d: 0.03, g: 0.2 });                                                // snap
+    },
+    beam_charge(v, o) { // the beam's emitter charging: a whine climbing fast with a stutter in it, sparks spitting
+      const p = o.p, d = 0.8;
+      tone(v, { type: 'sawtooth', f: 180 * p, f2: 1500 * p, gl: d, a: 0.05, hold: d - 0.15, d: 0.08, g: 0.07, lp: 2600, vib: [14, 0.04] });
+      tone(v, { type: 'sine', f: 360 * p, f2: 3000 * p, gl: d, a: 0.05, hold: d - 0.15, d: 0.08, g: 0.1, vib: [22, 0.03] });
+      grains(v, { dur: d, n: 14, fmin: 2500, fmax: 7000, g: 0.12, decay: 0.004, curve: 0.5, fade: -0.8 });
+    },
+    beam_fire(v, o) { // the shot: a thunder crack, then a fat buzzing roar that wobbles and dies (lava: lower and rougher)
+      const p = o.p, d = o.d || 1.4, lava = !!o.lava;
+      nz(v, { a: 0.0005, d: 0.05, g: 0.5, type: 'highpass', f: 1600 * p });
+      grains(v, { dur: 0.1, n: 10, fmin: 1500, fmax: 6000, q: 1.2, g: 0.35, decay: 0.008 });
+      const f = (lava ? 70 : 120) * p;
+      tone(v, { type: 'sawtooth', t: 0.01, f: f * 2.2, f2: f, gl: 0.12, a: 0.004, hold: d - 0.25, d: 0.22, g: 0.2, lp: lava ? 900 : 1800, vib: [9, 0.05] });
+      tone(v, { type: 'square', t: 0.01, f: f * 1.5, a: 0.01, hold: d - 0.25, d: 0.2, g: 0.08, lp: lava ? 700 : 2400, vib: [13, 0.06] });
+      tone(v, { type: 'sine', t: 0.01, f: f * 0.5, a: 0.02, hold: d - 0.3, d: 0.3, g: 0.25 });
+      nz(v, { color: lava ? 'brown' : 'pink', t: 0.02, a: 0.03, hold: d - 0.25, d: 0.25, g: lava ? 0.4 : 0.18, type: 'bandpass', f: lava ? 500 : 2600, q: 0.6 });
+      grains(v, { t: 0.05, dur: d - 0.1, n: 30, fmin: 1800, fmax: 6500, g: 0.12, decay: 0.003, fade: 0.2 });
+    },
+    mirror_ping(v, o) { // the Mirror Shield takes the beam: a bright ring and a glassy shimmer
+      const p = o.p;
+      bell(v, { f: 1568 * p, d: 0.9, g: 0.22 });
+      pings(v, { t: 0.02, n: 8, dur: 0.4, fmin: 2600, fmax: 5200, dmin: 0.05, dmax: 0.2, g: 0.08 });
     },
     sal_charge(v, o) { // a rising rattle growl in its throat: a rolled "rrr" climbing, embers stirring
       const p = o.p, t0 = v.t, d = 0.42;
