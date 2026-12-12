@@ -49,3 +49,21 @@ export function stampSweep() {
   GEN++;
 }
 export function dropStamp(slot) { SL.delete(slot); }
+// 2026-12-11 ring stutter pass: a small fixed picture baked once per key at s device pixels per drawing unit (a
+// one-way chevron, a door assembly). Returns the canvas, or null when there is no canvas here. cache: a Map of the
+// caller's (bounded: the oldest picture goes past `cap`).
+export function bakeSprite(cache, key, W, H, s, paint, cap = 96) {
+  let cv = cache.get(key);
+  if (cv) return cv;
+  if (!stampStats.on || typeof document === 'undefined') return null;
+  W = Math.ceil(W * s); H = Math.ceil(H * s);
+  if (!(W >= 1 && H >= 1) || W > MAX || H > MAX) return null;
+  cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  if (!c) return null;
+  paint(c);
+  cache.set(key, cv);
+  stampStats.builds++;
+  if (cache.size > cap) { const k0 = cache.keys().next().value; freeCanvas(cache.get(k0)); cache.delete(k0); }
+  return cv;
+}

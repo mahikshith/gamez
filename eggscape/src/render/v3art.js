@@ -2,6 +2,7 @@
 // on (cx, cy) in the units given (world callers wrap with scale(1,-1)). Art must never throw.
 
 import { dizzyStars, spiralEye } from './status.js';
+import { bakeSprite } from './stamp.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1429,8 +1430,49 @@ export function drawGrate(ctx, cx, cy, len, th, t = 0) {
 /* --------------------------------------------------------------- ONE WAY */
 
 // One-way ring marker: chevrons pointing the allowed direction (dir 1 = counter-clockwise). size px.
+// 2026-12-11 ring stutter (mykee: rings smooth on the first levels, jittery from about level 13 on): a one-way ring
+// carries a mark every 1.3 m, up to 30 a ring, and each was a pill and six round-capped strokes, every frame (level 18:
+// ~400 canvas calls a frame, more than all its rings). The pill and one chevron are now baked once per size and
+// stamped: the same picture, the same pulse (each chevron's alpha), four copies a mark.
+const OW_SPR = new Map();
+const OW_PILL = [-0.72, -0.5, 1.44, 1], OW_CHEV = [-0.31, -0.49, 0.64, 0.98];
+function owSprite(kind, sq) {
+  const B = kind ? OW_CHEV : OW_PILL, pad = 2 / sq, x0 = B[0] - pad, y0 = B[1] - pad;
+  return bakeSprite(OW_SPR, kind + '|' + sq.toFixed(2), B[2] + 2 * pad, B[3] + 2 * pad, sq, (c) => {
+    c.setTransform(sq, 0, 0, sq, -x0 * sq, -y0 * sq);
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.beginPath();
+    if (!kind) {
+      if (c.roundRect) c.roundRect(-0.72, -0.5, 1.44, 1, 0.5); else c.rect(-0.72, -0.5, 1.44, 1);
+      c.fillStyle = 'rgba(30,18,4,0.62)'; c.fill();
+      return;
+    }
+    c.moveTo(-0.12, -0.3); c.lineTo(0.14, 0); c.lineTo(-0.12, 0.3);
+    c.lineWidth = 0.34; c.strokeStyle = '#4a2c00'; c.stroke();
+    c.lineWidth = 0.19; c.strokeStyle = '#ffd34a'; c.stroke();
+  });
+}
 export function drawOneWayMark(ctx, cx, cy, size, dir = 1, t = 0) {
   if (!(size > 0)) return;
+  if (ctx.getTransform) {
+    const m = ctx.getTransform(), dev = Math.hypot(m.a, m.b) * size;
+    if (dev > 1 && dev < 400) {
+      const sq = Math.pow(1.12, Math.ceil(Math.log(dev) / Math.log(1.12))), pill = owSprite(0, sq), chev = owSprite(1, sq);
+      if (pill && chev) {
+        const pad = 2 / sq, a0 = ctx.globalAlpha;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(dir < 0 ? -size : size, size);
+        ctx.drawImage(pill, OW_PILL[0] - pad, OW_PILL[1] - pad, OW_PILL[2] + 2 * pad, OW_PILL[3] + 2 * pad);
+        for (let i = 0; i < 3; i++) {
+          ctx.globalAlpha = a0 * (0.35 + 0.65 * Math.max(0, Math.sin(t * 5 - i * 1.2)));
+          ctx.drawImage(chev, (i - 1) * 0.4 - 0.06 + OW_CHEV[0] - pad, OW_CHEV[1] - pad, OW_CHEV[2] + 2 * pad, OW_CHEV[3] + 2 * pad);
+        }
+        ctx.restore();
+        return;
+      }
+    }
+  }
   safe(ctx, () => {
     ctx.translate(cx, cy);
     ctx.scale(dir < 0 ? -1 : 1, 1);
