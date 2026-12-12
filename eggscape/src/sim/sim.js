@@ -25,7 +25,8 @@ import { perkMethods, PERK } from './perks.js'; // 0.8.10 egg skin powers
 import { pipMethods } from './pip.js'; // 0.8.17 pip: Pip the penguin (level 16)
 import { cocoMethods } from './coco.js'; // 0.8.17 coco: Coco the monkey (level 10)
 import { rogueMethods } from './rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
-import { furyMethods } from './fury.js'; // 2026-12-04 FURY: a snake shut out melts its way in
+import { furyMethods } from './fury.js';
+import { beamMethods } from './beam.js'; // 2026-12-12 DRAFT the Sweeper beam // 2026-12-04 FURY: a snake shut out melts its way in
 import { creepMethods } from './creeper.js'; // 0.8.18 the moving thorn: one of the ring's own thorns, sliding in a groove
 import { reachMethods } from './henreach.js'; // the hen runs the basket under an egg (nest.reach)
 import { profileOf, shapeRadius, shapeArcs, segCount, segQuad, ringPt, ringSpd, ringRhoW, ringReach, rockOf, rockStep, chAtPt } from './shapes.js'; // v3.3 M10 vault shapes
@@ -122,7 +123,7 @@ const CURTAIN_BURN = 1; // s for fire to clear a thorn curtain
 // v3.3 thorn vines (M3): a vine creeps across its gap (grow s, slower on Easy), then seals it like a thorn curtain
 // until fire burns it back; it rests `wait` s and grows again. It never seals onto an egg sitting in the gap.
 const VINE = { grow: 6, wait: 2.5 }, VINE_MODE = { easy: 1.5, medium: 1, hard: 0.8 };
-const GUARD_PASS = new Set(['fuse', 'thief', 'ground', 'lost', 'lava', 'surface']);
+const GUARD_PASS = new Set(['fuse', 'thief', 'ground', 'lost', 'lava', 'surface', 'beam']);
 // underwater (level.water): buoyancy x gravity (it points up), drag (1/s), spin drag, and the bob: sway / bob m/s^2 at bobW rad/s
 export const WATER = { buoy: 0.36, drag: 1.6, spin: 1.6, sway: 0.35, bob: 0.25, bobW: 2.1, fr: 0.12 }; // what still ends a guarded egg
 
@@ -318,6 +319,7 @@ export class Sim {
       this.rings.push(this.makeRing(i, r, spec, spec.mat || mat0));
     });
     this.outerR = Math.max(...this.rings.map(ringReach));
+    if (L.beam) this.beamInit(L.beam);
     this.rock = rockOf(L, this.mode); // v3.3 M10: the rocking vault
     // gears: spec.gear links a ring to the next ring out. Links that touch form one gear train (a chain of 2+
     // rings); turning any ring of a train turns its neighbours the other way, and theirs the same way again.
@@ -767,6 +769,7 @@ export class Sim {
     this.cwStep(cdt); // v4 the clockwork cast
     this.bayouStep(cdt); // v3.7 gators, turtles, mosquitoes
     if (this.weather && this.state === 'play' && !frz) this.weatherStep(dt);
+    if (this.beam && this.state === 'play' && !frz) this.beamStep(dt);
     if (this.state === 'play') this.v3Step(dt);
     this.p2Step(dt); // v3.4 powers
     this.stkStep(dt); // Chick Strike powers
@@ -3514,6 +3517,7 @@ export class Sim {
   }
 }
 
+Object.assign(Sim.prototype, beamMethods);
 Object.assign(Sim.prototype, chickMethods); // v3.2 chick kinds (sim/chicks.js)
 Object.assign(Sim.prototype, guardMethods); // 0.8.21 Guard the Nest (sim/guard.js)
 Object.assign(Sim.prototype, menaceMethods); // 0.8.19 the menace engine (sim/menace.js)
