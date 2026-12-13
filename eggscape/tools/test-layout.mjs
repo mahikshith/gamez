@@ -57,7 +57,8 @@ const STATES = [
   ['L8-chicks', `${SAVE(O(8))} E.start(${O(8) - 1}); ${F(10)} if (E.ui.buttons.some((b) => b.id === 'stk:gotit')) E.press('stk:gotit'); ${F(5)} if (E.ui.buttons.some((b) => b.id === 'gotit')) E.press('gotit'); ${F(20)} if (E.ui.buttons.some((b) => b.id === 'inext')) E.press('inext'); ${F(60)}`],
   ['L12-play', `${SAVE(O(12))} E.start(${O(12) - 1}); ${F(20)} ${TO_PLAY} ${F(60)}`],
   ['pause', `const E = __egg; E.press('pause'); ${F(30)}`],
-  ['win', `${SAVE(O(12))} E.start(${O(12) - 1}); E.press('go'); E.frame(1 / 60); E.showResult('win', 3); ${F(400)}`],
+  ['win', `${SAVE(O(12))} E.save.rc = { done: 1 }; E.start(${O(12) - 1}); E.press('go'); E.frame(1 / 60); E.showResult('win', 3); ${F(400)}`], // (the win page itself: its rate card is the next state)
+  ['rate-card', `${SAVE(O(12))} E.start(${O(12) - 1}); E.press('go'); E.frame(1 / 60); E.showResult('win', 3); ${F(600)}`], // 2026-12-13 the rate-and-share card over the level 10+ win
   ['fail', `${SAVE(O(12))} E.start(${O(12) - 1}); ${F(20)} ${TO_PLAY} E.step(14); E.showResult('fail'); ${F(120)}`],
   ['treasure-locked', `${SAVE(O(12))} E.G.screen = 'levels'; ${F(20)} E.press('tr:boss:${O(12)}'); ${F(90)}`],
   ['treasure-open', `${SAVE(O(13))} E.G.screen = 'levels'; ${F(20)} E.press('tr:boss:${O(12)}'); ${F(60)} E.press('tr:open'); ${F(240)}`],

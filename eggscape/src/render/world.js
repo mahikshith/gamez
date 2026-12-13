@@ -1070,9 +1070,9 @@ export function drawNest(ctx, sim, theme, t, savedCount, drops = null, now = 0, 
   ctx.beginPath(); ctx.ellipse(0, 0.47, w + 0.1, 0.13, 0, 0, TAU);
   ctx.fillStyle = hg; ctx.fill();
   };
-  if (!stamp(ctx, 'nest:back:' + NK, NK, BX0, BY0, BX1, BY1, nestBack)) nestBack(ctx);
+  if (!o.frontOnly && !stamp(ctx, 'nest:back:' + NK, NK, BX0, BY0, BX1, BY1, nestBack)) nestBack(ctx); // (frontOnly: just the front wall, again over eggs drawn since: the level card)
   // the eggs at home: the real eggs (skin, kind, cracks), sitting in the straw with their lower part behind the front wall
-  drawHomeEggs(ctx, sim, savedCount, drops, now, t, o.k || 60);
+  if (!o.frontOnly) drawHomeEggs(ctx, sim, savedCount, drops, now, t, o.k || 60);
   if (o.mid) { ctx.restore(); o.mid(); ctx.save(); nestXf(); } // live eggs over / in the basket: behind the front wall too
   const nestFront = (ctx) => {
   // bowl: lit from the top-left, falling into shade underneath

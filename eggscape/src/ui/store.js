@@ -24,6 +24,7 @@ import { salesOn } from '../sales.js'; // 2026-12-04: the sale calendar (the sam
 import { drawStrikeToken, STRIKES } from '../render/strike.js';
 import { drawMirrorShield } from '../render/mirror.js';
 import { drawOrb } from '../render/powers.js';
+import { drawRooster, drawGoose, roosterPose, goosePose } from '../render/allies.js'; // the Ally Ticket's stage: the two friends it calls
 import { drawHenPose, henPose, setHenSkin, drawHenAnim } from '../render/hen.js';
 import { skinId } from '../render/skins.js';
 import { createBackdrop } from '../themes.js'; // 0.8.21: the stage's world behind a hen or an egg
@@ -705,7 +706,7 @@ export function drawCoopHero(ctx, hero, cx, cy, w, h, t, age, calm, key = 'coop'
   // (a hen in an outfit is about her height wide, tail to beak; a clear gap of 0.12 of it between two, beak to tail)
   // The ring lies round their feet like a hoop on the floor seen from a little above: the far half passes behind their
   // bodies (under the heads), the near half in front of their feet. The whole group is centred in the box.
-  const big = n > 1 ? 1.16 : 1, HW = 0.98, GAP = o.poses ? 0.3 : 0.12, UP = big * 1.1, DOWN = 0.62;
+  const big = n > 1 ? 1.16 : 1, HW = 0.98, GAP = o.poses ? 0.3 : 0.26, UP = big * 1.1, DOWN = 0.62; // (2026-12-13 mykee 19:37: a clear gap between hens on every card too)
   const H = Math.min(n > 1 ? (w * 0.92) / (HW * (n - 1 + big) + (n - 1) * GAP) : w * 0.46, h / (UP + DOWN));
   // a box taller than the hens need (a tall phone): the ring opens up and its eggs grow, so the hero fills it (no dead band)
   const grow = clamp01((h - H * (UP + DOWN)) / (H * 1.1)) * 0.7, DN = DOWN + 0.45 * grow, feet = cy - h / 2 + (h - H * (UP + DN)) / 2 + UP * H;
@@ -885,8 +886,16 @@ export function drawItemArt(ctx, id, cx, cy, it, t) {
   ctx.setLineDash([it * 0.03, it * 0.03]); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = it * 0.015;
   ctx.beginPath(); ctx.moveTo(-w * 0.18, -h / 2 + it * 0.03); ctx.lineTo(-w * 0.18, h / 2 - it * 0.03); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = '#fff';
-  if (id === 'ally') { // a rooster comb
-    ctx.beginPath(); ctx.arc(w * 0.06, it * 0.04, it * 0.05, Math.PI, 0); ctx.arc(w * 0.18, it * 0.02, it * 0.06, Math.PI, 0); ctx.arc(w * 0.3, it * 0.04, it * 0.05, Math.PI, 0); ctx.lineTo(w * 0.35, it * 0.08); ctx.lineTo(w * 0.01, it * 0.08); ctx.closePath(); ctx.fill();
+  if (id === 'ally') { // 2026-12-13 (mykee 19:37 "users does not know what exactly is an ally ticket"): Papa Rooster's own head on the stub, the friend it calls
+    const hx = w * 0.17, hy = it * 0.01, r = it * 0.105;
+    ctx.lineJoin = 'round'; ctx.lineWidth = it * 0.018; ctx.strokeStyle = '#4a2a12';
+    ctx.fillStyle = '#e8402e';
+    for (const [dx, dy, q] of [[-0.55, -0.85, 0.42], [0, -1.08, 0.5], [0.55, -0.85, 0.42]]) { ctx.beginPath(); ctx.arc(hx + dx * r, hy + dy * r, q * r, 0, 7); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); ctx.ellipse(hx + 0.5 * r, hy + 0.9 * r, 0.28 * r, 0.4 * r, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f59a1c'; ctx.beginPath(); ctx.moveTo(hx + 0.7 * r, hy - 0.25 * r); ctx.lineTo(hx + 1.55 * r, hy + 0.1 * r); ctx.lineTo(hx + 0.7 * r, hy + 0.45 * r); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.arc(hx, hy, r, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2a1608'; ctx.beginPath(); ctx.arc(hx + 0.3 * r, hy - 0.18 * r, 0.2 * r, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx + 0.36 * r, hy - 0.26 * r, 0.07 * r, 0, 7); ctx.fill();
   } else { // skip arrows
     for (const o of [0, 0.13]) { ctx.beginPath(); ctx.moveTo(w * (0.04 + o), -it * 0.08); ctx.lineTo(w * (0.17 + o), 0); ctx.lineTo(w * (0.04 + o), it * 0.08); ctx.closePath(); ctx.fill(); }
   }
@@ -904,19 +913,20 @@ function drawIapArt(ctx, sku, cx, cy, it, t, wallet) {
     sparkle(ctx, cx + it * 0.3, cy - it * 0.3, it * 0.08, 0.6 + 0.4 * Math.sin(t * 3));
     return;
   }
-  if (sku === 'eggscape_collector') { // the whole coop: three hens in their best outfits and a row of eggs
-    drawHenSkinPreview(ctx, 'pirate', cx - it * 0.24, cy - it * 0.02, it * 0.56, t);
-    drawHenSkinPreview(ctx, 'santa', cx + it * 0.24, cy - it * 0.02, it * 0.56, t + 1);
-    drawHenSkinPreview(ctx, 'royal', cx, cy - it * 0.06, it * 0.66, t + 2);
-    ['galaxy', 'golden', 'lava', 'pearl'].forEach((e, i) => drawSkinPreview(ctx, e, cx + (i - 1.5) * it * 0.17, cy + it * 0.32, it * 0.2, t));
+  if (sku === 'eggscape_collector') { // the whole coop: three hens in their best outfits, apart, and a row of eggs under them (2026-12-13: nothing stacked)
+    drawHenSkinPreview(ctx, 'pirate', cx - it * 0.41, cy - it * 0.08, it * 0.34, t);
+    drawHenSkinPreview(ctx, 'santa', cx + it * 0.41, cy - it * 0.08, it * 0.34, t + 1);
+    drawHenSkinPreview(ctx, 'royal', cx, cy - it * 0.11, it * 0.4, t + 2);
+    ['galaxy', 'golden', 'lava', 'pearl'].forEach((e, i) => drawSkinPreview(ctx, e, cx + (i - 1.5) * it * 0.2, cy + it * 0.3, it * 0.18, t));
     sparkle(ctx, cx + it * 0.36, cy - it * 0.32, it * 0.07, 0.6 + 0.4 * Math.sin(t * 3));
     return;
   }
   if (sku === 'starter_nest') { drawHenSkinPreview(ctx, P.hen, cx - it * 0.08, cy + it * 0.02, it * 0.74, t); coinPile(ctx, cx + it * 0.26, cy + it * 0.24, it * 0.6, 3, t); return; }
-  // the Helper Bundle: power chicks over a pile of coins, and an Ally Ticket
-  coinPile(ctx, cx, cy + it * 0.16, it * 0.8, 3, t);
-  for (const [id, dx, dy] of [['freeze', -0.18, -0.12], ['thunder', 0.18, -0.12]]) drawStrikeToken(ctx, id, cx + dx * it, cy + dy * it, it * 0.19, t, true);
-  drawItemArt(ctx, 'ally', cx + it * 0.26, cy + it * 0.28, it * 0.42, t);
+  // the Booster Kit: two power chicks side by side on top, its coins and an Ally Ticket apart underneath (2026-12-13 mykee
+  // 19:37: nothing in a bundle stands on anything else)
+  for (const [id, dx] of [['freeze', -0.25], ['thunder', 0.25]]) drawStrikeToken(ctx, id, cx + dx * it, cy - it * 0.15, it * 0.19, t, true);
+  coinPile(ctx, cx - it * 0.25, cy + it * 0.28, it * 0.66, 3, t);
+  drawItemArt(ctx, 'ally', cx + it * 0.26, cy + it * 0.27, it * 0.56, t);
 }
 
 // ---------------------------------------------------------------- shop 2.0 (2026-11-20): bundles as pictures
@@ -940,7 +950,7 @@ function partsOf(sku) {
   else out.push(...coins, ...hens, ...eggs, ...chicks);
   if (B.charges) out.push({ art: 'charge', n: 'x' + B.charges, word: 'charges' });
   if (B.boosts) out.push({ art: 'boosts', n: 'x' + B.boosts, word: 'boosts' });
-  if (B.ally) out.push({ art: 'ally', n: 'x' + B.ally, word: 'tickets' });
+  if (B.ally) out.push({ art: 'ally', n: 'x' + B.ally, word: 'helpers' }); // (an Ally Ticket calls a helper: the word says what it does)
   if (B.mirror || B.laser) out.push({ art: 'beamtools', n: 'x' + Math.max(B.mirror, B.laser), word: 'tools' }); // 2026-12-13 Mirror + laser in one cell (the strip keeps its width)
   if (B.daily) out.push({ art: 'daily', n: '', word: 'daily' });
   return out;
@@ -1609,6 +1619,13 @@ function stagePower(ctx, it, cx, feetY, hh, maxW, t, calm, sq) {
   if (!calm) for (let i = 0; i < 6; i++) { // slow sparks in its colour
     const ph = (t * 0.22 + i / 6) % 1, a = Math.sin(ph * Math.PI), X = cx + Math.sin(i * 2.4 + t * 0.5) * sz * 0.42, Y = feetY - ph * sz * 0.95;
     ctx.save(); ctx.globalAlpha *= a * 0.7; ctx.fillStyle = hue; ctx.beginPath(); ctx.arc(X, Y, sz * 0.013 * (1 + (i % 3) * 0.4), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  if (it.key === 'item:ally') { // 2026-12-13 (mykee 19:37 "users does not know what exactly is an ally ticket"): the ticket, and the two friends it calls standing either side
+    const tt = calm ? 0 : t, R = roosterPose('idle', 0, tt), Gp = goosePose('waddle', 0, tt, 0), fs = Math.min(sz * 0.36, maxW * 0.22);
+    ctx.save(); ctx.translate(cx - maxW * 0.3, feetY - fs * 0.42); drawRooster(ctx, 0, 0, fs, R); ctx.restore();
+    ctx.save(); ctx.translate(cx + maxW * 0.3, feetY - fs * 0.42); ctx.scale(-1, 1); drawGoose(ctx, 0, 0, fs, Gp); ctx.restore();
+    ctx.save(); ctx.translate(cx, feetY - sz * 0.5 + bob); ctx.scale(1 / Math.sqrt(sq), sq); it.icon(ctx, 0, 0, sz * 0.56, t, 1); ctx.restore();
+    return;
   }
   ctx.save(); ctx.translate(cx, cy); ctx.scale(1 / Math.sqrt(sq), sq); it.icon(ctx, 0, 0, sz, t, 1); ctx.restore();
 }

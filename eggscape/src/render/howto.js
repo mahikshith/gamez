@@ -581,7 +581,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (SA) { SA.hk = q.hk; SA.hage = q.hage; } // (the snake's own rig takes the hit: howact.js hitOf)
   } else if (m === 'rule') { // 0.8.22 a twist's rule
     vAlpha = 0; toy = { deco: { thorns: 0 }, look: null };
-    const land = nest.y - (Wd ? eggS * 0.42 : Z * 0.08);
+    const land = nest.y - (Wd ? eggS * 0.6 : Z * 0.08);
     const spot = (a, q, nx) => { const b = at(a, eggS * 0.5); return done > 0 ? { x: nx, y: land } : { x: b.x + (nx - b.x) * q, y: b.y + (land - b.y) * q * q }; };
     if (plan.rule === 'freeze') {
       // FREEZE FRAME: time moves only while a finger turns a ring. Three short drags; between them everything stands
@@ -846,15 +846,15 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
   // ---- the egg: on the floor at its angle, or dropping through the gap to the basket
   if (toy && toy.portal) { // in at the purple swirl, out of the orange one, down into the basket
-    const P = toy.portal, land = nest.y - (Wd ? eggS * 0.42 : Z * 0.08);
+    const P = toy.portal, land = nest.y - (Wd ? eggS * 0.6 : Z * 0.08);
     if (done > 0) drawE(nest.x, land, eggS, false, false);
     else if (P.sink < 1) { const b = at(eA, eggS * 0.5); ctx.save(); ctx.translate(P.pin.x, P.pin.y); ctx.rotate(P.sink * 5); ctx.scale(1 - P.sink * 0.95, 1 - P.sink * 0.95); ctx.translate(-P.pin.x, -P.pin.y); drawE(b.x + (P.pin.x - b.x) * P.sink, b.y + (P.pin.y - b.y) * P.sink, eggS, false, false); ctx.restore(); }
     else if (P.pop > 0) { const k = P.drop * P.drop, ex = P.pout.x + (nest.x - P.pout.x) * P.drop, ey = P.pout.y + (land - P.pout.y) * k; ctx.save(); const sc = 0.1 + 0.9 * P.pop; ctx.translate(ex, ey); ctx.scale(sc, sc); ctx.translate(-ex, -ey); drawE(ex, ey, eggS, false, false); ctx.restore(); }
   } else {
     if (btn && btn.saved && btn.saved.a > 0) { ctx.save(); ctx.globalAlpha *= btn.saved.a; drawE(btn.saved.x, btn.saved.y, eggS, false, false); ctx.restore(); } // the egg saved before the scene's (its spark fills the badge)
     if (toy && toy.twin && toy.twin.show) { // the twin: a second egg beside the first, home just after it
-      const b2 = at(toy.twin.a, eggS * 0.5), land = nest.y - (Wd ? eggS * 0.42 : Z * 0.08), q = toy.twin.eD;
-      const ex = done > 0 ? nest.x - eggS * 0.55 : b2.x + (nest.x - eggS * 0.55 - b2.x) * q, ey = done > 0 ? land : b2.y + (land - b2.y) * q * q;
+      const b2 = at(toy.twin.a, eggS * 0.5), land = nest.y - (Wd ? eggS * 0.6 : Z * 0.08), q = toy.twin.eD;
+      const ex = done > 0 ? nest.x - eggS * 0.46 : b2.x + (nest.x - eggS * 0.46 - b2.x) * q, ey = done > 0 ? land : b2.y + (land - b2.y) * q * q;
       drawE(ex, ey, eggS, false, false);
     }
   {
@@ -866,10 +866,10 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
       if (o._drop.fall > 0) { const k = o._drop.fall * o._drop.fall; drawE(tgt.x, top + (tgt.y - top) * k, eggS, false); }
       else drawE(tgt.x, top, eggS, false);
     }
-    const land = nest.y - (Wd ? eggS * 0.42 : Z * 0.08);
+    const land = nest.y - (Wd ? eggS * 0.6 : Z * 0.08);
     if (eD > 0) { const k = eD * eD; ex = base.x + (nest.x - base.x) * eD; ey = base.y + (land - base.y) * k; if (eD >= 1) sq = 1; }
     if (o._carry != null && o._carry > 0) { const k = o._carry; ex = base.x + (nest.x - base.x) * k; ey = base.y + (land - base.y) * k - Math.sin(k * Math.PI) * U * 0.35; ctx.save(); ctx.globalAlpha *= 1 - seg(k, 0.85, 1); drawStrikeChick(ctx, 'phoenix', ex, ey - eggS * 0.7, eggS * 1.3, t, {}); ctx.restore(); }
-    if (done > 0) { ex = nest.x; ey = land; }
+    if (done > 0) { ex = nest.x + (toy && toy.twin && toy.twin.show ? eggS * 0.46 : 0); ey = land; } // (2026-12-13 mykee 19:37: two eggs home side by side, never one over the other)
     if (o._bubble && !eD && !done) { ctx.save(); ctx.strokeStyle = 'rgba(150,225,255,0.95)'; ctx.lineWidth = 3; ctx.fillStyle = 'rgba(190,240,255,0.25)'; ctx.beginPath(); ctx.arc(ex, ey, eggS * 0.75, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore(); }
     const worry = AR ? !eD && !done && !!AR.threat : toy && toy.worry != null ? toy.worry : !eD && vAlpha > 0.5 && plan.kind && Math.abs(vA - eA) < 0.7;
     if (slideV > 0.15 && !eD) { // sliding on ice: speed lines trail the egg
@@ -889,6 +889,9 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (miss > 0 && miss < 1) { ctx.save(); ctx.globalAlpha *= Math.min(1, miss * 6) * (1 - seg(miss, 0.8, 1)); cross(ctx, ex - eggS * 0.62, ey + eggS * 0.1, Z * 0.085); ctx.restore(); } // the egg is lost: a red cross (the tick's twin)
   }
   }
+  // 2026-12-13 (mykee 19:37: "the eggs are overlapping the basket"): an egg home sits IN the basket: its front wall again
+  // over the egg's lower part, as in the game
+  if ((done > 0 || eD > 0.8) && !(toy && toy.noNest)) { const nw = Math.max(Z * 0.7, eggS * 2.2) * ((toy && toy.nestK) || 1); if (Wd) Wd.nest(ctx, nest.x, nest.y, nw, done, t, true); else drawBasketFront(ctx, nest.x, nest.y, Z * 0.42); }
   if (toy && toy.over) toy.over();
   if (toy && toy.whoosh) whooshOver(ctx, toy.whoosh.e, eggS, toy.whoosh.w, t, toy.whoosh.cols, calm);
   if (toy && toy.word && toy.word.k < 1) { const e0 = at(eA, eggS * 1.6), q = toy.word.k; ctx.save(); ctx.globalAlpha *= 1 - seg(q, 0.7, 1); word(ctx, toy.word.s, toy.word.x != null ? clamp(toy.word.x, x + Z * 0.4, x + w - Z * 0.4) : toy.word.red ? clamp(e0.x - eggS * 0.9, x + Z * 0.4, x + w * 0.5) : clamp(e0.x, x + Z * 0.4, x + w - Z * 0.4), toy.word.y != null ? toy.word.y : toy.word.red ? Math.max(y + Z * 0.3, e0.y + eggS * 0.2) : e0.y - q * Z * 0.08, Z * 0.15 * (1 + 0.35 * (1 - seg(q, 0, 0.15))), toy.word.red ? '#fff' : '#ffe14a', toy.word.red ? '#c9342c' : '#8a4a00', AR && AR.body); ctx.restore(); }
@@ -940,7 +943,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
   if (o._beam && o.beam && o._beam.ph !== 'rest' || (o._beam && o._beam.mirror && o.beam)) o.beam(ctx, o._beam); // 2026-12-13 the sweeping beam / the Mirror (main.js howBeam: the game's own beam art)
   // the win: a tick over the basket
-  if (done > 0) { ctx.save(); ctx.globalAlpha *= Math.min(1, done * 2); tick(ctx, nest.x + Z * 0.27, nest.y - Z * 0.2, Z * 0.1 * (0.6 + 0.4 * ease(done))); ctx.restore(); }
+  if (done > 0) { const nh = Wd ? Math.max(Z * 0.35, eggS * 1.1) * ((toy && toy.nestK) || 1) : Z * 0.21; ctx.save(); ctx.globalAlpha *= Math.min(1, done * 2); tick(ctx, Math.min(x + w - Z * 0.1, nest.x + nh + Z * 0.05), nest.y - Z * 0.3, Z * 0.1 * (0.6 + 0.4 * ease(done))); ctx.restore(); } // (beside the basket, clear of the eggs in it)
   // the hand on top of everything
   if (hand && hand.a > 0.01 && !o.noHand) drawHand(ctx, hand.x, hand.y, Z * 0.26, hand.press, hand.a * fade);
   ctx.restore();
@@ -1056,6 +1059,14 @@ function egg(ctx, x, y, s, stone, T, worry) {
   if (worry) ctx.arc(0, ey + h * 0.2, w * 0.08, Math.PI * 1.15, Math.PI * 1.85); else ctx.arc(0, ey + h * 0.09, w * 0.1, 0.2, Math.PI - 0.2);
   ctx.stroke();
   if (!stone) { ctx.fillStyle = 'rgba(255,120,120,0.35)'; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * w * 0.3, ey + h * 0.12, w * 0.08, h * 0.04, 0, 0, TAU); ctx.fill(); } }
+  ctx.restore();
+}
+// the basket's front wall alone (drawn again over an egg that is home)
+function drawBasketFront(ctx, x, y, w) {
+  const h = w * 0.36; ctx.save();
+  ctx.beginPath(); ctx.moveTo(x - w / 2, y - h * 0.5); ctx.quadraticCurveTo(x - w * 0.45, y + h * 0.45, x, y + h * 0.48); ctx.quadraticCurveTo(x + w * 0.45, y + h * 0.45, x + w / 2, y - h * 0.5); ctx.closePath();
+  ctx.fillStyle = '#c98f3a'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#4a2a0a'; ctx.stroke();
+  ctx.lineWidth = 4; ctx.strokeStyle = '#e8b45a'; ctx.beginPath(); ctx.ellipse(x, y - h * 0.5, w / 2, h * 0.22, 0, 0, Math.PI); ctx.stroke();
   ctx.restore();
 }
 function drawBasket(ctx, x, y, w, glow) {

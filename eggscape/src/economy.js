@@ -548,7 +548,7 @@ export function equipHenSkin(wallet, id) {
 // a Skip Ticket skips a level not won yet (the fail card and the pause page take it before a video; 0.8.14).
 export const MAX_TICKETS = 99;
 export const ITEMS = {
-  ally: { id: 'ally', name: 'Ally Ticket', line: 'Call the rooster or the goose this try, no ad needed.', price: shopPrice('item', 400) },
+  ally: { id: 'ally', name: 'Ally Ticket', line: 'Calls Papa Rooster or the Goose to help. No ad.', price: shopPrice('item', 400) },
   goldhour: { id: 'goldhour', name: 'Golden Hour', line: 'Double coins on your next 3 wins.', price: shopPrice('item', 600), wins: 3 },
   skip: { id: 'skip', name: 'Skip Ticket', line: 'Skip a level you have not won yet.', price: shopPrice('item', 750) },
   // 2026-12-13 (mykee 08:17 "put the mirrors in shop, boosters etc where ever applicable"): spares for the beam levels and

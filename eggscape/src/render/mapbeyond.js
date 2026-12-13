@@ -53,6 +53,15 @@ export function paintBeyond(c, L, K, E) {
 export function drawBeyond(ctx, L, sy, vt, vb, t, calm, fin = null, stopFn = null) {
   const W = L.W, u = L.u, T = L.TOP;
   if (T - sy < vt - 40 * u) return;
+  // 2026-12-13 (mykee 19:37, the map's top end zoomed out: "users are getting a white line-ish"): above the map's top edge
+  // the view showed the page behind, a flat band meeting the painted mist in a hard line. The sky goes on past the edge in
+  // the mist's own colour, blended over the seam, so the top end melts into haze at any zoom.
+  if (-sy > vt - 400 * u) {
+    const X0e = (L.x0 ?? 0) - 400 * u, XWe = (L.x1 ?? W) - (L.x0 ?? 0) + 800 * u, top = -sy;
+    ctx.fillStyle = 'rgb(243,245,249)'; ctx.fillRect(X0e, top - 3000 * u, XWe, 3000 * u + 2);
+    const fd = ctx.createLinearGradient(0, top - 2, 0, top + 90 * u); fd.addColorStop(0, 'rgba(243,245,249,1)'); fd.addColorStop(1, 'rgba(243,245,249,0)');
+    ctx.fillStyle = fd; ctx.fillRect(X0e, top - 2, XWe, 90 * u + 2);
+  }
   // the road turns to mist as it climbs
   { const y0 = T * 0.02, y1 = T + 10 * u, gr = ctx.createLinearGradient(0, y0 - sy, 0, y1 - sy);
     gr.addColorStop(0, 'rgba(246,248,252,0.95)'); gr.addColorStop(0.4, 'rgba(246,248,252,0.55)'); gr.addColorStop(1, 'rgba(246,248,252,0)');
@@ -75,6 +84,11 @@ export function drawBeyond(ctx, L, sy, vt, vb, t, calm, fin = null, stopFn = nul
     const y = (0.3 + R() * 0.55) * T, s = (110 + R() * 90) * u, sp = 3 + R() * 4, span = XW + 400 * u, x = X0 + ((((R() * XW + (calm ? 0 : t * sp * u)) % span) + span) % span) - 200 * u, a = 0.22 + R() * 0.18;
     if (y - sy < vt - s || y - sy > vb + s) continue;
     const [X, k] = shove(x, y - sy, s); puff(ctx, X, y - sy, s, `rgba(246,248,252,${a * k})`);
+  }
+  for (let i = 0, nC = Math.round(9 * kx); i < nC; i++) { // (over the top edge: a higher row of the bank, so the map's end is cloud, not a line)
+    const x = X0 + ((i + 0.5) / nC) * XW + (calm ? 0 : Math.sin(t * 0.2 + i * 1.7) * 12 * u), y = -0.02 * T - (i % 3) * 30 * u, s = 150 * u;
+    if (y - sy > vb + s || y - sy < vt - s * 1.6) continue;
+    const [X, k] = shove(x, y - sy, s); puff(ctx, X, y - sy, s, `rgba(248,249,252,${0.9 * k})`);
   }
   for (let i = 0, nC = Math.round(10 * kx); i < nC; i++) { // the top: the cloud bank the road climbs into
     const x = X0 + (i / (nC - 1)) * XW + (R() - 0.5) * 40 * u + (calm ? 0 : Math.sin(t * 0.25 + i) * 10 * u), y = (0.03 + R() * 0.15) * T, s = (120 + R() * 70) * u;

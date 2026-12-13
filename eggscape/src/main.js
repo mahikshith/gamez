@@ -574,7 +574,7 @@ if (typeof window !== 'undefined') window.__eggNotif = (ok) => {
 };
 // ---- the Tally (engine/tally.js): which buttons and offers were on a page he saw, which he tapped, seconds per screen.
 // Looked at three times a second, never per frame; one count per visit of a page.
-const TAL_IDS = new Set(['double', 'bonus', 'sample', 'chest', 'daily', 'rewind', 'rewind:coins', 'skip:ad', 'skip:ticket', 'skip:coins', 'sk:go', 'sk:coins', 'fail:easy', 'ad:coins', 'adboost', 'shop', 'store', 'win:shop', 'win:dress', 'gm:shop', 'gm:ad', 'tr:shop', 'tr:open',
+const TAL_IDS = new Set(['noads', 'na:see', 'rc:rate', 'rc:share', 'double', 'bonus', 'sample', 'chest', 'daily', 'rewind', 'rewind:coins', 'skip:ad', 'skip:ticket', 'skip:coins', 'sk:go', 'sk:coins', 'fail:easy', 'ad:coins', 'adboost', 'shop', 'store', 'win:shop', 'win:dress', 'gm:shop', 'gm:ad', 'tr:shop', 'tr:open',
   'home:chest', 'home:bank', 'home:premium', 'home:charge', 'home:hen', 'premium', 'set:novideo', 'chip:skip', 'strike', 'ally', 'settings', 'practice', 'extras', 'info', 'retry', 'next', 'restart', 'pause:help', 'cb:buy', 'pause:skip', 'store:coins', 'set:remind', 'rem:yes', 'calm', 'spin', 'leave:stay', 'leave:go', 'spin:retry']);
 const TAL_PRE = /^(buy|charge|chick|hen|skin|kit|item|iap|gm:iap|try|boost|hset|spin|stk:buy|stk:pick|tr:boss|lv|tab):/;
 const talCache = new Map();
@@ -906,6 +906,7 @@ function startLevel(i, opts = {}) {
 const MZ = { pts: new Map(), pinch: null, anim: null, lastTap: null, tour: null, min: 0.5, max: 1.45 };
 function setScreen(s) {
   if (s !== 'store') G.cmp = null; // (the shop's compare page closes with the shop)
+  if (s !== 'win') G.rateCard = null; if (s === 'play' || s === 'intro') G.noAdsCard = null; // 2026-12-13 (the rate card belongs to its win page; the No ads card to home and the map)
   if (G.screen === 'intro' && s !== 'intro' && G.toast) G.toast = null; // the level page's hints stay on the level page
   if (s !== 'levels' && G.mscroll && G.mscroll.z && G.mscroll.z !== 1) { G.mscroll.z = 1; MZ.anim = null; MZ.pinch = null; MZ.tour = null; } // (the map opens at its own size again)
   MZ.pts.clear(); MZ.fromHome = s === 'levels' && !['play', 'levels', 'wonder', 'win', 'fail', 'coop'].includes(G.screen); if (s !== 'levels') { MZ.tour = null; MZ.anim = null; } // (the day's zoom-out plays on a visit from home or a launch onto the map; not on the way back from a level)
@@ -1751,7 +1752,7 @@ function backPress() {
     if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.detail) press('dt:close'); // (a pay page opened from an offer, Home or Settings: back to that page)
-    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.invite) press('inv:later'); else if (G.leaveAsk) press('leave:stay');
+    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.noAdsCard) press('na:no'); else if (G.rateCard) press('rc:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.invite) press('inv:later'); else if (G.leaveAsk) press('leave:stay');
     else if (G.treasure) G.treasure = null; else if (G.nudge) press('nudge:no'); else if (G.skipAsk) G.skipAsk = null; else if (G.stuckAsk) press('stuck:no');
     else if (G.chg) press('chg:close');
     return true;
@@ -1892,7 +1893,7 @@ async function press(id) {
       if (G.roosterFirst) { save.seen = { ...(save.seen || {}), rooster: 1 }; persist(); G.allyAd = true; G.roosterCoach = G.roosterFirst = false; } // the lesson: his first call is on the house
       if (!allyFree() && !G.allyAd && save.wallet.tickets.ally > 0) { // an Ally Ticket (shop) stands in for the ad
         const w = E.useTicket(save.wallet, 'ally');
-        if (w) { save.wallet = w; persist(); G.allyAd = true; toast(`Ticket used`, 1.6); }
+        if (w) { save.wallet = w; persist(); G.allyAd = true; toast('Ally Ticket used', 1.6); }
       }
       if (!allyFree() && !G.allyAd) {
         const ok = await rewarded('ally');
@@ -2192,6 +2193,15 @@ async function press(id) {
       if (id === 'chip:break') { BR.chipNote(save, 'yes'); BR.why(save, 'home', 'chip:break', 'the chip after a break was tapped'); persist(); }
       G.skipChip = null; openAdFree();
       break;
+    case 'noads': case 'na:see': openNoAds(); audio.play('ui_tap'); break; // 2026-12-13 the map's No ads button and the card after a break
+    case 'na:no': G.noAdsCard = null; break;
+    case 'rc:rate': { // the rate-and-share card: the store's own review window (or its page); the game never asks again
+      G.rateCard = null; const now = Date.now();
+      save.rc = { ...(save.rc || {}), done: 1 }; BR.rateSelf(save, now); BR.why(save, 'win', 'rate:card', 'the rate-and-share card: Rate', now); persist();
+      if (!ads.askReview()) { const url = rateUrl(); if (url) openLink(url); }
+      break; }
+    case 'rc:share': G.rateCard = null; save.rc = { ...(save.rc || {}), shared: 1 }; persist(); shareNow('friend'); break;
+    case 'rc:no': G.rateCard = null; break;
     case 'of:no': // "No thanks" on an offer
       if (G.offer) { OF.markDismissed(save, G.offer, Date.now(), G.offer.lv); BR.note(save, 'no', { id: G.offer.id }); if (!G.offer.sku) BR.note(save, 'videoNo'); persist(); }
       G.offer = null;
@@ -2866,7 +2876,7 @@ async function breakThen(fn, info = {}) {
   try { shown = await ads.between(I); } catch (_) {}
   G.adBusy = false; G.breakCard = null;
   fn();
-  if (shown === true) breakChip();
+  if (shown === true && !noAdsCardTry()) breakChip(); // 2026-12-13: the 3rd break (then every 4th) brings the No ads card
 }
 const BREAK_LEAD = 1.1;
 const VID_CARD = { n: 4, lead: 2.2 }; // the "a short video" card: before a player's first 4 videos, 2.2 s (enough to read three short lines)
@@ -3216,7 +3226,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3236,6 +3246,8 @@ function drawModals() {
     else if (G.spendAsk) drawSpendAsk();
     else if (G.adFree) drawAdFree();
     else if (G.offer) drawOffer();
+    else if (G.noAdsCard) drawNoAdsCard();
+    else if (G.rateCard) drawRateCard();
     else if (G.nudge) drawNudge();
     else if (G.ageAsk) drawAgeAsk();
     else if (G.remAsk) drawRemAsk();
@@ -3517,7 +3529,7 @@ function offerMoments() {
     if (remAskOk(mo)) { remAskShow(mo); return; }
   }
   const moment = sc === 'title' || sc === 'levels' ? 'home' : sc;
-  if (moment === 'win' && (rateMaybe() || adFreeTry('win'))) return; // 2026-12-05: the store's rating window or the ad-free card take this happy moment's one ask
+  if (moment === 'win' && (rateCardTry() || rateMaybe() || adFreeTry('win'))) return; // 2026-12-13: our rate-and-share card first (levels 10 and 16) // 2026-12-05: the store's rating window or the ad-free card take this happy moment's one ask
   if (moment === 'win' && spendAskTry('win')) return; // 0.8.21 spend821: after the win's celebration, "you can get it" first
   if (moment === 'win' && shopPushTry('win')) return; // 2026-12-09: a shop he kept leaving alone opens itself after the celebration
   const ctx2 = offerCtx();
@@ -3682,6 +3694,93 @@ function adFreeTry(moment) {
   return true;
 }
 const ADFREE_STREAK = 3;
+// 2026-12-13 (mykee 19:37: "after a couple of ads later, let's say after 3 or 4 that we show to the user, we want to show
+// ... a complete no ads kind of a button where it will redirect to the shop ... once they land on the shop, they could
+// click on compare and they could see different plans"): once a player has sat through NOADS.after ad breaks, a "No ads"
+// button stays on the map (over the zoom buttons), and right after a break (the NOADS.after-th, then every NOADS.every-th,
+// once a day at most) a card says a bundle ends them for good. Both open the shop's Featured page on The Whole Coop, and a
+// moment later its Compare button shows itself with a tapping hand. Never for a payer or an ad-free owner.
+const NOADS = { after: 3, every: 4 };
+const noAdsOn = () => ads.moneyShop && !ads.premium && !ads.payer && ads.breaksAll >= NOADS.after && E.iapAvailable(save.wallet, 'eggscape_collector');
+function noAdsCardTry() {
+  if (!noAdsOn() || modalOpen()) return false;
+  const n = ads.breaksAll, due = n === NOADS.after || (n > NOADS.after && (n - NOADS.after) % NOADS.every === 0);
+  if (!due || save.noAdsDay === today()) return false;
+  save.noAdsDay = today(); persist();
+  G.noAdsCard = { t0: G.t }; audio.play('ui_open');
+  return true;
+}
+function openNoAds() { G.noAdsCard = null; G.settingsOpen = false; openStore('deals', 'iap:eggscape_collector', true); G.cmpHint = { t0: G.t + 3.6 }; }
+function drawNoAdsCard() {
+  dim(0.55); G.hudBottom = 0; // (the page under it is dimmed: the card takes the whole height)
+  stackCard('No ad breaks', (s, iw) => [
+    { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => {
+      const aw = Math.min(w, h * 1.29);
+      artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+      drawOfferArt(ctx, 'eggscape_collector', x + w / 2, y + h * 0.62, Math.min(h * 0.72, aw * 0.8), G.t, save.wallet);
+      const r = Math.min(h * 0.17, 27 * s), bx = x + w / 2, by = y + r * 1.1; // the struck-through video: what goes away
+      ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#e7b04a'; ctx.stroke();
+      drawPart(ctx, 'novideo', bx, by, r * 1.6, G.t);
+      ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'na:art');
+    } },
+    lineBlock('End them for good', 16.5 * s, { color: ui.C.ink, tag: 'na:line0', gap: 10 * s }), // (12 words a page at most)
+    { h: 62 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('na:see', 'See plans', x, y, w, 62 * s, { kind: 'gold', shimmer: true, size: 24 * s }) },
+    { h: 56 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('na:no', 'Not now', x, y, w, 56 * s, { kind: 'tertiary', size: 21 * s }) },
+  ], { ribbon: '#e8402e', mid: false });
+}
+// the shop's Compare button shows itself (G.cmpHint, after openNoAds): a gold ring pulses round it and the hand taps it, ~5 s
+function cmpHintDraw(fr) {
+  const H = G.cmpHint; if (!H || !fr) return;
+  const el = G.t - H.t0; if (el < 0) return; if (el > 5) { G.cmpHint = null; return; }
+  const u = ui.u, cx = fr.x + fr.w / 2, cy = fr.y + fr.h / 2, q = save.calm ? 0.5 : (el % 1.1) / 1.1;
+  ctx.save(); ctx.globalAlpha *= Math.min(1, el * 4, (5 - el) * 3) * (1 - q);
+  ui.roundRect(fr.x - 6 * u - q * 10 * u, fr.y - 6 * u - q * 10 * u, fr.w + 12 * u + q * 20 * u, fr.h + 12 * u + q * 20 * u, fr.h / 2 + 8 * u + q * 10 * u);
+  ctx.lineWidth = 4 * u; ctx.strokeStyle = '#ffd34a'; ctx.stroke(); ctx.restore();
+  tapHand(cx - fr.w * 0.18, cy + fr.h * 0.1, Math.min(56 * u, fr.h * 1.1), -0.35, H.t0);
+}
+// 2026-12-13 (mykee 19:37: "after ... 10 levels later, we should also show the rating and share a friend kind of a pop-up
+// ... if the user skip on it, we should remember them after 15 or 16th level ... That is important"): one card with both
+// asks, after the win of road level RATECARD.at[0] (or RATECARD.hours after the first play with RATECARD.minWins wins),
+// again after RATECARD.at[1] if it was put off, then never. It asks no question about liking the game first (Google Play's
+// review rules forbid gating a rating on a "Do you like it?"): it says what a rating does and offers both buttons evenly.
+// Rate: the store's own review window (or the store page); rated once, the game never asks again. Share: the share sheet
+// (its daily thank-you booster as ever, shareThanks).
+const RATECARD = { at: [10, 16], hours: 15, minWins: 5 };
+function rateCardTry() {
+  if (G.li < 0 || G.screen !== 'win' || !G.level || modalOpen()) return false;
+  const rc = save.rc || {}, n = rc.n | 0, B = BR.brainState(save);
+  if (rc.done || (B.rate && B.rate.self) || n >= RATECARD.at.length) return false;
+  if (!(shareCan() || rateUrl() || DEV)) return false;
+  const id = G.level.id, born = (save.offers && save.offers.firstDay) || Date.now(), wins = Object.keys(save.stars || {}).filter((k) => save.stars[k] > 0).length;
+  const due = id >= RATECARD.at[n] || (n === 0 && Date.now() - born >= RATECARD.hours * 3600e3 && wins >= RATECARD.minWins);
+  if (!due) return false;
+  save.rc = { ...rc, n: n + 1, at: Date.now() }; persist();
+  G.rateCard = { t0: G.t }; G.offerShownV = spendVisit(); audio.play('ui_open');
+  return true;
+}
+function drawRateCard() {
+  dim(0.55); G.hudBottom = 0; // (the win page's header is dimmed under it: the card takes the whole height; drawModals puts it back)
+  const R = G.rateCard, age = save.calm ? 9 : G.t - R.t0;
+  stackCard('Help Eggscape grow', (s, iw) => [
+    { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => {
+      const aw = Math.min(w, h * 1.29), cx = x + w / 2;
+      artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+      drawHenAnim(ctx, 'happy', cx, y + h * 0.66, h * 0.62, G.t, { key: 'rate', calm: save.calm, shadow: 0, face: 1 });
+      for (let i = 0; i < 5; i++) { // five stars pop in over her, one after another, in an arc
+        const k = save.calm ? 1 : backK(clamp((age - 0.25 - i * 0.12) / 0.3, 0, 1)), a = (i - 2) * 0.32, sx = cx + Math.sin(a) * h * 0.52, sy = y + h * 0.32 - Math.cos(a) * h * 0.22, r = h * 0.085 * k;
+        if (r > 0.5) drawStar(ctx, sx, sy, r, true);
+      }
+      ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'rc:art');
+    } },
+    lineBlock('Ratings bring new players', 16.5 * s, { color: ui.C.ink, tag: 'rc:line0', gap: 10 * s }), // (12 words a page at most: test-layout WORDS)
+    { h: 62 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => { // the two asks side by side, the same size: neither is pushed
+      const hw = (w - 10 * s) / 2;
+      ui.button('rc:rate', 'Rate us', x, y, hw, 62 * s, { kind: 'gold', shimmer: true, size: 22 * s, icon: (c, X, Y, S) => drawStar(c, X, Y, S * 0.42, true) });
+      ui.button('rc:share', 'Share', x + hw + 10 * s, y, hw, 62 * s, { kind: 'primary', size: 22 * s, icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 0.9) });
+    } },
+    { h: 56 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('rc:no', 'Later', x, y, w, 56 * s, { kind: 'tertiary', size: 21 * s }) },
+  ], { ribbon: '#3cb043', mid: false });
+}
 function openAdFree() { G.settingsOpen = false; openStore('deals', 'iap:eggscape_collector', true); }
 function drawAdFree() {
   const F = G.adFree, A = ui.A, u = ui.u, calm = save.calm, t = calm ? 9 : G.t - F.t0, ink = 'rgba(40,18,4,0.92)';
@@ -4003,7 +4102,7 @@ function payTiles(sku) {
   if (B.chicks.length) T.push({ art: 'chicks', label: `${B.chicks.length} power chicks`, line: chicks });
   if (B.charges) T.push({ art: 'charge', label: `${B.charges} Chick Charges`, line: 'Send a chick at the villains' });
   if (B.boosts) T.push({ art: 'boosts', label: `${B.boosts * E.BOOSTER_ORDER.length} boosts`, line: `${B.boosts} of every boost` });
-  if (B.ally) T.push({ art: 'ally', label: `${B.ally} Ally Tickets`, line: 'Call a farm friend into a level' });
+  if (B.ally) T.push({ art: 'ally', label: `${B.ally} Ally Tickets`, line: 'Each calls Papa Rooster or the Goose to help, no ad' }); // 2026-12-13 (mykee 19:37): say who it calls
   if (B.mirror) T.push({ art: 'mirror', label: `${B.mirror} Mirrors`, line: 'Stop a beam shot' }); // 2026-12-13 (mykee 08:17: the Mirror wherever boosters are)
   if (B.laser) T.push({ art: 'laser', label: `${B.laser} Lasers`, line: 'Blast the villains' });
   if (B.daily) T.push({ art: 'daily', label: 'Free charge daily', line: 'A free Chick Charge every day' });
@@ -4127,8 +4226,12 @@ function payStage(sku, x, y, w, h, s, o = {}) {
     const eggs = ['galaxy', 'thunder', 'lava', 'pearl', 'robot'], es = Math.min(H * 0.3, w * 0.12);
     eggs.forEach((e, i) => pop(0.16 + 0.05 * i, cx + (i - 2) * es * 1.05, floor + es * 0.05 - (i % 2) * es * 0.12, () => drawSkinPreview(ctx, e, cx + (i - 2) * es * 1.05, floor + es * 0.05 - (i % 2) * es * 0.12, es, t + i)));
   } else if (sku === PREMIUM_SKU) {
-    rain(5, 10);
-    const ids = E.bundleParts(sku).chicks, cs = Math.min(H * 0.42, w * (ids.length > 6 ? 0.11 : 0.14)), spots = payChickSpots(ids.length, cx, floor - cs * 0.55, w, h);
+    // 2026-12-13 (mykee 19:37, no stacking in the shop): the power chicks stand in one even row along the front, the Golden
+    // Hen behind them with her coins on one side and her golden egg on the other, each in its own space
+    const ids = E.bundleParts(sku).chicks, n = ids.length, slot = (w * 0.96) / n, cs = Math.min(slot * 0.76, h * 0.18);
+    const spots = ids.map((_, i) => ({ x: cx + (i - (n - 1) / 2) * slot, y: floor - cs * 0.57, back: false, flip: i >= n / 2 }));
+    const foot = floor - cs * 1.85, Hh = Math.min(foot - (y + h * 0.08), w * 0.42);
+    coinRain(x, y, w, h, foot, 5, t, 10 * s); // (behind the chicks' row)
     const chick = (i) => { const p = spots[i], k = o.chickK ? o.chickK(i) : 1, L = o.lockA ? o.lockA(i) : null;
       if (L != null) { // a padlock stands where the chick will be; it shakes, then bursts open
         const a = clamp(L, 0, 1), sh = a < 0.5 && !calm ? Math.sin(G.t * 60) * 0.12 * (a / 0.5) : 0;
@@ -4141,25 +4244,43 @@ function payStage(sku, x, y, w, h, s, o = {}) {
     const back = order.filter((i) => spots[i].back), front = order.filter((i) => !spots[i].back);
     back.forEach((i) => pop(0.2 + 0.05 * i, spots[i].x, spots[i].y, () => chick(i)));
     const hx = cx + (o.henDX || 0);
-    pop(0.04, cx, floor, () => {
-      const hh = coinHeap(cx, floor, H * 1.05, 3, t);
-      henAs('golden', o.henMood || 'idle', hx - H * 0.04, floor - hh * 0.78 - H * 0.45, H, { key: 'pay', face: 1, n: o.henN || 0, look: o.henLook });
-      drawSkinPreview(ctx, 'golden', cx + H * 0.42, floor - hh * 0.5 - H * 0.13, H * 0.34, t);
+    pop(0.04, cx, foot, () => {
+      const side = Math.min(Hh * 0.86, w * 0.33);
+      ctx.fillStyle = 'rgba(110,50,0,0.2)'; ctx.beginPath(); ctx.ellipse(hx, foot - Hh * 0.02, Hh * 0.34, Hh * 0.055, 0, 0, Math.PI * 2); ctx.fill();
+      coinHeap(cx - side, foot, Hh * 0.44, 3, t);
+      henAs('golden', o.henMood || 'idle', hx, foot - Hh * 0.47, Hh * 0.94, { key: 'pay', face: 1, n: o.henN || 0, look: o.henLook });
+      drawSkinPreview(ctx, 'golden', cx + side, foot - Hh * 0.15, Hh * 0.3, t);
     });
     front.forEach((i) => pop(0.12 + 0.05 * i, spots[i].x, spots[i].y, () => chick(i)));
   } else if (sku === 'starter_nest' || sku === 'bundle_helper') {
-    rain(5, 10);
-    const bob = (i) => (calm ? 0 : Math.sin(t * 2.2 + i * 1.9) * h * 0.025); // (the boosters float, out of step)
-    pop(0.04, cx, floor, () => {
-      const hh = coinHeap(cx, floor, H * 0.95, 3, t);
-      if (sku === 'starter_nest') henAs(P.hen || 'cocoa', 'idle', cx, floor - hh * 0.78 - H * 0.45, H, { key: 'pay', face: 1 });
-      else { chickIdle('freeze', 0, cx - H * 0.27, floor - hh * 0.8 - H * 0.24, H * 0.46, t, calm, false); chickIdle('thunder', 3, cx + H * 0.29, floor - hh * 0.8 - H * 0.22, H * 0.44, t, calm, true); }
+    // 2026-12-13 (mykee 19:37: "the birds and eggs and the coins, they are overlapping each other. They are not
+    // spacious ... make them professionally looking"): the stars stand apart on the back of the stage, and what the
+    // pack holds stands in one even row along the front, each piece in its own space with its own shadow, nothing stacked
+    const bob = (i) => (calm ? 0 : Math.sin(t * 2.2 + i * 1.9) * h * 0.016); // (the pieces float, out of step)
+    const row = sku === 'starter_nest' ? ['coins', 'eggs', 'stone', 'golden', 'charge'] : ['coins', 'stone', 'golden', 'ally', 'mirror', 'laser'];
+    const n = row.length, slot = (w * 0.96) / n, is = Math.min(slot * 0.86, h * 0.19), iy = floor - is * 0.56;
+    const top = y + h * 0.1, foot = iy - is * 0.78, hH = Math.min(foot - top, w * 0.46); // (the stars' room: above the row, never on it)
+    coinRain(x, y, w, h, foot, 4, t, 10 * s); // (the coins land on the back line, behind the row)
+    pop(0.04, cx, foot, () => {
+      const sh = (x0, r) => { ctx.fillStyle = 'rgba(110,50,0,0.2)'; ctx.beginPath(); ctx.ellipse(x0, foot - r * 0.05, r, r * 0.16, 0, 0, Math.PI * 2); ctx.fill(); };
+      if (sku === 'starter_nest') { sh(cx, hH * 0.34); henAs(P.hen || 'cocoa', 'idle', cx, foot - hH * 0.47, hH * 0.94, { key: 'pay', face: 1 }); }
+      else {
+        const cs = Math.min(hH * 0.66, w * 0.27), gx = Math.max(cs * 0.72, w * 0.17);
+        sh(cx - gx, cs * 0.36); sh(cx + gx, cs * 0.36);
+        chickIdle('freeze', 0, cx - gx, foot - cs * 0.57, cs, t, calm, false);
+        chickIdle('thunder', 3, cx + gx, foot - cs * 0.57, cs, t, calm, true);
+      }
     });
-    const side = H * 0.42, bx = Math.min(w * 0.36, H * 1.05);
-    pop(0.16, cx - bx, floor - side * 0.5, () => { drawBoosterIcon(ctx, 'stone', cx - bx - side * 0.16, floor - side * 0.42 + bob(0), side * 0.8, t); drawBoosterIcon(ctx, 'golden', cx - bx + side * 0.34, floor - side * 0.36 + bob(1), side * 0.72, t + 1); });
-    pop(0.22, cx + bx, floor - side * 0.5, () => {
-      if (sku === 'bundle_helper') drawItemArt(ctx, 'ally', cx + bx, floor - side * 0.55 + bob(2), side * 1.25, t);
-      else drawStrikeToken(ctx, 'freeze', cx + bx, floor - side * 0.55 + bob(2), side * 0.42, t, true);
+    row.forEach((k, i) => {
+      const px = cx + (i - (n - 1) / 2) * slot, py = iy + (k === 'coins' ? 0 : bob(i));
+      pop(0.14 + 0.05 * i, px, py, () => {
+        ctx.fillStyle = 'rgba(110,50,0,0.18)'; ctx.beginPath(); ctx.ellipse(px, floor - is * 0.02, is * 0.42, is * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+        if (k === 'coins') coinHeap(px, floor - is * 0.04, is * 1.1, 3, t);
+        else if (k === 'eggs') { drawSkinPreview(ctx, 'speckled', px - is * 0.2, py + is * 0.04, is * 0.66, t + i); drawSkinPreview(ctx, 'dino', px + is * 0.22, py - is * 0.02, is * 0.7, t + i + 1); }
+        else if (k === 'charge') drawStrikeToken(ctx, 'freeze', px, py, is * 0.36, t, true);
+        else if (k === 'ally' || k === 'mirror' || k === 'laser') drawItemArt(ctx, k, px, py, is * (k === 'ally' ? 1.3 : k === 'mirror' ? 1.15 : 1.1), t);
+        else drawBoosterIcon(ctx, k, px, py, is * 0.86, t + i);
+      });
     });
   } else if (P.bank) {
     const b = save.wallet.bank || 0;
@@ -10072,7 +10193,7 @@ function cmpScreen() {
 }
 function drawStoreScreen() { // the shop's toast floats over its scrolling list (like a clipped card, it records nothing)
   if (G.cmp && !cmpScreen()) return;
-  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ { const PG = shopPager(), pi = SHOP_PAGES.indexOf(G.storeTab); if (!G.detail && G.screenT > 1.2 && !PG.tab2 && !PG.x && pi >= 0 && SHOP_PAGES.length > 1) { const A = ui.A, sr = ui.rects.find((r) => r.tag && (r.tag.startsWith('store:stage:') || r.tag === 'store:swipezone') && r.y + r.h > A.y + A.h * 0.18 && r.y < A.y + A.h * 0.85), dir = pi < SHOP_PAGES.length - 1 ? -1 : 1, hs = Math.min(56 * ui.u, A.w * 0.13); if (sr) swipeHand('shop', A.cx - dir * A.w * 0.22, A.cx + dir * A.w * 0.22, sr.y + sr.h * 0.42, hs); } } /* 2026-12-09 the swipe hand: the next page is a swipe away */ if (G.storeTab === 'deals' && ads.moneyShop && !earlyDays() && !G.detail && !modalOpen() && compareOk(save.wallet)) drawCompareFab(ui, ctx, ui.A, ui.pageBox(Infinity).s, G.t, G.screenT); /* 2026-12-09 the floating Compare (Featured only) */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
+  drawStore(ui, ctx, W_, H_, { ...storeState(), area: ui.A, adReady: adCd() === 0, adCooldownLeft: adCd(), adCoins: adCoins(), adSoon: adSoon(), tab: G.storeTab, pager: pagerStep(), scroll: G.sscroll, dragging: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.sscroll), featured: storeFeatured(), car: G.scar || (G.scar = { y: 0, v: 0, max: 0, t: G.t }), carHeld: !!(G.pdrag && G.pdrag.moved && G.pdrag.sc === G.scar), dpr: DPR, enterT: G.screenT }); { const ci = ui.rects.find((r) => r.tag === 'store:coinicon'); if (ci) purse.at({ x: ci.x + ci.w / 2, y: ci.y + ci.h / 2 }); } { const sr = ui.rects.find((r) => r.tag && r.tag.startsWith('store:stage:')), lk = sr ? sr.tag.slice(12) : null; /* 0.8.21 spend821: a look held in the ring a second counts as looked at (the spend prompt's "you looked at it") */ if (!lk || !G.lookK || G.lookK.key !== lk) G.lookK = lk ? { key: lk, t0: G.t } : null; else if (G.t - G.lookK.t0 > 1 && !(save.looks || {})[lk]) { save.looks = Object.fromEntries([...Object.keys(save.looks || {}), lk].slice(-60).map((q) => [q, 1])); persist(); } } if (G.scar && G.scar.tick) { G.scar.tick = 0; if (!G.pdrag || G.pdrag.sc !== G.scar) audio.play('slot_tick', { vol: 0.3 }); } /* 0.8.21: an item settles in the dial's ring */ { const PG = shopPager(), pi = SHOP_PAGES.indexOf(G.storeTab); if (!G.detail && G.screenT > 1.2 && !PG.tab2 && !PG.x && pi >= 0 && SHOP_PAGES.length > 1) { const A = ui.A, sr = ui.rects.find((r) => r.tag && (r.tag.startsWith('store:stage:') || r.tag === 'store:swipezone') && r.y + r.h > A.y + A.h * 0.18 && r.y < A.y + A.h * 0.85), dir = pi < SHOP_PAGES.length - 1 ? -1 : 1, hs = Math.min(56 * ui.u, A.w * 0.13); if (sr) swipeHand('shop', A.cx - dir * A.w * 0.22, A.cx + dir * A.w * 0.22, sr.y + sr.h * 0.42, hs); } } /* 2026-12-09 the swipe hand: the next page is a swipe away */ if (G.storeTab === 'deals' && ads.moneyShop && !earlyDays() && !G.detail && !modalOpen() && compareOk(save.wallet)) cmpHintDraw(drawCompareFab(ui, ctx, ui.A, ui.pageBox(Infinity).s, G.t, G.screenT)); /* 2026-12-09 the floating Compare (Featured only); 2026-12-13 it shows itself after No ads */ const n0 = ui.rects.length; drawToast(); ui.rects.length = n0; menuFx(); /* the shop paints its own backdrop: the effect drifts over it */
 }
 function render() {
   const t = G.t;
@@ -12217,10 +12338,10 @@ function howWorld() {
     live(c, C, k, t, a) { c.save(); c.translate(C.x, C.y); c.scale(k, -k); try { drawLiveRing(c, ring, k, t, a); } finally { c.restore(); } }, // the shock ring (Electromagnet card)
     orb(c, type, X, Y, r, t) { drawOrb(c, type, X, Y, r, t, true); },
     portal(c, X, Y, k, t, out) { c.save(); c.translate(X, Y); c.scale(k, -k); try { W.drawPortal(c, 0, 0, t, out); } finally { c.restore(); } },
-    nest(c, X, Y, wPx, glow, t) {
+    nest(c, X, Y, wPx, glow, t, front) {
       const p = sim.nest.getPosition(), kn = wPx / sim.nestW;
       c.save(); c.translate(X, Y); c.scale(kn, -kn); c.translate(-p.x, -p.y);
-      W.drawNest(c, sim, G.theme, t, 0);
+      W.drawNest(c, sim, G.theme, t, 0, null, 0, front ? { frontOnly: true } : {}); // (front: only its front wall, over the eggs that came home: mykee 19:37 "the eggs are overlapping the basket")
       c.restore();
     },
   };
@@ -17228,6 +17349,11 @@ function drawLevels() {
     ui.button('mz:in', '', zx, zyB, bs, bs, { kind: 'hud', icon: ICON.zoom(true), iconS: 1.25, round: bs / 2, dim: Zn >= MZ.max - 0.01 });
     ui.button('mz:out', '', zx, zyB + bs + gap, bs, bs, { kind: 'hud', icon: ICON.zoom(false), iconS: 1.25, round: bs / 2, dim: Zn <= mapZoomMin(L) + 0.01 });
   }
+  if (noAdsOn() && !G.mapFin && !MZ.tour) { // 2026-12-13 the No ads button (NOADS): over the zoom buttons, at the right edge
+    const bs = Math.max(44 * u, 46), gap = 8 * u, foot = waitShown() ? wmY - 10 * u : ctaOn ? ctaY - 14 * u : A.y1 - pad - 64 * u, top = L.S > 0 ? foot - 2 * bs - gap : foot;
+    const fs = 19 * u, bw = ui.measure('No ads', fs) + bs * 1.05 + 30 * u, bh = bs, by = top - bh - gap * 2, bx = A.x1 - pad - bw + 2 * u;
+    ui.button('noads', 'No ads', bx, by, bw, bh, { kind: 'gold', size: fs, round: bh / 2, icon: (c, X, Y, S) => pictoNoVideo(c, X, Y, S * 0.95), shimmer: !calm });
+  }
   drawShopTour(G.shopBtnAny && G.shopBtnAny.t === G.t ? G.shopBtnAny : null); // 0.8.17: once level 3 is won, where the shop is (tour.js)
   drawShopHand(); // 0.8.14: once, the first time the shop mark turns on
   inviteCheck(!gmS); // 2026-12-08: a player who never opened the shop or co-op gets the invite card (tour.js INVITE)
@@ -18467,7 +18593,7 @@ function doReset() {
   const fresh = RS.resetSave(save, defaultSave());
   xsClose(); G.settingsOpen = false; closeAlbum();
   loadSave(fresh); lastCoins = null;
-  G.fails = {}; G.got = null; G.party = null; G.detail = null; G.parent = null; G.offer = null; G.adFree = null; G.nudge = null; G.toasts = []; G.toast = null;
+  G.fails = {}; G.got = null; G.party = null; G.detail = null; G.parent = null; G.offer = null; G.adFree = null; G.noAdsCard = null; G.rateCard = null; G.cmpHint = null; G.nudge = null; G.toasts = []; G.toast = null;
   G.markC = null; G.shopPlan = null; G.forYou = null; G.stkSel = null; G.trialChick = null;
   for (const L of LEVELS) ads.won(L.id); // the stuck counts of this session
   persist();

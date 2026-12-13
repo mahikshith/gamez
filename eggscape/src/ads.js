@@ -47,9 +47,18 @@ export const SKIP_COINS = SKIP_PRICE; // 0.8.19: economy.js decides it (near a m
 //   coopGapS a co-op match's break: seconds since the last break (no level count: a match is one)
 // Never after a loss, nor on a losing streak (frustration), never for a payer or an ad-free owner. Web portals keep their
 // own commercialBreak exactly as before. The win card's Bonus chest video keeps its own cadence (bonus).
-export const INTER = { on: true, from: 5, gapS: 180, levels: 3, perDay: 20, whale: 3, coopGapS: 150, bonus: { gapS: 240, levels: 3 } };
+// 2026-12-13 (mykee 19:37: "rework on the ads ... how many ads the user gonna see per day ... now we have more than 100
+// levels"): the road is 111 levels, so a player who binges sees many more level ends than on the 60 road. The pace now
+// follows where he is and how long he has played this sitting:
+//   early    below level early.below the breaks are rarer (early.levels wins and early.gapS seconds): the hook first
+//   late     from level late.from on (a player who stayed this long) late.gapS seconds is enough
+//   perSession breaks in one sitting (a sitting ends after sessionGapS seconds away): past it, none until he comes back
+//   afterVideoS no break this soon after a rewarded video he chose to watch (he just gave us one)
+// So a binge of 1.5-minute levels sees about one break every 4 to 5 minutes, at most 6 a sitting and 20 a day; a
+// 15-minute daily player sees 2 or 3.
+export const INTER = { on: true, from: 5, gapS: 180, levels: 3, perDay: 20, perSession: 6, sessionGapS: 1800, afterVideoS: 90, early: { below: 20, levels: 4, gapS: 240 }, late: { from: 60, gapS: 150 }, whale: 3, coopGapS: 150, bonus: { gapS: 240, levels: 3 } };
 
-const st = { busy: false, lastInter: Date.now(), sinceInter: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
+const st = { busy: false, lastInter: Date.now(), sinceInter: 0, sessN: 0, lastEnd: Date.now(), lastVideo: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};
 
 // the Android shell answers through these globals: window.__eggAd(id, ok), window.__eggBuy(id, ok, state),
@@ -181,13 +190,14 @@ export const ads = {
       ok = b && typeof b.showRewarded === 'function' ? await callNative('showRewarded', String(tag || 'reward')) : await portal.rewarded(tag);
     } catch (_) { ok = false; }
     st.busy = false;
-    if (!ok) st.sadAt = Date.now();
+    if (!ok) st.sadAt = Date.now(); else this.noteVideo(); // (no ad break right after a video he chose: INTER.afterVideoS)
     return ok;
   },
 
   // between levels. App: an interstitial when the policy allows it. Web: the portal's own break (it paces itself).
   // info: { levelId (the road's progress for a level outside the road), afterFail, coop, videosToday }
   async between(info = {}) {
+    this.sitting(); st.lastEnd = Date.now();
     st.sinceInter++; st.sinceBonus++;
     const b = bridge();
     if (!b && devBreaks() && this.breakDue(info)) { await new Promise((r) => setTimeout(r, 600)); this.noteBreak(); st.devShown = (st.devShown | 0) + 1; return true; } // (dev ?breaks=1: a stand-in break, for tests and shots)
@@ -207,16 +217,26 @@ export const ads = {
     if (this.premium || this.payer) return 'payer';
     if (afterFail) return 'after a loss';
     if (!coop && levelId < INTER.from) return 'before level ' + INTER.from;
-    const gapS = !coop && videosToday >= INTER.whale ? INTER.gapS * 2 : INTER.gapS; // (2026-12-10 mykee 09:54: a player who watched INTER.whale videos today still gets breaks, twice as far apart; before: none at all)
+    const pace = this.pace(levelId);
+    const gapS = !coop && videosToday >= INTER.whale ? Math.max(pace.gapS, INTER.gapS * 2) : pace.gapS; // (2026-12-10 mykee 09:54: a player who watched INTER.whale videos today still gets breaks, twice as far apart; before: none at all)
     const d = breakDay(), now = Date.now();
     if (d.n >= INTER.perDay) return 'day cap';
+    this.sitting();
+    if (st.sessN >= INTER.perSession) return 'sitting cap';
+    if (now - st.lastVideo < INTER.afterVideoS * 1000) return 'just watched a video';
     if (coop) { if (now - st.lastInter < INTER.coopGapS * 1000) return 'co-op gap'; }
-    else if (st.sinceInter + pending < INTER.levels || now - st.lastInter < gapS * 1000) return 'cadence';
+    else if (st.sinceInter + pending < pace.levels || now - st.lastInter < gapS * 1000) return 'cadence';
     const b = bridge();
     if (b && typeof b.interReady === 'function') { try { if (!b.interReady()) return 'none loaded'; } catch (_) { return 'none loaded'; } }
     return 'due';
   },
-  noteBreak() { st.lastInter = Date.now(); st.sinceInter = 0; const d = breakDay(); d.n++; if (save) { save.adb = { ...d, all: ((save.adb && save.adb.all) | 0) + 1 }; persist(); } },
+  // the break pace where he is on the road (INTER.early / late)
+  pace(levelId = 0) { return levelId < INTER.early.below ? INTER.early : { levels: INTER.levels, gapS: levelId >= INTER.late.from ? INTER.late.gapS : INTER.gapS }; },
+  // a new sitting after INTER.sessionGapS away: its break count starts again
+  sitting() { if (Date.now() - st.lastEnd > INTER.sessionGapS * 1000) st.sessN = 0; },
+  get sittingBreaks() { return st.sessN; },
+  noteVideo() { st.lastVideo = Date.now(); },
+  noteBreak() { st.lastInter = Date.now(); st.sinceInter = 0; st.sessN++; const d = breakDay(); d.n++; if (save) { save.adb = { ...d, all: ((save.adb && save.adb.all) | 0) + 1 }; persist(); } },
   get devShown() { return st.devShown | 0; },
   get breaksAll() { return (save && save.adb && save.adb.all) | 0; },
   interstitialAllowed(info = {}) { return this.breakDue(info); },
@@ -229,7 +249,7 @@ export const ads = {
   },
   noteBonus() { st.lastBonus = Date.now(); st.sinceBonus = 0; },
   // tests: the break clock as if the game had been open long enough
-  _breakClock(lastAgoS = 1e4, since = 99) { st.lastInter = Date.now() - lastAgoS * 1000; st.sinceInter = since; },
+  _breakClock(lastAgoS = 1e4, since = 99, sess = 0) { st.lastInter = Date.now() - lastAgoS * 1000; st.sinceInter = since; st.sessN = sess; st.lastVideo = 0; },
 
   // stuck detection: the fail card asks how many times in a row this level was lost
   fail(levelId) { st.fails[levelId] = (st.fails[levelId] || 0) + 1; return st.fails[levelId]; },
