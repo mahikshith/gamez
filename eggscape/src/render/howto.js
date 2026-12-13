@@ -21,6 +21,7 @@ import { actorFor, harmActor, BREATH_AT, CHAM_ORB, BUMP_A, BITE_AT, FACE_T, band
 import { statusDraw } from './status.js';
 import { beamSparks, scorchStub, drawPepperCloud, drawTwister, drawSneeze, drawDecoyAt, TWIST_T } from './powers2.js'; // 2026-11-20: Practice content in the campaign
 import { paintVortex } from './warp.js';
+import { drawGoose, goosePose } from './allies.js'; // 2026-12-13 the Goose's card (mykee 03:26)
 import { drawFrog, FROG_ART } from './frog.js';
 import { FROG } from '../sim/frog.js';
 import { drawFish } from './sea.js';
@@ -187,6 +188,10 @@ export function chickTeach(id, villain = 'snake') { return { ...chickPlan(id, 'F
 export const BASIC = { kind: null, move: 'basic', cap: 'Drag a ring to turn it. Drop eggs into the basket.' };
 // Papa Rooster (the farm friend): tap him and he chases a thief off, the egg comes back
 export const ROOSTER = { kind: 'weasel', move: 'rooster', fx: 'flee', cap: 'Tap Papa Rooster: he chases the thief away' };
+// 2026-12-13 (mykee 03:26: the Goose was never on the level card): the same beat as Papa Rooster's, her button, then she
+// charges in and flings the villain off the ring (the game's goose: snakes, the eagle and thieves)
+export const GOOSE = { kind: 'snake', move: 'rooster', ally: 'goose', fx: 'blast', cap: 'Tap the Goose: she charges the villain off' };
+export const gooseFor = (kind) => ({ ...GOOSE, kind: kind === 'eagle' || kind === 'weasel' || kind === 'rats' ? kind : 'snake' });
 // a chick's power on the Chicks tab: tap the chick, its power hits a villain
 const CHICK_FX = { freeze: 'freeze', thunder: 'zap', bomb: 'blast', decoy: 'flee', tornado: 'blast', glue: 'glue', phoenix: 'carry', tock: 'stop', bubble: 'bubble' };
 export function chickPlan(id, cap, villain = 'snake') {
@@ -264,7 +269,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     eD = seg(T, 2.3, 2.75); done = seg(T, 2.75, 3.1);
   } else if (m === 'tap' || m === 'rooster') {
     vA = vEnd - 0.3 * (1 - walk);
-    btn = { x: x + Math.max(w * 0.1, Z * 0.16), y: y + U * (m === 'rooster' ? 0.66 : 0.8), r: Z * 0.13, id: m === 'rooster' ? 'rooster' : plan.power || 'thunder' }; // (card819: the rooster's button clear of the basket's rim)
+    btn = { x: x + Math.max(w * 0.1, Z * 0.16), y: y + U * (m === 'rooster' ? 0.66 : 0.8), r: Z * 0.13, id: m === 'rooster' ? plan.ally || 'rooster' : plan.power || 'thunder' }; // (card819: the rooster's button clear of the basket's rim)
     if (m === 'tap') { // 0.8.10: the HUD's own chick badge: a saved egg tops up its meter, it beats gold, the finger taps it
       btn.r = Z * 0.2; btn.x = x + Math.max(w * 0.12, btn.r * 1.25); btn.y = y + U * 0.76;
       btn.m = 0.6 + 0.4 * ease(seg(T, 0.6, 1.0)); btn.busy = T > 1.62;
@@ -295,9 +300,9 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     hand = tapHand(btn, T, 1.25, 1.7);
     const hit = 2.15;
     const onEgg = plan.fx === 'carry' || plan.fx === 'bubble'; // the phoenix and the bubble go for the egg, not the villain
-    if (T > 1.62 && T < hit) { const k = ease(seg(T, 1.62, hit)), v = onEgg ? at(0, eggS * 0.5) : act && act.aim ? act.aim(SA) : at(vA, vLift); shot = { x: btn.x + (v.x - btn.x) * k, y: btn.y + (v.y - btn.y) * k - Math.sin(k * Math.PI) * U * 0.25, k }; }
+    if (T > 1.62 && T < hit) { const k = ease(seg(T, 1.62, hit)), v = onEgg ? at(0, eggS * 0.5) : act && act.aim ? act.aim(SA) : at(vA, vLift); shot = { x: btn.x + (v.x - btn.x) * k, y: btn.y + (v.y - btn.y) * k - Math.sin(k * Math.PI) * U * 0.25, k, dir: v.x < btn.x ? -1 : 1 }; }
     if (T >= hit) {
-      vFx = m === 'rooster' ? 'flee' : plan.fx || 'zap'; fxK = seg(T, hit, hit + 1.2);
+      vFx = m === 'rooster' ? (plan.ally === 'goose' ? 'blast' : 'flee') : plan.fx || 'zap'; fxK = seg(T, hit, hit + 1.2);
       if (plan.fx === 'carry') { vFx = ''; o._carry = ease(seg(T, hit, hit + 0.9)); }
       if (plan.fx === 'bubble') { o._bubble = 1; vFx = T > hit + 0.35 ? 'dizzy' : ''; fxK = seg(T, hit + 0.35, hit + 1.4); }
     }
@@ -877,8 +882,9 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     ctx.save();
     const pr = btn.r * (hand && hand.press ? 0.92 : 1);
     ctx.beginPath(); ctx.arc(btn.x, btn.y + 3, pr, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(btn.x, btn.y, pr, 0, TAU); ctx.fillStyle = btn.id === 'rooster' ? '#ffcf4a' : '#fff4dc'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7a4a12'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(btn.x, btn.y, pr, 0, TAU); ctx.fillStyle = btn.id === 'rooster' ? '#ffcf4a' : btn.id === 'goose' ? '#dff1ff' : '#fff4dc'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7a4a12'; ctx.stroke();
     if (btn.id === 'rooster') { if (o.rooster) o.rooster(ctx, btn.x, btn.y, pr * 1.3); }
+    else if (btn.id === 'goose') { ctx.save(); ctx.beginPath(); ctx.arc(btn.x, btn.y, pr - 1.5, 0, TAU); ctx.clip(); drawGoose(ctx, btn.x + pr * 0.05, btn.y + pr * 0.72, pr * 1.3, goosePose('waddle', 0, t)); ctx.restore(); } // her head and neck in the round button
     else drawStrikeChick(ctx, btn.id, btn.x, btn.y + pr * 0.15, pr * 1.45, t, {});
     ctx.restore();
   }
@@ -887,6 +893,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     const col = PCOL[btn.id] || '#fff';
     ctx.save(); ctx.globalAlpha *= 0.9;
     if (btn.id === 'rooster' && o.rooster) o.rooster(ctx, shot.x, shot.y, Z * 0.32);
+    else if (btn.id === 'goose') { ctx.globalAlpha = fade; const dir = shot.dir || 1; ctx.translate(shot.x, 0); ctx.scale(dir, 1); ctx.translate(-shot.x, 0); drawGoose(ctx, shot.x, shot.y + Z * 0.16, Z * 0.42, goosePose('charge', shot.k, t)); } // she herself runs the arc, wings out
     else if (btn.m != null) { ctx.globalAlpha = fade; drawStrikeChick(ctx, btn.id, shot.x, shot.y, Z * 0.26, t, { mood: 'ready', feet: false, fog: false, wing: Math.abs(Math.sin(t * 24)), trail: 0.8, stretch: 0.18 * Math.sin(shot.k * Math.PI) }); } // the chick itself flies the arc
     else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(shot.x, shot.y, Z * 0.05, 0, TAU); ctx.fill(); ctx.globalAlpha *= 0.4; ctx.beginPath(); ctx.arc(shot.x, shot.y, Z * 0.09, 0, TAU); ctx.fill(); }
     ctx.restore();

@@ -130,7 +130,7 @@ import { cvStats, freeCanvas } from './render/cvfree.js';
 import * as CP from './coop.js'; // 0.8.25 co-op on one device: its rules
 import * as CB from './render/celebrate.js'; // 0.8.15 the celebration kit: rays, bursts, confetti, arcs, the gift box, the bag
 import { REC, recInit, recWindow, recProbe, recDue, recPre, recGo, recIll } from './recover.js';
-import { drawHowTo, howToPlan, towerPlan, chickPlan, rogueStrikePlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
+import { drawHowTo, howToPlan, towerPlan, chickPlan, rogueStrikePlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, gooseFor, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
 import { createWonder } from './wonder.js'; // WONDER: the bonus world (own screen, own loop) and the Extras menu screen
 import * as SQ from './side.js'; // 0.8.17: the side quests (a Wonder Vault a world, off the road on the map)
 import * as MSIDE from './render/mapside.js';
@@ -6996,7 +6996,7 @@ function drawCoopSetup() {
   }
   // the top: the name (a tap types it, the dice picks a fun one) and the game (Player 1 picks it; Player 2 sees it)
   let yt = hy + HDR + 10 * s;
-  { const nh = 42 * s, db = 42 * s, nw = Math.min(250 * s, colW - db - 10 * s), nx = (wide ? colX + colW / 2 : A.cx) - (nw + 10 * s + db) / 2, sc = CO.nameT && CO.nameT[0] === i && !calm ? 1 + 0.1 * Math.sin(clamp((t - CO.nameT[1]) / 0.3, 0, 1) * Math.PI) : 1, k = popK(0.05, 0.3);
+  { const nh = 42 * s, db = 42 * s, nw = Math.min(250 * s, colW - 2 * (db + 10 * s)), nx = (wide ? colX + colW / 2 : A.cx) - nw / 2, /* 2026-12-13 (mykee 03:29: the name sat off the page's centre line, pushed by the dice beside it): the name centred under the title, the dice hangs off its right */ sc = CO.nameT && CO.nameT[0] === i && !calm ? 1 + 0.1 * Math.sin(clamp((t - CO.nameT[1]) / 0.3, 0, 1) * Math.PI) : 1, k = popK(0.05, 0.3);
     ctx.save(); ctx.globalAlpha *= clamp(k, 0, 1); ctx.translate(nx + nw / 2, yt + nh / 2); ctx.scale(sc, sc); ctx.translate(-nx - nw / 2, -yt - nh / 2);
     ui.button('co:name:' + i, PK.names[i], nx, yt, nw, nh, { kind: 'tertiary', size: 19 * s, round: nh / 2, icon: ICON.pencil, iconS: 0.85 }); // (a pencil: the name is yours to change) ctx.restore();
     ui.button('co:dice:' + i, '', nx + nw + 10 * s, yt, db, db, { kind: 'gold', round: 13 * s, icon: (c, X, Y, z) => coopDice(c, X, Y, z) });
@@ -12294,6 +12294,10 @@ function lcThings(L, li, kinds) {
     add({ key: 'rule:' + rule, type: 'rule', name: p.name, words: p.cap, plan: p, bg: rule === 'dark' ? ['#3d4488', '#0b0f2e'] : ['#e2f4ff', '#6fb4e8'], art: (c, X, Y, r) => drawRuleIcon(c, rule, X, Y, r, G.t) });
   }
   if (lcThief(kinds) && G.sim && G.sim.ally && G.sim.ally.avail.includes('rooster') && !(li >= 0 && li < 4 && L.id < 5)) add({ key: 'rooster', type: 'ally', name: 'Papa Rooster', words: 'Tap: he chases thieves', plan: HOWTO_ROOSTER, art: (c, X, Y, r) => allyIcon(c, X, Y, r * 1.35) });
+  { // 2026-12-13 (mykee 03:26: "work on all three for level card"): the Goose, there to call in every level with a snake, the eagle or a thief once the first five are behind (allyShown)
+    const gk = kinds.find((k) => /^(boss:)?(snake|eagle|weasel|rats)$/.test(k));
+    if (gk && G.sim && G.sim.ally && G.sim.ally.avail.includes('goose') && !(li >= 0 && li < 4 && L.id < 5)) add({ key: 'goose', type: 'ally', bg: ['#e6f4ff', '#7fb2dc'], name: 'Goose', words: 'Tap: she charges villains off', plan: gooseFor(gk.replace(/^boss:/, '')), art: (c, X, Y, r) => { const A2 = ALLY_ART; A2.drawGoose(c, X + r * 0.04, Y + r * 0.7, r * 1.3, A2.goosePose('waddle', 0, G.t)); } });
+  }
   out.sort((a, b) => LC_ORDER[a.type] - LC_ORDER[b.type]);
   const pri = (q) => (L.boss && q.type === 'boss' ? -1 : LC_ORDER[q.type === 'teach' ? 'boss' : q.type]); // a boss's own scene first; the power chick's lesson before the others
   let demos = out.filter((q) => q.plan && q.n < 2).sort((a, b) => a.n - b.n || pri(a) - pri(b)).slice(0, L.boss ? 2 : 1);
