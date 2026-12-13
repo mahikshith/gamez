@@ -151,3 +151,5 @@ export function migrateRoad(s) {
 }
 // a level opened behind the player by the 60 -> 100 move and not won since: passed, no stars, never a gate's need
 export const isMoved = (save, id) => !!(save && save.moved && save.moved[id]);
+// 2026-12-13 a table keyed by level number written for the 60-level road, moved to this road's numbers (main.js LC_TOYS, INTRO_KINDS)
+export const on60 = (T) => Object.fromEntries(Object.entries(T).map(([k, v]) => [from60(+k), v]));

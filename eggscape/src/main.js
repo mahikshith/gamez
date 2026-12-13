@@ -11833,7 +11833,7 @@ function drawIntro() {
 }
 // The scenes a level's "new thing" card plays (0.8.14): each villain or hazard first met on this level, then a toy or a
 // ring floor that is new here. A chick's or a clockwork creature's own card keeps its own art.
-const INTRO_KINDS = { 43: ['turtle'], 44: ['current'] }; // a card about something met a level earlier
+const INTRO_KINDS = ROAD.on60({ 43: ['turtle'], 44: ['current'] }); // (2026-12-13: written on the 60-level road's numbers; ROAD.on60 moves them to the 111-level road) // a card about something met a level earlier
 function introPlans(L) {
   const I = G.introP;
   if (I && I.id === L.id && I.li === G.li) return I.P;
@@ -12226,7 +12226,7 @@ function ringStripH(x, w, s) {
 // face's demo in the hero and holds it there (the chick's face opens the chick picker). Three stars with the win page's
 // goal icons; a tap on a star, a perk or a face without a scene says what it is for 1.5 s. The boosters strip and the
 // big button are as they were; the button breathes. A phone on its side: the hero on the left, the rest on the right.
-const LC_TOYS = { 2: ['flame'], 3: ['twin', 'curtain'], 4: ['portal', 'glow'], 21: ['bulk'], 26: ['warp'], 32: ['warp'], 51: ['bait'], 53: ['sweep', 'twister'], 56: ['magnet'] }; // each road level's acted toy (the first-five ladder, the Practice content on the road)
+const LC_TOYS = ROAD.on60({ 2: ['flame'], 3: ['twin', 'curtain'], 4: ['portal', 'glow'], 21: ['bulk'], 26: ['warp'], 32: ['warp'], 51: ['bait'], 53: ['sweep', 'twister'], 56: ['magnet'] }); // each road level's acted toy (the first-five ladder, the Practice content on the road)
 const LC_WORDS = { flame: 'Burns the thorns', twin: 'One egg makes two', curtain: 'Flame eggs burn it', portal: 'Drops eggs lower', glow: 'Tap: flash burns thorns', bulk: 'Tap: squashes thorns', warp: 'Sends attackers away', bait: 'Decoy lures them off', sweep: 'Beam cuts thorns', twister: 'Sneezes them away', magnet: 'Iron eggs stick' };
 const LC_HAZ = /^(icicles|lava|lightning|embers|quake|rain|current|gusts|popthorns|vines|doors|curse|thornorb)$/;
 const lcThief = (kinds) => kinds.some((k) => k === 'weasel' || k === 'rats' || k === 'boss:weasel');
