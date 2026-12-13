@@ -21,7 +21,8 @@ import { actorFor, harmActor, BREATH_AT, CHAM_ORB, BUMP_A, BITE_AT, FACE_T, band
 import { statusDraw } from './status.js';
 import { beamSparks, scorchStub, drawPepperCloud, drawTwister, drawSneeze, drawDecoyAt, TWIST_T } from './powers2.js'; // 2026-11-20: Practice content in the campaign
 import { paintVortex } from './warp.js';
-import { drawGoose, goosePose } from './allies.js'; // 2026-12-13 the Goose's card (mykee 03:26)
+import { drawGoose, goosePose } from './allies.js';
+import { drawMirrorShield } from './mirror.js'; // 2026-12-13 the Goose's card (mykee 03:26)
 import { drawFrog, FROG_ART } from './frog.js';
 import { FROG } from '../sim/frog.js';
 import { drawFish } from './sea.js';
@@ -195,19 +196,12 @@ export const GOOSE = { kind: 'snake', move: 'rooster', ally: 'goose', fx: 'blast
 // 2026-12-13 (mykee 03:26) the sweeping beam's card: its warning line lies on the egg's line, the finger drops the egg
 // below it, then it fires across and cuts the ring where it crosses (main.js howBeam draws it with the game's own beam)
 export const BEAM_NAME = { lava: 'Lava beam', laser: 'Laser', leaf: 'Leaf beam', frost: 'Frost beam', eel: 'Eel bolt' };
-export const beamPlan = (kind) => ({ kind: null, move: 'beam', beam: kind || 'lava', cap: 'Drop the egg below the beam', name: BEAM_NAME[kind] || 'Beam', loop: 4.2 });
+export const beamPlan = (kind) => ({ kind: null, move: 'beam', beam: kind || 'lava', cap: 'Drop the egg before the beam sweeps down', name: BEAM_NAME[kind] || 'Beam', loop: 4.2 });
 // the Mirror Shield's: its button, it flies in front of the emitter, the beam bounces off it into the villain
 export const mirrorPlan = (kind, foe) => ({ kind: foe || 'snake', move: 'rooster', ally: 'mirror', beam: kind || 'lava', fx: 'blast', cap: 'Tap the Mirror: the beam bounces into the villain', loop: 4.6 });
 // the Mirror itself (its button, its flight): a silver glass in a gold rim, leaning by tilt
-function mirrorArt(ctx, x, y, s, tilt = 0) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
-  const mw = s * 0.36, mh = s, g = ctx.createLinearGradient(-mw / 2, 0, mw / 2, 0); g.addColorStop(0, '#7d8aa0'); g.addColorStop(0.4, '#ffffff'); g.addColorStop(0.6, '#dfe8f6'); g.addColorStop(1, '#5e6a82');
-  ctx.fillStyle = 'rgba(200,230,255,0.3)'; ctx.beginPath(); ctx.ellipse(0, 0, mw * 1.6, mh * 0.7, 0, 0, TAU); ctx.fill();
-  rr(ctx, -mw / 2, -mh / 2, mw, mh, mw * 0.4); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = Math.max(2, s * 0.08); ctx.strokeStyle = '#e8b830'; ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = Math.max(1.5, s * 0.05); ctx.beginPath(); ctx.moveTo(-mw * 0.15, -mh * 0.32); ctx.lineTo(-mw * 0.15, mh * 0.12); ctx.stroke();
-  ctx.restore();
-}
-export const gooseFor = (kind) => ({ ...GOOSE, kind: kind === 'eagle' || kind === 'weasel' || kind === 'rats' ? kind : 'snake' });
+function mirrorArt(ctx, x, y, s, tilt = 0, t = 0) { ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); drawMirrorShield(ctx, 0, 0, s, { t, glow: 0.6 }); ctx.restore(); } // (render/mirror.js: the one Mirror)
+export const gooseFor = (kind) => ({ ...GOOSE, kind: kind === 'eagle' || kind === 'weasel' || kind === 'rats' || kind === 'raccoon' ? kind : 'snake' });
 // a chick's power on the Chicks tab: tap the chick, its power hits a villain
 const CHICK_FX = { freeze: 'freeze', thunder: 'zap', bomb: 'blast', decoy: 'flee', tornado: 'blast', glue: 'glue', phoenix: 'carry', tock: 'stop', bubble: 'bubble' };
 export function chickPlan(id, cap, villain = 'snake') {
@@ -340,9 +334,13 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     const d = ease(seg(T, 0.9, 1.8)); th = -gap0 * d;
     hand = dragHand(at, T, 0.85, 1.8, 0.5, 0.5 - gap0);
     eD = seg(T, 1.85, 2.3); done = seg(T, 2.9, 3.3);
-    const e0 = at(0, eggS * 0.5), sd = -1, dyR = e0.y - C.y, Ro = R * 1.1, hk = (kW || 40) * 0.3, cross = Math.abs(dyR) < Ro ? C.x - Math.sqrt(Ro * Ro - dyR * dyR) : x; // where its line meets the ring's outside
-    const zv = o._bzm = clamp((cx - x) / Math.max(1, cx - cross + 2.2 * hk), 0.56, BEAM_ZM), ex = Math.max(cx - (cx - x) / zv + hk, Math.min(x + Math.max(Z * 0.12, 18), cross - hk)), end = cx + (x + w - cx) / zv + 10; // (the camera steps back as far as it takes to show the emitter outside the ring, never on it)
-    o._beam = { kind: plan.beam, C, k: kW, R: R / (kW || 1), y: e0.y, side: sd, ex, end, ph: T < 2.3 ? (T > 0.2 ? 'warn' : 'rest') : T < 3.4 ? 'fire' : 'rest', q: T < 2.3 ? seg(T, 0.2, 2.3) : seg(T, 2.3, 2.42), t, calm };
+    // 2026-12-13 (mykee 05:27 "don't put the lasers at the bottom"): it comes in high, across the middle of the ring, and
+    // SWEEPS down firing (his first idea, 12-12 18:34), cutting the ring as it goes; the finger drops the egg out below
+    // before it arrives. The emitter rides the stage's edge outside the ring, never on it; the camera steps back for it.
+    const e0 = at(0, eggS * 0.5), sd = -1, Ro = R * 1.1, hk = (kW || 40) * 0.3, yTop = C.y - R * 0.12, yBot = e0.y;
+    const zv = o._bzm = clamp((cx - x) / Math.max(1, cx - (C.x - Ro) + 2.2 * hk), 0.4, BEAM_ZM), ex = Math.max(cx - (cx - x) / zv + hk, C.x - Ro - hk), end = cx + (x + w - cx) / zv + 10;
+    const sw = ease(seg(T, 1.0, 2.75)), by = yTop + (yBot - yTop) * sw;
+    o._beam = { kind: plan.beam, C, k: kW, R: R / (kW || 1), y: by, side: sd, ex, end, ph: T < 1.0 ? (T > 0.2 ? 'warn' : 'rest') : T < 3.2 ? 'fire' : 'rest', q: T < 1.0 ? seg(T, 0.2, 1.0) : seg(T, 1.0, 1.12), t, calm };
   } else if (m === 'faceoff') { // 0.8.14 fire meets frost over the egg (howact.js faceoff acts it): no ring turn, the egg just lives
     vAlpha = 0; done = seg(T, FACE_T.out + 0.5, FACE_T.out + 0.9);
   } else if (m === 'stone') {
@@ -913,10 +911,19 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     ctx.save();
     const pr = btn.r * (hand && hand.press ? 0.92 : 1);
     ctx.beginPath(); ctx.arc(btn.x, btn.y + 3, pr, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(btn.x, btn.y, pr, 0, TAU); ctx.fillStyle = btn.id === 'rooster' ? '#ffcf4a' : btn.id === 'goose' ? '#dff1ff' : btn.id === 'mirror' ? '#e9e2ff' : '#fff4dc'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7a4a12'; ctx.stroke();
+    const friend = btn.id === 'rooster' || btn.id === 'goose' || btn.id === 'mirror';
+    if (friend) { // 2026-12-13 (mykee 05:26 "stale and useless"): the game's own call button: a gold heartbeat while it waits for the tap (drawAllyBtn), a lit rim
+      const wait = T > 0.4 && T < 1.7, ph = calm ? 0.3 : ((T - 0.4) % 0.6) / 0.6, beat = wait && !calm ? Math.max(0, Math.sin(ph * Math.PI)) : 0;
+      if (wait) { const hg = ctx.createRadialGradient(btn.x, btn.y, pr * 0.8, btn.x, btn.y, pr * 1.6); hg.addColorStop(0, `rgba(255,214,70,${0.35 + 0.4 * beat})`); hg.addColorStop(1, 'rgba(255,214,70,0)'); ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(btn.x, btn.y, pr * 1.6, 0, TAU); ctx.fill();
+        for (const off of [0, 0.2]) { const q = calm ? 0.5 : (((T - 0.4 - off) % 0.6) + 0.6) % 0.6 / 0.6; ctx.save(); ctx.globalAlpha *= (1 - q) * (off ? 0.55 : 0.9); ctx.strokeStyle = off ? '#fff1a8' : '#ffcf3a'; ctx.lineWidth = Math.max(2, pr * 0.14 * (1 - q)); ctx.beginPath(); ctx.arc(btn.x, btn.y, pr * (1.05 + 0.55 * q), 0, TAU); ctx.stroke(); ctx.restore(); } }
+      const sc = 1 + 0.06 * beat; ctx.translate(btn.x, btn.y); ctx.scale(sc, sc); ctx.translate(-btn.x, -btn.y);
+      const fg = ctx.createLinearGradient(0, btn.y - pr, 0, btn.y + pr); fg.addColorStop(0, btn.id === 'mirror' ? '#f3eeff' : '#ffe58a'); fg.addColorStop(1, btn.id === 'mirror' ? '#b9a8f0' : '#f0a418');
+      ctx.beginPath(); ctx.arc(btn.x, btn.y, pr, 0, TAU); ctx.fillStyle = fg; ctx.fill(); ctx.lineWidth = Math.max(2.5, pr * 0.09); ctx.strokeStyle = '#7a4a12'; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(1.5, pr * 0.06); ctx.beginPath(); ctx.arc(btn.x, btn.y, pr * 0.84, Math.PI * 1.1, Math.PI * 1.7); ctx.stroke();
+    } else { ctx.beginPath(); ctx.arc(btn.x, btn.y, pr, 0, TAU); ctx.fillStyle = '#fff4dc'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7a4a12'; ctx.stroke(); }
     if (btn.id === 'rooster') { if (o.rooster) o.rooster(ctx, btn.x, btn.y, pr * 1.3); }
-    else if (btn.id === 'mirror') mirrorArt(ctx, btn.x, btn.y, pr * 1.25, 0.35);
-    else if (btn.id === 'goose') { ctx.save(); ctx.beginPath(); ctx.arc(btn.x, btn.y, pr - 1.5, 0, TAU); ctx.clip(); drawGoose(ctx, btn.x + pr * 0.05, btn.y + pr * 0.72, pr * 1.3, goosePose('waddle', 0, t)); ctx.restore(); } // her head and neck in the round button
+    else if (btn.id === 'mirror') mirrorArt(ctx, btn.x, btn.y, pr * 1.6, 0.3, t);
+    else if (btn.id === 'goose') { if (o.goose) o.goose(ctx, btn.x, btn.y, pr * 1.45); } // 2026-12-13 her face as on the game's own button (main.js gooseIcon), the same gold as Papa Rooster's
     else drawStrikeChick(ctx, btn.id, btn.x, btn.y + pr * 0.15, pr * 1.45, t, {});
     ctx.restore();
   }
@@ -925,7 +932,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     const col = PCOL[btn.id] || '#fff';
     ctx.save(); ctx.globalAlpha *= 0.9;
     if (btn.id === 'rooster' && o.rooster) o.rooster(ctx, shot.x, shot.y, Z * 0.32);
-    else if (btn.id === 'mirror') { ctx.globalAlpha = fade; mirrorArt(ctx, shot.x, shot.y, Z * 0.3, (1 - shot.k) * 6); }
+    else if (btn.id === 'mirror') { ctx.globalAlpha = fade; mirrorArt(ctx, shot.x, shot.y, Z * 0.34, (1 - shot.k) * 6, t); }
     else if (btn.id === 'goose') { ctx.globalAlpha = fade; const dir = shot.dir || 1; ctx.translate(shot.x, 0); ctx.scale(dir, 1); ctx.translate(-shot.x, 0); drawGoose(ctx, shot.x, shot.y + Z * 0.16, Z * 0.42, goosePose('charge', shot.k, t)); } // she herself runs the arc, wings out
     else if (btn.m != null) { ctx.globalAlpha = fade; drawStrikeChick(ctx, btn.id, shot.x, shot.y, Z * 0.26, t, { mood: 'ready', feet: false, fog: false, wing: Math.abs(Math.sin(t * 24)), trail: 0.8, stretch: 0.18 * Math.sin(shot.k * Math.PI) }); } // the chick itself flies the arc
     else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(shot.x, shot.y, Z * 0.05, 0, TAU); ctx.fill(); ctx.globalAlpha *= 0.4; ctx.beginPath(); ctx.arc(shot.x, shot.y, Z * 0.09, 0, TAU); ctx.fill(); }

@@ -139,6 +139,7 @@ import * as LL from './render/landlife.js'; // 0.8.23 the trail land's birds
 import * as MT from './render/maptrail.js'; // 2026-12-12 the trail loops on the map (each world's levels 5..8, in its side room)
 import { VILLAIN_INFO, ATTACK_EXTRA, villainKinds, bossAttacks } from './data/villain-info.js'; // the "i" panel: who is in this vault
 import { drawVillainPortrait, PORTRAIT_BG, hasPortrait } from './render/villain-art.js';
+import { drawMirrorShield } from './render/mirror.js'; // 2026-12-13 the one Mirror Shield drawing
 import { drawExtrasMark } from './render/extras.js';
 import * as ROAD from './road.js'; // 0.8.17: sixty levels, six a world; the old saves' level ids move once (migrateRoad)
 import * as AL from './album.js'; // 0.8.17: the combo album (drawAlbum)
@@ -6501,7 +6502,7 @@ function coopHowCardStage(m, Q, x0, top, cw, ch, T0, calm, s, PK, live) {
 // turned over (the friend's half). T: the scene's clock (null: Calm, its key frame). Returns where its ring and nest are,
 // in page coordinates.
 function coopHowStage(b, plan, T, o, flip) {
-  const th = G.theme && G.theme.palette, ho = { rooster: allyIcon, beam: howBeam, world: howWorld(), calm: T == null, boost: drawBoosterIcon, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, zoom: 1, bare: true, ...o };
+  const th = G.theme && G.theme.palette, ho = { rooster: allyIcon, goose: (c, x, y, s) => { allyIconLive = true; try { gooseIcon(c, x, y, s); } finally { allyIconLive = false; } }, beam: howBeam, world: howWorld(), calm: T == null, boost: drawBoosterIcon, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, zoom: 1, bare: true, ...o };
   // a tall box: the stage keeps the level card's shape at its foot, the sky above it is the backdrop's own top row
   const sh = Math.min(b.h, b.w * 1.02), bx = { x: b.x, y: b.y + b.h - sh, w: b.w, h: sh };
   ctx.save();
@@ -10555,13 +10556,14 @@ function allyShown() {
   if (G.li >= 0 && G.li < 4 && G.level && G.level.id < 5) return false; // the first-five ladder: Papa Rooster arrives with the L5 boss
   return !!(A && G.sim.state === 'play' && A.avail.length && !A.act && !A.used.rooster && !A.used.goose);
 }
-const gooseIcon = (c, x, y, s) => { // a white goose head on its neck, orange beak
-  c.save(); c.lineJoin = 'round'; c.lineWidth = Math.max(1.5, s * 0.07); c.strokeStyle = '#4a2a12';
-  c.fillStyle = '#fffaf0';
-  c.beginPath(); c.moveTo(x - 0.26 * s, y + 0.5 * s); c.quadraticCurveTo(x - 0.3 * s, y + 0.1 * s, x - 0.2 * s, y - 0.1 * s); c.lineTo(x + 0.14 * s, y + 0.06 * s); c.quadraticCurveTo(x + 0.06 * s, y + 0.3 * s, x + 0.12 * s, y + 0.5 * s); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = '#f59a1c'; c.beginPath(); c.moveTo(x + 0.18 * s, y - 0.16 * s); c.lineTo(x + 0.56 * s, y - 0.02 * s); c.lineTo(x + 0.2 * s, y + 0.1 * s); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(x - 0.03 * s, y - 0.1 * s, 0.3 * s, 0, 7); c.fill(); c.stroke();
-  c.fillStyle = '#2a1608'; c.beginPath(); c.arc(x + 0.08 * s, y - 0.14 * s, 0.055 * s, 0, 7); c.fill();
+// 2026-12-13 (mykee 05:26 "look at goose button, completely stale ... not up to the mark"; 05:41 "whatever applies for
+// rooster applies for goose"): her button face is the game's own goose (render/allies.js), head and neck up in the round,
+// alive like Papa Rooster's (she bobs and blinks on a beating button; Calm or a resting button: still)
+const gooseIcon = (c, x, y, s) => {
+  const live = allyIconLive && !save.calm, tt = live ? G.t : 0, k = s / 64;
+  const P = ALLY_ART.goosePose('waddle', 0, 0, 0); if (live) { P.hx = Math.sin(tt * 5.7) * 2.2; P.hy = -Math.abs(Math.sin(tt * 5.7)) * 2 - allyHop * 5; P.eye = (tt % 3.1) < 0.12 ? 'shut' : 'open'; P.beak = (tt % 4.3) > 3.95 ? 0.5 : 0; }
+  c.save(); c.beginPath(); c.arc(x, y, s * 0.62, 0, 7); c.clip();
+  ALLY_ART.drawGoose(c, x - 26 * k, y + 30 * k, 100 * k, P);
   c.restore();
 };
 const allyFree = () => G.sim.mode === 'easy' || !!G.fails[G.level.id];
@@ -10655,6 +10657,7 @@ function drawAllyBtn() {
     ctx.restore();
   }
   const tk = save.wallet.tickets.ally;
+  const gooseOnly = kinds.includes('goose') && G.sim.allyCan('goose') && !(kinds.includes('rooster') && G.sim.allyCan('rooster')), face1 = gooseOnly ? gooseIcon : allyIcon; // 2026-12-13 (mykee 05:41): the friend who can help here on the button (only the goose: her face)
   // 0.8.19: the coach shows for 8 s of a level, not the whole level (a bubble that never leaves is a nag)
   const coach0 = !!(can && !G.allyOpen && !(save.seen && save.seen.rooster) && G.li >= 0);
   if (coach0 && (!G.roosterCoachAt || G.roosterCoachAt.run !== G.run)) G.roosterCoachAt = { run: G.run, t0: G.t, off: !coachOk('rooster') }; // (2026-12-11: its 8 s ran once on this level: not again here)
@@ -10665,14 +10668,14 @@ function drawAllyBtn() {
   const face = () => {
     const sc = 1 + 1.2 * beat; // (the beat scales the drawing about its centre; the button's rect stays where it is)
     if (sc !== 1) { ctx.save(); ctx.translate(x + bs / 2, y + bs / 2); ctx.scale(sc, sc); ctx.translate(-x - bs / 2, -y - bs / 2); }
-    ui.button('ally', '', x, y, bs, bs, { kind: 'gold', icon: allyIcon, iconS: 1.45, disabled: !can, round: 15 * u });
+    ui.button('ally', '', x, y, bs, bs, { kind: 'gold', icon: face1, iconS: 1.45, disabled: !can, round: 15 * u });
     if (sc !== 1) ctx.restore();
     if (!still) return;
     if (!free && can && tk > 0) allyTicket(x, y, bs, tk); else if (!free && can) allyAdBadge(x, y, bs);
   };
   G.roosterCoach = coach; G.roosterFirst = coach0; G.roosterRun = G.run; // (the tour: the flag counts only on the run that drew it)
   allyIconLive = !still && !save.calm && can;
-  if (still) { allyIconLive = false; hudLayer('ally', W_ + ',' + H_ + '|' + (can ? 1 : 0) + (free ? 1 : 0) + '|' + Math.min(tk || 0, 99) + '|' + G.henSkinCur + '|' + (save.calm ? 1 : 0), x - 3 * u, y - 12 * u, bs + 12 * u, bs + 18 * u, face); return; } // (the top: the video badge stands over the corner)
+  if (still) { allyIconLive = false; hudLayer('ally', W_ + ',' + H_ + '|' + (can ? 1 : 0) + (free ? 1 : 0) + (gooseOnly ? 'g' : 'r') + '|' + Math.min(tk || 0, 99) + '|' + G.henSkinCur + '|' + (save.calm ? 1 : 0), x - 3 * u, y - 12 * u, bs + 12 * u, bs + 18 * u, face); return; } // (the top: the video badge stands over the corner)
   face(); allyIconLive = false;
   // 2026-11-20 (mykee: "we did not show the user how to use Papa Rooster"): the first time he can help, a hand taps his
   // button and a bubble says what he does; that first call is free
@@ -11159,7 +11162,7 @@ function drawMirrorBtn() {
   const { bs, pad } = G.zb, u = ui.u, gap = 8 * u, n = G.mirrorN | 0, k = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0);
   const x = ui.A.x + pad + k * (bs + gap), y = G.zb.bot; // (next in the bottom-left row, after the strike, ally and bank buttons)
   const can = n > 0 && sim.beams.some((B) => !B.mirror && !B.dazed && B.ph !== 'fire');
-  const icon = (c, cx, cy, S) => { c.save(); c.translate(cx, cy); const h = S * 0.36, w = S * 0.15; c.fillStyle = '#e8b830'; c.beginPath(); c.roundRect(-w - 2 * u, -h - 2 * u, 2 * w + 4 * u, 2 * h + 4 * u, 5 * u); c.fill(); const g = c.createLinearGradient(-w, 0, w, 0); g.addColorStop(0, '#8090a8'); g.addColorStop(0.45, '#fff'); g.addColorStop(1, '#6a7690'); c.fillStyle = g; c.beginPath(); c.roundRect(-w, -h, 2 * w, 2 * h, 3 * u); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 2 * u; c.beginPath(); c.moveTo(-w * 0.35, -h * 0.65); c.lineTo(-w * 0.35, h * 0.2); c.stroke(); c.restore(); };
+  const icon = (c, cx, cy, S) => drawMirrorShield(c, cx, cy, S * 0.86, { t: save.calm ? 0 : G.t });
   ui.button('beam:mirror', '', x, y, bs, bs, { kind: 'gold', icon, iconS: 1.3, disabled: !can, round: 15 * u });
   ctx.save(); const bx = x + bs - 6 * u, by = y + 6 * u; ctx.fillStyle = n > 0 ? '#c9342c' : '#7a6a60'; ctx.beginPath(); ctx.arc(bx, by, 9 * u, 0, TAU); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
   ui.text(String(n), bx, by + 0.5 * u, { size: 12 * u, align: 'center', color: '#fff', tag: 'mirror:n' });
@@ -11787,7 +11790,7 @@ function drawIntro() {
     const wideC = ui.A.w > ui.A.h * 1.15, th = G.theme && G.theme.palette, PW = POWER_WORDS[S.id] || ['', ''];
     if (!G.stkShow || G.stkShow.id !== S.id) G.stkShow = { id: S.id, t0: G.t };
     const one = (alts, fs, w) => alts.find((q) => q && ui.measure(q, fs) <= w * 0.9) || alts[alts.length - 1]; // (0.8.23, mykee: "The two nearest rings ice over" ran to the screen's edge on his phone: a line that fits only by a hair gives way to its shorter form)
-    const plan = chickPlan(S.id, '', 'snake'), ho = { rooster: allyIcon, beam: howBeam, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
+    const plan = chickPlan(S.id, '', 'snake'), ho = { rooster: allyIcon, goose: (c, x, y, s) => { allyIconLive = true; try { gooseIcon(c, x, y, s); } finally { allyIconLive = false; } }, beam: howBeam, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
     const hb0 = G.hudBottom; G.hudBottom = ui.A.y; // the page starts at the top of the safe area (drawHUD skips 'intro'), like the world's new-thing card
     try { stackCard('New chick!', (s, iw) => {
       const room = ui.A.y1 - Math.max(G.hudBottom, ui.A.y) - 30 * ui.u - (CARD_HEAD + 22) * s; // the card's column (stackCard's own sums)
@@ -11865,7 +11868,7 @@ function introStage(P, s, iw, lines = 3) {
     const I = G.introP;
     if (!save.calm && n > 1 && G.t - I.t0 >= (P[I.i % n].loop || HOWTO_LOOP)) { I.i = (I.i + 1) % n; I.t0 = G.t; }
     const plan = P[I.i % n], th = G.theme && G.theme.palette;
-    const ho = { rooster: allyIcon, beam: howBeam, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
+    const ho = { rooster: allyIcon, goose: (c, x, y, s) => { allyIconLive = true; try { gooseIcon(c, x, y, s); } finally { allyIconLive = false; } }, beam: howBeam, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
     heroDemo(plan, G.t - I.t0, x, y, w, stH, 1, ho, true); // (frame818: no box; its edges melt into the page)
     ui.record({ x, y, w, h: stH }, 'wintro:stage');
     const harmNow = plan.kind && !save.calm && (ho._phase === 'harm' || (!plan.harm && ho._pt < 1.6));
@@ -12229,6 +12232,9 @@ function ringStripH(x, w, s) {
 const LC_TOYS = ROAD.on60({ 2: ['flame'], 3: ['twin', 'curtain'], 4: ['portal', 'glow'], 21: ['bulk'], 26: ['warp'], 32: ['warp'], 51: ['bait'], 53: ['sweep', 'twister'], 56: ['magnet'] }); // each road level's acted toy (the first-five ladder, the Practice content on the road)
 const LC_WORDS = { flame: 'Burns the thorns', twin: 'One egg makes two', curtain: 'Flame eggs burn it', portal: 'Drops eggs lower', glow: 'Tap: flash burns thorns', bulk: 'Tap: squashes thorns', warp: 'Sends attackers away', bait: 'Decoy lures them off', sweep: 'Beam cuts thorns', twister: 'Sneezes them away', magnet: 'Iron eggs stick' };
 const LC_HAZ = /^(icicles|lava|lightning|embers|quake|rain|current|gusts|popthorns|vines|doors|curse|thornorb)$/;
+// 2026-12-13 (mykee 05:26-05:28: the Mirror's and the Goose's demos "always defaulting to that snake"): the level's own
+// villain as the card can draw it: a boss as its creature, the first one with a portrait; null when it has none
+const lcFoe = (kinds) => { for (const k of kinds) { if (LC_HAZ.test(k)) continue; const b = k.replace(/^boss:/, ''); if (hasPortrait(b) && !LC_HAZ.test(b)) return b; } return null; };
 const lcThief = (kinds) => kinds.some((k) => k === 'weasel' || k === 'rats' || k === 'boss:weasel');
 // every thing a road level holds, as keys ('v:snake', 'toy:flame', 'floor:ice', 'orb:hourglass', 'chick', 'rooster', 'basic')
 function lcKeys(L) {
@@ -12297,11 +12303,11 @@ function lcThings(L, li, kinds) {
   if (L.beam) { // 2026-12-13 (mykee 03:26) the sweeping beam (each world's own kind) and the Mirror Shield that answers it
     const bk = (Array.isArray(L.beam) ? L.beam[0] : L.beam).kind || 'lava', vk = kinds.find((k) => !LC_HAZ.test(k) && VILLAIN_INFO[k] && VILLAIN_INFO[k].group !== 'hazard');
     add({ key: 'haz:beam', type: 'hazard', name: BEAM_NAME[bk] || 'Beam', words: 'It cuts rings and eggs in its line', plan: beamPlan(bk), art: (c, X, Y, r) => beamFace(c, bk, X, Y, r) });
-    if ((L.beamMirrors ?? 1) > 0) add({ key: 'mirror', type: 'power', bg: ['#efe8ff', '#8c78d8'], name: 'Mirror Shield', words: 'Tap: the beam bounces back', plan: mirrorPlan(bk, ((k) => (/^(snake|eagle|weasel|rats|salamander)$/.test(k) ? k : 'snake'))(vk ? vk.replace(/^boss:/, '') : '')), art: (c, X, Y, r) => mirrorFace(c, X, Y, r) });
+    if ((L.beamMirrors ?? 1) > 0) add({ key: 'mirror', type: 'power', bg: ['#efe8ff', '#8c78d8'], name: 'Mirror Shield', words: 'Tap: the beam bounces back', plan: mirrorPlan(bk, lcFoe(kinds) || 'snake'), art: (c, X, Y, r) => mirrorFace(c, X, Y, r) });
   }
   { // 2026-12-13 (mykee 03:26: "work on all three for level card"): the Goose, there to call in every level with a snake, the eagle or a thief once the first five are behind (allyShown)
-    const gk = kinds.find((k) => /^(boss:)?(snake|eagle|weasel|rats)$/.test(k));
-    if (gk && G.sim && G.sim.ally && G.sim.ally.avail.includes('goose') && !(li >= 0 && li < 4 && L.id < 5)) add({ key: 'goose', type: 'ally', bg: ['#e6f4ff', '#7fb2dc'], name: 'Goose', words: 'Tap: she charges villains off', plan: gooseFor(gk.replace(/^boss:/, '')), art: (c, X, Y, r) => { const A2 = ALLY_ART; A2.drawGoose(c, X + r * 0.04, Y + r * 0.7, r * 1.3, A2.goosePose('waddle', 0, G.t)); } });
+    const gk = ['eagle', 'raccoon', 'weasel', 'rats', 'snake'].find((g) => kinds.some((k) => k.replace(/^boss:/, '') === g)); // (mykee 05:26 "always defaulting to that snake": the level's own villain the goose can reach, the snake only when it is the only one)
+    if (gk && G.sim && G.sim.ally && G.sim.ally.avail.includes('goose') && !(li >= 0 && li < 4 && L.id < 5)) add({ key: 'goose', type: 'ally', bg: ['#e6f4ff', '#7fb2dc'], name: 'Goose', words: 'Tap: she charges villains off', plan: gooseFor(gk), art: (c, X, Y, r) => { const A2 = ALLY_ART; A2.drawGoose(c, X + r * 0.04, Y + r * 0.7, r * 1.3, A2.goosePose('waddle', 0, G.t)); } });
   }
   out.sort((a, b) => LC_ORDER[a.type] - LC_ORDER[b.type]);
   const pri = (q) => (L.boss && q.type === 'boss' ? -1 : LC_ORDER[q.type === 'teach' ? 'boss' : q.type]); // a boss's own scene first; the power chick's lesson before the others
@@ -12481,7 +12487,7 @@ function drawLevelIntro1(L, acc) {
   const s = u * clamp(A.w / (390 * u), 0.82, 1), pad = 16 * u;
   const th = G.theme && G.theme.palette;
   const W0 = Math.min(A.w - 2 * pad, land ? 1180 * s : 520 * s), x0 = A.cx - W0 / 2;
-  const howOpts = (extra) => ({ rooster: allyIcon, beam: howBeam, world: howWorld(), calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark, ...extra });
+  const howOpts = (extra) => ({ rooster: allyIcon, goose: (c, x, y, s) => { allyIconLive = true; try { gooseIcon(c, x, y, s); } finally { allyIconLive = false; } }, beam: howBeam, world: howWorld(), calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark, ...extra });
   const LT = lcThings(L, G.li, kinds), faces = LT.faces, demos = LT.demos;
   const tips = (G.lcTips = {});
   const popK = (t0, d = 0.26) => (calm ? 1 : backK(clamp((st - t0) / d, 0, 1))); // a pop with overshoot (all of the opening is over by 0.45 s)
@@ -13603,11 +13609,9 @@ function howBeam(c, P) {
     if (P.mirror) { const m = { x: mx(P.mirror.x), y: my(P.mirror.y) }, r = P.refl ? { x: mx(P.refl.x), y: my(P.refl.y) } : null; beamRay(c, ex + inw * 0.19, y, m.x, y, B, t, calm, k0); if (r) { beamRay(c, m.x, y, r.x, r.y, B, t + 0.37, calm, k0); beamFlare(c, r.x, r.y, 0.55, B, t); } beamFlare(c, m.x, y, 0.45, B, t); }
     else { beamRay(c, ex + inw * 0.19, y, end, y, B, t, calm, k0); const Rm = P.R; if (Rm && Math.abs(y) < Rm && !calm) for (const sx of [-1, 1]) beamFlare(c, sx * Math.sqrt(Rm * Rm - y * y), y, 0.42, B, t); } // where it crosses the ring: the cut flares
   }
-  if (P.mirror) { // the Mirror standing guard, leaning to send the beam on
-    const m = { x: mx(P.mirror.x), y: my(P.mirror.y) }, r = P.refl ? { x: mx(P.refl.x), y: my(P.refl.y) } : null, ix = Math.sign(m.x - ex) || 1, od = r ? Math.hypot(r.x - m.x, r.y - m.y) || 1 : 1, tilt = r ? Math.atan2((r.y - m.y) / od, ix + (r.x - m.x) / od) - Math.PI / 2 : 0, mh = 0.78, mw = 0.3;
-    c.save(); c.translate(m.x, m.y); c.rotate(tilt); c.scale(0.46, 0.46); c.fillStyle = 'rgba(200,230,255,0.16)'; c.beginPath(); c.ellipse(0, 0, mw * 1.5, mh * 1.2, 0, 0, 7); c.fill();
-    const mg = c.createLinearGradient(-mw / 2, 0, mw / 2, 0); mg.addColorStop(0, '#7d8aa0'); mg.addColorStop(0.4, '#ffffff'); mg.addColorStop(0.6, '#dfe8f6'); mg.addColorStop(1, '#5e6a82');
-    c.fillStyle = mg; c.strokeStyle = '#e8b830'; c.lineWidth = 0.07; c.beginPath(); c.roundRect(-mw / 2, -mh, mw, mh * 2, 0.12); c.fill(); c.stroke(); c.restore();
+  if (P.mirror) { // the Mirror standing guard, its face along the bisector of the beam in and the beam out
+    const m = { x: mx(P.mirror.x), y: my(P.mirror.y) }, r = P.refl ? { x: mx(P.refl.x), y: my(P.refl.y) } : null, ix = Math.sign(m.x - ex) || 1, od = r ? Math.hypot(r.x - m.x, r.y - m.y) || 1 : 1, tilt0 = r ? Math.atan2((r.y - m.y) / od, ix + (r.x - m.x) / od) - Math.PI / 2 : 0, tilt = tilt0 > Math.PI / 2 ? tilt0 - Math.PI : tilt0 < -Math.PI / 2 ? tilt0 + Math.PI : tilt0; // (the ruby stays up)
+    c.save(); c.translate(m.x, m.y); c.rotate(tilt); drawMirrorShield(c, 0, 0, 0.95, { up: -1, t, glow: 1, hot: P.ph === 'fire' ? hot[3] + '1)' : null }); c.restore();
   }
   c.save(); c.translate(ex, y); c.scale(0.62, 0.62); c.translate(-ex, -y); beamHead(c, B, ex, y, inw, charge, t, calm); c.restore(); // (the card's camera is close: the head a size smaller)
   c.restore();
@@ -13617,13 +13621,7 @@ function beamFace(c, kind, X, Y, r) {
   const B = { kind, half: 0.2, side: -1 }, k = r * 0.72;
   c.save(); c.translate(X, Y); c.scale(k, -k); beamRay(c, -0.55, 0, 1.4, 0, B, G.t, save.calm, 1); beamHead(c, B, -0.75, 0, 1, 1, G.t, save.calm); c.restore();
 }
-function mirrorFace(c, X, Y, r) {
-  const mw = r * 0.36, mh = r * 1.1, g = c.createLinearGradient(X - mw / 2, 0, X + mw / 2, 0); g.addColorStop(0, '#7d8aa0'); g.addColorStop(0.4, '#ffffff'); g.addColorStop(0.6, '#dfe8f6'); g.addColorStop(1, '#5e6a82');
-  c.save(); c.translate(X, Y); c.rotate(save.calm ? 0.3 : 0.3 + 0.08 * Math.sin(G.t * 2)); c.translate(-X, -Y);
-  c.beginPath(); c.roundRect(X - mw / 2, Y - mh / 2, mw, mh, mw * 0.4); c.fillStyle = g; c.fill(); c.lineWidth = Math.max(2, r * 0.09); c.strokeStyle = '#e8b830'; c.stroke();
-  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = Math.max(1.5, r * 0.05); c.beginPath(); c.moveTo(X - mw * 0.15, Y - mh * 0.32); c.lineTo(X - mw * 0.15, Y + mh * 0.12); c.stroke();
-  c.restore();
-}
+function mirrorFace(c, X, Y, r) { c.save(); c.translate(X, Y); c.rotate(save.calm ? 0.25 : 0.25 + 0.08 * Math.sin(G.t * 2)); drawMirrorShield(c, 0, 0, r * 1.5, { t: save.calm ? 0 : G.t }); c.restore(); }
 function beamHead(c, B, ex, y, inw, charge, t, calm) { // the emitter (2026-12-13: its own function, so the level card's beam scene draws the same head)
   const lava = B.kind === 'lava', hot = BEAM_HOT[B.kind] || BEAM_HOT.lava;
   // the emitter: a basalt head with a molten maw, or a crystal prism, pointing in; it glows as it charges and fires
@@ -13655,16 +13653,13 @@ function drawBeamMirror(c, B, R, t, calm) { // the Mirror Shield: flies in on an
   const sd = B.side, age = B.mirror.age, q = Math.min(1, age / 0.7), e = 1 - (1 - q) * (1 - q) * (1 - q);
   const px = sd * (R + 0.3), py = B.y, sx = sd * 0.6, sy = -R - 1.2, cx = sd * (R + 1.6), cy = (sy + py) / 2 + 1.6;
   const x = (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * cx + e * e * px, y = (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * cy + e * e * py;
-  let tilt = 0; if (B.refl && q >= 1) tilt = Math.atan2(B.refl.y - py, B.refl.x - px) / 2; // it leans to send the beam on
+  let tilt = 0; if (B.refl && q >= 1) { const od = Math.hypot(B.refl.x - px, B.refl.y - py) || 1; tilt = Math.atan2((B.refl.y - py) / od, -sd + (B.refl.x - px) / od) - Math.PI / 2; if (tilt > Math.PI / 2) tilt -= Math.PI; else if (tilt < -Math.PI / 2) tilt += Math.PI; } // it leans to send the beam on: its face along the bisector of the beam in (from its side) and out (2026-12-13: was half the out angle, a wrong lean)
   const spin = q < 1 ? (1 - e) * 6 : 0, mh = 0.78, mw = 0.3, sq = Math.cos(spin);
   c.save();
   if (q < 1 && !calm) for (let j = 1; j <= 5; j++) { const e2 = Math.max(0, e - j * 0.06), x2 = (1 - e2) * (1 - e2) * sx + 2 * (1 - e2) * e2 * cx + e2 * e2 * px, y2 = (1 - e2) * (1 - e2) * sy + 2 * (1 - e2) * e2 * cy + e2 * e2 * py; c.fillStyle = `rgba(220,240,255,${0.5 - j * 0.08})`; c.beginPath(); c.arc(x2, y2, 0.12 - j * 0.015, 0, 7); c.fill(); } // sparkle trail
   c.translate(x, y); c.rotate(tilt);
-  c.fillStyle = `rgba(200,230,255,${q >= 1 ? 0.28 : 0.15})`; c.beginPath(); c.ellipse(0, 0, mw * 2, mh * 1.35, 0, 0, 7); c.fill();
   c.scale(Math.max(0.15, Math.abs(sq)), 1);
-  const mg = c.createLinearGradient(-mw / 2, 0, mw / 2, 0); mg.addColorStop(0, '#7d8aa0'); mg.addColorStop(0.4, '#ffffff'); mg.addColorStop(0.6, '#dfe8f6'); mg.addColorStop(1, '#5e6a82');
-  c.fillStyle = mg; c.strokeStyle = '#e8b830'; c.lineWidth = 0.07; c.beginPath(); c.roundRect(-mw / 2, -mh, mw, mh * 2, 0.12); c.fill(); c.stroke();
-  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 0.04; c.beginPath(); c.moveTo(-mw * 0.15, -mh * 0.7); c.lineTo(-mw * 0.15, mh * 0.2); c.stroke();
+  drawMirrorShield(c, 0, 0, mh * 2.1, { up: -1, t, glow: q >= 1 ? 1 : 0.5 }); // (render/mirror.js, 2026-12-13: a real framed glass)
   c.restore();
 }
 // 2026-12-08 (mykee: "the share option, where players could share the game ... the play link can be shareable"): the
