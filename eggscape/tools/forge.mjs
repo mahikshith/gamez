@@ -35,6 +35,7 @@ if (cmd === 'worker') {
   process.exit(0);
 }
 
+const ALTS = +(process.argv.find((a) => a.startsWith('--alts='))?.slice(7) || 8), SKIP = +(process.argv.find((a) => a.startsWith('--skip='))?.slice(7) || 0);
 const CAP = +(process.argv.find((a) => a.startsWith('--cap='))?.slice(6) || 900); // s: a play that runs longer is stopped and counts as lost (a deep search on a vault it cannot win)
 const play = (spec, id, mode, time, plain = false) => new Promise((res) => {
   const p = fork(fileURLToPath(import.meta.url), ['worker', JSON.stringify({ spec, id, mode, time, plain })], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
@@ -62,9 +63,11 @@ if (cmd === 'show') {
   const chosen = have.map((s) => s.pick);
   console.log(`world ${w + 1}: ${have.length} stops kept so far`);
   for (;;) {
-    const nx = forgeNext(w, chosen, { alts: 8 }); // (eight candidates a stop: a vault the planner cannot win is common, the proof throws it out)
+    // (--alts=16 --skip=8, 2026-12-13: a stop whose first eight all lost tries the next eight; the first eight of a longer
+    // list are the same eight, so the picks kept before stay valid)
+    const nx = forgeNext(w, chosen, { alts: ALTS }); // (eight candidates a stop: a vault the planner cannot win is common, the proof throws it out)
     if (!nx) break;
-    const { k, specs } = nx, id = ID0 + 50 + w * 10 + k + 1;
+    const { k } = nx, specs = nx.specs.slice(SKIP), id = ID0 + 50 + w * 10 + k + 1;
     let won = null;
     const meds = []; for (let q = 0; q < specs.length; q += 4) meds.push(...(await Promise.all(specs.slice(q, q + 4).map((sp) => play(sp, id, 'medium', 150, true))))); // (four candidates' Medium at once: four cores)
     for (let i = 0; i < specs.length && !won; i++) {
@@ -75,7 +78,7 @@ if (cmd === 'show') {
       for (let q = 0; q < 3; q += jobs) rs.push(...(await Promise.all(['easy', 'medium', 'hard'].slice(q, q + jobs).map((md) => play(spec, id, md, time)))));
       const line = rs.map((r) => `${r.mode} ${r.won ? 'won' : r.state} ${r.saved}/${r.total} ${r.t}s${r.depth2 ? ' d2' : ''}`).join(', ');
       console.log(`  stop ${k + 1} try ${i + 1} ${spec.name}: clock ${time} s (planner ${m.t} s): ${line}`);
-      if (rs.every((r) => r.won)) won = { ...spec, time, pick: i, proof: Object.fromEntries(rs.map((r) => [r.mode, r.t])) };
+      if (rs.every((r) => r.won)) won = { ...spec, time, pick: i + SKIP, proof: Object.fromEntries(rs.map((r) => [r.mode, r.t])) };
     }
     if (!won) { console.log(`stop ${k + 1}: no candidate won all three modes: the branch ends at ${k} stops`); break; }
     chosen.push(won.pick); have.push(won); all[w] = have; write(all);
