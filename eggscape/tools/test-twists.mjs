@@ -1,4 +1,5 @@
 import { readFileSync } from 'fs';
+import { from60, midOf, ROAD_N } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 // The twist mixer (0.8.21, src/data/twists.js, src/puzzle.js): node tools/test-twists.mjs   (exits 1 on a failure)
 // No browser. Every plain vault of the 60 with every cast of the mixer builds a Sim and runs ten seconds without an
 // error and without an egg lost by the mix alone standing still; the mix never changes the campaign level it came from;
@@ -32,7 +33,7 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
     try { run(mixLevel(base, { mods: [m], cast: ['snake'] }), 6); } catch (e) { fails.push(`L${base.id}+${m}: ${String(e.message).slice(0, 80)}`); }
   }
   ok(!fails.length, `${n} mixes (every plain vault, every mod) build and run` + (fails.length ? ': ' + fails.slice(0, 6).join(' | ') + ` (${fails.length})` : ''));
-  const base = LEVELS[8];
+  const base = LEVELS[from60(9) - 1];
   { const sim = new Sim(mixLevel(base, { mods: ['gears'] }), { mode: 'medium' }); const a0 = sim.rings.map((r) => r.body.getAngle()); const r = sim.rings[1]; r.held = true; r.target = r.body.getAngle() + 0.6;
     for (let i = 0; i < 0.5 / DT; i++) { r.target = r.body.getAngle() + 0.3; sim.step(DT); }
     const d = sim.rings.map((r, i) => r.body.getAngle() - a0[i]);
@@ -44,7 +45,7 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(mixLevel(LEVELS.find((l) => l.portals && !l.boss && !l.water && !l.shape), { mods: ['portal'] }).portals.length >= 1, 'a vault that has portals keeps its own');
 }
 { // a mix leaves its vault alone, and carries only the cast asked for
-  const base = LEVELS[8], before = JSON.stringify(base), L = mixLevel(base, { rule: 'freeze', cast: ['raccoon', 'snake'] });
+  const base = LEVELS[from60(9) - 1], before = JSON.stringify(base), L = mixLevel(base, { rule: 'freeze', cast: ['raccoon', 'snake'] });
   ok(JSON.stringify(base) === before, 'the campaign level is not touched');
   ok(!L.frog && L.raccoon && L.snake && L.rule === 'freeze' && L.name === 'Freeze Frame', 'level 9: the frog leaves, the raccoon and the snake come, the rule is set');
   ok(VILLAIN_KEYS.filter((k) => L[k]).sort().join() === 'raccoon,snake', 'no other villain rides along');
@@ -52,10 +53,10 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   const plain = (rs) => JSON.stringify(rs.map((r) => { const q = { ...r }; if (q.shape !== 'spiral') delete q.shape; delete q.creep; return q; }));
   ok(base.rings.some((r) => r.shape === 'square') && JSON.stringify(L.rings) === plain(base.rings), 'the vault is the same rings, round (level 9\'s square heart is the road\'s)');
   { // 0.8.23: the early hurdles stay on the road, and the list of plain vaults (so every deal of the deck) is what it was
-    const early = LEVELS.filter((l) => l.id <= EARLY_TOP && l.rings.some((r) => r.creep || (r.shape && r.shape !== 'spiral')));
-    ok(early.map((l) => l.id).join() === '2,9,10' && early.every((l) => !l.shape && vaults.includes(l)), 'the early hurdles (levels 2, 9, 10) are ring fields: their vaults stay in the mixer\'s list');
+    const early = LEVELS.filter((l) => midOf(l.id) && midOf(l.id) <= EARLY_TOP && l.rings.some((r) => r.creep || (r.shape && r.shape !== 'spiral'))); // (2026-12-12: the first ten of the 60-level road, by their old place)
+    ok(early.map((l) => midOf(l.id)).join() === '2,9,10' && early.every((l) => !l.shape && vaults.includes(l)), 'the early hurdles (levels 2, 9, 10) are ring fields: their vaults stay in the mixer\'s list');
     ok(early.every((l) => mixLevel(l, { cast: ['snake'] }).rings.every((r) => !r.shape && !r.creep)), 'a deal on one of them is round and has no moving thorn');
-    const L11 = LEVELS.find((l) => l.id === 11), sp = LEVELS.find((l) => !l.boss && !l.water && !l.shape && l.rings.some((r) => r.shape === 'spiral'));
+    const L11 = LEVELS.find((l) => l.id === from60(11)), sp = LEVELS.find((l) => !l.boss && !l.water && !l.shape && l.rings.some((r) => r.shape === 'spiral'));
     ok(mixLevel(L11, {}).rings.some((r) => r.creep) && (!sp || mixLevel(sp, {}).rings.some((r) => r.shape === 'spiral')), 'a later vault keeps its own moving thorn and its spiral ring');
   }
   const D = mixLevel(base, { rule: 'dark', cast: ['snake'] }), sim = run(D, 1);
@@ -77,7 +78,7 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
 }
 { // every cleared pair keeps apart: 40 s on five vaults with the outer rings turning, no villain ever on another
   const fails = []; let n = 0;
-  for (const pair of PAIR_OK) for (const v of [7, 9, 22, 26, 32]) {
+  for (const pair of PAIR_OK) for (const v of [7, 9, 22, 26, 32].map(from60)) { // (the five vaults, by their place on the 60-level road)
     const sim = new Sim(mixLevel(LEVELS[v - 1], { cast: pair.split('+') }), { mode: 'medium' }); n++;
     for (let i = 0; i < 40 / DT && sim.state === 'play'; i++) {
       const k = Math.floor(sim.t / 2.5), r = sim.rings[1 + k % (sim.rings.length - 1)]; for (const q of sim.rings) if (q !== r) q.held = false;
@@ -93,7 +94,7 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
 { // Villain Brawl: thorns seal the way out and stop snakes as everywhere (2026-12-04, mykee: "the snakes doesn't follow the
   // rules"); the two snakes prowl outside, each at its own curtain, and a FURIOUS one melts the thorns it prowls at (sim.js
   // furyBrawl, 08:56: "use the venomous power to let the snakes enter through vine spikes too"); a crash's sparks burn them too
-  const base = LEVELS[56], before = JSON.stringify(base), L = mixLevel(base, { rule: 'brawl' }), out = L.rings[L.rings.length - 1];
+  const base = LEVELS[from60(57) - 1], before = JSON.stringify(base), L = mixLevel(base, { rule: 'brawl' }), out = L.rings[L.rings.length - 1];
   ok(L.name === 'Villain Brawl' && Array.isArray(L.snake) && L.snake.length === 2 && out.gaps.every((g) => g.curtain) && !(L.orbs || []).some((o) => /^fire/.test(o.type)), 'brawl: two snakes, every way out sealed with thorns, no fire lying in the vault');
   ok(JSON.stringify(base) === before, 'brawl: the vault it came from is not touched');
   const sim = new Sim(L, { mode: 'medium' }), ring = () => sim.rings[sim.rings.length - 1], n0 = sim.rings.length;
@@ -114,7 +115,7 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(lost === n, `brawl: nobody plays on ${n} vaults, no egg gets home by itself`);
 }
 { // Freeze Frame: the gate
-  const L = mixLevel(LEVELS[8], { rule: 'freeze', cast: ['raccoon'] }), sim = new Sim(L, { mode: 'medium' }), G = {};
+  const L = mixLevel(LEVELS[from60(9) - 1], { rule: 'freeze', cast: ['raccoon'] }), sim = new Sim(L, { mode: 'medium' }), G = {};
   ok(ruleOf(sim) === 'freeze', 'the rule is read from the level');
   let live = 0; for (let i = 0; i < 60; i++) if (puzzleLive(sim, G, DT)) live++;
   ok(live === 0, 'nobody turns a ring: the world stands still');
@@ -122,10 +123,10 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
   ok(puzzleLive(sim, G, DT) === true, 'a held ring on its way: the world moves');
   r.held = false; let coast = 0; for (let i = 0; i < 60; i++) if (puzzleLive(sim, G, DT)) coast++;
   ok(coast > 0 && coast < 0.3 / DT, 'let go: a short coast, then still again');
-  ok(puzzleLive(new Sim(mixLevel(LEVELS[8], { cast: ['raccoon'] }), { mode: 'medium' }), {}, DT) === true, 'no rule: always live');
+  ok(puzzleLive(new Sim(mixLevel(LEVELS[from60(9) - 1], { cast: ['raccoon'] }), { mode: 'medium' }), {}, DT) === true, 'no rule: always live');
   // 2026-12-11 (mykee): a pause holds the vault, the eggs and the clock, but the villains keep coming; a decided level
   // always runs on to its card (all eggs home under a pause used to stand still for ever)
-  { const S2 = new Sim(mixLevel(LEVELS[8], { rule: 'freeze', cast: ['raccoon'] }), { mode: 'medium' }); for (let i = 0; i < 1.5 / DT; i++) S2.step(DT);
+  { const S2 = new Sim(mixLevel(LEVELS[from60(9) - 1], { rule: 'freeze', cast: ['raccoon'] }), { mode: 'medium' }); for (let i = 0; i < 1.5 / DT; i++) S2.step(DT);
     const eg = () => S2.eggs.filter((e) => e.alive && !e.saved).map((e) => { const p = e.body.getPosition(); return [p.x, p.y]; }), ang = () => S2.rings.map((r) => r.body.getAngle());
     const vil = () => JSON.stringify([S2.band && [S2.band.x, S2.band.y, S2.band.a, S2.band.ph, S2.band.t], S2.snakes.map((q) => q.pts && q.pts[0])]);
     { const b0 = S2.eggs[0].body; b0.setLinearVelocity(Vec2(0.9, 0.6)); b0.setAwake(true); } // (an egg on its way when the hand lets go)
@@ -143,12 +144,12 @@ ok(vaults.length >= 30, `${vaults.length} plain vaults to mix on`);
 }
 { // the Daily Twist: today's deal from the proven deck, only one the player is ready for
   const all = Array.from({ length: 60 }, (_, i) => i), first = {}; for (const k of CAST_KEYS) { const L = LEVELS.find((l) => l[CASTS[k].key]); first[k] = L ? L.id : 1e9; }
-  ok(twistOfDay(100, LEVELS, all, 1) === -1 && twistOfDay(100, LEVELS, [], 61) === -1, 'daily twist: a new player, or an empty deck, keeps the plain Daily Vault');
+  ok(twistOfDay(100, LEVELS, all, 1) === -1 && twistOfDay(100, LEVELS, [], ROAD_N + 1) === -1, 'daily twist: a new player, or an empty deck, keeps the plain Daily Vault');
   let ready = 0, seen = new Set(), same = 0, prev = -2;
-  for (const un of [6, 12, 25, 61]) for (let d = 0; d < 40; d++) {
+  for (const un of [from60(6), from60(12), from60(25), ROAD_N + 1]) for (let d = 0; d < 40; d++) {
     const n = twistOfDay(d, LEVELS, all, un); if (n < 0) continue; const T = dealPick(n, LEVELS);
     if (T.vault < un && T.cast.every((c) => first[c] < un)) ready++; else ready = -1e9;
-    if (un === 61) { seen.add(n); if (n === prev) same++; prev = n; }
+    if (un === ROAD_N + 1) { seen.add(n); if (n === prev) same++; prev = n; }
   }
   ok(ready > 0, 'daily twist: always a vault he has passed, with villains he has met on the road');
   ok(seen.size === 40 && same === 0, 'daily twist: forty days, forty different deals for a player at the end of the road');

@@ -6,6 +6,7 @@
 import * as T from '../src/engine/teach.js';
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const ctx = (o = {}) => ({ now: 100, timeLeft: 60, held: null, ring: 2, adapt: true, calm: false, busy: false, replayWon: false, ...o });
@@ -116,7 +117,7 @@ const ctx = (o = {}) => ({ now: 100, timeLeft: 60, held: null, ring: 2, adapt: t
   ok(T.lessonOf('lv:15') === T.LESSONS.lv, "a level's caption is a lesson");
 }
 { // the level clock: over a real level the fuse burns only the sim time outside moments; the sim's play is unchanged
-  const lv = LEVELS.find((l) => l.id === 7); // Bramble Path: a snake, a 75 s fuse
+  const lv = LEVELS.find((l) => l.id === from60(7)); // Bramble Path: a snake, a 75 s fuse
   const play = (moments) => {
     const sim = new Sim(lv, { mode: 'medium' }), save = {}, run = T.newRun();
     let wall = 0, outside = 0, held = 0, acc = 0;
@@ -162,7 +163,7 @@ const ctx = (o = {}) => ({ now: 100, timeLeft: 60, held: null, ring: 2, adapt: t
 { // 0.8.18 mama raccoon's kits: the first carry is the meeting; the moment points at the floor they carry the egg on, holds
   // only the clock, and the kits do exactly what they do with no moment (same phase, same egg, same spot, same sack)
   ok(T.LESSONS.kits && T.LESSONS.kits.g === 'spin', 'the kits lesson is a spin of their ring (no words)');
-  const KL = LEVELS.find((l) => l.id === 19), lv = { ...KL, icicles: undefined, kits: { ...KL.kits, delay: 1 } };
+  const KL = LEVELS.find((l) => l.id === from60(19)), lv = { ...KL, icicles: undefined, kits: { ...KL.kits, delay: 1 } };
   const stage = () => {
     const sim = new Sim(lv, { mode: 'medium' }), outer = sim.rings[sim.rings.length - 1], d = (a) => (a * Math.PI) / 180;
     outer.body.setTransform({ x: 0, y: 0 }, d(90) - outer.gaps[0].a);

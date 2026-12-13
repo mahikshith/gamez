@@ -6,9 +6,10 @@
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import { ROAR_T, GLOW_R } from '../src/sim/chicks.js';
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
-const mk = (id = 11) => new Sim(LEVELS.find((l) => l.id === id), { mode: 'medium' });
+const mk = (id = 11) => new Sim(LEVELS.find((l) => l.id === from60(id)), { mode: 'medium' });
 const run = (sim, sec) => { for (let i = 0; i < Math.round(sec / DT) && sim.state === 'play'; i++) sim.step(); };
 const thorns = (sim) => sim.rings.reduce((n, r) => n + r.thorns.filter((t) => t.alive).length, 0);
 const until = (sim, f, max = 60) => { for (let i = 0; i < max / DT && sim.state === 'play' && !f(); i++) sim.step(); return f(); };
@@ -30,7 +31,7 @@ const ev = (sim, type, from = 0) => sim.events.slice(from).filter((e) => e.type 
   ok(others.every((o) => { const v = o.x.body.getLinearVelocity(); return Math.hypot(v.x - o.v.x, v.y - o.v.y) < 1e-9; }), 'no egg is pushed');
   ok(!sim.canTap(e) && sim.tapChick(e.id) === false, 'it works once');
   run(sim, 1);
-  const S = sim.snapshot(), twin = Sim.fromState(LEVELS.find((l) => l.id === 11), S, { mode: 'medium' });
+  const S = sim.snapshot(), twin = Sim.fromState(LEVELS.find((l) => l.id === from60(11)), S, { mode: 'medium' });
   run(sim, 2); run(twin, 2);
   ok(sim.snakes.every((s, i) => Math.abs(s.daze - twin.snakes[i].daze) < 1e-9 && Math.abs(s.pts[0].x - twin.snakes[i].pts[0].x) < 1e-6), 'a snapshot taken while they are down plays on the same');
   run(sim, ROAR_T);

@@ -31,7 +31,7 @@ export const snakeCount = (L) => (L.rule === 'guard' && Array.isArray(L.waves) ?
 export function snakeLevels() {
   const out = [], add = (key, L) => { if (L && snakeCount(L) >= 2 && !out.some((o) => o.key === key)) out.push({ key, L }); };
   for (const L of LEVELS) add('road' + L.id, L);
-  for (const T of TRAILS) for (const L of T.levels) add('trail' + L.id, L);
+  for (const T of TRAILS) for (const L of T.levels) if (!LEVELS.some((q) => q.id === L.id)) add('trail' + L.id, L); // (2026-12-12: a trail level is a road level now: audited once, as road<id>)
   for (const L of WONDER_LEVELS) add('wonder' + L.id, L); // (the side quests are wonder levels: src/side.js)
   for (const n of DECK) add('deal' + n, dailyTwist(n, LEVELS)); // the Daily Twist and Lucky Run (src/run.js) deal from this deck
   return out;

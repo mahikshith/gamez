@@ -11,6 +11,7 @@ import { ROGUE, ROGUE_KINDS } from '../src/sim/rogue.js';
 import { GROUND_ARC } from '../src/sim/powers2.js';
 import { wrap } from '../src/sim/geom.js';
 import { trailById } from '../src/trail.js';
+import { trailId } from '../src/road.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 const deg = (d) => (d * Math.PI) / 180;
@@ -209,7 +210,7 @@ const start = (sim) => { for (let i = 0; i < 2000 && sim.state !== 'play'; i++) 
 // waiting behind it opens that door AND throws the snake clear (BACKFIRE at a door); a snake thrown out is never laid across
 // the guardian's perch or branch (powers2.js p2PerchArcs)
 {
-  const T = trailById(708), BL = T.T.levels[T.k];
+  const T = trailById(trailId(0, 7)) /* Villain Brawl, the Farm trail's 8th stop (was 708) */, BL = T.T.levels[T.k];
   for (const mode of ['easy', 'medium', 'hard']) {
     const sim = new Sim(BL, { mode }), G = sim.rogues[0]; G.cd = 99; // (its own throws held: this one is ours)
     const ring = sim.rings[sim.rings.length - 1], S = sim.snakes[0];

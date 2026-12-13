@@ -8,6 +8,7 @@
 import { Sim, DT } from '../src/sim/sim.js';
 import { URCHIN } from '../src/sim/urchin.js';
 import { DYN, tellS } from '../src/data/dynamism.js'; // 0.8.19 his puff's length: his mode's, times the table's tell
+import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 const PUFF = (mode) => tellS(URCHIN.puff[mode], DYN.urchin.tell);
 import { LEVELS } from '../src/data/levels.js';
 let bad = 0;
@@ -229,7 +230,7 @@ const p2 = (kind, T = 4) => { const sim = fresh(); run(sim, 4.5); const U = U0(s
   }
 }
 { // level 46 itself: he is there, he fits his channel, and with no player he never ends the level by himself in 20 s
-  const L = LEVELS.find((q) => q.id === 46);
+  const L = LEVELS.find((q) => q.id === from60(46));
   ok(L && L.urchin, 'level 46 has Spike');
   if (L && L.urchin) {
     for (const mode of ['easy', 'medium', 'hard']) {

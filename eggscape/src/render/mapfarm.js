@@ -138,8 +138,11 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
     plq.push({ x: px, y: py, board: { x: px - (PLQ.w / 2) * u, y: py - (PLQ.post + PLQ.h) * u, w: PLQ.w * u, h: PLQ.h * u } });
   }
   const sign2 = L.nw > w + 1 ? signBox(L, w + 1) : null;
+  const gb = L.nw > w + 1 && L._gates && L._gates[w + 1] ? L._gates[w + 1].box : null; // (2026-12-12: the next world's gate board, once placed (mapscene.js gateSpot: it reads the plan, so only its cached spot): the re-plan after the loops sees it)
   const hitsPlaque = (i, x0, x1, y0, y1) => plq.some((q, j) => j !== i && x0 < q.board.x + q.board.w && x1 > q.board.x && y0 < q.y && y1 > q.board.y);
   const hitsRoad = (x0, x1, y0, y1) => { for (let y = y0; y <= y1 + 0.1; y += 4) { const x = L.pathX(y); if (x + L.roadW * 0.5 > x0 && x - L.roadW * 0.5 < x1) return true; } return false; };
+  const lanes = (L._trail || []).filter((q) => Math.abs(q.w - w) <= 1).flatMap((q) => q.P || []), lp = L.roadW * 0.5 + 4 * u; // (2026-12-12: once the trail loops are known, a landmark keeps off their lanes too)
+  const hitsLane = (x0, x1, y0, y1) => lanes.some((p) => p.x > x0 - lp && p.x < x1 + lp && p.y > y0 - lp && p.y < y1 + lp);
   const hitsLm = (x0, x1, y0, y1) => lms.some((m) => { const r = lmArt(m), k = 10 * u; return x0 < r.x1 - k && x1 > r.x0 + k && y0 < r.y1 - k && y1 > r.y0 + k; });
   // the boss's chest (main.js drawMap draws it where chestSpot says)
   const chs = chestsOf(L, w).map((i) => chestSpot(L, i, A, u)); // (2026-12-09: every chest in the band: the Farm holds two, levels 5 and 6)
@@ -159,9 +162,10 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
           const x = base + s * (S.gap * d + k * 8 * u) - (s > 0 ? S.x0 : S.x1) * d;
           const bx0 = x + S.x0 * d, bx1 = x + S.x1 * d;
           if (bx0 < A.x - sl || bx1 > A.x1 + sl) break;
-          if (hitsRoad(bx0 - S.gap * d * 0.5, bx1 + S.gap * d * 0.5, y0, fy + 4 * u)) continue;
+          if (hitsRoad(bx0 - S.gap * d * 0.5, bx1 + S.gap * d * 0.5, y0, fy + 4 * u) || hitsLane(bx0, bx1, fy - S.top * d * 0.86, fy)) continue;
           if (hitsPlaque(i, bx0, bx1, fy - S.top * d, fy + 6 * d)) continue;
           if (sign2 && bx0 < sign2.x1 && bx1 > sign2.x0 && fy - S.top * d * 0.86 < sign2.y1) continue; // the next world's sign stands just above
+          if (gb && bx0 < gb.x1 && bx1 > gb.x0 && fy - S.top * d * 0.86 < gb.y1 && fy > gb.y0) continue; // (2026-12-12) and its gate's board
           if (hitsLm(bx0, bx1, fy - S.top * d * 0.86, fy) || hitsChest(bx0, bx1, fy - S.top * d, fy) || hitsHen(st, bx0 + 8 * d, bx1 - 8 * d, fy - S.top * d * 0.86, fy)) continue; // 0.8.17: six stops a band sit closer; keep clear of the landmarks placed below
           best = { x, y: fy, d, sc, side: s, flip: s !== pf };
         }

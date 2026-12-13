@@ -38,17 +38,17 @@ const ok = (c, m) => { n++; if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} $
   // 1. a new player
   let P = await prog();
   ok(P.unlocked === 1 && P.total === 0 && P.next === 0 && P.play.filter(Boolean).length === 1 && P.play[0], 'new player: only level 1 is open, no stars, Play points at level 1');
-  ok(!(await tap(1)) && !(await tap(5)) && !(await tap(59)), 'tapping a locked level (2, 6, 60) starts nothing');
+  ok(!(await tap(1)) && !(await tap(5)) && !(await tap(P.n - 1)), `tapping a locked level (2, 6, ${P.n}) starts nothing`);
 
   // 2. the road: win levels in order; check every star and every unlock after every win
-  const GATES = Object.keys(P.need).map(Number), walk = +(process.env.WALK || 60), plan = (i) => (i % 3 === 1 ? 'worst' : 'best');
+  const GATES = Object.keys(P.need).map(Number), walk = +(process.env.WALK || P.n), ST = P.start, wOf = (i) => { let k = 0; while (k + 1 < ST.length && i >= ST[k + 1]) k++; return k; } /* (2026-12-12: uneven worlds: a world gate stands at a world's first index) */, plan = (i) => (i % 3 === 1 ? 'worst' : 'best');
   let notThree = [];
   for (let i = 0; i < walk; i++) {
     let Q = await prog();
     if (!Q.play[i]) { // a shut gate in front of level i: it must be a gate, short of stars or toll, and it must open the proper way
       ok(GATES.includes(i), `level ${i + 1} is shut only because a gate stands before it (gate at ${i + 1}: ${GATES.includes(i)})`);
       ok(!(await tap(i)), `level ${i + 1}: its stop cannot be started while the gate is shut`);
-      const world = i % 6 === 0;
+      const world = ST.includes(i), wk = ST.indexOf(i);
       // more stars: replay the weakest earlier levels perfectly until the gate's need is met
       for (let j = 0; j < i && (await prog()).total < Q.need[i]; j++) {
         if ((await prog()).best[j] === 3) continue;
@@ -58,11 +58,11 @@ const ok = (c, m) => { n++; if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} $
       Q = await prog();
       ok(Q.total >= Q.need[i] && Q.ok[i], `gate before level ${i + 1}: ${Q.total} stars against its need of ${Q.need[i]}: met`);
       if (world) {
-        ok(!Q.play[i] && Q.toll[i / 6] > 0, `world gate before level ${i + 1}: stars met, still shut until its coin toll (${Q.toll[i / 6]}) is paid`);
-        const coins = await p.evaluate((c) => { __egg.save.wallet = { ...__egg.save.wallet, coins: c + 1000 }; return __egg.save.wallet.coins; }, Q.toll[i / 6]);
-        await p.evaluate((k) => __egg.press('gate:' + k), i / 6); await frames(2);
+        ok(!Q.play[i] && Q.toll[wk] > 0, `world gate before level ${i + 1}: stars met, still shut until its coin toll (${Q.toll[wk]}) is paid`);
+        const coins = await p.evaluate((c) => { __egg.save.wallet = { ...__egg.save.wallet, coins: c + 1000 }; return __egg.save.wallet.coins; }, Q.toll[wk]);
+        await p.evaluate((k) => __egg.press('gate:' + k), wk); await frames(2);
         const after = await p.evaluate(() => __egg.save.wallet.coins);
-        ok(coins - after === Q.toll[i / 6], `the toll took exactly ${Q.toll[i / 6]} coins`);
+        ok(coins - after === Q.toll[wk], `the toll took exactly ${Q.toll[wk]} coins`);
       }
       Q = await prog();
       ok(Q.play[i], `level ${i + 1} opens once its gate is met`);
@@ -74,9 +74,9 @@ const ok = (c, m) => { n++; if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} $
     const saved = await p.evaluate((k) => __egg.save.stars[k] || 0, key(r.id, r.mode));
     ok(r.stars >= 1 && saved === Math.max(r.stars, saved) && A.best[i] === want, `level ${i + 1} (${r.mode}, ${plan(i)}): ${r.stars} stars, kept ${A.best[i]}`);
     ok(A.total === before.total + (want - before.best[i]), `level ${i + 1}: star total ${before.total} -> ${A.total} (exactly the new stars)`);
-    ok(A.unlocked === Math.max(before.unlocked, Math.min(60, i + 2)), `level ${i + 1}: next level unlocked (${A.unlocked})`);
+    ok(A.unlocked === Math.max(before.unlocked, Math.min(P.n, i + 2)), `level ${i + 1}: next level unlocked (${A.unlocked})`);
     const nx = i + 1;
-    if (nx < 60) ok(A.play[nx] === (!GATES.includes(nx) || (A.ok[nx] && A.envOpen[Math.floor(nx / 6)])), `level ${nx + 1}: open = ${A.play[nx]} (gate before it: ${GATES.includes(nx)}, met: ${A.ok[nx]})`);
+    if (nx < P.n) ok(A.play[nx] === (!GATES.includes(nx) || (A.ok[nx] && A.envOpen[wOf(nx)])), `level ${nx + 1}: open = ${A.play[nx]} (gate before it: ${GATES.includes(nx)}, met: ${A.ok[nx]})`);
     ok(A.shown[i] === A.best[i], `level ${i + 1}: the map stop shows its ${A.best[i]} stars (shows ${A.shown[i]})`);
   }
   ok(!notThree.length, `a perfect run gives 3 stars on every level walked (not: ${notThree.join(', ') || 'none'})`);
@@ -91,7 +91,7 @@ const ok = (c, m) => { n++; if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} $
   // the gate the road stands at (stars met, toll unpaid): pay it with the map's button, so the next level can be played
   {
     const Q = await prog(), i = Q.next;
-    if (!Q.play[i] && i % 6 === 0 && Q.ok[i]) { await p.evaluate((c) => { __egg.save.wallet = { ...__egg.save.wallet, coins: c + 1000 }; }, Q.toll[i / 6]); await p.evaluate((k) => __egg.press('gate:' + k), i / 6); await frames(2); }
+    if (!Q.play[i] && ST.includes(i) && Q.ok[i]) { const wk = ST.indexOf(i); await p.evaluate((c) => { __egg.save.wallet = { ...__egg.save.wallet, coins: c + 1000 }; }, Q.toll[wk]); await p.evaluate((k) => __egg.press('gate:' + k), wk); await frames(2); }
     ok((await prog()).play[i], `level ${i + 1} open for the loss and skip checks`);
   }
   // 4. a loss changes nothing

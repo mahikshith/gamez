@@ -86,7 +86,7 @@ await row('Practice', 'Extras', () => { HOME(); const E = __egg; E.press('extras
 await row('Lucky Spin', 'map', () => { HOME(); const E = __egg; E.press('levels'); F(30); E.press('spin'); F(30); return WHERE(); }, { screen: 'levels' });
 await row('prizes and odds', 'Lucky Spin', () => { HOME(); const E = __egg; E.press('levels'); F(30); E.press('spin'); F(30); E.press('spin:odds'); F(10); return WHERE(); }, { screen: 'spin', sheet: false });
 // the side quests (a vault at a world's door on the map)
-const side = async () => p.evaluate(() => { const E = __egg, w = 1, stars = {}, top = E.LEVELS.filter((l) => l.world <= w + 1).length; // (2026-12-12: the end of world w + 1 on the uneven road) for (let i = 1; i <= top; i++) stars[i] = 2; const seen = {}; E.sidePlan().forEach((q) => { seen[q.key] = 1; });
+const side = async () => p.evaluate(() => { const E = __egg, w = 1, stars = {}, top = E.LEVELS.filter((l) => l.world <= w + 1).length; /* 2026-12-12: the end of world w + 1 on the uneven road */ for (let i = 1; i <= top; i++) stars[i] = 2; const seen = {}; E.sidePlan().forEach((q) => { seen[q.key] = 1; });
   E.setSave({ unlocked: top + 1, stars, gates: Object.fromEntries([...Array(10).keys()].map((k) => [k, 1])), wonder: {}, side: { seen } }); E.G.offer = null; E.G.nudge = null; E.G.remAsk = null; HOME(); E.press('levels'); F(3); E.sideFocus(w); F(40); E.press('sq:' + w); for (let k = 0; k < 400 && E.G.screen !== 'wonder'; k++) F(1); F(20); });
 await side();
 await row('side quest card', 'map (its door)', () => WHERE(), { screen: 'levels' });

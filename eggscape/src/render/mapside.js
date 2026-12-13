@@ -39,7 +39,7 @@ export function blockers(L, w, o = {}) {
     const g = gateSpot(L, k); out.push({ ...g.box }, { x0: g.x - g.half - g.pw - 4 * u, x1: g.x + g.half + g.pw + 4 * u, y0: g.y - 58 * u, y1: g.y + 8 * u }); // its gate, board and coin button
   }
   if (w === 0 && !o.noProps) for (const p of farmPlan(L).props || []) out.push({ ...p.box }); // 2026-12-09: the Farm's own props (the farmhouse, the rooster's post)
-  for (const bi of chestsOf(L, w)) { const c = chestSpot(L, bi, L.A, u); out.push({ x0: c.x - c.cr * 1.2, x1: c.x + c.cr * 1.2, y0: c.y - c.cr * 1.5, y1: c.y + c.cr * 2.1 }); } // the boss's treasure chest (as drawn, with its OPEN! tag)
+  for (const bi of chestsOf(L, w)) { const c = chestSpot(L, bi, L.A, u); out.push({ x0: c.x - c.cr * 1.2, x1: c.x + c.cr * 1.2, y0: c.y - c.cr * 1.5, y1: c.y + c.cr * 2.1, chest: bi }); } // the boss's treasure chest (as drawn, with its OPEN! tag)
   const P = PLACES[w];
   if (P) { // a world painted as one place: its landmarks are hard, its small props soft
     for (let k = 0; k < (P.landmarks || []).length; k++) { const m = P.stop(L, k); if (m) { const r = lmArt(m); out.push({ x0: r.x0 - 2 * u, x1: r.x1 + 2 * u, y0: r.y0 + 8 * u, y1: r.y1, lm: 1 }); } } // (lm: may be covered a little where nothing else fits; 2026-12-09: the full width and a hair of air, so a door beside a barn never touches its wall)

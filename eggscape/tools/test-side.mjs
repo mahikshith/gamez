@@ -14,6 +14,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { from60 } from '../src/road.js'; // 2026-12-12: old road numbers to the 111-level road
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), page = path.join(root, 'dist/dev/index.html');
 if (!fs.existsSync(page)) { console.log('FAIL no dev build: node tools/build.mjs --target web --dev'); process.exit(1); }
@@ -79,7 +80,7 @@ ok(shut === 0, `shut side quest: no tap on its door or fork (${shut})`);
 const farm = await p.evaluate(() => { SAVE(6); MAP(0); return __egg.ui.buttons.filter((x) => /^sq:0/.test(x.id)).length; });
 ok(farm === 0, `world 1: no side quest door or fork (${farm})`);
 for (const w of [1, 7]) {
-  const top = w * 6 + 5; // the hen at the world's boss, past the fork
+  const top = from60(w * 6 + 5); // the hen at the world's boss, past the fork (old numbering, moved to the uneven road)
   const r = await p.evaluate(([w, top]) => {
     const E = __egg; SAVE(top); MAP(w);
     const ids = E.ui.buttons.filter((x) => x.id === 'sq:' + w || x.id === 'sq:' + w + ':path').map((x) => x.id), lv = E.ui.buttons.filter((x) => /^lv:/.test(x.id)).length;
@@ -111,7 +112,7 @@ for (const w of [1, 7]) {
 // left alone: no quest may lose an egg by itself in its first 8 seconds (0.8.23: Mama's Call II dropped its first egg
 // on a thorn at 1.9 s and failed at 3.0 s with no touch at all)
 for (let w = 1; w < 10; w++) {
-  const top = w * 6 + 5;
+  const top = from60(w * 6 + 5); // (old numbering, moved to the uneven road)
   const r = await p.evaluate(([w, top]) => {
     const E = __egg; SAVE(top); MAP(w); E.press('sq:' + w);
     for (let k = 0; k < 400 && E.G.screen === 'levels'; k++) F(1);

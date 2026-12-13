@@ -7,6 +7,7 @@
 //    input at all (the sim is deterministic: the levels' own seeds). Any two bodies closer than the audit's limit fail.
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
+import { from60 } from '../src/road.js';
 import { mixLevel } from '../src/data/twists.js';
 import { auditLevel, snakeLevels, line, SNAKE_BODY, LIMIT } from './audit-snakes.mjs';
 let bad = 0;
@@ -14,7 +15,7 @@ const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
 
 // ---- 1. staged
-const L = mixLevel(LEVELS[15], { rule: 'brawl' }); // a vault with two plain snakes
+const L = mixLevel(LEVELS[from60(16) - 1], { rule: 'brawl' }); // a vault with two plain snakes (old level 16)
 const mid = (sim, c) => (sim.rings[c - 1].r + sim.rings[c].r) / 2;
 const lay = (sim, S, a, rad) => { // laid along the channel, heading anticlockwise, head at angle a
   S.a = a; S.rad = rad; S.inside = true; S.wait = 0; S.stun = 0; S.knock = 0; S.back = 0; S.drowsy = 0; S.duel = null; S.strike = 0; S.side = 1; S.pts = [];
@@ -73,7 +74,7 @@ const run = (sim, secs, A, B, each) => { let w = 9; for (let i = 0; i < secs / D
 }
 
 // ---- 2. the audit on a fixed set (one mode each, turn about; every level with two or more snakes)
-const MODE = { road11: 'easy', road12: 'hard', road36: 'easy', road39: 'medium', trail708: 'hard', trail709: 'medium' }; // (each mode twice; the quicker of each level's planner runs)
+const MODE = { road30: 'easy', road31: 'hard', road71: 'easy', road74: 'medium', road12: 'hard', road13: 'medium' }; // (2026-12-12: old 11, 12, 36, 39 and the Farm trail's Villain Brawl and Guard the Nest, on the 111-level road) // (each mode twice; the quicker of each level's planner runs)
 const all = snakeLevels();
 ok(all.length >= 6, `the levels with two or more snakes: ${all.map((o) => o.key).join(', ')}`);
 const modes = ['easy', 'medium', 'hard'];

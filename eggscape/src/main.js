@@ -16490,7 +16490,8 @@ function drawLevels() {
     ...LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? mfChestSpot(L, i, A, u) : null)).filter(Boolean).map((c) => ({ x0: c.x - c.cr * 1.1, x1: c.x + c.cr * 1.1, y0: c.y - c.cr * 1.1, y1: c.y + c.cr * 1.2 }))]);
   const midAt = (g) => MG.midSpot(L, g, midKeep);
   if (G.sideFocus != null && MZ.tour) mapZoomTourSkip(); // (2026-12-11: a door to show ends the overview)
-  if (G.sideFocus != null) { const q = SIDES.find((p) => p.w === G.sideFocus); if (q) mapFocusY(q.y, 0.55); G.sideFocus = null; G.sideWalk = null; } // back from a side quest (or Extras' Bonus vaults): at its door
+  if (G.sideFocus != null && MZ.anim) { const an = MZ.anim; MZ.anim = null; G.mscroll.z = an.z1; } // (2026-12-12: and the settle onto her nest: it would carry the camera off the door)
+  if (G.sideFocus != null) { const q = SIDES.find((p) => p.w === G.sideFocus); if (q) { mapFocusY(q.y, 0.55); const cx = spotCamX(L, q); G.mscroll.x = G.mapFocusX = cx != null ? cx : 0; G.mscroll.vx = 0; } G.sideFocus = null; G.sideWalk = null; } // back from a side quest (or Extras' Bonus vaults): at its door (2026-12-12: across too, the camera may have been out on a trail loop)
   if (G.sideHome != null) { // 0.8.18: back from a side quest, the hen walks home from its door along the fork to her nest
     const q = SIDES.find((p) => p.w === G.sideHome), n0 = nextIdx();
     if (q && playable(n0) && envOpen(envOf(n0))) G.sideWalk = { q, from: n0, back: true, t0: G.screenT + 0.4 };
@@ -16769,7 +16770,9 @@ function drawLevels() {
     { const Zt = mapZoom(), m48 = 48 / Zt; if (x1 - x0 < m48) { x0 = x - m48 / 2; x1 = x + m48 / 2; } if (y1 - y0 < m48) { const m2 = (y0 + y1) / 2; y0 = m2 - m48 / 2; y1 = m2 + m48 / 2; } } // a touch box of at least 48 px each way (on the screen: zoomed out, more map)
     for (const ob of ui.buttons.map(obM)) { // (0.8.17 polish: two stops close on the road, a tablet's map: the later one's box gives way, so one tap is one level)
       if (!/^lv:/.test(ob.id) || x1 <= ob.x || x0 >= ob.x + ob.w || y1 <= ob.y || y0 >= ob.y + ob.h) continue;
-      if ((y0 + y1) / 2 < ob.y + ob.h / 2) y1 = Math.min(y1, ob.y - 1); else y0 = Math.max(y0, ob.y + ob.h + 1);
+      const dxc = (x0 + x1) / 2 - (ob.x + ob.w / 2), dyc = (y0 + y1) / 2 - (ob.y + ob.h / 2);
+      if (Math.abs(dxc) > Math.abs(dyc)) { if (dxc < 0) x1 = Math.min(x1, ob.x - 1); else x0 = Math.max(x0, ob.x + ob.w + 1); } // (2026-12-12: side by side on a trail loop's row: it gives way across, keeping its full height)
+      else if (dyc < 0) y1 = Math.min(y1, ob.y - 1); else y0 = Math.max(y0, ob.y + ob.h + 1);
     }
     let tb = ctaCol(x0, x1) ? Math.min(tapBot, ctaY - 6 * u) : tapBot;
     if (x1 > wmX - 6 * u && y1 > wmY - 6 * u) tb = Math.min(tb, wmY - 6 * u);
@@ -18715,7 +18718,7 @@ if (DEV || PHONE_LAB) window.__egg = { MZ,
   pullArm: () => { pullArm(); return G.pull && { b: G.pull.b.pk }; }, // 2026-12-09 the pull back (shots)
   perfNow: () => ({ step: PERF.step, tier: PERF.tier, dpr: DPR, cap: PERF.fpsCap, why: PERF.why, half: CO.s ? CO.s[0].dpr : null }), // 2026-12-09 Auto graphics during a co-op match (tests)
   shelf: (tab) => (SHELF[tab] || []).slice(), // 2026-12-09 test-season: what a shop page's dial holds
-  prog: () => ({ unlocked: save.unlocked || 1, total: bestTotal(), next: nextIdx(), stand: gateStand(), play: LEVELS.map((_, i) => playable(i)), envOpen: Array.from({ length: ROAD.WORLD_N }, (_, k) => envOpen(k)), need: Object.fromEntries(GATE_AT.map((g) => [g, gateNeed(g)])), ok: Object.fromEntries(GATE_AT.map((g) => [g, gateOk(g)])), best: LEVELS.map((L) => bestStarsOf(L.id)), shown: LEVELS.map((L) => mapStars(L.id)), toll: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => GATE_COINS(k)), ready: Array.from({ length: Math.ceil(LEVELS.length / PER_ENV) }, (_, k) => envReady(k)), early: earlyDays() }), // 2026-12-10 tools/test-progress.cjs: stars and unlocks as the game sees them
+  prog: () => ({ unlocked: save.unlocked || 1, total: bestTotal(), next: nextIdx(), stand: gateStand(), play: LEVELS.map((_, i) => playable(i)), envOpen: Array.from({ length: ROAD.WORLD_N }, (_, k) => envOpen(k)), need: Object.fromEntries(GATE_AT.map((g) => [g, gateNeed(g)])), ok: Object.fromEntries(GATE_AT.map((g) => [g, gateOk(g)])), best: LEVELS.map((L) => bestStarsOf(L.id)), shown: LEVELS.map((L) => mapStars(L.id)), toll: Array.from({ length: ROAD.WORLD_N }, (_, k) => GATE_COINS(k)), ready: Array.from({ length: ROAD.WORLD_N }, (_, k) => envReady(k)), early: earlyDays(), start: WSTART.slice(), n: LEVELS.length }), // (2026-12-12: worlds of uneven length: start[k] is world k's first index) // 2026-12-10 tools/test-progress.cjs: stars and unlocks as the game sees them
   paid: () => ({ chicks: strikesOpen().map((S) => S.id), allOpen: allOpen(), breaks: !!(save.wallet && (save.wallet.noAds || save.wallet.payer)) }), // 2026-12-09 test-paid: what a purchase opens in play
   DR, // 2026-12-08 the Director (test-dress)
   noteCtx: () => waitingCtx(), // 2026-12-08 the personal notes' context (tools/test-notes.mjs)

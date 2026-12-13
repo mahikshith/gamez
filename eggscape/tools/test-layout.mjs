@@ -9,6 +9,8 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { from60, ROAD_N } from '../src/road.js'; // 2026-12-12: the states keep their old scenes, moved to the 111-level road (O = old number -> new)
+const O = from60;
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const LAYOUT = require('./qa-layout.cjs');
@@ -43,25 +45,25 @@ const SIZES = (process.env.LAYOUT_SIZES || '450x1000,853x384').split(',').map((s
 
 // the key states: each a function run in the page (it sets the state up and draws it); names as in tools/qa-overlap.cjs
 // (2026-12-10 seen.mapzoom: the map's once-a-day zoom-out is a moment, like the hen's trip: the states are the map at rest)
-const SAVE = (lv, extra = '') => `const E = __egg, st = {}; for (let i = 1; i < ${lv}; i++) st[i] = 3; E.setSave({ unlocked: ${lv}, stars: st, wallet: { coins: 735 }, seen: { pickN: 2, rsTried: 1, setOpen: 1, shopHand: 1, mapzoom: ((d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())(new Date()) } }); const s = E.save; for (let i = 1; i <= 60; i++) s.intro[i] = 1; s.strikeSeen = new Proxy({}, { get: () => 1 }); E.G.toasts = []; E.G.toast = null; ${extra}`;
+const SAVE = (lv, extra = '') => `const E = __egg, st = {}; for (let i = 1; i < ${lv}; i++) st[i] = 3; E.setSave({ unlocked: ${lv}, stars: st, wallet: { coins: 735 }, seen: { pickN: 2, rsTried: 1, setOpen: 1, shopHand: 1, mapzoom: ((d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())(new Date()) } }); const s = E.save; for (let i = 1; i <= ${ROAD_N}; i++) s.intro[i] = 1; s.strikeSeen = new Proxy({}, { get: () => 1 }); E.G.toasts = []; E.G.toast = null; ${extra}`;
 const F = (n) => `for (let k = 0; k < ${n}; k++) E.frame(1 / 60);`;
 const TO_PLAY = `for (let k = 0; k < 4 && E.G.screen === 'intro'; k++) { E.press(k % 2 ? 'inext' : 'go'); ${F(3)} } if (E.G.screen === 'intro') E.G.screen = 'play';`;
 const ONLY_S = process.env.LAYOUT_ONLY ? new RegExp(process.env.LAYOUT_ONLY) : null;
 const STATES = [
   ['title', `${SAVE(12)} E.G.screen = 'title'; E.G.screenT = 5; ${F(20)}`],
   ['levels', `${SAVE(12)} E.G.screen = 'title'; E.press('levels'); ${F(60)} E.G.mapTravel = null; ${F(2)}`],
-  ['trail-tell', `const E = __egg; E.setSave({ unlocked: 9, stars: { 1: 3, 2: 2, 3: 2, 4: 1 }, wallet: { coins: 300, treasures: [5, 6] }, seen: { mapzoom: ((d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())(new Date()) }, trail: { fed: { '0:0': 7, '0:1': 1 }, dealt: { '0:0': 1 } } }); E.G.screen = 'title'; E.press('levels'); ${F(40)} E.press('trail:0'); ${F(80)}`], // 0.8.23 a shut trail gate tapped: its puzzle big, the rule's line
-  ['L6-intro', `${SAVE(6)} E.start(5); ${F(10)} if (E.ui.buttons.some((b) => b.id === 'stk:gotit')) E.press('stk:gotit'); ${F(5)} if (E.ui.buttons.some((b) => b.id === 'gotit')) E.press('gotit'); ${F(60)}`],
-  ['L8-chicks', `${SAVE(8)} E.start(7); ${F(10)} if (E.ui.buttons.some((b) => b.id === 'stk:gotit')) E.press('stk:gotit'); ${F(5)} if (E.ui.buttons.some((b) => b.id === 'gotit')) E.press('gotit'); ${F(20)} if (E.ui.buttons.some((b) => b.id === 'inext')) E.press('inext'); ${F(60)}`],
-  ['L12-play', `${SAVE(12)} E.start(11); ${F(20)} ${TO_PLAY} ${F(60)}`],
+  ['trail-map', `${SAVE(9)} E.G.screen = 'title'; E.press('levels'); ${F(60)} E.G.mapTravel = null; ${F(2)}`], // 2026-12-12 (was trail-tell: the shut trail gate, gone with the lock): the hen on a Farm trail level, the loop round her
+  ['L6-intro', `${SAVE(O(6))} E.start(${O(6) - 1}); ${F(10)} if (E.ui.buttons.some((b) => b.id === 'stk:gotit')) E.press('stk:gotit'); ${F(5)} if (E.ui.buttons.some((b) => b.id === 'gotit')) E.press('gotit'); ${F(60)}`],
+  ['L8-chicks', `${SAVE(O(8))} E.start(${O(8) - 1}); ${F(10)} if (E.ui.buttons.some((b) => b.id === 'stk:gotit')) E.press('stk:gotit'); ${F(5)} if (E.ui.buttons.some((b) => b.id === 'gotit')) E.press('gotit'); ${F(20)} if (E.ui.buttons.some((b) => b.id === 'inext')) E.press('inext'); ${F(60)}`],
+  ['L12-play', `${SAVE(O(12))} E.start(${O(12) - 1}); ${F(20)} ${TO_PLAY} ${F(60)}`],
   ['pause', `const E = __egg; E.press('pause'); ${F(30)}`],
-  ['win', `${SAVE(12)} E.start(11); E.press('go'); E.frame(1 / 60); E.showResult('win', 3); ${F(400)}`],
-  ['fail', `${SAVE(12)} E.start(11); ${F(20)} ${TO_PLAY} E.step(14); E.showResult('fail'); ${F(120)}`],
-  ['treasure-locked', `${SAVE(12)} E.G.screen = 'levels'; ${F(20)} E.press('tr:boss:12'); ${F(90)}`],
-  ['treasure-open', `${SAVE(13)} E.G.screen = 'levels'; ${F(20)} E.press('tr:boss:12'); ${F(60)} E.press('tr:open'); ${F(240)}`],
-  ['store', `${SAVE(20)} E.G.screen = 'title'; E.press('shop'); ${F(30)}`],
-  ['lucky', `${SAVE(61)} E.G.screen = 'title'; E.press('lucky'); ${F(40)}`], // 0.8.22 the Lucky Run's page: the beanstalk and PLAY
-  ['lucky-pick', `${SAVE(61)} E.save.run = { day: '', n: 1, live: { seed: 1, deals: [35, 18, 31, 50, 39], at: 1, powers: [], chest: 15, wins: 1, over: false, won: false, offer: ['sponge', 'snips', 'golden'] } }; E.G.screen = 'title'; E.press('lucky'); ${F(60)}`], // and the pick of one of three powers
+  ['win', `${SAVE(O(12))} E.start(${O(12) - 1}); E.press('go'); E.frame(1 / 60); E.showResult('win', 3); ${F(400)}`],
+  ['fail', `${SAVE(O(12))} E.start(${O(12) - 1}); ${F(20)} ${TO_PLAY} E.step(14); E.showResult('fail'); ${F(120)}`],
+  ['treasure-locked', `${SAVE(O(12))} E.G.screen = 'levels'; ${F(20)} E.press('tr:boss:${O(12)}'); ${F(90)}`],
+  ['treasure-open', `${SAVE(O(13))} E.G.screen = 'levels'; ${F(20)} E.press('tr:boss:${O(12)}'); ${F(60)} E.press('tr:open'); ${F(240)}`],
+  ['store', `${SAVE(O(20))} E.G.screen = 'title'; E.press('shop'); ${F(30)}`],
+  ['lucky', `${SAVE(ROAD_N + 1)} E.G.screen = 'title'; E.press('lucky'); ${F(40)}`], // 0.8.22 the Lucky Run's page: the beanstalk and PLAY
+  ['lucky-pick', `${SAVE(ROAD_N + 1)} E.save.run = { day: '', n: 1, live: { seed: 1, deals: [35, 18, 31, 50, 39], at: 1, powers: [], chest: 15, wins: 1, over: false, won: false, offer: ['sponge', 'snips', 'golden'] } }; E.G.screen = 'title'; E.press('lucky'); ${F(60)}`], // and the pick of one of three powers
 ];
 
 const srv = http.createServer((q, r) => { fs.readFile(dist, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': 'text/html' }); r.end(d); }); }).listen(0);

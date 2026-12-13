@@ -25,6 +25,14 @@ const OWN = { 0: 1, 1: 1 }; // the worlds that paint their trail's room themselv
 // the level indices of world w's loop: the stop it leaves after (its 4th), its four trail stops, the stop it joins before
 export const loopIdx = (w) => ({ i: START[w] + TRAIL_AT - 1, t: Array.from({ length: trailN(w) }, (_, k) => START[w] + TRAIL_AT + k), j: START[w] + TRAIL_AT + trailN(w) });
 export const isTrailIdx = (i) => isTrail(i + 1);
+// may the chest beside stop j step to the road's other side? (only where it fits there: near the screen's edge it stays)
+function chestCanCross(L, j) {
+  const st = L.stops[j]; if (!st || !(L.chestStops || []).includes(j)) return false;
+  const cs = chestSpot(L, j, L.A, L.u), CS = L.chestSide || (L.chestSide = {}), had = j in CS, prev = CS[j];
+  CS[j] = cs.x < st.x ? 1 : -1; const c2 = chestSpot(L, j, L.A, L.u);
+  if (had) CS[j] = prev; else delete CS[j];
+  return Math.sign(c2.x - st.x) !== Math.sign(cs.x - st.x);
+}
 // a stop's box as the map's things keep clear of it (its nest, badge and plate, the hen standing in it: mapside.js blockers)
 const stopBox = (L, p) => { const u = L.u, rx = Math.max(37 * u, 30) + 6 * u; return { x0: p.x - rx, x1: p.x + rx, y0: Math.min(p.y - L.stopR * 2.2, p.y - 100 * u), y1: p.y + Math.max(44 * u, 30) }; };
 // the box the overlap audit gives a stop with its hen (mapside.js mapAudit)
@@ -145,10 +153,11 @@ export function trailPlan(L) {
   L.trailKeep = (w) => trailKeep(L, w);
   if (!(L.S > 0)) return out; // (no side room: the trail stops keep their stand-in spots on the column; tools only)
   const u = L.u, R = L.stopR, BH = L.BH;
+  const chestStays = new Set(); // (worlds whose chest found the lane on both sides of the road: planned again with it as a blocker)
   for (let w = 0; w < L.nw; w++) {
     const idx = loopIdx(w), s4 = L.stops[idx.i], s9 = L.stops[idx.j];
     if (!s4 || !s9 || idx.t.some((i) => !L.stops[i])) continue;
-    const { out: hard0, soft } = blockers(L, w, { noProps: true, wet: true }), hard = hard0.filter((h) => h.stop == null || !idx.t.includes(h.stop));
+    const { out: hard0, soft } = blockers(L, w, { noProps: true, wet: true }), hard = hard0.filter((h) => (h.stop == null || !idx.t.includes(h.stop)) && (h.chest !== idx.j || chestStays.has(w) || !chestCanCross(L, idx.j))); // (2026-12-12: the chest by the stop the loop joins before steps to the road's other side when the lane needs its place: below)
     const ctx = { hard, soft, keep: sideKeep(L, w), top: L.bandTop(w), idx, n: idx.t.length };
     const J1s = [JOIN_D, 2, 2.6].map((d) => roadAt(L, s4, -1, R * d)), J2s = [JOIN_D, 2, 2.6].map((d) => roadAt(L, s9, 1, R * d));
     const midY = (J1s[0].y + J2s[0].y) / 2;
@@ -175,8 +184,12 @@ export function trailPlan(L) {
     if (!best) continue;
     const { P, si } = laneOf(best.ao.pts, best.g.ring, best.ai.pts);
     { // 2026-12-12: the boss's chest beside the stop the loop joins before stands on the far side of the road from the lane
+      const hit = (c) => P.some((p) => Math.abs(p.x - c.x) < c.cr * 1.2 + L.roadW * 0.5 && Math.abs(p.y - c.y) < c.cr * 1.6 + L.roadW * 0.5);
       const cs = (L.chestStops || []).includes(idx.j) ? chestSpot(L, idx.j, L.A, u) : null;
-      if (cs && P.some((p) => Math.abs(p.x - cs.x) < cs.cr * 1.2 + L.roadW * 0.5 && Math.abs(p.y - cs.y) < cs.cr * 1.6 + L.roadW * 0.5)) (L.chestSide || (L.chestSide = {}))[idx.j] = cs.x < L.stops[idx.j].x ? 1 : -1;
+      if (cs && hit(cs) && !chestStays.has(w)) {
+        const CS = L.chestSide || (L.chestSide = {}); CS[idx.j] = cs.x < L.stops[idx.j].x ? 1 : -1;
+        if (hit(chestSpot(L, idx.j, L.A, u))) { delete CS[idx.j]; chestStays.add(w); w--; continue; } // (the lane passes it on both sides: this world again, the chest a blocker)
+      }
     }
     if (si.length !== idx.t.length || si.some((k) => k == null)) continue;
     // the trail stops stand where the loop puts them (the same objects: whoever holds one sees it move)
@@ -193,6 +206,9 @@ export function trailPlan(L) {
   // the Farm's small props (the farmhouse, the rooster's post) are placed again now that the loops are known (mapfarm.js
   // planProps reads L.sideKeep): they step off the arms
   if (L._farm) L._farm.props = null;
+  // 2026-12-12: a chest that stepped across the road to give the lane its place may stand where the Farm put a landmark
+  // (the barn): the Farm's landmarks are placed again, around the chests and clear of the lanes (mapfarm.js planStops)
+  if (L._farm && out.some((q) => q.w === 0)) delete L._farm; // (a landmark the lane could only cross a little, where nothing else fitted, steps off it too)
   return out;
 }
 export const trailSpot = (L, w) => trailPlan(L).find((q) => q.w === w) || null;

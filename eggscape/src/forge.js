@@ -127,7 +127,10 @@ function nameOf(r, k, taken, w) {
   const adj = ADJ[r.rule] || (r.beam ? ADJ[BEAM_KIND[w]] : '') || ADJ[r.mods[0]] || '', noun = NOUN[r.shape] || NOUN[r.cast[0]] || keepNoun || NOUN[r.guard[0]] || 'Vault';
   const odd = !adj || (r.rule === 'freeze' && noun === 'Frost') || !(r.shape || r.cast.length || r.keep); // ("Frozen Frost", a guard alone: a place's name reads better)
   const PL = PLACES[w] || PLACE;
-  for (const p of [odd ? '' : `${adj} ${noun}`, `${noun} ${PL[k % PL.length]}`, ...PL.map((q) => `${adj || 'Wild'} ${q}`)]) if (p && !taken.has(p)) { taken.add(p); return p; }
+  // (2026-12-12, trails never repeat across worlds: a name carries its world's place word first: "Midnight Lagoon",
+  // "Serpent Grotto"; a bare "Frozen Square" or "Honeycomb" could stand in any world, so it comes last)
+  const own = PLACES[w] ? [adj && !odd ? `${adj} ${PL[k % PL.length]}` : '', `${noun} ${PL[k % PL.length]}`, ...PL.map((q) => `${noun} ${q}`), ...PL.map((q) => `${adj || 'Wild'} ${q}`)] : [];
+  for (const p of [...own, odd ? '' : `${adj} ${noun}`, `${noun} ${PL[k % PL.length]}`, ...PL.map((q) => `${adj || 'Wild'} ${q}`)]) if (p && !taken.has(p)) { taken.add(p); return p; }
   return `${noun} ${k + 1}`;
 }
 // the spec trail.js dealTrail builds a stop from (a moving thorn on ring r.creep; a guard rides as set.rogue, lent to him)
