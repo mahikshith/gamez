@@ -52,27 +52,41 @@ function through(K, per = 12) {
 }
 const cumOf = (P) => { const c = [0]; for (let k = 1; k < P.length; k++) c.push(c[k - 1] + Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y)); return c; };
 
+// each world's loop (see ringOf): [f, v, stop number]; drawn on the right of the road (the left side mirrors it). Laid
+// out so no two of a loop's stops come closer than a stop and its hen need (about 0.24 of the room across or 0.58 of ry up)
+const SHAPES = {
+  0: [[0.0, 1.0], [0.1, 0.95, 1], [0.26, 0.8], [0.42, 0.9, 2], [0.6, 1.08], [0.76, 1.02, 3], [0.95, 0.8], [0.98, 0.42, 4], [0.86, 0.2], [0.66, 0.18, 5], [0.48, 0.36], [0.3, 0.3, 6], [0.1, 0.1], [0.12, -0.36, 7], [0.3, -0.56], [0.5, -0.5, 8], [0.7, -0.46], [0.86, -0.86, 9], [0.6, -1.06], [0.0, -1.0]], // the Farm: a lazy meander out along the bottom, back across the middle past a pond, up and out again
+  1: [[0.0, 0.96], [0.08, 0.92, 1], [0.22, 1.08], [0.36, 1.04, 2], [0.52, 0.88], [0.66, 0.94, 3], [0.84, 1.04], [0.96, 0.8, 4], [1.0, 0.46], [0.84, 0.18, 5], [0.7, -0.1], [0.54, -0.12, 6], [0.4, 0.02], [0.28, 0.3, 7], [0.1, 0.18], [0.04, -0.06], [0.2, -0.36, 8], [0.42, -0.4], [0.62, -0.7, 9], [0.5, -0.98], [0.16, -1.0, 10], [0.0, -0.92]], // the Woods: a wide curl round the far side that hooks back in under itself
+  2: [[0, 0.85], [0.22, 0.95, 1], [0.62, 0.7], [0.88, 0.25, 2], [1.0, -0.2], [0.78, -0.55], [0.52, -0.3, 3], [0.3, -0.62], [0.12, -0.95, 4], [0, -0.9]], // Frozen Lake: a long slant out, a dent on the way home
+  3: [[0.0, 0.62], [0.08, 0.92], [0.22, 0.98, 1], [0.36, 0.60], [0.24, 0.36], [0.30, 0.16, 2], [0.55, -0.04], [0.92, -0.18], [0.92, -0.46, 3], [0.70, -0.76], [0.40, -0.70, 4], [0.0, -0.66]], // Crystal Caves: a narrow climb that bulges out at the top
+  4: [[0.0, 0.96], [0.34, 0.90, 1], [0.86, 0.70], [0.60, 0.36, 2], [0.12, 0.10], [0.30, -0.18, 3], [0.94, -0.40], [0.70, -0.74, 4], [0.0, -0.94]],  // Volcano: mountain switchbacks, each leg a different length
+  5: [[0, 0.25], [0.1, 0.72], [0.3, 0.92, 1], [0.7, 0.7, 2], [0.62, 0.3], [0.86, 0.0], [0.78, -0.25, 3], [1.0, -0.6], [0.7, -0.98], [0.3, -0.92, 4], [0.05, -0.62], [0, -0.45]], // Storm Peaks: a question mark
+  6: [[0, 0.6], [0.28, 0.68, 1], [0.56, 0.58], [0.86, 0.95, 2], [1.0, 0.45], [0.92, -0.1, 3], [0.64, -0.22], [0.52, 0.1], [0.38, -0.3], [0.24, -0.72, 4], [0, -0.66]], // the Thieves' Vault: a sly zigzag back
+  7: [[0, 0.6], [0.22, 0.98, 1], [0.48, 0.56], [0.72, 0.92, 2], [0.98, 0.3], [0.74, -0.18, 3], [0.48, -0.62], [0.24, -0.4, 4], [0.06, -0.7], [0, -0.85]], // Coral Reef: waves rolling out and back
+  8: [[0, 0.98], [0.26, 0.7, 1], [0.62, 0.92], [0.92, 0.5, 2], [0.66, 0.06], [0.86, -0.36, 3], [0.48, -0.56], [0.3, -0.96, 4], [0, -0.78]], // Gator Bayou: a slack river meander
+  9: [[0, 0.9], [0.4, 0.94, 1], [0.86, 0.86], [0.96, 0.3, 2], [0.94, -0.3], [0.7, -0.4], [0.62, -0.86, 3], [0.24, -0.92], [0.1, -0.4, 4], [0, -0.55]], // Shape Lab: a squarish test track with a kink
+};
 // the ring of world w's loop on side sd (-1 left, +1 right): its middle at height cy, radii rx (across) and ry (up and
 // down) -> { ring (key points, the four stops keyed 1..4), entry / exit heights, bad, pen } or null (no room)
 function ringOf(L, w, sd, cy, rx, ry, ctx) {
   const u = L.u, S = L.S, { top } = ctx;
   const xa = sd > 0 ? L.W : 0, X = (ox) => xa + sd * ox; // ox: how far into the room (0 at the screen's edge)
-  const lo = Math.max(rx * 0.87 + 10 * u, rx * 0.38 + 44 * u), hi = S - rx * 0.79 - 46 * u; // (its middle: as far in as its near stops need, else the room's middle)
-  if (hi < lo) return null;
-  const ocx = clamp(S * 0.5, lo, hi);
-  const E = (deg, key) => { const a = (deg * Math.PI) / 180; return { x: X(ocx + rx * Math.cos(a)), y: cy + ry * Math.sin(a), key }; };
-  // round the far side: in at its near foot, out at its near head; the four stops evenly along the way
+  // 2026-12-13 (mykee 18:38: "the curvatures ... are symmetric designs ... u just mirrored it and patched it into another
+  // world"): every world's loop has a road shape of its own (SHAPES), drawn by hand and lopsided on purpose; only the
+  // side of the screen it hangs on may flip. f: how far into the room (0 its near edge, 1 its far side), v: up (-1) and down (1)
+  const K = SHAPES[w] || SHAPES[2];
   let ring;
-  if (ctx.n === 4) {
-    const DEG = [150, 112.5, 75, 37.5, 0, -37.5, -75, -112.5, -150], KEY = { 112.5: 1, 37.5: 2, '-37.5': 3, '-112.5': 4 };
-    ring = DEG.map((d) => E(d, KEY[d]));
-  } else { // 2026-12-12 22:36 (the Farm's nine, the Woods' ten): a long loop, its stops in two rows: out along the bottom
-    // row, round the far end, back along the top row (the top row's hens stand clear of the bottom row's plates)
-    const n = ctx.n, nb = Math.ceil(n / 2), nt = n - nb, yb = cy + ry, yt = cy - ry, xin = 40 * u, xout = S - 50 * u - 26 * u; // (the rows run the room's width: the far bend in its last strip)
-    const row = (m, y, k0, back) => Array.from({ length: m }, (_, q) => { const f = m === 1 ? 0.5 : q / (m - 1), x = back ? xout - (xout - xin) * f : xin + (xout - xin) * f; return { x: X(x), y, key: k0 + q + 1 }; });
-    const bend = (y0, y1, a) => ({ x: X(xout + 34 * u * a), y: lerpN(y0, y1, 0.5) });
-    ring = [{ x: X(xin - 22 * u), y: yb + ry * 0.12 }, ...row(nb, yb, 0, false), bend(yb, yt, 1), ...row(nt, yt, nb, true), { x: X(xin - 22 * u), y: yt - ry * 0.12 }];
+  if (ctx.n <= 4) {
+    const lo = rx + 10 * u, hi = S - rx - 62 * u; // (its middle: as far in as its near stops need, else the room's middle)
+    if (hi < lo) return null;
+    const ocx = clamp(S * 0.5, lo, hi);
+    ring = K.map(([f, v, key]) => ({ x: X(ocx + rx * (2 * f - 1)), y: cy + ry * v, ...(key ? { key } : {}) }));
+  } else { // the Farm's nine, the Woods' ten: the shape runs the room's whole width, a taller band of it (spacious: mykee 18:38-18:42)
+    const xin = 28 * u, xout = S - 82 * u;
+    if (xout - xin < 120 * u) return null;
+    ring = K.map(([f, v, key]) => ({ x: X(xin + (xout - xin) * f), y: cy + ry * v, ...(key ? { key } : {}) }));
   }
+  if (ring.filter((p) => p.key).length !== ctx.n) return null;
   const stops = ring.filter((p) => p.key);
   let bad = 0, pen = 0;
   const yT = top + L.BH * 0.03, yB = top + L.BH * 0.97, xF = sd > 0 ? L.x1 : L.x0;
@@ -163,12 +177,12 @@ export function trailPlan(L) {
     const midY = (J1s[0].y + J2s[0].y) / 2;
     // the rings first (the room they need), then the arms for the most promising few
     const rings = [];
-    for (const sd of [-1, 1]) for (const ryF of [0.2, 0.17, 0.23]) for (const rxF of [0.3, 0.26, 0.34]) for (const dy of [0, 0.04, -0.04, 0.08, -0.08]) {
+    for (const sd of [-1, 1]) for (const ryF of ctx.n > 4 ? [0.34, 0.3, 0.38] : [0.26, 0.22, 0.3, 0.19, 0.16]) for (const rxF of ctx.n > 4 ? [0.3] : [0.3, 0.26, 0.34]) for (const dy of ctx.n > 4 ? [0, 0.04, -0.04, 0.08, -0.08, 0.12, 0.16, 0.2] : [0, 0.04, -0.04, 0.08, -0.08]) {
       const ry = Math.max(ryF * BH, 112 * u), rx = clamp(rxF * L.S, R * 2.2, 170 * u), cy = midY + dy * BH;
       const g = ringOf(L, w, sd, cy, rx, ry, ctx); if (g) rings.push({ g, sc0: g.bad * 1e6 + g.pen + (Math.abs(dy) * BH) / (u * 6) });
     }
     rings.sort((a, b) => a.sc0 - b.sc0);
-    const tryR = [...rings.filter((r) => r.g.sd < 0).slice(0, 5), ...rings.filter((r) => r.g.sd > 0).slice(0, 5)];
+    const tryR = [...rings.filter((r) => r.g.sd < 0).slice(0, 8), ...rings.filter((r) => r.g.sd > 0).slice(0, 8)];
     let best = null; const side = {};
     const memo = new Map();
     for (const { g, sc0 } of tryR) {

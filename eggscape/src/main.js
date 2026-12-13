@@ -16383,7 +16383,7 @@ function warmStep() {
 }
 // 2026-12-10 the continuous map (mykee 06:51/07:00: one road into every trail, no seams, pinch zoom): the ground goes on
 // past both edges of the screen, a side room either side, where the trails wind. The camera pans across (G.mscroll.x).
-const mapSideRoom = () => Math.round(Math.min(ui.A.w * 0.9, 460 * ui.u));
+const mapSideRoom = () => Math.round(Math.min(ui.A.w * 1.15, 540 * ui.u)); // (2026-12-13 mykee 18:42 "make it a bit spacious": wider side rooms, the trail loops' stops far apart)
 // the camera's x: how far the view is panned (0: the screen's column, as the map always was; -S .. S)
 const mapPanMax = (L) => Math.max(0, (L.x1 - L.x0 - W_ / mapZoom()) / 2);
 // 2026-12-10 (mykee 06:51: "pinch zoom in and out"): the map's zoom. Two fingers pinch it (the map point between them stays
@@ -16437,19 +16437,24 @@ function mapRestCam(L, vt, vh, z) {
 function mapZoomTourMaybe(L, vt, vh) {
   if (TEST || !MZ.fromHome || MZ.tour || MZ.anim || G.screenT > 0.6 || G.mapTravel || G.gateMoment || G.treasure || G.sideReveal || G.mapInvite || G.finale || G.settingsOpen || G.pdrag) return;
   const S = G.mscroll, st = curSpot(L), zr = mapRestZoom(L, st.w), home = mapRestCam(L, vt, vh, zr);
-  if (Math.abs(S.y - clamp(st.y - vh * 0.55, 0, S.max)) > vh * 0.25 || Math.abs((S.x || 0) - (G.mapFocusX || 0)) > 4) { MZ.fromHome = false; return; } // the camera was sent elsewhere (a door, a gate): no tour over it
+  // the camera was sent elsewhere (a bonus door, a shut world's gate card): no tour over it. (2026-12-13, mykee 18:38 "the
+  // camera zoom in and zoom out missed on the map again": the old test compared the camera with the road's column, so
+  // with her nest on a trail loop in the side room the tour never played)
+  if (G.sideFocus != null || !envOpen(st.w) || G.world !== st.w) { MZ.fromHome = false; return; } // (and the camera left panned across by the last visit's resting view no longer stops it)
   MZ.fromHome = false;
   const ease = (k) => 1 - (1 - k) ** 3;
-  if (!MZ_LAUNCH || save.calm) { // every other arrival settles in onto her nest, at the world's resting zoom
+  if (save.calm) { // Calm motion: it only settles in onto her nest, at the world's resting zoom
     MZ.anim = { t0: G.t, dur: 0.7, z0: zr * 0.86, z1: zr, x0: home.x, y0: home.y, x1: home.x, y1: home.y, ease }; return;
   }
-  MZ_LAUNCH = false;
+  // 2026-12-13 (mykee 18:38): EVERY arrival from home plays it (it was the first one of a launch only; the rest got a small
+  // nudge); the first of a launch holds the overview a little longer
+  const first = MZ_LAUNCH; MZ_LAUNCH = false;
   const zo = clamp(W_ / Math.max(1, L.x1 - L.x0), 0.3, 0.5), w = st.w, mid = L.bandTop(w) + L.BH * 0.5; // the overview: the whole ground's width
   const far = { x: 0, y: mid + vt - H_ / 2 + (vh * 0.08) }, sm = (k) => k * k * (3 - 2 * k);
   S.z = zo; S.x = far.x; S.y = far.y; // (it opens pulled back: the first picture he sees is the whole world)
   MZ.tour = { home, zr };
   MZ.anim = { t0: G.t, dur: 0.01, z0: zo, z1: zo, x0: far.x, y0: far.y, x1: far.x, y1: far.y, ease: sm, zmin: zo, done: () => {
-    MZ.anim = { t0: G.t + 0.9, dur: 1.9, z0: zo, z1: zr, x0: far.x, y0: far.y, x1: home.x, y1: home.y, ease: sm, zmin: zo, done: () => { MZ.tour = null; } }; } };
+    MZ.anim = { t0: G.t + (first ? 0.9 : 0.5), dur: first ? 1.9 : 1.6, z0: zo, z1: zr, x0: far.x, y0: far.y, x1: home.x, y1: home.y, ease: sm, zmin: zo, done: () => { MZ.tour = null; } }; } };
   audio.play('ui_open', { vol: 0.35 });
 }
 function mapZoomTourSkip() { if (!MZ.tour) return; const S = G.mscroll, h = MZ.tour.home; MZ.anim = null; S.z = MZ.tour.zr || 1; MZ.tour = null; S.x = h.x; S.y = h.y; S.v = 0; S.vx = 0; }
