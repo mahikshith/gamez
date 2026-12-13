@@ -450,11 +450,15 @@ function paintSides(c, L, w) {
   const tr = (L._trail || []).find((q) => q.w === w && q.PL), keep = L.sideKeep ? L.sideKeep(w) : L.trailKeep ? L.trailKeep(w) : [];
   const items = [];
   for (const sd of [-1, 1]) {
-    if (tr && tr.side === sd) continue; // (the trail's room: its own)
+    const inTrail = !!(tr && tr.side === sd);
+    if (inTrail && (w < 2 || PLACES[w])) continue; // (the trail's room: its own painter dresses it where the world has one; mapfarm, the woods, the places)
+    // 2026-12-13 (mykee 18:40 "make the world map textures, assets rich ... don't make it look like an ai slop"): the other
+    // worlds' trail rooms were bare ground round the loop: their own things stand there too, a little sparser, inside the
+    // loop and round it, never on its lane or by its stops (keep: L.sideKeep holds the lane and the stops)
     if (PLACES[w] && PLACES[w].paintSide) { try { PLACES[w].paintSide(c, L, sd, keep); } catch (_) { /* never breaks the map */ } continue; } // (a place dresses its own side rooms)
     const xa = sd < 0 ? L.x0 + 30 * u : L.W + 34 * u, xb = sd < 0 ? -34 * u : L.x1 - 30 * u;
     for (let y = top + 70 * u, row = 0; y < top + BH - 24 * u; y += gy, row++) for (let x = xa + (row % 2) * gx * 0.5; x < xb; x += gx) {
-      if (R() < 0.42) continue; // (gaps: open ground between)
+      if (R() < (inTrail ? 0.3 : 0.42)) continue; // (gaps: open ground between)
       const px = x + (R() - 0.5) * gx * 0.5, py = y + (R() - 0.5) * gy * 0.4, sz = (34 + R() * 18) * u, r = R();
       if (px < xa || px > xb) continue;
       if (keep.some((b) => px > b.x0 - sz * 0.5 && px < b.x1 + sz * 0.5 && py > b.y0 - 4 * u && py - sz < b.y1)) continue;
@@ -474,6 +478,23 @@ function paintBand(c, L, w) {
   if (L.trailPaint) { try { L.trailPaint(c, w); } catch (_) { /* never breaks the map */ } }
   c.restore();
 }
+// 2026-12-13 (mykee 18:40, "rich and dynamic ... not ai slop"; the saga maps he pointed at all paint their ground with
+// soft light and shade rather than one gradient): big soft patches of sun and of shade over the band's ground, a few
+// smaller pools of each, never sharp edges. Painted once with the band (its tiles are cached), so it costs nothing a frame.
+const GROUND_LIGHT = { 1: ['255,250,200', '10,40,10'], 2: ['255,255,255', '60,90,140'], 5: ['230,240,255', '20,30,60'], 7: ['220,255,255', '0,40,80'], 8: ['255,240,180', '10,30,20'], 9: ['200,230,255', '10,20,50'] };
+function groundLight(c, w, X0, E, XW, BH, u) {
+  const L2 = GROUND_LIGHT[w]; if (!L2) return;
+  const R = rng(w * 211 + 7), n = Math.max(4, Math.round((XW / (260 * u)) * (BH / (300 * u))));
+  c.save(); c.beginPath(); c.rect(X0, E * 0.6, XW, BH + E); c.clip();
+  for (let i = 0; i < n; i++) {
+    const lit = i % 3 !== 2, x = X0 + R() * XW, y = E + R() * BH, r = (lit ? 110 + R() * 140 : 80 + R() * 110) * u, sq = 0.45 + R() * 0.25;
+    c.save(); c.translate(x, y); c.scale(1, sq);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, r), col = lit ? L2[0] : L2[1], a = lit ? 0.24 : 0.16;
+    g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.6, `rgba(${col},${a * 0.45})`); g.addColorStop(1, `rgba(${col},0)`);
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.restore();
+  }
+  c.restore();
+}
 function paintGeneric(c, L, w) {
   const u = L.u, BH = L.BH, W = L.W, E = EDGE * u, look = WORLD_LOOK[w] || WORLD_LOOK[0];
   // the band: a wavy hill line on top, then the ground gradient
@@ -484,6 +505,7 @@ function paintGeneric(c, L, w) {
   for (let x = X0; x <= X1 + 8; x += 8) c.lineTo(x, crest(x));
   c.lineTo(X1, BH + E); c.closePath();
   c.fillStyle = lg(c, 0, E * 0.2, 0, BH + E, [look.hill, look.ground[0], look.ground[1]]); c.fill();
+  groundLight(c, w, X0, E, XW, BH, u); // 2026-12-13: sunlit and shaded patches, so the ground reads painted, not one flat fill
   // a soft lit rim along the crest
   c.beginPath(); for (let x = X0; x <= X1 + 8; x += 8) { const y = crest(x); if (x === X0) c.moveTo(x, y); else c.lineTo(x, y); }
   c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 4 * u; c.stroke();
@@ -1048,6 +1070,33 @@ export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
     castBand(ctx, L, w, sy, t, calm, vt, vb);
   }
   L.sy = sy;
+  if (!calm && !PERF.low) cloudShadows(ctx, L, sy, vt, vb, t, o.vx0 ?? L.x0, o.vx1 ?? L.x1);
+}
+// 2026-12-13 (mykee 18:40 "rich and dynamic and smooth"): soft cloud shadows drift slowly across the whole map, over the
+// ground and its creatures, under the road's stops and the hen (drawn after). One small soft picture, a few draws a frame.
+// Calm and Low graphics: none.
+let CLOUD_SH = null;
+function cloudSprite() {
+  if (CLOUD_SH || typeof document === 'undefined') return CLOUD_SH;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const c = cv.getContext('2d');
+  for (const [x, y, r] of [[70, 70, 46], [120, 56, 54], [176, 68, 44], [100, 84, 40], [150, 86, 38], [206, 78, 30], [44, 82, 28]]) {
+    const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(20,28,60,0.5)'); g.addColorStop(0.55, 'rgba(20,28,60,0.32)'); g.addColorStop(1, 'rgba(20,28,60,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  }
+  return (CLOUD_SH = cv);
+}
+function cloudShadows(ctx, L, sy, vt, vb, t, vx0, vx1) {
+  const cv = cloudSprite(); if (!cv) return;
+  const u = L.u, gap = 560 * u, X0 = L.x0, XW = L.x1 - L.x0, cw = 330 * u, ch = cw * 0.5, sp = 7 * u;
+  const k0 = Math.max(0, Math.floor((sy + vt - ch) / gap)), k1 = Math.ceil((sy + vb + ch) / gap);
+  ctx.save(); ctx.globalAlpha = 0.34;
+  for (let k = k0; k <= k1; k++) {
+    const R = rng(k * 37 + 11), base = R() * (XW + cw), s = 0.75 + R() * 0.5, y = k * gap + R() * gap * 0.6 + Math.sin(t * 0.05 + k) * 12 * u - sy;
+    const x = X0 - cw + ((base + t * sp * (0.8 + R() * 0.4)) % (XW + cw));
+    if (x + cw * s < vx0 || x > vx1 || y + ch * s < vt || y > vb) continue;
+    ctx.drawImage(cv, x, y, cw * s, ch * s);
+  }
+  ctx.restore();
 }
 function castBand(ctx, L, w, sy, t, calm, vt = -Infinity, vb = Infinity) {
   L.sy = sy;

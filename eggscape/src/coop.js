@@ -57,11 +57,31 @@ export const COOP = {
   // had its time, the more eggs home wins; a tie plays on to the golden egg.
   // 2026-12-11 (mykee 13:24: five rounds, not three): five waves, 18 s apart (the match about as long as four were), the
   // fourth no bigger than the third so the fifth is the big one
-  waves: { n: 5, first: 6, every: 18, base: [1, 2, 3, 3, 4], extra: 2, stay: 12, gap: 1.1 },
+  waves: { n: 5, first: 6, every: 18, base: [1, 2, 3, 3, 4], extra: 2, stay: 12, gap: 1.1,
+    // 2026-12-13 SABOTAGE WAVES (mykee 19:15: "new waves ... focus only on sabotage and auto sabotages. When playing coop
+    // users might not have time to look at opposite users screen"): every wave also brings sabotage that lands by itself,
+    // the same kinds on both vaults (fair), one after another `sgap` s apart from `sfirst` s after the snakes; every
+    // `sEvery` eggs a player saves add one more to the friend's next wave (`sExtra` at most). Nobody taps anything.
+    sab: [1, 1, 2, 2, 3], sfirst: 1.8, sgap: 2.8, sEvery: 2, sExtra: 1, sKinds: ['freeze', 'tornado', 'glue', 'thunder', 'laser', 'worm'] },
+  // 2026-12-13 AUTO SABOTAGE (mykee 19:15): in Pest Swap and Mirror Race an earned chick, villain or card flies over by
+  // itself `delay` s after it is ready (a tap still sends it sooner); it waits while the friend is safe or one is in the air
+  auto: { delay: 1.6 },
+  // 2026-12-13 FINISHED FIRST (mykee 19:18: "when one of the users finishes first they have to get a small booster ... so
+  // they can use it next wave or level ... but dont be partial"): the same rule for both: whoever clears their Nth vault
+  // before the friend clears theirs (Mirror Race: whoever clears the round's vault first) gets one free booster on their
+  // next vault, never the one they brought, one held at most. The kinds take turns, the same order for both players.
+  first: { kinds: ['snips', 'stone', 'sponge', 'golden', 'nest'] },
+  // 2026-12-13 (mykee 19:18 "make co-op hard or tune their difficulty"; supersedes 12-09 "make co-op super easy"): a half's
+  // first vault(s) on Medium, then Hard. Mirror Race keeps its own list (mirror.diff).
+  diff: { clock: ['medium', 'medium', 'hard'], pest: ['medium', 'hard'], waves: ['medium', 'hard'] },
   boosts: ['stone', 'golden', 'sponge', 'nest', 'snips', 'scare'], // one each, free in co-op, on every vault they play
   names: ['Clucky', 'Sunny', 'Peep', 'Nugget', 'Waffles', 'Pip', 'Biscuit', 'Doodle', 'Pebble', 'Mango'],
 };
 export const MODES = ['clock', 'pest', 'mirror', 'waves'];
+// the difficulty of a half's nth vault (0-based) in mode m (not Mirror Race)
+export const coopDiff = (m, n) => { const L = COOP.diff[m] || ['medium']; return L[Math.min(Math.max(0, n | 0), L.length - 1)]; };
+// the free booster for the one who finished first: the next kind in turn that is not the one they brought
+export function firstPrize(k, own) { const K = COOP.first.kinds; for (let q = 0; q < K.length; q++) { const b = K[(k + q) % K.length]; if (b !== own) return b; } return K[0]; }
 export const MODE_INFO = {
   // 2026-12-09 (mykee: "the instructions should be easy ... crystal clear"): plain words, one idea a line, the goal last
   // 2026-12-09 13:29 (mykee): Race the Clock becomes Lockdown: a short clock, doors that slam shut, one egg opens them all
@@ -69,13 +89,13 @@ export const MODE_INFO = {
     rules: ['Turn your rings to roll eggs into your nest', 'No egg for a while? The doors slam shut', 'Any egg home: +5 seconds and every door bursts open'],
     goal: 'Save 20 eggs together for 3 stars' }, // (\u00a0 kept out: the lines wrap on their own)
   pest: { name: 'Pest Swap', line: 'Save eggs and send chicks to mess up your friend', team: false,
-    rules: ['Turn your rings to roll eggs into your nest', 'Each egg earns a chick, every 2 eggs a villain: send them over', 'Something coming at you? Tap it to send it back'],
+    rules: ['Turn your rings to roll eggs into your nest', 'Each egg earns a chick, every 2 eggs a villain: they fly over by themselves', 'Something coming at you? Tap it to send it back'],
     goal: 'First to save 6 eggs wins' },
   mirror: { name: 'Mirror Race', line: 'Same vault, same time: clear it first', team: false,
-    rules: ['You both get the same vault: clear it first to win the round', 'Move eggs out to fill your power bar', 'Send a villain or a Wormhole. Tap what comes at you to send it back'],
+    rules: ['You both get the same vault: clear it first to win the round', 'Move eggs out to fill your power bar', 'A full notch sends a villain or a Wormhole by itself. Tap what comes at you to send it back'],
     goal: 'Win 3 rounds out of 5' },
-  waves: { name: 'Snake Waves', line: 'Snakes attack in waves, each one bigger', team: false,
-    rules: ['Turn your rings to roll eggs into your nest', 'Every 18 s a wave of snakes hits both vaults', 'Each egg you save adds a snake to your friend\'s next wave'],
+  waves: { name: 'Sabotage Waves', line: 'Snakes and sabotage hit you both in waves', team: false,
+    rules: ['Turn your rings to roll eggs into your nest', 'Every 18 s snakes and sabotage hit both vaults by themselves', 'Each egg you save makes your friend\'s next wave bigger'],
     goal: 'Most eggs after 5 waves wins' },
 };
 // 2026-12-10 THE COMIC CARDS (mykee 07:32 "the instructions should be easy to follow and should be cool", 07:54 "go ahead
@@ -94,7 +114,7 @@ export const COMIC = { // sc: the scene each card acts (main.js coopHowScene), i
 };
 // the last beat's few words (WIN!) and the game's card in the setup carousel: a moving scene and a tag of a few words
 export const WIN_SAY = { clock: '20 eggs: 3 stars', pest: 'First to 6 eggs', mirror: 'Win 3 rounds', waves: 'Most eggs wins' };
-export const TAG = { clock: 'Beat the clock together', pest: 'Send pests. Swat back!', mirror: 'Same vault. Race!', waves: 'Snakes in waves' };
+export const TAG = { clock: 'Beat the clock together', pest: 'Send pests. Swat back!', mirror: 'Same vault. Race!', waves: 'Waves of sabotage' };
 export const PEST_INFO = {
   villain: { name: 'Snake', line: 'It raids your eggs' }, // (the card's villain: a snake or the eagle, main.js CO.vk)
   worm: { name: 'Wormhole', line: 'Keep your eggs away from it' },
@@ -302,7 +322,18 @@ export function mirrorTick(M, dt) {
 }
 
 // ---- Snake Waves
-export function wavesNew() { const K = COOP.waves; return { t: 0, k: 0, next: K.first, add: [0, 0], sent: [0, 0], eggs: [0, 0], over: false, winner: -1, golden: false, end: K.first + (K.n - 1) * K.every + K.every, last: null }; }
+export function wavesNew(seed = 1) { const K = COOP.waves; return { t: 0, k: 0, next: K.first, add: [0, 0], sent: [0, 0], eggs: [0, 0], over: false, winner: -1, golden: false, end: K.first + (K.n - 1) * K.every + K.every, last: null, sAdd: [0, 0], sN: [0, 0], R: rng(seed), sLast: null }; }
+// the sabotage of wave k (0-based) for both halves: the same kinds on each (never one kind twice running), then each
+// half's extras -> [[kinds], [kinds]]
+export function wavesSab(W, k) {
+  const K = COOP.waves, R = W.R || (W.R = rng(7)), pick = () => { let q; do q = K.sKinds[Math.floor(R() * K.sKinds.length)]; while (q === W.sLast && K.sKinds.length > 1); W.sLast = q; return q; };
+  const shared = []; for (let q = 0; q < (K.sab[k] || 0); q++) shared.push(pick());
+  const out = [0, 1].map((i) => { const a = shared.slice(); for (let q = 0; q < (W.sAdd ? W.sAdd[i] : 0); q++) a.push(pick()); return a; });
+  W.sAdd = [0, 0];
+  return out;
+}
+// the sabotage half i's next wave holds (its shared share and the friend's extras)
+export const wavesSabNext = (W, i) => (W.k < COOP.waves.n ? (COOP.waves.sab[W.k] || 0) + ((W.sAdd && W.sAdd[i]) || 0) : 0);
 // the next wave for half i: its base size plus the snakes the other player has added
 export const wavesNext = (W, i) => (W.k < COOP.waves.n ? COOP.waves.base[W.k] + W.add[i] : 0);
 export const wavesLeft = (W) => Math.max(0, W.end - W.t);
@@ -312,8 +343,10 @@ export function wavesEgg(W, i) {
   W.eggs[i]++;
   let added = false;
   if (W.k < COOP.waves.n && W.add[1 - i] < COOP.waves.extra) { W.add[1 - i]++; W.sent[i]++; added = true; }
-  if (W.golden) { W.over = true; W.winner = i; return { added, won: true }; }
-  return { added, won: false };
+  let sab = false; // (every sEvery eggs: one more sabotage in the friend's next wave)
+  if (W.sAdd && W.k < COOP.waves.n && ++W.sN[i] >= COOP.waves.sEvery) { W.sN[i] = 0; if (W.sAdd[1 - i] < COOP.waves.sExtra) { W.sAdd[1 - i]++; sab = true; } }
+  if (W.golden) { W.over = true; W.winner = i; return { added, sab, won: true }; }
+  return { added, sab, won: false };
 }
 // time passes -> { ev: null | 'wave' (n: snakes for each half, k: which wave, 1-based) | 'bell' | 'golden' }
 export function wavesTick(W, dt) {
@@ -321,9 +354,9 @@ export function wavesTick(W, dt) {
   if (W.over) return { ev: null };
   if (!W.golden) W.t += dt;
   if (W.k < K.n && W.t >= W.next) {
-    const n = [K.base[W.k] + W.add[0], K.base[W.k] + W.add[1]];
-    W.add = [0, 0]; W.k++; W.next += K.every; W.last = { n, t: W.t };
-    return { ev: 'wave', n, k: W.k };
+    const n = [K.base[W.k] + W.add[0], K.base[W.k] + W.add[1]], sab = wavesSab(W, W.k);
+    W.add = [0, 0]; W.k++; W.next += K.every; W.last = { n, t: W.t, sab };
+    return { ev: 'wave', n, k: W.k, sab };
   }
   if (!W.golden && W.t >= W.end) {
     if (W.eggs[0] !== W.eggs[1]) { W.over = true; W.winner = W.eggs[0] > W.eggs[1] ? 0 : 1; return { ev: 'bell' }; }
