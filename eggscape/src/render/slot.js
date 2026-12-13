@@ -18,7 +18,7 @@ import { freeCanvas } from './cvfree.js';
 import { stripAt } from '../spin.js';
 
 const TAU = Math.PI * 2;
-export const SLICE_COL = { c1: ['#ffe27a', '#ffc21f'], b1: ['#8fd6ff', '#3fa4ea'], cp: ['#b99bff', '#7a48e8'], c2: ['#ffd070', '#ffa51f'], ch: ['#8ff0e0', '#22b8a8'], sh: ['#c8ec80', '#7cba2c'], b2: ['#7fb4ff', '#2f74dc'], c3: ['#ffb070', '#f47a1a'], sk: ['#ff9db0', '#e8486a'], ln: ['#9ee8a0', '#3aa84a'], rs: ['#ffb8e0', '#d0488e'], rare: ['#7a5ad0', '#33206e'], vil: ['#6a3a52', '#2a1226'], vr: ['#8a6ad8', '#4a2c8a'] };
+export const SLICE_COL = { c1: ['#ffe27a', '#ffc21f'], b1: ['#8fd6ff', '#3fa4ea'], cp: ['#b99bff', '#7a48e8'], c2: ['#ffd070', '#ffa51f'], ch: ['#8ff0e0', '#22b8a8'], sh: ['#c8ec80', '#7cba2c'], b2: ['#7fb4ff', '#2f74dc'], c3: ['#ffb070', '#f47a1a'], sk: ['#ff9db0', '#e8486a'], ln: ['#9ee8a0', '#3aa84a'], rs: ['#ffb8e0', '#d0488e'], rare: ['#7a5ad0', '#33206e'], vil: ['#6a3a52', '#2a1226'], vr: ['#8a6ad8', '#4a2c8a'], mr: ['#e2d8ff', '#8c78d8'], lz: ['#ffb0c8', '#e04a78'] }; // (2026-12-13 the Mirror and the laser cannon)
 const WOOD = ['#b9793a', '#8a5426', '#4a2a10'];
 
 // ---- the prize pictures (also used by the odds sheet and the prize reveal)
@@ -98,6 +98,8 @@ export function drawSliceIcon(ctx, sl, cx, cy, s, t = 0) {
   else if (sl.kind === 'charge') drawStrikeToken(ctx, sl.chick || 'freeze', cx, cy, s * 0.4, t, true);
   else if (sl.kind === 'scare') drawBoosterIcon(ctx, 'scare', cx, cy, s * 0.9, t);
   else if (sl.kind === 'skip') drawItemArt(ctx, 'skip', cx, cy, s * 1.1, t);
+  else if (sl.kind === 'mirror') drawItemArt(ctx, 'mirror', cx, cy, s * 1.1, t); // 2026-12-13 Lucky Spin prizes
+  else if (sl.kind === 'laser') drawItemArt(ctx, 'laser', cx, cy, s * 1.1, t);
   else if (sl.kind === 'loan') { // 2026-12-04 an egg to TRY: an egg he does not own (the roll says which) with a little clock: it is lent, for a few levels
     drawSkinPreview(ctx, sl.item || 'dino', cx - s * 0.04, cy + s * 0.02, s * 0.74, t);
     clockBadge(ctx, cx + s * 0.27, cy + s * 0.25, s * 0.17);

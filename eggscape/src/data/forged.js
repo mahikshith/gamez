@@ -22,5 +22,44 @@ export const FORGED = {
   ],
   3: [
     {"base":32,"name":"Serpent Grotto","rule":"","cast":["snake","frog"],"mods":[],"eggs":3,"target":2,"set":{"theme":"crystal"},"forge":{"cost":3,"sig":"32|-|-|frog+snake|-|-|-"},"time":60,"pick":0,"proof":{"easy":32.8,"medium":40.2,"hard":32.1}},
+    {"base":18,"name":"Laser Geode","rule":"","cast":["penguin"],"mods":[],"eggs":3,"target":2,"set":{"theme":"crystal","beam":{"kind":"laser","side":1,"warn":1.2,"fire":1,"rest":0.6,"every":3.6},"beamMirrors":1},"shape":"hex","forge":{"cost":3,"sig":"18|hex|-|penguin|-|-|-|beam"},"time":60,"pick":0,"proof":{"easy":35.9,"medium":42.5,"hard":32.7}},
+    {"base":35,"name":"Twister Cavern","rule":"freeze","cast":[],"mods":["moon"],"eggs":3,"target":2,"set":{"theme":"crystal","rogue":[{"k":"tornado"}],"lend":"tornado"},"creep":[[2,{"len":26,"v":0.36,"rest":1.5,"delay":3}]],"forge":{"cost":4,"sig":"35|-|freeze|-|moon|tornado|c"},"time":80,"pick":4,"proof":{"easy":40.4,"medium":54.8,"hard":39.3}},
+    {"base":30,"name":"Twin-Gear Vein","rule":"","cast":["raccoon"],"mods":["pairs"],"eggs":5,"target":4,"set":{"theme":"crystal"},"creep":[[2,{"len":22,"v":0.38,"rest":1.4500000000000002,"delay":3}]],"forge":{"cost":4,"sig":"30|-|-|raccoon|pairs|-|c"},"time":95,"pick":3,"proof":{"easy":58.2,"medium":64.4,"hard":59.8}},
+  ],
+  4: [
+    {"base":17,"name":"Penguin Caldera","rule":"","cast":["penguin","monkey"],"mods":[],"eggs":3,"target":2,"set":{"theme":"volcano"},"forge":{"cost":3,"sig":"17|-|-|monkey+penguin|-|-|-"},"time":55,"pick":1,"proof":{"easy":33.9,"medium":36.5,"hard":44.9}},
+    {"base":32,"name":"Lava Vent","rule":"","cast":["rats"],"mods":[],"eggs":3,"target":2,"set":{"theme":"volcano","beam":{"kind":"lava","side":1,"warn":1.2,"fire":1,"rest":0.6,"every":3.6},"beamMirrors":1,"rogue":[{"k":"tornado"}],"lend":"tornado"},"forge":{"cost":3,"sig":"32|-|-|rats|-|tornado|-|beam"},"time":35,"pick":0,"proof":{"easy":20.4,"medium":22.8,"hard":20.3}},
+    {"base":16,"name":"Windy Crater","rule":"","cast":["frog"],"mods":["gusts"],"eggs":5,"target":4,"set":{"theme":"volcano","rogue":[{"k":"bomb"}],"lend":"bomb"},"forge":{"cost":4,"sig":"16|-|-|frog|gusts|bomb|-"},"time":40,"pick":4,"proof":{"easy":44.8,"medium":26.3,"hard":26.6}},
+    {"base":18,"name":"Frost Ashfall","rule":"freeze","cast":[],"mods":[],"eggs":5,"target":4,"set":{"theme":"volcano","rogue":[{"k":"freeze"}],"lend":"freeze"},"creep":[[2,{"len":22,"v":0.38,"rest":1.4500000000000002,"delay":3}]],"forge":{"cost":4,"sig":"18|-|freeze|-|-|freeze|c"},"time":55,"pick":2,"proof":{"easy":29.2,"medium":37.3,"hard":42.4}},
+  ],
+  5: [
+    {"base":19,"name":"Moon Peak","rule":"","cast":["chameleon"],"mods":["moon"],"eggs":5,"target":4,"set":{"theme":"storm"},"forge":{"cost":3,"sig":"19|-|-|chameleon|moon|-|-"},"time":60,"pick":0,"proof":{"easy":36.2,"medium":42.2,"hard":36.2}},
+    {"base":62,"name":"Frozen Crag","rule":"freeze","cast":["raccoon"],"mods":[],"eggs":5,"target":4,"set":{"theme":"storm"},"forge":{"cost":3,"sig":"62|-|freeze|raccoon|-|-|-"},"time":90,"pick":1,"proof":{"easy":70.6,"medium":61.9,"hard":55.8}},
+    {"base":18,"name":"Windy Summit","rule":"","cast":["frog"],"mods":["gusts"],"eggs":5,"target":4,"set":{"theme":"storm","rogue":[{"k":"bomb"}],"lend":"bomb"},"forge":{"cost":4,"sig":"18|-|-|frog|gusts|bomb|-"},"time":40,"pick":1,"proof":{"easy":30.3,"medium":27.3,"hard":29.4}},
+    {"base":54,"name":"Penguin Squall","rule":"","cast":["penguin","monkey"],"mods":[],"eggs":3,"target":2,"set":{"theme":"storm"},"creep":[[2,{"len":22,"v":0.38,"rest":1.4500000000000002,"delay":3}]],"forge":{"cost":4,"sig":"54|-|-|monkey+penguin|-|-|c"},"time":50,"pick":3,"proof":{"easy":42.1,"medium":34.4,"hard":33.8}},
+  ],
+  6: [
+    {"base":30,"name":"Frozen Strongroom","rule":"freeze","cast":[],"mods":[],"eggs":3,"target":2,"set":{"theme":"clock","rogue":[{"k":"bomb"}],"lend":"bomb"},"shape":"square","forge":{"cost":3,"sig":"30|square|freeze|-|-|bomb|-"},"time":95,"pick":0,"proof":{"easy":78.5,"medium":78.8,"hard":38.4}},
+    {"base":55,"name":"Windy Keep","rule":"","cast":["eagle"],"mods":["gusts"],"eggs":3,"target":2,"set":{"theme":"vault"},"shape":"hex","forge":{"cost":3,"sig":"55|hex|-|eagle|gusts|-|-"},"time":45,"pick":4,"proof":{"easy":34.2,"medium":30.9,"hard":34.4}},
+    {"base":75,"name":"Midnight Gallery","rule":"dark","cast":["snake","frog"],"mods":[],"eggs":3,"target":2,"set":{"theme":"clock"},"forge":{"cost":4,"sig":"75|-|dark|frog+snake|-|-|-"},"time":80,"pick":3,"proof":{"easy":50.7,"medium":53.8,"hard":27.2}},
+    {"base":62,"name":"Warp Lockup","rule":"","cast":["monkey"],"mods":["portal"],"eggs":3,"target":2,"set":{"theme":"clock","rogue":[{"k":"freeze"}],"lend":"freeze"},"creep":[[1,{"len":22,"v":0.38,"rest":1.4500000000000002,"delay":3}]],"forge":{"cost":4,"sig":"62|-|-|monkey|portal|freeze|c"},"time":45,"pick":5,"proof":{"easy":50.4,"medium":30.5,"hard":34.4}},
+  ],
+  7: [
+    {"base":17,"name":"Frozen Lagoon","rule":"freeze","cast":["eagle"],"mods":[],"eggs":3,"target":2,"set":{"theme":"reef"},"shape":"hex","forge":{"cost":3,"sig":"17|hex|freeze|eagle|-|-|-"},"time":95,"pick":1,"proof":{"easy":45.8,"medium":94.8,"hard":43.8}},
+    {"base":19,"name":"Boom Shoal","rule":"","cast":[],"mods":[],"eggs":5,"target":4,"set":{"theme":"reef","rogue":[{"k":"bomb"}],"lend":"bomb"},"creep":[[2,{"len":24,"v":0.34,"rest":1.55,"delay":3}]],"forge":{"cost":3,"sig":"19|-|-|-|-|bomb|c"},"time":55,"pick":6,"proof":{"easy":34.8,"medium":38.5,"hard":35.1}},
+    {"base":18,"name":"Midnight Kelp Bed","rule":"dark","cast":["salamander"],"mods":[],"eggs":5,"target":4,"set":{"theme":"reef"},"shape":"square","forge":{"cost":4,"sig":"18|square|dark|salamander|-|-|-"},"time":95,"pick":2,"proof":{"easy":71.7,"medium":77.2,"hard":64.9}},
+    {"base":34,"name":"Shock Tidepool","rule":"","cast":["penguin"],"mods":["moon"],"eggs":5,"target":4,"set":{"theme":"reef","beam":{"kind":"eel","side":1,"warn":1.2,"fire":1,"rest":0.6,"every":3.6},"beamMirrors":1},"forge":{"cost":4,"sig":"34|-|-|penguin|moon|-|-|beam"},"time":70,"pick":4,"proof":{"easy":47.1,"medium":46.6,"hard":41.2}},
+  ],
+  8: [
+    {"base":54,"name":"Clockwork Marsh","rule":"","cast":["penguin"],"mods":["gears"],"eggs":3,"target":2,"set":{"theme":"bayou","rogue":[{"k":"tornado"}],"lend":"tornado"},"forge":{"cost":3,"sig":"54|-|-|penguin|gears|tornado|-"},"time":95,"pick":2,"proof":{"easy":40.1,"medium":84.2,"hard":43.3}},
+    {"base":35,"name":"Leafbeam Slough","rule":"","cast":["raccoon"],"mods":[],"eggs":5,"target":4,"set":{"theme":"bayou","beam":{"kind":"leaf","side":1,"warn":1.2,"fire":1,"rest":0.6,"every":3.6},"beamMirrors":1},"forge":{"cost":3,"sig":"35|-|-|raccoon|-|-|-|beam"},"time":50,"pick":0,"proof":{"easy":35.2,"medium":35.3,"hard":40.7}},
+    {"base":65,"name":"Twin-Gear Swamp","rule":"","cast":["chameleon"],"mods":["pairs"],"eggs":3,"target":2,"set":{"theme":"bayou","rogue":[{"k":"bomb"}],"lend":"bomb"},"shape":"hex","forge":{"cost":4,"sig":"65|hex|-|chameleon|pairs|bomb|-"},"time":95,"pick":2,"proof":{"easy":85.8,"medium":65.4,"hard":49.1}},
+    {"base":16,"name":"Warp Delta","rule":"","cast":["frog","snake"],"mods":["portal"],"eggs":3,"target":2,"set":{"theme":"bayou"},"forge":{"cost":4,"sig":"16|-|-|frog+snake|portal|-|-"},"time":35,"pick":9,"proof":{"easy":22,"medium":21.8,"hard":21.6}},
+  ],
+  9: [
+    {"base":92,"name":"Boom Workshop","rule":"freeze","cast":[],"mods":[],"eggs":3,"target":2,"set":{"theme":"lab","rogue":[{"k":"bomb"}],"lend":"bomb"},"creep":[[1,{"len":22,"v":0.32,"rest":1.6,"delay":3}]],"forge":{"cost":3,"sig":"92|-|freeze|-|-|bomb|c"},"time":45,"pick":0,"proof":{"easy":38,"medium":31.3,"hard":34.4}},
+    {"base":104,"name":"Twin-Gear Foundry","rule":"","cast":["penguin"],"mods":["pairs"],"eggs":3,"target":2,"set":{"theme":"lab"},"shape":"square","forge":{"cost":3,"sig":"104|square|-|penguin|pairs|-|-"},"time":45,"pick":1,"proof":{"easy":28.7,"medium":32.3,"hard":36.9}},
+    {"base":34,"name":"Honeycomb Test Bay","rule":"","cast":["rats","monkey"],"mods":[],"eggs":3,"target":2,"set":{"theme":"lab"},"shape":"hex","forge":{"cost":4,"sig":"34|hex|-|monkey+rats|-|-|-"},"time":95,"pick":0,"proof":{"easy":50.5,"medium":94.8,"hard":58}},
+    {"base":70,"name":"Midnight Gearworks","rule":"dark","cast":["snake"],"mods":["portal"],"eggs":5,"target":4,"set":{"theme":"lab"},"forge":{"cost":4,"sig":"70|-|dark|snake|portal|-|-"},"time":55,"pick":0,"proof":{"easy":23.5,"medium":36.5,"hard":21.5}},
   ],
 };
