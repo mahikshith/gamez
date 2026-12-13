@@ -16,5 +16,11 @@ export const FORGED = {
   ],
   2: [
     {"base":17,"name":"Frost Drift","rule":"freeze","cast":[],"mods":[],"eggs":3,"target":2,"set":{"theme":"blizzard","rogue":[{"k":"freeze"}],"lend":"freeze"},"creep":[[2,{"len":22,"v":0.32,"rest":1.6,"delay":3}]],"forge":{"cost":3,"sig":"17|-|freeze|-|-|freeze|c"},"time":70,"pick":0,"proof":{"easy":48.8,"medium":48.3,"hard":51.7}},
+    {"base":19,"name":"Frostbeam Monkey","rule":"","cast":["monkey"],"mods":[],"eggs":3,"target":2,"set":{"theme":"frozen","beam":{"kind":"frost","side":1,"warn":1.2,"fire":1,"rest":0.6,"every":3.6},"beamMirrors":1,"rogue":[{"k":"bomb"}],"lend":"bomb"},"forge":{"cost":3,"sig":"19|-|-|monkey|-|bomb|-|beam"},"time":50,"pick":0,"proof":{"easy":25.3,"medium":33.1,"hard":34.1}},
+    {"base":34,"name":"Frog Glacier","rule":"","cast":["frog","snake"],"mods":[],"eggs":5,"target":4,"set":{"theme":"blizzard"},"forge":{"cost":4,"sig":"34|-|-|frog+snake|-|-|-"},"time":45,"pick":0,"proof":{"easy":47.3,"medium":30.5,"hard":36.9}},
+    {"base":30,"name":"Square Icefall","rule":"","cast":["raccoon"],"mods":[],"eggs":5,"target":4,"set":{"theme":"frozen"},"shape":"square","creep":[[2,{"len":22,"v":0.38,"rest":1.4500000000000002,"delay":3}]],"forge":{"cost":4,"sig":"30|square|-|raccoon|-|-|c"},"time":95,"pick":4,"proof":{"easy":101,"medium":85.7,"hard":76.9}},
+  ],
+  3: [
+    {"base":32,"name":"Serpent Grotto","rule":"","cast":["snake","frog"],"mods":[],"eggs":3,"target":2,"set":{"theme":"crystal"},"forge":{"cost":3,"sig":"32|-|-|frog+snake|-|-|-"},"time":60,"pick":0,"proof":{"easy":32.8,"medium":40.2,"hard":32.1}},
   ],
 };
