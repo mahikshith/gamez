@@ -191,6 +191,21 @@ export const ROOSTER = { kind: 'weasel', move: 'rooster', fx: 'flee', cap: 'Tap 
 // 2026-12-13 (mykee 03:26: the Goose was never on the level card): the same beat as Papa Rooster's, her button, then she
 // charges in and flings the villain off the ring (the game's goose: snakes, the eagle and thieves)
 export const GOOSE = { kind: 'snake', move: 'rooster', ally: 'goose', fx: 'blast', cap: 'Tap the Goose: she charges the villain off' };
+// 2026-12-13 (mykee 03:26) the sweeping beam's card: its warning line lies on the egg's line, the finger drops the egg
+// below it, then it fires across and cuts the ring where it crosses (main.js howBeam draws it with the game's own beam)
+export const BEAM_NAME = { lava: 'Lava beam', laser: 'Laser', leaf: 'Leaf beam', frost: 'Frost beam', eel: 'Eel bolt' };
+export const beamPlan = (kind) => ({ kind: null, move: 'beam', beam: kind || 'lava', cap: 'Drop the egg below the beam', name: BEAM_NAME[kind] || 'Beam', loop: 4.2 });
+// the Mirror Shield's: its button, it flies in front of the emitter, the beam bounces off it into the villain
+export const mirrorPlan = (kind, foe) => ({ kind: foe || 'snake', move: 'rooster', ally: 'mirror', beam: kind || 'lava', fx: 'blast', cap: 'Tap the Mirror: the beam bounces into the villain', loop: 4.6 });
+// the Mirror itself (its button, its flight): a silver glass in a gold rim, leaning by tilt
+function mirrorArt(ctx, x, y, s, tilt = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+  const mw = s * 0.36, mh = s, g = ctx.createLinearGradient(-mw / 2, 0, mw / 2, 0); g.addColorStop(0, '#7d8aa0'); g.addColorStop(0.4, '#ffffff'); g.addColorStop(0.6, '#dfe8f6'); g.addColorStop(1, '#5e6a82');
+  ctx.fillStyle = 'rgba(200,230,255,0.3)'; ctx.beginPath(); ctx.ellipse(0, 0, mw * 1.6, mh * 0.7, 0, 0, TAU); ctx.fill();
+  rr(ctx, -mw / 2, -mh / 2, mw, mh, mw * 0.4); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = Math.max(2, s * 0.08); ctx.strokeStyle = '#e8b830'; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = Math.max(1.5, s * 0.05); ctx.beginPath(); ctx.moveTo(-mw * 0.15, -mh * 0.32); ctx.lineTo(-mw * 0.15, mh * 0.12); ctx.stroke();
+  ctx.restore();
+}
 export const gooseFor = (kind) => ({ ...GOOSE, kind: kind === 'eagle' || kind === 'weasel' || kind === 'rats' ? kind : 'snake' });
 // a chick's power on the Chicks tab: tap the chick, its power hits a villain
 const CHICK_FX = { freeze: 'freeze', thunder: 'zap', bomb: 'blast', decoy: 'flee', tornado: 'blast', glue: 'glue', phoenix: 'carry', tock: 'stop', bubble: 'bubble' };
@@ -201,7 +216,7 @@ const PCOL = { freeze: '#8fd8ff', thunder: '#ffe14a', bomb: '#ff8a3a', decoy: '#
 
 // ------------------------------------------------------------------ the stage
 export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
-  o._drop = null; o._carry = null; o._bubble = 0;
+  o._drop = null; o._carry = null; o._bubble = 0; o._beam = null;
   const LP = plan.loop || LOOP, calm = !!o.calm, T0 = calm ? (plan.calmT ?? (plan.move === 'floor' ? (plan.surf === 'ice' ? 4.75 : 1.4) : 2.25)) : ((t % LP) + LP) % LP;
   // the harm beat first (howToPlan(kind, { harm })), then the counter on its own clock; a soft cut between the two
   const HB = plan.harm && !calm ? HARM_T : 0, hp = HB > 0 && T0 < HB, T = hp || !HB ? T0 : T0 - HB;
@@ -233,7 +248,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   const at = (phi, lift) => ({ x: C.x + Math.sin(phi) * (floor - lift), y: C.y + Math.cos(phi) * (floor - lift) });
   const nest = { x: cx, y: y + U * 0.93 };
   const eggS = Wd ? 0.56 * 1.06 * kW : Z * 0.24, vD = Z * (Wd ? 0.8 : 0.5);
-  const m = hp ? 'harm' : !Wd && (plan.move === 'frog' || plan.move === 'fish' || plan.move === 'rogue' || plan.move === 'tower' || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.move === 'floor') ? 'basic' : plan.move; // the rigs need the game's art
+  const m = hp ? 'harm' : !Wd && (plan.move === 'frog' || plan.move === 'fish' || plan.move === 'rogue' || plan.move === 'tower' || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.move === 'floor' || plan.move === 'beam') ? 'basic' : plan.move; // the rigs need the game's art
   const vLift = vD * (Wd ? 0.3 : 0.42);
   // where the villain stops: its nose just short of the egg, worked out in pixels so a big villain never overlaps it
   const vEnd = -Math.asin(clamp((eggS * 0.42 + vD * 0.46) / floor, 0.05, 0.95));
@@ -293,15 +308,22 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
       let Pq = place(btn.r);
       for (let i = 0; i < 6 && room(Pq) < 0; i++) Pq = place(Pq.r * 0.92); // a squat or narrow stage: a size smaller, never over the egg nor off the stage
       const bx = Pq.bx, by = Pq.by; btn.r = Pq.r;
-      btn.x = bx; btn.y = by;
+      btn.x = bx; btn.y = by; btn.top = top;
       btn.k = calm ? 1 : Math.min(backOut(seg(T, 0.05, 0.4)), 1 - ease(seg(T, 1.85, 2.25))); // pops in; shrinks away once the chick has flown (it leaves the badge at 1.62)
       if (btn.saved) { const sv = btn.saved; if (T > 0.45 && T < 1.0) { const k = ease(seg(T, 0.45, 0.95)); btn.spark = { x: sv.x + (btn.x - sv.x) * k, y: sv.y + (btn.y - sv.y) * k - Math.sin(k * Math.PI) * U * 0.2, k }; } }
     }
     hand = tapHand(btn, T, 1.25, 1.7);
     const hit = 2.15;
     const onEgg = plan.fx === 'carry' || plan.fx === 'bubble'; // the phoenix and the bubble go for the egg, not the villain
-    if (T > 1.62 && T < hit) { const k = ease(seg(T, 1.62, hit)), v = onEgg ? at(0, eggS * 0.5) : act && act.aim ? act.aim(SA) : at(vA, vLift); shot = { x: btn.x + (v.x - btn.x) * k, y: btn.y + (v.y - btn.y) * k - Math.sin(k * Math.PI) * U * 0.25, k, dir: v.x < btn.x ? -1 : 1 }; }
-    if (T >= hit) {
+    const MIR = plan.ally === 'mirror' ? (() => { // 2026-12-13 the Mirror Shield (mirrorPlan): the beam from the button's edge (away from the villain), over the egg; the mirror parks over the villain and sends it down onto it
+      const vP = at(vEnd, vLift), vs = vP.x > cx ? 1 : -1, kh = kW || 40, lo = btn.top != null ? btn.top + kh * 0.25 : -1e9, over = btn.y - btn.r - kh * 0.3 - 8;
+      const tight = lo > over, sd = tight ? vs : -vs, ex = sd < 0 ? x + Math.max(Z * 0.1, 14) : x + w - Math.max(Z * 0.1, 14); // (a squat stage with no room over the button: the emitter on the villain's edge instead, its line stopping short of the button)
+      const by = Math.max(lo, Math.min(over, vP.y - Math.max(vD * 0.6, 54))), sx0 = tight ? vP.x - sd * Math.max(Z * 0.06, 10) : vP.x + sd * Math.max(Z * 0.04, 8), sx = -sd * (sx0 - ex) < kh * 0.8 ? ex - sd * kh * 0.8 : sx0, end = tight ? btn.x + vs * (btn.r + 10) : sd < 0 ? x + w + 10 : x - 10;
+      return { vP: { x: vP.x, y: vP.y }, by, ex, sd, end, spot: { x: sx, y: by } };
+    })() : null;
+    if (T > 1.62 && T < hit) { const k = ease(seg(T, 1.62, hit)), v = MIR ? MIR.spot : onEgg ? at(0, eggS * 0.5) : act && act.aim ? act.aim(SA) : at(vA, vLift); shot = { x: btn.x + (v.x - btn.x) * k, y: btn.y + (v.y - btn.y) * k - Math.sin(k * Math.PI) * U * 0.25, k, dir: v.x < btn.x ? -1 : 1 }; }
+    if (MIR) o._beam = { kind: plan.beam, C, k: kW, R: R / (kW || 1), y: MIR.by, side: MIR.sd, ex: MIR.ex, end: MIR.end, ph: T < 0.2 ? 'rest' : T < hit ? 'warn' : T < hit + 0.9 ? 'fire' : 'rest', q: T < hit ? seg(T, 0.2, hit) : seg(T, hit, hit + 0.12), mirror: T >= hit ? MIR.spot : null, refl: MIR.vP, t, calm };
+    if (T >= hit + (MIR ? 0.12 : 0)) {
       vFx = m === 'rooster' ? (plan.ally === 'goose' ? 'blast' : 'flee') : plan.fx || 'zap'; fxK = seg(T, hit, hit + 1.2);
       if (plan.fx === 'carry') { vFx = ''; o._carry = ease(seg(T, hit, hit + 0.9)); }
       if (plan.fx === 'bubble') { o._bubble = 1; vFx = T > hit + 0.35 ? 'dizzy' : ''; fxK = seg(T, hit + 0.35, hit + 1.4); }
@@ -312,6 +334,13 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (vFx !== 'flee' && vFx !== 'blast') vA += th; // a frozen or stunned villain rides the ring
     eD = seg(T, 3.3, 3.7); done = seg(T, 3.7, 4.0);
     if (o._carry != null) { th = 0; eD = 0; done = seg(T, hit + 0.9, hit + 1.2); }
+  } else if (m === 'beam') { // 2026-12-13 the sweeping beam (beamPlan): it aims at the egg, the egg drops below its line, it fires
+    vAlpha = 0;
+    const d = ease(seg(T, 0.9, 1.8)); th = -gap0 * d;
+    hand = dragHand(at, T, 0.85, 1.8, 0.5, 0.5 - gap0);
+    eD = seg(T, 1.85, 2.3); done = seg(T, 2.9, 3.3);
+    const e0 = at(0, eggS * 0.5), sd = -1, ex = x + Math.max(Z * 0.12, 18), end = x + w + 10;
+    o._beam = { kind: plan.beam, C, k: kW, R: R / (kW || 1), y: e0.y, side: sd, ex, end, ph: T < 2.3 ? (T > 0.2 ? 'warn' : 'rest') : T < 3.4 ? 'fire' : 'rest', q: T < 2.3 ? seg(T, 0.2, 2.3) : seg(T, 2.3, 2.42), t, calm };
   } else if (m === 'faceoff') { // 0.8.14 fire meets frost over the egg (howact.js faceoff acts it): no ring turn, the egg just lives
     vAlpha = 0; done = seg(T, FACE_T.out + 0.5, FACE_T.out + 0.9);
   } else if (m === 'stone') {
@@ -882,8 +911,9 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     ctx.save();
     const pr = btn.r * (hand && hand.press ? 0.92 : 1);
     ctx.beginPath(); ctx.arc(btn.x, btn.y + 3, pr, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(btn.x, btn.y, pr, 0, TAU); ctx.fillStyle = btn.id === 'rooster' ? '#ffcf4a' : btn.id === 'goose' ? '#dff1ff' : '#fff4dc'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7a4a12'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(btn.x, btn.y, pr, 0, TAU); ctx.fillStyle = btn.id === 'rooster' ? '#ffcf4a' : btn.id === 'goose' ? '#dff1ff' : btn.id === 'mirror' ? '#e9e2ff' : '#fff4dc'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7a4a12'; ctx.stroke();
     if (btn.id === 'rooster') { if (o.rooster) o.rooster(ctx, btn.x, btn.y, pr * 1.3); }
+    else if (btn.id === 'mirror') mirrorArt(ctx, btn.x, btn.y, pr * 1.25, 0.35);
     else if (btn.id === 'goose') { ctx.save(); ctx.beginPath(); ctx.arc(btn.x, btn.y, pr - 1.5, 0, TAU); ctx.clip(); drawGoose(ctx, btn.x + pr * 0.05, btn.y + pr * 0.72, pr * 1.3, goosePose('waddle', 0, t)); ctx.restore(); } // her head and neck in the round button
     else drawStrikeChick(ctx, btn.id, btn.x, btn.y + pr * 0.15, pr * 1.45, t, {});
     ctx.restore();
@@ -893,11 +923,13 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     const col = PCOL[btn.id] || '#fff';
     ctx.save(); ctx.globalAlpha *= 0.9;
     if (btn.id === 'rooster' && o.rooster) o.rooster(ctx, shot.x, shot.y, Z * 0.32);
+    else if (btn.id === 'mirror') { ctx.globalAlpha = fade; mirrorArt(ctx, shot.x, shot.y, Z * 0.3, (1 - shot.k) * 6); }
     else if (btn.id === 'goose') { ctx.globalAlpha = fade; const dir = shot.dir || 1; ctx.translate(shot.x, 0); ctx.scale(dir, 1); ctx.translate(-shot.x, 0); drawGoose(ctx, shot.x, shot.y + Z * 0.16, Z * 0.42, goosePose('charge', shot.k, t)); } // she herself runs the arc, wings out
     else if (btn.m != null) { ctx.globalAlpha = fade; drawStrikeChick(ctx, btn.id, shot.x, shot.y, Z * 0.26, t, { mood: 'ready', feet: false, fog: false, wing: Math.abs(Math.sin(t * 24)), trail: 0.8, stretch: 0.18 * Math.sin(shot.k * Math.PI) }); } // the chick itself flies the arc
     else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(shot.x, shot.y, Z * 0.05, 0, TAU); ctx.fill(); ctx.globalAlpha *= 0.4; ctx.beginPath(); ctx.arc(shot.x, shot.y, Z * 0.09, 0, TAU); ctx.fill(); }
     ctx.restore();
   }
+  if (o._beam && o.beam && o._beam.ph !== 'rest' || (o._beam && o._beam.mirror && o.beam)) o.beam(ctx, o._beam); // 2026-12-13 the sweeping beam / the Mirror (main.js howBeam: the game's own beam art)
   // the win: a tick over the basket
   if (done > 0) { ctx.save(); ctx.globalAlpha *= Math.min(1, done * 2); tick(ctx, nest.x + Z * 0.27, nest.y - Z * 0.2, Z * 0.1 * (0.6 + 0.4 * ease(done))); ctx.restore(); }
   // the hand on top of everything

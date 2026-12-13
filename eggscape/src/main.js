@@ -130,7 +130,7 @@ import { cvStats, freeCanvas } from './render/cvfree.js';
 import * as CP from './coop.js'; // 0.8.25 co-op on one device: its rules
 import * as CB from './render/celebrate.js'; // 0.8.15 the celebration kit: rays, bursts, confetti, arcs, the gift box, the bag
 import { REC, recInit, recWindow, recProbe, recDue, recPre, recGo, recIll } from './recover.js';
-import { drawHowTo, howToPlan, towerPlan, chickPlan, rogueStrikePlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, gooseFor, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
+import { drawHowTo, howToPlan, towerPlan, chickPlan, rogueStrikePlan, toyPlan, floorPlan, orbPlan, chickTeach, threatWords, rulePlan, drawRuleIcon, ruleNight, RULES as TWIST_RULES, BASIC as HOWTO_BASIC, ROOSTER as HOWTO_ROOSTER, gooseFor, beamPlan, mirrorPlan, BEAM_NAME, LOOP as HOWTO_LOOP } from './render/howto.js'; // 2026-11-20: show, don't tell
 import { createWonder } from './wonder.js'; // WONDER: the bonus world (own screen, own loop) and the Extras menu screen
 import * as SQ from './side.js'; // 0.8.17: the side quests (a Wonder Vault a world, off the road on the map)
 import * as MSIDE from './render/mapside.js';
@@ -6501,7 +6501,7 @@ function coopHowCardStage(m, Q, x0, top, cw, ch, T0, calm, s, PK, live) {
 // turned over (the friend's half). T: the scene's clock (null: Calm, its key frame). Returns where its ring and nest are,
 // in page coordinates.
 function coopHowStage(b, plan, T, o, flip) {
-  const th = G.theme && G.theme.palette, ho = { rooster: allyIcon, world: howWorld(), calm: T == null, boost: drawBoosterIcon, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, zoom: 1, bare: true, ...o };
+  const th = G.theme && G.theme.palette, ho = { rooster: allyIcon, beam: howBeam, world: howWorld(), calm: T == null, boost: drawBoosterIcon, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, zoom: 1, bare: true, ...o };
   // a tall box: the stage keeps the level card's shape at its foot, the sky above it is the backdrop's own top row
   const sh = Math.min(b.h, b.w * 1.02), bx = { x: b.x, y: b.y + b.h - sh, w: b.w, h: sh };
   ctx.save();
@@ -11787,7 +11787,7 @@ function drawIntro() {
     const wideC = ui.A.w > ui.A.h * 1.15, th = G.theme && G.theme.palette, PW = POWER_WORDS[S.id] || ['', ''];
     if (!G.stkShow || G.stkShow.id !== S.id) G.stkShow = { id: S.id, t0: G.t };
     const one = (alts, fs, w) => alts.find((q) => q && ui.measure(q, fs) <= w * 0.9) || alts[alts.length - 1]; // (0.8.23, mykee: "The two nearest rings ice over" ran to the screen's edge on his phone: a line that fits only by a hair gives way to its shorter form)
-    const plan = chickPlan(S.id, '', 'snake'), ho = { rooster: allyIcon, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
+    const plan = chickPlan(S.id, '', 'snake'), ho = { rooster: allyIcon, beam: howBeam, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
     const hb0 = G.hudBottom; G.hudBottom = ui.A.y; // the page starts at the top of the safe area (drawHUD skips 'intro'), like the world's new-thing card
     try { stackCard('New chick!', (s, iw) => {
       const room = ui.A.y1 - Math.max(G.hudBottom, ui.A.y) - 30 * ui.u - (CARD_HEAD + 22) * s; // the card's column (stackCard's own sums)
@@ -11865,7 +11865,7 @@ function introStage(P, s, iw, lines = 3) {
     const I = G.introP;
     if (!save.calm && n > 1 && G.t - I.t0 >= (P[I.i % n].loop || HOWTO_LOOP)) { I.i = (I.i + 1) % n; I.t0 = G.t; }
     const plan = P[I.i % n], th = G.theme && G.theme.palette;
-    const ho = { rooster: allyIcon, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
+    const ho = { rooster: allyIcon, beam: howBeam, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
     heroDemo(plan, G.t - I.t0, x, y, w, stH, 1, ho, true); // (frame818: no box; its edges melt into the page)
     ui.record({ x, y, w, h: stH }, 'wintro:stage');
     const harmNow = plan.kind && !save.calm && (ho._phase === 'harm' || (!plan.harm && ho._pt < 1.6));
@@ -12294,6 +12294,11 @@ function lcThings(L, li, kinds) {
     add({ key: 'rule:' + rule, type: 'rule', name: p.name, words: p.cap, plan: p, bg: rule === 'dark' ? ['#3d4488', '#0b0f2e'] : ['#e2f4ff', '#6fb4e8'], art: (c, X, Y, r) => drawRuleIcon(c, rule, X, Y, r, G.t) });
   }
   if (lcThief(kinds) && G.sim && G.sim.ally && G.sim.ally.avail.includes('rooster') && !(li >= 0 && li < 4 && L.id < 5)) add({ key: 'rooster', type: 'ally', name: 'Papa Rooster', words: 'Tap: he chases thieves', plan: HOWTO_ROOSTER, art: (c, X, Y, r) => allyIcon(c, X, Y, r * 1.35) });
+  if (L.beam) { // 2026-12-13 (mykee 03:26) the sweeping beam (each world's own kind) and the Mirror Shield that answers it
+    const bk = (Array.isArray(L.beam) ? L.beam[0] : L.beam).kind || 'lava', vk = kinds.find((k) => !LC_HAZ.test(k) && VILLAIN_INFO[k] && VILLAIN_INFO[k].group !== 'hazard');
+    add({ key: 'haz:beam', type: 'hazard', name: BEAM_NAME[bk] || 'Beam', words: 'It cuts rings and eggs in its line', plan: beamPlan(bk), art: (c, X, Y, r) => beamFace(c, bk, X, Y, r) });
+    if ((L.beamMirrors ?? 1) > 0) add({ key: 'mirror', type: 'power', bg: ['#efe8ff', '#8c78d8'], name: 'Mirror Shield', words: 'Tap: the beam bounces back', plan: mirrorPlan(bk, ((k) => (/^(snake|eagle|weasel|rats|salamander)$/.test(k) ? k : 'snake'))(vk ? vk.replace(/^boss:/, '') : '')), art: (c, X, Y, r) => mirrorFace(c, X, Y, r) });
+  }
   { // 2026-12-13 (mykee 03:26: "work on all three for level card"): the Goose, there to call in every level with a snake, the eagle or a thief once the first five are behind (allyShown)
     const gk = kinds.find((k) => /^(boss:)?(snake|eagle|weasel|rats)$/.test(k));
     if (gk && G.sim && G.sim.ally && G.sim.ally.avail.includes('goose') && !(li >= 0 && li < 4 && L.id < 5)) add({ key: 'goose', type: 'ally', bg: ['#e6f4ff', '#7fb2dc'], name: 'Goose', words: 'Tap: she charges villains off', plan: gooseFor(gk.replace(/^boss:/, '')), art: (c, X, Y, r) => { const A2 = ALLY_ART; A2.drawGoose(c, X + r * 0.04, Y + r * 0.7, r * 1.3, A2.goosePose('waddle', 0, G.t)); } });
@@ -12476,7 +12481,7 @@ function drawLevelIntro1(L, acc) {
   const s = u * clamp(A.w / (390 * u), 0.82, 1), pad = 16 * u;
   const th = G.theme && G.theme.palette;
   const W0 = Math.min(A.w - 2 * pad, land ? 1180 * s : 520 * s), x0 = A.cx - W0 / 2;
-  const howOpts = (extra) => ({ rooster: allyIcon, world: howWorld(), calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark, ...extra });
+  const howOpts = (extra) => ({ rooster: allyIcon, beam: howBeam, world: howWorld(), calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark, ...extra });
   const LT = lcThings(L, G.li, kinds), faces = LT.faces, demos = LT.demos;
   const tips = (G.lcTips = {});
   const popK = (t0, d = 0.26) => (calm ? 1 : backK(clamp((st - t0) / d, 0, 1))); // a pop with overshoot (all of the opening is over by 0.45 s)
@@ -13579,32 +13584,72 @@ function drawBeams(c, sim, t, calm) {
       }
     }
     if (B.mirror) drawBeamMirror(c, B, R, t, calm);
-    // the emitter: a basalt head with a molten maw, or a crystal prism, pointing in; it glows as it charges and fires
-    const gl = c.createRadialGradient(ex + inw * 0.2, y, 0, ex + inw * 0.2, y, 0.85); gl.addColorStop(0, hot[3] + (0.75 * charge) + ')'); gl.addColorStop(1, hot[3] + '0)'); c.fillStyle = gl; c.beginPath(); c.arc(ex + inw * 0.2, y, 0.85, 0, 7); c.fill();
-    c.save(); c.translate(ex, y); c.scale(inw * 1.3, 1.3);
-    if (lava) {
-      c.fillStyle = '#2a1e1a'; c.strokeStyle = '#0c0807'; c.lineWidth = 0.035;
-      c.beginPath(); c.moveTo(-0.22, -0.3); c.lineTo(0.12, -0.24); c.lineTo(0.3, -0.1); c.lineTo(0.3, 0.1); c.lineTo(0.12, 0.24); c.lineTo(-0.22, 0.3); c.lineTo(-0.28, 0); c.closePath(); c.fill(); c.stroke();
-      c.fillStyle = '#4a3a33'; c.beginPath(); c.moveTo(-0.15, -0.22); c.lineTo(0.08, -0.17); c.lineTo(-0.02, -0.06); c.closePath(); c.fill();
-      c.strokeStyle = `rgba(255,140,40,${0.4 + 0.5 * charge})`; c.lineWidth = 0.025; c.beginPath(); c.moveTo(-0.2, 0.18); c.lineTo(0.02, 0.1); c.lineTo(0.12, 0.17); c.stroke();
-    } else if (B.kind === 'leaf') { // a seed pod, split open at the mouth
-      c.fillStyle = '#5a3a1e'; c.strokeStyle = '#24140a'; c.lineWidth = 0.035; c.beginPath(); c.ellipse(0, 0, 0.3, 0.24, 0, 0, 7); c.fill(); c.stroke();
-      c.fillStyle = '#4caf3a'; for (const d of [-1, 1]) { c.beginPath(); c.moveTo(-0.25, 0); c.quadraticCurveTo(-0.05, d * 0.42, 0.25, d * 0.12); c.quadraticCurveTo(0, d * 0.15, -0.25, 0); c.fill(); c.stroke(); }
-    } else if (B.kind === 'eel' || B.kind === 'frost') { // a conch with a sparking mouth / an ice crystal
-      const pg = c.createLinearGradient(0, -0.32, 0, 0.32); pg.addColorStop(0, B.kind === 'eel' ? '#ffe0ea' : '#ffffff'); pg.addColorStop(0.5, B.kind === 'eel' ? '#f08aa4' : '#a8dcff'); pg.addColorStop(1, B.kind === 'eel' ? '#9c3a58' : '#4a8fd0');
-      c.fillStyle = pg; c.strokeStyle = B.kind === 'eel' ? '#4a1426' : '#2a5a8a'; c.lineWidth = 0.035;
-      if (B.kind === 'eel') { c.beginPath(); c.moveTo(-0.28, -0.2); c.quadraticCurveTo(0.05, -0.38, 0.32, -0.05); c.lineTo(0.32, 0.05); c.quadraticCurveTo(0.05, 0.38, -0.28, 0.2); c.quadraticCurveTo(-0.36, 0, -0.28, -0.2); c.fill(); c.stroke(); c.beginPath(); c.moveTo(-0.15, -0.18); c.quadraticCurveTo(-0.02, 0, -0.15, 0.18); c.stroke(); }
-      else { c.beginPath(); c.moveTo(-0.25, 0); c.lineTo(0, -0.34); c.lineTo(0.32, 0); c.lineTo(0, 0.34); c.closePath(); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.moveTo(0, -0.34); c.lineTo(0.1, -0.06); c.lineTo(-0.14, -0.03); c.closePath(); c.fill(); }
-    } else {
-      const pg = c.createLinearGradient(0, -0.32, 0, 0.32); pg.addColorStop(0, '#c8b6ff'); pg.addColorStop(0.5, '#6b4fd8'); pg.addColorStop(1, '#3a2390');
-      c.fillStyle = pg; c.strokeStyle = '#1d1050'; c.lineWidth = 0.035; c.beginPath(); c.moveTo(-0.25, 0); c.lineTo(0, -0.34); c.lineTo(0.32, 0); c.lineTo(0, 0.34); c.closePath(); c.fill(); c.stroke();
-      c.fillStyle = 'rgba(240,240,255,0.65)'; c.beginPath(); c.moveTo(0, -0.34); c.lineTo(0.1, -0.06); c.lineTo(-0.14, -0.03); c.closePath(); c.fill();
-    }
-    c.fillStyle = B.dazed ? '#4a4444' : charge > 0.5 ? hot[0] : hot[2]; c.beginPath(); c.arc(0.24, 0, 0.065 + 0.06 * charge, 0, 7); c.fill();
-    c.restore();
-    if (B.dazed) for (let j = 0; j < 4; j++) { const q = (t * 0.7 + j / 4) % 1; c.fillStyle = `rgba(80,80,90,${0.55 * (1 - q)})`; c.beginPath(); c.arc(ex + inw * 0.15 + Math.sin(t * 3 + j) * 0.08, y + 0.25 + q * 1.0, 0.09 + q * 0.2, 0, 7); c.fill(); if (!calm && j < 2 && Math.sin(t * 23 + j * 4) > 0.7) { c.fillStyle = hot[1]; c.beginPath(); c.arc(ex + inw * 0.35, y + (j - 0.5) * 0.2, 0.045, 0, 7); c.fill(); } }
+    beamHead(c, B, ex, y, inw, charge, t, calm);
     c.restore();
   }
+}
+// 2026-12-13 (mykee 03:26: the beam and the Mirror on the level card) the card's beam scene (render/howto.js beamPlan,
+// mirrorPlan) with the game's own beam: P in the stage's pixels (C the ring's middle, k px per metre, y the beam's line,
+// ex its emitter at the stage's edge, end where it runs out); drawn in metres, y up, as drawBeams draws the vault's
+function howBeam(c, P) {
+  if (!P || !(P.k > 0)) return;
+  const k = P.k, B = { kind: P.kind || 'lava', half: 0.2, side: P.side }, hot = BEAM_HOT[B.kind] || BEAM_HOT.lava, inw = -P.side, t = P.t, calm = P.calm;
+  const mx = (X) => (X - P.C.x) / k, my = (Y) => (P.C.y - Y) / k, ex = mx(P.ex), y = my(P.y), end = mx(P.end);
+  c.save(); c.translate(P.C.x, P.C.y); c.scale(k, -k);
+  const charge = P.ph === 'warn' ? P.q : P.ph === 'fire' ? 1 : 0.12;
+  if (P.ph === 'warn') { const on = calm || Math.sin(t * (10 + 30 * P.q)) > -0.2; if (on) { c.setLineDash([0.18, 0.12]); c.strokeStyle = hot[3] + (0.35 + 0.5 * P.q) + ')'; c.lineWidth = 0.04 + 0.05 * P.q; c.beginPath(); c.moveTo(ex, y); c.lineTo(end, y); c.stroke(); c.setLineDash([]); } }
+  if (P.ph === 'fire') {
+    const k0 = Math.min(1, P.q || 1);
+    if (P.mirror) { const m = { x: mx(P.mirror.x), y: my(P.mirror.y) }, r = P.refl ? { x: mx(P.refl.x), y: my(P.refl.y) } : null; beamRay(c, ex + inw * 0.3, y, m.x, y, B, t, calm, k0); if (r) { beamRay(c, m.x, y, r.x, r.y, B, t + 0.37, calm, k0); beamFlare(c, r.x, r.y, 0.55, B, t); } beamFlare(c, m.x, y, 0.45, B, t); }
+    else { beamRay(c, ex + inw * 0.3, y, end, y, B, t, calm, k0); const Rm = P.R; if (Rm && Math.abs(y) < Rm && !calm) for (const sx of [-1, 1]) beamFlare(c, sx * Math.sqrt(Rm * Rm - y * y), y, 0.42, B, t); } // where it crosses the ring: the cut flares
+  }
+  if (P.mirror) { // the Mirror standing guard, leaning to send the beam on
+    const m = { x: mx(P.mirror.x), y: my(P.mirror.y) }, r = P.refl ? { x: mx(P.refl.x), y: my(P.refl.y) } : null, ix = Math.sign(m.x - ex) || 1, od = r ? Math.hypot(r.x - m.x, r.y - m.y) || 1 : 1, tilt = r ? Math.atan2((r.y - m.y) / od, ix + (r.x - m.x) / od) - Math.PI / 2 : 0, mh = 0.78, mw = 0.3;
+    c.save(); c.translate(m.x, m.y); c.rotate(tilt); c.scale(0.46, 0.46); c.fillStyle = 'rgba(200,230,255,0.16)'; c.beginPath(); c.ellipse(0, 0, mw * 1.5, mh * 1.2, 0, 0, 7); c.fill();
+    const mg = c.createLinearGradient(-mw / 2, 0, mw / 2, 0); mg.addColorStop(0, '#7d8aa0'); mg.addColorStop(0.4, '#ffffff'); mg.addColorStop(0.6, '#dfe8f6'); mg.addColorStop(1, '#5e6a82');
+    c.fillStyle = mg; c.strokeStyle = '#e8b830'; c.lineWidth = 0.07; c.beginPath(); c.roundRect(-mw / 2, -mh, mw, mh * 2, 0.12); c.fill(); c.stroke(); c.restore();
+  }
+  c.save(); c.translate(ex, y); c.scale(0.62, 0.62); c.translate(-ex, -y); beamHead(c, B, ex, y, inw, charge, t, calm); c.restore(); // (the card's camera is close: the head a size smaller)
+  c.restore();
+}
+// 2026-12-13 the level card's faces for the beam (a short stretch of it out of its emitter) and the Mirror Shield
+function beamFace(c, kind, X, Y, r) {
+  const B = { kind, half: 0.2, side: -1 }, k = r * 0.72;
+  c.save(); c.translate(X, Y); c.scale(k, -k); beamRay(c, -0.55, 0, 1.4, 0, B, G.t, save.calm, 1); beamHead(c, B, -0.75, 0, 1, 1, G.t, save.calm); c.restore();
+}
+function mirrorFace(c, X, Y, r) {
+  const mw = r * 0.36, mh = r * 1.1, g = c.createLinearGradient(X - mw / 2, 0, X + mw / 2, 0); g.addColorStop(0, '#7d8aa0'); g.addColorStop(0.4, '#ffffff'); g.addColorStop(0.6, '#dfe8f6'); g.addColorStop(1, '#5e6a82');
+  c.save(); c.translate(X, Y); c.rotate(save.calm ? 0.3 : 0.3 + 0.08 * Math.sin(G.t * 2)); c.translate(-X, -Y);
+  c.beginPath(); c.roundRect(X - mw / 2, Y - mh / 2, mw, mh, mw * 0.4); c.fillStyle = g; c.fill(); c.lineWidth = Math.max(2, r * 0.09); c.strokeStyle = '#e8b830'; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = Math.max(1.5, r * 0.05); c.beginPath(); c.moveTo(X - mw * 0.15, Y - mh * 0.32); c.lineTo(X - mw * 0.15, Y + mh * 0.12); c.stroke();
+  c.restore();
+}
+function beamHead(c, B, ex, y, inw, charge, t, calm) { // the emitter (2026-12-13: its own function, so the level card's beam scene draws the same head)
+  const lava = B.kind === 'lava', hot = BEAM_HOT[B.kind] || BEAM_HOT.lava;
+  // the emitter: a basalt head with a molten maw, or a crystal prism, pointing in; it glows as it charges and fires
+  const gl = c.createRadialGradient(ex + inw * 0.2, y, 0, ex + inw * 0.2, y, 0.85); gl.addColorStop(0, hot[3] + (0.75 * charge) + ')'); gl.addColorStop(1, hot[3] + '0)'); c.fillStyle = gl; c.beginPath(); c.arc(ex + inw * 0.2, y, 0.85, 0, 7); c.fill();
+  c.save(); c.translate(ex, y); c.scale(inw * 1.3, 1.3);
+  if (lava) {
+    c.fillStyle = '#2a1e1a'; c.strokeStyle = '#0c0807'; c.lineWidth = 0.035;
+    c.beginPath(); c.moveTo(-0.22, -0.3); c.lineTo(0.12, -0.24); c.lineTo(0.3, -0.1); c.lineTo(0.3, 0.1); c.lineTo(0.12, 0.24); c.lineTo(-0.22, 0.3); c.lineTo(-0.28, 0); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#4a3a33'; c.beginPath(); c.moveTo(-0.15, -0.22); c.lineTo(0.08, -0.17); c.lineTo(-0.02, -0.06); c.closePath(); c.fill();
+    c.strokeStyle = `rgba(255,140,40,${0.4 + 0.5 * charge})`; c.lineWidth = 0.025; c.beginPath(); c.moveTo(-0.2, 0.18); c.lineTo(0.02, 0.1); c.lineTo(0.12, 0.17); c.stroke();
+  } else if (B.kind === 'leaf') { // a seed pod, split open at the mouth
+    c.fillStyle = '#5a3a1e'; c.strokeStyle = '#24140a'; c.lineWidth = 0.035; c.beginPath(); c.ellipse(0, 0, 0.3, 0.24, 0, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = '#4caf3a'; for (const d of [-1, 1]) { c.beginPath(); c.moveTo(-0.25, 0); c.quadraticCurveTo(-0.05, d * 0.42, 0.25, d * 0.12); c.quadraticCurveTo(0, d * 0.15, -0.25, 0); c.fill(); c.stroke(); }
+  } else if (B.kind === 'eel' || B.kind === 'frost') { // a conch with a sparking mouth / an ice crystal
+    const pg = c.createLinearGradient(0, -0.32, 0, 0.32); pg.addColorStop(0, B.kind === 'eel' ? '#ffe0ea' : '#ffffff'); pg.addColorStop(0.5, B.kind === 'eel' ? '#f08aa4' : '#a8dcff'); pg.addColorStop(1, B.kind === 'eel' ? '#9c3a58' : '#4a8fd0');
+    c.fillStyle = pg; c.strokeStyle = B.kind === 'eel' ? '#4a1426' : '#2a5a8a'; c.lineWidth = 0.035;
+    if (B.kind === 'eel') { c.beginPath(); c.moveTo(-0.28, -0.2); c.quadraticCurveTo(0.05, -0.38, 0.32, -0.05); c.lineTo(0.32, 0.05); c.quadraticCurveTo(0.05, 0.38, -0.28, 0.2); c.quadraticCurveTo(-0.36, 0, -0.28, -0.2); c.fill(); c.stroke(); c.beginPath(); c.moveTo(-0.15, -0.18); c.quadraticCurveTo(-0.02, 0, -0.15, 0.18); c.stroke(); }
+    else { c.beginPath(); c.moveTo(-0.25, 0); c.lineTo(0, -0.34); c.lineTo(0.32, 0); c.lineTo(0, 0.34); c.closePath(); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.moveTo(0, -0.34); c.lineTo(0.1, -0.06); c.lineTo(-0.14, -0.03); c.closePath(); c.fill(); }
+  } else {
+    const pg = c.createLinearGradient(0, -0.32, 0, 0.32); pg.addColorStop(0, '#c8b6ff'); pg.addColorStop(0.5, '#6b4fd8'); pg.addColorStop(1, '#3a2390');
+    c.fillStyle = pg; c.strokeStyle = '#1d1050'; c.lineWidth = 0.035; c.beginPath(); c.moveTo(-0.25, 0); c.lineTo(0, -0.34); c.lineTo(0.32, 0); c.lineTo(0, 0.34); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(240,240,255,0.65)'; c.beginPath(); c.moveTo(0, -0.34); c.lineTo(0.1, -0.06); c.lineTo(-0.14, -0.03); c.closePath(); c.fill();
+  }
+  c.fillStyle = B.dazed ? '#4a4444' : charge > 0.5 ? hot[0] : hot[2]; c.beginPath(); c.arc(0.24, 0, 0.065 + 0.06 * charge, 0, 7); c.fill();
+  c.restore();
+  if (B.dazed) for (let j = 0; j < 4; j++) { const q = (t * 0.7 + j / 4) % 1; c.fillStyle = `rgba(80,80,90,${0.55 * (1 - q)})`; c.beginPath(); c.arc(ex + inw * 0.15 + Math.sin(t * 3 + j) * 0.08, y + 0.25 + q * 1.0, 0.09 + q * 0.2, 0, 7); c.fill(); if (!calm && j < 2 && Math.sin(t * 23 + j * 4) > 0.7) { c.fillStyle = hot[1]; c.beginPath(); c.arc(ex + inw * 0.35, y + (j - 0.5) * 0.2, 0.045, 0, 7); c.fill(); } }
 }
 function drawBeamMirror(c, B, R, t, calm) { // the Mirror Shield: flies in on an arc from below the vault, spinning, then stands guard
   const sd = B.side, age = B.mirror.age, q = Math.min(1, age / 0.7), e = 1 - (1 - q) * (1 - q) * (1 - q);
