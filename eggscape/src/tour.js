@@ -103,7 +103,7 @@ export function featPick(save, ctx = {}) {
 // INVITE.coop.from. "Later" brings it back after INVITE[k].again more finished levels, INVITE[k].max times in all; one
 // card a session, INVITE.gap finished levels at least between any two. Once he has opened it himself, never again: from
 // then on the feature finger (FEAT, 'coop' on the home page) points at it now and then when he leaves it alone.
-export const INVITE = { shop: { from: 7, again: 5, max: 3 }, coop: { from: 8, again: 5, max: 3 }, gap: 2 };
+export const INVITE = { shop: { from: 7, again: 5, max: 5 }, coop: { from: 8, again: 5, max: 5 }, gap: 2 }; // (2026-12-13: five times at most, was three: the road is 111 levels now)
 const invS = (save) => { const v = save && save.inv && typeof save.inv === 'object' ? save.inv : {}; const one = (o) => ({ n: Math.max(0, Math.floor(Number(o && o.n) || 0)), at: Math.max(0, Math.floor(Number(o && o.at) || 0)) }); return { shop: one(v.shop), coop: one(v.coop), last: Math.max(-1e9, Math.floor(Number(v.last) || -1e9)) }; };
 export const inviteState = invS;
 // which card now, or null. ctx: { screen, busy, sessDone (a card already came this session), won (road levels won),

@@ -1194,13 +1194,13 @@ function drawDeal(ui, ctx, D, x, y, w, h, s, t, st) {
   }
   ui.text(it.name, tx + tw / 2, ay + a * 0.2, { size: nameS, align: 'center', maxW: tw, color: C.ink, tag: 'store:name:deal' });
   // the normal price, struck through, then the deal price, both with a coin
-  const ps = 17 * s, wasS = String(D.was), nowS = String(D.price), ww = ui.measure(wasS, ps * 0.85), nw = ui.measure(nowS, ps * 1.15), cr = ps * 0.5, gap = 12 * s;
+  const ps = 17 * s, wasS = String(D.was), nowS = String(D.price), ww = ui.measure(wasS, 13 * s), nw = ui.measure(nowS, 18.5 * s), cr = ps * 0.5, gap = 12 * s;
   const tot = cr * 2 + 4 * s + ww + gap + cr * 2 + 4 * s + nw; let px = tx + tw / 2 - tot / 2; const py = ay + a * 0.53;
   drawCoin(ctx, px + cr, py, cr * 0.85, t); px += cr * 2 + 4 * s;
-  ui.text(wasS, px, py, { size: ps * 0.85, color: 'rgba(110,70,30,0.75)', tag: 'store:dealwas' });
+  ui.text(wasS, px, py, { size: 13 * s, color: 'rgba(110,70,30,0.75)', tag: 'store:dealwas' });
   ctx.strokeStyle = '#e8402e'; ctx.lineWidth = 2.5 * s; ctx.beginPath(); ctx.moveTo(px - 2 * s, py + 3 * s); ctx.lineTo(px + ww + 2 * s, py - 3 * s); ctx.stroke(); px += ww + gap;
   drawCoin(ctx, px + cr, py, cr, t); px += cr * 2 + 4 * s;
-  ui.num(nowS, px, py, { size: ps * 1.15, tag: 'store:dealnow' });
+  ui.num(nowS, px, py, { size: 18.5 * s, tag: 'store:dealnow' }); // 2026-12-13 three type sizes a page (lint819 FONTS): small 11.5-13, the names' 13-13.5, the numbers' 18-19
   ui.text(OFF_TAG + ' today', tx + tw / 2, ay + a * 0.85, { size: 13.5 * s, align: 'center', maxW: tw, color: '#c0392b', tag: 'store:dealoff' });
   const ok = st.wallet.coins >= D.price;
   ui.button('deal:buy', nowS, x + p, y + fh - p - bh, w - 2 * p, bh, { kind: ok ? 'primary' : 'off', icon: coinIcon(t), size: 19 * s, shimmer: ok && !ui.calm });
@@ -1262,7 +1262,7 @@ const TILE_HUES = ['#7fc3ff', '#ff9f8a', '#9be37a', '#ffd36a', '#c7a0ff', '#7fe0
 const BOOST_HUE = { stone: '#aab4be', golden: '#ffd24a', time: '#ff9f5a', rewind: '#7fb3ff', sponge: '#f2e06a', nest: '#e0b878', snips: '#9fdc8a' };
 const ITEM_HUE = { ally: '#ff8a72', goldhour: '#ffc74a', skip: '#8ac4ff' };
 
-const perkFit = (ui, line, room, s) => fitWrap(ui, line, room, 2, 10.5 * s, 8.5 * s);
+const perkFit = (ui, line, room, s) => fitWrap(ui, line, room, 2, 11.5 * s, 9.5 * s); // 2026-12-13 the badges' size (lint819 FONTS: three sizes a page)
 // a tile's lower stack (0.8.18): the one gap between the name, the power chip and the price chip; the power chip's height
 // (two lines always), its icon and inset; the room its words have
 const TILE_GAP = 5, PERK_H = 32, PERK_IC = 18, PERK_IN = 4, PERK_X = 4; // PERK_X: the chip's inset from the tile's sides
@@ -1322,7 +1322,7 @@ function drawTile(ui, ctx, item, x, y, w, h, s, t) {
   const fill = B.keepFace ? '#fffaf0' : B.disabled ? '#b8ad9e' : coinChip ? (ok ? '#3eb42d' : '#a09383') : B.kind === 'gold' ? '#f6a21b' : B.kind === 'secondary' ? '#3a80ea' : B.kind === 'ad' ? '#7a48e8' : B.kind === 'off' ? '#a09383' : '#3eb42d';
   ui.roundRect(cx0, cy0, cwid, chipH, chipH / 2); ctx.fillStyle = fill; ctx.fill();
   ctx.lineWidth = 1.5 * s; ctx.strokeStyle = B.keepFace ? 'rgba(47,143,42,0.6)' : 'rgba(30,15,5,0.45)'; ctx.stroke();
-  const ls = 14.5 * s, lw = ui.measure(B.label, ls), icoW = coinChip || B.keepFace ? ls * 1.15 : B.ad ? ls * 1.45 : 0;
+  const ls = 13 * s, lw = ui.measure(B.label, ls), icoW = coinChip || B.keepFace ? ls * 1.15 : B.ad ? ls * 1.45 : 0;
   // a half-price ticket in hand: the old price, small and struck through, stands before the new one
   const TK = item.ticket && coinChip && !item.trying ? item.ticket : null, ws = ls * 0.8, wasW = TK ? ui.measure(String(TK.was), ws) + 7 * s : 0, tx = x + w / 2 - (lw + icoW + wasW) / 2 + wasW;
   if (TK) {
@@ -1715,7 +1715,8 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
       cy0 = Math.max(stage.y + 24 * s, aT - 4 * s - chH); if (cy0 + chH <= aT - 4 * s) break;
     }
     const lz = (fl - F0 - FD) / 0.32, bump = !calm && lz >= 0 && lz < 1 ? Math.sin(lz * Math.PI) : 0;
-    ui.text('IN YOUR BAG', cx0, cy0 - 9 * s, { size: 11 * s, color: '#ffe9a0', still: true, tag: 'store:bagcap' });
+    ui.text('IN YOUR BAG', cx0, cy0 - 12.5 * s, { // (2026-12-13: 6 px clear of its chip, lint819 CROWD)
+      size: 11 * s, color: '#ffe9a0', still: true, tag: 'store:bagcap' });
     ctx.save(); ctx.translate(cx0 + cw / 2, cy0 + chH / 2); ctx.scale(1 + 0.08 * bump, 1 + 0.08 * bump); ctx.translate(-(cx0 + cw / 2), -(cy0 + chH / 2));
     ui.roundRect(cx0, cy0, cw, chH, chH / 2); ctx.fillStyle = 'rgba(30,14,60,0.82)'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = bump > 0 ? `rgba(255,226,110,${0.6 + 0.4 * bump})` : 'rgba(255,214,120,0.6)'; ctx.stroke();
     const bx = cx0 + 12 * s + bs / 2, by = cy0 + chH / 2 - 1 * s;
@@ -2473,7 +2474,7 @@ function drawStore1(ui, ctx, W, H, state) {
   // coin, number and "+" are one group, centred in the button (as wide as its widest digits: it does not jitter while it rolls)
   const balW = ui.measure(String(wallet.coins).replace(/\d/g, '0'), balSize), cr = 11.5 * hs, pr = 9 * hs, grpW = 2 * cr + 6 * hs + balW + (state.early ? 0 : 7 * hs + 2 * pr); // (0.8.19: before level 3 is won the balance has no "+": nothing is sold)
   const coinW = Math.max(96 * hs, grpW + 24 * hs);
-  ui.pageHeader(P, { back: 'back', left2: { id: 'home', icon: ICON.home }, title: 'Shop', color: '#f0a01c', tag: 'store:title', right: { w: coinW, draw: (bx, by, bw, bh) => {
+  ui.pageHeader(P, { back: 'back', left2: { id: 'home', icon: ICON.home }, title: 'Shop', size: 22 * hs, color: '#f0a01c', tag: 'store:title', right: { w: coinW, draw: (bx, by, bw, bh) => {
     ui.button('store:coins', '', bx, by, bw, bh, { kind: 'gold', shimmer: coinFl > 0, iconS: 1, size: balSize, icon: (c, X, Y) => {
       const gx = X - grpW / 2;
       drawCoin(c, gx + cr, Y, cr * (1 + 0.15 * coinFl), t);
@@ -2662,7 +2663,7 @@ function drawStore1(ui, ctx, W, H, state) {
     draw();
     if (y < vt || y + h > vb) {
       ui.rects.length = n0;
-      for (let k = ui.buttons.length - 1; k >= nb; k--) { const b = ui.buttons[k], t2 = Math.max(b.y, vt), b2 = Math.min(b.y + b.h, vb); if (b2 - t2 < 8 * s) ui.buttons.splice(k, 1); else { b.r0 = b.r0 || { x: b.x, y: b.y, w: b.w, h: b.h }; b.y = t2; b.h = b2 - t2; } } // (r0: its size before the window cut it, for the layout checker)
+      for (let k = ui.buttons.length - 1; k >= nb; k--) { const b = ui.buttons[k], t2 = Math.max(b.y, vt), b2 = Math.min(b.y + b.h, vb); if (b2 - t2 < 8 * s || (b2 - t2 < b.h - 0.5 && b2 - t2 < 44 * ui.u)) ui.buttons.splice(k, 1); else { b.r0 = b.r0 || { x: b.x, y: b.y, w: b.w, h: b.h }; b.y = t2; b.h = b2 - t2; } } // (r0: its size before the window cut it, for the layout checker; 2026-12-13 what shows of a cut button under a finger's width takes no tap, as on the map)
     }
   };
   const x0 = OX + AW / 2 - cw / 2;

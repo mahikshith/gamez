@@ -166,6 +166,7 @@ export function planStops(L, w, LMSw, slots = LMSw.map((_, i) => i)) {
           if (hitsPlaque(i, bx0, bx1, fy - S.top * d, fy + 6 * d)) continue;
           if (sign2 && bx0 < sign2.x1 && bx1 > sign2.x0 && fy - S.top * d * 0.86 < sign2.y1) continue; // the next world's sign stands just above
           if (gb && bx0 < gb.x1 && bx1 > gb.x0 && fy - S.top * d * 0.86 < gb.y1 && fy > gb.y0) continue; // (2026-12-12) and its gate's board
+          if (bx0 < st.x + L.stopR * 1.1 + 6 * u && bx1 > st.x - L.stopR * 1.1 - 6 * u && fy - S.top * d * 0.86 < st.y + L.stopR && fy > st.y - L.stopR * 1.6) continue; // (2026-12-13: its own stop's nest too: the windmill's sails touched level 4's nest on a tablet)
           if (hitsLm(bx0, bx1, fy - S.top * d * 0.86, fy) || hitsChest(bx0, bx1, fy - S.top * d, fy) || hitsHen(st, bx0 + 8 * d, bx1 - 8 * d, fy - S.top * d * 0.86, fy)) continue; // 0.8.17: six stops a band sit closer; keep clear of the landmarks placed below
           best = { x, y: fy, d, sc, side: s, flip: s !== pf };
         }

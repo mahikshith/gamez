@@ -493,7 +493,8 @@ export class UI {
   pageHeader(P, o = {}) {
     const { s, x, y, w, h } = P, g = 8 * s, tail = 16 * s;
     const rightW = o.right ? o.right.w : 0;
-    const tw0 = o.title ? this.measure(o.title, 25 * s) : 0, need = tw0 + 48 * s, want = Math.max(150 * s, need);
+    const TS = o.size || 25 * s; // o.size: a page whose type runs smaller keeps its title in its own top size (the shop: lint819 FONTS)
+    const tw0 = o.title ? this.measure(o.title, TS) : 0, need = tw0 + 48 * s, want = Math.max(150 * s, need);
     const room = (leftW) => w - 2 * (Math.max(leftW, rightW) + g + tail); // centred on the column
     const span = (leftW) => w - leftW - rightW - 2 * (g + tail); // between the left buttons and the right slot
     // the second left button stays while it costs the title nothing (the right slot is as wide anyway and the title is
@@ -513,7 +514,7 @@ export class UI {
       rw = Math.max(60 * s, Math.min(want, span(leftW)));
       cx = Math.max(L + rw / 2, Math.min(x + w / 2, R - rw / 2));
     }
-    const size = Math.min(25 * s, 25 * s * Math.max(0.3, (rw - 24 * s) / tw0));
+    const size = Math.min(TS, TS * Math.max(0.3, (rw - 24 * s) / tw0));
     this.ribbon(o.title, cx, y + 2 * s, rw, h - 6 * s, { s, color: o.color, size, tag: o.tag });
     return { two, ribL: cx - rw / 2 - tail, ribR: cx + rw / 2 + tail };
   }

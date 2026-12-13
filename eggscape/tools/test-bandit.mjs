@@ -59,7 +59,7 @@ const until = (sim, ph, secs = 30) => { run(sim, secs, null, (s) => s.band.ph ==
 {
   ok(L6 && L6.boss === 'raccoon' && L6.bossFight && L6.bossFight.kind === 'raccoon' && L6.raccoon, 'level 6 is Bandit\'s boss level (boss, bossFight, his own key)');
   ok(/turn/i.test(L6.tip) && L6.intro && /turn/i.test(L6.intro.line) && !/pinch/i.test(L6.intro.line + L6.tip) && L6.intro.line.split(' ').length <= 6, 'the level card says the counter in a few words: ' + L6.intro.line);
-  const T = bossTreasure(6);
+  const T = bossTreasure(from60(6));
   ok(T && T.coins > 0 && BOOSTERS[T.booster] && T.charges === 1, `his chest: ${T && T.coins} coins, a ${T && T.booster} booster and a charge`);
   const sim = setup();
   const g = sim.bandGeo(), nl = sim.nestX0 - sim.nestW / 2;

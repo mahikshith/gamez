@@ -33,9 +33,12 @@ export function worldPlay(k) {
   return { wins, chests, boss, side, total: wins + chests + boss + side };
 }
 // the table: the toll in front of world k+1, in typical wins (to 0.05), for k = 0 .. WORLD_N - 2
+// 2026-12-12 (the 111-level road: the Farm holds 15 levels, the Wild Woods 16, the others 10): a world's play is counted
+// as a ten-level world's (its coins a level x 10), so the long first worlds do not price world 2 and 3 above the rest;
+// and the toll never falls along the road (each at least the one before: a later world is never cheaper to enter)
 export function tollTable() {
-  const W = M.typicalWin();
-  return Array.from({ length: WORLD_N - 1 }, (_, k) => Math.round((M.TOLL.share * worldPlay(k).total * 20) / W) / 20);
+  const W = M.typicalWin(); let top = 0;
+  return Array.from({ length: WORLD_N - 1 }, (_, k) => { const t = Math.round((M.TOLL.share * (worldPlay(k).total * 10) / sizeOf(k) * 20) / W) / 20; top = Math.max(top, t); return top; });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

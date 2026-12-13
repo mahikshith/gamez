@@ -17,8 +17,9 @@
 //     SPIN.loan levels (his first taste of the looks), and the first pull of every day wins a small prize (small coins
 //     or a booster). The Prizes and Odds page says both, and why the real share of winning pulls is better than the
 //     stated one;
-//   - the odds are fixed, the same for every player, and shown (odds(): the villains' row and every prize);
-//   - a roll is one uniform draw; nothing about the player (purse, spend, mood) changes it;
+//   - the odds are shown (oddsFor(save): the villains' row and every prize, as they stand for HIM). 2026-12-13: the big
+//     rows follow his journey (luck(): reach, stars, today's chosen videos), never his purse, spend or purchases;
+//   - a roll is one uniform draw; nothing about his money (purse, spend, purchases) changes it;
 //   - no timer anywhere: a spin never expires.
 //
 // How spins are earned: by progress only (mykee: "as the user keeps progressing levels one by one it should be like an
@@ -38,7 +39,7 @@
 //   - how big the prizes are: tier(save) grows with the world reached and multiplies the coin slices (the wheel shows
 //     the real amounts);
 //   - when the wheel is shown (main.js asks brain.gate).
-// What it may never change: the odds. Not by purse, spend, mood or anything else about the player.
+// What it may never change: the odds by money. (2026-12-13: the big rows by his journey only, luck() below.)
 //
 //   - a cheer-up spin (mykee: "when the user feels down and cannot win a level and tried at least three times, we could
 //     show it so that they feel great"): the third loss in a row on a level banks one free spin, once per level, at
@@ -47,7 +48,7 @@
 // save.spin = { wins, bank, sure (banked spins that are cheer-up spins), miss (villain rows in a row just now),
 //   again (unused since 0.8.16, kept 0), t: { day, ad, coin, played, steps, cheer, retry, pulls (pulls today) },
 //   n, cheered: [levelId, ...], kept: ['skin:dino', ...] (things to keep won here: never twice) }   (state() makes any save safe)
-import { firstOf } from './road.js'; // 0.8.17: sixty levels, six a world
+import { firstOf, ROAD_N } from './road.js'; // 0.8.17: sixty levels, six a world (2026-12-13: ROAD_N, the whole road, for luck())
 import { FAUCETS, shopPrice } from './engine/mint.js'; // 0.8.17: the coin prizes and the wheel's sizes live in the Mint
 import { BOOSTERS, BOOSTER_ORDER, HEN_SKINS, HEN_SKIN_ORDER, CHICK_IDS, CHICK_PRICES, ITEMS, CHARGE_ITEM, GIFT_MAX, GIFT_FULL, MAX_CHARGES, MAX_TICKETS, COUPON, couponHeld, unlockables, giftBooster, sanitizeWallet, ownedCount, ownsHenSkin, ownsChick, SKINS, SKIN_ORDER, ownsSkin } from './economy.js';
 import { dirState, startLoan } from './director.js'; // 2026-12-04: a skin loan is worn like a free try (the Director's trial)
@@ -97,6 +98,28 @@ export const STAGES = 4;
 export const TABLES = Object.fromEntries(Object.entries(STAGE_W).map(([k, W]) => [k, Object.keys(ROW).filter((id) => W[id]).map((id) => ({ id, ...ROW[id], w: W[id] }))]));
 export const table = (st = STAGES) => TABLES[Math.max(1, Math.min(STAGES, Math.floor(st) || STAGES))];
 export const TABLE = TABLES[STAGES]; // the whole wheel (the last stage): every row there is
+// 2026-12-13 LUCK (mykee 00:05: "make it extremely rare ... lucky spin should depend on many factors like ads watched per
+// day, player journey, how are they playing the game ... if they really unlocked the entire game then it's all right").
+// The big rows (RARE.ids: the egg skin to keep, the hen outfit or chick to keep, the big coin row) come at their stage's
+// stated weight only to a player who has opened the whole road; before that at luck() of it, the rest going to the small
+// coins and the booster. luck() reads the JOURNEY only: how far along the road (reach), how well he plays it (his stars
+// on the levels won), and the videos he chose today (up to RARE.vids). Never coins, purchases, Premium or spend: odds that
+// rise with money paid are the loot-box pattern stores and regulators refuse. The odds page shows HIS odds (wheel(save)).
+export const RARE = { ids: ['rs', 'rare', 'c3'], floor: 0.1, reach: 0.3, play: 0.1, vids: 3, vid: 0.1, cap: 0.5 };
+export function luck(save, o = {}) {
+  const un = Math.max(1, Math.floor(Number(save && save.unlocked) || 1));
+  if (un > ROAD_N) return 1; // the whole road open: the stated weights
+  const st = (save && save.stars) || {}, won = Object.keys(st).filter((k) => /^\d+$/.test(k) && st[k] > 0), avg = won.length ? won.reduce((a, k) => a + Math.min(3, st[k]), 0) / (won.length * 3) : 0;
+  const v = Math.max(0, Math.min(RARE.vids, Math.floor(Number(o.videos) || 0)));
+  return Math.min(RARE.cap, RARE.floor + RARE.reach * ((un - 1) / ROAD_N) + RARE.play * avg + RARE.vid * (v / RARE.vids));
+}
+// the table of one save's pulls: the stage's rows, the big ones at luck() of their weight (the weights still add to 100)
+export function tableFor(save, o = {}) {
+  const T = table(stage(save)), k = luck(save, o); if (k >= 1) return T;
+  let freed = 0; const out = T.map((q) => { if (!RARE.ids.includes(q.id)) return { ...q }; const w = q.w * k; freed += q.w - w; return { ...q, w }; });
+  const c = out.find((q) => q.id === 'c1'), b = out.find((q) => q.id === 'b1'); c.w += freed / 2; b.w += freed / 2;
+  return out;
+}
 export const WARD = { secs: 3, max: 3, share: 0.3 }; // 2026-12-11: the Scarecrow is 6 s now, a head start half of it; its worth stays 0.3 of a Scarecrow's price (as when it was 6 s of 20)
 export const wardsHeld = (wallet, who) => Math.max(0, Math.min(WARD.max, Math.floor(Number(((wallet && wallet.wards) || {})[who]) || 0)));
 const TOTAL = 100; // every stage's weights add up to this (tools/test-spin.mjs)
@@ -110,8 +133,9 @@ export const hitRate = () => { let n = 0; for (let k = 0; k <= SPIN.missRow; k++
 // st: the stage (1..4; left out: the whole wheel). It reads the stage only: never the purse, a purchase or a video.
 export const odds = (st = STAGES) => [...table(st).map((s) => ({ id: s.id, kind: s.kind, n: s.n, pct: ((s.w * 100) / TOTAL) * (1 - MISS) })), { ...VILLAIN, pct: SPIN.miss }];
 // the wheel as drawn for this save: [{ id, kind, n (coins already x tier), pct }]
-export const strip = (save) => wheel(save).filter((o) => o.kind !== 'ward'); // the reels' tiles: every prize and the villain (three of him are the ward's row)
-export const wheel = (save) => odds(stage(save)).map((o) => (o.kind === 'coins' ? { ...o, n: Math.round((o.n * coinX(save)) / 5) * 5 } : o));
+export const strip = (save, o = {}) => wheel(save, o).filter((o) => o.kind !== 'ward'); // the reels' tiles: every prize and the villain (three of him are the ward's row)
+export const oddsFor = (save, o = {}) => [...tableFor(save, o).map((s) => ({ id: s.id, kind: s.kind, n: s.n, pct: ((s.w * 100) / TOTAL) * (1 - MISS) })), { ...VILLAIN, pct: SPIN.miss }]; // (his odds: luck() of the big rows)
+export const wheel = (save, o = {}) => oddsFor(save, o).map((o) => (o.kind === 'coins' ? { ...o, n: Math.round((o.n * coinX(save)) / 5) * 5 } : o));
 // each slice's arc on the wheel as fractions of a turn, clockwise from the top: [{ id, a0, a1 }]
 // ---- the reels (render/slot.js draws them): // each reel carries the same prizes in an order of its own, so the three never run side by side in step. The order is
 // a stride through the prizes; 2026-12-04: the stride is one that shares no factor with how many there are (the Spin's
@@ -184,14 +208,14 @@ export function ways(save, dayStr) {
 
 // one uniform draw over the prizes' weights: rand() in [0, 1). Returns the prize's row.
 export function roll(rand = Math.random, st = STAGES) {
-  const T = table(st);
+  const T = Array.isArray(st) ? st : table(st); // (st: a stage, or one player's table: tableFor)
   let x = Math.min(0.999999, Math.max(0, rand())) * TOTAL;
   for (const s of T) { if (x < s.w) return s; x -= s.w; }
   return T[T.length - 1];
 }
 // the first pull of a day: a small prize, small coins or a booster in the share their weights have at this stage
 export function rollSmall(x, st = STAGES) {
-  const T = table(st), c = T.find((q) => q.id === 'c1'), b = T.find((q) => q.id === 'b1');
+  const T = Array.isArray(st) ? st : table(st), c = T.find((q) => q.id === 'c1'), b = T.find((q) => q.id === 'b1');
   return Math.min(0.999999, Math.max(0, x)) * (c.w + b.w) < c.w ? c : b;
 }
 // the egg skin a loan lends: one he does not own and has not worn on a try yet (else any he does not own); none while
@@ -219,7 +243,7 @@ export function prizeFor(slice, wallet, rand = Math.random, x = 1, ctx = {}) {
   }
   if (slice.kind === 'keepskin') { // an egg skin to KEEP: one not owned and never won here; none left: coins
     const kept = (ctx && ctx.kept) || [], pool = SKIN_ORDER.filter((id) => SKINS[id].price > 0 && SKINS[id].trail == null && !ownsSkin(wallet, id) && !kept.includes('skin:' + id));
-    if (!pool.length) return { id: slice.id, kind: 'coins', n: SPIN.rareCoins, name: `${SPIN.rareCoins} coins`, worth: SPIN.rareCoins, rare: true };
+    if (!pool.length) return rareCoinsOf(slice, x);
     const id = pick(pool); return { id: slice.id, kind: 'skin', n: 1, item: id, name: SKINS[id].name, worth: SKINS[id].price, rare: true };
   }
   if (slice.kind === 'charge') return { id: slice.id, kind: 'charge', n: slice.n, name: CHARGE_ITEM.name, worth: CHARGE_ITEM.price * slice.n };
@@ -239,9 +263,12 @@ export function prizeFor(slice, wallet, rand = Math.random, x = 1, ctx = {}) {
   const hens = HEN_SKIN_ORDER.filter((h) => !HEN_SKINS[h].premium && HEN_SKINS[h].price > 0 && !ownsHenSkin(wallet, h) && !kept.includes('hen:' + h));
   const chicks = CHICK_IDS.filter((c) => !ownsChick(wallet, c) && !kept.includes('chick:' + c));
   const pool = [...hens.map((h) => ({ kind: 'hen', item: h, name: HEN_SKINS[h].name, worth: HEN_SKINS[h].price })), ...chicks.map((c) => ({ kind: 'chick', item: c, name: c, worth: CHICK_PRICES[c] }))];
-  if (!pool.length) return { id: slice.id, kind: 'coins', n: SPIN.rareCoins, name: `${SPIN.rareCoins} coins`, worth: SPIN.rareCoins, rare: true };
+  if (!pool.length) return rareCoinsOf(slice, x);
   return { id: slice.id, n: 1, rare: true, ...pick(pool) };
 }
+// 2026-12-13: nothing rare left to win (he owns it all): the big coin row's coins, never a lump past it (it was 1500
+// coins flat: a payer who owned everything could pass the Mint's day ceiling on it)
+const rareCoinsOf = (slice, x) => { const n = Math.round((FAUCETS.spin.coins[2] * x) / 5) * 5; return { id: slice.id, kind: 'coins', n, name: `${n} coins`, worth: n, rare: true, instead: 'rare' }; };
 // put a prize into a wallet (a full stack pays its coin price instead, so a winning pull is never empty)
 export function grant(wallet, P) {
   const w = sanitizeWallet(wallet);
@@ -277,7 +304,7 @@ export function spin(save, how, dayStr, rand = Math.random, ctx = {}) {
   // 2026-12-04 (rules sections 1 and 4): the very first pull ever lends an egg skin (the first taste of the looks); the
   // first pull of every other day wins a small prize (small coins or a booster); every other pull is the stage's roll
   const st = stage(save), y = sure ? x : x / (1 - MISS), loan = loanPick(save, rand), cx = { ...ctx, loan, kept: S.kept };
-  let slice = first && loan ? TABLE.find((q) => q.id === 'ln') : first || daily ? rollSmall(y, st) : roll(() => y, st), prize = prizeFor(slice, save.wallet, rand, coinX(save), cx);
+  let slice = first && loan ? TABLE.find((q) => q.id === 'ln') : first || daily ? rollSmall(y, st) : roll(() => y, tableFor(save, { videos: ctx && ctx.videos })), prize = prizeFor(slice, save.wallet, rand, coinX(save), cx);
   // 2026-12-04 the Mint's day ceiling (engine/mint.js DAY, freePay): ctx.room = the coins still free today. A coin prize
   // bigger than that is a booster instead (the reels line up on the booster's row, and the odds page says so), and no
   // pull ever pays coins past it (a full bag's gift share included). The roll itself is the same for everyone.

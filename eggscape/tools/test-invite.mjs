@@ -15,8 +15,10 @@ ok(TR.invitePick(s, C(8)) === null, 'right after a card: no second one');
 s.feat.n += 2; ok(TR.invitePick(s, C(10)) === 'coop', 'two levels later the other card may come');
 TR.inviteMark(s, 'coop'); s.feat.n += 3; ok(TR.invitePick(s, C(13, { shopOpened: true })) === null, '"Later" on co-op: not back before five more levels');
 s.feat.n += 2; ok(TR.invitePick(s, C(15, { shopOpened: true })) === 'coop', 'five levels later it comes back');
-const m = mk(8); for (let i = 0; i < 3; i++) { TR.inviteMark(m, 'coop'); m.feat.n += 6; }
-ok(TR.invitePick(m, C(30, { shopOpened: true })) === null, 'three times at most, then only the feature finger');
+const m = mk(8); for (let i = 0; i < TR.INVITE.coop.max - 1; i++) { TR.inviteMark(m, 'coop'); m.feat.n += 6; }
+ok(TR.invitePick(m, C(40, { shopOpened: true })) === 'coop', `still asked after ${TR.INVITE.coop.max - 1} times (2026-12-13: five at most on the 111-level road)`);
+TR.inviteMark(m, 'coop'); m.feat.n += 6;
+ok(TR.INVITE.coop.max === 5 && TR.invitePick(m, C(50, { shopOpened: true })) === null, 'five times at most, then only the feature finger');
 ok(TR.FEAT.keys.includes('coop') && TR.FEAT.screens.includes('title'), 'the feature finger points at Co-op on the home page now and then');
 console.log(bad ? `${bad} FAILED` : 'all ok');
 process.exit(bad ? 1 : 0);

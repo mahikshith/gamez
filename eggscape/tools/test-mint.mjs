@@ -12,7 +12,7 @@ import { HARD_IDS } from '../src/sim/sim.js';
 import { bossOf } from '../src/road.js';
 import { worldOfId } from '../src/road.js'; // 0.8.17 bandit
 import { purse, owning, town, life, crowd, PERSONAS, PER_ENV, CATALOGUE, envOpen } from './sim-players.mjs';
-import { START } from '../src/road.js'; // 2026-12-12: uneven worlds (PER_ENV above is START too)
+import { START, from60, sizeOf } from '../src/road.js'; // 2026-12-12: uneven worlds (PER_ENV above is START too)
 import { tollTable, worldPlay } from './toll-table.mjs';
 import * as SQ from '../src/side.js';
 let bad = 0;
@@ -88,7 +88,8 @@ E.setPlatform(false);
 
 // ---- 4. the purse along the way
 {
-  const all = purse({ all: true }), none = purse({ all: false }), chick = Math.min(...E.CHICK_IDS.map((id) => E.CHICK_PRICES[id]));
+  const P10 = from60(10), AT = [5, 10, 12, 20, 30, P10, LEVELS.length], all = purse({ all: true, at: AT }), none = purse({ all: false, at: AT }), // (P10: four levels into world 2, where level 10 stood on the 60-level road)
+    chick = Math.min(...E.CHICK_IDS.map((id) => E.CHICK_PRICES[id]));
   console.log('     purse after level ' + Object.keys(all).join(' / ') + ': every free thing ' + Object.values(all).join(' / ') + '; no videos ' + Object.values(none).join(' / '));
   const at = M.TARGETS.purseAt, p = all[at], w = worldOfId(at); // the world he is in at that level (0.8.23: level 20, it was 12: chicks cost twice as much)
   // 2026-12-05 (mykee 00:57 "make it scarce"; the world toll): it was "about one chick" at level 20. Past two world tolls,
@@ -102,8 +103,8 @@ E.setPlatform(false);
   // (the accepted rules' section 4, mykee 16:41: "daily at least for the small powers and the small coins"), so the
   // first ten levels pay about 2% less from the Spin. Still four boosters' worth at level 10 before world 2's toll
   // (2026-12-05); past it, still more than the dearest booster
-  const dear = Math.max(...Object.values(E.BOOSTERS).map((b) => b.price)), none0 = purse({ all: false, toll: false });
-  ok(none0[10] >= 1450 && none[10] >= dear, `the first ten levels are not stingy without videos: ${none0[10]} coins at level 10 before world 2's toll, ${none[10]} after it (a booster is 300 to ${dear})`);
+  const dear = Math.max(...Object.values(E.BOOSTERS).map((b) => b.price)), none0 = purse({ all: false, toll: false, at: AT });
+  ok(none0[P10] >= 1450 && none[P10] >= dear, `four levels into world 2, play is not stingy without videos: ${none0[P10]} coins at level ${P10} before world 2's toll, ${none[P10]} after it (a booster is 300 to ${dear})`);
 }
 
 // ---- 5. owning everything: the simulator's targets
@@ -171,8 +172,10 @@ E.setPlatform(false);
 {
   const T = tollTable(), W = M.typicalWin();
   ok(JSON.stringify(T) === JSON.stringify(M.TOLL.wins), `the toll table is the model's (node tools/toll-table.mjs --write): ${M.TOLL.wins.join(' / ')} typical wins` + (JSON.stringify(T) !== JSON.stringify(M.TOLL.wins) ? ' | the model says ' + T.join(' / ') : ''));
-  const rows = M.TOLL.wins.map((w, k) => ({ k: k + 1, toll: M.tollPrice(k + 1), play: worldPlay(k).total }));
-  ok(rows.every((r) => Math.abs(r.toll / r.play - M.TOLL.share) <= 0.04), `each toll is about ${M.TOLL.share * 100}% of what a typical player earns playing the world before it: ` + rows.map((r) => `world ${r.k + 1} ${r.toll} of ${r.play}`).join(', '));
+  // 2026-12-13 (the 111-level road): a world's play counted as a ten-level world's (its coins a level x 10), and never
+  // below the toll before it (tools/toll-table.mjs): about 60% of that, or the toll before it where that is higher
+  const rows = M.TOLL.wins.map((w, k) => ({ k: k + 1, toll: M.tollPrice(k + 1), play: Math.round((worldPlay(k).total * 10) / sizeOf(k)) }));
+  ok(rows.every((r, i) => Math.abs(r.toll / r.play - M.TOLL.share) <= 0.04 || (i > 0 && r.toll === rows[i - 1].toll && r.toll / r.play > M.TOLL.share)), `each toll is about ${M.TOLL.share * 100}% of what a typical player earns in ten levels of the world before it, or the toll before it: ` + rows.map((r) => `world ${r.k + 1} ${r.toll} of ${r.play}`).join(', '));
   ok(M.tollPrice(0) === 0 && M.tollPrice(START.length - 1) === 0 && rows.every((r, i) => i === 0 || r.toll >= rows[i - 1].toll) && M.TOLL.wins.length === START.length - 2, 'no toll in front of world 1 or past the last; it never falls along the road');
   ok(rows.every((r) => r.toll % M.TOLL.step === 0 && Math.abs(r.toll - M.TOLL.wins[r.k - 1] * W) <= M.TOLL.step / 2), 'in wins, in steps of 50: if a win\'s coins change, the tolls move with them');
   const open = (set) => (j) => set.includes(j), boss = (set) => (j) => set.includes(j), base = { stars: 99, need: 10, perEnv: PER_ENV, open: open([0, 1]), bossPassed: boss([0, 1]) };

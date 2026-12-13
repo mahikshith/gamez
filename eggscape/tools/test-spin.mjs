@@ -1,6 +1,6 @@
 // The Lucky Spin's rules (src/spin.js): node tools/test-spin.mjs
 import * as SP from '../src/spin.js';
-import { from60 } from '../src/road.js'; // 2026-12-12: places on the 60-level road, moved to the 111-level one
+import { from60, ROAD_N } from '../src/road.js'; // 2026-12-12: places on the 60-level road, moved to the 111-level one
 import { defaultWallet, ownedCount, GIFT_MAX, HEN_SKINS, HEN_SKIN_ORDER, CHICK_IDS, ownsHenSkin, SKINS, SKIN_ORDER, CHICK_PRICES, BOOSTERS, COUPON, unlockPrice, unlockables, buySkin, buyHenSkin, buyChick, canAffordSkin } from '../src/economy.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
@@ -76,7 +76,7 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   ok((P.kind === 'hen' && !HEN_SKINS[P.item].premium) || P.kind === 'chick', 'the rare slice gives a hen outfit or a chick, never a real-money one');
   const wr = SP.grant(defaultWallet(), P); ok(P.kind === 'hen' ? ownsHenSkin(wr, P.item) : wr.chicks.includes(P.item), 'and it is owned afterwards');
   const all = { ...defaultWallet(), henSkins: HEN_SKIN_ORDER.filter((h) => !HEN_SKINS[h].premium), chicks: [...CHICK_IDS] }, PA = SP.prizeFor(rare, all, seq(0));
-  ok(PA.kind === 'coins' && PA.n === SP.SPIN.rareCoins, 'everything owned: the rare slice pays 1500 coins');
+  ok(PA.kind === 'coins' && PA.n === 250 && SP.prizeFor(rare, all, seq(0), 2.5).n === 625, 'everything owned: the rare slice pays the big coin row (250, x the wheel\'s size), never a lump past it (2026-12-13: it was 1500 flat)');
 }
 { // the economy: a coin spin is a sink on average
   const m = SP.meanWorth(defaultWallet());
@@ -169,6 +169,21 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const rich = mk({ unlocked: from60(33), wallet: { ...defaultWallet(), coins: 99999, payer: true, noAds: true }, offers: { ads: 40 } }), poor = mk({ unlocked: from60(33), wallet: defaultWallet() });
   ok(JSON.stringify(SP.wheel(rich).map((o) => [o.id, o.pct])) === JSON.stringify(SP.wheel(poor).map((o) => [o.id, o.pct])), 'the same stage, the same odds: a rich payer who watches every video and an empty newcomer');
   ok(!/wallet|coins|payer|noAds|premium|ads/.test(String(SP.odds) + String(SP.table) + String(SP.stage) + String(SP.tier)), 'odds(), table(), stage() and tier() read no purse, purchase, Premium or video');
+  { // 2026-12-13 LUCK (mykee 00:05: extremely rare, by the player's journey; the whole game unlocked: all right)
+    const at = (un, st = 2, extra = {}) => mk({ unlocked: un, stars: Object.fromEntries(Array.from({ length: un - 1 }, (_, i) => [i + 1, st])), ...extra });
+    const late = at(from60(54)), done = at(ROAD_N + 1), sumW = (T) => T.reduce((a, q) => a + q.w, 0);
+    const k0 = SP.luck(late), kV = SP.luck(late, { videos: 3 }), k3 = SP.luck(at(from60(54), 3)), kE = SP.luck(at(from60(14)));
+    ok(SP.luck(done) === 1 && JSON.stringify(SP.tableFor(done)) === JSON.stringify(SP.table(4)), 'the whole road open: the big rows at their stated weights');
+    ok(k0 < SP.RARE.cap + 1e-9 && kE < k0 && k3 > k0 && kV > k0 && kV <= SP.RARE.cap + 1e-9, `before that, luck grows with the journey and stays under ${SP.RARE.cap}: world 3 ${kE.toFixed(2)}, world 9 ${k0.toFixed(2)}, three stars ${k3.toFixed(2)}, three videos today ${kV.toFixed(2)}`);
+    const T = SP.tableFor(late), rare = T.find((q) => q.id === 'rare'), O = SP.oddsFor(late);
+    ok(Math.abs(sumW(T) - 100) < 1e-9 && Math.abs(O.reduce((a, o) => a + o.pct, 0) - 100) < 1e-9 && rare.w < SP.table(4).find((q) => q.id === 'rare').w * 0.5, `his table still adds to 100 and his odds page shows it: the rare bird 1 pull in ${Math.round(100 / O.find((o) => o.id === 'rare').pct)} (stated at the end of the road: 1 in ${Math.round(100 / SP.odds(4).find((o) => o.id === 'rare').pct)})`);
+    const rich2 = at(from60(54), 2, { wallet: { ...defaultWallet(), coins: 99999, payer: true, noAds: true, premium: true }, premium: true, offers: { ads: 40 } });
+    ok(JSON.stringify(SP.oddsFor(rich2)) === JSON.stringify(SP.oddsFor(late)), 'money never moves it: a payer with Premium and a full purse has the same odds as a player at the same point who never paid');
+    ok(!/wallet|coins|payer|premium|noAds|price|spent/.test(String(SP.luck)), 'luck() reads no purse, purchase, Premium or spend');
+    let rares = 0; const N = 20000, Rg = (() => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+    for (let i = 0; i < N; i++) if (['rs', 'rare'].includes(SP.roll(Rg, T).id)) rares++;
+    ok(rares / N < 0.03, `extremely rare: ${rares} of ${N} winning pulls keep a rare thing in world 9 (${(100 * rares / N).toFixed(2)}%)`);
+  }
   // the very first pull lends an egg skin he does not own for 3 levels
   const f = mk(); f.spin = { bank: 1 };
   const r1 = SP.spin(f, 'free', 'd1', seq(0.99, 0.5));
@@ -191,7 +206,7 @@ const lcg = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const P0 = SP.prizeFor(keepRow, defaultWallet(), () => 0, 1, { kept: ['skin:speckled'] });
   ok(P0.item !== 'speckled', 'one won here before (and later sold or lost) is never drawn again');
   const kk = mk({ unlocked: from60(54) }); kk.spin = { n: 9, bank: 1, t: { day: 'd1', pulls: 1 } };
-  const T4 = SP.table(4), lo4 = T4.slice(0, T4.findIndex((q) => q.id === 'rs')).reduce((a, q) => a + q.w, 0) / 100, q4 = SP.spin(kk, 'free', 'd1', seq((lo4 + 0.01) * 0.55, 0));
+  const T4 = SP.tableFor(kk), iR = T4.findIndex((q) => q.id === 'rs'), lo4 = (T4.slice(0, iR).reduce((a, q) => a + q.w, 0) + T4[iR].w / 2) / 100, q4 = SP.spin(kk, 'free', 'd1', seq(lo4 * 0.55, 0)); // (2026-12-13: aimed at the middle of HIS egg-to-keep row: luck() narrows it)
   ok(q4.prize.kind === 'skin' && kk.wallet.skins.includes(q4.prize.item) && SP.state(kk).kept.includes('skin:' + q4.prize.item), `a won egg to keep is his and remembered (${q4.prize.item})`);
   // the long run at stage 1 from a fresh start: loans come about 1 pull in 12
   const L = mk(); L.spin = { n: 9, bank: 0, t: { day: 'd1', pulls: 1 } }; const rr = lcg(21); let n = 0, loans = 0;

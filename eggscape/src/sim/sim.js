@@ -1686,7 +1686,15 @@ export class Sim {
           // through only while the gap lines up with the head; otherwise back into the channel
           if (gd < (gap.len - br * 1.2) / (2 * ring.r)) { gr = ec < hc ? ring.r - 0.3 : ring.r + 0.3; thru = true; }
           fz.gap = gap; fz.thru = thru;
-        } else if (ring.gaps.some((x) => this.snakeGap(x))) { ga = S.a; fz.wait = 1; } // another snake lies in the only way through: wait for it
+        } else if (ring.gaps.some((x) => this.snakeGap(x))) { // another snake lies in the only way through: wait for it
+          // 2026-12-13 (the Villain Brawl, now a road level: the second snake stood stock still 7 s while the first lay in the
+          // door; "it never stands idle"): it waits pacing to and fro in front of that gap, as a snake kept out by a sealed ring
+          fz.wait = 1; pace = PROWL.pace;
+          let g0 = null, d0 = 1e9; for (const x of ring.gaps) if (this.snakeGap(x)) { const d = Math.abs(wrap(ra + x.a - S.a)); if (d < d0) { d0 = d; g0 = x; } }
+          const W = S.wq || (S.wq = { dir: S.side || 1 }), span = Math.min(PROWL.arc, PROWL.len / Math.max(S.rad, 0.5)), off = wrap(S.a - (ra + g0.a));
+          if (off * W.dir > span) W.dir = -W.dir;
+          ga = S.a + W.dir * 0.5;
+        }
         else {
           fz.shut = 1;
           // 0.8.23 SEALED (mykee 2026-12-03 17:23, level 7: "the snake was completely stuck ... not moving at all"): every

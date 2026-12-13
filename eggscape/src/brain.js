@@ -20,7 +20,8 @@ import { now as gameNow } from './clock.js'; // 0.8.17: a day that never goes ba
 import { earlyDays } from './director.js'; // nothing sold or advertised before level 3 is won
 import { hoarding } from './engine/mint.js'; // 2026-12-05: a full purse (MINT.HOARD) sees the shop's reasons sooner
 const MIN = 60e3, DAY = 864e5;
-export const BRAIN = { gapLevels: 3, gapMin: 10, nudgeLevels: 1, backoffMax: 8, restDays: 1, richCoins: 3000, poorCoins: 200, fanToday: 3, fanAll: 8, shyFrom: 18, flowWins: 3, cruiseWins: 6 };
+// 2026-12-13 (mykee 00:05, the road is 111 levels now: "we should show more popups on shops"): a paid ask may come 8 minutes after the last (was 10); the levels' gap and the back-off after a "no" are unchanged
+export const BRAIN = { gapLevels: 3, gapMin: 8, nudgeLevels: 1, backoffMax: 8, restDays: 1, richCoins: 3000, poorCoins: 200, fanToday: 3, fanAll: 8, shyFrom: 18, flowWins: 3, cruiseWins: 6 };
 const dayKey = (now) => { const d = new Date(gameNow(now)); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const num = (v) => Math.max(0, Number(v) || 0);
 

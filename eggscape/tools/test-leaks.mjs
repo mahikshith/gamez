@@ -51,7 +51,7 @@ const F = M.FAUCETS, day = '2026-12-04';
   ok(c2 <= 30 && told, `with 30 coins of room no pull pays more than 30 (most: ${c2}), and each pull says what it paid`);
   const src = ['case \'ad:coins\'', 'case \'bonus\'', 'case \'double\'', 'case \'home:chest\'', "n.kind === 'welcome'"].map((k) => [k, fnBody(k)]);
   ok(src.every(([, b]) => /MINT\.(freePay|videoPay)\(/.test(b)), 'main.js: the free-coins video, the Bonus chest, Double, the daily chest and the welcome gift are paid through the Mint\'s ceiling' + src.filter(([, b]) => !/MINT\.(freePay|videoPay)\(/.test(b)).map(([k]) => ' | missing: ' + k).join(''));
-  ok(/SP\.spin\(save, how, day, Math\.random, \{ wardWho, room: how === 'ad' \? MINT\.videoLeft\(save\.mint, day\) : MINT\.dayLeft\(save\.mint, day\) \}\)/.test(MAIN) && /if \(res\.coins > 0\) save\.mint = \(how === 'ad' \? MINT\.videoPay : MINT\.freePay\)\(/.test(MAIN), 'main.js: a pull gets the day\'s room and its coins are counted');
+  ok(/SP\.spin\(save, how, day, Math\.random, \{ (?:\.\.\.spinLuck\(\), )?wardWho, room: how === 'ad' \? MINT\.videoLeft\(save\.mint, day\) : MINT\.dayLeft\(save\.mint, day\) \}\)/.test(MAIN) && /if \(res\.coins > 0\) save\.mint = \(how === 'ad' \? MINT\.videoPay : MINT\.freePay\)\(/.test(MAIN), 'main.js: a pull gets the day\'s room and its coins are counted'); // (2026-12-13: plus the player\'s luck, spin.js luck: never money)
   ok(/const adCoins = \(\) => Math\.min\(E\.freeCoinsNext\(save\.adDay, today\(\)\), MINT\.(dayLeft|videoLeft)\(/.test(MAIN), 'the free-coins video never offers more than the day\'s room');
 }
 // ---- A4. a star chest's egg skin already owned pays the gift share, like any gift into a full stack

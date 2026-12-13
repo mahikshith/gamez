@@ -3924,17 +3924,17 @@ function drawDetail() {
       ...(it.perk ? [{ ...perkRow(it.perk, s, 10 * s), right: true }] : []), // an egg skin's power: the icon, its name and four words
       ...(it.parts || []).map((P, i) => partRow(P, s, 'dt:part' + i, i ? 2 * s : 10 * s)), // a kit or a set: what is inside, one row each
       ...(it.sub && it.sub.strike ? [{ h: 24 * s, gap: 6 * s, draw: (x, y, w) => { // a half-price ticket in hand: the old price struck through, and what the ticket does
-        const was = it.sub.text, tail = '  Half price with your ticket', fs = 15 * s, ww = ui.measure(was, fs), tw2 = ui.measure(tail, fs), x0 = x + (w - ww - tw2) / 2, cy = y + 12 * s;
-        ui.text(was, x0, cy, { size: fs, color: it.sub.color, tag: 'dt:was' });
+        const was = it.sub.text, tail = '  Half price with your ticket', fs = 14 * s, ww = ui.measure(was, fs), tw2 = ui.measure(tail, fs), x0 = x + (w - ww - tw2) / 2, cy = y + 12 * s;
+        ui.text(was, x0, cy, { size: fs, color: it.sub.color, tag: 'dt:was', group: 'dt:ticket' }); // (the old price and what the ticket does: one line, one label)
         ctx.save(); ctx.strokeStyle = '#e8402e'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0 - 2 * s, cy + fs * 0.18); ctx.lineTo(x0 + ww + 2 * s, cy - fs * 0.18); ctx.stroke(); ctx.restore();
-        ui.text(tail, x0 + ww, cy, { size: fs, color: '#7a48e8', maxW: w - ww, tag: 'dt:sub' });
+        ui.text(tail, x0 + ww, cy, { size: fs, color: '#7a48e8', maxW: w - ww, tag: 'dt:sub', group: 'dt:ticket' });
       } }] : it.sub ? [lineBlock(it.sub.text, 14 * s, { color: it.sub.color, tag: 'dt:sub', gap: 5 * s })] /* 0.8.16: stays with the words above it when the page shares out its air */ : []),
-      { right: true, thumb: true, h: Math.max(56 * s, 46), gap: 14 * s, draw: (x, y, w) => ui.button(B.id, B.label, x, y, w, Math.max(56 * s, 46), { kind: B.kind, disabled: B.disabled, keepFace: B.keepFace, dim: B.keepFace ? 1 : undefined, icon: B.coin ? (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t) : B.icon || null, size: 22 * s, shimmer: !B.disabled && B.kind !== 'off' }) },
+      { right: true, thumb: true, h: Math.max(56 * s, 46), gap: 14 * s, draw: (x, y, w) => ui.button(B.id, B.label, x, y, w, Math.max(56 * s, 46), { kind: B.kind, disabled: B.disabled, keepFace: B.keepFace, dim: B.keepFace ? 1 : undefined, icon: B.coin ? (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t) : B.icon || null, size: 21 * s, shimmer: !B.disabled && B.kind !== 'off' }) },
       ...(tryK && it.perk && !it.trying ? [{ ...lineBlock('The power comes with it.', 14 * s, { color: C.ink2, tag: 'dt:perkfree', gap: 8 * s }), right: true, thumb: true }] : []),
       ...(tryK ? [{ right: true, thumb: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => it.trying // 2026-11-20: "Try it free" (worn for the next levels)
-        ? ui.button('try:on', DR.trials(save)[tryK[0]].until ? `Gift: ${giftLeft(DR.trials(save)[tryK[0]].until)} left` : `Trying: ${DR.trials(save)[tryK[0]].left} level${DR.trials(save)[tryK[0]].left > 1 ? 's' : ''} left`, x, y, w, Math.max(50 * s, 46), { kind: 'secondary', disabled: true, keepFace: true, dim: 1, size: 18 * s })
-        : ui.button('try:' + tryK.join(':'), 'Try it free', x, y, w, Math.max(50 * s, 46), { kind: 'secondary', size: 20 * s }) }] : []),
-      { right: true, thumb: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => ui.button('dt:close', 'Close', x, y, w, Math.max(50 * s, 46), { kind: 'tertiary', size: 20 * s }) }, // (lint819: Try it free and Close never under 46 px)
+        ? ui.button('try:on', DR.trials(save)[tryK[0]].until ? `Gift: ${giftLeft(DR.trials(save)[tryK[0]].until)} left` : `Trying: ${DR.trials(save)[tryK[0]].left} level${DR.trials(save)[tryK[0]].left > 1 ? 's' : ''} left`, x, y, w, Math.max(50 * s, 46), { kind: 'secondary', disabled: true, keepFace: true, dim: 1, size: 21 * s })
+        : ui.button('try:' + tryK.join(':'), 'Try it free', x, y, w, Math.max(50 * s, 46), { kind: 'secondary', size: 21 * s }) }] : []),
+      { right: true, thumb: true, h: Math.max(50 * s, 46), gap: 10 * s, draw: (x, y, w) => ui.button('dt:close', 'Close', x, y, w, Math.max(50 * s, 46), { kind: 'tertiary', size: 21 * s }) }, // (lint819: Try it free and Close never under 46 px)
     ];
   };
   let artH = 140;
@@ -3946,15 +3946,15 @@ function drawDetail() {
     const words = Math.min(3, wrapText(it.line, 16.5 * u, Math.min(A.w - 32 * u, 780 * u) / 2 - 38 * u).length);
     artH = clamp((A.y1 - A.y - 30 * u) / u - CARD_HEAD - 22 - 14 - words * 22 - 10, 120, 300);
   }
-  stackCard(it.name, build(artH), { ribbon: '#7a48e8', grow: 1.2, twoCol: true, mid: false }); // 0.8.16: landscape: the picture and its words left, the power and the buttons right
+  stackCard(it.name, build(artH), { ribbon: '#7a48e8', grow: 1.2, twoCol: true, mid: false, titleS: 21 }); // 2026-12-13 three type sizes (lint819 FONTS): the small notes 14, the words 16.5, the title and buttons 21 // 0.8.16: landscape: the picture and its words left, the power and the buttons right
 }
 // an egg skin's power on its sheet: the icon in a cell, then "Name: four words"
 const perkRow = (P, s, gap) => ({ h: 44 * s, gap, draw: (x, y, w) => {
   ui.roundRect(x + 2 * s, y, w - 4 * s, 44 * s, 11 * s); ctx.fillStyle = 'rgba(122,72,232,0.14)'; ctx.fill();
   ui.roundRect(x + 6 * s, y + 4 * s, 36 * s, 36 * s, 9 * s); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fill();
   pictoPerk(ctx, P.icon, x + 24 * s, y + 22 * s, 30 * s, G.t);
-  ui.text(P.name, x + 50 * s, y + 15 * s, { size: 16 * s, maxW: w - 58 * s, color: ui.C.ink, tag: 'dt:perkname', group: 'dt:perk' });
-  ui.text(P.line, x + 50 * s, y + 33 * s, { size: 13.5 * s, maxW: w - 58 * s, color: '#5a2ea8', tag: 'dt:perkline', group: 'dt:perk' }); // (a name and its line: one label)
+  ui.text(P.name, x + 50 * s, y + 15 * s, { size: 16.5 * s, maxW: w - 58 * s, color: ui.C.ink, tag: 'dt:perkname', group: 'dt:perk' });
+  ui.text(P.line, x + 50 * s, y + 33 * s, { size: 14 * s, maxW: w - 58 * s, color: '#5a2ea8', tag: 'dt:perkline', group: 'dt:perk' }); // (a name and its line: one label)
 } });
 // one "what you get" row: the part's art in a small cell, then its words (a kit's boosts, a set's outfit and egg)
 const partRow = (P, s, tag, gap, o = {}) => ({ h: 40 * s, gap, draw: (x, y, w) => {
@@ -5356,7 +5356,8 @@ function coopSeat(anim) {
 }
 // random levels: new decks for both halves (Pest Swap: the same vaults for both, fair), dealt now under the reel
 function coopShuffle(wait) {
-  const m = coopMode(), pool = CP.coopPoolAll(LEVELS, allOpen() ? LEVELS.length : Math.max(COOP_OPEN, save.unlocked || 1), coopForgedAll()), seed = ((Date.now() ^ (Math.random() * 0xffffff)) & 0xffffff) | 1;
+  const m = coopMode(), open = allOpen() ? LEVELS.length : Math.max(ROAD.from60(COOP_OPEN), save.unlocked || 1), pool = CP.coopPoolAll(LEVELS, open, coopForgedAll().map((L) => (L.id <= open ? L : null))), // (2026-12-13: the trail levels he has opened, as remixes, beams and all; COOP_OPEN counts on the 60-level road: its first twenty levels' vaults)
+    seed = ((Date.now() ^ (Math.random() * 0xffffff)) & 0xffffff) | 1;
   CO.s[0].deck = CP.deck(pool, seed); CO.s[1].deck = m !== 'clock' ? CO.s[0].deck.slice() : CP.deck(pool, seed * 7 + 3);
   for (const S of CO.s) { S.k = 0; S.n = 0; coopDeal(S); inSlot(S, () => update(0)); } // (one still step: the camera frames the new vault)
   CO.shuf = { t0: G.t + wait, dur: 2.1, pool, seed, n: -1 }; CO.landT = null;
@@ -5375,7 +5376,7 @@ const COOP_OPEN = 20;
 const coopForgedAll = () => TRL.TRAILS.flatMap((T) => T.levels);
 function coopForged(li) { const L = coopForgedAll()[li - CP.FORGE0]; if (!L) return LEVELS[0]; const { rogue, lend, trail, ...rest } = L; void rogue; void lend; void trail; return { ...rest }; }
 // what a deck entry is called on the reel and over the vault: a road level's world and number, a remix's own name
-function coopLvName(li) { if (li >= CP.FORGE0) { const L = coopForgedAll()[li - CP.FORGE0]; return { top: 'Remix', big: (L && L.name) || 'Remix' }; } return { top: WORLDS[envOf(li)] || '', big: 'Level ' + (li + 1) }; }
+function coopLvName(li) { if (li >= CP.FORGE0) { const L = coopForgedAll()[li - CP.FORGE0]; return L && L.id ? { top: WORLDS[envOf(L.id - 1)] || 'Remix', big: 'Level ' + L.id } : { top: 'Remix', big: (L && L.name) || 'Remix' }; } /* (2026-12-13: a trail level is a road level now: its own number) */ return { top: WORLDS[envOf(li)] || '', big: 'Level ' + (li + 1) }; }
 function coopReelCard(i, k) {
   const S = CO.s[i]; if (k >= REEL_N) return S.deck[0];
   const P = CO.shuf.pool, h = (Math.imul((k + 1) * 2654435761 ^ (CO.shuf.seed + i * 977), 2246822519) >>> 0); return P[h % P.length];
@@ -11625,8 +11626,8 @@ function stackCard0(title, build, o = {}) {
     ctx.save();
     if (o.dx || o.dy) ctx.translate(o.dx || 0, o.dy || 0);
     pageScroll(blocks, o.scroll, V, x + pad, inner, s, true);
-    const rw = clamp(ui.measure(title, 24 * s) + 56 * s, w * 0.6, w - 14 * s);
-    ui.ribbon(title, x + w / 2, y - 8 * s, rw, 40 * s, { s, color: o.ribbon || '#ee5a36', size: 24 * s, tag: 'card:title' });
+    const TS = (o.titleS || 24) * s, rw = clamp(ui.measure(title, TS) + 56 * s, w * 0.6, w - 14 * s); // o.titleS: a sheet whose type runs smaller (the shop's item sheet: lint819 FONTS)
+    ui.ribbon(title, x + w / 2, y - 8 * s, rw, 40 * s, { s, color: o.ribbon || '#ee5a36', size: TS, tag: 'card:title' });
     ctx.restore();
     return { x, y, w, h, s, full, V };
   }
@@ -11698,8 +11699,8 @@ function stackCard0(title, build, o = {}) {
     const k = ui.pop(G.screenT, 0.32);
     if (k !== 1) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + h / 2)); }
   }
-  const rw = clamp(ui.measure(title, 24 * s) + 56 * s, w * 0.6, w - 14 * s);
-  ui.ribbon(title, x + w / 2, y - 8 * s, rw, 40 * s, { s, color: o.ribbon || '#ee5a36', size: 24 * s, tag: 'card:title' });
+  const TS = (o.titleS || 24) * s, rw = clamp(ui.measure(title, TS) + 56 * s, w * 0.6, w - 14 * s);
+  ui.ribbon(title, x + w / 2, y - 8 * s, rw, 40 * s, { s, color: o.ribbon || '#ee5a36', size: TS, tag: 'card:title' });
   if (two) { // each column centred in the card's height
     const maxC = Math.max(m.hl, m.hr);
     for (const [R, ch] of [[false, m.hl], [true, m.hr]]) {
@@ -17145,7 +17146,8 @@ function practiceIcon(k, x, y, r, t) {
 // machine and the cast tell it: a prize rises out of the tray and flies to where it lives (coins onto the purse in the
 // header, a thing into the bag); a villain row flashes red, the cabinet sags and smokes, the villains cackle in place.
 const TAU = Math.PI * 2;
-const spinSlices = () => SP.strip(save); // the reels' tiles (the odds page lists SP.wheel: the villains' own row too)
+const spinLuck = () => ({ videos: OF.adsToday(save) }); // 2026-12-13 the big rows follow his journey, today's chosen videos too (spin.js luck)
+const spinSlices = () => SP.strip(save, spinLuck()); // the reels' tiles (the odds page lists SP.wheel: the villains' own row too)
 // the thieves that can come up on the reels, with the voice each has in the game; only ones this player has met
 const SPIN_VILLAINS = { weasel: 'weasel_snicker', snake: 'snake_hiss', rats: 'rat_squeak', octopus: 'ink_squirt', frog: 'tongue_lick', eagle: 'eagle_screech', salamander: 'sal_huff', chameleon: 'tongue_lick', hermit: 'crab_snap', gator: 'gator_snap', spider: 'gear_whir', 'boss:raccoon': 'weasel_snicker', monkey: 'gecko_chirp', penguin: 'squish', urchin: 'stun_stars' }; // 0.8.18: Bandit, Coco, Pip and Spike
 for (const c of ['ice', 'woods', 'sea', 'cave', 'goggles', 'bow']) SPIN_VILLAINS['kits:' + c] = 'weasel_snicker'; // 0.8.18 kits: mama in the costume of the world she was met in (only once met: save.seen)
@@ -17252,7 +17254,7 @@ async function spinGo(how) {
   const snap = (w) => JSON.stringify({ ...E.sanitizeWallet(w), coins: 0 }), w0 = snap(save.wallet), c0 = E.sanitizeWallet(save.wallet).coins, M0 = SP.meter(save);
   // THE RESULT IS ROLLED HERE, before a reel moves (and saved): taps on the reels only choose when each one stops
   const wardWho = spinWardWho();
-  const res = SP.spin(save, how, day, Math.random, { wardWho, room: how === 'ad' ? MINT.videoLeft(save.mint, day) : MINT.dayLeft(save.mint, day) }); // (2026-12-04: a pull pays no coins past the Mint's day ceiling, a video pull none past the video budget)
+  const res = SP.spin(save, how, day, Math.random, { ...spinLuck(), wardWho, room: how === 'ad' ? MINT.videoLeft(save.mint, day) : MINT.dayLeft(save.mint, day) }); // (2026-12-04: a pull pays no coins past the Mint's day ceiling, a video pull none past the video budget)
   if (!res) return;
   if (res.coins > 0) save.mint = (how === 'ad' ? MINT.videoPay : MINT.freePay)(save.mint, day, res.coins).mint;
   if (res.cheer && res.prize && res.prize.kind === 'booster' && E.ownedCount(save.wallet, res.prize.item) > E.ownedCount(E.sanitizeWallet(JSON.parse(w0)), res.prize.item)) { const w = E.useBooster(save.wallet, res.prize.item); if (w) { save.wallet = w; lend(res.prize.item); res.prize.lent = true; } } // (a cheer-up pull is free help: its booster is lent for the next try, not stocked)
@@ -17611,7 +17613,7 @@ function drawSpin() {
   }
   if (!idle) { ui.buttons.length = 0; ui.buttons.push({ id: 'spin:skip', x: -1e4, y: -1e4, w: 3e4, h: 3e4 }); } // a tap anywhere: the next reel stops (and later, the prize goes on its way)
   if (land.active()) land.draw(ctx, u, A, { ...LAND_KIT, ui, purse: S.purseR, plate: { x: cX, y: cY - 6 * u - PLATE_H * u, w: cW, h: PLATE_H * u } }); // the purse (and the bag) in the header, and what flies into them; a booster lent for the next level on its plate right over the ways to spin (2026-12-11)
-  if (S.sheet) drawSpinOdds(SP.wheel(save).map((sl) => (sl.kind === 'villain' || sl.kind === 'ward' ? { ...sl, who: S.cast.who } : sl)));
+  if (S.sheet) drawSpinOdds(SP.wheel(save, spinLuck()).map((sl) => (sl.kind === 'villain' || sl.kind === 'ward' ? { ...sl, who: S.cast.who } : sl)));
 }
 // the odds: every prize on the reels, what it is, how often it comes
 function spinBack() { if (!themeBack(ctx, ui.skin, W_, H_, H_ * 0.8, true)) { const bg = ctx.createLinearGradient(0, 0, 0, H_); bg.addColorStop(0, '#221a52'); bg.addColorStop(0.6, '#3d2560'); bg.addColorStop(1, '#5a2a5e'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W_, H_); } }
@@ -17627,7 +17629,7 @@ function drawSpinOdds(SL) {
   // 2026-12-04 (the coin review C11/C12, the accepted rules section 4): the page says why a player wins more often than the
   // odds above (never three villains in a row; the first pull of each day always wins) and which stage these odds are
   const st = SP.stage(save);
-  const foot = wide ? ['Never three villains in a row, and the first pull of each day always wins: you win more often than these odds.', `Stage ${st} of ${SP.STAGES}: the same odds for everyone at this stage. More prizes join as you go.`] : ['Never three villains in a row, and the first', 'pull of each day always wins: you win', 'more often than these odds show.', `Stage ${st} of ${SP.STAGES}: the same odds for everyone here.`];
+  const foot = wide ? ['Never three villains in a row, and the first pull of each day always wins: you win more often than these odds.', `Stage ${st} of ${SP.STAGES}: your odds now. Rare prizes grow as you play on, never with money.`] : ['Never three villains in a row, and the first', 'pull of each day always wins: you win', 'more often than these odds show.', `Stage ${st} of ${SP.STAGES}: your odds now. Rare ones grow as you play.`]; // (2026-12-13 spin.js luck: his journey moves the rare rows)
   const top = P.bottom + 10 * u, bot = A.y1 - 10 * u, btnH = (wide ? 48 : 56) * u, fs = 14 * u, footH = foot.length * 20 * u + 8 * u, g = 10 * u;
   const rowH = Math.min(58 * u, (bot - top - btnH - footH - 2 * g - 16 * u) / rowsN), panelH = rowsN * rowH + 16 * u, used = panelH + g + footH + g + btnH;
   const x = P.x, w = P.w, y = top + Math.max(0, (bot - top - used) * 0.4);
