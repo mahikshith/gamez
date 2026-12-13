@@ -337,7 +337,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     // 2026-12-13 (mykee 05:27 "don't put the lasers at the bottom"): it comes in high, across the middle of the ring, and
     // SWEEPS down firing (his first idea, 12-12 18:34), cutting the ring as it goes; the finger drops the egg out below
     // before it arrives. The emitter rides the stage's edge outside the ring, never on it; the camera steps back for it.
-    const e0 = at(0, eggS * 0.5), sd = -1, Ro = R * 1.1, hk = (kW || 40) * 0.3, yTop = C.y - R * 0.12, yBot = e0.y;
+    const e0 = at(0, eggS * 0.5), sd = -1, Ro = R * 1.1, hk = (kW || 40) * 0.3, yTop = C.y - R * 0.12, yBot = yTop + (e0.y - yTop) * 0.62; // (it stops short of the floor: the egg has dropped out, it never lies along the bottom)
     const zv = o._bzm = clamp((cx - x) / Math.max(1, cx - (C.x - Ro) + 2.2 * hk), 0.4, BEAM_ZM), ex = Math.max(cx - (cx - x) / zv + hk, C.x - Ro - hk), end = cx + (x + w - cx) / zv + 10;
     const sw = ease(seg(T, 1.0, 2.75)), by = yTop + (yBot - yTop) * sw;
     o._beam = { kind: plan.beam, C, k: kW, R: R / (kW || 1), y: by, side: sd, ex, end, ph: T < 1.0 ? (T > 0.2 ? 'warn' : 'rest') : T < 3.2 ? 'fire' : 'rest', q: T < 1.0 ? seg(T, 0.2, 1.0) : seg(T, 1.0, 1.12), t, calm };
