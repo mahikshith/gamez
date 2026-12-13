@@ -7,7 +7,7 @@ import { BEAM_BAR } from './sim/beam.js';
 import { curtainFront, vineFront, drawEagle as devEagle } from './render/v3art.js'; // where a burning thorn curtain's fire has got to; the eagle rig (dev face strips)
 import { LEVELS } from './data/levels.js';
 import { DAILY } from './data/daily.js';
-import { twistOfDay, dailyTwist, VILLAIN_KEYS as TWIST_VILLAINS } from './data/twists.js'; // 0.8.22 the Daily Twist
+import { twistOfDay, dailyTwist, VILLAIN_KEYS as TWIST_VILLAINS, beamKindOf } from './data/twists.js'; // 0.8.22 the Daily Twist
 import { DECK } from './data/twistdeck.js';
 import * as RUN from './run.js';
 import { THEMES, createBackdrop, setSceneCalm } from './themes.js';
@@ -814,6 +814,7 @@ function startLevel(i, opts = {}) {
   G.boost = i === -3 ? { ...RUN.runBoost(luckyS()), ...(opts.boost || {}) } : opts.boost || {}; // (a run's lent powers start every vault of it)
   if (!CS) introAutoPick(G.level, i);
   G.heat = i >= 0 && !CS ? ENG.pacer.aggroFor(save, { levelId: G.level.id, mode: opts.mode || save.mode }) : { tier: 1, k: 1, why: 'not a road level' };
+  if (i >= 0 && G.level && G.level.id < GOOSE_FROM && !Array.isArray(G.level.allies)) G.level = { ...G.level, allies: ['rooster'] }; // 2026-12-13 (mykee 07:55, yes to "the Goose around level 12"): on the road she joins Papa Rooster from level 12
   if (i >= 0 && !CS) G.level = ENG.pacer.dealLevel(G.level, G.heat); // 0.8.23 the level as dealt at his heat: the same vault, the nest may ask for one more egg (a copy; LEVELS[i] is never changed) // 0.8.21 the player's heat: how hard the villains of this try hunt (the Pacer; skill only)
   puzzleReset(G);
   // 0.8.23 the Lucky Spin's head start (spin.js WARD): a road level where a villain he holds one against lives uses one
@@ -1877,7 +1878,13 @@ async function press(id) {
     }
     case 'bank': if (G.screen === 'play' && G.sim && G.sim.fireBanked()) audio.play('unlock', { pitch: 1.3 }); break; // a saved chick's kept power
     case 'stk:gotit': { const id = G.stkCard; save.strikeSeen = { ...(save.strikeSeen || {}) }; for (const S of strikesOpen()) if (S.id !== DR.trialChick(save)) save.strikeSeen[S.id] = 1; /* a chick on free try still gets its own card when it really joins */ if (id) { G.stkSel = { lid: G.level.id, id }; stkEquipNow(); } G.stkCard = null; persist(); break; }
-    case 'beam:mirror': if (G.screen === 'play' && G.sim && G.sim.beams && (G.mirrorN | 0) > 0 && G.sim.beamMirror()) G.mirrorN--; break; // 2026-12-12 the Mirror Shield
+    case 'beam:mirror': if (G.screen === 'play' && G.sim && G.sim.beams && ((G.mirrorN | 0) > 0 || ((save.wallet.tickets || {}).mirror || 0) > 0) && G.sim.beamMirror()) { if ((G.mirrorN | 0) > 0) G.mirrorN--; else { const w = E.useTicket(save.wallet, 'mirror'); if (w) { save.wallet = w; persist(); } } } break; // 2026-12-12 the Mirror Shield (2026-12-13: then the spares won on the Lucky Spin)
+    case 'tool:laser': { // 2026-12-13 the Laser cannon won on the Lucky Spin: the orb's own power, fired from the bag
+      const sim = G.sim; if (G.screen !== 'play' || !sim || sim.state !== 'play' || !(((save.wallet.tickets || {}).laser || 0) > 0) || sim.p2.laser > 0) break;
+      const egg = sim.aliveEggs().find((e) => !e.saved && !e.chick) || sim.aliveEggs()[0]; if (!egg) break;
+      const w = E.useTicket(save.wallet, 'laser'); if (!w) break; save.wallet = w; persist();
+      sim.p2Take(egg, 'laser'); audio.play('power_pickup', { vol: 0.8, pitch: 1.1 }); break;
+    }
     case 'ally': {
       // allies (v3.5): free on Easy and after a fail; otherwise a rewarded ad (never costs progress, the button stays on a miss)
       if (G.screen !== 'play' || !allyShown() || allyGone()) break;
@@ -3997,6 +4004,8 @@ function payTiles(sku) {
   if (B.charges) T.push({ art: 'charge', label: `${B.charges} Chick Charges`, line: 'Send a chick at the villains' });
   if (B.boosts) T.push({ art: 'boosts', label: `${B.boosts * E.BOOSTER_ORDER.length} boosts`, line: `${B.boosts} of every boost` });
   if (B.ally) T.push({ art: 'ally', label: `${B.ally} Ally Tickets`, line: 'Call a farm friend into a level' });
+  if (B.mirror) T.push({ art: 'mirror', label: `${B.mirror} Mirrors`, line: 'Stop a beam shot' }); // 2026-12-13 (mykee 08:17: the Mirror wherever boosters are)
+  if (B.laser) T.push({ art: 'laser', label: `${B.laser} Lasers`, line: 'Blast the villains' });
   if (B.daily) T.push({ art: 'daily', label: 'Free charge daily', line: 'A free Chick Charge every day' });
   return T;
 }
@@ -5303,9 +5312,12 @@ function coopDeal(S) {
   const M = coopMirror(), mir = coopMode() === 'mirror', li = mir ? S.deck[(M ? M.round : 0) % S.deck.length] : S.deck[S.k++ % S.deck.length]; // (Mirror Race: the round's vault, the same on both halves; a vault lost comes again)
   inSlot(S, () => {
     const lock = coopMode() === 'clock', base = li >= CP.FORGE0 ? coopForged(li) : LEVELS[li];
-    if (li >= CP.FORGE0 || lock) G.coopLv = lock ? coopDoors(base) : base; // (a generator remix: played as itself, without its guard chicks; Lockdown: a door on every gap)
+    const BM = CP.COOP.clock.beam, beamOn = lock && S.n + 1 >= BM.from; // 2026-12-13 Lockdown's beam: from each half's second vault
+    if (li >= CP.FORGE0 || lock) G.coopLv = lock ? { ...coopDoors(base), ...(beamOn ? { beam: { kind: beamKindOf(base.theme || ''), side: -1, hiK: 0.85, loK: -0.8, near: 0, warn: BM.warn, fire: BM.fire, rest: BM.rest, every: BM.every, delay: BM.delay }, beamMirrors: BM.mirrors } : { beam: null, beamMirrors: 0 }) } : base; // (a generator remix: played as itself, without its guard chicks; Lockdown: a door on every gap)
     startLevel(li >= CP.FORGE0 || lock ? -5 : li, { direct: true, mode: mir ? CP.mirrorDiff(M) : coopMode() === 'waves' ? 'medium' : 'easy', boost: { [coopPk().boost[S.i]]: true } }); // 2026-12-09 (mykee: "make co-op super easy"): every co-op vault plays on Easy, whatever the road is set to // (the booster the player brought: on every vault)
     G.sim.timeLimit = 0; G.sim.timeLeft = 0; // (the strip's clock is the only clock)
+    G.mirrorRun = G.run; G.mirrorN = G.sim.beams ? (G.level.beamMirrors | 0) : 0; // (Lockdown: the vault's own Mirror, never the bag's)
+    if (coopMode() === 'pest' && !G.sim.beams && coopPk().chicks.some((q) => q.includes('laser'))) G.sim.beams = []; // (a laser may come: the bar's room kept from the start, no camera jump when it lands)
     G.slow = null;
   });
   S.seen = 0; S.next = -1; S.spin = null; S.glue = null; S.n++; S.dealt = CO.tt; S.chm = new WeakMap(); S.worm = null; S.hit = null; // (Mirror Race: how far out each egg has been; the rival's portal)
@@ -5544,6 +5556,7 @@ function coopPress(id) {
     if (F) { CO.fly.push({ F, t0: G.t }); audio.play(kind === 'villain' || kind === 'wave' ? 'snake_hiss' : kind === 'worm' ? 'portal_enter' : 'strike_launch', { vol: 0.8 }); buzz('chick'); if (kind === 'villain' || kind === 'worm' || kind === 'wave') coopHintDone(coopMirror() ? 'bar' : 'vil'); else { (CO.sent || (CO.sent = [0, 0]))[i] = 1; coopHintDone('send'); } }
     return;
   }
+  if (/^co:mirror:\d$/.test(id)) { const S = CO.s && CO.s[+id.slice(-1)]; if (S && CO.phase === 'play' && !CO.pause) inSlot(S, () => { if ((G.mirrorN | 0) > 0 && G.sim && G.sim.beams && G.sim.beamMirror()) G.mirrorN--; }); return; } // 2026-12-13 Lockdown's Mirror
   if (/^co:swat:\d+$/.test(id)) { // a tap on a chick coming at you: it turns round (mine: the rally)
     const P = CO.pest, fid = +id.slice(8), V = CO.fly.find((q) => q.F.id === fid);
     const pa = V && V.F.aim; // (where it was going: it turns round from there)
@@ -5790,6 +5803,10 @@ function coopLand(F) {
       S.hit = { kind: 'worm', t0: G.t, dur: W.life };
     }
     else if (F.kind === 'glue') { if (!S.glue) S.glue = { base: sim.ringSpeed || 1 }; S.glue.left = K.glue; sim.ringSpeed = S.glue.base * 0.3; S.hit = { kind: 'glue', t0: G.t, dur: K.glue }; }
+    else if (F.kind === 'laser') { // 2026-12-13 (mykee 07:55 "C - yes"): one beam shot, the world's own kind, from the side it was aimed at
+      sim.beamShot({ kind: 'laser', side: -1, hiK: 0.85, loK: -0.8, near: 0, warn: 1.4, fire: 0.9, rest: 0.4 });
+      S.hit = { kind: 'laser', t0: G.t, dur: K.laser };
+    }
   });
   if (S.hit) S.hit.p0 = G.t; // (S.hit.t0 is the half's own clock; the corner's badge counts on the page's)
   coopBanner(F.to, F.kind === 'villain' && F.vk === 'eagle' ? 'Eagle! It snatches eggs from the outside' : I.name + '! ' + I.line, '#ffb3a8');
@@ -5991,7 +6008,7 @@ function drawCoopCorner(i, w, h) {
     ctx.save(); ctx.translate(bx, by); ctx.scale(k, k);
     ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fillStyle = 'rgba(60,10,40,0.85)'; ctx.fill();
     ctx.lineWidth = 3.5 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, 0, r - 2 * u, -Math.PI / 2, -Math.PI / 2 + q * Math.PI * 2); ctx.strokeStyle = '#ff8fb0'; ctx.stroke();
-    if (COOP_SAB.has(H.kind)) coopKindArt(ctx, H.kind, 0, 1 * u, r * 1.5, save.calm ? 0 : G.t, H.vk); else drawStrikeChick(ctx, H.kind, 0, 1 * u, r * 0.95, G.t);
+    if (COOP_SAB.has(H.kind)) coopKindArt(ctx, H.kind, 0, 1 * u, r * 1.5, save.calm ? 0 : G.t, H.vk); else coopChick(ctx, H.kind, 0, 1 * u, r * 0.95, G.t);
     ctx.restore();
     const hn = H.vk === 'eagle' ? 'Eagle' : CP.PEST_INFO[H.kind].name;
     ui.text(hn, bx - r - 6 * u, by, { size: 13 * u, align: 'right', color: '#ffd1de', stroke: '#3a0c2a', strokeW: 3 * u, noRecord: true });
@@ -6006,6 +6023,7 @@ function drawCoopCorner(i, w, h) {
     ui.record({ x: bx - r, y: by - r, w: 2 * r, h: 2 * r }, 'coop:safe' + i);
   }
   coopZoomPair(i, A);
+  if (CO.clock) { coopMirrorBtn(i, A, S); return; }
   if (CO.waves) { coopWavesCorner(i, A, CO.waves); return; }
   if (!P) return;
   if (P.mirror) { coopMirrorCorner(i, A, P.mirror); return; }
@@ -6014,7 +6032,7 @@ function drawCoopCorner(i, w, h) {
   me.picks.forEach((kind, k) => {
     const x = A.x + k * (cs + gap), y = A.y1 - cs, b = live ? 1 + coopBeat((CO.powT && CO.powT[0] === i ? CO.powT[1] : 0) + k * 0.12) : 1;
     ctx.save(); ctx.translate(x + cs / 2, y + cs / 2); ctx.scale(b, b); ctx.translate(-x - cs / 2, -y - cs / 2);
-    ui.button(`co:send:${i}:${kind}`, '', x, y, cs, cs, { kind: live ? 'coop' : 'off', round: 15 * u, disabled: !live, keepFace: live, icon: (c, ix, iy, sz) => coopArt(c, 'chick:' + kind, ix, iy, sz, live, (q, X, Y, Z, tt) => drawStrikeChick(q, kind, X, Y + Z * 0.04, Z * 0.5, tt || 0.4)), iconS: 1.6 });
+    ui.button(`co:send:${i}:${kind}`, '', x, y, cs, cs, { kind: live ? 'coop' : 'off', round: 15 * u, disabled: !live, keepFace: live, icon: (c, ix, iy, sz) => coopArt(c, 'chick:' + kind, ix, iy, sz, live, (q, X, Y, Z, tt) => coopChick(q, kind, X, Y + Z * 0.04, Z * 0.5, tt || 0.4)), iconS: 1.6 });
     ctx.restore();
   });
   if (live && me.picks.length && !(CO.sent || [])[i] && coopHintOn('send') && CO.powAt && CO.powAt[i] != null && G.t - CO.powAt[i] > 0.9) tapHand(A.x + cs * 0.5, A.y1 - cs * 0.5, Math.min(52 * u, cs), Math.PI * 1.2, CO.powAt[i] + 0.9); // (the card sits on the half's edge: the hand comes from above it, toward the middle) // 2026-12-09 a power is ready and this player has not sent one yet: the ghost finger presses the card
@@ -6054,8 +6072,24 @@ function coopArt(c, key, x, y, sz, live, paint, half = 0.85) {
 function coopArtFree() { for (const e of COOP_ART.values()) freeCanvas(e.cv); COOP_ART.clear(); }
 // 2026-12-10 the sabotage that is not a chick: a snake, a wormhole, a snake wave (cards, flights, badges)
 const COOP_SAB = new Set(['villain', 'worm', 'wave']);
+// a Pest Swap chick's picture: the laser is the laser-cannon orb, the rest the strike chicks
+function coopChick(c, kind, x, y, s, t, o) { if (kind === 'laser') drawOrb(c, 'laser', x, y - s * 0.06, s * 0.6, t); else drawStrikeChick(c, kind, x, y, s, t, o); }
 const coopVilRoll = (last) => (Math.random() < (last === 'eagle' ? 0.35 : 0.5) ? 'eagle' : 'snake'); // (two eagles in a row less often)
+// 2026-12-13 Lockdown's Mirror Shield (mykee 07:55 "C - yes"): at the player's own edge, where Pest Swap's chicks sit;
+// lit and beating while a beam is warning, a count of what is left on this vault; a tap sends it to the next beam
+function coopMirrorBtn(i, A, S) {
+  const sim = S && S.g && S.g.sim; if (!sim || !sim.beams || !sim.beams.length || CO.phase !== 'play') return;
+  const u = ui.u, cs = 54 * u, x = A.x, y = A.y1 - cs, n = S.g.mirrorN | 0;
+  const can = n > 0 && !CO.pause && sim.beams.some((B) => !B.mirror && !B.dazed && B.ph !== 'fire'), warn = can && sim.beams.some((B) => B.ph === 'warn' && !B.mirror);
+  if (warn && !S.mirAt) S.mirAt = G.t; else if (!warn) S.mirAt = 0;
+  const b = warn ? 1 + coopBeat(S.mirAt) : 1;
+  ctx.save(); ctx.translate(x + cs / 2, y + cs / 2); ctx.scale(b, b); ctx.translate(-x - cs / 2, -y - cs / 2);
+  ui.button('co:mirror:' + i, '', x, y, cs, cs, { kind: can ? 'coop' : 'off', round: 15 * u, disabled: !can, keepFace: can, icon: (c, ix, iy, sz) => { c.save(); if (!can) c.globalAlpha *= 0.5; drawMirrorShield(c, ix, iy, sz * 1.25, { t: save.calm ? 0 : G.t, glow: warn ? 1 : 0 }); c.restore(); }, iconS: 1.6 });
+  ctx.restore();
+  if (n > 0) { const r = 10 * u, bx = x + cs - 4 * u, by = y + 4 * u; ctx.save(); ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fillStyle = '#ffd34a'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#7a4206'; ctx.stroke(); ctx.restore(); ui.text(String(n), bx, by + 1 * u, { size: 12 * u, align: 'center', color: '#4a2a08', noRecord: true }); }
+}
 function coopKindArt(c, kind, x, y, sz, t, vk) {
+  if (kind === 'laser') { drawOrb(c, 'laser', x, y, sz * 0.36, t); return; } // 2026-12-13 Pest Swap's laser: the game's own laser-cannon orb
   if (kind === 'worm') { c.save(); c.translate(x, y); paintVortex(c, sz * 0.34, t, 'worm', 1, 1); c.restore(); return; }
   if (kind === 'wave') { for (const [dx, dy, k] of [[-0.24, 0.14, 0.62], [0.24, 0.14, 0.62], [0, -0.14, 0.66]]) drawVillainPortrait(c, 'snake', x + dx * sz, y + dy * sz, sz * k, t); return; }
   drawVillainPortrait(c, vk === 'eagle' ? 'eagle' : 'snake', x, y, sz * 0.95, t);
@@ -6198,7 +6232,7 @@ function drawCoopFly() {
     ctx.beginPath(); ctx.arc(x, y, sz * 0.64 * ring, 0, 7); ctx.fillStyle = 'rgba(60,20,40,0.55)'; ctx.fill(); ctx.lineWidth = 3 * u; ctx.strokeStyle = hot ? '#ff8fb0' : '#fff'; ctx.stroke();
     const rot = (CO.geo.r[F.to].rot && q > 0.5) || (CO.geo.r[F.from].rot && q <= 0.5) ? Math.PI : 0;
     if (COOP_SAB.has(F.kind)) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot + (save.calm || F.kind === 'worm' ? 0 : G.t * 5)); coopKindArt(ctx, F.kind, 0, 0, sz * 1.05, save.calm ? 0 : G.t, F.vk); ctx.restore(); } // (a snake flung across: it tumbles)
-    else drawStrikeChick(ctx, F.kind, x, y + sz * 0.05, sz * 0.62, G.t, { rot: rot + (save.calm ? 0 : Math.sin(G.t * 14) * 0.15) });
+    else coopChick(ctx, F.kind, x, y + sz * 0.05, sz * 0.62, G.t, { rot: rot + (save.calm ? 0 : Math.sin(G.t * 14) * 0.15) });
     if (V.bt && G.t - V.bt < 0.3) { ctx.globalAlpha = 1 - (G.t - V.bt) / 0.3; ctx.beginPath(); ctx.arc(x, y, sz * (0.7 + (G.t - V.bt) * 2), 0, 7); ctx.lineWidth = 4 * u; ctx.strokeStyle = '#9cff6a'; ctx.stroke(); }
     ctx.restore();
     // bounce: a tap on it while it is over the half it is heading for
@@ -6748,7 +6782,7 @@ function coopTake() { // the thing in the ring: a chick comes along (two at most
 }
 function coopFaceArt(c, it, X, Y, r, t) {
   if (it.type === 'rules') { if (coopMode() === 'clock') coopDialIcon(X, Y, r * 0.78); else { coopEgg(c, X - r * 0.3, Y + r * 0.2, r * 0.7, COOP_EGG[0]); coopEgg(c, X + r * 0.32, Y + r * 0.1, r * 0.7, COOP_EGG[1]); } }
-  else if (it.type === 'chick') drawStrikeChick(c, it.id, X, Y + r * 0.2, r * 1.45, t, { feet: false, fog: false });
+  else if (it.type === 'chick') coopChick(c, it.id, X, Y + r * 0.2, r * 1.45, t, { feet: false, fog: false });
   else if (it.type === 'hen') markArt('hen:' + it.id, X, Y + r * 0.08, r * 1.7);
   else drawBoosterIcon(c, it.id, X, Y, r * 1.2, t);
 }
@@ -7066,7 +7100,7 @@ function coopStage(V, it, i, st, popK, its, f) {
     // arcs and the snake end at the frame, never fading out on the bare page
     const lane = 54 * s, dw = Math.min(SV.w - 2 * lane, (SV.h - 4 * s) / 1.02), dh = Math.min(SV.h - 4 * s, dw * 1.02), D = { x: cx - dw / 2, y: SV.y + (SV.h - dh) / 2, w: dw, h: dh };
     const ho = { calm, boostAt: [0.8, 0.17, 1.05], ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
-    const plan = it.type === 'chick' ? chickPlan(it.id, '', 'snake') : orbPlan('boost:' + it.id), R = 22 * s;
+    const plan = it.type === 'chick' ? (it.id === 'laser' ? beamPlan('laser') : chickPlan(it.id, '', 'snake')) : orbPlan('boost:' + it.id), R = 22 * s;
     ctx.save(); ui.roundRect(D.x, D.y + 5 * s, D.w, D.h, R); ctx.fillStyle = 'rgba(40,4,28,0.35)'; ctx.fill(); ui.roundRect(D.x, D.y, D.w, D.h, R); ctx.clip();
     try { coopHowStage(D, plan, calm ? null : t - fT, ho); } catch (e) { if (DEV) console.warn('coopDemo', e); }
     ctx.restore(); ui.roundRect(D.x, D.y, D.w, D.h, R); ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
@@ -10854,7 +10888,7 @@ function drawHUD() {
   }
   G.infoLow = 0;
   if (G.bossBar && sim.bx && sim.bx.boss) drawBossBar(ctx, ui, sim, Y.bossX, Y.bossY, Y.bossW, Y.bossH, G.t); // (its iron housing is in the layer)
-  if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); drawMirrorBtn(); }
+  if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); drawMirrorBtn(); drawLaserBtn(); }
 }
 // the HUD's still parts (the scrim, pause, the score chip, the level pill, the egg tray, the boss bar's housing), and
 // the layout the live parts are placed by. V: what is drawn live this frame instead (see drawHUD).
@@ -11116,7 +11150,7 @@ function drawSideHUD() {
       else stakeBtn('retry', 'Stuck? Retry', X0, fy, cw, fh, { kind: 'secondary', icon: ICON.retry, size: 15 * u }, stakeNow(), u);
     }
   }
-  if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); drawMirrorBtn(); }
+  if (G.screen === 'play' && sim.state === 'play') { if (zoomWanted()) drawZoomBtns(); drawAllyBtn(); drawStrikeBtn(); drawBankBtn(); drawMirrorBtn(); drawLaserBtn(); }
 }
 
 // the HUD's "i": a round info glyph; while the level holds a kind this player has never opened, it pulses and wears a "New!" tag
@@ -11156,16 +11190,28 @@ function zoomWanted() {
 }
 // 2026-12-12 the Mirror Shield's button (a beam level only): in the bottom-left row, a silver mirror in a gold frame with its count.
 // The first time a beam charges while a mirror is in hand, a finger taps it and a bubble says "Block it!".
+// 2026-12-13 the Laser cannon from the bag (a Lucky Spin prize): its button next in the bottom-left row while one is held,
+// in any level; only where the row has room before the zoom buttons (never over them)
+function drawLaserBtn() {
+  const sim = G.sim, held = (save.wallet.tickets || {}).laser || 0; if (!sim || held <= 0 || G.li < 0) return;
+  const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u, k = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0) + (sim.beams && sim.beams.length ? 1 : 0);
+  const x = ui.A.x + pad + k * (bs + gap), y = G.zb.bot, nz = G.zm != null ? 3 : 2, zl = side || !zoomWanted() ? ui.A.x1 - pad : ui.A.x1 - pad - bs * nz - gap * (nz - 1);
+  if (x + bs > zl - gap) return;
+  const can = !(sim.p2.laser > 0);
+  ui.button('tool:laser', '', x, y, bs, bs, { kind: 'gold', icon: (c, cx, cy, S) => drawOrb(c, 'laser', cx, cy, S * 0.4, save.calm ? 0 : G.t, true), iconS: 1.3, disabled: !can, round: 15 * u });
+  ctx.save(); const bx = x + bs - 6 * u, by = y + 6 * u; ctx.fillStyle = '#c9342c'; ctx.beginPath(); ctx.arc(bx, by, 9 * u, 0, TAU); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
+  ui.text(String(Math.min(held, 99)), bx, by + 0.5 * u, { size: 12 * u, align: 'center', color: '#fff', noRecord: true }); // (a badge on its own button, like the ally ticket's)
+}
 function drawMirrorBtn() {
   const sim = G.sim; if (!sim || !sim.beams) return;
   if (G.mirrorRun !== G.run) { G.mirrorRun = G.run; G.mirrorN = sim.level.beamMirrors != null ? sim.level.beamMirrors : 1; }
-  const { bs, pad } = G.zb, u = ui.u, gap = 8 * u, n = G.mirrorN | 0, k = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0);
+  const { bs, pad } = G.zb, u = ui.u, gap = 8 * u, n = (G.mirrorN | 0) + ((save.wallet.tickets || {}).mirror || 0), k = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0);
   const x = ui.A.x + pad + k * (bs + gap), y = G.zb.bot; // (next in the bottom-left row, after the strike, ally and bank buttons)
   const can = n > 0 && sim.beams.some((B) => !B.mirror && !B.dazed && B.ph !== 'fire');
   const icon = (c, cx, cy, S) => drawMirrorShield(c, cx, cy, S * 0.86, { t: save.calm ? 0 : G.t });
   ui.button('beam:mirror', '', x, y, bs, bs, { kind: 'gold', icon, iconS: 1.3, disabled: !can, round: 15 * u });
   ctx.save(); const bx = x + bs - 6 * u, by = y + 6 * u; ctx.fillStyle = n > 0 ? '#c9342c' : '#7a6a60'; ctx.beginPath(); ctx.arc(bx, by, 9 * u, 0, TAU); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
-  ui.text(String(n), bx, by + 0.5 * u, { size: 12 * u, align: 'center', color: '#fff', tag: 'mirror:n' });
+  ui.text(String(n), bx, by + 0.5 * u, { size: 12 * u, align: 'center', color: '#fff', noRecord: true });
   const warn = sim.beams.some((B) => B.ph === 'warn' && !B.mirror);
   if (can && warn && G.mirrorUsedRun !== G.run && !(save.seen || {}).mirrorTap && !G.lesson) {
     const msg = 'Block it!', ts = 15 * u, tw = ui.measure(msg, ts) + 28 * u, th2 = 34 * u, bx2 = x + bs / 2 - tw / 2, by2 = y - th2 - 26 * u;
@@ -12235,6 +12281,7 @@ const LC_HAZ = /^(icicles|lava|lightning|embers|quake|rain|current|gusts|popthor
 // 2026-12-13 (mykee 05:26-05:28: the Mirror's and the Goose's demos "always defaulting to that snake"): the level's own
 // villain as the card can draw it: a boss as its creature, the first one with a portrait; null when it has none
 const lcFoe = (kinds) => { for (const k of kinds) { if (LC_HAZ.test(k)) continue; const b = k.replace(/^boss:/, ''); if (hasPortrait(b) && !LC_HAZ.test(b)) return b; } return null; };
+const GOOSE_FROM = 12; // the road level the Goose first helps on (2026-12-13)
 const lcThief = (kinds) => kinds.some((k) => k === 'weasel' || k === 'rats' || k === 'boss:weasel');
 // every thing a road level holds, as keys ('v:snake', 'toy:flame', 'floor:ice', 'orb:hourglass', 'chick', 'rooster', 'basic')
 function lcKeys(L) {
@@ -13469,7 +13516,7 @@ const BEAM_HOT = { lava: ['#fff4c0', '#ffb020', '#ff4d10', 'rgba(255,70,10,'], l
 const BEAM_CUT = { lava: [255, 90, 20], laser: [200, 90, 255], leaf: [90, 230, 60], eel: [80, 180, 255], frost: [200, 240, 255] }; // the glow a cut (or a frozen spot) shows
 const bHash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 function beamBar(c, B, R, t, calm) { // the column the emitter rides
-  const lava = B.kind === 'lava', x = B.side * (R + BEAM_BAR), y0 = R + 0.6, y1 = -R - 0.4, w = lava ? 0.36 : 0.3;
+  const lava = B.kind === 'lava', x = B.side * (R + BEAM_BAR), y0 = B.hiK != null ? B.hiK * R : R + 0.6, y1 = B.loK != null ? B.loK * R : -R - 0.4, w = lava ? 0.36 : 0.3;
   c.save();
   if (lava) {
     c.beginPath(); const n = 18;
@@ -17204,8 +17251,8 @@ const spinBoost = () => { const all = E.BOOSTER_ORDER.filter((b) => b !== 'scare
 // the reels' pictures with the cast put in
 const spinReels = (C) => spinSlices().map((sl) => (sl.kind === 'villain' ? { ...sl, who: C.who } : sl.kind === 'booster' ? { ...sl, item: sl.id === 'b2' ? C.item2 : C.item } : sl.kind === 'charge' ? { ...sl, chick: C.chick } : sl));
 const villainName = (k) => `The ${(VILLAIN_INFO[k] || {}).name || "villain"}`;
-const sliceName = (s) => (s.kind === 'ward' ? 'Three villains' : s.kind === 'villain' ? 'A villain' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : s.kind === 'loan' ? 'Egg to try' : s.kind === 'keepskin' ? 'Egg to keep' : 'Outfit or chick to keep');
-const sliceNote = (s) => (s.kind === 'ward' ? `It keeps away ${SP.WARD.secs} s in your next level with it` : s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coins' ? 'A booster once today\'s coins are all won' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'loan' ? `Worn ${SP.SPIN.loan} levels. A booster if one is on` : s.kind === 'keepskin' ? 'One you do not own, never twice' : s.kind === 'rare' ? 'One you do not own, never twice' : '');
+const sliceName = (s) => (s.kind === 'ward' ? 'Three villains' : s.kind === 'villain' ? 'A villain' : s.kind === 'coins' ? `${s.n} coins` : s.kind === 'booster' ? (s.n > 1 ? `${s.n} boosters` : '1 booster') : s.kind === 'coupon' ? 'Half-price ticket' : s.kind === 'charge' ? E.CHARGE_ITEM.name : s.kind === 'scare' ? E.BOOSTERS.scare.name : s.kind === 'skip' ? E.ITEMS.skip.name : s.kind === 'mirror' ? 'Mirror Shield' : s.kind === 'laser' ? 'Laser cannon' : s.kind === 'loan' ? 'Egg to try' : s.kind === 'keepskin' ? 'Egg to keep' : 'Outfit or chick to keep');
+const sliceNote = (s) => (s.kind === 'ward' ? `It keeps away ${SP.WARD.secs} s in your next level with it` : s.kind === 'villain' ? 'No prize. Never three times in a row' : s.kind === 'booster' ? 'Any kind' : s.kind === 'coins' ? 'A booster once today\'s coins are all won' : s.kind === 'coupon' ? `${Math.round((E.COUPON.coins * SP.coinX(save)) / 5) * 5} coins if you hold one` : s.kind === 'scare' ? 'Villains keep away at the start' : s.kind === 'mirror' ? 'One more beam blocked' : s.kind === 'laser' ? 'Fire it in any level' : s.kind === 'loan' ? `Worn ${SP.SPIN.loan} levels. A booster if one is on` : s.kind === 'keepskin' ? 'One you do not own, never twice' : s.kind === 'rare' ? 'One you do not own, never twice' : '');
 // the prize's picture: the reveal's hero and the odds sheet's rows share it
 // age (chest only): seconds since it opened (under 0: still shut, its lid jumping harder as the moment comes); left out = open, at rest
 function spinArt(c, art, x, y, s, t, age) { if (art === 'chest') { if (age == null) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open'); else if (age < 0) drawChest(c, x, y + s * 0.06, s * 0.62, t, 'ready', undefined, clamp(1 + age / 0.32, 0, 1)); else drawChest(c, x, y + s * 0.06, s * 0.62, t, 'open', age); } else if (art === 'ticket') drawTicket(c, x, y, s * 0.9); else if (art.startsWith('ward:')) { drawVillainCard(c, art.slice(5), x, y, s * 0.8, t); drawPart(c, 'boost:scare', x + s * 0.3, y + s * 0.26, s * 0.42, t); } else if (art === 'skip') drawItemArt(c, 'skip', x, y, s, t); else drawPart(c, art, x, y, s, t); }
@@ -17399,15 +17446,15 @@ function spinPrize(S, res, how, w0, c0) {
   purse.hold(c0 - res.paid); // the prize's coins land on the purse with the prize, not before
   const chick = P.kind === 'chick' ? STRIKES.find((k) => k.id === P.item) : null, coins = P.kind === 'coins' || conv, w = save.wallet;
   S.big = P.rare || P.kind === 'coupon' || P.kind === 'loan' || res.slice.id === 'c3' ? 1 : 0.4; // how loud the machine cheers
-  const art = coins ? 'coins' : P.kind === 'ward' ? 'ward:' + P.item : P.kind === 'booster' ? 'boost:' + P.item : P.kind === 'coupon' ? 'ticket' : P.kind === 'charge' ? 'charge' : P.kind === 'skip' ? 'skip' : P.kind === 'hen' ? 'hen:' + P.item : P.kind === 'loan' || P.kind === 'skin' ? 'egg:' + P.item : 'chick:' + P.item;
+  const art = coins ? 'coins' : P.kind === 'ward' ? 'ward:' + P.item : P.kind === 'booster' ? 'boost:' + P.item : P.kind === 'coupon' ? 'ticket' : P.kind === 'charge' ? 'charge' : P.kind === 'skip' ? 'skip' : P.kind === 'mirror' || P.kind === 'laser' ? P.kind : P.kind === 'hen' ? 'hen:' + P.item : P.kind === 'loan' || P.kind === 'skin' ? 'egg:' + P.item : 'chick:' + P.item;
   if (P.kind === 'loan' || P.kind === 'skin') W.setSkin(P.kind === 'skin' ? save.wallet.skin : P.item); // (2026-12-04: a lent or won egg is worn at once: the eggs in play show it)
   S.got = {
     name: coins ? `${gained} coins` : P.kind === 'ward' ? 'Head start!' : P.kind === 'booster' ? (P.n > 1 ? `${P.n} x ${P.name}` : P.name) : P.kind === 'hen' ? `${P.name} outfit` : P.kind === 'loan' || P.kind === 'skin' ? `${P.name} egg` : chick ? chick.name : P.name,
     art, coins: gained > 0 ? gained : 0, from: c0 - res.paid,
     // 0.8.16 (mykee: "if the user gets any power up from the reward machine, they should know what exactly it does")
-    what: coins ? '' : P.kind === 'loan' ? `Yours to wear for ${P.n} levels` : P.kind === 'skin' ? 'Yours to keep' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
+    what: coins ? '' : P.kind === 'loan' ? `Yours to wear for ${P.n} levels` : P.kind === 'skin' ? 'Yours to keep' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'mirror' ? 'Blocks one more beam shot' : P.kind === 'laser' ? 'Tap its button in a level to fire' : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
     // where it lives: coins on the purse; boosters, charges and tickets in the bag (with how many there are now); looks in the shop
-    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? (P.lent ? { dest: 'next', name: P.name } : { dest: 'bag', n: E.ownedCount(w, P.item) }) : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : P.kind === 'loan' || P.kind === 'skin' ? { dest: 'egg' } : { dest: 'shop' },
+    where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? (P.lent ? { dest: 'next', name: P.name } : { dest: 'bag', n: E.ownedCount(w, P.item) }) : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'mirror' || P.kind === 'laser' ? { dest: 'bag', n: (w.tickets || {})[P.kind] || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : P.kind === 'loan' || P.kind === 'skin' ? { dest: 'egg' } : { dest: 'shop' },
   };
 }
 // the prize out of the tray: it rises and grows (SPIN_POP), shows its name and what it does (spinHold), then flies

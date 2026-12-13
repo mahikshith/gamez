@@ -49,8 +49,15 @@ export const MODS = {
   moon: (L) => { L.gravity = 4.5; }, // space: everything falls slowly and bounces far
   gusts: (L) => { if (!L.gusts) L.gusts = { delay: 7, every: 11, strength: 3, dur: 2 }; },
   thunder: (L) => { if (!L.weather) L.weather = 'thunder'; },
+  // 2026-12-13 (mykee 07:59: "include laser levels in daily levels too"): the sweeping beam of the vault's world (the road's
+  // own kinds), one emitter, a gentler beat than the road's beam levels, and one Mirror Shield. Only on the beam deals
+  // (dealMix n >= BEAM_DEAL0), so every deal proven before keeps its proof.
+  beam: (L) => { L.beam = { kind: beamKindOf(L.theme), side: (L.id || 0) % 2 ? 1 : -1, warn: 1.3, fire: 1, rest: 0.6, every: 4.4 }; L.beamMirrors = 1; },
 };
-export const MOD_KEYS = Object.keys(MODS);
+export const MOD_KEYS = Object.keys(MODS).filter((k) => k !== 'beam'); // (the beam is dealt on its own deals only)
+export const BEAM_DEAL0 = 60; // deals from here on carry the beam (and no other mod)
+const BEAM_OF = { volcano: 'lava', crystal: 'laser', lab: 'laser', storm: 'laser', vault: 'laser', clock: 'laser', reef: 'eel', bayou: 'eel', pond: 'eel', frozen: 'frost', blizzard: 'frost', jungle: 'leaf', bramble: 'leaf', mushroom: 'leaf', windmill: 'leaf', redbarn: 'leaf', hayfield: 'leaf', farm: 'leaf', coop: 'leaf' };
+export const beamKindOf = (theme) => BEAM_OF[theme] || 'laser';
 
 export const EARLY_TOP = 10; // the road levels whose early hurdles a deal leaves off (see mixLevel): the first ten of the 60-level road (ids 1-4, 9-14 now)
 // base: a campaign level (never changed). pick: { rule, cast: ['snake', ...], mods: ['gears', ...], theme, name, id }
@@ -97,12 +104,12 @@ export function mixLevel(base, pick = {}) {
 // neighbours share a vault, a twist or a villain. (Which mixes SHIP is decided by proofs, not by this walk.)
 export function dealMix(n, levels, rules = ['freeze', 'dark', ''], pickOnly = false) {
   const vaults = levels.filter((l) => !l.trail && !l.boss && !l.bossFight && !l.water && !l.shape); // (the road's trail levels are deals themselves: the deck was proven on the others)
-  const base = vaults[(n * 7 + 3) % vaults.length], rule = rules[n % rules.length];
+  const base = vaults[(n * 7 + 3) % vaults.length], rule = n >= BEAM_DEAL0 ? (n % 2 ? '' : 'freeze') : rules[n % rules.length]; // (a beam deal is never in the dark: a beam you cannot see coming is not fair)
   const a = CAST_KEYS[(n * 5 + 1) % CAST_KEYS.length], b = CAST_KEYS[(n * 3 + 4) % CAST_KEYS.length];
   const own = menaceKey(base);
   const cast = [a === own ? CAST_KEYS[(CAST_KEYS.indexOf(a) + 1) % CAST_KEYS.length] : a];
   if (n % 4 === 3 && b !== cast[0] && PAIR_OK.has([cast[0], b].sort().join('+'))) cast.push(b); // every fourth mix may be a pair of villains, if that pair is cleared
-  const mods = n % 3 === 1 ? [MOD_KEYS[((n - 1) / 3 | 0) % MOD_KEYS.length]] : []; // every third mix carries one mod
+  const mods = n >= BEAM_DEAL0 ? ['beam'] : n % 3 === 1 ? [MOD_KEYS[((n - 1) / 3 | 0) % MOD_KEYS.length]] : []; // every third mix carries one mod; the beam deals carry the beam
   return pickOnly ? { vault: base.id, rule, cast, mods } : mixLevel(base, { rule, cast, mods });
 }
 export const dealPick = (n, levels) => dealMix(n, levels, undefined, true); // what deal n is, without building the level
@@ -116,7 +123,8 @@ let FIRST = null; // the first road level each villain is met on
 // the deals of a deck this player is ready for (the Daily Twist and Lucky Run, src/run.js, share this)
 export function deckFit(levels, deck, unlocked) {
   if (!FIRST) { FIRST = {}; for (const k of CAST_KEYS) { const L = levels.find((l) => !l.trail && l[CASTS[k].key]); FIRST[k] = L ? L.id : 1e9; } }
-  return deck.filter((n) => { const T = dealPick(n, levels); return T.vault < unlocked && T.cast.every((c) => FIRST[c] < unlocked); });
+  if (FIRST.beam == null) { const L = levels.find((l) => l.beam); FIRST.beam = L ? L.id : 1e9; } // 2026-12-13 a beam deal only once the road has shown a beam
+  return deck.filter((n) => { const T = dealPick(n, levels); return T.vault < unlocked && T.cast.every((c) => FIRST[c] < unlocked) && (n < BEAM_DEAL0 || FIRST.beam < unlocked); });
 }
 export function twistOfDay(day, levels, deck, unlocked) {
   const fit = deckFit(levels, deck, unlocked);

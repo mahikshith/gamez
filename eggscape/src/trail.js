@@ -52,6 +52,7 @@ export function dealTrail(spec, id) {
   if (spec.target) L.target = spec.target;
   if (spec.time) L.time = spec.time;
   Object.assign(L, spec.set || {});
+  if (spec.addOrbs) L.orbs = [...(L.orbs || []), ...spec.addOrbs]; // 2026-12-13 a power put into the vault (the early laser cannon)
   L.trail = { ...spec.at };
   return L;
 }
@@ -71,9 +72,10 @@ const FARM = [
     // run's own deal. Freeze Frame: time moves only while a ring is turned (the planner plays it with time always running: a
     // harder game than his, so its proof holds). Lights Out: the vault at night, the glow chick is the lantern.
     { base: B6, name: 'Freeze Frame', rule: 'freeze', cast: ['snake'], creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], eggs: 5, target: 4, time: 50 },
-    { base: 4, name: 'Boom Guard', creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 36, set: { rogue: [{ k: 'bomb' }], lend: 'bomb' } },
-    { base: B6, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60 },
-    { base: B6, name: 'Twin Guards', cast: ['raccoon'], eggs: 5, target: 4, time: 55, set: { rogue: [{ k: 'tornado' }, { k: 'freeze' }], lend: 'tornado' } },
+    // 2026-12-13 (mykee 07:55, yes to "the laser cannon around levels 8-10"): its orb in Boom Guard, Square Dance and Twin Guards
+    { base: 4, name: 'Boom Guard', creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 36, set: { rogue: [{ k: 'bomb' }], lend: 'bomb' }, addOrbs: [{ type: 'laser', ch: 2, a: -40 }] },
+    { base: B6, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60, addOrbs: [{ type: 'laser', ch: 2, a: 120 }] },
+    { base: B6, name: 'Twin Guards', cast: ['raccoon'], eggs: 5, target: 4, time: 55, set: { rogue: [{ k: 'tornado' }, { k: 'freeze' }], lend: 'tornado' }, addOrbs: [{ type: 'laser', ch: 2, a: 120 }] },
     { base: B5, name: 'Lights Out', rule: 'dark', cast: ['raccoon'], creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 58 }, // (all three; the plain planner is an egg short on Medium, the deeper one wins in 38 s)
     // VILLAIN BRAWL (mykee 03:25: "villain brawl could also be introduced into the farm trail itself"): the way out is sealed by
     // thorns, and thorns stop snakes here as everywhere (08:50: "the snakes doesn't follow the rules ... normally snakes enter

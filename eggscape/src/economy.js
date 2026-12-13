@@ -145,7 +145,7 @@ export function noteFreeCoins(adDay, day) {
 export function defaultWallet() {
   return { coins: 0, owned: {}, skins: ['classic'], skin: 'classic', chests: 0, charges: 0, henSkins: ['classic'], henSkin: 'classic', noAds: false, daily: '',
     // 2026-11-16 shop revamp: owned power chicks, the Golden Egg Bank, coin items, and what real money bought
-    chicks: [], bank: 0, golden: 0, tickets: { ally: 0, skip: 0 }, noInter: false, payer: false, spend: 0, lastBuyAt: 0, starter: false, season: '', premDay: '', tokens: [], treasures: [], wards: {},
+    chicks: [], bank: 0, golden: 0, tickets: { ally: 0, skip: 0, mirror: 0, laser: 0 }, noInter: false, payer: false, spend: 0, lastBuyAt: 0, starter: false, season: '', premDay: '', tokens: [], treasures: [], wards: {},
     // 2026-11-20 shop 2.0: The Whole Coop owned; the boosters tried free from the shop (Free sample), and today's claim
     collector: false, sampled: [], sampleDay: '', sampleId: '',
     // 0.8.15: a half-price ticket held (0 or 1)
@@ -191,7 +191,7 @@ export function sanitizeWallet(w) {
   out.bank = int(w.bank, BANK_CAP);
   out.golden = int(w.golden, 99);
   const tk = w.tickets && typeof w.tickets === 'object' ? w.tickets : {};
-  out.tickets = { ally: int(tk.ally, MAX_TICKETS), skip: int(tk.skip, MAX_TICKETS) };
+  out.tickets = { ally: int(tk.ally, MAX_TICKETS), skip: int(tk.skip, MAX_TICKETS), mirror: int(tk.mirror, MAX_TICKETS), laser: int(tk.laser, MAX_TICKETS) }; // 2026-12-13: a spare Mirror Shield and a Laser cannon (Lucky Spin prizes)
   { const wd = w.wards && typeof w.wards === 'object' ? w.wards : {}; out.wards = {}; for (const [k, v] of Object.entries(wd)) { const n = int(v, 3); if (n > 0 && /^[a-z:]{2,24}$/.test(k)) out.wards[k] = n; } } // 0.8.23 the spin's villain row: head starts held, by villain (spin.js WARD)
   out.noInter = !!w.noInter;
   out.payer = !!w.payer;
@@ -551,11 +551,15 @@ export const ITEMS = {
   ally: { id: 'ally', name: 'Ally Ticket', line: 'Call the rooster or the goose this try, no ad needed.', price: shopPrice('item', 400) },
   goldhour: { id: 'goldhour', name: 'Golden Hour', line: 'Double coins on your next 3 wins.', price: shopPrice('item', 600), wins: 3 },
   skip: { id: 'skip', name: 'Skip Ticket', line: 'Skip a level you have not won yet.', price: shopPrice('item', 750) },
+  // 2026-12-13 (mykee 08:17 "put the mirrors in shop, boosters etc where ever applicable"): spares for the beam levels and
+  // the laser cannon, kept in the bag like the tickets (a button in play while you hold one)
+  mirror: { id: 'mirror', name: 'Mirror Shield', line: 'Stops one beam shot and bounces it into a villain.', price: shopPrice('item', 350) }, // (3 typical wins at least, test-mint)
+  laser: { id: 'laser', name: 'Laser cannon', line: 'Fire the laser cannon in any level: it blasts the villains.', price: shopPrice('item', 400) },
 };
 // 0.8.19 the coin way to skip a level (the pause page, the fail card): what a Skip Ticket costs in the shop, read from
 // the one number, so the two always agree.
 export const SKIP_PRICE = ITEMS.skip.price;
-export const ITEM_ORDER = ['ally', 'goldhour', 'skip'];
+export const ITEM_ORDER = ['ally', 'mirror', 'laser', 'goldhour', 'skip'];
 export function itemCount(w, id) {
   if (!w) return 0;
   if (id === 'goldhour') return w.golden || 0;
@@ -641,7 +645,7 @@ export const IAP = {
   starter_nest: { sku: 'starter_nest', usd: 0.99, type: 'once', name: 'Starter Nest', line: `${shopPrice('coins', 2500).toLocaleString('en-US')} coins, 5 hen outfits, 5 eggs, 3 Chick Charges and 2 of every boost. Only once.`, coins: shopPrice('coins', 2500), charges: 3, boosts: 2, hen: 'cocoa', hens: ['farmer', 'lumberjack', 'skier', 'miner'], eggs: ['speckled', 'striped', 'dino', 'thunder', 'gator'] },
   eggscape_premium: { sku: 'eggscape_premium', usd: 2.99, type: 'once', name: 'Golden Pass', line: `No ad breaks, every level open, the six power chicks, the Golden Hen and 9 more outfits, the Golden egg and 8 more eggs, ${shopPrice('coins', 5000).toLocaleString('en-US')} coins, 3 of every boost, 5 Chick Charges and a free charge every day.`, coins: shopPrice('coins', 5000), charges: 5, boosts: 3, chicks: true, premium: true, egg: 'golden', daily: 1, hens: ['farmer', 'lumberjack', 'skier', 'firefighter', 'raincoat', 'fisher', 'diver', 'scientist', 'pirate'], eggs: ['speckled', 'striped', 'dino', 'thunder', 'galaxy', 'lava', 'treasure', 'gator'] },
   eggscape_collector: { sku: 'eggscape_collector', usd: 3.99, type: 'once', name: 'The Whole Coop', line: `Everything: all of the Golden Pass, every hen outfit and every egg in the shop, all nine power chicks, ${shopPrice('coins', 7500).toLocaleString('en-US')} coins, 5 of every boost and 10 Chick Charges. Forever.`, coins: shopPrice('coins', 7500), charges: 10, boosts: 5, chicks: true, premium: true, egg: 'golden', daily: 1, collector: true },
-  bundle_helper: { sku: 'bundle_helper', usd: 1.99, type: 'consumable', name: 'Booster Kit', line: `3 of every boost, 5 Chick Charges, 3 Ally Tickets and ${shopPrice('coins', 5000).toLocaleString('en-US')} coins.`, coins: shopPrice('coins', 5000), charges: 5, ally: 3, boosts: 3 },
+  bundle_helper: { sku: 'bundle_helper', usd: 1.99, type: 'consumable', name: 'Booster Kit', line: `3 of every boost, 5 Chick Charges, 3 Ally Tickets, 2 Mirror Shields, 2 Laser cannons and ${shopPrice('coins', 5000).toLocaleString('en-US')} coins.`, coins: shopPrice('coins', 5000), charges: 5, ally: 3, mirror: 2, laser: 2, boosts: 3 },
   egg_bank: { sku: 'egg_bank', usd: 1.99, type: 'consumable', name: 'Golden Egg Bank', line: 'Every win drops coins in. Crack it open for all of them.', bank: true },
 };
 export const COIN_PACKS = ['coins_250', 'coins_850', 'coins_3300']; // (2026-12-09: three, nothing above $3.99)
@@ -656,7 +660,7 @@ export function bundleParts(sku) {
   const hens = P.collector ? HEN_SKIN_ORDER.filter((id) => id !== 'classic') : [...new Set([P.hen, P.premium && 'golden', ...(P.hens || [])].filter(Boolean))];
   const eggs = P.collector ? SKIN_ORDER.filter((id) => id !== 'classic') : [...new Set([P.egg, ...(P.eggs || [])].filter(Boolean))];
   const chicks = P.collector ? Object.keys(CHICK_PRICES) : P.chicks ? CHICK_IDS.slice() : [];
-  return { coins: P.coins || 0, charges: P.charges || 0, boosts: P.boosts || 0, ally: P.ally || 0, hens, eggs, chicks, premium: !!P.premium, daily: P.daily || 0 };
+  return { coins: P.coins || 0, charges: P.charges || 0, boosts: P.boosts || 0, ally: P.ally || 0, mirror: P.mirror || 0, laser: P.laser || 0, hens, eggs, chicks, premium: !!P.premium, daily: P.daily || 0 };
 }
 // the coin worth of a bundle, priced from the tables: coins + boosts at their coin price + charges at CHARGE_ITEM.price
 // + tickets + hen outfits, egg skins and chicks at their coin prices.
@@ -665,7 +669,7 @@ export function bundleValue(sku) {
   if (!B) return 0;
   const boosts = B.boosts * BOOSTER_ORDER.reduce((a, id) => a + BOOSTERS[id].price, 0);
   // the charge a day counts as one month of them (30); the other perks (no videos, levels open) count 0
-  return B.coins + boosts + (B.charges + B.daily * 30) * CHARGE_ITEM.price + B.ally * ITEMS.ally.price
+  return B.coins + boosts + (B.charges + B.daily * 30) * CHARGE_ITEM.price + B.ally * ITEMS.ally.price + B.mirror * ITEMS.mirror.price + B.laser * ITEMS.laser.price
     + B.hens.reduce((a, id) => a + HEN_SKINS[id].price, 0) + B.eggs.reduce((a, id) => a + SKINS[id].price, 0) + B.chicks.reduce((a, id) => a + CHICK_PRICES[id], 0);
 }
 // how many times more than the same money buys in plain coins (at the smallest pack's rate), rounded DOWN: the card's
@@ -743,6 +747,7 @@ export function grantIap(wallet, sku, token, now = 0) {
   if (P.charges) { const k = Math.min(P.charges, MAX_CHARGES - w.charges); w.charges += k; w.coins += (P.charges - k) * CHARGE_ITEM.price; }
   if (P.boosts) addBoosts(w, P.boosts);
   if (P.ally) w.tickets = { ...w.tickets, ally: Math.min(MAX_TICKETS, w.tickets.ally + P.ally) };
+  for (const k of ['mirror', 'laser']) if (P[k]) { const n = Math.min(P[k], MAX_TICKETS - (w.tickets[k] | 0)); w.tickets = { ...w.tickets, [k]: (w.tickets[k] | 0) + n }; w.coins += (P[k] - n) * ITEMS[k].price; } // 2026-12-13 (a full stack: the rest as coins)
   if (P.bank) { w.coins += Math.max(BANK_OPEN, w.bank); w.bank = 0; } // the buy button only shows from BANK_OPEN coins up
   if (P.hen) w.henSkin = P.hen; // the new look is put on right away
   if (P.premium && !P.collector) w.henSkin = 'golden';

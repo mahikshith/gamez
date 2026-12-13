@@ -87,12 +87,17 @@ const ROW = {
   rs: { kind: 'keepskin', n: 1 },
   rare: { kind: 'rare', n: 1 },
   vr: { kind: 'ward', n: 1 },
+  // 2026-12-13 (mykee 07:55, yes to "Mirror and laser prizes in the Lucky Spin"): a spare Mirror Shield (it blocks one more
+  // beam shot in a beam level, after the level's own) and a Laser cannon (the orb's power, fired from its own button in any
+  // level). Both from stage 2, 3 in a hundred winning pulls each, from the half-price ticket, the charge and the middle coins (the small coins and boosters keep their half); a full stack pays coins.
+  mr: { kind: 'mirror', n: 1 },
+  lz: { kind: 'laser', n: 1 },
 };
 export const STAGE_W = {
   1: { c1: 25, b1: 25, cp: 13, ch: 14, sh: 8, ln: 15 },
-  2: { c1: 20, b1: 20, cp: 6, c2: 8, ch: 7, sh: 4, b2: 8, c3: 3, sk: 3, ln: 15, vr: 6 },
-  3: { c1: 20, b1: 20, cp: 6, c2: 7, ch: 7, sh: 4, b2: 8, c3: 2, sk: 3, ln: 15, rs: 3, vr: 5 },
-  4: { c1: 20, b1: 20, cp: 6, c2: 6, ch: 7, sh: 4, b2: 8, c3: 1, sk: 3, ln: 15, rs: 3, rare: 2, vr: 5 },
+  2: { c1: 20, b1: 20, cp: 4, c2: 6, ch: 5, sh: 4, b2: 8, c3: 3, sk: 3, ln: 15, vr: 6, mr: 3, lz: 3 },
+  3: { c1: 20, b1: 20, cp: 4, c2: 5, ch: 5, sh: 4, b2: 8, c3: 2, sk: 3, ln: 15, rs: 3, vr: 5, mr: 3, lz: 3 },
+  4: { c1: 20, b1: 20, cp: 4, c2: 4, ch: 5, sh: 4, b2: 8, c3: 1, sk: 3, ln: 15, rs: 3, rare: 2, vr: 5, mr: 3, lz: 3 },
 };
 export const STAGES = 4;
 export const TABLES = Object.fromEntries(Object.entries(STAGE_W).map(([k, W]) => [k, Object.keys(ROW).filter((id) => W[id]).map((id) => ({ id, ...ROW[id], w: W[id] }))]));
@@ -125,6 +130,8 @@ export const wardsHeld = (wallet, who) => Math.max(0, Math.min(WARD.max, Math.fl
 const TOTAL = 100; // every stage's weights add up to this (tools/test-spin.mjs)
 // the villains' row: no prize
 export const VILLAIN = { id: 'vil', kind: 'villain', n: 0 };
+// what the two tools are worth (a full stack pays this; the reveal's worth line): a booster's worth, as a Scarecrow
+export const TOOL_PRIZE = { mirror: { name: 'Mirror Shield', worth: Math.round(BOOSTERS.scare.price / 5) * 5 }, laser: { name: 'Laser cannon', worth: Math.round(BOOSTERS.scare.price / 5) * 5 } };
 const MISS = SPIN.miss / 100;
 // of all pulls in the long run, the share that win: the villains come on MISS of the pulls that may lose, and never
 // more than SPIN.missRow times in a row, so 1 / (1 + MISS + MISS^2) = 0.605 at 45 and 2 (six pulls in ten win)
@@ -248,6 +255,7 @@ export function prizeFor(slice, wallet, rand = Math.random, x = 1, ctx = {}) {
   }
   if (slice.kind === 'charge') return { id: slice.id, kind: 'charge', n: slice.n, name: CHARGE_ITEM.name, worth: CHARGE_ITEM.price * slice.n };
   if (slice.kind === 'skip') return { id: slice.id, kind: 'skip', n: 1, name: ITEMS.skip.name, worth: ITEMS.skip.price };
+  if (slice.kind === 'mirror' || slice.kind === 'laser') return { id: slice.id, kind: slice.kind, n: 1, name: TOOL_PRIZE[slice.kind].name, worth: TOOL_PRIZE[slice.kind].worth };
   if (slice.kind === 'booster') { // any booster but the Scarecrow (it has its own slice), one with room in the bag first
     const all = BOOSTER_ORDER.filter((b) => b !== 'scare'), room = all.filter((b) => ownedCount(wallet, b) + slice.n <= GIFT_MAX), b = pick(room.length ? room : all);
     return { id: slice.id, kind: 'booster', n: slice.n, item: b, name: BOOSTERS[b].name, worth: BOOSTERS[b].price * slice.n };
@@ -277,6 +285,7 @@ export function grant(wallet, P) {
   else if (P.kind === 'coupon') w.coupon = 1;
   else if (P.kind === 'ward') w.wards = { ...w.wards, [P.item]: Math.min(WARD.max, wardsHeld(w, P.item) + 1) };
   else if (P.kind === 'charge') { const n = Math.min(P.n, MAX_CHARGES - w.charges); w.charges += n; w.coins += Math.round(((P.n - n) * CHARGE_ITEM.price * GIFT_FULL) / 5) * 5; } // 0.8.17: a full sack pays the Mint's gift share
+  else if (P.kind === 'mirror' || P.kind === 'laser') { const k = P.kind, have = (w.tickets && w.tickets[k]) || 0; if (have < MAX_TICKETS) w.tickets = { ...w.tickets, [k]: have + 1 }; else w.coins += TOOL_PRIZE[k].worth; }
   else if (P.kind === 'skip') { if (w.tickets.skip < MAX_TICKETS) w.tickets = { ...w.tickets, skip: w.tickets.skip + 1 }; else w.coins += ITEMS.skip.price; }
   else if (P.kind === 'hen') { if (!ownsHenSkin(w, P.item)) w.henSkins = [...w.henSkins, P.item]; else w.coins += P.worth; }
   else if (P.kind === 'skin') { if (!ownsSkin(w, P.item)) { w.skins = [...w.skins, P.item]; w.skin = P.item; } else w.coins += P.worth; } // an egg to keep goes on at once

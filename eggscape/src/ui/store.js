@@ -22,6 +22,8 @@ import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDE
   KITS, KIT_ORDER, kitPrice, kitSave, kitFull, offSeason, SETS, SET_ORDER, setAvailable, setPrice, setSave, sampleFor, bundleValue, bundleSave, dailyDeal, DEAL_OFF, unlockPrice, couponHeld, salePriceOf } from '../economy.js';
 import { salesOn } from '../sales.js'; // 2026-12-04: the sale calendar (the same for everyone, from the date)
 import { drawStrikeToken, STRIKES } from '../render/strike.js';
+import { drawMirrorShield } from '../render/mirror.js';
+import { drawOrb } from '../render/powers.js';
 import { drawHenPose, henPose, setHenSkin, drawHenAnim } from '../render/hen.js';
 import { skinId } from '../render/skins.js';
 import { createBackdrop } from '../themes.js'; // 0.8.21: the stage's world behind a hen or an egg
@@ -855,6 +857,8 @@ export function drawGlassEgg(ctx, cx, cy, h, fill, t = 0) {
 
 // a ticket stub (Ally / Skip) with a little symbol, an hourglass of gold (Golden Hour)
 export function drawItemArt(ctx, id, cx, cy, it, t) {
+  if (id === 'mirror') { drawMirrorShield(ctx, cx, cy, it * 0.78, { t, glow: 0.5 }); return; } // 2026-12-13 the game's own Mirror and laser orb
+  if (id === 'laser') { drawOrb(ctx, 'laser', cx, cy, it * 0.32, t, true); return; }
   ctx.save();
   if (id === 'goldhour') {
     drawCoin(ctx, cx + it * 0.2, cy + it * 0.18, it * 0.16, t);
@@ -937,6 +941,7 @@ function partsOf(sku) {
   if (B.charges) out.push({ art: 'charge', n: 'x' + B.charges, word: 'charges' });
   if (B.boosts) out.push({ art: 'boosts', n: 'x' + B.boosts, word: 'boosts' });
   if (B.ally) out.push({ art: 'ally', n: 'x' + B.ally, word: 'tickets' });
+  if (B.mirror || B.laser) out.push({ art: 'beamtools', n: 'x' + Math.max(B.mirror, B.laser), word: 'tools' }); // 2026-12-13 Mirror + laser in one cell (the strip keeps its width)
   if (B.daily) out.push({ art: 'daily', n: '', word: 'daily' });
   return out;
 }
@@ -947,6 +952,9 @@ export function drawPart(ctx, art, cx, cy, c, t) {
   if (art.startsWith('chick:')) return drawStrikeToken(ctx, art.slice(6), cx, cy, c * 0.34, t, true);
   if (art === 'coins') return coinPile(ctx, cx, cy, c * 0.95, 3, t);
   if (art === 'charge') return drawStrikeToken(ctx, 'freeze', cx, cy, c * 0.34, t, true);
+  if (art === 'mirror') return drawMirrorShield(ctx, cx, cy, c * 0.82, { t, glow: 0.5 }); // 2026-12-13 Lucky Spin prizes
+  if (art === 'laser') return drawOrb(ctx, 'laser', cx, cy, c * 0.34, t, true);
+  if (art === 'beamtools') { drawOrb(ctx, 'laser', cx + c * 0.2, cy + c * 0.12, c * 0.22, t, true); drawMirrorShield(ctx, cx - c * 0.12, cy - c * 0.04, c * 0.7, { t, glow: 0.4 }); return; }
   if (art === 'ally') return drawItemArt(ctx, 'ally', cx, cy, c * 1.05, t);
   if (art === 'boosts') { drawBoosterIcon(ctx, 'stone', cx - c * 0.2, cy + c * 0.08, c * 0.5, t); drawBoosterIcon(ctx, 'time', cx + c * 0.2, cy + c * 0.1, c * 0.5, t); drawBoosterIcon(ctx, 'golden', cx, cy - c * 0.1, c * 0.52, t); return; }
   if (art === 'chicks' || art === 'chicks9') {
@@ -1090,6 +1098,8 @@ export function iapRows(sku, levels = ROAD_N) {
   if (B.charges) out.push({ art: 'charge', text: B.charges + ' Chick Charges' });
   if (B.boosts) out.push({ art: 'boosts', text: `${B.boosts} of every boost (${B.boosts * BOOSTER_ORDER.length} in all)` });
   if (B.ally) out.push({ art: 'ally', text: B.ally + ' Ally Tickets' });
+  if (B.mirror) out.push({ art: 'mirror', text: B.mirror + ' Mirror Shields' });
+  if (B.laser) out.push({ art: 'laser', text: B.laser + ' Laser cannons' });
   if (B.premium) out.push({ art: 'bonus', text: 'Every bonus, instantly' }, { art: 'levels', text: 'Unlock all levels' });
   if (B.daily) out.push({ art: 'daily', text: `${B.daily} free Chick Charge every day` });
   return out;
@@ -1260,7 +1270,7 @@ function setItem(id, st) {
 // or money), or Owned / Equipped / Yours.
 const TILE_HUES = ['#7fc3ff', '#ff9f8a', '#9be37a', '#ffd36a', '#c7a0ff', '#7fe0c4', '#ffb3d9', '#f5b38a'];
 const BOOST_HUE = { stone: '#aab4be', golden: '#ffd24a', time: '#ff9f5a', rewind: '#7fb3ff', sponge: '#f2e06a', nest: '#e0b878', snips: '#9fdc8a' };
-const ITEM_HUE = { ally: '#ff8a72', goldhour: '#ffc74a', skip: '#8ac4ff' };
+const ITEM_HUE = { ally: '#ff8a72', goldhour: '#ffc74a', skip: '#8ac4ff', mirror: '#b9a6ff', laser: '#ff7aa8' };
 
 const perkFit = (ui, line, room, s) => fitWrap(ui, line, room, 2, 11.5 * s, 9.5 * s); // 2026-12-13 the badges' size (lint819 FONTS: three sizes a page)
 // a tile's lower stack (0.8.18): the one gap between the name, the power chip and the price chip; the power chip's height

@@ -14,15 +14,18 @@ export const COOP = {
   // one by one (twice as fast in the last seconds); any egg home adds time and bursts every door open on both sides;
   // three eggs in a few seconds and the clock catches fire (it stops a moment)
   clock: { start: 30, add: 5, together: 8, sync: 2, max: 60, stars: [8, 14, 20], lock: { every: 3, panic: 1.5, panicAt: 10, steps: 6 }, fire: { n: 3, win: 6, hold: 3 },
-    relay: { every: 3, worth: 2, fly: 1.1 } }, // 2026-12-09 EGG RELAY (mykee 14:37 liked the ideas page, idea A): every third egg a player saves flies across as a golden egg into the partner's vault, worth 2 when it is home
+    relay: { every: 3, worth: 2, fly: 1.1 },
+    // 2026-12-13 THE BEAM IN LOCKDOWN (mykee 07:55 "C - yes"): from each half's second vault a slow beam sweeps it (the
+    // world's own kind: lava, laser, leaf, frost, eel) and each player gets one Mirror Shield a vault to stop a shot
+    beam: { from: 2, warn: 1.8, fire: 0.9, rest: 0.6, every: 10, delay: 3, mirrors: 1 } }, // 2026-12-09 EGG RELAY (mykee 14:37 liked the ideas page, idea A): every third egg a player saves flies across as a golden egg into the partner's vault, worth 2 when it is home
   pest: {
     len: 90, goal: 6,
     hold: 2, // powers held at most
     behind: 2, // powers for an egg saved by the one behind (the underdog)
     immune: 3, // seconds a hit player is safe
     fly: 1.2, bounce: 0.8, flyMin: 0.5, // the chick's flight across (the target's time to bounce it back), each bounce quicker
-    kinds: ['freeze', 'tornado', 'thunder', 'glue'],
-    dur: { freeze: 3, tornado: 2, thunder: 0.6, glue: 4.5 }, // (2026-12-09: the twister and the glue long enough to be felt)
+    kinds: ['freeze', 'tornado', 'thunder', 'glue', 'laser'], // (2026-12-13 mykee 07:55 "C - yes": the laser joins: one beam shot sweeps the friend's vault)
+    dur: { freeze: 3, tornado: 2, thunder: 0.6, glue: 4.5, laser: 3 }, // (2026-12-09: the twister and the glue long enough to be felt)
     // 2026-12-10 VILLAIN SWAP (mykee 07:24, idea F): every 2 eggs a player saves earn a villain (one held at most), flung
     // like a chick (it can be bounced back the same way); where it lands a snake crawls in from outside and raids the
     // eggs for `stay` s (sim time), then gives up and leaves
@@ -100,6 +103,7 @@ export const PEST_INFO = {
   tornado: { name: 'Twister', line: 'A ring spins' },
   thunder: { name: 'Thunder', line: 'Rings jam, eggs jolt' },
   glue: { name: 'Glue', line: 'Rings go slow' },
+  laser: { name: 'Laser', line: 'A beam sweeps your vault' },
 };
 
 // the vaults co-op deals: road levels the player has opened, without a boss fight or a twist rule (those are one-player

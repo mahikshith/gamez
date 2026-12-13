@@ -13,6 +13,7 @@
 //    mirror and bounces off into the nearest villain (20:25: "deflect the laser and point it towards the villain"), or
 //    back into its own emitter when there is none, which then sputters and sits out a long while.
 // Two beams take turns; when both are about, one comes from above and the other from below (a squeeze).
+// hiK/loK (optional, x outerR): where the bar ends (co-op keeps it clear of the corners' buttons)
 const DEF = { kind: 'lava', side: -1, warn: 0.9, fire: 1.4, rest: 0.5, slide: 0.32, every: 2.6, half: 0.2, hole: 3.2, below: 0.3, delay: 0 };
 const FLY = 0.7; // s: the mirror's flight from the button to its beam
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -27,7 +28,7 @@ export const beamMethods = {
     const list = Array.isArray(spec) ? spec : [spec];
     this.beams = list.map((sp, i) => {
       const B = { ...DEF, ...(sp || {}) };
-      return { ...B, id: i, top: this.outerR - 0.2, bot: -this.outerR - 0.1, y: 0, aim: 0, dir: 1, ph: 'wait', t: B.every * (0.5 + i * 0.5) + B.delay, n: 0, mirror: null, daze: 0, dazed: 0, cuts: [], stopX: null, refl: null };
+      return { ...B, id: i, top: B.hiK != null ? B.hiK * this.outerR - 0.15 : this.outerR - 0.2, bot: B.loK != null ? B.loK * this.outerR + 0.15 : -this.outerR - 0.1, y: 0, aim: 0, dir: 1, ph: 'wait', t: B.every * (0.5 + i * 0.5) + B.delay, n: 0, mirror: null, daze: 0, dazed: 0, cuts: [], stopX: null, refl: null };
     });
     this.beam = this.beams[0];
   },
@@ -40,8 +41,16 @@ export const beamMethods = {
     const r = this.rand();
     const ahead = front > -this.outerR + 1.2 && (other ? other.dir === 1 : B.below && r < B.below);
     if (ahead) { B.dir = 0; return g * Math.max(-this.outerR + 0.3, front - 0.7 - this.rand() * 0.6); }
-    B.dir = 1; const off = r > 0.8 ? 0 : 0.35 + this.rand() * 0.8;
+    B.dir = 1; const off = r > 1 - (B.near ?? 0.2) ? 0 : 0.35 + this.rand() * 0.8; // (near: how often right onto the eggs' line; co-op 0)
     return g * Math.min(this.outerR - 0.2, back + off);
+  },
+  // 2026-12-13 ONE SHOT (co-op Pest Swap's laser chick): a beam that rides in, fires once and is gone (the list stays,
+  // empty, so the camera keeps the bar's room)
+  beamShot(sp) {
+    if (!this.beams) this.beams = [];
+    const B = { ...DEF, ...(sp || {}) };
+    this.beams.push({ ...B, id: 90 + this.beams.length, top: B.hiK != null ? B.hiK * this.outerR - 0.15 : this.outerR - 0.2, bot: B.loK != null ? B.loK * this.outerR + 0.15 : -this.outerR - 0.1, y: 0, aim: 0, dir: 1, ph: 'wait', t: 0.69, n: 0, mirror: null, daze: 0, dazed: 0, cuts: [], stopX: null, refl: null, once: 1 });
+    this.beam = this.beams[0];
   },
   // the Mirror Shield: to the beam that fires next (one already firing is too late)
   beamMirror() {
@@ -59,6 +68,7 @@ export const beamMethods = {
     const Rg = this.beamRage;
     if (Rg && Rg.t > 0 && (Rg.t -= dt) <= 0) { Rg.t = 0; Rg.keys = {}; this.emit('beamCalm', {}); }
     for (const B of this.beams) this.beamStepOne(B, dt);
+    if (this.beams.some((B) => B.gone)) { this.beams = this.beams.filter((B) => !B.gone); this.beam = this.beams[0] || null; }
   },
   beamDt(dt) { return this.beamRage && this.beamRage.t > 0 ? dt * BEAM_RAGE.fast : dt; },
   beamStepOne(B, dt) {
@@ -75,7 +85,7 @@ export const beamMethods = {
       else if (B.ph === 'fire') {
         B.ph = 'rest'; B.t = B.rest; this.emit('beamOff', { y: B.y, side: B.side });
         if (B.mirror) { if (!B.refl || !B.refl.foe) { B.daze = B.every * 3; B.dazed = 1; this.emit('beamDaze', { side: B.side }); } B.mirror = null; B.refl = null; }
-      } else if (B.ph === 'rest') { B.ph = 'wait'; B.t = B.every + B.daze; B.daze = 0; }
+      } else if (B.ph === 'rest') { if (B.once) { B.gone = 1; return; } B.ph = 'wait'; B.t = B.every + B.daze; B.daze = 0; }
     }
     if (B.ph !== 'fire') { B.stopX = null; return; }
     const sd = B.side, Y = B.y, h = B.half, ex = sd * (this.outerR + BEAM_BAR);
