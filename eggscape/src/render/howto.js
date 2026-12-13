@@ -34,6 +34,7 @@ import { CREEP_HIT } from './movethorn.js'; // 0.8.18 the moving thorn
 import { rgLoop, rgHarm, RS as RG_STRIKE, rogueScene, rogueStrikeScene, TW as TOWER_SC, towerScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock); Guard the Nest's towers
 
 const TAU = Math.PI * 2;
+const BEAM_ZM = 0.74; // 2026-12-13 the beam card's camera, a step back: the emitter shows outside the ring
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (u) => { u = clamp(u, 0, 1); return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u); };
 const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
@@ -339,7 +340,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     const d = ease(seg(T, 0.9, 1.8)); th = -gap0 * d;
     hand = dragHand(at, T, 0.85, 1.8, 0.5, 0.5 - gap0);
     eD = seg(T, 1.85, 2.3); done = seg(T, 2.9, 3.3);
-    const e0 = at(0, eggS * 0.5), sd = -1, ex = x + Math.max(Z * 0.12, 18), end = x + w + 10;
+    const e0 = at(0, eggS * 0.5), sd = -1, dyR = e0.y - C.y, Ro = R * 1.1, hk = (kW || 40) * 0.3, cross = Math.abs(dyR) < Ro ? C.x - Math.sqrt(Ro * Ro - dyR * dyR) : x; // where its line meets the ring's outside
+    const zv = o._bzm = clamp((cx - x) / Math.max(1, cx - cross + 2.2 * hk), 0.56, BEAM_ZM), ex = Math.max(cx - (cx - x) / zv + hk, Math.min(x + Math.max(Z * 0.12, 18), cross - hk)), end = cx + (x + w - cx) / zv + 10; // (the camera steps back as far as it takes to show the emitter outside the ring, never on it)
     o._beam = { kind: plan.beam, C, k: kW, R: R / (kW || 1), y: e0.y, side: sd, ex, end, ph: T < 2.3 ? (T > 0.2 ? 'warn' : 'rest') : T < 3.4 ? 'fire' : 'rest', q: T < 2.3 ? seg(T, 0.2, 2.3) : seg(T, 2.3, 2.42), t, calm };
   } else if (m === 'faceoff') { // 0.8.14 fire meets frost over the egg (howact.js faceoff acts it): no ring turn, the egg just lives
     vAlpha = 0; done = seg(T, FACE_T.out + 0.5, FACE_T.out + 0.9);
@@ -727,7 +729,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
 
   { // the camera (see the veil above): a step back for a scene with a villain, and a step to the villain's side
-    const zm = o.zoom || (Wd && toy && toy.zoom) || (Wd && (hp || ['turn', 'tap', 'rooster', 'stone', 'drop', 'frog', 'fish', 'faceoff'].includes(plan.move) || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.kind === 'spider') ? 0.8 : Wd && plan.move === 'floor' ? 0.86 : 1), pan = SG && SG.pan ? SG.pan * w : Wd && toy && toy.pan ? toy.pan * w : !act && plan.kind && vAlpha > 0 && zm !== 1 ? 0.05 * w : 0; // a portrait villain stands on the left
+    const zm = o.zoom || (plan.move === 'beam' ? o._bzm || BEAM_ZM : 0) || (Wd && toy && toy.zoom) || (Wd && (hp || ['turn', 'tap', 'rooster', 'stone', 'drop', 'frog', 'fish', 'faceoff'].includes(plan.move) || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.kind === 'spider') ? 0.8 : Wd && plan.move === 'floor' ? 0.86 : 1), pan = SG && SG.pan ? SG.pan * w : Wd && toy && toy.pan ? toy.pan * w : !act && plan.kind && vAlpha > 0 && zm !== 1 ? 0.05 * w : 0; // a portrait villain stands on the left
     if (zm !== 1 || pan) { ctx.translate(cx + pan, y + h); ctx.scale(zm, zm); ctx.translate(-cx, -(y + h)); }
     o._btnS = btn ? { x: cx + pan + zm * (btn.x - cx), y: y + h + zm * (btn.y - y - h), r: btn.r * zm, x0: x, y0: y, w, h } : null; // card819: where the tap button lands (the card's audit checks it is on the stage)
   }

@@ -13523,7 +13523,7 @@ function beamArc(c, x0, x1, y, amp, seed, col, lw) { // a crackling arc along th
 function beamRay(c, ax, ay, bx, by, B, t, calm, k0) { // one straight stretch of beam, any direction
   const hot = BEAM_HOT[B.kind] || BEAM_HOT.lava, L = Math.hypot(bx - ax, by - ay), flick = calm ? 1 : 0.85 + 0.15 * Math.sin(t * 61) * Math.sin(t * 37), w = B.half * 2 * k0 * flick;
   c.save(); c.translate(ax, ay); c.rotate(Math.atan2(by - ay, bx - ax));
-  c.fillStyle = hot[3] + '0.16)'; c.fillRect(0, -w * 3.2, L, w * 6.4); // heat haze
+  const hz = c.createLinearGradient(0, -w * 3.2, 0, w * 3.2); hz.addColorStop(0, hot[3] + '0)'); hz.addColorStop(0.5, hot[3] + '0.2)'); hz.addColorStop(1, hot[3] + '0)'); c.fillStyle = hz; c.fillRect(0, -w * 3.2, L, w * 6.4); // heat haze (2026-12-13: soft-edged, it read as a pale box)
   const g = c.createLinearGradient(0, -w * 1.8, 0, w * 1.8);
   g.addColorStop(0, hot[3] + '0)'); g.addColorStop(0.3, hot[3] + '0.5)'); g.addColorStop(0.42, hot[1]); g.addColorStop(0.5, hot[0]); g.addColorStop(0.58, hot[1]); g.addColorStop(0.7, hot[3] + '0.5)'); g.addColorStop(1, hot[3] + '0)');
   c.fillStyle = g; c.fillRect(0, -w * 1.8, L, w * 3.6);
@@ -13600,8 +13600,8 @@ function howBeam(c, P) {
   if (P.ph === 'warn') { const on = calm || Math.sin(t * (10 + 30 * P.q)) > -0.2; if (on) { c.setLineDash([0.18, 0.12]); c.strokeStyle = hot[3] + (0.35 + 0.5 * P.q) + ')'; c.lineWidth = 0.04 + 0.05 * P.q; c.beginPath(); c.moveTo(ex, y); c.lineTo(end, y); c.stroke(); c.setLineDash([]); } }
   if (P.ph === 'fire') {
     const k0 = Math.min(1, P.q || 1);
-    if (P.mirror) { const m = { x: mx(P.mirror.x), y: my(P.mirror.y) }, r = P.refl ? { x: mx(P.refl.x), y: my(P.refl.y) } : null; beamRay(c, ex + inw * 0.3, y, m.x, y, B, t, calm, k0); if (r) { beamRay(c, m.x, y, r.x, r.y, B, t + 0.37, calm, k0); beamFlare(c, r.x, r.y, 0.55, B, t); } beamFlare(c, m.x, y, 0.45, B, t); }
-    else { beamRay(c, ex + inw * 0.3, y, end, y, B, t, calm, k0); const Rm = P.R; if (Rm && Math.abs(y) < Rm && !calm) for (const sx of [-1, 1]) beamFlare(c, sx * Math.sqrt(Rm * Rm - y * y), y, 0.42, B, t); } // where it crosses the ring: the cut flares
+    if (P.mirror) { const m = { x: mx(P.mirror.x), y: my(P.mirror.y) }, r = P.refl ? { x: mx(P.refl.x), y: my(P.refl.y) } : null; beamRay(c, ex + inw * 0.19, y, m.x, y, B, t, calm, k0); if (r) { beamRay(c, m.x, y, r.x, r.y, B, t + 0.37, calm, k0); beamFlare(c, r.x, r.y, 0.55, B, t); } beamFlare(c, m.x, y, 0.45, B, t); }
+    else { beamRay(c, ex + inw * 0.19, y, end, y, B, t, calm, k0); const Rm = P.R; if (Rm && Math.abs(y) < Rm && !calm) for (const sx of [-1, 1]) beamFlare(c, sx * Math.sqrt(Rm * Rm - y * y), y, 0.42, B, t); } // where it crosses the ring: the cut flares
   }
   if (P.mirror) { // the Mirror standing guard, leaning to send the beam on
     const m = { x: mx(P.mirror.x), y: my(P.mirror.y) }, r = P.refl ? { x: mx(P.refl.x), y: my(P.refl.y) } : null, ix = Math.sign(m.x - ex) || 1, od = r ? Math.hypot(r.x - m.x, r.y - m.y) || 1 : 1, tilt = r ? Math.atan2((r.y - m.y) / od, ix + (r.x - m.x) / od) - Math.PI / 2 : 0, mh = 0.78, mw = 0.3;
