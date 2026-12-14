@@ -187,7 +187,7 @@ export function drawRogueMark(ctx, sim, G, k, t, calm) {
 export function drawRogues(ctx, sim, k, t, calm) { for (const G of sim.rogues || []) drawRogue(ctx, sim, G, k, t, calm); }
 // one guardian: the chick on its branch, the thing in its wing or in the air (the level card's stage: howact.js rogueScene)
 export function drawRogue(ctx, sim, G, k, t, calm) {
-  if (G.ours) return drawTower(ctx, sim, G, k, t, calm); // (Guard the Nest: his own, on its ring)
+  if (G.ours) return G.off ? undefined : drawTower(ctx, sim, G, k, t, calm); // (Guard the Nest: his own, on its ring; off: in his hand or the tray, main.js draws it)
   {
     const P = sim.roguePerch(G), side = sideOf(P), Q = poseOf(sim, G, calm ? 0 : t), s = ROGUE_ART.size * k, C = COL[G.k] || COL.freeze;
     const LG = G.lunge || null, LX = LG ? LG.x || 0 : 0, LY = LG ? LG.y || 0 : 0; // card831 (the level card only): the chick springs off its branch and back (metres); the branch stays
@@ -380,7 +380,7 @@ function towerMark(ctx, G, t, calm) {
 // its reach, a soft circle round its perch, only while a raider is near it (resting: faint)
 export function drawTowerReach(ctx, sim, k, t, calm) {
   for (const G of sim.rogues || []) {
-    if (!G.ours) continue;
+    if (!G.ours || G.off) continue;
     const P = sim.towerPerch(G), F = towerFoe(sim, P); if (!F) continue;
     const R = GUARD.reach, a = clamp((R + 1.1 - F.d) / 0.8, 0, 1) * (G.ph === 'idle' && G.cd > 0 ? 0.4 : 1); if (a <= 0.01) continue;
     const C = COL[G.k] || COL.freeze, beat = calm ? 0 : Math.sin(t * 3 + G.id);

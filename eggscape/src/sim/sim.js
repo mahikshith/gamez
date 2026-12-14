@@ -412,6 +412,7 @@ export class Sim {
   }
 
   makeRing(i, r, spec, mat) {
+    if (i === 0 && this.level.rule === 'guard') spec = { ...spec, gaps: [] }; // 2026-12-14 (mykee 09:10: "keep the ring sealed so that the users will understand ... the snakes ... will use their venom to melt down the rings"): Guard the Nest's first ring is whole round the nest; a raider shut out melts its way in (sim/fury.js), the hole heals after
     const M = MATERIALS[mat] || MATERIALS.wood;
     const body = this.world.createBody({ type: 'kinematic', position: Vec2(0, 0), angle: deg(spec.angle || 0) });
     const ring = {
@@ -1685,14 +1686,17 @@ export class Sim {
       } else {
         const ring = this.rings[ec < hc ? hc - 1 : hc], ra = ring.body.getAngle();
         let gap = null, gd = 1e9;
-        for (const g of [...ring.gaps.filter((x) => this.snakeGap(x)), ...this.venomHoles(ring)]) {
+        // (2026-12-14: a hole's last sliver kept open by an egg resting on it is no way in: too narrow for its head, it lay
+        // in front of it for good, never shut out, never furious. Guard the Nest's sealed nest, Easy)
+        for (const g of [...ring.gaps.filter((x) => this.snakeGap(x)), ...this.venomHoles(ring).filter((h) => h.len > br * 1.2 + 0.1)]) {
           if (this.snakes.length > 1 && this.gapTaken(S, ring, g)) continue; // 0.8.21 another snake's body lies in it
-          const w = wrap(ra + g.a - S.a), d = Math.abs(w), dd = S.side && d > 0.25 ? d * (Math.sign(w) === S.side ? 0.6 : 1.5) : d; // (0.8.21) a gap on its own way round counts as nearer
+          const w = wrap(ra + g.a - S.a), d = Math.abs(w), dd = (S.side && d > 0.25 ? d * (Math.sign(w) === S.side ? 0.6 : 1.5) : d) + (S.gav && S.gav.until > this.t && S.gav.ri === ring.i && Math.abs(wrap(g.a - S.gav.a)) < 0.05 ? 3.5 : 0); // (0.8.21) a gap on its own way round counts as nearer; (2026-12-14) one it was jammed in counts as far for a while (guard.js)
           if (dd < gd) { gd = dd; gap = g; }
         }
         if (gap) gd = Math.abs(wrap(ra + gap.a - S.a));
         gr = clamp(mid(hc), lo, hi);
         fz.ri = ec < hc ? hc - 1 : hc;
+        S.gq = gap ? { ri: ring.i, a: gap.a } : null;
         if (gap) {
           ga = ra + gap.a;
           // through only while the gap lines up with the head; otherwise back into the channel

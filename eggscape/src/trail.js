@@ -103,8 +103,12 @@ const FARM = [
     // within 3 s of its throw); the browser bot, a move at a time as a person plays, keeps 4 on Medium and 5 on Easy, about
     // 16 ring turns a minute in waves 2 and 3. See tools/prove-trail.mjs 709.) Every raider comes in above the ground (the
     // lead, 2026-12-04: "raiders rise out of the ground"; sim/powers2.js GROUND_ARC, 40 deg either side of straight down).
+    // 2026-12-14 (mykee 09:17: "a timer for each wave ... wave 1 starts in 3 to 1 ... when the timer closes, the villains go
+    // away and the next wave starts"): each wave has its clock (waveT s, x1.4 on Easy: sim/guard.js); its raiders still in
+    // play leave when it runs out
     { base: B6, name: 'Guard the Nest', rule: 'guard', drop: ['orbs', 'time'], eggs: 5, target: 3, set: {
-      dyn: { snake: { fury: { sneak: 4.8, hunter: 7.2, greedy: 8.8, bruiser: 10.4 } } },
+      waveT: [30, 35, 45],
+      dyn: { snake: { fury: { sneak: 3.6, hunter: 5.4, greedy: 6.6, bruiser: 7.8 } } }, // (2026-12-14: 0.75 x the 12-04 values: with the sealed nest and the wave clocks a raid left alone must still be lost, Easy too)
       rogue: [{ k: 'freeze', ours: true, ring: 1, a: -30 }, { k: 'bomb', ours: true, ring: 2, a: -135 }, { k: 'tornado', ours: true, ring: 3, a: -30 }],
       waves: [
         [{ delay: 2, speed: 0.3, a: 30, size: 0.8, kind: 'fast', brain: 'sneak' }],

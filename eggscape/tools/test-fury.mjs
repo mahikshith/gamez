@@ -11,6 +11,7 @@ import { Sim, DT } from '../src/sim/sim.js';
 import { FURY } from '../src/sim/fury.js';
 import { furyPatience, TELL_MIN, DYN } from '../src/data/dynamism.js';
 import { LEVELS } from '../src/data/levels.js';
+import { from60 } from '../src/road.js';
 import { wrap } from '../src/sim/geom.js';
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
@@ -182,10 +183,10 @@ function sealedRun(mode, s = 40, o) {
 }
 // ---- a road level left alone where the snake is never shut out plays exactly as before
 {
-  const L = LEVELS.find((l) => l.id === 13);
+  const L = LEVELS.find((l) => l.id === from60(13)); // (the old level 13: on the 111-level road id 13 is Guard the Nest, whose sealed nest shuts every raider out)
   const go = (off) => { FURY.off = off; const sim = new Sim(L, { mode: 'medium' }), out = []; let maxF = 0; for (let i = 0; i < 70 / DT && sim.state !== 'won' && sim.state !== 'failed'; i++) { HOLD(sim); sim.step(); for (const e of sim.events) out.push(JSON.stringify(e, (k, v) => (k && typeof v === 'object' && v && (v.body || v.ring) ? undefined : v))); sim.events.length = 0; for (const S of sim.snakes) maxF = Math.max(maxF, S.fz); } FURY.off = false; return { s: out.join('\n'), n: out.length, maxF, st: sim.state, t: sim.t }; };
   const A = go(true), B = go(false);
-  ok(A.n > 20 && A.s === B.s && B.maxF === 0, `level 13 left alone (its snake never shut out): the same ${A.n} events to the last digit with the rule on and off (${B.st} at ${B.t.toFixed(2)} s)`);
+  ok(A.n > 20 && A.s === B.s && B.maxF === 0, `level ${L.id} (the old 13) left alone (its snake never shut out): the same ${A.n} events to the last digit with the rule on and off (${B.st} at ${B.t.toFixed(2)} s)`);
 }
 // ---- determinism and the snapshot (taken in the middle of a rear-up)
 {

@@ -113,7 +113,8 @@ import { drawRockHud } from './render/shapes.js';
 import { strikeLayer } from './render/strikehit.js'; // Chick Strike: the villains' hit reactions
 import { streakFlame } from './ui/flame.js';
 import { pictoCheck, pictoCross, pictoWarn, pictoClock, pictoFlame, pictoGem, pictoTarget, pictoCracked, pictoBroken, pictoGoal, pictoPower, pictoPerk, pictoStarMinus, pictoNoVideo } from './ui/picto.js'; // icon-first cards
-import { drawRogues, drawRogueMarks, rogueEvent, drawTowerReach, TOWER_AVOID } from './render/rogue.js';
+import { drawRogues, drawRogueMarks, rogueEvent, drawTowerReach, TOWER_AVOID, towerAt } from './render/rogue.js';
+import { GUARD } from './sim/guard.js'; // (2026-12-14 the guards' reach, shown as he places them)
 import { drawTrailPal } from './render/trailpals.js'; // 2026-12-10 the trails' watchers: sheep and hedgehogs // 0.8.23 rogue chicks: a star trail's guardians
 import { drawRaiderHearts, drawWaveMarks, waveMarksW } from './render/guard.js'; // 0.8.23 Guard the Nest: the raiders' hearts, the wave marks
 import { drawStrikeWorld, strikeEvent, drawStrikeButton, drawStrikeToken, drawStrikeStage, drawStrikeChick, strikeSeat, heartbeat as beatOf } from './render/strike.js';
@@ -831,6 +832,9 @@ function startLevel(i, opts = {}) {
   releaseRings(CS ? coopRings(G.sim) : G.sim.rings); stampSweep(); // 0.8.10: the last level's ring and prop pictures go back to the phone now (render/cvfree.js)
   MS.mapRelease(i >= 0 ? envOf(i) : -1); G.mapWarmK = null; // and the map's pictures: only the played world's band waits for the way back
   G.sim.ringSpeed = ringSpeed();
+  G.guardShow = G.sim.gd && G.sim.bowlR && (save.seen.guardShow | 0) < GUARD_SHOW.times ? { run: G.run, t: 0 } : null; // 2026-12-14 Guard the Nest's first-time show (drawGuardShow)
+  G.gset = null; if (G.sim.gd && G.sim.bowlR && !G.guardShow) gsetBegin(); // (then he places his guards: GSET)
+  G.gcd = null; // (the 3-2-1 before each wave: guardCountdown)
   // portals explain themselves the first time they show up anywhere (a practice vault has no intro card)
   if (G.sim.portals.some((pt) => pt.pull || Math.hypot(pt.ax - pt.bx, pt.ay - pt.by) > 0.05) && !save.seen.portalTip) {
     save.seen.portalTip = 1; G.portalTip = 1;
@@ -1514,6 +1518,7 @@ function pointerDown(e) {
     G.pdrag = { pid: e.pointerId, cand: { x: dial ? R : shopPager(), y: !stageTab && G.sscroll.max > 0 ? G.sscroll : null }, x0: x, y0: y, s0: 0, moved: false, last: y, lt: performance.now(), v: 0, smp: [], gain: dial && R.gainDial > 0 ? R.gainDial : 1 }; // (on the dial: its thumbnails follow the finger)
   }
   if (G.shopHand) G.shopHand = null; // the shop hand (map) goes on any tap; the tap itself still does its job
+  if (G.guardShow && G.guardShow.t > 0.8) G.guardShow.skip = 1; // (a tap after its first moment ends Guard the Nest's show)
   G.touchAt = G.t; G.tourPause = null; G.tourShop = null; if (G.ppTour) G.ppTour.seq = -1; // 0.8.17 the tour: any touch ends its step (the tap still does its job)
   if (G.screen === 'levels' && MZ.tour) { mapZoomTourSkip(); return; } // (the day's zoom-out: a touch lands at the hen, and does nothing else)
   if (G.screen === 'levels' && G.gateMoment) G.gateMoment.skip = 1; // (0.8.21 gates821: a touch shows the gate moment's end at once)
@@ -1535,6 +1540,7 @@ function pointerDown(e) {
   // until the finger moved), and that touch does not also press the button it happened to land on
   if (G.pdrag) { const pd0 = G.pdrag; for (const q of [pd0.sc, pd0.cand && pd0.cand.x, pd0.cand && pd0.cand.y]) if (q) { if (Math.abs(q.v) > 90) pd0.caught = true; q.v = 0; q.to = null; } if (pd0.caught) return; }
   if (G.screen === 'play' && fuseIntroSkip()) { G.pdrag = null; return; } // a tap skips the fuse intro (and does nothing else)
+  if (G.screen === 'play' && !id && gsetDown(x, y, e.pointerId)) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} return; } // 2026-12-14 a guard picked up (the tray, or a placed one)
   if (G.screen === 'spin' && id === 'spin:lever' && leverDown(e.pointerId, x, y)) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} return; } // 0.8.17: the lever is dragged
   if (id && G.screen === 'coop' && /^co:(send|swat|cluck|ready|chick|boost|dice):/.test(id)) { press(id); return; } // 0.8.25: two players tap at once, so their own buttons act on the touch (no one-button-at-a-time hold)
   if (id) { ui.pressedId = id; G.pressPointer = e.pointerId; return; }
@@ -1597,6 +1603,7 @@ const TOUCH_TURN_GAIN = 1.3;
 function pointerMove(e) {
   const x = e.clientX, y = e.clientY;
   G.pointer = { x, y };
+  if (G.gset && G.gset.drag && G.gset.drag.pid === e.pointerId) { G.gset.drag.x = x; G.gset.drag.y = y; return; }
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) { leverMove(y); return; } // the spin lever under a finger
   if (MZ.pts.has(e.pointerId)) { MZ.pts.set(e.pointerId, { x, y }); if (MZ.pinch) { if (G.screen === 'levels') pinchMove(); return; } }
   const pd = G.pdrag;
@@ -1685,6 +1692,7 @@ function flingSpeed(pd) {
   return clamp(((a[0] - b[0]) / dt) * 1000 * 1.15, -7000, 7000);
 }
 function pointerUp(e) {
+  if (G.gset && G.gset.drag && G.gset.drag.pid === e.pointerId) { gsetDrop(); return; }
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   if (MZ.pts.has(e.pointerId)) { MZ.pts.delete(e.pointerId); if (MZ.pinch) { if (MZ.pts.size < 2) MZ.pinch = null; MZ.tapId = null; ui.pressedId = null; G.pdrag = null; return; } }
   const pd = G.pdrag;
@@ -2412,6 +2420,7 @@ async function press(id) {
       else if (G.infoFrom === 'wonder') setScreen('wonder');
       else { setScreen('play'); portal.gameplayStart(); }
       break;
+    case 'gset:go': gsetGo(); break; // 2026-12-14 his guards are set: the raid begins
     case 'finish':
       if (G.screen === 'play' && G.sim && G.sim.finish()) audio.play('unlock');
       break;
@@ -8717,7 +8726,9 @@ function handleEvents() {
         break;
       case 'guardOut': hen('happy', 1.4); audio.play('combo', { pitch: 1.3, vol: 0.5 }); fx.sparkle(ev.x, ev.y + 0.3, 14, '#ffe066'); break; // 0.8.23 Guard the Nest: a raider out of hearts gives up and flees: she cheers
       case 'guardFull': hen('cry', 1.6); break; // (it leaves with the egg it took)
-      case 'guardWave': G.waveLit = { run: G.run, w: ev.w, t: G.t }; if (ev.w > 0) audio.play('hud_pop', { vol: 0.5, pitch: 0.8 }); popup(0, G.sim.outerR + 0.6, ev.w > 0 ? `Wave ${ev.w + 1} of ${ev.n}` : 'Guard the nest!', { sub: ev.w > 0 ? 'Snakes coming' : `Keep ${G.sim.level.target || 3} eggs through ${ev.n} waves`, color: '#ffd36b', size: 24, life: 2.8 }); break; // 2026-12-14 (mykee 08:15 read the level as unwinnable): what it asks, said as it starts and at each wave // (its mark lights in the HUD)
+      case 'guardWave': G.waveLit = { run: G.run, w: ev.w, t: G.t }; audio.play('combo', { pitch: 1.15, vol: 0.55 }); camPunch(0.03, 0, 0); break; // 2026-12-14 (mykee 09:17): the 3-2-1 ends on GO! (guardCountdown); its mark lights in the HUD
+      case 'guardTime': popup(0, G.sim.outerR + 0.6, "Time's up!", { sub: 'They give up and leave', color: '#8fe35a', size: 24, life: 2.4 }); audio.play('star', { vol: 0.7 }); hen('happy', 1.6); break; // (the wave's clock ran out: its raiders leave)
+      case 'guardLeave': fx.dust(ev.x, ev.y, 6); break;
       case 'snakeRecoil':
         popup(ev.x, ev.y + 0.5, 'Too hard!', { size: 18 });
         audio.play('steel_clang', { vol: 0.6 });
@@ -10032,7 +10043,11 @@ function update(dt) {
   heartbeat(dt); // predators (v3)
   const pzLive = !running || puzzleLive(sim, G, dt); // 0.8.21 Freeze Frame: the world moves only while a ring is being turned
   if (running) puzzleTick(sim, G, dt, pzLive);
-  if (G.hitstop > 0) G.hitstop -= dt;
+  if (G.guardShow && running && G.guardShow.run === G.run) { // 2026-12-14 Guard the Nest's show plays over a still vault; then wave 1
+    const S = G.guardShow; S.t += dt;
+    if (S.t >= GUARD_SHOW.dur || S.skip) { G.guardShow = null; save.seen.guardShow = (save.seen.guardShow | 0) + 1; persist(); gsetBegin(); }
+  } else if (gsetHolds()) { gsetTick(dt); } // 2026-12-14 he places his guards: the vault waits
+  else if (G.hitstop > 0) G.hitstop -= dt;
   else if (running && !G.adBusy) {
     sim.frz = !pzLive; // 2026-12-11 Freeze Frame: a pause holds the vault, the eggs and the clock, never the villains (sim.js step)
     // 2026-11-20 pacing: the step count rounds a little early (acc may sit up to a quarter step below zero), so a frame
@@ -10506,6 +10521,8 @@ function render() {
   if (DEV && G.probe) G.probe('creatures');
   for (const e of sim.aliveEggs()) if (!overNest(sim, e) && !eggInDen(sim, e) && !bandHides(sim, e) && e.hc !== 4) drawEggFelt(e, t, k); /* 0.8.18 frog: hc 4 = in its cheeks (render/frog.js draws it there) */ /* 0.8.17 bandit: not his sack */ // v3.2: chick kinds, tinted eggs; game feel: through the egg's squash (an egg dropping into the basket was drawn with the nest, behind its front wall)
   if (sim.bowlR) drawGuardNest(ctx, sim, 'front');
+  if (G.guardShow) drawGuardShow(ctx, sim);
+  if (G.gset || (sim.gd && sim.bowlR)) gsetWorld(ctx, sim);
   drawChickFX(ctx, sim, t, k);
   drawMagnetField(ctx, sim, t, k, save.calm); // v3.1 magnet; 2026-11-20: over the eggs (the two poles, the field lines, the pull)
   blastXf(() => { const wx = warpXfBegin(ctx, sim, 'o'); drawSeaOver(ctx, sim, t, k); warpXfEnd(ctx, wx); }, 10.4); // v3.3: the arms wrapped over a held egg
@@ -10570,6 +10587,8 @@ function render() {
   if (DEV && G.probe) G.probe('tintEtc');
   if (G.screen !== 'title' && G.screen !== 'levels' && G.screen !== 'store' && G.screen !== 'extras' && G.screen !== 'practice' && G.screen !== 'info' && G.screen !== 'intro' && G.screen !== 'win' && G.screen !== 'fail' && G.screen !== 'pause' && !G.coopSlot) drawHUD(); // (0.8.25 a co-op half: the strip in the middle is its HUD)
   if (DEV && G.probe) G.probe('hud'); // the intro card carries the name, eggs and time (mykee: the name showed twice)
+  if (G.screen === 'play' && !G.coopSlot && G.gset) gsetScreen();
+  if (G.screen === 'play' && !G.coopSlot && sim.gd) guardCountdown(sim); // 2026-12-14 the 3-2-1 before each wave (mykee 09:17)
   if (G.screen === 'play' && !G.coopSlot) { resumePulse(); drawFlyers(); } // prizes on their way to the HUD (0.8.19: after Resume, one soft pulse on the eggs)
   if (G.screen === 'play' && G.coopSlot) drawPopups(); // (a co-op half: the world's own pop-ups only)
   else if (G.screen === 'play') {
@@ -10648,6 +10667,433 @@ function drawGuardNest(ctx, sim, part) {
     }
   }
   ctx.restore();
+}
+// 2026-12-14 (mykee 09:07: Guard the Nest is "counterintuitive ... if they did not read the instructions ... it is really hard
+// for them to comprehend"; his pick: keep the middle nest, show the goal): the first GUARD_SHOW.times plays open on a
+// wordless show over the still vault (the sim waits, a tap after its first moment skips it):
+//   0.0-1.0  the nest lights up: a gold ring pulses round it, the eggs in it
+//   0.9-3.3  three snakes (ghosts of the raiders, the game's green) slide in from outside toward the nest along their own
+//            lines; at the second ring each meets a chick's throw: a white burst and a star, and it recoils back out
+//   3.2-4.4  a gold shield closes over the nest with a tick: the eggs kept
+// then "Guard the nest!" and wave 1. World space (m, y up), drawn over the eggs.
+const GUARD_SHOW = { times: 2, dur: 4.6 };
+function drawGuardShow(ctx, sim) {
+  const S = G.guardShow; if (!S || S.run !== G.run || !sim.bowlR) return;
+  const T = S.t, r0 = sim.bowlR, ease = (q) => q * q * (3 - 2 * q), seg = (a, b) => clamp((T - a) / (b - a), 0, 1), fade = Math.min(seg(0, 0.3), 1 - seg(GUARD_SHOW.dur - 0.35, GUARD_SHOW.dur));
+  if (fade <= 0) return;
+  ctx.save(); ctx.globalAlpha *= fade; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // the nest lights up
+  const p = (T * 1.4) % 1, glowR = r0 + 0.22;
+  ctx.beginPath(); ctx.arc(0, 0, glowR + p * 0.45, 0, TAU); ctx.strokeStyle = `rgba(255,214,90,${0.7 * (1 - p)})`; ctx.lineWidth = 0.08; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, glowR, 0, TAU); ctx.strokeStyle = 'rgba(255,226,120,0.95)'; ctx.lineWidth = 0.07; ctx.stroke();
+  // the raiders come for it, and are thrown back
+  const R1 = sim.outerR + 0.9, stopR = sim.rings[Math.min(1, sim.rings.length - 1)].r + 0.25;
+  [[100, 0.9], [215, 1.3], [-25, 1.7]].forEach(([deg, t0], i) => {
+    const a = (deg * Math.PI) / 180, k = clamp((T - t0) / 1.0, 0, 1), back = clamp((T - t0 - 1.0) / 0.6, 0, 1); if (k <= 0) return;
+    const rh = R1 + (stopR - R1) * ease(k) + (R1 - stopR) * 0.55 * ease(back), al = 1 - back;
+    if (al > 0) { // a green snake on its way in, its body trailing out behind it
+      ctx.save(); ctx.globalAlpha *= al; const ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca, wig = T * 7 + i;
+      ctx.beginPath(); for (let j = 0; j <= 14; j++) { const d = j * 0.13, w = Math.sin(wig - j * 0.9) * 0.12 * (j / 14 + 0.3); const x = ca * (rh + d) + px * w, y = sa * (rh + d) + py * w; if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.strokeStyle = '#1e5a26'; ctx.lineWidth = 0.2; ctx.stroke(); ctx.strokeStyle = '#4fae4a'; ctx.lineWidth = 0.14; ctx.stroke();
+      const hx = ca * rh, hy = sa * rh; ctx.beginPath(); ctx.ellipse(hx, hy, 0.15, 0.12, a, 0, TAU); ctx.fillStyle = '#4fae4a'; ctx.fill(); ctx.strokeStyle = '#1e5a26'; ctx.lineWidth = 0.035; ctx.stroke();
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.arc(hx + px * sd * 0.06 - ca * 0.03, hy + py * sd * 0.06 - sa * 0.03, 0.035, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill(); }
+      ctx.restore();
+    }
+    const hb = T - t0 - 1.0; // the chick's throw lands: a white burst and a gold star
+    if (hb > -0.12 && hb < 0.55) {
+      const hx = Math.cos(a) * stopR, hy = Math.sin(a) * stopR, q = clamp((hb + 0.12) / 0.67, 0, 1);
+      ctx.save(); ctx.globalAlpha *= 1 - q; ctx.beginPath(); ctx.arc(hx, hy, 0.15 + q * 0.5, 0, TAU); ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.07; ctx.stroke();
+      for (let j = 0; j < 8; j++) { const b = (j / 8) * TAU; ctx.beginPath(); ctx.moveTo(hx + Math.cos(b) * (0.2 + q * 0.3), hy + Math.sin(b) * (0.2 + q * 0.3)); ctx.lineTo(hx + Math.cos(b) * (0.32 + q * 0.5), hy + Math.sin(b) * (0.32 + q * 0.5)); ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 0.05; ctx.stroke(); }
+      ctx.restore();
+    }
+  });
+  // the eggs kept: a gold shield closes over the nest, a tick on it
+  const sk = seg(3.2, 3.7);
+  if (sk > 0) {
+    const sc = 0.6 + 0.4 * CB.backOut(sk), y0 = r0 * 0.15;
+    ctx.save(); ctx.translate(0, y0); ctx.scale(sc, sc); ctx.globalAlpha *= Math.min(1, sk * 2);
+    const H = r0 * 1.2, Wd = r0 * 1.0; ctx.beginPath(); ctx.moveTo(0, H * 0.55); ctx.quadraticCurveTo(Wd * 0.62, H * 0.5, Wd * 0.62, H * 0.1); ctx.lineTo(Wd * 0.55, -H * 0.35); ctx.quadraticCurveTo(Wd * 0.2, -H * 0.62, 0, -H * 0.7); ctx.quadraticCurveTo(-Wd * 0.2, -H * 0.62, -Wd * 0.55, -H * 0.35); ctx.lineTo(-Wd * 0.62, H * 0.1); ctx.quadraticCurveTo(-Wd * 0.62, H * 0.5, 0, H * 0.55); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,206,64,0.42)'; ctx.fill(); ctx.strokeStyle = '#ffd34a'; ctx.lineWidth = 0.08; ctx.stroke();
+    const tk = seg(3.5, 3.9); if (tk > 0) { ctx.beginPath(); const P0 = [-0.32 * Wd, 0.0], P1 = [-0.08 * Wd, -0.24 * H], P2 = [0.36 * Wd, 0.26 * H]; ctx.moveTo(P0[0], P0[1]); if (tk < 0.4) ctx.lineTo(P0[0] + (P1[0] - P0[0]) * (tk / 0.4), P0[1] + (P1[1] - P0[1]) * (tk / 0.4)); else { ctx.lineTo(P1[0], P1[1]); const q = (tk - 0.4) / 0.6; ctx.lineTo(P1[0] + (P2[0] - P1[0]) * q, P1[1] + (P2[1] - P1[1]) * q); } ctx.strokeStyle = '#2e8a2a'; ctx.lineWidth = 0.13; ctx.stroke(); ctx.strokeStyle = '#7ee05a'; ctx.lineWidth = 0.07; ctx.stroke(); }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+// ---- 2026-12-14 GUARD THE NEST: HE PLACES HIS GUARDS (mykee 09:11: "rather than we fixing for the users, let the user fix
+// it for themselves"; 09:28: keep it). Before the raid his three chicks wait in a tray under the ground line; he drags each
+// onto a spot on a ring (the spots glow while one is in his hand, its reach shown where it would sit) or taps GO and the rest
+// fly to their own perches. Between waves (and in the 3-2-1 before the first) he may move one chick. The vault waits while a
+// chick is in his hand or in flight (gsetHolds). Red chevrons at the rim show where the coming wave comes in.
+const GSET = { step: 12, gap: 1.05, snap: 0.95, fly: 0.42, slot: 66 };
+function gsetBegin() {
+  const sim = G.sim;
+  if (!sim || !sim.gd || !sim.bowlR) return;
+  G.gset = { run: G.run, t: 0, phase: 'setup', drag: null, fly: [], burst: [], back: [], moveW: -1 };
+  for (const T of sim.rogues) if (T.ours) {
+    T.def = { ring: T.ring, a: T.a };
+    sim.guardLift(T.id);
+  }
+}
+const gsetLive = () => G.gset && G.gset.run === G.run && G.sim && G.screen === 'play';
+function gsetHolds() {
+  if (!gsetLive()) return false;
+  const S = G.gset;
+  return S.phase === 'setup' || !!S.drag || S.fly.length > 0;
+}
+function gsetTick(dt) {
+  G.gset.t += dt;
+}
+function gsetBreak() {
+  const D = G.sim.gd;
+  return !!D && !D.on && D.next >= 0 && G.sim.state === 'play';
+}
+function gsetSpots(sim, skip) {
+  const out = [], others = sim.rogues.filter((T) => T.ours && !T.off && T.id !== skip).map((T) => sim.towerPerch(T));
+  for (let ri = 1; ri < sim.rings.length; ri++) {
+    const ring = sim.rings[ri], ra = ring.body.getAngle(), r = ring.r;
+    for (let d = 0; d < 360; d += GSET.step) {
+      const wa = d * Math.PI / 180, la = wa - ra, x = Math.cos(wa) * r, y = Math.sin(wa) * r;
+      if (y < sim.groundY + 0.9) continue;
+      if (ring.gaps.some((g) => {
+        let dd = (la - g.a) % TAU;
+        if (dd > Math.PI) dd -= TAU;
+        if (dd < -Math.PI) dd += TAU;
+        return Math.abs(dd) < g.len / (2 * r) + 0.16;
+      })) continue;
+      if (others.some((P) => Math.hypot(P.x - x, P.y - y) < GSET.gap)) continue;
+      out.push({ ri, wa, x: x, y });
+    }
+  }
+  return out;
+}
+function gsetTray() {
+  const sim = G.sim, u = ui.u, A = ui.A, gy = toScreen(0, sim.groundY).y, n = sim.rogues.filter((T) => T.ours).length;
+  const sl = GSET.slot * u, goW = 96 * u, gap = 10 * u, w = n * sl + goW + gap * 2 + 20 * u, h = sl + 18 * u;
+  const bot = G.zb ? G.zb.bot - 10 * u : A.y + A.h - 70 * u, y = Math.min(gy + 22 * u, bot - h), x = A.cx - w / 2;
+  return { x: x, y, w, h, sl, slot: (i) => ({ x: x + 10 * u + i * sl + sl / 2, y: y + h / 2 + 2 * u }), go: { x: x + w - 10 * u - goW, y: y + (h - 52 * u) / 2, w: goW, h: 52 * u } };
+}
+function gsetDown(x, y, pid) {
+  if (!gsetLive() || G.gset.drag || G.gset.fly.length) return false;
+  const S = G.gset, sim = G.sim, setup = S.phase === 'setup', brk = !setup && gsetBreak() && S.moveW !== sim.gd.w;
+  if (!setup && !brk) return false;
+  const tw = sim.rogues.filter((T) => T.ours);
+  if (setup) {
+    const R = gsetTray();
+    for (let i = 0; i < tw.length; i++) {
+      const T = tw[i];
+      if (!T.off) continue;
+      const q = R.slot(i);
+      if (Math.hypot(x - q.x, y - q.y) < R.sl * 0.5) {
+        S.drag = { id: T.id, k: T.k, pid, x: x, y, from: 'tray' };
+        audio.play('hud_pop', { vol: 0.4, pitch: 1.2 });
+        return true;
+      }
+    }
+  }
+  for (const T of tw) {
+    if (T.off) continue;
+    const P = towerAt(sim, T), q = toScreen(P.x, P.y);
+    if (Math.hypot(x - q.x, y - q.y) < 34 * ui.u) {
+      const was = { ring: T.ring, a: T.a };
+      sim.guardLift(T.id);
+      S.drag = { id: T.id, k: T.k, pid, x: x, y, from: 'ring', was };
+      audio.play('hud_pop', { vol: 0.4, pitch: 1.2 });
+      return true;
+    }
+  }
+  return false;
+}
+function gsetNear(sim, D) {
+  const w = toWorld(D.x, D.y - 30 * ui.u);
+  let best = null, bd = GSET.snap;
+  for (const q of gsetSpots(sim, D.id)) {
+    const d = Math.hypot(q.x - w.x, q.y - w.y);
+    if (d < bd) {
+      bd = d;
+      best = q;
+    }
+  }
+  return best;
+}
+function gsetDrop() {
+  const S = G.gset, sim = G.sim, D = S.drag;
+  S.drag = null;
+  if (!D) return;
+  const q = gsetNear(sim, D), from = { x: D.x, y: D.y - 30 * ui.u };
+  if (q) {
+    S.fly.push({ id: D.id, k: D.k, ri: q.ri, wa: q.wa, from, t0: G.t });
+    if (S.phase !== 'setup') S.moveW = sim.gd.w;
+    audio.play('flap', { vol: 0.5 });
+    return;
+  }
+  if (D.from === 'ring' && D.was) {
+    const T = sim.rogues.find((t) => t.id === D.id);
+    const ring = sim.rings[D.was.ring];
+    S.fly.push({ id: D.id, k: D.k, ri: D.was.ring, wa: D.was.a + ring.body.getAngle(), from, t0: G.t });
+    return;
+  }
+  if (S.phase === 'setup') S.back.push({ k: D.k, id: D.id, from, t0: G.t });
+}
+function gsetGo() {
+  if (!gsetLive() || G.gset.phase !== 'setup') return;
+  const S = G.gset, sim = G.sim, R = gsetTray();
+  sim.rogues.filter((T) => T.ours).forEach((T, i) => {
+    if (!T.off || S.fly.some((f) => f.id === T.id)) return;
+    const ring = sim.rings[T.def.ring], q = R.slot(i);
+    S.fly.push({ id: T.id, k: T.k, ri: T.def.ring, wa: T.def.a + ring.body.getAngle(), from: { x: q.x, y: q.y }, t0: G.t + i * 0.08 });
+  });
+  S.phase = 'go';
+  audio.play('combo', { pitch: 1.1, vol: 0.5 });
+}
+function gsetLand(f) {
+  const sim = G.sim;
+  sim.guardPlace(f.id, f.ri, f.wa);
+  const r = sim.rings[f.ri].r;
+  G.gset.burst.push({ x: Math.cos(f.wa) * r, y: Math.sin(f.wa) * r, t0: G.t, k: f.k });
+  audio.play('hud_pop', { vol: 0.5, pitch: 0.9 });
+  if (G.gset.phase === 'go' && !G.gset.fly.length && sim.rogues.every((T) => !T.ours || !T.off)) G.gset.phase = 'run';
+}
+function gsetWorld(ctx, sim) {
+  const S = gsetLive() ? G.gset : null, calm = !!save.calm, t = G.t;
+  if (S && S.drag) {
+    const q = gsetNear(sim, S.drag);
+    for (const p of gsetSpots(sim, S.drag.id)) {
+      const on = q && p.ri === q.ri && p.wa === q.wa;
+      ctx.save();
+      ctx.globalAlpha = on ? 1 : 0.5 + 0.25 * Math.sin(t * 5 + p.wa * 3);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, on ? 0.13 : 0.08, 0, TAU);
+      ctx.fillStyle = on ? '#fff3a0' : 'rgba(255,240,170,0.9)';
+      ctx.fill();
+      ctx.lineWidth = 0.03;
+      ctx.strokeStyle = '#7a4a10';
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (q) {
+      const R = GUARD.reach;
+      ctx.save();
+      const g = ctx.createRadialGradient(q.x, q.y, R * 0.2, q.x, q.y, R);
+      g.addColorStop(0, 'rgba(255,240,170,0)');
+      g.addColorStop(1, 'rgba(255,240,170,0.35)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, R, 0, TAU);
+      ctx.fill();
+      ctx.setLineDash([0.2, 0.14]);
+      ctx.lineDashOffset = calm ? 0 : -t * 0.5;
+      ctx.strokeStyle = 'rgba(255,236,150,0.95)';
+      ctx.lineWidth = 0.045;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  const D = sim.gd, W = sim.level.waves || [], wn = S && S.phase === 'setup' ? 0 : D && !D.on && D.next >= 0 && sim.state === 'play' ? D.w : -1;
+  if (wn >= 0 && W[wn]) {
+    for (const sp of W[wn]) {
+      const a = Math.PI / 2 + (sp.a || 0) * Math.PI / 180, r = sim.outerR + 0.75, ca = Math.cos(a), sa = Math.sin(a);
+      for (let j = 0; j < 3; j++) {
+        const ph = calm ? j / 3 : (t * 1.3 + j / 3) % 1, rr = r + 0.5 - ph * 0.6, al = Math.sin(ph * Math.PI) * 0.95, w2 = 0.2;
+        ctx.save();
+        ctx.globalAlpha = al;
+        ctx.translate(ca * rr, sa * rr);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.moveTo(0.1, -w2);
+        ctx.lineTo(-0.1, 0);
+        ctx.lineTo(0.1, w2);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#5a0d0d';
+        ctx.lineWidth = 0.12;
+        ctx.stroke();
+        ctx.strokeStyle = '#ff5a40';
+        ctx.lineWidth = 0.065;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+  if (S) S.burst = S.burst.filter((b) => {
+    const q = (t - b.t0) / 0.55;
+    if (q >= 1) return false;
+    for (let j = 0; j < 7; j++) {
+      const an = j / 7 * TAU + b.t0 * 3, d = 0.12 + q * 0.55;
+      ctx.save();
+      ctx.globalAlpha = 1 - q;
+      ctx.translate(b.x + Math.cos(an) * d, b.y + Math.sin(an) * d - q * q * 0.2);
+      ctx.rotate(an + q * 4);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.09, 0.045, 0, 0, TAU);
+      ctx.fillStyle = j % 2 ? '#5fae3c' : '#8ad45a';
+      ctx.fill();
+      ctx.restore();
+    }
+    return true;
+  });
+}
+function gsetScreen() {
+  if (!gsetLive()) return;
+  const S = G.gset, sim = G.sim, u = ui.u, t = G.t, calm = !!save.calm, tw = sim.rogues.filter((T) => T.ours), csz = 46 * u;
+  for (const f of S.fly.slice()) {
+    const v = clamp((t - f.t0) / GSET.fly, 0, 1);
+    if (v <= 0) continue;
+    const r = sim.rings[f.ri].r, ring = sim.rings[f.ri], wa = f.wa, P = toScreen(Math.cos(wa) * r, Math.sin(wa) * r + 0.45), e = v * v * (3 - 2 * v), x = f.from.x + (P.x - f.from.x) * e, y = f.from.y + (P.y - f.from.y) * e - Math.sin(v * Math.PI) * 70 * u;
+    drawStrikeChick(ctx, f.k, x, y, csz, t * 3, { mood: 'ready', wing: Math.abs(Math.sin(t * 26)), flip: P.x < f.from.x });
+    if (v >= 1) {
+      S.fly.splice(S.fly.indexOf(f), 1);
+      gsetLand(f);
+      void ring;
+    }
+  }
+  if (S.phase === 'setup') {
+    const R = gsetTray();
+    ctx.save();
+    ui.roundRect(R.x, R.y, R.w, R.h, 18 * u);
+    const g = ctx.createLinearGradient(0, R.y, 0, R.y + R.h);
+    g.addColorStop(0, '#9a6a3a');
+    g.addColorStop(1, '#6a4422');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 3 * u;
+    ctx.strokeStyle = '#3a2410';
+    ctx.stroke();
+    ui.roundRect(R.x + 4 * u, R.y + 4 * u, R.w - 8 * u, R.h * 0.4, 14 * u);
+    ctx.fillStyle = 'rgba(255,240,200,0.12)';
+    ctx.fill();
+    ctx.restore();
+    tw.forEach((T, i) => {
+      const q = R.slot(i);
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(q.x, q.y + csz * 0.42, csz * 0.42, csz * 0.12, 0, 0, TAU);
+      ctx.fillStyle = 'rgba(30,16,4,0.4)';
+      ctx.fill();
+      ctx.restore();
+      const inTray = T.off && !(S.drag && S.drag.id === T.id) && !S.fly.some((f) => f.id === T.id), back = S.back.find((b) => b.id === T.id);
+      if (back) {
+        const v = clamp((t - back.t0) / 0.4, 0, 1);
+        if (v >= 1) S.back.splice(S.back.indexOf(back), 1);
+        else {
+          const e = v * v * (3 - 2 * v);
+          drawStrikeChick(ctx, T.k, back.from.x + (q.x - back.from.x) * e, back.from.y + (q.y - back.from.y) * e - Math.sin(v * Math.PI) * 40 * u, csz, t * 3, { mood: 'ready', wing: Math.abs(Math.sin(t * 24)) });
+          return;
+        }
+      }
+      if (inTray) drawStrikeChick(ctx, T.k, q.x, q.y + (calm ? 0 : Math.sin(t * 3 + i) * 2 * u), csz, t + i, { mood: 'ready' });
+      else {
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, csz * 0.34, 0, TAU);
+        ctx.lineWidth = 2 * u;
+        ctx.setLineDash([5 * u, 5 * u]);
+        ctx.strokeStyle = '#ffe9b0';
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+    const left = tw.filter((T) => T.off && !S.fly.some((f) => f.id === T.id) && !(S.drag && S.drag.id === T.id)).length;
+    ui.button('gset:go', 'GO!', R.go.x, R.go.y, R.go.w, R.go.h, { kind: left ? 'gold' : 'primary', size: 22 * u, shimmer: !left });
+    if (!S.touched && !S.drag && !calm && (save.seen.gsetHand | 0) < 3 && tw[0] && tw[0].off) {
+      const T = tw[0], q0 = R.slot(0), ring = sim.rings[T.def.ring], wa = T.def.a + ring.body.getAngle(), P = toScreen(Math.cos(wa) * ring.r, Math.sin(wa) * ring.r + 0.3), ph = t % 2.2 / 2.2, v = clamp((ph - 0.15) / 0.6, 0, 1), e = v * v * (3 - 2 * v);
+      const hx = q0.x + (P.x - q0.x) * e, hy = q0.y + (P.y - q0.y) * e;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, ph * 6, (1 - ph) * 6) * 0.85;
+      drawStrikeChick(ctx, T.k, hx, hy - 26 * u, csz * 0.9, t, { mood: 'ready', wing: 0.5 });
+      ctx.restore();
+      teachHand(ctx, hx + 6 * u, hy + 6 * u, 54 * u, ph > 0.1 && ph < 0.8, Math.min(1, ph * 6, (1 - ph) * 6));
+    }
+  }
+  if (S.drag) {
+    drawStrikeChick(ctx, S.drag.k, S.drag.x, S.drag.y - 30 * u, csz * 1.1, t * 3, { mood: 'ready', wing: Math.abs(Math.sin(t * 20)) * 0.8 });
+    S.touched = 1;
+    if ((save.seen.gsetHand | 0) < 3 && !S.counted) {
+      S.counted = 1;
+      save.seen.gsetHand = (save.seen.gsetHand | 0) + 1;
+    }
+  }
+  if (S.phase === 'run' && gsetBreak() && S.moveW !== sim.gd.w && !S.drag) for (const T of tw) {
+    if (T.off) continue;
+    const P = towerAt(sim, T), q = toScreen(P.x, P.y);
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 6);
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, 30 * u, 0, TAU);
+    ctx.lineWidth = 3 * u;
+    ctx.strokeStyle = '#ffe36a';
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+var GTAP = { r: 40, hand: 2 };
+// ---------------------------------------------------------------- 2026-12-14 Guard the Nest: THE WAVE CLOCK
+// mykee 09:17: "a timer for each wave ... show on the screen that this is wave 1 and this is the timer ... Wave 1 starts in
+// 3 to 1 ... when the timer closes, the villains go away and the next wave starts" (09:28: no placing, no tapping: the chicks
+// ride their rings and throw by themselves as before; "add animations on the level timer"). The rules are the sim's
+// (sim/guard.js: the clock D.left, the 3-2-1 D.next); here: the big 3-2-1 and the wave pill.
+// the 3-2-1 before each wave (the sim's D.next), then GO!: big, over the top of the vault (drawn words, a moment's show)
+function guardCountdown(sim) {
+  const D = sim.gd, u = ui.u, t = G.t; if (!D || G.guardShow || (G.gset && G.gset.phase !== 'run') || sim.state !== 'play') { G.gcd = null; return; }
+  const top = G.hudBottom + 52 * u, bot = toScreen(0, sim.outerR + 0.35).y, x = ui.A.cx, y = Math.max(top + 44 * u, (top + bot) / 2); // (between the wave pill and the vault's top)
+  let big = null, v = 0;
+  if (!D.on && D.next > 0 && D.next <= GUARD.count) { const n = Math.ceil(D.next - 1e-6); big = String(n); v = 1 - (D.next - (n - 1)); if (!G.gcd || G.gcd.n !== n || G.gcd.w !== D.w) { G.gcd = { n, w: D.w, t0: t }; audio.play('countdown', { vol: 0.7, pitch: 1 + 0.08 * (3 - n) }); } }
+  else if (D.on && G.waveLit && G.waveLit.run === G.run && G.waveLit.w === D.w && t - G.waveLit.t < 0.8) { big = 'GO!'; v = (t - G.waveLit.t) / 0.8; }
+  else return;
+  const pop = big === 'GO!' ? 1 + 0.25 * Math.sin(Math.min(1, v * 2.5) * Math.PI) : 1 + 0.5 * Math.max(0, 1 - v * 4), al = big === 'GO!' ? 1 - Math.max(0, v - 0.5) * 2 : Math.min(1, v * 8, (1 - v) * 6 + 0.25);
+  ctx.save(); ctx.globalAlpha = clamp(al, 0, 1); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  if (big !== 'GO!') { ctx.font = ui.font(20 * u); ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(40,18,4,0.85)'; const w1 = D.w === D.n - 1 ? 'LAST WAVE' : `WAVE ${D.w + 1}`; ctx.strokeText(w1, x, y - 42 * u); ctx.fillStyle = '#ffd36b'; ctx.fillText(w1, x, y - 42 * u); }
+  ctx.translate(x, y); ctx.scale(pop, pop); ctx.font = ui.font(big === 'GO!' ? 50 * u : 56 * u); ctx.lineWidth = 9 * u; ctx.strokeStyle = 'rgba(40,18,4,0.9)'; ctx.strokeText(big, 0, 0);
+  const g = ctx.createLinearGradient(0, -30 * u, 0, 30 * u); g.addColorStop(0, big === 'GO!' ? '#c8ff8a' : '#fff6c0'); g.addColorStop(1, big === 'GO!' ? '#4fc43a' : '#ffb21f'); ctx.fillStyle = g; ctx.fillText(big, 0, 0);
+  ctx.restore();
+  if (big !== 'GO!' && D.w === 0) { ctx.save(); ctx.globalAlpha = clamp(al, 0, 1); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.font = ui.font(16 * u); ctx.lineWidth = 4.5 * u; ctx.strokeStyle = 'rgba(40,18,4,0.85)'; const w2 = `Keep ${sim.level.target || 3} eggs safe`; ctx.strokeText(w2, x, y + 40 * u); ctx.fillStyle = '#fff'; ctx.fillText(w2, x, y + 40 * u); ctx.restore(); }
+}
+// the wave pill under the HUD (mykee 09:28: "add animations on the level timer"): a stopwatch that ticks, the wave, the clock
+// as a bar running down with a light sweeping it and a spark at its end; it drops in and pops at each wave, refills during
+// the 3-2-1, turns red and shakes in its last 5 s (a tick a second), and flashes green when the clock sends the raiders away
+const GPILL = { drop: 0.45, low: 5, flash: 0.9 };
+function guardWavePill(Y, u) {
+  const sim = G.sim, D = sim && sim.gd; if (!D || G.coopSlot || G.screen !== 'play' || G.guardShow) return;
+  const A = ui.A, t = G.t, calm = !!save.calm, side = G.sideHud && G.hudCol > 0, w = Math.min(300 * u, (side ? G.play.w : A.w) - 24 * u), h = 36 * u, x = (side ? G.play.x + G.play.w / 2 : A.cx) - w / 2, y0 = G.hudBottom + 8 * u;
+  const P = G.gpill && G.gpill.run === G.run ? G.gpill : (G.gpill = { run: G.run, t0: t, w: D.w, wt: t, up: null, sec: -1 });
+  if (P.w !== D.w) { P.w = D.w; P.wt = t; }
+  const full = sim.guardWaveT(D.w), count = !D.on && D.next > 0, f = clamp(D.on ? D.left / full : count ? 1 - D.next / Math.max(D.next, GUARD.count, GUARD.next) * 0.999 : 1, 0, 1), left = D.on ? D.left : full;
+  const low = D.on && left <= GPILL.low && left > 0 && sim.state === 'play', sec = Math.ceil(left - 1e-6);
+  if (D.on && left <= 0 && !P.up) P.up = t; if (D.on && left > 0) P.up = null;
+  const dv = calm ? 1 : clamp((t - P.t0) / GPILL.drop, 0, 1), drop = (1 - CB.backOut(dv)) * -(h + 14 * u), wp = calm ? 0 : Math.max(0, 1 - (t - P.wt) / 0.35);
+  const sh = low && !calm ? Math.sin(t * 46) * 1.6 * u * (1 - (left % 1)) : 0, k = (low && !calm ? 1 + 0.045 * Math.sin(t * 12) : 1) + 0.12 * Math.sin(wp * Math.PI);
+  const y = y0 + drop, cx = x + w / 2, cy = y + h / 2, fl = P.up ? clamp(1 - (t - P.up) / GPILL.flash, 0, 1) : 0;
+  ctx.save(); ctx.translate(cx + sh, cy); ctx.scale(k, k); ctx.translate(-cx, -cy);
+  ctx.save(); ctx.shadowColor = low ? 'rgba(255,80,50,0.8)' : fl ? 'rgba(140,255,110,0.9)' : 'rgba(0,0,0,0.35)'; ctx.shadowBlur = (low ? 14 : fl ? 22 * fl : 6) * u; ctx.shadowOffsetY = low || fl ? 0 : 2 * u;
+  ui.roundRect(x, y, w, h, h / 2); const bg = ctx.createLinearGradient(0, y, 0, y + h); bg.addColorStop(0, 'rgba(78,44,16,0.92)'); bg.addColorStop(1, 'rgba(40,20,6,0.92)'); ctx.fillStyle = bg; ctx.fill(); ctx.restore();
+  ctx.lineWidth = 2 * u; ctx.strokeStyle = low ? '#ff7a5a' : fl ? `rgba(150,255,120,${0.5 + 0.5 * fl})` : 'rgba(255,214,120,0.6)'; ui.roundRect(x, y, w, h, h / 2); ctx.stroke();
+  // the stopwatch: its hand runs with the clock, it hops each second in the last five
+  const cr = 11 * u, cxk = x + 8 * u + cr + 2 * u, hop = low && !calm ? Math.max(0, 1 - (sec - left)) * -3 * u : 0;
+  hudClock(cxk, cy + 1 * u + hop, cr, low, D.on ? clamp(left / full, 0, 1) : 1);
+  const TS = Y.timeS * 0.9, lab = `Wave ${D.w + 1}/${D.n}`, lx = cxk + cr + 7 * u, lw = ui.measure(lab, TS), tw = ui.measure('0:00', TS);
+  ui.text(lab, lx, cy + 0.5 * u, { size: TS, color: '#ffd36b', stroke: 'rgba(30,14,4,0.75)', strokeW: 3.2 * u, align: 'left', tag: 'hud:wave', group: 'hud:time' });
+  const bx = lx + lw + 9 * u, bw = Math.max(20 * u, x + w - 14 * u - tw - 9 * u - bx), bh = 11 * u, by = cy - bh / 2;
+  ui.roundRect(bx, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
+  if (f > 0.001) {
+    const fw = Math.max(bh, bw * f), col = count ? '#8fd0ff' : f > 0.5 ? '#7fd957' : f > 0.2 ? '#ffc23d' : '#ff6a4a';
+    ctx.save(); ui.roundRect(bx, by, fw, bh, bh / 2); ctx.clip();
+    const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, col); g.addColorStop(1, col); ctx.fillStyle = g; ctx.globalAlpha = 1; ctx.fillRect(bx, by, fw, bh); ctx.fillStyle = col; ctx.globalAlpha = 0.65; ctx.fillRect(bx, by + bh * 0.25, fw, bh * 0.75); ctx.globalAlpha = 1;
+    if (!calm) { // a light sweeping along it, and stripes drifting the way the time runs
+      const sx = bx + ((t * 0.7) % 1.4 - 0.2) * bw, sg = ctx.createLinearGradient(sx - 24 * u, 0, sx + 24 * u, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.55)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sg; ctx.fillRect(bx, by, fw, bh);
+      ctx.globalAlpha = 0.18; ctx.fillStyle = '#000'; const st = 9 * u, off = ((count ? t : -t) * 18 * u) % st; for (let q = bx - st + off; q < bx + fw; q += st) { ctx.beginPath(); ctx.moveTo(q, by + bh); ctx.lineTo(q + 4 * u, by + bh); ctx.lineTo(q + 4 * u + bh * 0.6, by); ctx.lineTo(q + bh * 0.6, by); ctx.closePath(); ctx.fill(); }
+    }
+    ctx.restore();
+    if (!calm && D.on && sim.state === 'play') { // the spark at its end
+      const ex = bx + fw - bh * 0.35, b = 0.6 + 0.4 * Math.sin(t * 20); ctx.save(); const sg = ctx.createRadialGradient(ex, cy, 0, ex, cy, bh * 1.1); sg.addColorStop(0, `rgba(255,255,220,${0.95 * b})`); sg.addColorStop(1, 'rgba(255,255,220,0)'); ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(ex, cy, bh * 1.1, 0, TAU); ctx.fill();
+      for (let j = 0; j < 3; j++) { const ph = (t * 2.2 + j / 3) % 1, px = ex - ph * 14 * u, py = cy + Math.sin((t + j) * 9) * bh * 0.5 - ph * 4 * u; ctx.globalAlpha = (1 - ph) * 0.9; ctx.fillStyle = low ? '#ffb39a' : '#fff6c0'; ctx.beginPath(); ctx.arc(px, py, (1.6 - ph) * u, 0, TAU); ctx.fill(); } ctx.restore();
+    }
+  }
+  if (fl > 0) { ctx.save(); ctx.globalAlpha = fl * 0.8; ctx.lineWidth = 3 * u; ctx.strokeStyle = '#a8ff7a'; ui.roundRect(x - 6 * u * (1 - fl), y - 6 * u * (1 - fl), w + 12 * u * (1 - fl), h + 12 * u * (1 - fl), h / 2 + 6 * u); ctx.stroke(); ctx.restore(); }
+  const txt = count ? `0:${String(Math.ceil(D.next - 1e-6)).padStart(2, '0')}` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  ui.text(txt, x + w - 14 * u, cy + 0.5 * u, { size: TS, color: low ? '#ff9a7a' : count ? '#bfe6ff' : '#fff', stroke: 'rgba(30,14,4,0.75)', strokeW: 3.2 * u, align: 'right', tag: 'hud:wavetime', group: 'hud:time' });
+  ctx.restore();
+  if (low && P.sec !== sec) { P.sec = sec; audio.play('ring_tick', { vol: 0.45, pitch: 1.3 }); }
+  G.stallLow = Math.max(G.stallLow || 0, y0 + h); // (tips and praise stand under it: drawToast, praiseTop)
 }
 function flipped(x, y, draw) {
   const k = G.rk;
@@ -11195,6 +11641,7 @@ function drawHUD() {
       ctx.restore();
     }
   }
+  guardWavePill(Y, u); // 2026-12-14 Guard the Nest: the wave and its clock (mykee 09:17)
   if (V.perk) perkChipHud(Y.X0 + Y.bs + 8 * u, row1 - 15 * u, u); // the equipped egg's power, while it pulses
   if (Y.clk && !Y.GW) { // the clock in the title pill: the clock face, the time (red and pulsing in the last 10 s); Guard the Nest has none (its wave marks stand there)
     const low = sim.timeLeft <= 10, cx0 = Y.cx0, clk = Y.clk;
@@ -19163,6 +19610,7 @@ async function boot() {
 
 // test hook (used by the QA bot and screenshot tools); compiled out of release builds
 if (DEV || PHONE_LAB) window.__egg = { MZ,
+  gset: () => { if (!G.gset) return null; const R = gsetTray(), sim = G.sim; return { phase: G.gset.phase, slots: [0, 1, 2].map((i) => R.slot(i)), go: R.go, spots: gsetSpots(sim, -1).map((q) => ({ ...q, s: toScreen(q.x, q.y) })), towers: sim.rogues.filter((T) => T.ours).map((T) => ({ id: T.id, off: !!T.off, ring: T.ring, s: T.off ? null : toScreen(towerAt(sim, T).x, towerAt(sim, T).y) })) }; }, // 2026-12-14 QA: the guards' placement
   diag, rec: REC,
   howto: { drawHowTo, howToPlan, chickPlan, BASIC: HOWTO_BASIC, ROOSTER: HOWTO_ROOSTER, rooster: (c, x, y, s) => allyIcon(c, x, y, s) },
   stampStats,
