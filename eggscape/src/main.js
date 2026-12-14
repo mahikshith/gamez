@@ -4147,7 +4147,7 @@ function coinHeap(cx, by, w, rows, t) {
   const r = w / ((rows + 2) * 1.45);
   for (let k = 0; k < rows; k++) {
     const n = rows + 2 - k, yy = by - r - k * r * 0.8;
-    for (let i = 0; i < n; i++) drawCoin(ctx, cx + (i - (n - 1) / 2) * r * 1.45 + (k % 2 ? r * 0.1 : 0), yy, r, t + i * 0.7 + k * 1.3);
+    for (let i = 0; i < n; i++) drawCoinRich(ctx, cx + (i - (n - 1) / 2) * r * 1.45 + (k % 2 ? r * 0.1 : 0), yy, r, 0, 0, save.calm ? -1 : ((t * 0.23 + hash01(i * 3.1 + k * 7.7) * 9) % 2.6) - 0.6); // (2026-12-14 the minted coin, a light band on each in its own beat)
   }
   return r * 2 + (rows - 1) * r * 0.8;
 }
@@ -4240,13 +4240,16 @@ function coinShower(x, y, w, h, P, t, age, s) {
 // so a few are always in the air. n: how many. Calm: none (the still picture keeps its heap).
 function coinRain(x, y, w, h, floor, n, t, size) {
   if (save.calm || PERF.low) return;
-  const P = 2.4, R = size;
+  // 2026-12-14 (mykee 08:18 "completely random"): each coin its own clock and, every fall, its own dice: where, how big, a
+  // drift, its turn, how high it bounces; now and then one sits a turn out
   for (let i = 0; i < n; i++) {
-    const ph = ((t / P + i * 0.618) % 1 + 1) % 1, cyc = Math.floor(t / P + i * 0.618), hx = ((Math.sin((i + 1) * 12.9898 + cyc * 7.13) * 43758.5453) % 1 + 1) % 1;
-    const cx = x + w * (0.08 + 0.84 * hx), fall = Math.min(1, ph / 0.62), yy = y - R * 2 + (floor - y + R) * fall * fall;
-    let by = yy, a = 1;
-    if (ph > 0.62) { const q = (ph - 0.62) / 0.38; by = floor - R + R - Math.abs(Math.sin(q * Math.PI * 2.2)) * R * 1.1 * (1 - q) - R; a = 1 - Math.max(0, (q - 0.55) / 0.45); }
-    ctx.save(); ctx.globalAlpha *= a * (ph < 0.06 ? ph / 0.06 : 1); drawCoin(ctx, cx, by, R, t * 3 + i); ctx.restore();
+    const P = 2.4 * (0.7 + 0.6 * hash01(i * 3.71 + 5)), u0 = t / P + hash01(i * 5.33 + 1), cyc = Math.floor(u0), ph = u0 - cyc;
+    const d = (k) => hash01(i * 12.9898 + cyc * 7.13 + k * 3.17); if (d(1) < 0.15) continue;
+    const R = size * (0.75 + 0.5 * d(2)), cx = x + w * (0.08 + 0.84 * d(3)), dr = (d(4) - 0.5) * w * 0.12, fall = Math.min(1, ph / 0.62), yy = y - R * 2 + (floor - y + R) * fall * fall;
+    const spin = (4 + 8 * d(5)) * (d(6) < 0.5 ? -1 : 1), fl = ph < 0.62 ? d(7) * 6 + spin * ph * P : Math.round((d(7) * 6 + spin * 0.62 * P) / Math.PI) * Math.PI;
+    let by = yy, a = 1, px = cx - dr * (1 - fall);
+    if (ph > 0.62) { const q = (ph - 0.62) / 0.38; by = floor - R - Math.abs(Math.sin(q * Math.PI * 2.2)) * R * (0.6 + 1.0 * d(8)) * (1 - q); a = 1 - Math.max(0, (q - 0.55) / 0.45); px = cx; }
+    ctx.save(); ctx.globalAlpha *= a * (ph < 0.06 ? ph / 0.06 : 1); drawCoinRich(ctx, px, by, R, fl, 0, ((ph * 1.3 + d(9)) % 1.6) - 0.3); ctx.restore();
     if (ph > 0.62 && ph < 0.7) sparkleAt(cx + R * 0.6, floor - R * 1.6, R * 0.7, 1 - (ph - 0.62) / 0.08);
   }
 }
@@ -4425,9 +4428,10 @@ function payStage(sku, x, y, w, h, s, o = {}) {
     coinRain(cx - w * 0.12, y, w * 0.24, h, floor - h * 0.5, 3, t, 9 * s); // (coins drop into the bank)
     pop(0.04, cx, floor - h * 0.4, () => drawGlassEgg(ctx, cx, floor - h * 0.42, Math.min(h * 0.74, w * 0.55), Math.min(1, b / E.BANK_CAP), t));
   } else { // a coin pack: its pile, bigger the bigger the pack
-    const k = E.COIN_PACKS.indexOf(sku);
-    rain(4 + 2 * Math.max(0, k), 10 + k);
-    pop(0.04, cx, floor, () => coinHeap(cx, floor, Math.min(w * (0.6 + 0.07 * k), h * (0.8 + 0.08 * k)), 3 + k, t));
+    // 2026-12-14 (mykee 09:07: "did u apply new coin animations for all the bundles"): the coin packs too: their coins as
+    // the bundles' pyramid (rows by the coins in it), the random shower onto it
+    const rows = pyramidRows(P.coins || 1000), ph = Math.min(h * 0.78, (w * 0.7) / 1.15), r = ph / (2 + Math.sqrt(3) * (rows - 1));
+    const geo = coinPyramid(cx, floor, rows, r, t, age, y, calm); coinShower(x, y, w, h, geo, t, age, s);
   }
   ctx.restore();
   if (!o.bare) { ctx.save(); ui.roundRect(x, y, w, h, 22 * s); ctx.lineWidth = 3 * s; ctx.strokeStyle = '#ffe9a0'; ctx.stroke(); ui.roundRect(x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s, 24 * s); ctx.lineWidth = 2 * s; ctx.strokeStyle = 'rgba(60,20,0,0.6)'; ctx.stroke(); ctx.restore(); }
