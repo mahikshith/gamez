@@ -254,8 +254,9 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   ok(errs.length === 0, pre + 'no page errors' + (errs.length ? ': ' + errs[0] : ''));
   await p.close();
 }
-// 2026-12-14 (mykee's 10:51 pick) at a computer (a mouse, no touch screen): both halves upright, the top player on
-// W/S + A/D, the bottom one on the arrows; each player's keys turn only their own vault
+// 2026-12-14 (mykee's 10:51 pick, 15:21 side by side) at a computer (a mouse, no touch screen) on a wide screen: the
+// halves side by side, both upright, the left player on W/S + A/D, the right one on the arrows; each player's keys turn
+// only their own vault
 {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -268,14 +269,16 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   for (let i = 0; i < 20; i++) { await fr(30); if (await ev(() => __egg.ui.buttons.some((q) => q.id === 'co:ready:1'))) break; }
   await ev(() => { __egg.press('co:ready:0'); __egg.press('co:ready:1'); }); await fr(280);
   ok(await ev(() => { const C = __egg.coop(), g = C.geo; return C.phase === 'play' && !g.r[1].rot && !g.r[0].rot; }), 'computer: both halves upright (keyboard co-op)');
+  ok(await ev(() => { const g = __egg.coop().geo, [a, b] = g.r; return g.side && a.x < b.x && a.x + a.w <= b.x && Math.abs(a.y - b.y) < 1 && a.h > 0.85 * innerHeight - g.sw && g.strip.y < a.y; }), 'computer: the halves side by side, full height under the clock bar');
   const ang = () => ev(() => __egg.coop().s.map((S) => S.g.sim.rings[0].body.getAngle()));
   const a0 = await ang();
   await p.keyboard.down('KeyD'); await fr(60); await p.keyboard.up('KeyD'); await fr(90); // (the vault eases to its stop)
   const a1 = await ang();
-  ok(Math.abs(a1[1] - a0[1]) > 0.1 && Math.abs(a1[0] - a0[0]) < 1e-3, 'computer: D turns the top player\'s vault only');
+  ok(Math.abs(a1[0] - a0[0]) > 0.1 && Math.abs(a1[1] - a0[1]) < 1e-3, 'computer: D turns the left player\'s vault only');
   await p.keyboard.down('ArrowLeft'); await fr(60); await p.keyboard.up('ArrowLeft');
-  const a2 = await ang();
-  ok(Math.abs(a2[0] - a1[0]) > 0.1 && Math.abs(a2[1] - a1[1]) < 1e-3, 'computer: the left arrow turns the bottom player\'s vault only');
+  await fr(90);
+  const a3 = await ang();
+  ok(Math.abs(a3[1] - a1[1]) > 0.1 && Math.abs(a3[0] - a1[0]) < 1e-3, 'computer: the left arrow turns the right player\'s vault only');
   ok(errs.length === 0, 'computer: no page errors' + (errs.length ? ': ' + errs[0] : ''));
   await p.close();
 }

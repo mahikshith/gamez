@@ -1815,7 +1815,7 @@ function keyDown(e) {
     return;
   }
   if (G.screen === 'coop' && CO.phase === 'play' && !CO.pause && CO.s) { // 2026-12-14 keyboard co-op: the bottom player's arrows, the top player's W S (A D turn: coopKeys)
-    const i = k === 'ArrowUp' || k === 'ArrowDown' ? 0 : k === 'w' || k === 'W' || k === 's' || k === 'S' ? 1 : -1;
+    const wi = coopWasd(), i = k === 'ArrowUp' || k === 'ArrowDown' ? 1 - wi : k === 'w' || k === 'W' || k === 's' || k === 'S' ? wi : -1;
     if (i >= 0 && CO.s[i]) { const up = k === 'ArrowUp' || k === 'w' || k === 'W'; inSlot(CO.s[i], () => { if (!G.sim) return; G.keys.__kb = true; G.keySel = up ? firstGrabbable(Math.min(G.sim.rings.length - 1, G.keySel + 1), 1) : firstGrabbable(Math.max(0, G.keySel - 1), -1); }); }
     return;
   }
@@ -5619,16 +5619,25 @@ function xmasOn() { const d = new Date(CK.now ? CK.now() : Date.now()), m = d.ge
 function coopOwn(o) { CO.own.push(o); }
 // the rings of the other half too: a new vault's start keeps both halves' ring pictures
 function coopRings(sim) { const r = sim.rings.slice(); if (CO.s) for (const S of CO.s) { const q = S.g.sim; if (q && q !== sim) r.push(...q.rings); } return r; }
-function coopGeo() { // (mykee 11:40: phone and tablet alike, the two players face each other over a slim middle; never side by side)
+function coopGeo() { // (mykee 11:40: phone and tablet alike, the two players face each other over a slim middle; never side by side there)
   const u = ui.u, s = ui.safe || { t: 0, b: 0, l: 0, r: 0 };
   const sw = Math.round(Math.max(30 * u, 26)), h = Math.floor((H_ - sw) / 2);
   // 2026-12-14 (mykee's card: keyboard co-op on computers): at a computer both players sit on the same side of one screen,
   // so the top half stands upright too (on a phone or tablet laid flat between them it is turned over, as before)
   const up = deskPtr();
+  // 2026-12-14 (mykee 15:21: "side by side ... the levels look bigger"): on a wide computer screen the two halves stand
+  // side by side (each about twice the size of a top/bottom half), the clock bar across the top: Player 1 on the left
+  // with W A S D, Player 2 on the right with the arrows, each one's readings on their own side of the clock
+  if (up && W_ > H_ * 1.1) {
+    const dv = Math.max(2, Math.round(4 * u)), hw = Math.floor((W_ - dv) / 2), y0 = s.t + sw, hh = H_ - y0;
+    return { side: true, sw, dv, up, r: [{ x: 0, y: y0, w: hw, h: hh, rot: 0, safe: { l: s.l, r: 0, t: 0, b: s.b } }, { x: W_ - hw, y: y0, w: hw, h: hh, rot: 0, safe: { l: 0, r: s.r, t: 0, b: s.b } }], strip: { x: 0, y: s.t, w: W_, h: sw } };
+  }
   return { side: false, sw, up, r: [{ x: 0, y: H_ - h, w: W_, h, rot: 0, safe: { l: s.l, r: s.r, t: 0, b: s.b } }, { x: 0, y: 0, w: W_, h, rot: up ? 0 : 1, safe: up ? { l: s.l, r: s.r, t: s.t, b: 0 } : { l: s.r, r: s.l, t: 0, b: s.t } }], strip: { x: 0, y: h, w: W_, h: H_ - 2 * h } };
 }
 // is Player 2's half turned over (face to face over a phone)? Computers: no (coopGeo)
 const P1R = () => (CO.geo ? !!CO.geo.r[1].rot : !deskPtr());
+// which half plays on W A S D (the other on the arrows): side by side the left one (Player 1), top/bottom the top one
+const coopWasd = () => (CO.geo && CO.geo.side ? 0 : 1);
 // the strip's second copy of a reading (Player 2's): turned over at the far end (face to face), or, upright, moved to the
 // right of the middle dial by dx
 function coopK(k, cx, cy, dx) { if (!k) return; if (P1R()) { ctx.translate(cx * 2, cy * 2); ctx.rotate(Math.PI); } else ctx.translate(dx, 0); }
@@ -6012,7 +6021,7 @@ function coopNameEdit(i) {
 // 2026-12-14 keyboard co-op (computers): the bottom player turns with the arrows, the top player with A D; each half
 // keeps its own picked ring (W S / up down pick it)
 function coopKeys(S, dt) {
-  const K = G.keys, l = S.i ? K['a'] : K['arrowleft'], r = S.i ? K['d'] : K['arrowright'];
+  const K = G.keys, wa = S.i === coopWasd(), l = wa ? K['a'] : K['arrowleft'], r = wa ? K['d'] : K['arrowright'];
   inSlot(S, () => { if (!G.sim || G.sim.state !== 'play') return; const k0 = G.keys; G.keys = { arrowleft: !!l, arrowright: !!r, __kb: true }; try { keyboardTurn(dt); } finally { G.keys = k0; } });
 }
 function coopTouch(kind, e) {
@@ -6281,10 +6290,11 @@ function coopHalf(i, fn) {
 // Player 1 (each player gets one the right way up), with a beat and a ripple. Then GO! (written for both, one each
 // way) bursts out of it as both halves come alive. go: seconds since the match started (the GO! burst).
 function drawCoopCount(geo, go = null) {
-  const u = ui.u, calm = save.calm, S = geo.strip, cy = S.y + S.h / 2, N = CP.COOP.count;
+  const u = ui.u, calm = save.calm, S = geo.strip, N = CP.COOP.count;
   const a = go != null ? N + go : G.t - CO.cnt; if (a < 0) return;
   const nar = !P1R() && S.w <= 2.4 * 250 * u, R0 = Math.min(W_ * 0.17, H_ * 0.1, 78 * u); // (2026-12-14 a narrow upright window at a computer: both Ready buttons sit by the bar, so the circle stands
   const R = nar ? Math.max(30 * u, Math.min(R0, (S.w / 2 - Math.min(250 * u, S.w - 24 * u) / 2 - 18 * u) / 2)) : R0, cx = nar ? S.x + S.w - R - 8 * u : S.x + S.w / 2; //  at the bar's right end, beside them, a little smaller)
+  const cy = geo.side ? S.y + S.h / 2 + Math.max(S.h + 8 * u, 40 * u) / 2 + 12 * u + R * 1.35 : S.y + S.h / 2; // (side by side: the bar is at the top, so the circle hangs under it and under Shuffle, over the line between the halves)
   const tick = Math.floor(a), q = a - tick, inA = calm ? 1 : CB.easeOut(clamp(a / 0.3, 0, 1));
   const out = go != null ? clamp(go / 0.75, 0, 1) : 0;
   ctx.save();
@@ -6312,10 +6322,16 @@ function drawCoopCount(geo, go = null) {
   // 2026-12-14 at a computer: each player's keys, in their own half, while the count runs (the top one W A S D, the bottom the arrows)
   if (go == null && !P1R() && S.w > 2.4 * 250 * u) { // (a narrow upright window: no room beside Ready, so no key hints; portals show computers a wide frame)
     const kz = Math.min(34 * u, R * 0.5), g = 5 * u, ts = 18 * u, lit = Math.floor(a * 2) % 4;
-    const kx = S.x + Math.max(S.w * 0.17, 90 * u); // (the left of each half, clear of the vault, the level tags and Ready)
-    const row = (labs, y) => { const w = labs.length * kz + (labs.length - 1) * g; labs.forEach((L, j) => keycap(kx - w / 2 + j * (kz + g), y, kz, L, j === lit, ts)); };
-    row(['W', 'A', 'S', 'D'], S.y - kz - 16 * u);
-    row([2, -1, -2, 1], S.y + S.h + 16 * u);
+    const row = (labs, kx, y) => { const w = labs.length * kz + (labs.length - 1) * g; labs.forEach((L, j) => keycap(kx - w / 2 + j * (kz + g), y, kz, L, j === lit, ts)); };
+    if (geo.side) { // side by side: each player's keys in the top bar over their own half (left W A S D, right the arrows)
+      const R0 = geo.r[0], R1 = geo.r[1], kb = Math.min(kz, S.h - 8 * u), ky = S.y + (S.h - kb) / 2;
+      const rowB = (labs, kx) => { const w = labs.length * kb + (labs.length - 1) * g; labs.forEach((L, j) => keycap(kx - w / 2 + j * (kb + g), ky, kb, L, j === lit, Math.min(ts, kb * 0.55))); };
+      rowB(['W', 'A', 'S', 'D'], R0.x + R0.w / 2); rowB([2, -1, -2, 1], R1.x + R1.w / 2);
+    } else {
+      const kx = S.x + Math.max(S.w * 0.17, 90 * u); // (the left of each half, clear of the vault, the level tags and Ready)
+      row(['W', 'A', 'S', 'D'], kx, S.y - kz - 16 * u);
+      row([2, -1, -2, 1], kx, S.y + S.h + 16 * u);
+    }
   }
 }
 function coopEggRow(x, y, n, on, P, s, gap) { for (let k = 0; k < n; k++) coopEgg(ctx, x + k * (s * 0.78 + gap) + s * 0.39, y, s, k < on ? P : null); }
@@ -6328,6 +6344,11 @@ function drawCoopStrip(geo) {
   const g = ctx.createLinearGradient(0, S.y, 0, S.y + S.h); g.addColorStop(0, '#6a1c4a'); g.addColorStop(0.5, '#3e0d2e'); g.addColorStop(1, '#6a1c4a');
   ctx.fillStyle = g; ctx.fillRect(S.x, S.y, S.w, S.h);
   ctx.fillStyle = '#ff8fae'; ctx.fillRect(S.x, S.y, S.w, 2 * u); ctx.fillRect(S.x, S.y + S.h - 2 * u, S.w, 2 * u);
+  if (geo.side) { // side by side: the line between the two halves, in the bar's colours, with a soft shade each side
+    const x0 = geo.r[0].x + geo.r[0].w, x1 = geo.r[1].x, y0 = S.y + S.h, sh = 8 * u;
+    for (const d of [-1, 1]) { const xe = d < 0 ? x0 : x1, gg = ctx.createLinearGradient(xe, 0, xe + d * sh, 0); gg.addColorStop(0, 'rgba(40,6,28,0.3)'); gg.addColorStop(1, 'rgba(40,6,28,0)'); ctx.fillStyle = gg; ctx.fillRect(d < 0 ? xe - sh : xe, y0, sh, H_ - y0); }
+    ctx.fillStyle = '#3e0d2e'; ctx.fillRect(x0, y0, x1 - x0, H_ - y0); ctx.fillStyle = '#ff8fae'; ctx.fillRect(x0 + (x1 - x0) / 2 - 1 * u, y0, 2 * u, H_ - y0);
+  }
   ctx.restore();
   if (CO.phase === 'face') { // between the seats: Shuffle, for other levels (both halves spin again)
     const live = !coopReeling() && CO.cnt == null, bw = Math.min(170 * u, S.w * 0.5), bh = Math.max(S.h + 8 * u, 40 * u);
@@ -7254,7 +7275,7 @@ function drawCoopMenu() {
   ui.button('co:back', '', A.x + 8 * s, hy, HDR, HDR, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: HDR / 2 });
   { const k = pop(0, 0.35), rw = Math.min(230 * s, A.w - 2 * HDR - 50 * s); ctx.save(); ctx.translate(A.cx, hy + 4 * s); ctx.scale(k, k); ctx.translate(-A.cx, -(hy + 4 * s)); ui.ribbon('Co-op', A.cx, hy + 4 * s, rw, HDR - 6 * s, { s, color: '#f0456f', size: 28 * s, tag: 'coop:menu:title' }); ctx.restore(); if (k > 0.9) betaTag(A.cx + rw / 2 - 6 * s, hy - 2 * s, s, t); }
   let y = hy + HDR + 6 * s;
-  ui.text('Two players, one phone', A.cx, y + 11 * s, { size: 17 * s, align: 'center', color: '#ffd1e2', alpha: ek(0.1, 0.3), tag: 'coop:menu:sub' });
+  ui.text(deskPtr() ? 'Two players, one keyboard' : 'Two players, one phone', A.cx, y + 11 * s, { size: 17 * s, align: 'center', color: '#ffd1e2', alpha: ek(0.1, 0.3), tag: 'coop:menu:sub' });
   y += 30 * s;
   // ---- the players: a card each (their hen in her outfit, their name, RENAME); a tap types the name
   const nh = wide ? 58 * s : 66 * s, amp = 30 * s, nw = Math.min((A.w - 2 * pad - amp) / 2, 300 * s), nx0 = A.cx - nw - amp / 2;
