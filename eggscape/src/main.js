@@ -2738,6 +2738,8 @@ async function press(id) {
         G.payBack = false;
         if (k.startsWith('go:')) await press('tab:' + k.slice(3)); // the web shop's "Spend your coins" tiles: a tab
         else G.detail = k;
+      } else if (id && id.startsWith('pay:up:')) { // the step-up strip: the bigger pack's own sheet (never a payment from here)
+        const nx = id.slice(7); if (E.IAP[nx]) { G.detail = 'iap:' + nx; G.dscroll = null; }
       } else if (id && (id.startsWith('iap:') || id.startsWith('feat:') || id.startsWith('gm:iap:'))) {
         await buyIap(id.slice(id.lastIndexOf(':') + 1));
       } else if (id && id.startsWith('sale:')) { // 2026-12-04 a thing on sale today (src/sales.js): bought at its sale price, the ticket kept
@@ -4490,6 +4492,38 @@ function payBuy(sku, x, y, w, h, s, can, price) {
   valueBadge(ui, ctx, E.bundleTimes(sku), x + w - r * 0.7, y - r * 0.12, r, s, G.t, 'pay:value', 'btn:' + id); // the same numbers as the value line used to
 }
 // (the name stays: every way in, the shop's cards, Home's Unlock all, Settings and the offers, opens it)
+// 12-14 (mykee 09:48: "when the user click on lower value bundles ... show something like for a dollar more these are the
+// benefits"): the next pack up and what it adds, counted from the tables. "$N more" only where both prices are in dollars.
+const PAY_UP = { starter_nest: PREMIUM_SKU, eggscape_premium: 'eggscape_collector' };
+function payUpsell(sku) {
+  const nx = PAY_UP[sku]; if (!nx || !E.IAP[nx] || !E.iapAvailable(save.wallet, nx)) return null;
+  const A = E.bundleParts(sku), B = E.bundleParts(nx); if (!A || !B) return null;
+  const what = [];
+  if (B.premium && !A.premium) what.push('no ads', 'every level');
+  const dc = B.chicks.length - A.chicks.length, dh = B.hens.length - A.hens.length, de = B.eggs.length - A.eggs.length;
+  if (dc > 0) what.push(dc + (A.chicks.length ? ' rare chicks' : ' power chicks'));
+  if (dh > 0 && what.length < 3) what.push(dh + ' more outfits');
+  if (de > 0 && what.length < 3) what.push(de + ' more eggs');
+  const pa = String(ads.price(sku)), pb = String(ads.price(nx)), d = Math.round((E.IAP[nx].usd - E.IAP[sku].usd) * 100) / 100;
+  const head = pa.startsWith('$') && pb.startsWith('$') ? 'Only $' + d + ' more' : 'One step up';
+  return { sku: nx, head, name: E.IAP[nx].name, line: what.join(', ').replace(/^./, (c) => c.toUpperCase()) };
+}
+function payUpStrip(U, x, y, w, h, s, age) {
+  const t = G.t, calm = save.calm, glow = calm ? 0 : 0.5 + 0.5 * Math.sin(t * 3.4);
+  ui.button('pay:up:' + U.sku, '', x, y, w, h, { kind: 'secondary', round: 18 * s, keepFace: true });
+  ctx.save(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = `rgba(255,226,110,${0.55 + 0.45 * glow})`; ctx.shadowColor = '#ffd34a'; ctx.shadowBlur = calm ? 0 : 8 * s * glow;
+  ui.roundRect(x + 1.5 * s, y + 1.5 * s, w - 3 * s, h - 3 * s, 17 * s); ctx.stroke(); ctx.restore();
+  // a little arrow that hops up, then the words, then a chevron
+  const ax = x + 26 * s, ay = y + h / 2 - (calm ? 0 : Math.abs(Math.sin(t * 3)) * 4 * s);
+  ctx.save(); ctx.fillStyle = '#ffd34a'; ctx.strokeStyle = '#8a4a04'; ctx.lineWidth = 2 * s; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(ax, ay - 13 * s); ctx.lineTo(ax + 12 * s, ay); ctx.lineTo(ax + 5 * s, ay); ctx.lineTo(ax + 5 * s, ay + 12 * s); ctx.lineTo(ax - 5 * s, ay + 12 * s); ctx.lineTo(ax - 5 * s, ay); ctx.lineTo(ax - 12 * s, ay); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  const tx = x + 50 * s, tw = w - 50 * s - 34 * s;
+  ui.text(U.head + ': ' + U.name, tx, y + h * 0.33, { size: 19 * s, maxW: tw, color: '#fff', stroke: 'rgba(90,40,0,0.85)', strokeW: 3.5 * s, tag: 'pay:up:head' });
+  ui.text(U.line, tx, y + h * 0.7, { size: 15 * s, maxW: tw, color: '#fff3c4', stroke: 'rgba(90,40,0,0.7)', strokeW: 3 * s, tag: 'pay:up:line' });
+  ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; const cx = x + w - 20 * s + (calm ? 0 : Math.sin(t * 3.4) * 2 * s), cy = y + h / 2;
+  ctx.beginPath(); ctx.moveTo(cx - 5 * s, cy - 9 * s); ctx.lineTo(cx + 4 * s, cy); ctx.lineTo(cx - 5 * s, cy + 9 * s); ctx.stroke(); ctx.restore();
+  void age;
+}
 function drawIapSheet(sku) {
   const P = E.IAP[sku], can = E.iapAvailable(save.wallet, sku), price = ads.price(sku), calm = save.calm, A = ui.A;
   if (PAY.key !== sku || G.t < PAY.t0) { PAY.key = sku; PAY.t0 = G.t; G.payTip = null; if (!calm) audio.play('ui_open'); }
@@ -4504,7 +4538,8 @@ function drawIapSheet(sku) {
   // the column(s): portrait stacks stage, tiles, button; landscape puts the stage left and the rest right
   const RX = wide ? X + W - Math.min(440 * s, (W - 18 * s) / 2) : X, RW = wide ? X + W - RX : W;
   const cols = wide ? (tiles.length === 4 ? 4 : 3) : tiles.length === 4 ? 2 : 3, rows = tiles.length ? Math.ceil(tiles.length / cols) : 0, tw = (RW - (cols - 1) * gT) / cols;
-  const fixedB = btnH + (noteH ? 8 * s + noteH : 0) + 4 * s + notH; // the button, its quiet line, Not now
+  const up = can ? payUpsell(sku) : null, upH = up ? 64 * s : 0; // 12-14: "for a dollar more" on the smaller packs
+  const fixedB = btnH + (noteH ? 8 * s + noteH : 0) + (upH ? 10 * s + upH : 0) + 4 * s + notH; // the button, its quiet line, the step up, Not now
   const minG = [12 * s, 14 * s, 30 * s, 6 * s]; // header-stage, stage-tiles, tiles-button (the sticker's room), Not now-bottom
   let th = tiles.length ? clamp(tw * (cols === 2 ? 0.5 : 0.82), 76 * s, 118 * s) : 0;
   const amtH = amt ? 70 * s : 0;
@@ -4553,6 +4588,7 @@ function drawIapSheet(sku) {
   popIn(0.36, RX + RW / 2, y + btnH / 2, () => payBuy(sku, RX, y, RW, btnH, s, can, price));
   y += btnH;
   if (noteH) { y += 8 * s; ui.text(note, RX + RW / 2, y + noteH / 2, { size: 15 * s, align: 'center', color: '#fff6e0', stroke: 'rgba(110,44,0,0.85)', strokeW: 3.5 * s, maxW: RW, tag: 'pay:once' }); y += noteH; }
+  if (upH) { y += 10 * s; const uy = y; popIn(0.5, RX + RW / 2, uy + upH / 2, () => payUpStrip(up, RX, uy, RW, upH, s, age)); y += upH; }
   y += 4 * s;
   ui.button('dt:close', 'Not now', RX, y, RW, notH, { kind: 'tertiary', size: 19 * s }); // (frame818: the same cream button as every page's Not now)
 }

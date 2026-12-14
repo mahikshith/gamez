@@ -2367,7 +2367,19 @@ export function drawCompare(ui, ctx, W, H, state) {
   // the Coop's column, lit gold from its tag to its button
   { const gx = cx0(ci) + 3 * s, gy = top - 4 * s, gw = colW - 6 * s, gh = tableH + 16 * s + btnH + 8 * s, k = fade(0.15);
     ctx.save(); ctx.globalAlpha *= k; ui.roundRect(gx, gy, gw, gh, 18 * s); const gg = ctx.createLinearGradient(0, gy, 0, gy + gh); gg.addColorStop(0, '#ffd85e'); gg.addColorStop(0.5, '#ffc23a'); gg.addColorStop(1, '#f39b1d'); ctx.fillStyle = gg; ctx.fill();
-    ctx.lineWidth = 3 * s; ctx.strokeStyle = '#ffd34a'; ctx.stroke(); ctx.restore(); }
+    // 12-14 his ask: not one solid line but a heartbeat: lub-dub glow, ripples off each beat, a light running round the edge
+    const per = 1.3, ph = calm ? 0.5 : ((t % per) + per) % per, bump = (c) => { const a = ph - c; return a < 0 ? 0 : Math.exp(-a * 11) * Math.min(1, a * 40); };
+    const hb = calm ? 0 : Math.max(bump(0), 0.75 * bump(0.24)), R = 18 * s;
+    if (hb > 0.02) { ctx.save(); ctx.globalAlpha *= 0.22 * hb; ctx.fillStyle = '#fff8d8'; ctx.fill(); ctx.restore(); } // (the column itself brightens on each beat)
+    ctx.save(); ctx.shadowColor = '#ffe066'; ctx.shadowBlur = (6 + 22 * hb) * s; ctx.lineWidth = (3 + 3 * hb) * s; ctx.strokeStyle = hb > 0.05 ? `rgb(255,${Math.round(211 + 40 * hb)},${Math.round(74 + 150 * hb)})` : '#ffd34a'; ctx.stroke(); ctx.restore();
+    if (!calm) {
+      [[0, 1], [0.24, 0.7]].forEach(([c, m]) => { const a = ph - c, L = 0.85; if (a < 0 || a > L) return; const f = a / L, r = outCubic(f) * 20 * s;
+        ctx.save(); ctx.globalAlpha *= (1 - f) * 0.7 * m; ui.roundRect(gx - r, gy - r, gw + 2 * r, gh + 2 * r, R + r); ctx.lineWidth = (1 + 3 * (1 - f)) * s; ctx.strokeStyle = '#ffe27a'; ctx.stroke(); ctx.restore(); });
+      const per2 = 2 * (gw + gh) - (8 - 2 * Math.PI) * R, seg = Math.min(90 * s, per2 * 0.12);
+      ctx.save(); ui.roundRect(gx, gy, gw, gh, R); ctx.setLineDash([seg, per2 / 2 - seg]); ctx.lineDashOffset = -((t * 160 * s) % per2); ctx.lineCap = 'round';
+      ctx.shadowColor = '#fff6c0'; ctx.shadowBlur = 12 * s; ctx.lineWidth = 4.5 * s; ctx.strokeStyle = `rgba(255,255,255,${0.75 + 0.25 * hb})`; ctx.stroke(); ctx.restore();
+    }
+    ctx.restore(); }
   // the stripes behind the rows
   CMP_ROWS.forEach((r, j) => { if (j % 2) return; ctx.save(); ctx.globalAlpha *= fade(0.1); ctx.fillStyle = 'rgba(255,255,255,0.06)'; ui.roundRect(x, bodyY + j * rowH, w, rowH, 8 * s); ctx.fill(); ctx.restore(); });
   // the heads: each pack's hens (the Coop's eggs orbit) and its name
