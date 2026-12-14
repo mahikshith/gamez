@@ -30,6 +30,7 @@ const KIND = {
   ad: { a: '#c7a0ff', b: '#7a48e8', lip: '#4b2aa6', line: '#2b1566', ink: '#fff' },
   orange: { a: '#ffc060', b: '#f3781c', lip: '#ae4a09', line: '#692b04', ink: '#fff' },
   coop: { a: '#ff8fae', b: '#f0456f', lip: '#b02a52', line: '#5c1029', ink: '#fff' }, // 0.8.25 Co-op: magenta-coral (his word: a colour of its own, not sky blue)
+  hot: { a: '#ff7ad9', b: '#d4249c', lip: '#8f1068', line: '#4f0638', ink: '#fff' }, // 2026-12-14 the shop's Compare (mykee: "a proper color where the users are highly likely to click on it"): hot magenta, a colour nothing else on the blue-and-gold shop wears
   red: { a: '#ff927c', b: '#e0412d', lip: '#9a2316', line: '#5a110a', ink: '#fff' },
   tertiary: { a: '#f3f7ff', b: '#cfdcf0', lip: '#8597b8', line: '#344462', ink: '#33415f' }, // (2026-12-05 mykee: "loose that cream color": a quiet cool white, never cream)
   hud: { a: 'rgba(86,56,32,0.94)', b: 'rgba(48,29,15,0.94)', lip: 'rgba(22,12,5,0.92)', line: 'rgba(18,9,3,0.9)', ink: '#fff', rim: 'rgba(255,232,190,0.5)' },
@@ -212,7 +213,7 @@ export class UI {
     // (o.wave) comes letter by letter, each dropping in with a bounce, and a ripple runs through it every few seconds.
     // Numbers that tick (a timer, a purse) have no letters and are left alone; so is everything under reduced motion.
     let L = null;
-    if (!this.calm && !o.still && /[A-Za-z]{2}/.test(str0)) {
+    if (!this.calm && !o.still && !this.stillAll && /[A-Za-z]{2}/.test(str0)) { // (stillAll: a cached picture is painted once; a word growing in would be kept empty)
       const key = (o.tag || '') + '|' + str0.replace(/[0-9]+/g, '#');
       L = this.life.get(key);
       if (!L) { let h = 0; for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0; this.life.set(key, L = { t0: this.clock, fr: 0, d: 0, h: ((h >>> 0) % 997) / 997 }); }

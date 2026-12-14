@@ -43,7 +43,7 @@ import * as E from './economy.js';
 import * as SALE from './sales.js'; // 2026-12-04 the sale calendar (from the date alone, the same for everyone)
 import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
 import { setCastWear } from './render/castwear.js';
-import { SHELF, drawCompare, drawCompareFab, compareOk, drawGoalRing, drawStore, drawCoin, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawCoopHero, coopHeroOf, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
+import { SHELF, drawCompare, drawCompareFab, compareOk, drawGoalRing, drawStore, drawCoin, drawCoinRich, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawCoopHero, coopHeroOf, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
 import * as LV from './leave.js'; // 0.8.19: the leave scenes' one line
 import * as SK from './skip.js'; // 2026-11-23: the pause page's Skip level (one rewarded video)
@@ -3732,9 +3732,16 @@ function drawNoAdsCard() {
   ], { ribbon: '#e8402e', mid: false });
 }
 // the shop's Compare button shows itself (G.cmpHint, after openNoAds): a gold ring pulses round it and the hand taps it, ~5 s
+// 2026-12-14 (mykee 08:16: "show the ghost finger every single time, because ... people even forget to click on the
+// compare button"): on EVERY visit to Featured the hand comes ~2.4 s in (after the page's swipe hand, never with it),
+// taps for 5 s, and comes back every 12 s while he stays on the page.
 function cmpHintDraw(fr) {
-  const H = G.cmpHint; if (!H || !fr) return;
-  const el = G.t - H.t0; if (el < 0) return; if (el > 5) { G.cmpHint = null; return; }
+  if (!fr) return;
+  const visit = Math.round((G.t - G.screenT) * 4);
+  if (!G.cmpHint || G.cmpHint.visit !== visit) G.cmpHint = { t0: Math.max(G.cmpHint && G.cmpHint.visit == null ? G.cmpHint.t0 : 0, G.t + 2.4), visit };
+  const H = G.cmpHint, swiping = G.swH && G.swH.key === 'shop' && G.swH.t0 != null;
+  if (swiping && G.t - H.t0 < 0.3) H.t0 = Math.max(H.t0, G.t + 0.6); // (the swipe hand has the page: wait for it)
+  const el = G.t - H.t0; if (el < 0 || G.typing || G.got || G.invite || G.settingsOpen || G.tourShop || G.shopHand) return; if (el > 5) { H.t0 = G.t + 7; return; }
   const u = ui.u, cx = fr.x + fr.w / 2, cy = fr.y + fr.h / 2, q = save.calm ? 0.5 : (el % 1.1) / 1.1;
   ctx.save(); ctx.globalAlpha *= Math.min(1, el * 4, (5 - el) * 3) * (1 - q);
   ui.roundRect(fr.x - 6 * u - q * 10 * u, fr.y - 6 * u - q * 10 * u, fr.w + 12 * u + q * 20 * u, fr.h + 12 * u + q * 20 * u, fr.h / 2 + 8 * u + q * 10 * u);
@@ -4150,6 +4157,7 @@ function coinHeap(cx, by, w, rows, t) {
 // more the pack holds (2,500 four rows ... 15,000 seven); on the page's opening they drop in from the stage's top row by
 // row, bottom row first, each with a small bounce; then a glint runs over it now and then. Returns its shape, for the
 // shower to land on: { cx, foot, apex, half, r, at(x) (the slope's top at x, or the floor) }
+const hash01 = (a) => (((Math.sin(a) * 43758.5453) % 1) + 1) % 1; // (a fixed dice roll from a number)
 const pyramidRows = (coins) => clamp(Math.round(2 + Math.log2(Math.max(1, coins) / 625)), 3, 8);
 function coinPyramid(cx, foot, rows, r, t, age, top, calm) {
   const H3 = r * Math.sqrt(3), half = rows * r, apex = foot - 2 * r - (rows - 1) * H3;
@@ -4165,8 +4173,9 @@ function coinPyramid(cx, foot, rows, r, t, age, top, calm) {
         const q = Math.min(1, el / 0.3), y0 = top + r; y = y0 + (yy - y0) * q * q; // (from just inside the stage's top: never over the page's title)
         if (q >= 1) { const b = (el - 0.3) / 0.22; if (b < 1) y = yy - Math.sin(b * Math.PI) * r * 0.45 * (1 - b); }
       }
-      const fa = calm ? 1 : clamp((age - 0.12 - j * step) / 0.08, 0, 1);
-      if (fa < 1) { ctx.save(); ctx.globalAlpha *= fa; drawCoin(ctx, xx, y, r, t * 0.7 + j * 0.9); ctx.restore(); } else drawCoin(ctx, xx, y, r, calm ? 0 : t * 0.7 + j * 0.9);
+      const fa = calm ? 1 : clamp((age - 0.12 - j * step) / 0.08, 0, 1), dq = calm ? 1 : clamp((age - 0.12 - j * step) / 0.3, 0, 1);
+      const fl = (1 - dq) * (5 + (j % 3) * 2) * (j % 2 ? 1 : -1), sh = calm ? -1 : ((t * 0.23 + hash01(j * 7.31) * 9) % 2.6) - 0.6; // (each coin turns as it drops, lands face on; a light band crosses each coin on its own beat)
+      if (fa < 1) { ctx.save(); ctx.globalAlpha *= fa; drawCoinRich(ctx, xx, y, r, fl, 0, sh); ctx.restore(); } else drawCoinRich(ctx, xx, y, r, fl, 0, sh);
     }
   }
   if (!calm && age > 1.4) { // a glint on one coin, then another
@@ -4181,28 +4190,48 @@ function coinPyramid(cx, foot, rows, r, t, age, top, calm) {
 // on down it outward and spills off its foot, where it fades: the heap overflows behind the cast (drawn before them).
 // Every few seconds a handful burst up off its top as well. Waits for the pyramid to stand. Calm: none.
 function coinShower(x, y, w, h, P, t, age, s) {
+  // 2026-12-14 (mykee 08:18: "completely random ... right now the animation looks predictable"): every coin keeps its own
+  // clock (periods 0.7-1.3x, never in step), and every fall draws its own dice: size, where it drops, a drift, how hard it
+  // falls, which way and how fast it turns, how high it bounces; a fifth of them hop off the slope in an arc instead of
+  // rolling; now and then a coin sits a turn out (gaps). The bursts come at no fixed beat (one or none in each 5 s window,
+  // anywhere in it) and each is its own kind: a fountain up off the top, or a spray to one side, 4 to 10 coins.
   if (save.calm || PERF.low || age < 1.3) return;
-  const R = Math.max(5 * s, P.r * 0.8), yTop = y + h * 0.1, g = h * 3.2, N = 16, PER = 2.6, tt = t - 1.3;
-  const one = (px, py, a, spin) => { if (a <= 0.01) return; ctx.save(); ctx.globalAlpha *= a; drawCoin(ctx, px, py, R, spin); ctx.restore(); };
+  const R = Math.max(5 * s, P.r * 0.8), yTop = y + h * 0.1, G0 = h * 3.2, N = 18, PER = 2.6, tt = t - 1.3;
+  const one = (px, py, a, rr, fl, rot, sh) => { if (a <= 0.01) return; ctx.save(); ctx.globalAlpha *= a; drawCoinRich(ctx, px, py, rr, fl, rot, sh); ctx.restore(); };
   for (let i = 0; i < N; i++) {
-    const cyc = Math.floor(tt / PER + i / N), lt = (tt / PER + i / N - cyc) * PER, hx = (((Math.sin((i + 1) * 12.9898 + cyc * 7.13) * 43758.5453) % 1) + 1) % 1;
-    const x0 = P.cx + (hx * 2 - 1) * P.half * 0.75, fallT = Math.sqrt((2 * Math.max(R, P.at(x0) - R - yTop)) / g);
-    let px = x0, py, a = Math.min(1, lt / 0.12);
-    if (lt < fallT) py = yTop + 0.5 * g * lt * lt;
-    else { // on the slope: it rolls outward and down, off the foot, and fades there
-      const k = lt - fallT, dir = x0 < P.cx ? -1 : 1, edge = P.cx + dir * (P.half + R * 2.5), roll = Math.min(1, k / 0.9), e = roll * roll;
-      px = x0 + (edge - x0) * e; py = P.at(px) - R - (k < 0.25 ? Math.sin((k / 0.25) * Math.PI) * R * 0.7 : 0);
-      if (k < 0.12) sparkleAt(px + R * 0.6, py - R * 0.6, R * 0.8, 1 - k / 0.12);
-      a *= 1 - Math.max(0, (roll - 0.7) / 0.3);
+    const per = PER * (0.7 + 0.6 * hash01(i * 3.71 + 1)), u0 = tt / per + hash01(i * 5.33 + 2), cyc = Math.floor(u0), lt = (u0 - cyc) * per;
+    const d = (k) => hash01(i * 12.9898 + cyc * 7.13 + k * 3.17); // this fall's dice
+    if (d(1) < 0.16) continue; // (sits this turn out)
+    const Ri = R * (0.7 + 0.55 * d(2)), g = G0 * (0.75 + 0.5 * d(3)), land = P.cx + (d(4) * 2 - 1) * P.half * 0.85, drift = (d(5) - 0.5) * w * 0.16;
+    const spinV = (4 + 8 * d(6)) * (d(7) < 0.5 ? -1 : 1), fl0 = d(8) * 6.3, sh = ((lt * 0.8 + d(9)) % 1.6) - 0.3;
+    const fallT = Math.sqrt((2 * Math.max(Ri, P.at(land) - Ri - yTop)) / g);
+    let a = Math.min(1, lt / 0.12);
+    if (lt < fallT) { const f = lt / fallT; one(land - drift * (1 - f), yTop + 0.5 * g * lt * lt, a, Ri, fl0 + spinV * lt, 0, sh); continue; }
+    const k = lt - fallT, dir = land < P.cx ? -1 : 1, flL = fl0 + spinV * fallT;
+    if (k < 0.1) sparkleAt(land + Ri * 0.6, P.at(land) - Ri * 1.6, Ri * (0.6 + 0.5 * d(10)), 1 - k / 0.1);
+    if (d(11) < 0.22) { // a hop off the slope: an arc out past the foot, still turning, fading as it drops behind
+      const vx = dir * P.half * (0.8 + 0.9 * d(12)), vy = -h * (0.25 + 0.3 * d(13)), px = land + vx * k, py = P.at(land) - Ri + vy * k + 0.5 * g * k * k;
+      if (py > P.foot + Ri * 2) continue;
+      one(px, py, a * (1 - clamp((k - 0.5) / 0.4, 0, 1)), Ri, flL + spinV * k, 0, sh); continue;
     }
-    one(px, py, a, t * 3 + i * 1.7);
+    // or it settles face on, bounces (its own height) and rolls down and off like a wheel
+    const rollT = 0.6 + 0.7 * d(14), edge = P.cx + dir * (P.half + Ri * (1.5 + 2.5 * d(15))), roll = Math.min(1, k / rollT), e = roll * roll, bh = Ri * (0.3 + 1.1 * d(16));
+    const px = land + (edge - land) * e, py = P.at(px) - Ri - (k < 0.3 ? Math.sin((k / 0.3) * Math.PI) * bh : 0), settle = Math.min(1, k / 0.25);
+    const fl = flL * (1 - settle) + Math.round(flL / Math.PI) * Math.PI * settle; // (turns on to its nearest face)
+    one(px, py, a * (1 - Math.max(0, (roll - 0.7) / 0.3)), Ri, fl, ((px - land) / Ri) * (dir > 0 ? 1 : -1), sh);
   }
-  const B = tt % 5.2; // a burst off the top now and then
-  if (B < 1.2) for (let i = 0; i < 7; i++) {
-    const f = i / 6, vx = (f * 2 - 1) * P.half * 1.6, vy = -h * 0.9, k = B - i * 0.03; if (k <= 0) continue;
-    const px = P.cx + vx * k, py = P.apex - R + vy * k + 0.5 * g * k * k;
-    if (vy + g * k > 0 && py > P.at(px) - R) continue;
-    one(px, py, Math.min(1, k / 0.08), t * 4 + i);
+  const win = Math.floor(tt / 5);
+  for (const W of [win - 1, win]) { // (a burst that began late in the window before may still be in the air)
+    const wq = (k) => hash01(W * 17.17 + k * 5.91 + 0.37); if (W < 0 || wq(1) < 0.2) continue;
+    const B = tt - (W * 5 + wq(2) * 3.2); if (B < 0 || B > 1.6) continue;
+    const kind = Math.floor(wq(3) * 3), n = 4 + Math.floor(wq(4) * 7); // 0 a fountain, 1 a spray left, 2 a spray right
+    for (let i = 0; i < n; i++) {
+      const q = (k) => hash01(W * 31.7 + i * 9.13 + k * 2.71), kk = B - i * (0.02 + 0.04 * q(1)); if (kk <= 0) continue;
+      const vx = kind === 0 ? (q(2) * 2 - 1) * P.half * 1.7 : (kind === 1 ? -1 : 1) * P.half * (0.6 + 1.4 * q(2)), vy = -h * (0.55 + 0.6 * q(3)), Ri = R * (0.65 + 0.5 * q(4));
+      const px = P.cx + vx * kk, py = P.apex - Ri + vy * kk + 0.5 * G0 * kk * kk;
+      if (vy + G0 * kk > 0 && py > P.at(px) - Ri) continue;
+      one(px, py, Math.min(1, kk / 0.08), Ri, q(5) * 6 + (5 + 7 * q(6)) * kk * (q(7) < 0.5 ? -1 : 1), 0, ((kk + q(8)) % 1.4) - 0.2);
+    }
   }
 }
 // 2026-12-10 (mykee on 0.8.28: the bundle pages were congested and still: "eggs rotating, eggs revolving ... coins falling
@@ -11060,7 +11089,8 @@ function hudLayer(slot, key, x, y, w, h, paint) {
     let ret;
     leakState(main, c);
     ctx = c; ui.ctx = c;
-    try { ret = paint(); } finally { ctx = main; ui.ctx = main; }
+    const st0 = ui.stillAll; ui.stillAll = true; // the layer is painted ONCE: its words go in whole (a word mid grow-in was kept empty: the zoom row's AUTO showed a blank button)
+    try { ret = paint(); } finally { ctx = main; ui.ctx = main; ui.stillAll = st0; }
     L = { cv, key, x0, y0, pw, ph, dpr: DPR, ret, rects: ui.rects.slice(r0), buttons: ui.buttons.slice(b0), left: { lineJoin: c.lineJoin, lineCap: c.lineCap, lineWidth: c.lineWidth, miterLimit: c.miterLimit, textAlign: c.textAlign, textBaseline: c.textBaseline, fillStyle: c.fillStyle, strokeStyle: c.strokeStyle, font: c.font } };
     HL.set(slot, L);
     HUD_CACHE.builds++;
@@ -11495,7 +11525,7 @@ function drawMirrorBtn() {
 function drawZoomBtns() {
   const { bs, pad, side } = G.zb, P = G.play, u = ui.u, gap = 8 * u;
   const items = [['zoom:in', ICON.zoom(true), ''], ['zoom:out', ICON.zoom(false), '']];
-  if (G.zm != null) items.push(['zoom:auto', null, 'auto']);
+  if (G.zm != null) items.push(['zoom:auto', null, 'AUTO']);
   const at = (i) => {
     const x = side ? ui.A.x1 - pad - bs : ui.A.x1 - pad - bs * (i + 1) - gap * i;
     // landscape: centred in the right column, but never up on the Chick Strike button at its top

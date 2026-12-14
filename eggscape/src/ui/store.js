@@ -119,6 +119,53 @@ export function drawCoin(ctx, cx, cy, r, t = 0) {
   ctx.restore();
 }
 
+// 2026-12-14 (mykee 08:18: the shop's coins "a bit richer ... even the texture as well"): a minted coin that can turn in
+// the air. flip: its turn about its upright axis (0 = face on; past a quarter turn its back shows), rot: its lean in the
+// picture (a coin rolling down a slope turns like a wheel), sheen: where the light band runs over its face (0..1, off
+// outside). A milled rim (fine reeds), a raised ring, the egg struck in relief (a shadow line under it), and when it turns
+// edge on, its thickness shows as a reeded band.
+export function drawCoinRich(ctx, cx, cy, r, flip = 0, rot = 0, sheen = -1) {
+  const c = Math.cos(flip), sx = Math.max(0.07, Math.abs(c)), back = c < 0, side = Math.sin(flip) >= 0 ? 1 : -1, th = r * 0.2 * Math.sqrt(Math.max(0, 1 - sx * sx));
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+  if (th > 0.4) { // the edge: a band between the face and the far rim
+    const ex = side * th;
+    ctx.beginPath(); ctx.ellipse(ex, 0, sx * r, r, 0, 0, Math.PI * 2); ctx.fillStyle = '#9a5c04'; ctx.fill();
+    ctx.fillStyle = '#b97408'; ctx.fillRect(Math.min(0, ex), -r, Math.abs(ex), r * 2);
+    ctx.strokeStyle = 'rgba(255,214,110,0.55)'; ctx.lineWidth = Math.max(0.8, r * 0.05); ctx.beginPath();
+    for (let k = -5; k <= 5; k++) { const yy = (k / 5.6) * r; const w0 = Math.sqrt(Math.max(0, 1 - (yy / r) ** 2)) * sx * r; ctx.moveTo(ex + side * w0 - side * th * 0.1, yy); ctx.lineTo(side * w0 + side * th * 0.1, yy); }
+    ctx.stroke();
+  }
+  ctx.scale(sx, 1);
+  const rim = ctx.createLinearGradient(-r, -r, r, r);
+  rim.addColorStop(0, back ? '#f3cf60' : '#ffe98a'); rim.addColorStop(0.5, back ? '#d99a1c' : '#f2b02a'); rim.addColorStop(1, '#a86206');
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = rim; ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.09); ctx.strokeStyle = '#7a4600'; ctx.stroke();
+  if (r >= 5) { // the milled rim
+    ctx.beginPath(); const n = Math.max(18, Math.min(40, Math.round(r * 2.4)));
+    for (let k = 0; k < n; k++) { const q = (k / n) * Math.PI * 2, cq = Math.cos(q), sq = Math.sin(q); ctx.moveTo(cq * r * 0.83, sq * r * 0.83); ctx.lineTo(cq * r * 0.95, sq * r * 0.95); }
+    ctx.lineWidth = Math.max(0.7, r * 0.05); ctx.strokeStyle = 'rgba(122,70,0,0.45)'; ctx.stroke();
+  }
+  const face = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.08, 0, 0, r * 0.82);
+  face.addColorStop(0, back ? '#ffe590' : '#fff4b0'); face.addColorStop(0.55, back ? '#f4b632' : '#ffcd40'); face.addColorStop(1, '#e49812');
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2); ctx.fillStyle = face; ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.07); ctx.strokeStyle = 'rgba(122,70,0,0.6)'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.7, Math.PI * 0.95, Math.PI * 1.75); ctx.lineWidth = Math.max(0.7, r * 0.05); ctx.strokeStyle = 'rgba(255,250,220,0.75)'; ctx.stroke(); // (the raised ring's lit top left)
+  if (back) { // the back: a five-point star
+    ctx.beginPath(); for (let k = 0; k < 10; k++) { const q = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.22 : r * 0.5; ctx.lineTo(Math.cos(q) * rr, Math.sin(q) * rr + r * 0.03); }
+    ctx.closePath(); ctx.fillStyle = 'rgba(138,82,0,0.5)'; ctx.save(); ctx.translate(r * 0.04, r * 0.05); ctx.fill(); ctx.restore(); ctx.fillStyle = '#ffeaa0'; ctx.fill();
+  } else { // the egg in relief: a shadow struck under it, then the egg
+    ctx.save(); ctx.translate(r * 0.05, r * 0.08); eggPath(ctx, r * 0.56, r * 0.72); ctx.fillStyle = 'rgba(138,82,0,0.5)'; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(0, r * 0.02); eggPath(ctx, r * 0.56, r * 0.72); const eg = ctx.createLinearGradient(-r * 0.3, -r * 0.4, r * 0.3, r * 0.4); eg.addColorStop(0, '#fffbe6'); eg.addColorStop(1, '#ffd978'); ctx.fillStyle = eg; ctx.fill();
+    ctx.lineWidth = Math.max(0.8, r * 0.06); ctx.strokeStyle = '#a8670a'; ctx.stroke(); ctx.restore();
+  }
+  if (sheen >= 0 && sheen <= 1) { // the light band
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r * 0.97, 0, Math.PI * 2); ctx.clip(); ctx.rotate(0.6);
+    const gx = -r * 1.3 + sheen * r * 2.6; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(gx - r * 0.13, -r * 1.5, r * 0.26, r * 3); ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(gx + r * 0.2, -r * 1.5, r * 0.1, r * 3);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 // Booster icons. (cx, cy) is the center, s the bounding size (diameter-ish).
 export function drawBoosterIcon(ctx, id, cx, cy, s, t = 0) {
   ctx.save();
@@ -2280,15 +2327,18 @@ export function compareOk(wallet) { return iapAvailable(wallet, 'eggscape_collec
 // the floating button on Featured (bottom right, over the list): its rect
 export function drawCompareFab(ui, ctx, A, s, t, T) {
   const k = ui.calm ? 1 : backOut((T - 0.9) / 0.4); if (k <= 0.01) return null;
-  const h = Math.max(44, 50 * s), w = 150 * s, x = A.x + A.w - w - 14 * s, y = A.y + A.h - h - 18 * s - (ui.calm ? 0 : Math.sin(t * 2.2) * 2 * s);
+  // 2026-12-14 (mykee 08:16: people miss it "because of its color or because of its dimension. Make it a bit bigger"):
+  // hot magenta (was gold on the gold Coop card), 190 x 60 (was 150 x 50), a soft glow breathing round it
+  const h = Math.max(52, 60 * s), w = Math.min(190 * s, A.w * 0.5), x = A.x + A.w - w - 14 * s, y = A.y + A.h - h - 18 * s - (ui.calm ? 0 : Math.sin(t * 2.2) * 2 * s);
   ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + h / 2));
+  if (!ui.calm) { const g = 0.5 + 0.5 * Math.sin(t * 3.1); ctx.save(); ctx.globalAlpha *= 0.28 + 0.22 * g; ctx.shadowColor = '#ff5fd0'; ctx.shadowBlur = (14 + 10 * g) * s; ui.roundRect(x, y, w, h, h / 2); ctx.fillStyle = '#ff7ad9'; ctx.fill(); ctx.restore(); }
   ctx.fillStyle = 'rgba(4,14,40,0.4)'; ui.roundRect(x + 2 * s, y + 6 * s, w, h, h / 2); ctx.fill();
-  ui.button('cmp:open', 'Compare', x, y, w, h, { kind: 'gold', size: 19 * s, round: h / 2, icon: (c, X, Y, Z) => cmpIcon(c, X, Y, Z * 0.5, s) });
+  ui.button('cmp:open', 'Compare', x, y, w, h, { kind: 'hot', size: 22 * s, round: h / 2, shimmer: true, icon: (c, X, Y, Z) => cmpIcon(c, X, Y, Z * 0.5, s) });
   ctx.restore();
   return { x, y, w, h };
 }
 function cmpIcon(ctx, x, y, r, s) { // three bars of rising height: a comparison
-  ctx.save(); ctx.fillStyle = '#5a2a00';
+  ctx.save(); ctx.fillStyle = '#fff';
   [0.45, 0.7, 1].forEach((f, i) => { const bw = r * 0.42, bh = r * 1.5 * f; ctx.beginPath(); ctx.rect(x - r * 0.75 + i * r * 0.56, y + r * 0.75 - bh, bw, bh); ctx.fill(); });
   ctx.restore();
 }
