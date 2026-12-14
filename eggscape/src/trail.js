@@ -75,7 +75,7 @@ const FARM = [
     // 2026-12-13 (mykee 07:55, yes to "the laser cannon around levels 8-10"): its orb in Boom Guard, Square Dance and Twin Guards
     { base: 4, name: 'Boom Guard', creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 36, set: { rogue: [{ k: 'bomb' }], lend: 'bomb' }, addOrbs: [{ type: 'laser', ch: 2, a: -40 }] },
     { base: B6, name: 'Square Dance', shape: 'square', cast: ['raccoon'], creep: [[2, { len: 26, v: 0.4, rest: 1.4, delay: 4 }]], eggs: 5, target: 4, time: 60, addOrbs: [{ type: 'laser', ch: 2, a: 120 }] },
-    { base: B6, name: 'Twin Guards', cast: ['raccoon'], eggs: 5, target: 4, time: 55, set: { rogue: [{ k: 'tornado' }, { k: 'freeze' }], lend: 'tornado' }, addOrbs: [{ type: 'laser', ch: 2, a: 120 }] },
+    { base: B6, name: 'Twin Guards', cast: ['raccoon'], eggs: 5, target: 4, time: 55, set: { rogue: [{ k: 'tornado' }, { k: 'freeze' }], lend: 'tornado', nest: { w: 2.9, drop: 1.5 } }, addOrbs: [{ type: 'laser', ch: 2, a: 120 }] },
     { base: B5, name: 'Lights Out', rule: 'dark', cast: ['raccoon'], creep: [[2, { len: 24, v: 0.4, rest: 1.4, delay: 3 }]], target: 3, time: 58 }, // (all three; the plain planner is an egg short on Medium, the deeper one wins in 38 s)
     // VILLAIN BRAWL (mykee 03:25: "villain brawl could also be introduced into the farm trail itself"): the way out is sealed by
     // thorns, and thorns stop snakes here as everywhere (08:50: "the snakes doesn't follow the rules ... normally snakes enter
@@ -83,9 +83,12 @@ const FARM = [
     // villains' powers: the Boom guardian's bomb (sim/rogue.js, brawl: lead an egg to the thorns and the blast tears them
     // down, and throws clear a snake waiting there), or a snake kept out until it is FURIOUS melts the thorns it prowls at
     // (08:56: "use the venomous power to let the snakes enter through vine spikes too"; sim.js furyBrawl). A door open for the
-    // eggs is open for the snakes: which door first, for whom and when is the player's play. No chick and no fire in the
+    // eggs is open for the snakes: which door first, for whom and when is the player's play. No chick in the
     // vault (a glow chick's flash would burn the thorns by itself); the loan is the Frost Chick.
-    { base: B6, name: 'Villain Brawl', rule: 'brawl', drop: ['orbs'], eggs: 5, target: 3, time: 50, set: { rogue: [{ k: 'bomb', side: 1 }], lend: 'freeze', snake: [{ delay: 4, speed: 0.35, a: 20 }, { delay: 6.5, speed: 0.35, a: 160, brain: 'greedy' }] } }, // (three of five: a brawl costs eggs. Snakes 0.35 m/s, in at 4 and 6.5 s (twists.js: 0.4, 3, 4.5): the browser bot, a move at a time as a person plays, saves three of five on Medium with them, none at 0.4 or with the second in at 8 s, all five at 0.3 in at 5 and 8 s; a longer fury patience lost every egg. The guardian sits on the right shoulder, the left one is by the gap a snake comes in through)
+    // 2026-12-14 (mykee 08:15: "there is no opening ... unless the snakes come and melt those rings ... provide an opportunity
+    // for a fire up for the thorns to melt down"): a flame orb waits in the first channel, low on the left (deep: a burning egg must be brought out through two rings in its 6 s; the planner wins Hard 5/5 with it, 3/5 without): roll an egg into
+    // it and the burning egg burns down the thorns it touches (6 s), a door of HIS own making, as open to the snakes as any.
+    { base: B6, name: 'Villain Brawl', rule: 'brawl', drop: ['orbs'], eggs: 5, target: 3, time: 50, set: { rogue: [{ k: 'bomb', side: 1 }], lend: 'freeze', snake: [{ delay: 4, speed: 0.35, a: 20 }, { delay: 6.5, speed: 0.35, a: 160, brain: 'greedy' }] }, addOrbs: [{ type: 'fire_red', ch: 1, a: -60 }] }, // (three of five: a brawl costs eggs. Snakes 0.35 m/s, in at 4 and 6.5 s (twists.js: 0.4, 3, 4.5): the browser bot, a move at a time as a person plays, saves three of five on Medium with them, none at 0.4 or with the second in at 8 s, all five at 0.3 in at 5 and 8 s; a longer fury patience lost every egg. The guardian sits on the right shoulder, the left one is by the gap a snake comes in through)
     // GUARD THE NEST (mykee 2026-12-02 17:44: "a simple tower defense ... villains could snatch away eggs from us"; 03:25 today:
     // "build a proper guard the nest. Don't make it too easy, and don't make it a slop"): the finale. The three guardians he
     // beat ride rings 1 to 3 as HIS towers (sim/guard.js); snakes raid the nest in three waves; no basket, no clock.

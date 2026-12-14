@@ -78,6 +78,7 @@ export const MATERIALS = {
   gold: { fr: 0.6, re: 0.1 },
 };
 
+export const GUARD_BOWL = { from: -200, to: 20 }; // Guard the Nest's bowl in the middle, degrees (0 = right, -90 = straight down): up past both shoulders
 const CAT = { RING: 1, EGG: 2, DEBRIS: 4, NEST: 8, GROUND: 16, ITEM: 32, BOMB: 64, ROCK: 128, FROG: 256, BAYOU: 512 };
 const MASK = {
   RING: CAT.EGG | CAT.DEBRIS | CAT.BOMB | CAT.ROCK,
@@ -350,6 +351,17 @@ export class Sim {
     this.nest.createFixture({ shape: new Polygon([V(-w - 0.08, 0.5), V(-w, 0.08), V(-w + 0.14, 0.12), V(-w + 0.04, 0.5)]), ...nestFix });
     this.nest.createFixture({ shape: new Polygon([V(w + 0.08, 0.5), V(w - 0.04, 0.5), V(w - 0.14, 0.12), V(w, 0.08)]), ...nestFix });
     this.nest.createFixture({ shape: new Box(w - 0.12, 0.25, V(0, 0.38), 0), isSensor: true, ...filt('NEST'), userData: { kind: 'nestIn' } });
+    } else { // 2026-12-14 (mykee 08:15: "there is no basket present for the eggs ... they will always lose"): the nest he
+      // guards is IN the middle: a straw bowl fixed to the vault (not to a ring), just inside the first ring's wall, from
+      // its left shoulder round under to its right (GUARD_BOWL). The eggs rest in it, so turning the rings never spills
+      // them: only a raider that snatches one takes an egg (sim/guard.js). Drawn by render/world.js drawGuardNest.
+      const r0 = this.rings[0].r - RING_TH / 2 - 0.035; this.bowlR = r0;
+      this.bowl = this.world.createBody({ type: 'static', position: Vec2(0, 0) });
+      const A0 = deg(GUARD_BOWL.from), A1 = deg(GUARD_BOWL.to), n = 14, t2 = 0.05;
+      for (let k = 0; k < n; k++) {
+        const b0 = A0 + ((A1 - A0) * k) / n, b1 = A0 + ((A1 - A0) * (k + 1)) / n, P = (a, r) => Vec2(Math.cos(a) * r, Math.sin(a) * r * this.gy);
+        this.bowl.createFixture({ shape: new Polygon(this.gy > 0 ? [P(b0, r0), P(b1, r0), P(b1, r0 + t2), P(b0, r0 + t2)] : [P(b0, r0), P(b0, r0 + t2), P(b1, r0 + t2), P(b1, r0)]), friction: 0.9, restitution: 0.02, ...filt('NEST'), userData: { kind: 'bowl' } });
+      }
     }
     this.reachInit(L); // nest.reach: the hen runs the basket (sim/henreach.js)
     this.ground = this.world.createBody({ type: 'static', position: Vec2(0, this.groundY - 0.5 * this.gy) });

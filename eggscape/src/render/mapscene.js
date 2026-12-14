@@ -7,6 +7,7 @@
 // The still part of every band (ground, trees, barns, crystals...) is painted once into an offscreen canvas and blitted;
 // only the creatures, smoke, bubbles and sparkles are drawn live, and only for the bands on screen (battery).
 import { PERF } from '../perf.js'; // 2026-11-19 Low graphics: the cast is painted 12x a second, not every frame
+import { roadGrain } from './roadgrain.js'; // 2026-12-14 the roads' grain
 import { freeCanvas } from './cvfree.js';
 import { drawStar, drawLock, FONT } from '../ui/ui.js';
 import { drawMapAmb, ambWide } from './mapamb.js';
@@ -741,7 +742,7 @@ function withA(c, a) {
   if (c[0] === '#') { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
   const m = c.match(/rgba?\(([^)]*)\)/); if (!m) return c; const p = m[1].split(',').map((v) => v.trim()); return `rgba(${p[0]},${p[1]},${p[2]},${(p[3] != null ? +p[3] : 1) * a})`;
 }
-export function drawRoad(ctx, L, sy, vt, vb, doneTo) {
+export function drawRoad(ctx, L, sy, vt, vb, doneTo, t = -1) { // t: the clock for the walked road's running light (-1: still)
   const u = L.u, K = roadKit(L, ctx), rw = L.roadW;
   const y0 = Math.max(K.yEnd, vt + sy - 40 * u), y1 = Math.min(K.yStart, K.farmY, vb + sy + 40 * u);
   if (y0 >= y1) { if (doneTo != null) gold(); return; }
@@ -752,6 +753,8 @@ export function drawRoad(ctx, L, sy, vt, vb, doneTo) {
   ctx.strokeStyle = K.shade; ctx.lineWidth = rw + 8 * u; ctx.stroke();
   ctx.strokeStyle = K.edge; ctx.lineWidth = rw + 3 * u; ctx.stroke();
   ctx.strokeStyle = K.fill; ctx.lineWidth = rw - 2 * u; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = rw * 0.38; ctx.stroke(); // (2026-12-14: light along its crown, and its grain)
+  { const gp = roadGrain(ctx); if (gp) { ctx.strokeStyle = gp; ctx.lineWidth = rw - 4 * u; ctx.stroke(); } }
   ctx.restore();
   gold();
   ctx.save(); ctx.translate(0, -sy); ctx.lineCap = 'butt';
@@ -767,6 +770,9 @@ export function drawRoad(ctx, L, sy, vt, vb, doneTo) {
     ctx.beginPath(); for (let y = a, f = 1; ; y += 6) { const yy = Math.min(y, b); const x = L.pathX(yy); if (f) { ctx.moveTo(x, yy); f = 0; } else ctx.lineTo(x, yy); if (yy >= b) break; }
     ctx.strokeStyle = K.gold; ctx.lineWidth = rw * 0.6; ctx.stroke();
     ctx.strokeStyle = K.goldHi; ctx.lineWidth = rw * 0.18; ctx.stroke();
+    if (t >= 0) { // 2026-12-14 (mykee: "more VFX ... across the world map"): now and then a gleam runs up the walked road to the hen
+      ctx.lineCap = 'round'; ctx.setLineDash([rw * 1.4, 520 * u]); ctx.lineDashOffset = (t * 150 * u) % (520 * u + rw * 1.4); // (the path runs from the hen's end down: a growing offset carries the gleam toward her) ctx.strokeStyle = 'rgba(255,252,226,0.55)'; ctx.lineWidth = rw * 0.32; ctx.stroke(); ctx.setLineDash([]);
+    }
     ctx.restore();
   }
 }
@@ -1270,6 +1276,10 @@ function strawNest(c, rx, ry, T, part, seed) {
   const body = () => { c.beginPath(); c.ellipse(0, 0, rx, ry, 0, Math.PI, TAU); c.bezierCurveTo(rx * 1.02, ry * 0.7, rx * 0.7, ry * 1.32, 0, ry * 1.34); c.bezierCurveTo(-rx * 0.7, ry * 1.32, -rx * 1.02, ry * 0.7, -rx, 0); c.closePath(); };
   c.save();
   if (part === 'front') { c.beginPath(); c.rect(-rx * 1.3, bowlY, rx * 2.6, ry * 3); c.ellipse(0, bowlY, brx, bry, 0, 0, TAU, true); c.clip('evenodd'); }
+  // 2026-12-14 (mykee 08:23: "we could see the whiteness of the hen through the nest ... on every single nest ... It should be
+  // solid"): with the hen sitting in it, the near wall rises over the hollow's front half, its top edge a curve just under
+  // the hollow's middle, so her lower body is inside the straw, never seen through the opening
+  if (part === 'frontHen') { c.beginPath(); c.rect(-rx * 1.3, bowlY - bry, rx * 2.6, ry * 3); c.ellipse(0, bowlY - bry * 0.52, brx * 1.04, bry * 0.66, 0, 0, TAU, true); c.clip('evenodd'); part = 'front'; }
   if (part !== 'front') { c.beginPath(); c.ellipse(0, ry * 1.1, rx * 1.12, ry * 0.62, 0, 0, TAU); c.fillStyle = 'rgba(20,10,0,0.28)'; c.fill(); }
   body(); c.fillStyle = lg(c, 0, -ry, 0, ry * 1.34, [T.hi, T.s, T.lo]); c.fill();
   c.lineWidth = Math.max(1, rx * 0.06); c.strokeStyle = T.ink; c.stroke();
@@ -1416,7 +1426,7 @@ function paintStop(c, u, st, part, o) {
     if (st === 'won') { const ew = 27 * u * b, eh = 34 * u * b, yb = nb.bowlY + nb.bry * 1.05; goldEgg(c, 0, yb, ew, eh, u); if (boss) crownMark(c, 0, yb - eh + 3 * u, 7 * u); }
   }
   if (part === 'back') return;
-  strawNest(c, d.rx, d.ry, T, 'front', seed);
+  strawNest(c, d.rx, d.ry, T, st === 'cur' && part === 'front' ? 'frontHen' : 'front', seed); // (the hen sits in the current one: drawn after her)
   if (st !== 'cur') starPlate(c, 0, d.by + d.br - 2.5 * u, o.stars | 0, u, st === 'skip');
   badge(c, 0, d.by, d.br, st === 'skip' ? SKIP_LOOK : boss ? BOSS_LOOK : K, num, u);
   if (boss && st === 'cur') crownMark(c, 0, d.by - d.br - 1.5 * u, 6.5 * u);

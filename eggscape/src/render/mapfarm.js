@@ -14,6 +14,7 @@
 // Reduced motion (calm): everything holds still.
 import { drawRooster, roosterPose, drawGoose, goosePose } from './allies.js';
 import { freeCanvas } from './cvfree.js';
+import { roadGrain } from './roadgrain.js'; // 2026-12-14 the roads' grain
 import { drawChick } from './characters.js';
 import { drawThief, thiefPose } from './thieves.js';
 import { bossOf, worldOfIdx } from '../road.js'; // 0.8.17: the boss stop of a world (its chest stands beside it)
@@ -538,6 +539,7 @@ function farmRoad(c, L, plan) {
   strokeLine(c, mid); c.strokeStyle = P.dirtLo; c.lineWidth = rw + 3 * u; c.stroke();
   strokeLine(c, mid); c.strokeStyle = P.dirt; c.lineWidth = rw - 2 * u; c.stroke();
   strokeLine(c, roadPts(L, y0, yEnd, -2 * u)); c.strokeStyle = 'rgba(245,222,170,0.55)'; c.lineWidth = rw * 0.42; c.stroke();
+  { const gp = roadGrain(c); if (gp) { strokeLine(c, mid); c.strokeStyle = gp; c.lineWidth = rw - 3 * u; c.stroke(); } } // (2026-12-14: grit and sand underfoot)
   // wheel ruts: a dark groove with a lit lip
   for (const o of [-rw * 0.24, rw * 0.24]) {
     strokeLine(c, roadPts(L, y0, yEnd, o)); c.strokeStyle = 'rgba(140,96,48,0.45)'; c.lineWidth = 2.6 * u; c.stroke();
@@ -591,6 +593,7 @@ function farmLane(c, PL, u, K = FARM_LANE) { // (19:19 "smoother like world map"
   strokeLine(c, mid); c.strokeStyle = K.edge; c.lineWidth = rw + 3 * u; c.stroke();
   strokeLine(c, mid); c.strokeStyle = K.fill; c.lineWidth = rw - 2 * u; c.stroke();
   strokeLine(c, lanePts(Q, -2 * u)); c.strokeStyle = K.crown; c.lineWidth = rw * 0.4; c.stroke();
+  { const gp = roadGrain(c); if (gp) { strokeLine(c, mid); c.strokeStyle = gp; c.lineWidth = rw - 3 * u; c.stroke(); } } // (2026-12-14: the lane's grain, the road's own)
   c.lineCap = 'butt'; c.setLineDash([6 * u, 9 * u]); strokeLine(c, mid); c.strokeStyle = K.dash; c.lineWidth = 2.6 * u; c.stroke(); c.setLineDash([]);
   c.restore();
 }

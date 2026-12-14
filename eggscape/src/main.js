@@ -1,6 +1,6 @@
 // Eggscape: game shell. Screens, input, camera, events -> VFX/SFX/score, HUD.
 import './polyfill.js'; // first: canvas roundRect on old WebViews (phone lab, 2026-12-11)
-import { Sim, DT, LEGACY_ORB, EAGLE_LEN, REWIND_S, SCARE_S, isHardLevel } from './sim/sim.js';
+import { Sim, DT, LEGACY_ORB, EAGLE_LEN, REWIND_S, SCARE_S, isHardLevel, GUARD_BOWL } from './sim/sim.js';
 import { hintSearch, actSteps, value as searchValue, actions as searchActions, act as searchAct } from './sim/search.js';
 import { RING_TH, clamp, lerp } from './sim/geom.js';
 import { BEAM_BAR } from './sim/beam.js';
@@ -8713,7 +8713,7 @@ function handleEvents() {
         break;
       case 'guardOut': hen('happy', 1.4); audio.play('combo', { pitch: 1.3, vol: 0.5 }); fx.sparkle(ev.x, ev.y + 0.3, 14, '#ffe066'); break; // 0.8.23 Guard the Nest: a raider out of hearts gives up and flees: she cheers
       case 'guardFull': hen('cry', 1.6); break; // (it leaves with the egg it took)
-      case 'guardWave': G.waveLit = { run: G.run, w: ev.w, t: G.t }; if (ev.w > 0) audio.play('hud_pop', { vol: 0.5, pitch: 0.8 }); break; // (its mark lights in the HUD)
+      case 'guardWave': G.waveLit = { run: G.run, w: ev.w, t: G.t }; if (ev.w > 0) audio.play('hud_pop', { vol: 0.5, pitch: 0.8 }); popup(0, G.sim.outerR + 0.6, ev.w > 0 ? `Wave ${ev.w + 1} of ${ev.n}` : 'Guard the nest!', { sub: ev.w > 0 ? 'Snakes coming' : `Keep ${G.sim.level.target || 3} eggs through ${ev.n} waves`, color: '#ffd36b', size: 24, life: 2.8 }); break; // 2026-12-14 (mykee 08:15 read the level as unwinnable): what it asks, said as it starts and at each wave // (its mark lights in the HUD)
       case 'snakeRecoil':
         popup(ev.x, ev.y + 0.5, 'Too hard!', { size: 18 });
         audio.play('steel_clang', { vol: 0.6 });
@@ -10448,6 +10448,7 @@ function render() {
     }, ring.i + 1);
   }
   if (DEV && G.probe) G.probe('rings');
+  if (sim.bowlR) drawGuardNest(ctx, sim, 'back'); // 2026-12-14 Guard the Nest: the nest in the middle
   blastXf(() => drawRockHud(ctx, sim, k, t), 15.3); // v3.3 M10: the rocking vault's level and warning arrows
   setBossView({ top: G.cam.y + (G.play.h / 2) / G.cam.k, k: G.cam.k, u: ui.u }); // bosses (v3.1): the cloud comes into view
   blastXf(() => drawBossRings(ctx, sim, k, t), 12.1); // bosses (v3.1): frost, ice patches, walls, telegraphs on the rings
@@ -10500,6 +10501,7 @@ function render() {
   SL(['gator', 'turtle'], (c) => drawBayou(c, sim, t, k)); // v3.7: gators and snapping turtles on the channel floor (eggs roll over them)
   if (DEV && G.probe) G.probe('creatures');
   for (const e of sim.aliveEggs()) if (!overNest(sim, e) && !eggInDen(sim, e) && !bandHides(sim, e) && e.hc !== 4) drawEggFelt(e, t, k); /* 0.8.18 frog: hc 4 = in its cheeks (render/frog.js draws it there) */ /* 0.8.17 bandit: not his sack */ // v3.2: chick kinds, tinted eggs; game feel: through the egg's squash (an egg dropping into the basket was drawn with the nest, behind its front wall)
+  if (sim.bowlR) drawGuardNest(ctx, sim, 'front');
   drawChickFX(ctx, sim, t, k);
   drawMagnetField(ctx, sim, t, k, save.calm); // v3.1 magnet; 2026-11-20: over the eggs (the two poles, the field lines, the pull)
   blastXf(() => { const wx = warpXfBegin(ctx, sim, 'o'); drawSeaOver(ctx, sim, t, k); warpXfEnd(ctx, wx); }, 10.4); // v3.3: the arms wrapped over a held egg
@@ -10611,6 +10613,37 @@ function blastXf(draw, seed = 0) {
   ctx.rotate((seed % 2 ? 1 : -1) * 0.12 * e);
   ctx.scale(1 + 0.28 * e, 1 + 0.28 * e);
   try { draw(); } finally { ctx.restore(); }
+}
+// 2026-12-14 Guard the Nest: the straw nest in the middle of the vault that holds the eggs (sim.js: the bowl body, just
+// inside the first ring's wall from shoulder to shoulder). World space (m, y up). 'back': the hollow's shade and the woven
+// band, under the eggs; 'front': a few straws over the band's inner edge and the eggs' feet, so they sit IN it.
+function drawGuardNest(ctx, sim, part) {
+  const r0 = sim.bowlR; if (!r0) return;
+  const A0 = (GUARD_BOWL.from * Math.PI) / 180, A1 = (GUARD_BOWL.to * Math.PI) / 180, bw = 0.24, rm = r0 + 0.03 - bw / 2; // (the band lies INSIDE the ring's wall, under the eggs' feet: they sit in the straw)
+  let sd = 7; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  ctx.save(); ctx.lineCap = 'round';
+  if (part === 'back') {
+    const g = ctx.createLinearGradient(0, r0 * 0.2, 0, -r0); g.addColorStop(0, 'rgba(120,70,20,0)'); g.addColorStop(1, 'rgba(110,62,18,0.5)');
+    ctx.beginPath(); ctx.arc(0, 0, r0, 0, TAU); ctx.fillStyle = g; ctx.fill(); // the hollow, darker toward its floor
+    ctx.beginPath(); ctx.arc(0, 0, rm, A0, A1); ctx.lineWidth = bw + 0.04; ctx.strokeStyle = '#5a3410'; ctx.stroke();
+    ctx.lineWidth = bw; ctx.strokeStyle = '#dda548'; ctx.stroke();
+    for (let i = 0; i < 60; i++) { // woven straws along the band, light over dark
+      const a = A0 + (A1 - A0) * R(), len = 0.25 + R() * 0.35, rr = rm - bw / 2 + 0.02 + R() * (bw - 0.04);
+      ctx.beginPath(); ctx.arc(0, 0, rr, Math.max(A0, a - len / 2), Math.min(A1, a + len / 2));
+      ctx.strokeStyle = i % 3 === 0 ? '#9a6420' : i % 3 === 1 ? '#ffe7a6' : '#f0bf5c'; ctx.lineWidth = 0.024 + R() * 0.016; ctx.stroke();
+    }
+    for (const a of [A0, A1]) for (let j = 0; j < 4; j++) { // a tuft at each end
+      const d = (j - 1.5) * 0.22 + (a === A0 ? -0.2 : 0.2), x0 = Math.cos(a) * rm, y0 = Math.sin(a) * rm, l = 0.12 + R() * 0.08;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + Math.cos(a + d + (a === A0 ? -1.6 : 1.6)) * l, y0 + Math.sin(a + d + (a === A0 ? -1.6 : 1.6)) * l); ctx.strokeStyle = j % 2 ? '#f0cf82' : '#b07a2c'; ctx.lineWidth = 0.022; ctx.stroke();
+    }
+  } else {
+    sd = 91;
+    for (let i = 0; i < 9; i++) { // loose straws lying over the inner edge, under the eggs' feet
+      const a = (-160 + R() * 140) * (Math.PI / 180), len = 0.16 + R() * 0.2, rr = rm - bw / 2 + 0.01 + R() * 0.05;
+      ctx.beginPath(); ctx.arc(0, 0, rr, a - len / 2, a + len / 2); ctx.strokeStyle = i % 2 ? '#f0cf82' : '#c8913a'; ctx.lineWidth = 0.02 + R() * 0.01; ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 function flipped(x, y, draw) {
   const k = G.rk;
@@ -17097,7 +17130,7 @@ function drawLevels0() {
   const passed = (i) => bestStarsOf(LEVELS[i].id) > 0 || SK.isSkipped(save, LEVELS[i].id); // (won, or passed with no stars: a skip, a level the 100-level road opened behind him)
   let doneTo = null; for (let i = 0; i < LEVELS.length; i++) if (!L.stops[i].trail && passed(i)) doneTo = L.stops[i].y; // (the road's own stops: the loop's gold is its own)
   for (const q of MT.trailPlan(L)) if (doneTo != null && q.J1.y < doneTo && q.t.some(passed)) doneTo = q.J1.y; // (2026-12-14 inside a trail loop the walked road shines on up to its fork, where the lane's gold takes over)
-  MS.drawRoad(ctx, L, sy, VT0z, VBz, doneTo);
+  MS.drawRoad(ctx, L, sy, VT0z, VBz, doneTo, save.calm || PERF.low ? -1 : G.t);
   // 2026-12-12 THE TRAIL LOOPS (render/maptrail.js): each world's lane is painted with its land, under the road; here its
   // walked stretch shines gold (to the last trail stop passed, all of it once he is past the loop) and its two forks are
   // laid into the road (mapscene.js drawJoin: the road's edge opens where the lane leaves and where it comes back)

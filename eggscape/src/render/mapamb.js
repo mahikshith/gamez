@@ -105,6 +105,17 @@ const AMB = [
     },
     front(ctx, G) {
       const { x0, x1, y, h, u, t } = G;
+      // 2026-12-14 (mykee 08:23: "more VFX or more smoother animations across the world map"): warm pollen drifting up
+      // in the sun, each mote on its own slow wander and twinkle, and now and then a breath of wind combing over the grass
+      for (let i = 0; i < 14; i++) {
+        const sp = 0.018 + hash(i + 40) * 0.02, k = fract(t * sp + hash(i + 41)), px = x0 + hash(i + 42) * (x1 - x0) + Math.sin(t * 0.5 + i * 1.7) * 26 * u, py = y + h * (1 - k);
+        const a = Math.min(1, k / 0.15, (1 - k) / 0.2) * (0.45 + 0.55 * Math.max(0, Math.sin(t * 1.6 + i * 2.3)));
+        glow(ctx, 'rgba(255,238,160,1)', px, py, (3.5 + hash(i + 43) * 3) * u, a * 0.8);
+      }
+      for (let i = 0; i < 2; i++) { const c = cross(t, 5.5, 6.5 + i * 3, 0.3 + i * 0.45, x0 - 120 * u, x1 + 120 * u, i ? -1 : 1); if (!c) continue;
+        const gy = y + h * (0.35 + 0.35 * i), a = Math.sin(c.v * Math.PI) * 0.32; ctx.strokeStyle = `rgba(255,255,240,${a})`; ctx.lineCap = 'round';
+        for (let j = 0; j < 3; j++) { const ox = c.x - j * 34 * u, oy = gy + j * 11 * u; ctx.lineWidth = (2.2 - j * 0.5) * u; ctx.beginPath(); ctx.moveTo(ox - 60 * u, oy); ctx.quadraticCurveTo(ox, oy - 10 * u, ox + 60 * u, oy - 2 * u); ctx.stroke(); }
+      }
       const c = cross(t, 9, 7, 0.2, x0 - 60 * u, x1 + 60 * u, 1); // a flock crossing every 16 s
       if (c) for (let i = 0; i < 5; i++) { const k = Math.abs(i - 2); bird(ctx, c.x - k * 16 * u - (i > 2 ? 4 * u : 0), y + h * 0.3 + k * 9 * u + Math.sin(t * 1.3) * 6 * u, 7 * u, t * 9 + i, 'rgba(50,40,40,0.75)'); }
       for (let i = 0; i < 3; i++) { const a = t * 0.55 + i * 2.1, bx = x0 + (0.2 + 0.3 * i) * (x1 - x0) + Math.sin(a) * 40 * u, by = y + h * (0.25 + 0.25 * i) + Math.sin(a * 1.7) * 18 * u; butterfly(ctx, bx, by, 6 * u, t * 11 + i, ['#ffd23a', '#ff8ab0', '#ffffff'][i]); }

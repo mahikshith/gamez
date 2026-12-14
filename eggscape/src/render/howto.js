@@ -283,7 +283,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (m === 'tap') { // 0.8.10: the HUD's own chick badge: a saved egg tops up its meter, it beats gold, the finger taps it
       btn.r = Z * 0.2; btn.x = x + Math.max(w * 0.12, btn.r * 1.25); btn.y = y + U * 0.76;
       btn.m = 0.6 + 0.4 * ease(seg(T, 0.6, 1.0)); btn.busy = T > 1.62;
-      const sv = { x: nest.x - eggS * 0.45, y: nest.y - eggS * 0.42 }; btn.saved = { x: sv.x, y: T < 0.45 ? y - eggS + (sv.y - y + eggS) * Math.pow(seg(T, 0.1, 0.45), 2) : sv.y, a: seg(T, 0.05, 0.12) }; // an egg comes home first: that is what fills the badge
+      const sv = { x: nest.x - eggS * 0.45, y: nest.y - (Wd ? eggS * 0.6 : Z * 0.08) }; btn.saved = { home: T >= 0.45, x: sv.x, y: T < 0.45 ? y - eggS + (sv.y - y + eggS) * Math.pow(seg(T, 0.1, 0.45), 2) : sv.y, a: seg(T, 0.05, 0.12) }; // an egg comes home first: that is what fills the badge
     }
     // card831 (mykee 2026-12-11 13:01, the Thunder Chick on Freeze Frame: "the power-up ... is overlapping the egg ... even
     // after the animation, it is still over there"): the button stands up in the sky inside the ring, on the side AWAY
@@ -891,7 +891,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
   // 2026-12-13 (mykee 19:37: "the eggs are overlapping the basket"): an egg home sits IN the basket: its front wall again
   // over the egg's lower part, as in the game
-  if ((done > 0 || eD > 0.8) && !(toy && toy.noNest)) { const nw = Math.max(Z * 0.7, eggS * 2.2) * ((toy && toy.nestK) || 1); if (Wd) Wd.nest(ctx, nest.x, nest.y, nw, done, t, true); else drawBasketFront(ctx, nest.x, nest.y, Z * 0.42); }
+  // (2026-12-14 mykee 08:15: the egg saved first stood on the grass by the basket: it lands where every home egg lands, under the front wall)
+  if ((done > 0 || eD > 0.8 || (btn && btn.saved && btn.saved.home && btn.saved.a > 0)) && !(toy && toy.noNest)) { const nw = Math.max(Z * 0.7, eggS * 2.2) * ((toy && toy.nestK) || 1); if (Wd) Wd.nest(ctx, nest.x, nest.y, nw, done, t, true); else drawBasketFront(ctx, nest.x, nest.y, Z * 0.42); }
   if (toy && toy.over) toy.over();
   if (toy && toy.whoosh) whooshOver(ctx, toy.whoosh.e, eggS, toy.whoosh.w, t, toy.whoosh.cols, calm);
   if (toy && toy.word && toy.word.k < 1) { const e0 = at(eA, eggS * 1.6), q = toy.word.k; ctx.save(); ctx.globalAlpha *= 1 - seg(q, 0.7, 1); word(ctx, toy.word.s, toy.word.x != null ? clamp(toy.word.x, x + Z * 0.4, x + w - Z * 0.4) : toy.word.red ? clamp(e0.x - eggS * 0.9, x + Z * 0.4, x + w * 0.5) : clamp(e0.x, x + Z * 0.4, x + w - Z * 0.4), toy.word.y != null ? toy.word.y : toy.word.red ? Math.max(y + Z * 0.3, e0.y + eggS * 0.2) : e0.y - q * Z * 0.08, Z * 0.15 * (1 + 0.35 * (1 - seg(q, 0, 0.15))), toy.word.red ? '#fff' : '#ffe14a', toy.word.red ? '#c9342c' : '#8a4a00', AR && AR.body); ctx.restore(); }
