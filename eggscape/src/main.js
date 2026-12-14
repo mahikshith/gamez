@@ -181,7 +181,9 @@ const mapStars = (id) => bestStarsOf(id);
 // and fail help; offer cards anywhere). The map's own shop button stays. Tune it here.
 E.setPlatform(!ads.moneyShop); // 0.8.11: a web portal sells nothing, so wins and videos pay more there (economy.js PLATFORM)
 const earlyDays = () => !UNLOCKED && DR.earlyDays(save); // src/director.js: SELL_AFTER
-const bestTotal = () => LEVELS.reduce((a, L) => a + bestStarsOf(L.id), 0) + SQ.sideTotal(save); // 0.8.17: a side quest's bonus stars count (gates, chests, the map's total)
+let DRAWMEMO = null; // 2026-12-14 while the map draws (it asks the same questions hundreds of times a frame and changes nothing): answers kept for that one frame
+const bestTotal = () => (DRAWMEMO && DRAWMEMO.has('bt') ? DRAWMEMO.get('bt') : bestTotal0());
+const bestTotal0 = () => { const v = LEVELS.reduce((a, L) => a + bestStarsOf(L.id), 0) + SQ.sideTotal(save); if (DRAWMEMO) DRAWMEMO.set('bt', v); return v; }; // 0.8.17: a side quest's bonus stars count (gates, chests, the map's total)
 // a brand-new player (nothing won yet, nothing unlocked): home is the logo and one big PLAY, and PLAY goes straight into
 // level 1 with the teaching hand (no map, no level card). Any win, or a level unlocked, and home is the full home.
 const firstRun = () => !TEST && !allOpen() && bestTotal() === 0 && (save.unlocked || 1) <= 1;
@@ -212,6 +214,10 @@ const TESTER_OK = DEV || TEST || UNLOCKED;
 const allOpen = () => TEST || UNLOCKED || (TESTER_OK && !!save.tester) || !!(save.wallet && save.wallet.noAds); // 2026-11-20: Unlock Everything ($2.99) opens every level
 // open: the world before is open and its boss passed (MINT.worldReady), and the stars are there or the gate was bought
 function envOpen(k) {
+  if (DRAWMEMO) { const m = DRAWMEMO.get('e' + k); if (m !== undefined) return m; const v = envOpen0(k); DRAWMEMO.set('e' + k, v); return v; }
+  return envOpen0(k);
+}
+function envOpen0(k) {
   if (allOpen()) return true;
   const st = bestTotal();
   for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, envBoss) || !(gateOk(wStart(j), st) || !!(save.gates && save.gates[j])) || !tollPaid(j)) return false;
@@ -753,7 +759,7 @@ const BG_FORCE = DEV && typeof location !== 'undefined' ? new URLSearchParams(lo
 function trimPictures(level) {
   try {
     stampSweep();
-    MS.mapRelease(G.screen === 'levels' ? G.world : G.li >= 0 ? envOf(G.li) : -1);
+    MS.mapRelease(G.screen === 'levels' ? G.world : G.li >= 0 ? envOf(G.li) : -1); G.mapWarmK = null;
     for (const [k, v] of [...BD]) if (v !== G.backdrop) { v.sz = ''; if (v.dispose) v.dispose(); BD.delete(k); }
     diag.note({ trim: level, fr: [cvStats.freed, Math.round(cvStats.mb)] });
   } catch (_) { /* never in the way of the game */ }
@@ -826,7 +832,7 @@ function startLevel(i, opts = {}) {
   }
   G.sim = new Sim(G.level, { golden: !!opts.golden, mode: opts.mode || save.mode, aggro: G.heat.k, ward: G.ward ? G.ward.secs : 0, ...G.boost, rogueSide: camWide(), strike: CS ? null : strikeFor(G.level, i), stkFast: CS ? false : stkFast(strikeFor(G.level, i)), perk: i === -2 ? null : eggPerkId() });
   releaseRings(CS ? coopRings(G.sim) : G.sim.rings); stampSweep(); // 0.8.10: the last level's ring and prop pictures go back to the phone now (render/cvfree.js)
-  MS.mapRelease(i >= 0 ? envOf(i) : -1); // and the map's pictures: only the played world's band waits for the way back
+  MS.mapRelease(i >= 0 ? envOf(i) : -1); G.mapWarmK = null; // and the map's pictures: only the played world's band waits for the way back
   G.sim.ringSpeed = ringSpeed();
   // portals explain themselves the first time they show up anywhere (a practice vault has no intro card)
   if (G.sim.portals.some((pt) => pt.pull || Math.hypot(pt.ax - pt.bx, pt.ay - pt.by) > 0.05) && !save.seen.portalTip) {
@@ -16537,7 +16543,20 @@ const OPWARM = [() => audio.warm(), () => { mapLayoutNow(); }, () => { const L =
 let opWarmI = 0;
 function opWarmStep() { if (opWarmI >= OPWARM.length) return; let again = false; try { again = OPWARM[opWarmI]() === true; } catch (e) { /* built when it is needed */ } if (!again) opWarmI++; if (opWarmI >= OPWARM.length) G.warmI = WARM.length; }
 const opWarmDone = () => opWarmI >= OPWARM.length;
+// 2026-12-14 (mykee on 0.8.32: the map's opening glide and its scroll stuttered; "load it and put it inside cache"): on the
+// home screen, while nothing is touched, the map's pictures the visit opens on are painted ahead, one every quarter second:
+// the overview of her world and the two beside it, then her world as sharp as the camera lands on it
+function mapHomeWarm() {
+  if (TEST || G.opening || G.screen !== 'title' || G.screenT < 1 || PERF.low) return;
+  if (G.t - (G.touchAt ?? -99) < 0.6 || G.t - (G.mapWarmT ?? -9) < 0.25) return;
+  const L = mapLayoutNow(), w = curSpot(L).w, key = w + ':' + L.W + ':' + L.u;
+  if (G.mapWarmK === key) return;
+  G.mapWarmT = G.t;
+  for (const [ww, q] of [[w, 0.5], [w + 1, 0.5], [w - 1, 0.5], [w + 2, 0.5], [w - 2, 0.5], [w, MS.tileQ(mapRestZoom(L, w))], [w, MS.tileQ(mapRestZoom(L, w) * 0.86)]]) if (MS.warmWorld(L, ww, q, DPR)) return;
+  G.mapWarmK = key; // (all ready: nothing more until her world or the screen changes)
+}
 function warmStep() {
+  try { mapHomeWarm(); } catch (e) { /* the map paints them itself when it opens */ }
   if (TEST || G.opening || G.screen !== 'title' || G.screenT < 1.5 || (G.warmI | 0) >= WARM.length) return;
   if (G.t - (G.touchAt ?? -99) < 0.6 || G.t - (G.warmT ?? -9) < 0.3) return;
   G.warmT = G.t; const f = WARM[G.warmI | 0]; G.warmI = (G.warmI | 0) + 1; try { f(); } catch (e) { /* a piece that fails is built when it is needed */ }
@@ -16613,7 +16632,7 @@ function mapZoomTourMaybe(L, vt, vh) {
   const zo = clamp(W_ / Math.max(1, L.x1 - L.x0), 0.3, 0.5), w = st.w, mid = L.bandTop(w) + L.BH * 0.5; // the overview: the whole ground's width
   const far = { x: 0, y: mid + vt - H_ / 2 + (vh * 0.08) }, sm = (k) => k * k * (3 - 2 * k);
   S.z = zo; S.x = far.x; S.y = far.y; // (it opens pulled back: the first picture he sees is the whole world)
-  MZ.tour = { home, zr };
+  MZ.tour = { home, zr, w };
   MZ.anim = { t0: G.t, dur: 0.01, z0: zo, z1: zo, x0: far.x, y0: far.y, x1: far.x, y1: far.y, ease: sm, zmin: zo, done: () => {
     MZ.anim = { t0: G.t + (first ? 0.9 : 0.5), dur: first ? 1.9 : 1.6, z0: zo, z1: zr, x0: far.x, y0: far.y, x1: home.x, y1: home.y, ease: sm, zmin: zo, done: () => { MZ.tour = null; } }; } };
   audio.play('ui_open', { vol: 0.35 });
@@ -16732,7 +16751,8 @@ function drawMapFinPage(F, k) {
   const bw = Math.min(tw, 320 * u), bxx = wide ? tx : cx, byy = wide ? Math.min(by, l2 + 50 * u) : l2 + 10 * u + gp, bk = calm ? 1 : backK(clamp((a - 1.4) / 0.35, 0, 1)) * (F.close != null ? 1 - clamp((t - F.close) / 0.25, 0, 1) : 1), beat = !calm && a > 2 ? 1 + 0.03 * Math.sin((a - 2) * 5) : 1;
   if (bk > 0.01) { ctx.save(); ctx.translate(bxx, byy + BTN / 2); ctx.scale(bk * beat, bk * beat); ctx.translate(-bxx, -(byy + BTN / 2)); const sh = shareCan(), sg = 10 * u, mw = sh ? bw - BTN - sg : bw, mx = bxx - bw / 2; ui.button('fin:ok', 'Can\u2019t wait!', mx, byy, mw, BTN, { kind: 'primary', shimmer: true, size: 24 * u }); if (sh) ui.button('fin:share', '', mx + mw + sg, byy, BTN, BTN, { kind: 'coop', round: BTN / 2, icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 1.2), iconS: 1.3 }); ctx.restore(); }
 }
-function drawLevels() {
+function drawLevels() { DRAWMEMO = new Map(); try { drawLevels0(); } finally { DRAWMEMO = null; } }
+function drawLevels0() {
   const u = ui.u, A = ui.A, pad = 14 * u, S = G.mscroll;
   ui.calm = save.calm;
   const L = mapLayoutNow(), vt = levelPageTop(), vb = A.y1, vh = vb - vt;
@@ -16918,7 +16938,12 @@ function drawLevels() {
   // 2026-12-10 pinch zoom (Z < 1 out, > 1 in), about the screen's middle: what the zoomed view takes in, in the unzoomed
   // picture (VTz..VBz, VLz..VRz: every cull below uses these), and the recorded tap rects follow (XF)
   if (MZ.tour && (G.mapTravel || G.gateMoment || G.treasure || G.sideReveal || G.mapInvite || G.finale)) mapZoomTourSkip(); // (something else takes the camera: the overview gives way)
-  mapZoomTourMaybe(L, vt, vh); mapZoomStep(dt, L, vt, vh);
+  mapZoomTourMaybe(L, vt, vh);
+  // 2026-12-14 (mykee on 0.8.32: "the camera movements are stuttering"): while the overview holds still, the world it glides
+  // into is painted at the sharpness it lands on, one tile a frame; the hold waits for it (a little, at most), so the glide
+  // itself never stops to paint
+  if (MZ.tour && MZ.anim && MZ.anim.t0 > G.t && MS.warmWorld(L, MZ.tour.w, MS.tileQ(MZ.tour.zr), DPR) && MZ.anim.t0 - G.t < 0.05 && (MZ.tour.ext || 0) < 0.8) { MZ.anim.t0 += dt; MZ.tour.ext = (MZ.tour.ext || 0) + dt; }
+  mapZoomStep(dt, L, vt, vh);
   const Z = mapZoom(), zc = { x: W_ / 2, y: H_ / 2 }, VTz = Z === 1 ? vt : zc.y - (zc.y - vt) / Z, VBz = Z === 1 ? H_ : zc.y + (H_ - zc.y) / Z, VLz = Z === 1 ? 0 : zc.x - zc.x / Z, VRz = Z === 1 ? W_ : zc.x + (W_ - zc.x) / Z;
   const PX = mapPanMax(L); S.x = clamp(S.x || 0, -PX, PX); // (2026-12-10, mykee on 0.8.28: a stutter and smeared strips past the left end: the camera never looks past the ground's edges)
   const sx = snapPx(S.x, DPR), XF = sx || Z !== 1 ? { s: Z, dx: zc.x * (1 - Z) - sx * Z, dy: zc.y * (1 - Z), box: { x: ui.A.x, y: 0, x1: ui.A.x1, y1: H_ } } : null;
@@ -16931,7 +16956,8 @@ function drawLevels() {
   if (XF && MZ.tour) XF.box = { x: 0, y: 0, x1: 0, y1: 0 }; // (2026-12-11: while the launch's overview plays a touch only ends it (mapZoomTourSkip): no tap of the map's is there to take)
   ctx.translate(-sx, 0); ui.xf = XF; // (the map's layer: drawn in map x, recorded where it shows)
   const VT0z = Z === 1 ? 0 : zc.y - zc.y / Z; // (the map runs up behind the header: its land is drawn from the screen's top, 2026-12-10: culled from the header's foot, the band above showed the page's dark behind the header)
-  MS.drawLand(ctx, L, sy, VT0z, VBz, DPR, sx + VLz, sx + VRz, Z);
+  const camMoving = !!(MZ.anim || MZ.pinch || (G.pdrag && G.pdrag.moved) || Math.abs(S.v || 0) >= 5 || Math.abs(S.vx || 0) >= 5);
+  MS.drawLand(ctx, L, sy, VT0z, VBz, DPR, sx + VLz, sx + VRz, Z, camMoving); // (2026-12-14: no tile painted mid-glide or mid-scroll while any picture of it stands in)
   // (2026-12-10: a quiet frame now and then paints a tile the view will want next, so a pan, fling or pinch finds it ready)
   if (G.screenT > 0.6 && !MZ.anim && !MZ.pinch && !(G.pdrag && G.pdrag.moved) && Math.abs(S.v || 0) < 5 && Math.abs(S.vx || 0) < 5 && !TR && ((G.warmMapF = (G.warmMapF | 0) + 1) % 5 === 0)) MS.warmTiles(L, sy, VTz, VBz, DPR, Z);
   const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && isMidGate(gStand) && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut mid gate the hen waits in the nest before it)
@@ -19032,6 +19058,7 @@ if (DEV || PHONE_LAB) window.__egg = { MZ,
   land, prizePop, // 0.8.17 the reward landing and the prize pop (QA strips: land.state, prizePop.state)
   overlaps: () => G.overlaps,
   panAt: () => JSON.stringify({ fin: !!G.mapFin, tr: !!G.mapTravel, gm: !!G.gateMoment, mo: !!G.midOpen, t: !!G.treasure, sw: !!G.sideWalk, mg: !!G.mapGate, so: !!G.settingsOpen, mod: modalOpen() }),
+  tileLog: () => ({ ...MS.TILE_LOG }), warmStep: () => warmStep(),
   trailPlanDev: () => MT.trailPlan(mapLayoutNow()).map((q) => ({ w: q.w, i: q.i, j: q.j, t: q.t, side: q.side, bad: q.bad, why: q.why, sides: q.sides, len: Math.round(q.len), J1: [Math.round(q.J1.x), Math.round(q.J1.y)], J2: [Math.round(q.J2.x), Math.round(q.J2.y)], stops: q.t.map((k) => [Math.round(mapLayoutNow().stops[k].x), Math.round(mapLayoutNow().stops[k].y)]), u: mapLayoutNow().u, vt: levelPageTop() })), // 2026-12-12 the trail loops
   mapAudit: (w) => { const L = mapLayoutNow(), r = MSIDE.mapAudit(L, w); r.sy = G.mscroll.y - levelPageTop(); return r; }, // 2026-12-09 map overlap sweep
   // the "i" panel (tools/info-check.cjs, qa-overlap): the table, the kind finder, the portraits, and an opener for any screen

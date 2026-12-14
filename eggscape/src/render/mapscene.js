@@ -607,6 +607,7 @@ function joinItem(c, kind, x, y, s, r, u, lo, up) {
 let TILE_FR = 0; // drawLand's frame count: a tile drawn this frame is never the one given back
 const TILE_Q = [1, 0.7, 0.5]; // the sharpnesses a tile is kept at
 export const tileQ = (Z) => (Z >= 0.85 ? 1 : Z >= 0.62 ? 0.7 : 0.5);
+export const TILE_LOG = { paints: 0, blits: 0 }; // (counters for the tools: tiles painted, tiles scaled from a sharper one)
 let TILE_PAINTS = 0; // tiles painted this frame (2026-12-10: at most one a frame while another picture of it can stand in)
 const tileX = (L, part) => (part < 0 ? [L.x0, 0] : part > 0 ? [L.W, L.x1] : [0, L.W]);
 // 2026-12-11 (mykee on 0.8.29: "whitish subtle lines on the world map"): a tile's own edge pixels were half see-through (the
@@ -630,13 +631,14 @@ function bandCanvas(L, w, DPR, part = 0, q = 1, may = true) {
   // in for this frame when a tile was painted already
   let alt = null; for (const q2 of TILE_Q) { if (q2 === q) continue; const e = cache.get(w + ':' + part + ':' + q2); if (e && e.base === base && (!alt || (q2 > q && (alt.q < q || q2 < alt.q)))) alt = e; }
   if (alt && alt.q < q && (!may || TILE_PAINTS >= 1)) { alt.fr = TILE_FR; return alt.canvas; }
+  if (alt && may === 'move') { alt.fr = TILE_FR; return alt.canvas; } // 2026-12-14 (mykee on 0.8.32: "the camera movements are stuttering ... the scroll is not smooth"): while the camera moves, any picture of the tile stands in, sharper or softer (scaled as it is drawn); the right one is painted once it rests
   if (!may && !alt) return null;
   const cv = (hit && hit.canvas) || document.createElement('canvas');
   cv.width = Math.ceil((TW + 2 * BLEED) * d); cv.height = Math.ceil(h * d);
   const c = cv.getContext('2d');
-  if (alt && alt.q > q) { alt.fr = TILE_FR; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.imageSmoothingQuality = 'high'; c.drawImage(alt.canvas, 0, 0, cv.width, cv.height); }
+  if (alt && alt.q > q) { TILE_LOG.blits++; alt.fr = TILE_FR; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.imageSmoothingQuality = 'high'; c.drawImage(alt.canvas, 0, 0, cv.width, cv.height); }
   else {
-    TILE_PAINTS++;
+    TILE_PAINTS++; TILE_LOG.paints++;
     c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, TW + 2 * BLEED, h);
     c.beginPath(); c.rect(0, 0, TW + 2 * BLEED, h); c.clip();
     c.translate(BLEED - tx0, HEAD * L.u); // the painters draw with y 0 at the crest's overhang; the headroom sits above it
@@ -655,6 +657,7 @@ export function warmTiles(L, sy, vt, vb, DPR, Z = 1) {
   const want = [];
   for (const w of [wc, wc - 1, wc + 1]) { if (w < 0 || w >= L.nw) continue; for (const part of [0, -1, 1]) want.push([w, part, q0]); }
   if (q0 === 1) for (const w of [wc, wc + 1, wc - 1]) { if (w < 0 || w >= L.nw) continue; for (const part of [0, -1, 1]) want.push([w, part, 0.5]); } // (ready for a pinch or the zoom-out)
+  for (const w of [wc + 2, wc - 2]) { if (w < 0 || w >= L.nw) continue; for (const part of [0, -1, 1]) want.push([w, part, 0.5]); } // (2026-12-14: a long fling finds the world after next at least soft, never a paint mid-scroll)
   for (const [w, part, q] of want) {
     const [tx0, tx1] = tileX(L, part); if (tx1 - tx0 <= 0) continue;
     const hit = cache.get(w + ':' + part + ':' + q); if (hit) continue;
@@ -663,8 +666,20 @@ export function warmTiles(L, sy, vt, vb, DPR, Z = 1) {
   return false;
 }
 
+// 2026-12-14 one world's three tiles at sharpness q, one paint a call (the overview's hold before the glide, the home
+// screen before the map): true while it painted one, false once all three stand ready
+export function warmWorld(L, w, q, DPR) {
+  if (typeof document === 'undefined' || w < 0 || w >= L.nw) return false;
+  for (const part of [0, -1, 1]) {
+    const [tx0, tx1] = tileX(L, part); if (tx1 - tx0 <= 0) continue;
+    if (cache.get(w + ':' + part + ':' + q)) continue;
+    TILE_PAINTS = 0; TILE_FR++; bandCanvas(L, w, DPR, part, q); return true;
+  }
+  return false;
+}
 // the land: sky above the summit, then each band in its look (painted once, blitted), top band first
-export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W, Z = 1) { // vx0..vx1: the map x the view shows (the camera panned or zoomed out)
+// moving: the camera is on the move (a glide, a fling, a drag, a pinch): no tile is painted while another picture of it stands
+export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W, Z = 1, moving = false) { // vx0..vx1: the map x the view shows (the camera panned or zoomed out)
   const W = L.W, u = L.u, X0 = L.x0, XW = L.x1 - L.x0; TILE_FR++; TILE_PAINTS = 0; void W;
   const q = tileQ(Z);
   // the beyond (0.8.25): a dawn sky over World 10, the far islands half seen in it
@@ -676,7 +691,7 @@ export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W, Z = 1) { /
     for (const part of [-1, 0, 1]) {
       const [tx0, tx1] = tileX(L, part);
       if (tx1 - tx0 <= 0 || tx1 < vx0 - 2 || tx0 > vx1 + 2) continue;
-      const cv = bandCanvas(L, w, DPR, part, q);
+      const cv = bandCanvas(L, w, DPR, part, q, moving ? 'move' : true);
       if (cv) ctx.drawImage(cv, tx0 - BLEED, top, tx1 - tx0 + 2 * BLEED, th); // (its bleed lies over the neighbour's edge)
     }
   }
