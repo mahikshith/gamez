@@ -2,7 +2,7 @@
 // with after level 5"; co-op: "right after player win ... a very short ad slot"). The dev build with ?breaks=1&shop=app
 // stands a 0.6 s stand-in in for the app's interstitial. Checks, through REAL wins and NEXT:
 //   - no break before level 5's win; one after a later win when the cadence allows, the "Ad break" card first;
-//   - never after a loss, never for a payer, a player who watched 3 videos today gets them 6 minutes apart, at most INTER.perDay (20) a day;
+//   - never after a loss, never for a payer, a player who watched 3 videos today gets them 6 minutes apart, at most INTER.perDay (30 since 2026-12-14, mykee 16:07: more breaks) a day;
 //   - the break comes as the win page closes (NEXT), before the map: never after PLAY;
 //   - co-op: the break comes 2.6 s into the winner's celebration, Rematch and Players wait for it, then arrive.
 import { createRequire } from 'node:module';
@@ -55,15 +55,15 @@ async function winNext(p, lv) {
   ok(r2.screen === 'levels', `after it the map, never a level that starts by itself (${r2.screen})`);
   if (OUT) { await p.evaluate(() => { __egg.ads._breakClock(); WIN(6); __egg.press('next'); }); await sleep(450); await p.evaluate(() => F(20)); await p.screenshot({ path: OUT + '/ad-break-card.png' }); await sleep(1500); }
   const r3 = await p.evaluate(() => { __egg.ads._breakClock(9999, 0); return __egg.ads.breakWhy({ levelId: 8 }); });
-  ok(r3 === 'cadence', `right after a break: none until three levels and three minutes pass (${r3})`);
+  ok(r3 === 'cadence', `right after a break: none until the next wins and minutes pass (${r3})`);
   ok(p.errs.length === 0, 'no page errors ' + p.errs.slice(0, 2).join(' | '));
   await p.close(); }
 { const p = await fresh({ wallet: { payer: true } }); const r = await winNext(p, 8); ok(r.shown === 0, `a payer: no break (${r.shown})`); await p.close(); }
 { const p = await fresh({ videos: 3 }); const r = await winNext(p, 8); ok(r.shown === 1, `three videos watched today: the breaks still come (${r.shown})`);
   const w1 = await p.evaluate(() => { __egg.ads._breakClock(240, 9); return __egg.ads.breakWhy({ levelId: 9, videosToday: 3 }); }), w2 = await p.evaluate(() => { __egg.ads._breakClock(400, 9); return __egg.ads.breakWhy({ levelId: 9, videosToday: 3 }); }), w3 = await p.evaluate(() => { __egg.ads._breakClock(240, 9); return __egg.ads.breakWhy({ levelId: 9, videosToday: 0 }); });
   ok(w1 === 'cadence' && w2 === 'due' && w3 === 'due', `three videos: six minutes apart, not three (${w1} / ${w2}; no videos at 4 min: ${w3})`); await p.close(); }
-{ const dd = new Date(), pd = (n) => String(n).padStart(2, '0'), day = dd.getFullYear() + '-' + pd(dd.getMonth() + 1) + '-' + pd(dd.getDate()); const p = await fresh({ adb: { day, n: 20, all: 30 } }); const r = await winNext(p, 8); ok(r.shown === 0, `twenty breaks today already: no more (${r.shown})`); await p.close(); }
-{ const dd = new Date(), pd = (n) => String(n).padStart(2, '0'), day = dd.getFullYear() + '-' + pd(dd.getMonth() + 1) + '-' + pd(dd.getDate()); const p = await fresh({ adb: { day, n: 19, all: 30 } }); const w = await p.evaluate(() => { __egg.ads._breakClock(9999, 9); return __egg.ads.breakWhy({ levelId: 8 }); }); ok(w !== 'day cap', `nineteen breaks today: one more may come (${w})`); await p.close(); }
+{ const dd = new Date(), pd = (n) => String(n).padStart(2, '0'), day = dd.getFullYear() + '-' + pd(dd.getMonth() + 1) + '-' + pd(dd.getDate()); const p = await fresh({ adb: { day, n: 30, all: 40 } }); const r = await winNext(p, 8); ok(r.shown === 0, `thirty breaks today already: no more (${r.shown})`); await p.close(); }
+{ const dd = new Date(), pd = (n) => String(n).padStart(2, '0'), day = dd.getFullYear() + '-' + pd(dd.getMonth() + 1) + '-' + pd(dd.getDate()); const p = await fresh({ adb: { day, n: 29, all: 40 } }); const w = await p.evaluate(() => { __egg.ads._breakClock(9999, 9); return __egg.ads.breakWhy({ levelId: 8 }); }); ok(w !== 'day cap', `twenty-nine breaks today: one more may come (${w})`); await p.close(); }
 { const p = await fresh(); const w = await p.evaluate(() => __egg.ads.breakWhy({ levelId: 8, afterFail: true })); ok(w === 'after a loss', 'never after a loss (' + w + ')'); await p.close(); }
 
 // ---- the daily chest doubled for a video

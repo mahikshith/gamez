@@ -56,7 +56,11 @@ export const SKIP_COINS = SKIP_PRICE; // 0.8.19: economy.js decides it (near a m
 //   afterVideoS no break this soon after a rewarded video he chose to watch (he just gave us one)
 // So a binge of 1.5-minute levels sees about one break every 4 to 5 minutes, at most 6 a sitting and 20 a day; a
 // 15-minute daily player sees 2 or 3.
-export const INTER = { on: true, from: 5, gapS: 180, levels: 3, perDay: 20, perSession: 6, sessionGapS: 1800, afterVideoS: 90, early: { below: 20, levels: 4, gapS: 240 }, late: { from: 60, gapS: 150 }, whale: 3, coopGapS: 150, bonus: { gapS: 240, levels: 3 } };
+// 2026-12-14 mykee 16:07 (played to 22 on Medium: "ads are not frequent at all ... at least make more interstitial ads"):
+// levels 5-19 every 3 wins and 150 s (was 4 / 240), 20-59 every 2 wins and 120 s (was 3 / 180), 60+ every 2 wins and 90 s
+// (was 3 / 150); 10 a sitting (was 6), 30 a day (was 20), 60 s after a chosen video (was 90). Kept: never before level 5,
+// never after a loss, none for payers, a player who watched 3 videos today 6 minutes apart (whaleGapS, his 12-10 word).
+export const INTER = { on: true, from: 5, gapS: 120, levels: 2, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 3, gapS: 150 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
 
 const st = { busy: false, lastInter: Date.now(), sinceInter: 0, sessN: 0, lastEnd: Date.now(), lastVideo: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};
@@ -218,7 +222,7 @@ export const ads = {
     if (afterFail) return 'after a loss';
     if (!coop && levelId < INTER.from) return 'before level ' + INTER.from;
     const pace = this.pace(levelId);
-    const gapS = !coop && videosToday >= INTER.whale ? Math.max(pace.gapS, INTER.gapS * 2) : pace.gapS; // (2026-12-10 mykee 09:54: a player who watched INTER.whale videos today still gets breaks, twice as far apart; before: none at all)
+    const gapS = !coop && videosToday >= INTER.whale ? Math.max(pace.gapS, INTER.whaleGapS) : pace.gapS; // (2026-12-10 mykee 09:54: a player who watched INTER.whale videos today still gets breaks, twice as far apart; before: none at all)
     const d = breakDay(), now = Date.now();
     if (d.n >= INTER.perDay) return 'day cap';
     this.sitting();

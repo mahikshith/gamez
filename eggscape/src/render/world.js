@@ -117,13 +117,20 @@ export function drawVaultBack(ctx, sim, theme) {
     plateG.addColorStop(R / (R + 0.7) - 0.02, `rgba(${r},${g},${b},${a})`);
     plateG.addColorStop(R / (R + 0.7), `rgba(${r},${g},${b},${a * 0.62})`);
     plateG.addColorStop(1, `rgba(${r},${g},${b},0)`);
-    plateKey = key;
+    plateKey = key; PLATE_COL[key] = `rgba(${r},${g},${b},${a * 0.85})`;
+  }
+  if (outer.prof && outer.prof.kind !== 'spiral' && outer.body) { // 2026-12-14 (mykee on 0.8.34, level 21: "why are u showing a circular shadow silhouette"): a square or hex vault's plate follows its outer ring's shape, turning with it, not a disc reaching out to where its corners sweep
+    const a0 = outer.body.getAngle(), sh = (off) => { ctx.beginPath(); for (let i = 0; i <= 72; i++) { const a = (i / 72) * TAU, [x, y] = ringPt(outer, a, outer.r + off), c = Math.cos(a0), s = Math.sin(a0); if (i) ctx.lineTo(x * c - y * s, x * s + y * c); else ctx.moveTo(x * c - y * s, x * s + y * c); } ctx.closePath(); };
+    ctx.fillStyle = PLATE_COL[key]; sh(RING_TH / 2 + 0.3); ctx.fill();
+    ctx.save(); ctx.globalAlpha *= 0.45; sh(RING_TH / 2 + 0.52); ctx.fill(); ctx.restore();
+    return;
   }
   ctx.fillStyle = plateG;
   ctx.beginPath();
   ctx.arc(0, 0, R + 0.7, 0, TAU);
   ctx.fill();
 }
+const PLATE_COL = {};
 
 export function drawRing(ctx, ring, theme, k, t, opts = {}) {
   const look = ringLook(ring, theme), st = MAT_STYLE[look] || MAT_STYLE.wood;

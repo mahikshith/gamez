@@ -113,7 +113,7 @@ const FARM = [
       waves: [
         [{ delay: 2, speed: 0.3, a: 30, size: 0.8, kind: 'fast', brain: 'sneak' }],
         [{ delay: 2, speed: 0.55, a: -115, brain: 'hunter' }, { delay: 7, speed: 0.55, a: 65, brain: 'greedy' }],
-        [{ delay: 1, speed: 0.8, a: -35, size: 1.35, kind: 'constrictor', brain: 'bruiser', hp: 7 }, { delay: 1, speed: 0.85, a: -90, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 3, speed: 0.85, a: 25, brain: 'greedy' }, { delay: 2.5, speed: 0.85, a: 105, size: 0.8, kind: 'fast', brain: 'sneak' }],
+        [{ delay: 1, speed: 1.2, a: -35, size: 1.35, kind: 'constrictor', brain: 'bruiser', hp: 7 }, { delay: 1, speed: 0.85, a: -90, size: 0.8, kind: 'fast', brain: 'sneak' }, { delay: 3, speed: 0.85, a: 25, brain: 'greedy' }, { delay: 2.5, speed: 0.85, a: 105, size: 0.8, kind: 'fast', brain: 'sneak' }],
       ] } },
 ];
 // THE WILD WOODS' TOADSTOOL TRAIL (2026-12-08: ten forged stops): all ten, in their old order. Stop 2 carries the forest's

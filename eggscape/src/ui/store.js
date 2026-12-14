@@ -1822,14 +1822,19 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   if (!it.owned && Math.abs(f - ci) < 0.3) {
     const ch = 30 * s, fs = 13.5 * s, room = (stage.y + stage.h * 0.5 - 28 * s - 6 * s) - (stage.y + 10 * s + 16 * s); // (they stay above the side arrows; a short screen shows fewer, or none)
     const packs = packsOf(it.key, { ...st, price: st.price || state.price, money: st.money ?? state.money, early: st.early ?? state.early }).slice(0, Math.max(0, Math.floor((room + 6 * s) / (ch + 6 * s)))); let py = stage.y + 10 * s;
-    if (packs.length) ui.text('ALSO IN', stage.x + P.pad, py + 7 * s, { size: 11 * s, color: '#ffe9a0', still: true, tag: 'store:packs' });
+    // 2026-12-14 (mykee on 0.8.34: the "Also in" list "is not properly aligned ... make it centred"): the label and the
+    // chips stand centred over the stage, every chip as wide as the widest, so their names and prices line up
+    const pcx = stage.x + stage.w / 2;
+    const cwOf = (pk) => { const cs = pk.coins ? fmtNum(pk.coins) : ''; return ui.measure(pk.name, fs, { stroke: 1 }) + (pk.usd ? ui.measure(pk.usd, fs) + 14 * s : 0) + (cs ? ui.measure(cs, fs) + fs + 18 * s : 0) + 30 * s; }; // (a set's chip: its coin price, a pack's: its money price)
+    const cw = packs.reduce((m, pk) => Math.max(m, cwOf(pk)), 0), px0 = pcx - cw / 2;
+    if (packs.length) ui.text('ALSO IN', pcx, py + 7 * s, { size: 11 * s, align: 'center', color: '#ffe9a0', still: true, tag: 'store:packs' });
     py += 16 * s;
     for (const pk of packs) {
-      const cs = pk.coins ? fmtNum(pk.coins) : '', cw = ui.measure(pk.name, fs, { stroke: 1 }) + (pk.usd ? ui.measure(pk.usd, fs) + 14 * s : 0) + (cs ? ui.measure(cs, fs) + fs + 18 * s : 0) + 30 * s; // (a set's chip: its coin price, a pack's: its money price)
-      ui.button('tile:' + pk.key, '', stage.x + P.pad, py, cw, ch, { kind: pk.usd ? 'primary' : 'gold', round: ch / 2 });
-      ui.text(pk.name, stage.x + P.pad + 14 * s, py + ch * 0.44, { size: fs, color: '#fff', stroke: 'rgba(40,20,4,0.85)', strokeW: 3 * s, noRecord: true });
-      if (cs) { ui.text(cs, stage.x + P.pad + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(80,40,0,0.9)', strokeW: 3 * s, noRecord: true }); drawCoin(ctx, stage.x + P.pad + cw - 14 * s - ui.measure(cs, fs) - fs * 0.62, py + ch * 0.47, fs * 0.5, t); }
-      if (pk.usd) ui.text(pk.usd, stage.x + P.pad + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(10,50,10,0.9)', strokeW: 3 * s, noRecord: true });
+      const cs = pk.coins ? fmtNum(pk.coins) : '';
+      ui.button('tile:' + pk.key, '', px0, py, cw, ch, { kind: pk.usd ? 'primary' : 'gold', round: ch / 2 });
+      ui.text(pk.name, px0 + 14 * s, py + ch * 0.44, { size: fs, color: '#fff', stroke: 'rgba(40,20,4,0.85)', strokeW: 3 * s, noRecord: true });
+      if (cs) { ui.text(cs, px0 + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(80,40,0,0.9)', strokeW: 3 * s, noRecord: true }); drawCoin(ctx, px0 + cw - 14 * s - ui.measure(cs, fs) - fs * 0.62, py + ch * 0.47, fs * 0.5, t); }
+      if (pk.usd) ui.text(pk.usd, px0 + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(10,50,10,0.9)', strokeW: 3 * s, noRecord: true });
       py += ch + 6 * s;
     }
   }

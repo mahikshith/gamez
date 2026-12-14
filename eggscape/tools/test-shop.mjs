@@ -105,8 +105,8 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   globalThis.location = { search: '?shop=app' }; globalThis.__DEV__ = true; // the dev build's app-shop preview: real money shown
   const { ads, INTER } = await import('../src/ads.js');
   ok(ads.moneyShop && INTER.on === true && INTER.from === 5, '2026-12-08 (his decision): short ad breaks in the app from level 5 (test-breaks.mjs)');
-  ok(!ads.bonusDue({ levelId: 20 }), 'not before INTER.levels levels went by');
-  for (let i = 0; i < INTER.levels; i++) await ads.between({ levelId: 20 });
+  ok(!ads.bonusDue({ levelId: 20 }), 'not before INTER.bonus.levels levels went by');
+  for (let i = 0; i < INTER.bonus.levels; i++) await ads.between({ levelId: 20 });
   ok(!ads.bonusDue({ levelId: INTER.from - 1 }), 'never before level INTER.from');
   ok(!ads.bonusDue({ levelId: 20, frustrated: true }), 'never on a losing streak');
   ok(ads.bonusDue({ levelId: 20 }), 'due by the old cadence');

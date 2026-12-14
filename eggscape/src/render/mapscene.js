@@ -608,7 +608,7 @@ function joinItem(c, kind, x, y, s, r, u, lo, up) {
 let TILE_FR = 0; // drawLand's frame count: a tile drawn this frame is never the one given back
 const TILE_Q = [1, 0.7, 0.5]; // the sharpnesses a tile is kept at
 export const tileQ = (Z) => (Z >= 0.85 ? 1 : Z >= 0.62 ? 0.7 : 0.5);
-export const TILE_LOG = { paints: 0, blits: 0 }; // (counters for the tools: tiles painted, tiles scaled from a sharper one)
+export const TILE_LOG = { paints: 0, blits: 0, full: 0 }; // (counters for the tools: tiles painted, tiles scaled from a sharper one)
 let TILE_PAINTS = 0; // tiles painted this frame (2026-12-10: at most one a frame while another picture of it can stand in)
 const tileX = (L, part) => (part < 0 ? [L.x0, 0] : part > 0 ? [L.W, L.x1] : [0, L.W]);
 // 2026-12-11 (mykee on 0.8.29: "whitish subtle lines on the world map"): a tile's own edge pixels were half see-through (the
@@ -620,7 +620,31 @@ const tileH = (L, w) => L.BH + (EDGE + HEAD) * L.u + (w === 0 ? L.FOOT || 0 : 0)
 // q: the picture's sharpness (1 = the screen's pixels; 0.5 when the map is zoomed out: a quarter of the pixels, and the
 // view takes in up to four times the ground). 2026-12-10 (mykee on 0.8.28: "the zoom is not smooth"): one sharpness for
 // every zoom asked for twelve big pictures at once on a 3x phone and the store gave pictures back every frame
-function bandCanvas(L, w, DPR, part = 0, q = 1, may = true) {
+// 2026-12-14 (mykee on 0.8.34: "the stutter and lag will repeat again and again ... come up with an optimization
+// strategy"): THE TILE BUDGET. The map keeps at most TILE_CAP pixels of painted land. Two kinds of paint use it:
+//  - what the screen shows now (drawLand): always painted; it may give back any tile the screen does not show;
+//  - what the screen may show soon (warmTiles, warmWorld: the prefetch): painted only into room that is free or
+//    STALE (a tile nobody drew or wanted for TILE_STALE frames). A prefetch never gives back a tile on the screen or
+//    one the prefetch itself still wants, and every wanted tile it already holds is touched each call.
+// Before this, at a world's seam (two worlds on screen, from level 16 on a phone) the screen and the prefetch wanted
+// more than the cap: each prefetch paint gave back a tile the next one wanted, so a tile was painted every fifth
+// frame for as long as the map stayed open (0.34 s each on his phone: the map ran at 2 to 3 frames a second).
+// Now a wish list bigger than the budget is simply cut short: once nothing fits, the prefetch stops.
+const TILE_CAP = 14e6, TILE_STALE = 90;
+function cachePx() { let px = 0; for (const e of cache.values()) px += e.canvas.width * e.canvas.height; return px; }
+function tilePx(L, w, part, q, DPR) { const [tx0, tx1] = tileX(L, part), d = (part ? Math.min(DPR, 2) : Math.min(DPR, 2.5)) * q; return Math.ceil((tx1 - tx0 + 2 * BLEED) * d) * Math.ceil(tileH(L, w) * d); }
+// a prefetch: touch what it wants and holds, then paint the first wanted tile it lacks if it fits the budget
+function prefetch(L, want, DPR) {
+  let miss = null;
+  for (const [w, part, q] of want) { const e = cache.get(w + ':' + part + ':' + q); if (e) e.fr = Math.max(e.fr, TILE_FR - 1); else if (!miss) miss = [w, part, q]; }
+  if (!miss) return false;
+  const [w, part, q] = miss, need = tilePx(L, w, part, q, DPR);
+  let px = cachePx(), free = 0; for (const e of cache.values()) if (e.fr < TILE_FR - TILE_STALE) free += e.canvas.width * e.canvas.height;
+  if (px - free + need > TILE_CAP) { TILE_LOG.full++; return false; } // (the budget is full of tiles in use: no more prefetch)
+  TILE_PAINTS = 0; bandCanvas(L, w, DPR, part, q, true, true); return true;
+}
+export function tileStats() { return { n: cache.size, px: cachePx(), cap: TILE_CAP }; }
+function bandCanvas(L, w, DPR, part = 0, q = 1, may = true, pre = false) { // pre: a prefetch's paint (gives back only stale tiles)
   const [tx0, tx1] = tileX(L, part), TW = tx1 - tx0;
   if (TW <= 0) return null;
   const d = (part ? Math.min(DPR, 2) : Math.min(DPR, 2.5)) * q; // (a side room: at most twice the CSS pixels; it is seen less, and panned past. The column: 2.5 at most, the eye can't tell 3)
@@ -646,8 +670,8 @@ function bandCanvas(L, w, DPR, part = 0, q = 1, may = true) {
     paintBand(c, L, w);
   }
   cache.delete(ck); cache.set(ck, { canvas: cv, key, base, w, q, fr: TILE_FR });
-  let px = 0; for (const e of cache.values()) px += e.canvas.width * e.canvas.height;
-  for (const [k0, e0] of cache) { if (cache.size <= 4 || px <= 14e6) break; if (e0.fr === TILE_FR) continue; px -= e0.canvas.width * e0.canvas.height; freeCanvas(e0.canvas); cache.delete(k0); } // keep the few tiles around the view (0.8.10: one that leaves gives its picture back at once)
+  let px = cachePx();
+  for (const [k0, e0] of cache) { if (cache.size <= 4 || px <= TILE_CAP) break; if (k0 === ck || e0.fr === TILE_FR || (pre && e0.fr >= TILE_FR - TILE_STALE)) continue; px -= e0.canvas.width * e0.canvas.height; freeCanvas(e0.canvas); cache.delete(k0); } // keep the few tiles around the view (0.8.10: one that leaves gives its picture back at once)
   return cv;
 }
 // 2026-12-10: a quiet frame paints one tile the view will want soon (the bands above and below, the side rooms, the
@@ -659,24 +683,14 @@ export function warmTiles(L, sy, vt, vb, DPR, Z = 1) {
   for (const w of [wc, wc - 1, wc + 1]) { if (w < 0 || w >= L.nw) continue; for (const part of [0, -1, 1]) want.push([w, part, q0]); }
   if (q0 === 1) for (const w of [wc, wc + 1, wc - 1]) { if (w < 0 || w >= L.nw) continue; for (const part of [0, -1, 1]) want.push([w, part, 0.5]); } // (ready for a pinch or the zoom-out)
   for (const w of [wc + 2, wc - 2]) { if (w < 0 || w >= L.nw) continue; for (const part of [0, -1, 1]) want.push([w, part, 0.5]); } // (2026-12-14: a long fling finds the world after next at least soft, never a paint mid-scroll)
-  for (const [w, part, q] of want) {
-    const [tx0, tx1] = tileX(L, part); if (tx1 - tx0 <= 0) continue;
-    const hit = cache.get(w + ':' + part + ':' + q); if (hit) continue;
-    TILE_PAINTS = 0; TILE_FR++; bandCanvas(L, w, DPR, part, q); return true;
-  }
-  return false;
+  return prefetch(L, want.filter(([, part]) => { const [tx0, tx1] = tileX(L, part); return tx1 - tx0 > 0; }), DPR); // (same frame as drawLand: the tiles on screen count as in use)
 }
 
 // 2026-12-14 one world's three tiles at sharpness q, one paint a call (the overview's hold before the glide, the home
 // screen before the map): true while it painted one, false once all three stand ready
 export function warmWorld(L, w, q, DPR) {
   if (typeof document === 'undefined' || w < 0 || w >= L.nw) return false;
-  for (const part of [0, -1, 1]) {
-    const [tx0, tx1] = tileX(L, part); if (tx1 - tx0 <= 0) continue;
-    if (cache.get(w + ':' + part + ':' + q)) continue;
-    TILE_PAINTS = 0; TILE_FR++; bandCanvas(L, w, DPR, part, q); return true;
-  }
-  return false;
+  return prefetch(L, [0, -1, 1].filter((part) => { const [tx0, tx1] = tileX(L, part); return tx1 - tx0 > 0; }).map((part) => [w, part, q]), DPR);
 }
 // the land: sky above the summit, then each band in its look (painted once, blitted), top band first
 // moving: the camera is on the move (a glide, a fling, a drag, a pinch): no tile is painted while another picture of it stands
@@ -691,7 +705,7 @@ export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W, Z = 1, mov
     if (bot < vt - 4 || top > vb + 4) continue;
     for (const part of [-1, 0, 1]) {
       const [tx0, tx1] = tileX(L, part);
-      if (tx1 - tx0 <= 0 || tx1 < vx0 - 2 || tx0 > vx1 + 2) continue;
+      if (tx1 - tx0 <= 0 || tx1 <= vx0 + 0.5 || tx0 >= vx1 - 0.5) continue; // (2026-12-14, mykee on 0.8.34: the map lagged from level 17: a side room's tile was drawn whole for the 3 px of its bleed that showed, three more full pictures a frame; its bleed only covers the column's own edge, which the column's tile paints anyway)
       const cv = bandCanvas(L, w, DPR, part, q, moving ? 'move' : true);
       if (cv) ctx.drawImage(cv, tx0 - BLEED, top, tx1 - tx0 + 2 * BLEED, th); // (its bleed lies over the neighbour's edge)
     }
@@ -1165,14 +1179,18 @@ function castCached(ctx, L, w, sy, t, calm, DPR, hold = false, vx0 = 0, vx1 = L.
   const cx0 = Math.max(L.x0 ?? 0, Math.floor((Math.min(vx0, 0) - 60 * u) / st) * st), cx1 = Math.min(L.x1 ?? L.W, Math.ceil((Math.max(vx1, L.W) + 60 * u) / st) * st), CW = cx1 - cx0;
   const d = DPR * Math.min(1, Math.sqrt((L.W * 1.3) / CW)), key = `${cx0.toFixed(0)}x${CW.toFixed(0)}x${h.toFixed(1)}x${d.toFixed(2)}`; // (no more pixels than 1.3 columns' worth)
   let E = CASTC.get(w);
-  if (!E || E.key !== key) { E = { cv: (E && E.cv) || document.createElement('canvas'), key, t: -1, at: null }; E.cv.width = Math.ceil(CW * d); E.cv.height = Math.ceil(h * d); CASTC.set(w, E); }
+  // (2026-12-14, mykee on 0.8.34 "lag ... going from one level to another": while the camera pans across, the strip's
+  // span changes every 64 u; its canvas was resized each time (a new picture in memory). It only grows now, and the
+  // strip uses its top-left part)
+  const pw = Math.ceil(CW * d), ph = Math.ceil(h * d);
+  if (!E || E.key !== key) { const cv = (E && E.cv) || document.createElement('canvas'); if (cv.width < pw || cv.height < ph || cv.width * cv.height > pw * ph * 2.2) { cv.width = pw; cv.height = ph; } E = { cv, key, t: -1, at: null }; CASTC.set(w, E); }
   if (E.t < 0 || t - E.t >= 1 / 12 || t < E.t) { // (twelve times a second, held or not: 0.8.24, the cast lives on while the map moves)
     const c = E.cv.getContext('2d');
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, E.cv.width, E.cv.height); c.setTransform(d, 0, 0, d, -cx0 * d, 0);
-    castBand(c, L, w, y0, t, calm);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, Math.min(E.cv.width, pw + 2), Math.min(E.cv.height, ph + 2)); c.save(); c.beginPath(); c.rect(0, 0, pw, ph); c.clip(); c.setTransform(d, 0, 0, d, -cx0 * d, 0);
+    castBand(c, L, w, y0, t, calm); c.restore();
     E.t = t + (w % 2) * 0.04; E.at = t; // neighbouring bands repaint on different frames
   }
-  ctx.drawImage(E.cv, cx0, y0 - sy, CW, h);
+  ctx.drawImage(E.cv, 0, 0, pw, ph, cx0, y0 - sy, pw / d, ph / d);
   if (CASTC.size > 4) for (const k of [...CASTC.keys()]) { if (Math.abs(k - w) > 1) { freeCanvas(CASTC.get(k).cv); CASTC.delete(k); } }
 }
 // what the ambience layer (render/mapamb.js) needs to know about a band on screen

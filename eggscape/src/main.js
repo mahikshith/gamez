@@ -6875,7 +6875,7 @@ function drawCoopFace(i, w, h) {
     if (st) ui.text(st, cx, cy + ch * 0.5 + 14 * u, { size: 15 * u, align: 'center', color: '#ffe27a', stroke: '#3a0c2a', strokeW: 3 * u, maxW: A.x1 - A.x, noRecord: true });
   }
   const b = rd ? 1 + coopBeat(CO.readyT ? CO.readyT[1] : 0) * 0.5 : 1;
-  const rx = A.x1 - A.x > 2.4 * bw ? cx + (A.x1 - A.x) * 0.25 : cx; // (2026-12-14 a wide, short half (a computer, a phone on its side): Ready stands right of the middle, clear of the countdown circle on the line between the halves)
+  const rx = !P1R() && A.x1 - A.x > 2.4 * bw ? cx + (A.x1 - A.x) * 0.25 : cx; // (2026-12-14 a wide, short half (a computer, a phone on its side): Ready stands right of the middle, clear of the countdown circle on the line between the halves)
   ctx.save(); ctx.translate(rx, by + bh / 2); ctx.scale(b, b); ctx.translate(-rx, -(by + bh / 2));
   ui.button('co:ready:' + i, rd ? 'Ready!' : 'Tap when ready', rx - bw / 2, by, bw, bh, { kind: reel ? 'off' : rd ? 'primary' : 'coop', disabled: !!reel, keepFace: true, size: (rd ? 23 : 20) * u, shimmer: !rd && !reel });
   ctx.restore();
@@ -7747,8 +7747,10 @@ function mapHeld(key, ok, x0, y0, w, h, draw) {
   const d = Math.min(DPR, 2), cw = Math.ceil(w * d), ch = Math.ceil(h * d);
   let E = MAPSPR.get(key);
   if (!E || E.seq !== C.seq || E.cw !== cw || E.ch !== ch || C.t - E.t >= 1 / 12 || C.t < E.t) { // (0.8.24: alive while the map moves, twelve pictures a second)
-    E = { cv: (E && E.cv) || document.createElement('canvas'), seq: C.seq, cw, ch, t: C.t }; E.cv.width = cw; E.cv.height = ch;
-    const c = E.cv.getContext('2d'); c.setTransform(d, 0, 0, d, -x0 * d, -y0 * d); draw(c); MAPSPR.set(key, E);
+    const cv = (E && E.cv) || document.createElement('canvas'); // (2026-12-14, mykee on 0.8.34's map lag: the same canvas is cleared, not resized, twelve times a second)
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    E = { cv, seq: C.seq, cw, ch, t: C.t };
+    const c = E.cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch); c.setTransform(d, 0, 0, d, -x0 * d, -y0 * d); draw(c); MAPSPR.set(key, E);
   }
   ctx.drawImage(E.cv, x0, y0, w, h);
 }
@@ -7794,12 +7796,16 @@ function sideTag(q, y, t, calm, vt) {
 // 2026-12-08 (mykee: "if the user hasn't tested the shop or co-op, we should show a pop-up"): the invite card on the map
 // once a level is done. Shop: only while his coins buy a look (the card shows it and its price in coins). Co-op: two hens,
 // one phone. tour.js decides when (INVITE); one a session.
-function inviteLook() { // the outfit (else egg) his coins buy now, the dearest one
+function inviteLook(near = false) { // the outfit (else egg) his coins buy now, the dearest one (near: else the cheapest one he does not own, with .need)
   const w = save.wallet, c = w.coins || 0;
   const hens = E.HEN_SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsHenSkin(w, k)).map((k) => ({ key: 'hen:' + k, id: k, hen: true, name: E.HEN_SKINS[k].name, price: upPrice(E.HEN_SKINS[k].price) })).filter((q) => q.price > 0 && q.price <= c).sort((a, b) => a.price - b.price);
   if (hens.length) return hens[hens.length - 1];
   const eggs = E.SKIN_ORDER.filter((k) => k !== 'classic' && E.SKINS[k] && !E.ownsSkin(w, k)).map((k) => ({ key: 'skin:' + k, id: k, hen: false, name: E.SKINS[k].name + ' Egg', price: upPrice(E.SKINS[k].price) })).filter((q) => q.price > 0 && q.price <= c).sort((a, b) => a.price - b.price);
-  return eggs.length ? eggs[eggs.length - 1] : null;
+  if (eggs.length) return eggs[eggs.length - 1];
+  if (!near) return null;
+  const all = [...E.HEN_SKIN_ORDER.filter((k) => k !== 'classic' && !E.ownsHenSkin(w, k)).map((k) => ({ key: 'hen:' + k, id: k, hen: true, name: E.HEN_SKINS[k].name, price: upPrice(E.HEN_SKINS[k].price) })),
+    ...E.SKIN_ORDER.filter((k) => k !== 'classic' && E.SKINS[k] && !E.ownsSkin(w, k)).map((k) => ({ key: 'skin:' + k, id: k, hen: false, name: E.SKINS[k].name + ' Egg', price: upPrice(E.SKINS[k].price) }))].filter((q) => q.price > 0).sort((a, b) => a.price - b.price);
+  return all.length ? { ...all[0], need: all[0].price - c } : null;
 }
 // 2026-12-09 THE DAILY BONUS (mykee 18:34: "players who skip special levels never come back: pull them back at any cost";
 // 18:47: "a daily game when the user first opens the app, for bonus ... so even if they skip it we still let them play
@@ -7866,8 +7872,11 @@ function inviteCheck(ready) {
   if (dbonusCheck(ready)) return;
   if (G.invite || !ready || !G.sessLevels || G.screen !== "levels" || G.screenT < 1.2 || G.invSess || G.featShow || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen || G.adBusy || G.mapFin) return;
   if (G.mapTravel || G.treasure || G.sideWalk || G.sideReveal) return;
-  const look = inviteLook(), won = LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
-  const key = TR.invitePick(save, { screen: G.screen, won, rich: !!look, shopOpened: !!(save.seen && save.seen.shopOpen) || (save.dir && save.dir.spent && save.dir.spent.all > 0), coopPlayed: !!(save.coop && save.coop.plays > 0) });
+  const look = inviteLook(true), won = LEVELS.filter((L) => L.id > 0 && bestStarsOf(L.id) > 0).length;
+  // 2026-12-14 (mykee 16:07: played to 22, "never visited shop"): "opened the shop" is the shop itself, or coins spent IN
+  // the shop; before, any coin spent anywhere (a toll, a retry stake, a booster on the level card) counted, so this card
+  // never came. And a player whose coins do not reach a look yet gets the nearest one ("n to go"), not nothing.
+  const key = TR.invitePick(save, { screen: G.screen, won, rich: !!look, shopOpened: !!(save.seen && save.seen.shopOpen) || !!(save.dir && save.dir.spent && save.dir.spent.by && save.dir.spent.by.store > 0), coopPlayed: !!(save.coop && save.coop.plays > 0) });
   if (!key) return;
   G.invSess = true; G.invite = { key, t0: G.t, look: key === 'shop' ? look : null }; TR.inviteMark(save, key); if (key === 'shop') shopNagBump(); persist(); audio.play('ui_open');
 }
@@ -7921,7 +7930,8 @@ function drawInvite() {
     return;
   }
   const L = I.look || { name: 'Something new', price: 0, hen: false, id: 'classic' };
-  stackCard('Your coins can buy this!', (s) => [
+  const nr = L.need > 0; // (the nearest look, his coins not there yet)
+  stackCard(nr ? 'A new look is waiting!' : 'Your coins can buy this!', (s) => [
     { h: 180 * s, gap: 6 * s, draw: (x, y, w) => {
       const cx = x + w / 2, cy = y + 92 * s, hh = 136 * s;
       ctx.save(); ctx.globalAlpha *= 0.3 + 0.7 * e;
@@ -7932,7 +7942,7 @@ function drawInvite() {
       ui.record({ x: cx - hh * 0.55, y: cy - hh * 0.5, w: hh * 1.1, h: hh }, 'inv:stage');
     } },
     lineBlock(`${L.name}: ${L.price.toLocaleString('en-US')} coins`, 20 * s, { color: ui.C.ink, tag: 'inv:line', gap: 6 * s }),
-    lineBlock(`You have ${(save.wallet.coins || 0).toLocaleString('en-US')}. It can be yours now.`, 16 * s, { color: ui.C.ink2, tag: 'inv:line2', gap: 6 * s }),
+    lineBlock(nr ? `${L.need.toLocaleString('en-US')} coins to go. Come and see!` : `You have ${(save.wallet.coins || 0).toLocaleString('en-US')}. It can be yours now.`, 16 * s, { color: ui.C.ink2, tag: 'inv:line2', gap: 6 * s }),
     { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:go', 'See it in the shop', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s }) },
     { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:later', 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
   ], { ribbon: '#e8a020', twoCol: true, mid: false });
@@ -12503,7 +12513,9 @@ function drawKeyHint() {
   }
 }
 // a computer with a mouse or trackpad and no touch screen (the keyboard's pictures show there, never on a phone)
-function deskPtr() { try { return !!(window.matchMedia && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(any-pointer: coarse)').matches); } catch (_) { return false; } }
+// (2026-12-14 mykee 16:07 "make sure the web and apk are separate": the phone app (Android/iPhone, the money shop) is never a
+// computer, so every computer-only change (keycaps, upright/side-by-side co-op, the wide win party) stays out of it)
+function deskPtr() { if (ads.moneyShop) return false; try { return !!(window.matchMedia && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(any-pointer: coarse)').matches); } catch (_) { return false; } }
 // one key: a cream cap with its letter, or an arrow (-1 left, 1 right); lit = pressed in the picture
 function keycap(x, y, z, lab, lit, ts) {
   const dy = lit ? 2 * ui.u : 0, r = z * 0.22;
@@ -19860,7 +19872,7 @@ if (DEV || PHONE_LAB) window.__egg = { MZ,
   land, prizePop, // 0.8.17 the reward landing and the prize pop (QA strips: land.state, prizePop.state)
   overlaps: () => G.overlaps,
   panAt: () => JSON.stringify({ fin: !!G.mapFin, tr: !!G.mapTravel, gm: !!G.gateMoment, mo: !!G.midOpen, t: !!G.treasure, sw: !!G.sideWalk, mg: !!G.mapGate, so: !!G.settingsOpen, mod: modalOpen() }),
-  tileLog: () => ({ ...MS.TILE_LOG }), warmStep: () => warmStep(),
+  tileLog: () => ({ ...MS.TILE_LOG }), tileStats: () => MS.tileStats(), warmStep: () => warmStep(),
   trailPlanDev: () => MT.trailPlan(mapLayoutNow()).map((q) => ({ w: q.w, i: q.i, j: q.j, t: q.t, side: q.side, bad: q.bad, why: q.why, sides: q.sides, len: Math.round(q.len), J1: [Math.round(q.J1.x), Math.round(q.J1.y)], J2: [Math.round(q.J2.x), Math.round(q.J2.y)], stops: q.t.map((k) => [Math.round(mapLayoutNow().stops[k].x), Math.round(mapLayoutNow().stops[k].y)]), u: mapLayoutNow().u, vt: levelPageTop() })), // 2026-12-12 the trail loops
   mapAudit: (w) => { const L = mapLayoutNow(), r = MSIDE.mapAudit(L, w); r.sy = G.mscroll.y - levelPageTop(); return r; }, // 2026-12-09 map overlap sweep
   // the "i" panel (tools/info-check.cjs, qa-overlap): the table, the kind finder, the portraits, and an opener for any screen
