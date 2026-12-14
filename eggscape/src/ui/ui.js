@@ -140,6 +140,14 @@ export class UI {
   // 5.5% of the size, on every outlined word and title from 16 px; where its room is tight the air gives way first.
   // Canvas letterSpacing (a browser without it keeps 0).
   trackOf(size, o) { return HAS_LS && (o.wave || o.stroke || o.track) && size >= 16 * this.u ? 0.055 : 0; }
+  // 2026-12-14 (mykee on the shop video: "violet pills ... it doesnt show anything"): how far a worded text's grow-in has
+  // come (0..1), so the chip or pill it sits on comes in with it and never stands empty while its words wait their beat
+  textK(tag, str) {
+    if (this.calm || !/[A-Za-z]{2}/.test(str)) return 1;
+    const L = this.life.get((tag || '') + '|' + str.replace(/[0-9]+/g, '#'));
+    if (!L || L.fr < this.fr - 2) return 0;
+    const a = this.clock - L.t0 - L.d; return a <= 0 ? 0 : Math.min(1, a / 0.3);
+  }
   text(str, x, y, o = {}) {
     const ctx = this.ctx;
     let size = o.size || 18 * this.u;

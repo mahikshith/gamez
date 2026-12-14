@@ -4176,27 +4176,33 @@ function coinPyramid(cx, foot, rows, r, t, age, top, calm) {
   const at = (x) => { const d = Math.abs(x - cx); return d >= half ? foot : Math.min(foot, apex + (d / half) * (foot - apex)); };
   return { cx, foot, apex, half, r, at };
 }
-// the shower: every few seconds a wave of coins falls onto the pyramid, each wave in its own shape (a sweep across from the
-// left, a fountain thrown up off its top to both sides, a V-shaped curtain that lands from the middle out); a coin lands on
-// the slope where it comes down, bounces once with a glint and fades. Waits for the pyramid to stand. Calm: none.
+// the shower (mykee 07:24: "let the coins keep falling or showering ... and let them overflow, not at the side but behind
+// the hens"): a steady stream, never a gap: a coin falls from the stage's top onto the pyramid, lands on its slope, rolls
+// on down it outward and spills off its foot, where it fades: the heap overflows behind the cast (drawn before them).
+// Every few seconds a handful burst up off its top as well. Waits for the pyramid to stand. Calm: none.
 function coinShower(x, y, w, h, P, t, age, s) {
-  if (save.calm || PERF.low || age < 1.6) return;
-  const PER = 3.6, wt = t - 1.6, wv = Math.floor(wt / PER), lt0 = wt - wv * PER, shape = ((wv % 3) + 3) % 3, n = 11, R = Math.max(5 * s, P.r * 0.72), g = h * 3.2;
-  for (let i = 0; i < n; i++) {
-    const f = i / (n - 1), hx = (((Math.sin((i + 1) * 12.9898 + wv * 7.13) * 43758.5453) % 1) + 1) % 1;
-    let x0, y0, vx = 0, vy, d;
-    const yTop = y + h * 0.1; // (the shower starts inside the stage, under the page's title)
-    if (shape === 0) { x0 = x + w * (0.1 + 0.8 * f); y0 = yTop; vy = h * 0.2; d = i * 0.08; }
-    else if (shape === 1) { x0 = P.cx; y0 = P.apex - R; vx = (f * 2 - 1) * w * 0.42 * (0.75 + 0.25 * hx); vy = -h * (0.95 + 0.25 * hx); d = i * 0.05; }
-    else { x0 = x + w * (0.1 + 0.8 * f); y0 = yTop; vy = 0; d = (Math.abs(f - 0.5) * 2) * 0.5; }
-    let lt = lt0 - d; if (lt <= 0) continue;
-    let px = x0, py = y0, land = -1;
-    for (let k = 0.02; k <= Math.min(lt, 2.4); k += 0.02) { const qx = x0 + vx * k, qy = y0 + vy * k + 0.5 * g * k * k; if (vy + g * k > 0 && qy >= P.at(qx) - R) { land = k; px = qx; py = P.at(qx) - R; break; } px = qx; py = qy; }
-    if (land < 0) { px = x0 + vx * lt; py = y0 + vy * lt + 0.5 * g * lt * lt; }
-    let a = 1;
-    if (land >= 0) { const b = (lt - land) / 0.55; if (b > 1) continue; py -= Math.abs(Math.sin(b * Math.PI * 1.5)) * R * (1 - b); a = 1 - Math.max(0, (b - 0.45) / 0.55); if (b < 0.14) sparkleAt(px + R * 0.6, py - R * 0.6, R * 0.8, 1 - b / 0.14); }
-    a *= clamp((py - yTop + R) / (R * 2), 0, 1) * clamp(lt / 0.12, 0, 1); if (a <= 0.01) continue; // (fades in at the top, never above it)
-    ctx.save(); ctx.globalAlpha *= a; drawCoin(ctx, px, py, R, t * 3 + i * 1.7); ctx.restore();
+  if (save.calm || PERF.low || age < 1.3) return;
+  const R = Math.max(5 * s, P.r * 0.8), yTop = y + h * 0.1, g = h * 3.2, N = 16, PER = 2.6, tt = t - 1.3;
+  const one = (px, py, a, spin) => { if (a <= 0.01) return; ctx.save(); ctx.globalAlpha *= a; drawCoin(ctx, px, py, R, spin); ctx.restore(); };
+  for (let i = 0; i < N; i++) {
+    const cyc = Math.floor(tt / PER + i / N), lt = (tt / PER + i / N - cyc) * PER, hx = (((Math.sin((i + 1) * 12.9898 + cyc * 7.13) * 43758.5453) % 1) + 1) % 1;
+    const x0 = P.cx + (hx * 2 - 1) * P.half * 0.75, fallT = Math.sqrt((2 * Math.max(R, P.at(x0) - R - yTop)) / g);
+    let px = x0, py, a = Math.min(1, lt / 0.12);
+    if (lt < fallT) py = yTop + 0.5 * g * lt * lt;
+    else { // on the slope: it rolls outward and down, off the foot, and fades there
+      const k = lt - fallT, dir = x0 < P.cx ? -1 : 1, edge = P.cx + dir * (P.half + R * 2.5), roll = Math.min(1, k / 0.9), e = roll * roll;
+      px = x0 + (edge - x0) * e; py = P.at(px) - R - (k < 0.25 ? Math.sin((k / 0.25) * Math.PI) * R * 0.7 : 0);
+      if (k < 0.12) sparkleAt(px + R * 0.6, py - R * 0.6, R * 0.8, 1 - k / 0.12);
+      a *= 1 - Math.max(0, (roll - 0.7) / 0.3);
+    }
+    one(px, py, a, t * 3 + i * 1.7);
+  }
+  const B = tt % 5.2; // a burst off the top now and then
+  if (B < 1.2) for (let i = 0; i < 7; i++) {
+    const f = i / 6, vx = (f * 2 - 1) * P.half * 1.6, vy = -h * 0.9, k = B - i * 0.03; if (k <= 0) continue;
+    const px = P.cx + vx * k, py = P.apex - R + vy * k + 0.5 * g * k * k;
+    if (vy + g * k > 0 && py > P.at(px) - R) continue;
+    one(px, py, Math.min(1, k / 0.08), t * 4 + i);
   }
 }
 // 2026-12-10 (mykee on 0.8.28: the bundle pages were congested and still: "eggs rotating, eggs revolving ... coins falling
@@ -4307,8 +4313,26 @@ function payStage(sku, x, y, w, h, s, o = {}) {
     const ids = E.bundleParts(sku).chicks, n = ids.length, slot = (w * 0.96) / n, cs = Math.min(slot * 0.76, h * 0.18);
     const spots = ids.map((_, i) => ({ x: cx + (i - (n - 1) / 2) * slot, y: floor - cs * 0.57, back: false, flip: i >= n / 2 }));
     const foot = floor - cs * 1.85, Hh = Math.min(foot - (y + h * 0.08), w * 0.42);
-    const pr = pyramidRows(P.coins || 0), pH = Hh * (0.62 + 0.08 * (pr - 4)), pR = pH / (2 + Math.sqrt(3) * (pr - 1)), pX = cx - w * 0.17; // (2026-12-14 its coins: a pyramid behind the hen's left, the shower onto it)
-    const chick = (i) => { const p = spots[i], k = o.chickK ? o.chickK(i) : 1, L = o.lockA ? o.lockA(i) : null;
+    const pr = pyramidRows(P.coins || 0), pR = (Hh * 1.04) / (2 + Math.sqrt(3) * (pr - 1)); // (2026-12-14 its coins: a pyramid right behind the hen, taller than she is, the shower overflowing behind her)
+    // 2026-12-14 (mykee 07:24: "animate the power chicks at the bottom flying around randomly"): on the page (not the
+    // purchase party, whose padlocks burst on the row) they lift off their row one after another and fly about the stage on
+    // wandering paths of their own, wings beating, turning the way they fly, a shadow on the floor under each
+    const flying = !calm && !o.lockA && !o.chickK;
+    const flyAt = (i) => {
+      const p = spots[i], f = (k) => 0.31 + ((Math.sin((i + 1) * (k + 3.7) * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.42, ph = i * 2.39;
+      const hx = x + w * (0.12 + 0.76 * (i / Math.max(1, n - 1))), hy = y + h * (i % 2 ? 0.62 : 0.34); // (each her own patch of sky, so they never bunch up: across the stage, high and low in turn)
+      const X = (tt) => hx + w * 0.1 * (0.62 * Math.sin(tt * f(1) + ph) + 0.38 * Math.sin(tt * f(2) * 1.7 + ph * 1.3));
+      const Y = (tt) => hy + h * 0.11 * (0.6 * Math.sin(tt * f(3) * 1.2 + ph * 0.7) + 0.4 * Math.cos(tt * f(4) * 1.9 + ph));
+      const lift = clamp((age - 0.9 - i * 0.18) / 0.8, 0, 1), e = lift * lift * (3 - 2 * lift);
+      const fx = X(t), fy = Math.min(Y(t), floor - cs * 0.75), vx = X(t + 0.05) - fx;
+      return { x: p.x + (fx - p.x) * e, y: p.y + (fy - p.y) * e - Math.sin(lift * Math.PI) * cs * 0.4, flip: e > 0.5 ? vx < 0 : p.flip, air: e, vx };
+    };
+    const flyChick = (i) => {
+      const q = flyAt(i), sz = cs * (0.92 + 0.12 * q.air), hgt = clamp((floor - q.y) / (h * 0.6), 0, 1);
+      ctx.save(); ctx.fillStyle = `rgba(70,30,0,${0.2 * (1 - hgt * 0.6)})`; ctx.beginPath(); ctx.ellipse(q.x, floor - cs * 0.02, sz * 0.34 * (1 - hgt * 0.4), sz * 0.06, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      drawStrikeChick(ctx, ids[i], q.x, q.y, sz, t, { flip: q.flip, shadow: false, wing: q.air > 0.05 ? Math.abs(Math.sin(t * 15 + i * 1.3)) : 0, rot: q.air * clamp((q.vx / (w * 0.02)) * 0.12, -0.22, 0.22) * (q.flip ? -1 : 1) });
+    };
+    const chick = (i) => { if (flying) return flyChick(i); const p = spots[i], k = o.chickK ? o.chickK(i) : 1, L = o.lockA ? o.lockA(i) : null;
       if (L != null) { // a padlock stands where the chick will be; it shakes, then bursts open
         const a = clamp(L, 0, 1), sh = a < 0.5 && !calm ? Math.sin(G.t * 60) * 0.12 * (a / 0.5) : 0;
         if (a < 0.55) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(sh); ctx.globalAlpha *= a < 0.45 ? 1 : 1 - (a - 0.45) / 0.1; drawPadlock(0, 0, cs * 0.5 * (1 + Math.max(0, a - 0.4) * 1.5), null); ctx.restore(); }
@@ -4321,13 +4345,14 @@ function payStage(sku, x, y, w, h, s, o = {}) {
     back.forEach((i) => pop(0.2 + 0.05 * i, spots[i].x, spots[i].y, () => chick(i)));
     const hx = cx + (o.henDX || 0);
     pop(0.04, cx, foot, () => {
-      const side = Math.min(Hh * 0.86, w * 0.33), Hn = Hh * 0.8, hx2 = hx + w * 0.08;
-      const geo = coinPyramid(pX, foot, pr, pR, t, age, y, calm); coinShower(x, y, w, h, geo, t, age, s);
+      const side = Math.min(Hh * 0.86, w * 0.33), Hn = Hh * 0.8, hx2 = hx;
+      const geo = coinPyramid(cx, foot, pr, pR, t, age, y, calm); coinShower(x, y, w, h, geo, t, age, s);
       ctx.fillStyle = 'rgba(110,50,0,0.2)'; ctx.beginPath(); ctx.ellipse(hx2, foot - Hh * 0.02, Hn * 0.34, Hn * 0.055, 0, 0, Math.PI * 2); ctx.fill();
       henAs('golden', o.henMood || 'idle', hx2, foot - Hn * 0.47, Hn * 0.94, { key: 'pay', face: 1, n: o.henN || 0, look: o.henLook });
-      drawSkinPreview(ctx, 'golden', cx + side * 1.08, foot - Hh * 0.15, Hh * 0.3, t);
+      drawSkinPreview(ctx, 'golden', cx + Math.max(side * 1.08, geo.half + Hh * 0.18), foot - Hh * 0.15, Hh * 0.3, t); // (her golden egg beside the heap, never on it)
     });
-    front.forEach((i) => pop(0.12 + 0.05 * i, spots[i].x, spots[i].y, () => chick(i)));
+    if (flying) [...front].sort((a, b) => flyAt(a).y - flyAt(b).y).forEach((i) => pop(0.12 + 0.05 * i, spots[i].x, spots[i].y, () => chick(i))); // (the nearer, lower ones over the higher)
+    else front.forEach((i) => pop(0.12 + 0.05 * i, spots[i].x, spots[i].y, () => chick(i)));
   } else if (sku === 'starter_nest' || sku === 'bundle_helper') {
     // 2026-12-13 (mykee 19:37: "the birds and eggs and the coins, they are overlapping each other. They are not
     // spacious ... make them professionally looking"): the stars stand apart on the back of the stage, and what the
@@ -4336,11 +4361,24 @@ function payStage(sku, x, y, w, h, s, o = {}) {
     const row = sku === 'starter_nest' ? ['coins', 'eggs', 'stone', 'golden', 'charge'] : ['coins', 'stone', 'golden', 'ally', 'mirror', 'laser'];
     const n = row.length, slot = (w * 0.96) / n, is = Math.min(slot * 0.86, h * 0.19), iy = floor - is * 0.56;
     const top = y + h * 0.1, foot = iy - is * 0.78, hH = Math.min(foot - top, w * 0.46); // (the stars' room: above the row, never on it)
-    const pr = pyramidRows(P.coins || 0), pH = hH * (0.62 + 0.08 * (pr - 4)), pR = pH / (2 + Math.sqrt(3) * (pr - 1)); // (2026-12-14: the pack's coins, a pyramid on the back line)
+    const pr = pyramidRows(P.coins || 0), pR = (hH * 0.98) / (2 + Math.sqrt(3) * (pr - 1)); // (2026-12-14: the pack's coins, a pyramid on the back line)
     if (sku !== 'starter_nest') { const geo = coinPyramid(cx, foot, pr, pR, t, age, y, calm); coinShower(x, y, w, h, geo, t, age, s); } // (between and behind the two chicks)
+    // 2026-12-14 (mykee 07:24: "for bundle booster - animate the booster rotating around"): the Booster Kit's pieces ride a
+    // slow ring round the stage, the far half passing behind the chicks, the near half before them, a little bigger
+    const orbit = sku === 'bundle_helper' && !calm, ring = orbit ? row.map((k, i) => { const a = t * 0.55 + (i / n) * Math.PI * 2, z = Math.sin(a); return { k, i, z, x: cx + Math.cos(a) * w * 0.4, y: iy - is * 0.45 + z * is * 0.62, sc: 0.8 + 0.25 * (z + 1) / 2 }; }) : [];
+    const piece = (k, i, px, py, sc) => {
+      ctx.fillStyle = 'rgba(110,50,0,0.18)'; ctx.beginPath(); ctx.ellipse(px, orbit ? py + is * 0.5 * sc : floor - is * 0.02, is * 0.42 * sc, is * 0.09 * sc, 0, 0, Math.PI * 2); ctx.fill();
+      const q = is * sc;
+      if (k === 'coins') coinHeap(px, (orbit ? py + q * 0.5 : floor - is * 0.04), q * 1.1, 3, t);
+      else if (k === 'eggs') { drawSkinPreview(ctx, 'speckled', px - q * 0.2, py + q * 0.04, q * 0.66, t + i); drawSkinPreview(ctx, 'dino', px + q * 0.22, py - q * 0.02, q * 0.7, t + i + 1); }
+      else if (k === 'charge') drawStrikeToken(ctx, 'freeze', px, py, q * 0.36, t, true);
+      else if (k === 'ally' || k === 'mirror' || k === 'laser') drawItemArt(ctx, k, px, py, q * (k === 'ally' ? 1.3 : k === 'mirror' ? 1.15 : 1.1), t);
+      else drawBoosterIcon(ctx, k, px, py, q * 0.86, t + i);
+    };
+    if (orbit) ring.filter((r) => r.z < 0).sort((a, b) => a.z - b.z).forEach((r) => pop(0.14 + 0.05 * r.i, r.x, r.y, () => piece(r.k, r.i, r.x, r.y + bob(r.i), r.sc)));
     pop(0.04, cx, foot, () => {
       const sh = (x0, r) => { ctx.fillStyle = 'rgba(110,50,0,0.2)'; ctx.beginPath(); ctx.ellipse(x0, foot - r * 0.05, r, r * 0.16, 0, 0, Math.PI * 2); ctx.fill(); };
-      if (sku === 'starter_nest') { const geo = coinPyramid(cx + w * 0.17, foot, pr, pR, t, age, y, calm); coinShower(x, y, w, h, geo, t, age, s); const Hn = hH * 0.84, hx = cx - w * 0.12; sh(hx, Hn * 0.34); henAs(P.hen || 'cocoa', 'idle', hx, foot - Hn * 0.47, Hn * 0.94, { key: 'pay', face: 1 }); } // (she stands at the left of her coins, the pyramid behind her right)
+      if (sku === 'starter_nest') { const geo = coinPyramid(cx, foot, pr, (hH * 1.02) / (2 + Math.sqrt(3) * (pr - 1)), t, age, y, calm); coinShower(x, y, w, h, geo, t, age, s); const Hn = hH * 0.8; sh(cx, Hn * 0.34); henAs(P.hen || 'cocoa', 'idle', cx, foot - Hn * 0.47, Hn * 0.94, { key: 'pay', face: 1 }); } // (07:24: the pyramid right behind her, taller than she is, overflowing behind her) // (she stands at the left of her coins, the pyramid behind her right)
       else {
         const cs = Math.min(hH * 0.6, w * 0.25), gx = Math.max(cs * 0.95, w * 0.27);
         sh(cx - gx, cs * 0.36); sh(cx + gx, cs * 0.36);
@@ -4348,16 +4386,10 @@ function payStage(sku, x, y, w, h, s, o = {}) {
         chickIdle('thunder', 3, cx + gx, foot - cs * 0.57, cs, t, calm, true);
       }
     });
-    row.forEach((k, i) => {
+    if (orbit) ring.filter((r) => r.z >= 0).sort((a, b) => a.z - b.z).forEach((r) => pop(0.14 + 0.05 * r.i, r.x, r.y, () => piece(r.k, r.i, r.x, r.y + bob(r.i), r.sc)));
+    else row.forEach((k, i) => {
       const px = cx + (i - (n - 1) / 2) * slot, py = iy + (k === 'coins' ? 0 : bob(i));
-      pop(0.14 + 0.05 * i, px, py, () => {
-        ctx.fillStyle = 'rgba(110,50,0,0.18)'; ctx.beginPath(); ctx.ellipse(px, floor - is * 0.02, is * 0.42, is * 0.09, 0, 0, Math.PI * 2); ctx.fill();
-        if (k === 'coins') coinHeap(px, floor - is * 0.04, is * 1.1, 3, t);
-        else if (k === 'eggs') { drawSkinPreview(ctx, 'speckled', px - is * 0.2, py + is * 0.04, is * 0.66, t + i); drawSkinPreview(ctx, 'dino', px + is * 0.22, py - is * 0.02, is * 0.7, t + i + 1); }
-        else if (k === 'charge') drawStrikeToken(ctx, 'freeze', px, py, is * 0.36, t, true);
-        else if (k === 'ally' || k === 'mirror' || k === 'laser') drawItemArt(ctx, k, px, py, is * (k === 'ally' ? 1.3 : k === 'mirror' ? 1.15 : 1.1), t);
-        else drawBoosterIcon(ctx, k, px, py, is * 0.86, t + i);
-      });
+      pop(0.14 + 0.05 * i, px, py, () => piece(k, i, px, py, 1));
     });
   } else if (P.bank) {
     const b = save.wallet.bank || 0;

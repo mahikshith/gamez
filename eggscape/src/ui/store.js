@@ -1326,8 +1326,11 @@ function drawTile(ui, ctx, item, x, y, w, h, s, t) {
     // 0.8.18: the chip is the price chip's width and the grid's one height; the icon at one x, the words left after it
     // (item.pkS: the grid's one size, the largest at which every power of the grid fits its two lines)
     const ph = pkH || PERK_H * s, px2 = x + PERK_X * s, pw2 = w - 2 * PERK_X * s, ic = PERK_IC * s, room = perkRoom(w, s), F = item.pkS ? fitWrap(ui, item.perk.line, room, 2, item.pkS * s, item.pkS * s) : perkFit(ui, item.perk.line, room, s), lh = F.size * 1.12;
+    const pk = ui.textK('store:perk:' + item.key, F.lines[0] || ''), pc = { x: px2 + pw2 / 2, y: pky + ph / 2 }; // (the chip grows in with its words)
+    ctx.save(); ctx.globalAlpha *= Math.min(1, pk * 3); ctx.translate(pc.x, pc.y); ctx.scale(0.7 + 0.3 * pk, 0.7 + 0.3 * pk); ctx.translate(-pc.x, -pc.y);
     ui.roundRect(px2, pky, pw2, ph, Math.min(ph / 2, 11 * s)); ctx.fillStyle = 'rgba(70,40,110,0.9)'; ctx.fill();
     pictoPerk(ctx, item.perk.icon, px2 + PERK_IN * s + ic / 2, pky + ph / 2, ic * 0.76, t);
+    ctx.restore();
     F.lines.forEach((ln, i) => ui.text(ln, px2 + PERK_IN * s + ic + 3 * s, pky + ph / 2 + (i - (F.lines.length - 1) / 2) * lh + 0.5 * s, { size: F.size, color: '#fff', maxW: room, tag: 'store:perk:' + item.key + (i ? ':' + i : ''), group: 'store:tart:' + item.key }));
   }
   if (item.why) { // FOR YOU: why this one, on a small ribbon across the top of the tile
@@ -1341,8 +1344,11 @@ function drawTile(ui, ctx, item, x, y, w, h, s, t) {
   const cx0 = x + 8 * s, cwid = w - 16 * s;
   const coinChip = !!B.coin, ok = B.kind === 'primary' || B.kind === 'gold' || B.kind === 'secondary';
   const fill = B.keepFace ? '#fffaf0' : B.disabled ? '#b8ad9e' : coinChip ? (ok ? '#3eb42d' : '#a09383') : B.kind === 'gold' ? '#f6a21b' : B.kind === 'secondary' ? '#3a80ea' : B.kind === 'ad' ? '#7a48e8' : B.kind === 'off' ? '#a09383' : '#3eb42d';
+  const ck = ui.textK('store:chip:' + item.key, B.label), cc = { x: cx0 + cwid / 2, y: cy0 + chipH / 2 }; // (a worded chip, Open or Free, grows in with its word: never an empty green bar)
+  ctx.save(); ctx.globalAlpha *= Math.min(1, ck * 3); ctx.translate(cc.x, cc.y); ctx.scale(0.7 + 0.3 * ck, 0.7 + 0.3 * ck); ctx.translate(-cc.x, -cc.y);
   ui.roundRect(cx0, cy0, cwid, chipH, chipH / 2); ctx.fillStyle = fill; ctx.fill();
   ctx.lineWidth = 1.5 * s; ctx.strokeStyle = B.keepFace ? 'rgba(47,143,42,0.6)' : 'rgba(30,15,5,0.45)'; ctx.stroke();
+  ctx.restore();
   const ls = 13 * s, lw = ui.measure(B.label, ls), icoW = coinChip || B.keepFace ? ls * 1.15 : B.ad ? ls * 1.45 : 0;
   // a half-price ticket in hand: the old price, small and struck through, stands before the new one
   const TK = item.ticket && coinChip && !item.trying ? item.ticket : null, ws = ls * 0.8, wasW = TK ? ui.measure(String(TK.was), ws) + 7 * s : 0, tx = x + w / 2 - (lw + icoW + wasW) / 2 + wasW;
@@ -1357,7 +1363,7 @@ function drawTile(ui, ctx, item, x, y, w, h, s, t) {
     }
   }
   if (coinChip) drawCoin(ctx, tx + ls * 0.5, cy0 + chipH / 2, ls * 0.5, t);
-  else if (B.ad) drawAdBadge(ctx, tx, cy0 + chipH / 2, ls * 1.2, ls * 0.86); // a video: the same film badge as every ad button
+  else if (B.ad) { ctx.save(); ctx.globalAlpha *= Math.min(1, ck * 3); drawAdBadge(ctx, tx, cy0 + chipH / 2, ls * 1.2, ls * 0.86); ctx.restore(); } // a video: the same film badge as every ad button
   else if (B.keepFace) { ctx.strokeStyle = C.good; ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(tx + ls * 0.1, cy0 + chipH / 2); ctx.lineTo(tx + ls * 0.38, cy0 + chipH / 2 + ls * 0.28); ctx.lineTo(tx + ls * 0.85, cy0 + chipH / 2 - ls * 0.3); ctx.stroke(); }
   ui.text(B.label, tx + icoW + lw / 2, cy0 + chipH / 2 + 0.5 * s, { size: ls, align: 'center', maxW: cwid - icoW - wasW - 8 * s, color: B.keepFace ? C.good : '#fff', stroke: B.keepFace ? null : 'rgba(30,15,5,0.55)', strokeW: 3 * s, tag: 'store:chip:' + item.key });
   if (item.count > 0) { // how many the player holds
