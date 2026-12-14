@@ -716,6 +716,7 @@ export function drawCoopHero(ctx, hero, cx, cy, w, h, t, age, calm, key = 'coop'
   const gw = Math.max(w * 0.5, (spots.length > 1 ? spots[spots.length - 1].x - spots[0].x : 0) + H * 1.2);
   const gg = ctx.createRadialGradient(0, 0, 0, 0, 0, gw * 0.6); gg.addColorStop(0, 'rgba(255,240,200,0.5)'); gg.addColorStop(0.7, 'rgba(255,230,170,0.18)'); gg.addColorStop(1, 'rgba(255,230,170,0)');
   ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, gw * 0.6, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  if (o.under) o.under(feet, H); // (2026-12-14: what stands behind them all, the pack's coin pyramid)
   // the orbit: wide enough to pass outside the outer hens
   const orb = [...hero.eggs.map((id) => ({ kind: 'egg', id })), ...(hero.chicks || []).map((id) => ({ kind: 'chick', id }))], m = orb.length;
   const ext = spots.length ? Math.max(...spots.map((p) => Math.abs(p.x - cx) + H * p.k * 0.5)) : H * 0.5;
