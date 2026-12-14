@@ -79,6 +79,15 @@ export const BOOSTERS = {
     price: shopPrice('booster', 450),
     sku: 'booster_scare',
   },
+  // 2026-12-14 (mykee 18:09: "need laser cannon as booster too in other levels"): the laser cannon power, picked on any
+  // level card: its HUD button stands ready from the start with one shot (main.js drawLaserBtn, 'tool:laser')
+  laser: {
+    id: 'laser',
+    name: 'Laser cannon',
+    line: 'A laser cannon shot, ready from the start.',
+    price: shopPrice('booster', 400),
+    sku: 'booster_laser',
+  },
 };
 
 // A row of tiles that holds `fit` of them: all of `list` when it fits, else one page of it with the last place kept for
@@ -106,7 +115,7 @@ export function stripStep(n, fit, k, dir) {
   return Math.max(0, Math.min(v.max, to));
 }
 // Stable display order for UI lists.
-export const BOOSTER_ORDER = ['stone', 'golden', 'time', 'rewind', 'sponge', 'nest', 'snips', 'scare'];
+export const BOOSTER_ORDER = ['stone', 'golden', 'time', 'rewind', 'sponge', 'nest', 'snips', 'scare', 'laser'];
 // the star chests hand out the first five in turn (their rewards were set before the newer boosts)
 const CHEST_BOOSTS = BOOSTER_ORDER.slice(0, 5);
 
@@ -764,7 +773,7 @@ export function grantIap(wallet, sku, token, now = 0) {
 export const KITS = {
   rescue: { id: 'rescue', name: 'Rescue Kit', parts: ['stone', 'nest', 'sponge'], off: 0.2 },
   time: { id: 'time', name: 'Time Kit', parts: ['time', 'rewind', 'golden'], off: 0.2 },
-  toolbox: { id: 'toolbox', name: 'Full Toolbox', parts: BOOSTER_ORDER.slice(), off: 0.25 },
+  toolbox: { id: 'toolbox', name: 'Full Toolbox', parts: BOOSTER_ORDER.filter((id) => id !== 'laser'), off: 0.25 }, // (2026-12-14: the laser booster stays out: its price is the eight it was sold as)
 };
 export const KIT_ORDER = ['rescue', 'time', 'toolbox'];
 const round10 = (n) => Math.round(n / 10) * 10;
@@ -814,12 +823,13 @@ export function buySet(wallet, id) {
 // all eight were tasted the sample is over for good (2026-12-04, the coin review C5: it turned into a free booster for a
 // video every day, for ever). -> { id, video (always false now), done (claimed today, or over), over (all tasted) }
 const dayHash = (day) => { let h = 0; for (const c of String(day)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const SAMPLE_ORDER = BOOSTER_ORDER.filter((id) => id !== 'laser'); // (2026-12-14: the free sample stays the eight first tastes; the laser booster came later)
 export function sampleFor(wallet, day) {
   const w = wallet || {}, sampled = Array.isArray(w.sampled) ? w.sampled : [];
   if (w.sampleDay === day && BOOSTERS[w.sampleId]) return { id: w.sampleId, video: false, done: true };
-  const fresh = BOOSTER_ORDER.filter((id) => !sampled.includes(id));
+  const fresh = SAMPLE_ORDER.filter((id) => !sampled.includes(id));
   if (fresh.length) return { id: fresh.find((id) => !ownedCount(w, id)) || fresh[0], video: false, done: false };
-  return { id: BOOSTER_ORDER[dayHash(day) % BOOSTER_ORDER.length], video: false, done: true, over: true };
+  return { id: SAMPLE_ORDER[dayHash(day) % SAMPLE_ORDER.length], video: false, done: true, over: true };
 }
 // claim today's sample (the game shows the video first when sampleFor says so). New wallet, or null if done today.
 // A booster already at MAX_OWNED is paid at its coin price, as chests do.

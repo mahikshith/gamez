@@ -193,19 +193,20 @@ EMBLEM_ART.thunderclap = (ctx, t) => {
 };
 EMBLEM_ART.laser = (ctx, t) => { // the little laser cannon (drawLaserBeak, below), aiming up and right with its beam
   ctx.save();
-  const a = -0.55, sz = 96, ox = -30, oy = 4, x0 = ox + Math.cos(a) * sz * 0.95, y0 = oy + Math.sin(a) * sz * 0.95;
+  const a = -0.55, sz = 104, ox = -28, oy = 4, x0 = ox + Math.cos(a) * sz * 0.95, y0 = oy + Math.sin(a) * sz * 0.95;
   ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(255,190,160,0.8)'; ctx.lineWidth = 20 + 4 * Math.sin(t * 9);
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + Math.cos(a) * 60, y0 + Math.sin(a) * 60); ctx.stroke();
   ctx.strokeStyle = '#fffaf0'; ctx.lineWidth = 8; ctx.stroke();
   ctx.translate(ox, oy);
-  // a cream rim round the silhouette: the red cannon on red glass
+  // a cream rim round the silhouette (2026-12-14: the rebuilt cannon's mount, breech, barrel and emitter) on red glass
   const c = Math.cos(a), sn = Math.sin(a), o = 7;
-  ctx.fillStyle = ctx.strokeStyle = '#fff1d6';
-  ctx.beginPath(); ctx.arc(0, sz * 0.17, sz * 0.38 + o, 0, TAU); ctx.fill();
-  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * sz * 0.21, sz * 0.52, sz * 0.14 + o, sz * 0.08 + o, 0, 0, TAU); ctx.fill(); }
-  ctx.lineWidth = sz * 0.42 + o * 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(c * sz * 0.8, sn * sz * 0.8); ctx.stroke();
-  ctx.beginPath(); ctx.arc(c * sz * 0.92, sn * sz * 0.92, sz * 0.3 + o, 0, TAU); ctx.fill();
+  ctx.fillStyle = ctx.strokeStyle = '#fff1d6'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(-sz * 0.26 - o, sz * 0.1 - o); ctx.lineTo(sz * 0.26 + o, sz * 0.1 - o); ctx.lineTo(sz * 0.48 + o, sz * 0.51 + o); ctx.lineTo(-sz * 0.48 - o, sz * 0.51 + o); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, sz * 0.17 + o, 0, TAU); ctx.fill();
+  ctx.lineWidth = sz * 0.3 + o * 2; ctx.beginPath(); ctx.moveTo(c * sz * 0.04, sn * sz * 0.04); ctx.lineTo(c * sz * 0.4, sn * sz * 0.4); ctx.stroke();
+  ctx.lineWidth = sz * 0.21 + o * 2; ctx.beginPath(); ctx.moveTo(c * sz * 0.4, sn * sz * 0.4); ctx.lineTo(c * sz * 0.9, sn * sz * 0.9); ctx.stroke();
+  ctx.beginPath(); ctx.arc(c * sz * 0.93, sn * sz * 0.93, sz * 0.14 + o, 0, TAU); ctx.fill();
   drawLaserBeak(ctx, sz, 0.75 + 0.25 * Math.sin(t * 7), 0, t, a, 3);
   ctx.restore();
 };
@@ -332,95 +333,82 @@ const SEE_FONT = '"Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", system-ui,
 const BR = { base: '#d9a441', lo: '#a8712a', hi: '#ffe39a', dark: '#7a4c18', line: '#4a2a08' }; // brass
 const mixHex = (a, b, u) => { const p = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16); u = clamp01(u); return `rgb(${[0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * u)).join(',')})`; };
 
-// The laser cannon (v0.8.9, mykee: "a proper kind of laser, a small kind of cannon"; was a thin brass muzzle): a round red
-// turret pod on two stubby feet, a swivel cap with a face, a short fat ivory barrel with two gold bands and a flared gold
-// muzzle holding a big red crystal. The crystal glows up while a shot is ready and goes white-hot as it fires; the barrel
-// kicks back and the pod squashes; a puff of smoke rolls off the muzzle after. Pixel space, y down: the pivot (the cap) at
-// 0,0, the crystal s*0.95 out along aim (rad, y down; 0 = right). heat 0..1, rec 0..1 (the kick), shots: red lights on the
-// pod's belt (-1: none), puff 0..1 over the smoke after a shot (0: none). The old 5-argument calls still work.
-const CN = { pod: ['#e2493d', '#ac2c25', '#ff9a85'], ivy: ['#f7ecd2', '#d5bc8e', '#fffdf6'], gold: ['#f5b83a', '#c47c16', '#ffe9a6'], foot: '#8a3020', line: '#4a2410' };
+// The laser cannon. 2026-12-14 (mykee on 0.8.34: "rebuild the laser power, its cannon looks too childish or cartoonish"):
+// was a round red pod with a face, stubby feet and an ivory barrel. Now a machine: a gunmetal mount bolted to the ground
+// with three energy cells in its face (the shots left), a turret hub with a sensor lens, a finned breech whose vents glow
+// with the charge, a slim barrel through two copper focusing coils, and an emitter ring holding the lens that goes red,
+// then white-hot as it fires. The barrel recoils along itself; smoke rolls off the muzzle after. Pixel space, y down: the
+// pivot (the hub) at 0,0, the lens s*0.95 out along aim (rad, y down; 0 = right). heat 0..1, rec 0..1 (the kick), shots:
+// lit cells (-1: none), puff 0..1 over the smoke after a shot (0: none). Same calls as before.
+const CN = { gm: ['#4a5566', '#2c3440', '#7d8ca1'], hub: ['#56637a', '#323b49', '#9aa9bf'], cu: ['#c8743a', '#8a4a1e', '#f4b07a'], line: '#10151c' };
+const rr = (ctx, x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
 export function drawLaserBeak(ctx, s, heat, rec, t, aim = 0, shots = 3, puff = 0) {
-  const lw = Math.max(1.5, s * 0.055), L = CN.line, kick = clamp01(rec), c = Math.cos(aim), sn = Math.sin(aim);
-  const lx = c * (s * 0.95 - kick * s * 0.2), ly = sn * (s * 0.95 - kick * s * 0.2), lr = s * 0.17; // the crystal, after the kick
+  const lw = Math.max(1.4, s * 0.045), L = CN.line, kick = clamp01(rec), c = Math.cos(aim), sn = Math.sin(aim), back = kick * s * 0.12;
+  const lx = c * (s * 0.95 - back), ly = sn * (s * 0.95 - back), lr = s * 0.1; // the lens, after the kick
   const path = (f) => { ctx.beginPath(); f(); };
   const fillLine = (col, w = lw) => { ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = L; ctx.lineWidth = w; ctx.stroke(); };
+  const hot = (k) => mixHex('#3a0c08', '#ff3b24', clamp01(k)); // a vent or cell: cold dark, red with the charge
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if (heat > 0.02) { // the glow the crystal throws: two soft discs, no gradient
-    ctx.globalAlpha = 0.26 * heat; ctx.fillStyle = '#ff5a3c'; path(() => ctx.arc(lx, ly, lr * (2.2 + 1.8 * heat), 0, TAU)); ctx.fill();
-    ctx.globalAlpha = 0.42 * heat; ctx.fillStyle = '#ffb08a'; path(() => ctx.arc(lx, ly, lr * (1.4 + 0.7 * heat), 0, TAU)); ctx.fill();
+  if (heat > 0.02) { // the glow the lens throws: two soft discs, no gradient
+    ctx.globalAlpha = 0.22 * heat; ctx.fillStyle = '#ff4a2c'; path(() => ctx.arc(lx, ly, lr * (2.4 + 2 * heat), 0, TAU)); ctx.fill();
+    ctx.globalAlpha = 0.4 * heat; ctx.fillStyle = '#ffb08a'; path(() => ctx.arc(lx, ly, lr * (1.5 + 0.8 * heat), 0, TAU)); ctx.fill();
     ctx.globalAlpha = 1;
   }
-  // the pod and its feet squash down on the kick (anchored at the feet)
-  const R = s * 0.38, py = s * 0.17, fy = py + R * 0.92;
-  ctx.save();
-  ctx.translate(0, fy); ctx.scale(1 + 0.1 * kick, 1 - 0.13 * kick); ctx.translate(0, -fy);
-  for (const sx of [-1, 1]) { path(() => ctx.ellipse(sx * R * 0.55, fy, R * 0.36, R * 0.2, 0, 0, TAU)); fillLine(CN.foot); }
-  const pod = () => path(() => ctx.arc(0, py, R, 0, TAU));
-  pod(); ctx.fillStyle = CN.pod[1]; ctx.fill();
-  ctx.save(); pod(); ctx.clip();
-  path(() => ctx.arc(-R * 0.12, py - R * 0.14, R * 0.94, 0, TAU)); ctx.fillStyle = CN.pod[0]; ctx.fill();
-  path(() => ctx.ellipse(-R * 0.42, py - R * 0.5, R * 0.26, R * 0.13, -0.6, 0, TAU)); ctx.fillStyle = CN.pod[2]; ctx.fill();
-  const by = py + R * 0.38, bh = R * 0.34; // the gold belt with the shot lights
-  ctx.fillStyle = CN.gold[0]; ctx.fillRect(-R, by - bh / 2, R * 2, bh);
-  ctx.fillStyle = CN.gold[1]; ctx.fillRect(-R, by + bh * 0.18, R * 2, bh * 0.32);
-  ctx.strokeStyle = L; ctx.lineWidth = lw * 0.8; ctx.beginPath(); ctx.moveTo(-R, by - bh / 2); ctx.lineTo(R, by - bh / 2); ctx.moveTo(-R, by + bh / 2); ctx.lineTo(R, by + bh / 2); ctx.stroke();
-  ctx.restore();
-  pod(); ctx.strokeStyle = L; ctx.lineWidth = lw; ctx.stroke();
-  if (shots >= 0) for (let i = 0; i < 3; i++) {
-    const x = (i - 1) * R * 0.5, on = i < shots, r = R * 0.14;
-    path(() => ctx.arc(x, by, r, 0, TAU)); fillLine(on ? '#ff3b2f' : '#5a1a12', lw * 0.7);
-    if (on) { ctx.fillStyle = '#ffd0c0'; path(() => ctx.arc(x - r * 0.3, by - r * 0.3, r * 0.35, 0, TAU)); ctx.fill(); }
+  // the mount: a squat bolted plinth, wider at the foot; it settles a touch on the kick
+  const t0 = s * 0.1, b0 = s * 0.5, wt = s * 0.26, wb = s * 0.44;
+  ctx.save(); ctx.translate(0, b0); ctx.scale(1, 1 - 0.04 * kick); ctx.translate(0, -b0);
+  path(() => { ctx.moveTo(-wt, t0); ctx.lineTo(wt, t0); ctx.lineTo(wb, b0); ctx.lineTo(-wb, b0); ctx.closePath(); }); fillLine(CN.gm[1]);
+  path(() => { ctx.moveTo(-wt * 0.86, t0 + s * 0.02); ctx.lineTo(wt * 0.86, t0 + s * 0.02); ctx.lineTo(wb * 0.88, b0 - s * 0.06); ctx.lineTo(-wb * 0.88, b0 - s * 0.06); ctx.closePath(); }); ctx.fillStyle = CN.gm[0]; ctx.fill();
+  ctx.fillStyle = CN.gm[2]; ctx.fillRect(-wt * 0.86, t0 + s * 0.02, wt * 1.72, s * 0.025); // its lit top edge
+  rr(ctx, -wb - s * 0.04, b0 - s * 0.06, (wb + s * 0.04) * 2, s * 0.07, s * 0.02); fillLine(CN.gm[1], lw * 0.8); // the foot plate
+  for (const bx of [-1, 1]) { path(() => ctx.arc(bx * wb * 0.82, b0 - s * 0.025, s * 0.02, 0, TAU)); ctx.fillStyle = CN.gm[2]; ctx.fill(); } // its bolts
+  if (shots >= 0) for (let i = 0; i < 3; i++) { // three energy cells: one goes dark with each shot
+    const on = i < shots, cx = (i - 1) * s * 0.11, cy = t0 + s * 0.14, cw = s * 0.06, ch = s * 0.16;
+    rr(ctx, cx - cw / 2, cy, cw, ch, cw * 0.4); fillLine(on ? '#1a0806' : '#0e1218', lw * 0.6);
+    if (on) { const k = 0.75 + 0.25 * Math.sin(t * 5 + i * 1.3); rr(ctx, cx - cw * 0.3, cy + ch * 0.12, cw * 0.6, ch * 0.76, cw * 0.25); ctx.fillStyle = mixHex('#c8261a', '#ff8a6a', k * 0.6 + heat * 0.4); ctx.fill(); }
   }
   ctx.restore();
-  // the barrel turns on the cap; it kicks back along itself
+  // the barrel turns on the hub; it recoils along itself
   ctx.save();
   ctx.rotate(aim);
   if (c < 0) ctx.scale(1, -1); // pointing left: keep the light on top
-  ctx.translate(-kick * s * 0.2, 0);
-  const x0 = s * 0.08, x1 = s * 0.72, h0 = s * 0.21, h1 = s * 0.195;
-  const barrel = () => path(() => { ctx.moveTo(x0, -h0); ctx.lineTo(x1, -h1); ctx.lineTo(x1, h1); ctx.lineTo(x0, h0); ctx.closePath(); });
-  barrel(); ctx.fillStyle = CN.ivy[0]; ctx.fill();
-  ctx.save(); barrel(); ctx.clip();
-  ctx.fillStyle = CN.ivy[1]; ctx.fillRect(x0, h0 * 0.3, x1, h0);
-  ctx.fillStyle = CN.ivy[2]; ctx.fillRect(x0 + s * 0.08, -h0 * 0.68, s * 0.5, h0 * 0.28);
-  if (heat > 0.05) { ctx.globalAlpha = 0.5 * heat; ctx.fillStyle = '#ff7a4a'; ctx.fillRect(s * 0.5, -h0, s * 0.3, h0 * 2); ctx.globalAlpha = 1; } // it warms toward the muzzle
-  ctx.restore();
-  barrel(); ctx.strokeStyle = L; ctx.lineWidth = lw; ctx.stroke();
-  for (const bx of [0.34, 0.56]) { // two gold bands
-    const hb = s * (0.235 - bx * 0.03);
-    path(() => ctx.roundRect ? ctx.roundRect(s * bx - s * 0.045, -hb, s * 0.09, hb * 2, s * 0.025) : ctx.rect(s * bx - s * 0.045, -hb, s * 0.09, hb * 2)); fillLine(CN.gold[0], lw * 0.85);
-    ctx.fillStyle = CN.gold[2]; ctx.fillRect(s * bx - s * 0.022, -hb * 0.8, s * 0.044, hb * 0.35);
+  ctx.translate(-back, 0);
+  // the slim barrel first (the breech and coils sit over it)
+  const bh = s * 0.07, bx0 = s * 0.36, bx1 = s * 0.84;
+  rr(ctx, bx0, -bh, bx1 - bx0, bh * 2, bh * 0.4); fillLine(CN.gm[0]);
+  ctx.fillStyle = CN.gm[2]; ctx.fillRect(bx0 + s * 0.02, -bh * 0.7, bx1 - bx0 - s * 0.04, bh * 0.35);
+  ctx.fillStyle = CN.gm[1]; ctx.fillRect(bx0 + s * 0.02, bh * 0.25, bx1 - bx0 - s * 0.04, bh * 0.45);
+  for (const cx of [0.52, 0.66]) { // two copper focusing coils
+    const ch = s * 0.105, cw = s * 0.07; rr(ctx, s * cx - cw / 2, -ch, cw, ch * 2, s * 0.018); fillLine(CN.cu[0], lw * 0.85);
+    ctx.strokeStyle = CN.cu[1]; ctx.lineWidth = lw * 0.5; for (let k = 1; k < 3; k++) { const x = s * cx - cw / 2 + (cw * k) / 3; ctx.beginPath(); ctx.moveTo(x, -ch * 0.85); ctx.lineTo(x, ch * 0.85); ctx.stroke(); }
+    ctx.fillStyle = CN.cu[2]; ctx.fillRect(s * cx - cw * 0.35, -ch * 0.82, cw * 0.7, ch * 0.22);
+    if (heat > 0.3) { ctx.globalAlpha = 0.5 * (heat - 0.3); ctx.fillStyle = '#ff6a3a'; ctx.fillRect(s * cx - cw / 2, -ch, cw, ch * 2); ctx.globalAlpha = 1; }
   }
-  // the flared muzzle and its crystal
-  const m0 = s * 0.7, m1 = s * 0.93, mh = s * 0.3;
-  path(() => { ctx.moveTo(m0, -h1 - s * 0.02); ctx.quadraticCurveTo(s * 0.86, -h1, m1, -mh); ctx.lineTo(m1, mh); ctx.quadraticCurveTo(s * 0.86, h1, m0, h1 + s * 0.02); ctx.closePath(); }); fillLine(CN.gold[0]);
-  ctx.save(); path(() => { ctx.moveTo(m0, s * 0.03); ctx.lineTo(m1, s * 0.08); ctx.lineTo(m1, mh); ctx.quadraticCurveTo(s * 0.86, h1, m0, h1 + s * 0.02); ctx.closePath(); }); ctx.fillStyle = CN.gold[1]; ctx.fill(); ctx.restore();
-  ctx.fillStyle = CN.gold[2]; path(() => ctx.ellipse(s * 0.84, -s * 0.15, s * 0.05, s * 0.022, -0.5, 0, TAU)); ctx.fill();
-  path(() => ctx.ellipse(m1, 0, s * 0.06, mh, 0, 0, TAU)); fillLine(CN.gold[1], lw * 0.85);
-  const cx = m1 - s * 0.01; // the crystal: a fat faceted gem, dark red cold, red when charged, white-hot as it fires
-  path(() => ctx.arc(cx, 0, lr, 0, TAU)); fillLine(mixHex('#7a1208', '#ff3b24', heat * 1.5));
-  path(() => { ctx.moveTo(cx - lr * 0.55, -lr * 0.2); ctx.lineTo(cx - lr * 0.1, -lr * 0.62); ctx.lineTo(cx + lr * 0.5, -lr * 0.25); ctx.lineTo(cx + lr * 0.3, lr * 0.42); ctx.lineTo(cx - lr * 0.35, lr * 0.38); ctx.closePath(); });
-  ctx.fillStyle = mixHex('#b02814', '#fff6ee', heat > 0.75 ? 1 : heat * 0.9); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.85)'; path(() => ctx.ellipse(cx - lr * 0.38, -lr * 0.42, lr * 0.2, lr * 0.11, -0.6, 0, TAU)); ctx.fill();
+  // the emitter ring at the muzzle, and its lens
+  const ex = s * 0.84, eh = s * 0.13;
+  path(() => { ctx.moveTo(ex - s * 0.03, -bh * 1.1); ctx.lineTo(ex + s * 0.06, -eh); ctx.lineTo(ex + s * 0.1, -eh); ctx.lineTo(ex + s * 0.1, eh); ctx.lineTo(ex + s * 0.06, eh); ctx.lineTo(ex - s * 0.03, bh * 1.1); ctx.closePath(); }); fillLine(CN.gm[1]);
+  ctx.fillStyle = CN.gm[2]; ctx.fillRect(ex + s * 0.02, -eh * 0.8, s * 0.06, eh * 0.22);
+  const cx = s * 0.95; // the lens: dark red cold, red when charged, white-hot as it fires
+  path(() => ctx.arc(cx, 0, lr, 0, TAU)); fillLine(mixHex('#5a0e08', '#ff3b24', heat * 1.5), lw * 0.9);
+  path(() => ctx.arc(cx, 0, lr * 0.55, 0, TAU)); ctx.fillStyle = mixHex('#9a2010', '#fff6ee', heat > 0.75 ? 1 : heat * 0.9); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.8)'; path(() => ctx.ellipse(cx - lr * 0.35, -lr * 0.4, lr * 0.22, lr * 0.11, -0.6, 0, TAU)); ctx.fill();
+  // the breech: a finned housing behind the barrel; its vents glow with the charge
+  const hx0 = s * 0.02, hx1 = s * 0.42, hh = s * 0.15;
+  rr(ctx, hx0, -hh, hx1 - hx0, hh * 2, s * 0.05); fillLine(CN.gm[0]);
+  ctx.fillStyle = CN.gm[2]; ctx.fillRect(hx0 + s * 0.05, -hh * 0.78, hx1 - hx0 - s * 0.1, hh * 0.22);
+  ctx.fillStyle = CN.gm[1]; ctx.fillRect(hx0 + s * 0.05, hh * 0.45, hx1 - hx0 - s * 0.1, hh * 0.35);
+  for (let k = 0; k < 4; k++) { const vx = s * (0.2 + k * 0.05); rr(ctx, vx - s * 0.014, -hh * 0.42, s * 0.028, hh * 0.84, s * 0.012); ctx.fillStyle = hot(heat * (0.6 + 0.4 * Math.sin(t * 8 + k))); ctx.fill(); }
   ctx.restore();
-  // the swivel cap with its face: eyes on where it aims, squeezed shut as it fires
-  const cr = s * 0.25;
-  path(() => ctx.arc(0, 0, cr, 0, TAU)); ctx.fillStyle = CN.pod[1]; ctx.fill();
-  path(() => ctx.arc(-cr * 0.1, -cr * 0.12, cr * 0.86, 0, TAU)); ctx.fillStyle = CN.pod[0]; ctx.fill();
-  path(() => ctx.ellipse(-cr * 0.45, -cr * 0.55, cr * 0.22, cr * 0.11, -0.6, 0, TAU)); ctx.fillStyle = CN.pod[2]; ctx.fill();
-  path(() => ctx.arc(0, 0, cr, 0, TAU)); ctx.strokeStyle = L; ctx.lineWidth = lw; ctx.stroke();
-  const ex = c * cr * 0.22, ey = sn * cr * 0.16 + cr * 0.05, squint = kick > 0.25;
-  for (const sx of [-1, 1]) {
-    const x = ex + sx * cr * 0.38, y = ey;
-    if (squint) { ctx.strokeStyle = L; ctx.lineWidth = lw * 1.1; path(() => { ctx.moveTo(x - sx * cr * 0.16, y - cr * 0.15); ctx.lineTo(x + sx * cr * 0.1, y); ctx.lineTo(x - sx * cr * 0.16, y + cr * 0.15); }); ctx.stroke(); continue; }
-    path(() => ctx.ellipse(x, y, cr * 0.25, cr * 0.31, 0, 0, TAU)); fillLine('#fffdf6', lw * 0.8);
-    const blink = (t + 0.3) % 3.7 < 0.12;
-    if (blink) { ctx.fillStyle = CN.pod[0]; path(() => ctx.ellipse(x, y, cr * 0.27, cr * 0.33, 0, 0, TAU)); ctx.fill(); ctx.strokeStyle = L; ctx.lineWidth = lw * 0.9; path(() => { ctx.moveTo(x - cr * 0.2, y); ctx.lineTo(x + cr * 0.2, y); }); ctx.stroke(); continue; }
-    const qx = x + c * cr * 0.1, qy = y + sn * cr * 0.13;
-    ctx.fillStyle = '#1e1008'; path(() => ctx.arc(qx, qy, cr * 0.15, 0, TAU)); ctx.fill();
-    ctx.fillStyle = '#fff'; path(() => ctx.arc(qx - cr * 0.05, qy - cr * 0.06, cr * 0.055, 0, TAU)); ctx.fill();
-  }
+  // the turret hub: a heavy ring with a sensor lens that tracks the aim
+  const cr = s * 0.17;
+  path(() => ctx.arc(0, 0, cr, 0, TAU)); fillLine(CN.hub[1]);
+  path(() => ctx.arc(0, 0, cr * 0.78, 0, TAU)); ctx.fillStyle = CN.hub[0]; ctx.fill();
+  ctx.strokeStyle = CN.hub[2]; ctx.lineWidth = lw * 0.8; path(() => ctx.arc(0, 0, cr * 0.78, Math.PI * 1.05, Math.PI * 1.6)); ctx.stroke();
+  for (let k = 0; k < 4; k++) { const a = (k / 4) * TAU + Math.PI / 4; path(() => ctx.arc(Math.cos(a) * cr * 0.6, Math.sin(a) * cr * 0.6, s * 0.015, 0, TAU)); ctx.fillStyle = CN.hub[1]; ctx.fill(); }
+  const sx = c * cr * 0.22, sy = sn * cr * 0.22, sr = cr * 0.26;
+  path(() => ctx.arc(sx, sy, sr, 0, TAU)); fillLine('#140608', lw * 0.7);
+  path(() => ctx.arc(sx, sy, sr * 0.55, 0, TAU)); ctx.fillStyle = mixHex('#b01e10', '#ff9070', 0.4 + 0.6 * Math.max(heat, 0.5 + 0.5 * Math.sin(t * 3))); ctx.fill();
   if (heat > 0.8 && kick > 0.15) { // the shot: a white-hot star on the crystal
     ctx.fillStyle = '#fffaf0'; ctx.globalAlpha = Math.min(1, kick * 1.5);
     path(() => { for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + t * 3, r = i % 2 ? lr * 0.6 : lr * 1.5; ctx.lineTo(lx + Math.cos(a) * r, ly + Math.sin(a) * r); } ctx.closePath(); }); ctx.fill();
@@ -432,7 +420,7 @@ export function drawLaserBeak(ctx, s, heat, rec, t, aim = 0, shots = 3, puff = 0
       ctx.globalAlpha = 0.75 * (1 - q) * (q > 0 ? 1 : 0);
       ctx.fillStyle = i === 1 ? '#c9c0b8' : '#e8e2dc';
       path(() => ctx.arc(lx + c * lr * (0.4 + q * 1.4) + (i - 1) * lr * 0.9, ly + sn * lr * (0.4 + q * 1.4) - q * s * 0.45 - i * lr * 0.3, r, 0, TAU)); ctx.fill();
-      ctx.strokeStyle = 'rgba(74,36,16,0.45)'; ctx.lineWidth = lw * 0.6; ctx.stroke();
+      ctx.strokeStyle = 'rgba(20,24,30,0.35)'; ctx.lineWidth = lw * 0.6; ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }

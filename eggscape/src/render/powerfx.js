@@ -240,6 +240,14 @@ const FX = {
     twinkle(ctx, sx, sy, 0.2 * fl, '#ffb347'); twinkle(ctx, sx, sy, 0.11 * fl, '#fff3b0');
     for (let i = 0; i < 3; i++) { const x = sx - 0.35 - i * 0.16 - u * 0.2; ctx.globalAlpha *= 1; line(ctx, [[x + 0.07, sy + 0.12], [x, sy + 0.2], [x + 0.07, sy + 0.28]], 3 * px, 'rgba(255,240,200,0.8)'); }
   },
+  // LASER CANNON booster (2026-12-14): red sparks rush in to a point and a charge ring snaps shut on it, a lens flash
+  chargeup(ctx, E, u, px) {
+    const k = out3(Math.min(1, u / 0.6)), n = low() ? 6 : 10;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + 0.4, r0 = 1.3 - 1.1 * k, r1 = r0 + 0.28 * (1 - k); line(ctx, [[Math.cos(a) * r0, Math.sin(a) * r0], [Math.cos(a) * r1, Math.sin(a) * r1]], 4 * px, '#ff5a3c'); }
+    ctx.strokeStyle = '#ff3b24'; ctx.lineWidth = 5 * px; ctx.beginPath(); ctx.arc(0, 0, 0.75 - 0.45 * k, 0, TAU * Math.min(1, u / 0.5)); ctx.stroke();
+    if (u > 0.5) { const f = 1 - (u - 0.5) / 0.5; twinkle(ctx, 0, 0, 0.45 * f, '#ffb08a'); twinkle(ctx, 0, 0, 0.22 * f, '#fff6ee'); }
+  },
   // REWIND: clock hands sweep backwards, ghosts of the hand trailing behind them
   clockhands(ctx, E, u, px) {
     const g = 1.6 * back(u / 0.2), m = Math.PI / 2 + out3(u) * TAU * 1.25, h = Math.PI / 2 + out3(u) * TAU * 0.3;
@@ -404,6 +412,7 @@ export const PFX = {
   'boost:nest': R('start', 'weave', 0.6, [['gear_whir', 0.9, 0.5], ['cluck', 1.3, 0.6]]),
   'boost:snips': R('stkSnip', 'shears', 0.7, [['thorn_snap', 1.5, 0.55]], { ext: ['render/premium.js', 'function shears'] }), // (already its own: shears close on each thorn; its sound is main.js EVENT_SFX)
   'boost:scare': R('start', 'straw', 0.6, [['wood_break', 1.5, 0.5], ['wing_bat', 0.7, 0.6]]),
+  'boost:laser': R('start', 'chargeup', 0.55, [['steel_on', 1.1, 0.7], ['fire_ignite', 1.4, 0.4]]), // 2026-12-14 the laser cannon start booster (its shot is the laser orb's own power)
   // helpers (ITEM_ORDER): the rooster's crow is its own sound wave (render/allies.js soundRings)
   'helper:ally': R('allyCrow', 'crowWave', 0.75, [['crow_old', 1, 1]], { ext: ['render/allies.js', 'soundRings'] }),
   // the egg skins' powers (sim/perks.js 'perk', main.js perkBeat)

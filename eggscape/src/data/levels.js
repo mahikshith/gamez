@@ -563,13 +563,12 @@ export const CORE = [
     ],
   },
   {
-    id: 102, theme: "lab", name: "Square One", eggs: 3, target: 2, time: 85, spacing: 1.05, material: "metal", nest: {w: 2.7}, bonus: {kind: "turns", n: 15}, shape: "square", spider: {ring: 2, delay: 4}, tip: "A webbed egg rides its ring: turn it over another gap. The iron shell tears webs and smashes thorns.", orbs: [{type: "iron", ch: 1, a: -171},{type: "fire_red", ch: 3, a: -47}], seed: 364280, world: 10, intro: {title: "Shape Lab", cw: "spider", line: "Square vaults: eggs rest on flat sides and slide at corners. The clockwork spider crawls to a gap and webs it shut; slip an egg past while it spins."},
+    id: 102, theme: "lab", name: "Square One", eggs: 3, target: 2, time: 110, spacing: 1.05, material: "metal", nest: {w: 2.7}, bonus: {kind: "turns", n: 18}, shape: "square", spider: {ring: 2, delay: 4}, tip: "A webbed egg rides its ring: turn it over another gap. The iron shell tears webs and smashes thorns.", orbs: [{type: "iron", ch: 1, a: 131},{type: "fire_red", ch: 3, a: 101}], seed: 364294, world: 10, intro: {title: "Shape Lab", cw: "spider", line: "Square vaults: eggs rest on flat sides and slide at corners. The clockwork spider crawls to a gap and webs it shut; slip an egg past while it spins."},
     rings: [
-      {gaps: [{a: 178}], thorns: [{a: 34, n: 2}]},
-      {gaps: [{a: 98, x: 2},{a: -38}], thorns: [{a: 67, n: 1},{a: -162, n: 1}], pads: [{a: -107, len: 1.43}]},
-      {gaps: [{a: 60},{a: -159}], thorns: [{a: -26, n: 3},{a: 98, n: 2}], pads: [{a: -70, len: 1.72}]},
-      {gaps: [{a: 129, vine: 1},{a: -33}], thorns: [{a: 11, n: 1},{a: -75, n: 1, side: "out", h: 0.26}], pads: [{a: -169, len: 1.89}]},
-      {gaps: [{a: 164, x: 3, len: 0.7},{a: 41}], thorns: [{a: 125, n: 2}], pads: [{a: -149, len: 1.69}]},
+      {gaps: [{a: 76}], thorns: [{a: -1, n: 1}]},
+      {gaps: [{a: 176, x: 2},{a: -22}], thorns: [{a: 93, n: 1},{a: -146, n: 1}], pads: [{a: 37, len: 1.12}]},
+      {gaps: [{a: 134},{a: 24}], thorns: [{a: 64, n: 3},{a: -165, n: 3}], pads: [{a: -90, len: 1.71}]},
+      {gaps: [{a: 68, x: 3, len: 0.7, vine: 1},{a: -19}], thorns: [{a: 22, n: 1},{a: 139, n: 1, side: "out", h: 0.26},{a: 99, n: 1, side: "out", h: 0.26}], pads: [{a: -168, len: 1.16}]},
     ],
   },
   {
@@ -593,13 +592,12 @@ export const CORE = [
     ],
   },
   {
-    id: 105, theme: "lab", name: "Jack in the Box", eggs: 3, target: 2, time: 80, spacing: 1.05, material: "metal", nest: {w: 2.8}, bonus: {kind: "time", s: 70}, shape: "square", spider: {ring: 3, delay: 6}, tip: "Bounce an egg off the jack to jump a webbed gap.", orbs: [{type: "iron", ch: 2, a: -121},{type: "shrink", ch: 1, a: 174}], jack: [{ch: 1, a: -106},{ch: 3, a: 47}], seed: 1251206, world: 10,
+    id: 105, theme: "lab", name: "Jack in the Box", eggs: 3, target: 2, time: 115, spacing: 1.05, material: "metal", nest: {w: 2.8}, bonus: {kind: "time", s: 100}, shape: "square", spider: {ring: 3, delay: 6}, tip: "Bounce an egg off the jack to jump a webbed gap.", orbs: [{type: "iron", ch: 2, a: 146},{type: "shrink", ch: 1, a: 130}], jack: [{ch: 1, a: 113},{ch: 3, a: 163}], seed: 1251203, world: 10,
     rings: [
-      {gaps: [{a: 144}], thorns: [{a: -170, n: 2}]},
-      {gaps: [{a: 86, x: 2},{a: -135}], thorns: [{a: 20, n: 2},{a: 165, n: 1}], pads: [{a: -37, len: 1.01}]},
-      {gaps: [{a: -22},{a: 141}], thorns: [{a: 56, n: 3},{a: -156, n: 2}], pads: [{a: -70, len: 1.76}]},
-      {gaps: [{a: -163, x: 3, len: 0.7},{a: 81}], thorns: [{a: 20, n: 2},{a: 123, n: 1}], pads: [{a: 176, len: 1.63}]},
-      {gaps: [{a: 32},{a: 132}], thorns: [{a: 107, n: 1}], pads: [{a: -23, len: 1.14}]},
+      {gaps: [{a: -171}], thorns: [{a: -4, n: 1}]},
+      {gaps: [{a: 83, x: 2},{a: -141}], thorns: [{a: -6, n: 2},{a: 166, n: 1}], pads: [{a: -74, len: 1.15}]},
+      {gaps: [{a: 152},{a: -28}], thorns: [{a: 18, n: 2},{a: -170, n: 3}], pads: [{a: -55, len: 1.7}]},
+      {gaps: [{a: 67, x: 3, len: 0.7},{a: -167}], thorns: [{a: -8, n: 1},{a: 127, n: 2},{a: -68, n: 1, side: "out", h: 0.26}], pads: [{a: -143, len: 1.28}]},
     ],
   },
   {

@@ -173,6 +173,7 @@ export function drawBoosterIcon(ctx, id, cx, cy, s, t = 0) {
   ctx.scale(s, s); // draw in unit space: roughly -0.5..0.5
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  if (id === 'laser') { drawOrb(ctx, 'laser', 0, 0, 0.42, t, true); ctx.restore(); return; } // 2026-12-14 the laser cannon booster: the game's own orb
   const lw = (px) => px; // unit-space line widths
   if (id === 'stone') {
     eggPath(ctx, 0.64, 0.86);

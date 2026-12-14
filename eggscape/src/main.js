@@ -1907,9 +1907,10 @@ async function press(id) {
     case 'stk:gotit': { const id = G.stkCard; save.strikeSeen = { ...(save.strikeSeen || {}) }; for (const S of strikesOpen()) if (S.id !== DR.trialChick(save)) save.strikeSeen[S.id] = 1; /* a chick on free try still gets its own card when it really joins */ if (id) { G.stkSel = { lid: G.level.id, id }; stkEquipNow(); } G.stkCard = null; persist(); break; }
     case 'beam:mirror': if (G.screen === 'play' && G.sim && G.sim.beams && ((G.mirrorN | 0) > 0 || ((save.wallet.tickets || {}).mirror || 0) > 0) && G.sim.beamMirror()) { if ((G.mirrorN | 0) > 0) G.mirrorN--; else { const w = E.useTicket(save.wallet, 'mirror'); if (w) { save.wallet = w; persist(); } } } break; // 2026-12-12 the Mirror Shield (2026-12-13: then the spares won on the Lucky Spin)
     case 'tool:laser': { // 2026-12-13 the Laser cannon won on the Lucky Spin: the orb's own power, fired from the bag
-      const sim = G.sim; if (G.screen !== 'play' || !sim || sim.state !== 'play' || !(((save.wallet.tickets || {}).laser || 0) > 0) || sim.p2.laser > 0) break;
+      const sim = G.sim; if (G.screen !== 'play' || !sim || sim.state !== 'play' || !(((save.wallet.tickets || {}).laser || 0) + laserFree() > 0) || sim.p2.laser > 0) break;
       const egg = sim.aliveEggs().find((e) => !e.saved && !e.chick) || sim.aliveEggs()[0]; if (!egg) break;
-      const w = E.useTicket(save.wallet, 'laser'); if (!w) break; save.wallet = w; persist();
+      if (laserFree()) G.laserRun = G.run; // (the start booster's shot goes first)
+      else { const w = E.useTicket(save.wallet, 'laser'); if (!w) break; save.wallet = w; persist(); }
       sim.p2Take(egg, 'laser'); audio.play('power_pickup', { vol: 0.8, pitch: 1.1 }); break;
     }
     case 'ally': {
@@ -12124,8 +12125,9 @@ function zoomWanted() {
 // The first time a beam charges while a mirror is in hand, a finger taps it and a bubble says "Block it!".
 // 2026-12-13 the Laser cannon from the bag (a Lucky Spin prize): its button next in the bottom-left row while one is held,
 // in any level; only where the row has room before the zoom buttons (never over them)
+const laserFree = () => (G.boost && G.boost.laser && G.laserRun !== G.run ? 1 : 0); // 2026-12-14 the Laser cannon start booster: one free shot this run (used: G.laserRun = G.run)
 function drawLaserBtn() {
-  const sim = G.sim, held = (save.wallet.tickets || {}).laser || 0; if (!sim || held <= 0 || G.li < 0) return;
+  const sim = G.sim, held = ((save.wallet.tickets || {}).laser || 0) + laserFree(); if (!sim || held <= 0 || G.li < 0) return;
   const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u, k = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0) + (sim.beams && sim.beams.length ? 1 : 0);
   const x = ui.A.x + pad + k * (bs + gap), y = G.zb.bot, nz = G.zm != null ? 3 : 2, zl = side || !zoomWanted() ? ui.A.x1 - pad : ui.A.x1 - pad - bs * nz - gap * (nz - 1);
   if (x + bs > zl - gap) return;
@@ -18881,7 +18883,7 @@ function luckyPick(id, take) { // a tap on a power shows what it does; PLAY (or 
   audio.play('power_pickup', { vol: 0.7 }); buzz('settle');
 }
 // what each power does, in six words at most (the page may carry twelve: its name, the power's, this line)
-const LUCKY_LINE = { stone: 'A stone shell for 8 s', golden: 'Survives one thorn hit', time: '15 more seconds', sponge: 'A soft first drop', nest: 'A wider basket', snips: 'No thorns at the start', scare: 'Villains stay away 6 s' };
+const LUCKY_LINE = { stone: 'A stone shell for 8 s', golden: 'Survives one thorn hit', time: '15 more seconds', sponge: 'A soft first drop', nest: 'A wider basket', snips: 'No thorns at the start', scare: 'Villains stay away 6 s', laser: 'A laser cannon shot' };
 const LUCKY_PICK_T = 0.95; // s from the tap on a power to the next vault's card
 function luckyTick() { const R = G.lucky; if (G.screen !== 'lucky' || !R) return; if (R.pick && !R.left && G.t - R.pick.t0 >= (save.calm ? 0.3 : LUCKY_PICK_T)) { R.left = true; startLevel(-3); } if (R.mode === 'end' && R.shown && !G.got && !land.busy()) luckyDone(); }
 // the run is over (a loss, a vault left in play, or the fifth win): the chest is his, whatever it holds

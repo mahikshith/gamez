@@ -123,8 +123,8 @@ const F = M.FAUCETS, day = '2026-12-04';
   let n = 0, d = new Date(Date.UTC(2026, 0, 1)); const seen = [];
   for (let i = 0; i < 365; i++, d = new Date(d.getTime() + 864e5)) { const k = d.toISOString().slice(0, 10), c = E.dailyChest(k).charges; n += c; seen.push(c === E.dailyChest(k).charges); }
   ok(F.dailyChest.chargeEvery === 3 && n >= 90 && n <= 155 && seen.every(Boolean), `a year of daily chests: ${n} Chick Charges (about one day in three, the same for everyone on a date; it was 1 or 2 every day)`);
-  const all = { ...E.defaultWallet(), sampled: E.BOOSTER_ORDER.slice() };
-  ok(E.BOOSTER_ORDER.length === 8 && E.sampleFor(all, day).over && E.claimSample(all, day) === null, 'the free sample ends after the eight first tastes (no daily video booster after)');
+  const all = { ...E.defaultWallet(), sampled: E.BOOSTER_ORDER.filter((b) => b !== 'laser') };
+  ok(E.BOOSTER_ORDER.filter((b) => b !== 'laser').length === 8 && /* 2026-12-14: the laser cannon booster came later, not a taste */ E.sampleFor(all, day).over && E.claimSample(all, day) === null, 'the free sample ends after the eight first tastes (no daily video booster after)');
   ok(/!\(t\.key === 'free:sample' && S\.over\)/.test(readFileSync(new URL('../src/ui/store.js', import.meta.url), 'utf8')), 'the shop shows no sample tile once it is over');
 }
 // ---- C10. the never-shops player: his purse before and after, and the draft's proof line (7.3)

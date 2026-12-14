@@ -59,7 +59,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   const full = W({ coins: 4999, owned: { golden: E.MAX_OWNED } });
   ok(E.kitFull(full, 'time') && E.buyKit(full, 'time') === null && E.kitFull(full, 'toolbox') && !E.kitFull(full, 'rescue'), 'a part at the max: that kit is Full, all or nothing');
   const tb = E.buyKit(W({ coins: E.kitPrice('toolbox') }), 'toolbox');
-  ok(tb && tb.coins === 0 && E.BOOSTER_ORDER.every((b) => E.ownedCount(tb, b) === 1), 'toolbox: one of every boost');
+  ok(tb && tb.coins === 0 && E.BOOSTER_ORDER.every((b) => E.ownedCount(tb, b) === (b === 'laser' ? 0 : 1)), 'toolbox: one of every boost but the laser cannon (2026-12-14: added later, the kit keeps its eight and its price)');
 }
 
 // ---- sets

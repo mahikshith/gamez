@@ -39,6 +39,26 @@ function addCreep(L, ri, o = {}) {
   ring.creep = { a0: Math.round(mid - len / 2), a1: Math.round(mid + len / 2), v: o.v || 0.35, rest: o.rest || 1.6, delay: o.delay ?? 4, ...(o.baby ? { baby: 1 } : {}) };
   return true;
 }
+// 2026-12-14 (mykee on 0.8.34, level 21: "the rings look way too small"; his card: drop the outer ring, re-prove; 17:18:
+// "if we drop outer ring then the level becomes too easy"): a turning square sweeps its corners 1.24 x past its flat
+// sides, so five square rings need a camera 60% further back than five round ones. A square vault keeps four rings, and
+// the fifth ring's hazards move in: its thorns onto the new outer ring (clear of that ring's gaps), which also loses a
+// gap. tools/prove-trail.mjs proves each one again; its clock is set from that proof (the forged records' proof times)
+export const SQUARE_RINGS = 4;
+const SQUARE_TIME = { 'Twin-Gear Foundry': 55 }; // (45 s: the planner's Medium win came in at 46 s with four rings)
+const SQUARE_BOTH_GAPS = new Set(['Square Icefall', 'Frozen Strongroom', 'Twin-Gear Foundry']); // (with one gap the planner lost them on Medium: they keep both, the thorn alone moves in)
+function squareFour(L) {
+  if (!Array.isArray(L.rings) || L.rings.length <= SQUARE_RINGS) return;
+  const cut = L.rings.slice(SQUARE_RINGS), o = { ...L.rings[SQUARE_RINGS - 1] }, gaps = Array.isArray(o.gaps) ? o.gaps : null;
+  L.rings = [...L.rings.slice(0, SQUARE_RINGS - 1), o];
+  if (gaps && gaps.length > 1 && !SQUARE_BOTH_GAPS.has(L.name)) { const plain = gaps.reduce((m, g, i) => ((g.x || 1) <= (gaps[m].x || 1) ? i : m), 0); o.gaps = gaps.filter((_, i) => i !== plain); } // (a plain one goes: a score gap stays)
+  if (o.gear != null && o.gear >= SQUARE_RINGS) delete o.gear;
+  const gA = (Array.isArray(o.gaps) ? o.gaps : []).map((g) => g.a), far = (a) => gA.every((b) => Math.abs((((a - b) % 360) + 540) % 360 - 180) > 28);
+  const moved = cut.flatMap((r) => (Array.isArray(r.thorns) ? r.thorns : [])).filter((t) => far(t.a)).slice(0, 1).map((t) => ({ ...t, n: Math.min(t.n || 1, 2) })); // (one, at most two spikes: Square Icefall with both of its triple clusters moved in was lost on Medium)
+  if (moved.length && Array.isArray(o.thorns ?? [])) o.thorns = [...(o.thorns || []), ...moved];
+  if (L.orbs) L.orbs = L.orbs.filter((q) => (q.ch ?? 0) < SQUARE_RINGS);
+  L.squareCut = cut.length;
+}
 // a dealt trail level: a vault of the road, emptied of its villains (mixLevel), then the trail's own parts
 // spec: { base (road level id), name, shape, creep: [ring, opts], cast, eggs, target, time, drop: [keys], set: {..} }
 export function dealTrail(spec, id) {
@@ -47,11 +67,13 @@ export function dealTrail(spec, id) {
   for (const k of spec.drop || []) delete L[k];
   delete L.bonus; delete L.world;
   if (spec.shape) { L.shape = spec.shape; delete L.portals; } // (a shaped vault's rings stand at other radii: a portal's mouths would not)
+  if (L.shape === 'square') squareFour(L);
   for (const c of spec.creep || []) addCreep(L, c[0], c[1]);
   if (spec.eggs) L.eggs = spec.eggs;
   if (spec.target) L.target = spec.target;
   if (spec.time) L.time = spec.time;
   Object.assign(L, spec.set || {});
+  if (L.squareCut && SQUARE_TIME[L.name]) L.time = SQUARE_TIME[L.name];
   if (spec.addOrbs) L.orbs = [...(L.orbs || []), ...spec.addOrbs]; // 2026-12-13 a power put into the vault (the early laser cannon)
   L.trail = { ...spec.at };
   return L;

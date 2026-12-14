@@ -503,14 +503,14 @@ export const SPECS = [
   //   seam is its way through), rock ({} or {amp, hold, swing}: the whole vault leans and back), spider {ring, delay, every},
   //   beetle {ch, a?, delay, dir}, jack [{ch, a?}] (gen.mjs puts a missing a on free floor of that ring; a jack just short of a gap),
 //   useCombo (the planner's run must fire a power combo).
-  { id: 102, gid: 46, world: 10, theme: 'lab', name: 'Square One', eggs: 3, target: 2, spacing: 1.05, material: 'metal', minMoves: 12, fuseX: 0.75, shape: 'square',
+  { id: 102, gid: 46, world: 10, theme: 'lab', name: 'Square One', eggs: 3, target: 2, spacing: 1.05, material: 'metal', minMoves: 16, fuseX: 0.75, shape: 'square',
     nest: { w: 2.7 }, bonus: { kind: 'turns' }, spider: { ring: 2, delay: 4 },
     orbs: [{ type: 'iron', ch: 1 }, { type: 'fire_red', ch: 3 }],
     intro: { title: 'Shape Lab', cw: 'spider', line: 'Square vaults: eggs rest on flat sides and slide at corners. The clockwork spider crawls to a gap and webs it shut; slip an egg past while it spins.' },
     tip: 'A webbed egg rides its ring: turn it over another gap. The iron shell tears webs and smashes thorns.',
     // boss817 (the level after a boss is a step on): a fifth ring with a Gator Bayou thorn vine (L50) on one gap; fuseX
     // keeps the clock near what it was (100 s, was 60; the plain formula gives 130 for the longer climb)
-    rings: [{ gaps: 1, thorns: 1 }, { gaps: 2, gapX: [2], thorns: 2, size: [1, 2] }, { gaps: 2, thorns: 2, size: [2, 3] }, { gaps: 2, vine: 1, thorns: 2, size: [1, 2] }, { gaps: 2, gapX: [3], thorns: 1, size: [1, 2] }] },
+    rings: [{ gaps: 1, thorns: 1 }, { gaps: 2, gapX: [2], thorns: 2, size: [1, 2] }, { gaps: 2, thorns: 2, size: [2, 3] }, { gaps: 2, gapX: [3], vine: 1, thorns: 3, size: [1, 2] }] }, // 2026-12-14 (mykee: square vaults looked tiny; his card: four rings, as hard as before): the fifth ring's thorn and score gap moved onto the fourth
   { id: 103, gid: 47, world: 10, theme: 'lab', name: 'Hex Works', eggs: 3, target: 2, spacing: 1.05, material: 'metal', minMoves: 3, shape: 'hex',
     nest: { w: 2.7 }, bonus: { kind: 'time' }, beetle: { ch: 2, delay: 3 }, spider: { ring: 4, delay: 12 },
     orbs: [{ type: 'shrink', ch: 1 }, { type: 'iron', ch: 3 }, { type: 'shock', ch: 4 }],
@@ -528,7 +528,7 @@ export const SPECS = [
     nest: { w: 2.8 }, bonus: { kind: 'time' }, spider: { ring: 3, delay: 6 }, jack: [{ ch: 1 }, { ch: 3 }],
     orbs: [{ type: 'iron', ch: 2 }, { type: 'shrink', ch: 1 }],
     tip: 'Bounce an egg off the jack to jump a webbed gap.',
-    rings: [{ gaps: 1, thorns: 1 }, { gaps: 2, gapX: [2], thorns: 2, size: [1, 2] }, { gaps: 2, thorns: 2, size: [2, 3] }, { gaps: 2, gapX: [3], thorns: 2, size: [1, 2] }, { gaps: 2, thorns: 1, size: [1, 2] }] },
+    rings: [{ gaps: 1, thorns: 1 }, { gaps: 2, gapX: [2], thorns: 2, size: [1, 2] }, { gaps: 2, thorns: 2, size: [2, 3] }, { gaps: 2, gapX: [3], thorns: 3, size: [1, 2] }] }, // 2026-12-14 (mykee: square vaults looked tiny; his card: four rings, as hard as before): the fifth ring's thorn moved onto the fourth
   { id: 110, gid: 49, world: 10, theme: 'lab', name: 'Rocking Lab', eggs: 3, target: 2, spacing: 1.05, material: 'metal', minMoves: 4, useCombo: true, shape: 'square', rock: {},
     nest: { w: 3.1 }, bonus: { kind: 'time' }, spider: { ring: 2, delay: 8 }, beetle: { ch: 1, delay: 5 }, jack: [{ ch: 3 }],
     orbs: [{ type: 'shrink', ch: 0, a: -100 }, { type: 'iron', ch: 0, a: -80 }, { type: 'spin', ch: 3, a: 90 }], // the combo fires at the start: a demo
