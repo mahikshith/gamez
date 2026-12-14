@@ -2328,10 +2328,10 @@ export function compareOk(wallet) { return iapAvailable(wallet, 'eggscape_collec
 export function drawCompareFab(ui, ctx, A, s, t, T) {
   const k = ui.calm ? 1 : backOut((T - 0.9) / 0.4); if (k <= 0.01) return null;
   // 2026-12-14 (mykee 08:16: people miss it "because of its color or because of its dimension. Make it a bit bigger"):
-  // hot magenta (was gold on the gold Coop card), 190 x 60 (was 150 x 50), a soft glow breathing round it
+  // bright teal (was gold on the gold Coop card; 09:08 not pink), 190 x 60 (was 150 x 50), a soft glow breathing round it
   const h = Math.max(52, 60 * s), w = Math.min(190 * s, A.w * 0.5), x = A.x + A.w - w - 14 * s, y = A.y + A.h - h - 18 * s - (ui.calm ? 0 : Math.sin(t * 2.2) * 2 * s);
   ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + h / 2));
-  if (!ui.calm) { const g = 0.5 + 0.5 * Math.sin(t * 3.1); ctx.save(); ctx.globalAlpha *= 0.28 + 0.22 * g; ctx.shadowColor = '#ff5fd0'; ctx.shadowBlur = (14 + 10 * g) * s; ui.roundRect(x, y, w, h, h / 2); ctx.fillStyle = '#ff7ad9'; ctx.fill(); ctx.restore(); }
+  if (!ui.calm) { const g = 0.5 + 0.5 * Math.sin(t * 3.1); ctx.save(); ctx.globalAlpha *= 0.28 + 0.22 * g; ctx.shadowColor = '#3ef0d8'; ctx.shadowBlur = (14 + 10 * g) * s; ui.roundRect(x, y, w, h, h / 2); ctx.fillStyle = '#4ef0d8'; ctx.fill(); ctx.restore(); }
   ctx.fillStyle = 'rgba(4,14,40,0.4)'; ui.roundRect(x + 2 * s, y + 6 * s, w, h, h / 2); ctx.fill();
   ui.button('cmp:open', 'Compare', x, y, w, h, { kind: 'hot', size: 22 * s, round: h / 2, shimmer: true, icon: (c, X, Y, Z) => cmpIcon(c, X, Y, Z * 0.5, s) });
   ctx.restore();
