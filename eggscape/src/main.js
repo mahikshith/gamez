@@ -16937,6 +16937,7 @@ function drawLevels() {
   const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && isMidGate(gStand) && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut mid gate the hen waits in the nest before it)
   const passed = (i) => bestStarsOf(LEVELS[i].id) > 0 || SK.isSkipped(save, LEVELS[i].id); // (won, or passed with no stars: a skip, a level the 100-level road opened behind him)
   let doneTo = null; for (let i = 0; i < LEVELS.length; i++) if (!L.stops[i].trail && passed(i)) doneTo = L.stops[i].y; // (the road's own stops: the loop's gold is its own)
+  for (const q of MT.trailPlan(L)) if (doneTo != null && q.J1.y < doneTo && q.t.some(passed)) doneTo = q.J1.y; // (2026-12-14 inside a trail loop the walked road shines on up to its fork, where the lane's gold takes over)
   MS.drawRoad(ctx, L, sy, VT0z, VBz, doneTo);
   // 2026-12-12 THE TRAIL LOOPS (render/maptrail.js): each world's lane is painted with its land, under the road; here its
   // walked stretch shines gold (to the last trail stop passed, all of it once he is past the loop) and its two forks are
@@ -16944,9 +16945,10 @@ function drawLevels() {
   for (const q of MT.trailPlan(L)) {
     if (q.box.y1 - sy < VTz - 60 * u || q.box.y0 - sy > VBz + 40 * u) continue;
     let goldTo = passed(q.j) ? q.len : 0; if (!goldTo) q.t.forEach((i, k) => { if (passed(i)) goldTo = Math.max(goldTo, q.stopS[k]); });
-    MT.drawLoopGold(ctx, L, q, sy, goldTo);
+    if (q.w) MT.drawLoopGold(ctx, L, q, sy, goldTo);
     const [ja, jb] = MT.joinPts(q);
     MS.drawJoin(ctx, L, sy, q.J1, ja, { w: q.w, fw: L.roadW, doneTo, mouth: true }); MS.drawJoin(ctx, L, sy, q.J2, jb, { w: q.w, fw: L.roadW, doneTo, mouth: true });
+    if (!q.w) MT.drawLoopGold(ctx, L, q, sy, goldTo); // (2026-12-14 the Farm's walked lane shines on over its fork, into the road's own gold: one path)
   }
   // 0.8.18 the side quests' forks: a narrower road off the road, out to the door and back onto the road (under the
   // scenery's creatures, the stops and the hen). Open: a pulse runs along it once each time the map shows it

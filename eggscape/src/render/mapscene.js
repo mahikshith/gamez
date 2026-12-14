@@ -774,6 +774,18 @@ export function drawJoin(ctx, L, sy, J, P, o = {}) {
     ctx.strokeStyle = 'rgba(20,10,0,0.22)'; ctx.lineWidth = fw + 7 * u; ctx.stroke(); ctx.strokeStyle = B.edge; ctx.lineWidth = fw + 3 * u; ctx.stroke(); ctx.strokeStyle = B.fill; ctx.lineWidth = fw - 2 * u; ctx.stroke();
   }
   const y0 = J.y - R - 6 * u, y1 = J.y + R + 6 * u;
+  if (o.mouth && farm) { // 2026-12-14 (mykee on 0.8.32: the level 4 fork had "no proper merge ... with the borders"): the Farm's lane
+    // (mapfarm.js farmLane, the road's own dirt) laid over the road's edge and verge only, inside the road's footprint: the
+    // road's border opens where the lane passes, the lane's own edges run on into it, and its crown and dashes stay as painted
+    const lw = o.fw || rw, n = P.findIndex((p) => Math.hypot(p.x - J.x, p.y - J.y) > R + lw), Q = n < 0 ? P : P.slice(0, n + 1), half = rw * 0.5 + 8 * u;
+    ctx.save(); ctx.beginPath();
+    for (let y = y0; ; y += 3) { const yy = Math.min(y, y1), [x, y2] = RX(yy, -half); if (y === y0) ctx.moveTo(x, y2); else ctx.lineTo(x, y2); if (yy >= y1) break; }
+    for (let y = y1; ; y -= 3) { const yy = Math.max(y, y0), [x, y2] = RX(yy, half); ctx.lineTo(x, y2); if (yy <= y0) break; }
+    ctx.closePath(); ctx.clip();
+    ctx.beginPath(); Q.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.strokeStyle = FARM_ROAD[1]; ctx.lineWidth = lw + 3 * u; ctx.stroke(); ctx.strokeStyle = FARM_ROAD[0]; ctx.lineWidth = lw - 2 * u; ctx.stroke();
+    ctx.restore();
+  }
   if (farm) { // the Farm's dirt road (mapfarm.js farmRoad): the packed dirt, its lit crown, the two ruts
     path(y0, y1); ctx.strokeStyle = FARM_ROAD[0]; ctx.lineWidth = rw - 2 * u; ctx.stroke();
     path(y0, y1, -2 * u); ctx.strokeStyle = 'rgba(245,222,170,0.55)'; ctx.lineWidth = rw * 0.42; ctx.stroke();
