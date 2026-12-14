@@ -2388,7 +2388,8 @@ async function press(id) {
       break;
     case 'fail:skip': // (the fail card's Skip: the same sheet)
     case 'pause:skip': // the pause page's Skip: a small sheet first (the two ways, cancel)
-      if ((G.screen === 'pause' || G.screen === 'fail') && skipWays().length) G.skipAsk = { t0: G.t };
+    case 'lc:skip': // 2026-12-14 the level card's Skip chip
+      if ((G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro') && skipWays().length) G.skipAsk = { t0: G.t };
       break;
     case 'sk:no':
       G.skipAsk = null;
@@ -2398,7 +2399,7 @@ async function press(id) {
       const way = id === 'sk:coins' ? 'coins' : skipWays()[0];
       if (way === 'ad' && !ads.videoOk) { videoOff(null); break; } // no video now: the sheet stays (coins, or Cancel)
       G.skipAsk = null;
-      if (G.screen === 'pause' || G.screen === 'fail') await skipGo(way);
+      if (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro') await skipGo(way);
       break;
     }
     case 'resume':
@@ -3238,7 +3239,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -5011,9 +5012,15 @@ function guardNote() {
 // quietly on the pause page: no pop-up offers it.
 const skipLv = () => ({ id: G.level ? G.level.id : 0, count: LEVELS.length, journey: G.li >= 0 && !!G.level && LEVELS[G.li].id === G.level.id && !G.demo, coaching: !!G.teach || firstRun(), won: !!G.level && bestStarsOf(G.level.id) > 0 });
 // can this level be skipped now: in play (the pause page) or once it is lost (the fail card)
+// 2026-12-14 (mykee 09:29-09:35: "for certain levels we also might want to show the skip button ... it can be either through
+// the coins or through the ads ... don't miss out on it"): the special levels (Guard the Nest, the Villain Brawl, the bosses,
+// the beam levels) offer the video skip from the first try; every other level keeps the Mint's rule (videoSkipOk). The level
+// card shows a Skip chip whenever both ways are there (cardSkipOk), so a tap on it never finds coins alone.
+const skipSpecial = (L) => !!L && (L.rule === 'guard' || L.rule === 'brawl' || !!L.boss || !!L.bossFight || !!L.beam);
+const cardSkipOk = () => G.screen === 'intro' && G.li >= 0 && !G.stkCard && (() => { const w = skipWays(); return w.includes('coins') && (w.includes('ad') || w.includes('ticket')); })();
 const skipNow = () => !!G.sim && (G.screen === 'fail' ? G.sim.state !== 'play' : G.sim.state === 'play') && SK.canSkip(save, skipLv());
 // how it can be paid now, in button order (src/skip.js skipWays): 'ticket' | 'ad', then 'coins'; none before level 3 is won
-const skipWays = () => (skipNow() ? SK.skipWays(save, skipLv(), { early: earlyDays(), tickets: save.wallet.tickets.skip, adOk: MINT.videoSkipOk(save.mint, today(), ENG.pacer.losses(save, G.level.id)) }) : []); // (2026-12-04 adOk: the video skip after three losses in a row, once a day)
+const skipWays = () => (skipNow() ? SK.skipWays(save, skipLv(), { early: earlyDays(), tickets: save.wallet.tickets.skip, adOk: MINT.videoSkipOk(save.mint, today(), ENG.pacer.losses(save, G.level.id)) || skipSpecial(G.level) }) : []); // (2026-12-04 adOk: the video skip after three losses in a row, once a day)
 // The one skip (0.8.14: the pause sheet and the fail card end the same way): pay (a ticket, a video or coins), then
 // SK.applySkip, and the map, where the hen hops to the next stop and its level page opens (a star gate: the map waits).
 async function skipGo(way) {
@@ -5038,7 +5045,7 @@ async function skipGo(way) {
   return true;
 }
 function drawSkipAsk() { // 0.8.19: the one skip sheet (the pause page's Skip pill, the fail card's Skip): the two ways side by side, nothing to read but its name
-  const ways = G.screen === 'pause' || G.screen === 'fail' ? skipWays() : [];
+  const ways = G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro' ? skipWays() : [];
   if (!ways.length) { G.skipAsk = null; return; }
   dim(0.55);
   stackCard('Skip level?', (s) => [
@@ -5087,6 +5094,18 @@ function fitHelp(H) {
   if (!H || helpOk() || !['trialBoost', 'adBoost', 'trialChick'].includes(H.kind)) return H;
   const B = E.BOOSTERS[H.id];
   return H.kind !== 'trialChick' && B ? { kind: 'buyBoost', id: H.id, label: B.name, line: B.line, price: B.price } : null;
+}
+// 2026-12-14 (mykee 09:59: "if the users couldn't beat the level after two to three times we can show a ghost finger ... on
+// the skip button or on the pause button"; 10:01 "it shouldn't affect the game play"): from the second loss in a row a
+// finger taps the card's Skip chip and the pause page's Skip; in play it rests a few seconds on the pause button at the
+// try's start, before his first turn, never dims and never takes a tap (skipPauseHint)
+const skipNudge = () => G.li >= 0 && !!G.level && ENG.pacer.losses(save, G.level.id) >= 2 && skipWays().length > 0;
+function skipPauseHint(Y, u) {
+  const sim = G.sim; if (G.screen !== 'play' || G.coopSlot || !sim || sim.state !== 'play' || save.calm || !(Y && Y.bs)) return;
+  if (sim.t < 1 || sim.t > 6 || G.held.size || (G.skipHint && G.skipHint.run === G.run && G.skipHint.touched)) { if (G.held.size) G.skipHint = { run: G.run, touched: 1 }; return; }
+  if (!skipNudge()) return;
+  const ph = (G.t % 1.4) / 1.4, a = Math.min(1, (sim.t - 1) * 2, (6 - sim.t) * 2);
+  teachHand(ctx, Y.X0 + Y.bs * 0.62, Y.Y0 + Y.bs * 0.72, 46 * u, ph > 0.35 && ph < 0.6, a);
 }
 const stuck3 = () => G.li >= 0 && !!G.level && G.level.id > 3 && !earlyDays() && ENG.pacer.losses(save, G.level.id) >= 2;
 // the retry after "Keep trying": one free start booster, the one that answers why it was lost (once per level)
@@ -11642,6 +11661,7 @@ function drawHUD() {
     }
   }
   guardWavePill(Y, u); // 2026-12-14 Guard the Nest: the wave and its clock (mykee 09:17)
+  skipPauseHint(Y, u); // 2026-12-14 after 2 losses: a finger on the pause button at the try's start (never in the way)
   if (V.perk) perkChipHud(Y.X0 + Y.bs + 8 * u, row1 - 15 * u, u); // the equipped egg's power, while it pulses
   if (Y.clk && !Y.GW) { // the clock in the title pill: the clock face, the time (red and pulsing in the last 10 s); Guard the Nest has none (its wave marks stand there)
     const low = sim.timeLeft <= 10, cx0 = Y.cx0, clk = Y.clk;
@@ -13346,12 +13366,18 @@ function drawLevelIntro1(L, acc) {
 
   // ---- the header: back, the level ribbon (its number and name), the coins; floating on the scene
   const HDR = 56 * s; // (card819: a kid's thumb: 56 px)
+  let skipAt = null; // (the stage's top right corner, once it is laid out: the Skip chip's place)
   const header = (x, y, w) => {
     const ha = calm ? 1 : clamp(st / 0.18, 0, 1), dy = calm ? 0 : -10 * s * (1 - ease01(clamp(st / 0.25, 0, 1)));
     ctx.save(); ctx.globalAlpha *= ha; ctx.translate(0, dy);
     ui.button(pick ? 'itab:level' : G.li === -1 ? 'back' : 'levels', '', x, y, HDR, HDR, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: HDR / 2 }); // (in the chick picker Back closes the picker)
     const cbw = early ? 0 : Math.max(104 * s, ui.measure(String(save.wallet.coins), 21 * s) + 64 * s);
     if (cbw) purseBtn(x + w - cbw, y, cbw, HDR, 21 * s);
+    if (!pick && skipAt && cardSkipOk()) { // 2026-12-14 the Skip chip in the stage's top right corner: it pops in late, its arrows nudge on (coins or a video: the sheet)
+      const ch = Math.max(46, 46 * s), cw = Math.max(126 * s, ui.measure('Skip', 21 * s) + (ads.premium ? 60 : 92) * s), cx = skipAt.left ? skipAt.x : skipAt.x - cw, cy = skipAt.y, k = calm ? 1 : CB.backOut(clamp((st - 0.6) / 0.4, 0, 1));
+      if (k > 0.01) { ctx.save(); ctx.translate(cx + cw / 2, cy + ch / 2); ctx.scale(k, k); ctx.translate(-(cx + cw / 2), -(cy + ch / 2)); const nx = calm ? 0 : Math.max(0, Math.sin(G.t * 3.2)) * 2.5 * s; ui.button('lc:skip', 'Skip', cx, cy, cw, ch, { face: ui.faceOf('#5a6ee0'), ad: !ads.premium && skipWays()[0] === 'ad', icon: (c, X, Y, S) => ICON.next(c, X + nx, Y, S), iconS: 1.2, size: 21 * s, round: ch / 2 }); ctx.restore();
+        if (skipNudge()) { const ph = calm ? 0.5 : (G.t % 1.4) / 1.4; teachHand(ctx, cx + cw * 0.72, cy + ch * 0.7, 50 * s, ph > 0.35 && ph < 0.6, k); } } // (2-3 losses here: a finger taps it)
+    }
     const tail = 16 * s, L0 = x + HDR + 8 * s + tail, R0 = x + w - (cbw ? cbw + 8 * s : HDR + 8 * s) - tail, fs = 22 * s, lw = ui.measure(label, fs);
     const rw = Math.min(R0 - L0, Math.max(120 * s, lw + 40 * s)), rcx = clamp(x + w / 2, L0 + rw / 2, R0 - rw / 2), rh = HDR - 12 * s;
     ui.ribbon(label, rcx, y + 6 * s, rw, rh, { s, color: hardLv ? '#d8342a' : acc, size: Math.min(fs, (fs * (rw - 34 * s)) / Math.max(1, lw)), tag: 'intro:level' });
@@ -13770,7 +13796,7 @@ function drawLevelIntro1(L, acc) {
       const sy = goals ? y : null; if (goals) y += SH + g;
       const V = { x: A.x + 4 * s, y, w: Vw, h: stH }; y += stH + g;
       stageBack(V, { y: y - g * 0.5 });
-      drawStage(V);
+      drawStage(V); skipAt = { x: V.x + V.w - 8 * s, y: V.y + 8 * s };
       if (goals) aimRow(x0, sy, iw, SH); else perkCorner(x0 + iw, V.y + V.h - 6 * s);
       header(x0, hdrY, iw);
       bottom(x0, iw, g);
@@ -13797,7 +13823,7 @@ function drawLevelIntro1(L, acc) {
       const SH = STARH * fit, used = (goals ? SH : 0) + rest2;
       const g = Math.max(4 * s, (avail - used) / nb);
       let by = top + g;
-      drawStage(V);
+      drawStage(V); skipAt = { x: V.x + 8 * s, y: V.y + 8 * s, left: 1 }; // (on its side: the stage's top LEFT corner, off the goals' line in the right column)
       if (goals) { aimRow(rx, by, rw, SH); by += SH + g; } else perkCorner(V.x + V.w - 8 * s, V.y + V.h - 8 * s);
       header(x0, hdrY, W0);
       bottom(rx, rw, g);
@@ -14049,7 +14075,9 @@ function drawPause() {
       else ui.button('pause:help', 'Help', px, py, pw, PH, { kind: 'ad', ad: !ads.premium, icon: art, iconS: ad3 ? 1.5 : 2.1, size: ps, round: PH / 2 }); // (three pills in a row: a smaller booster so "Help" keeps the pills' font size)
       px += pw + 12 * q;
     }
+    if (sk && skipNudge()) { const ph = save.calm ? 0.5 : (G.t % 1.4) / 1.4, hx = px + pw * 0.7, hy = py + PH * 0.7; G.pauseSkipHand = { x: hx, y: hy, down: ph > 0.35 && ph < 0.6, s: q }; } else G.pauseSkipHand = null; // (drawn over the pill once it is drawn)
     if (sk) { ui.button('pause:skip', 'Skip', px, py, pw, PH, { ...(tk ? { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.6 } : { face: ui.faceOf('#5a6ee0'), ad: !ads.premium && skipWays()[0] === 'ad', icon: ICON.next, iconS: 1.5 }), size: ps, round: PH / 2 }); px += pw + 12 * q; }
+    if (G.pauseSkipHand) { const H = G.pauseSkipHand; teachHand(ctx, H.x, H.y, 50 * H.s, H.down, 1); }
     // 2026-12-05 (mykee 13:00: "in the pause add a simple button to go 'ad free'"): "No ads" with the struck video mark,
     // the last pill of the row; it opens the shop's Featured page on The Whole Coop. Gone once ad-free is owned.
     if (na) {
