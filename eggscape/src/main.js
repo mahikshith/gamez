@@ -181,9 +181,8 @@ const mapStars = (id) => bestStarsOf(id);
 // and fail help; offer cards anywhere). The map's own shop button stays. Tune it here.
 E.setPlatform(!ads.moneyShop); // 0.8.11: a web portal sells nothing, so wins and videos pay more there (economy.js PLATFORM)
 const earlyDays = () => !UNLOCKED && DR.earlyDays(save); // src/director.js: SELL_AFTER
-let DRAWMEMO = null; // 2026-12-14 while the map draws (it asks the same questions hundreds of times a frame and changes nothing): answers kept for that one frame
-const bestTotal = () => (DRAWMEMO && DRAWMEMO.has('bt') ? DRAWMEMO.get('bt') : bestTotal0());
-const bestTotal0 = () => { const v = LEVELS.reduce((a, L) => a + bestStarsOf(L.id), 0) + SQ.sideTotal(save); if (DRAWMEMO) DRAWMEMO.set('bt', v); return v; }; // 0.8.17: a side quest's bonus stars count (gates, chests, the map's total)
+let DRAWMEMO = null; // 2026-12-14 while the map draws (it asks the same questions hundreds of times a frame and changes nothing): answers kept for that one frame (envOpen)
+const bestTotal = () => LEVELS.reduce((a, L) => a + bestStarsOf(L.id), 0) + SQ.sideTotal(save); // 0.8.17: a side quest's bonus stars count (gates, chests, the map's total)
 // a brand-new player (nothing won yet, nothing unlocked): home is the logo and one big PLAY, and PLAY goes straight into
 // level 1 with the teaching hand (no map, no level card). Any win, or a level unlocked, and home is the full home.
 const firstRun = () => !TEST && !allOpen() && bestTotal() === 0 && (save.unlocked || 1) <= 1;
@@ -214,13 +213,11 @@ const TESTER_OK = DEV || TEST || UNLOCKED;
 const allOpen = () => TEST || UNLOCKED || (TESTER_OK && !!save.tester) || !!(save.wallet && save.wallet.noAds); // 2026-11-20: Unlock Everything ($2.99) opens every level
 // open: the world before is open and its boss passed (MINT.worldReady), and the stars are there or the gate was bought
 function envOpen(k) {
-  if (DRAWMEMO) { const m = DRAWMEMO.get('e' + k); if (m !== undefined) return m; const v = envOpen0(k); DRAWMEMO.set('e' + k, v); return v; }
-  return envOpen0(k);
-}
-function envOpen0(k) {
   if (allOpen()) return true;
-  const st = bestTotal();
+  if (DRAWMEMO && DRAWMEMO.get('e' + k)) return true;
+  const st = DRAWMEMO ? DRAWMEMO.get('bt') ?? (DRAWMEMO.set('bt', bestTotal()), DRAWMEMO.get('bt')) : bestTotal();
   for (let j = 0; j <= k; j++) if (!MINT.worldReady(j, () => true, envBoss) || !(gateOk(wStart(j), st) || !!(save.gates && save.gates[j])) || !tollPaid(j)) return false;
+  if (DRAWMEMO) DRAWMEMO.set('e' + k, true);
   return true;
 }
 // a save from before the world toll (2026-12-05): every world open by the old rule stays open (its toll counts as paid),
@@ -3746,36 +3743,46 @@ function cmpHintDraw(fr) {
 }
 // 2026-12-13 (mykee 19:37: "after ... 10 levels later, we should also show the rating and share a friend kind of a pop-up
 // ... if the user skip on it, we should remember them after 15 or 16th level ... That is important"): one card with both
-// asks, after the win of road level RATECARD.at[0] (or RATECARD.hours after the first play with RATECARD.minWins wins),
-// again after RATECARD.at[1] if it was put off, then never. It asks no question about liking the game first (Google Play's
+// asks, after the win of a road level (when, RATECARD below; it was 10 then 16 then never until 2026-12-14). It asks no question about liking the game first (Google Play's
 // review rules forbid gating a rating on a "Do you like it?"): it says what a rating does and offers both buttons evenly.
 // Rate: the store's own review window (or the store page); rated once, the game never asks again. Share: the share sheet
 // (its daily thank-you booster as ever, shareThanks).
-const RATECARD = { at: [10, 16], hours: 15, minWins: 5 };
+// 2026-12-14 (mykee 06:38: "if the user ignores sharing and rating remind them for every 6 levels and make sure u add a
+// really cool different skins when ever u show or remind them"; 06:39 "cool animations, rather than static pages - like
+// juggling"): first at level RATECARD.first (or the hours rule), then every RATECARD.every road levels while it is put off,
+// until a rating is given. Each showing has its own look (RC_LOOKS, in turn): the hen in another outfit doing another act
+// (the win card's routines: juggling eggs, a backflip, the crown strut, the chicks, a dance), under its own ribbon colour.
+const RATECARD = { first: 10, every: 6, hours: 15, minWins: 5 };
+const RC_LOOKS = [ // (06:40: "we already have the hen juggling eggs animation right? lets reuse it": the win card's own routines, render/cheer.js)
+  { hen: 'golden', act: 'juggle', ribbon: '#3cb043' },
+  { hen: 'pirate', act: 'backflip', ribbon: '#2f7fd8' },
+  { hen: 'royal', act: 'strut', ribbon: '#8a4fd8' },
+  { hen: 'santa', act: 'chicks', ribbon: '#d8433a' },
+  { hen: 'firefighter', act: 'juggle', ribbon: '#e07a1a' },
+  { hen: 'diver', act: 'dance', ribbon: '#1aa3b8' },
+  { hen: 'scientist', act: 'pump', ribbon: '#3b8f5a' },
+  { hen: 'skier', act: 'juggle', ribbon: '#c2408a' },
+];
 function rateCardTry() {
   if (G.li < 0 || G.screen !== 'win' || !G.level || modalOpen()) return false;
   const rc = save.rc || {}, n = rc.n | 0, B = BR.brainState(save);
-  if (rc.done || (B.rate && B.rate.self) || n >= RATECARD.at.length) return false;
+  if (rc.done || (B.rate && B.rate.self)) return false;
   if (!(shareCan() || rateUrl() || DEV)) return false;
   const id = G.level.id, born = (save.offers && save.offers.firstDay) || Date.now(), wins = Object.keys(save.stars || {}).filter((k) => save.stars[k] > 0).length;
-  const due = id >= RATECARD.at[n] || (n === 0 && Date.now() - born >= RATECARD.hours * 3600e3 && wins >= RATECARD.minWins);
+  const due = n === 0 ? id >= RATECARD.first || (Date.now() - born >= RATECARD.hours * 3600e3 && wins >= RATECARD.minWins) : id >= (rc.lv || RATECARD.first) + RATECARD.every;
   if (!due) return false;
-  save.rc = { ...rc, n: n + 1, at: Date.now() }; persist();
-  G.rateCard = { t0: G.t }; G.offerShownV = spendVisit(); audio.play('ui_open');
+  save.rc = { ...rc, n: n + 1, at: Date.now(), lv: id }; persist();
+  G.rateCard = { t0: G.t, look: RC_LOOKS[n % RC_LOOKS.length] }; G.offerShownV = spendVisit(); audio.play('ui_open');
   return true;
 }
 function drawRateCard() {
   dim(0.55); G.hudBottom = 0; // (the win page's header is dimmed under it: the card takes the whole height; drawModals puts it back)
-  const R = G.rateCard, age = save.calm ? 9 : G.t - R.t0;
+  const R = G.rateCard, age = save.calm ? 9 : G.t - R.t0, LK = R.look || RC_LOOKS[0];
   stackCard('Help Eggscape grow', (s, iw) => [
     { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => {
-      const aw = Math.min(w, h * 1.29), cx = x + w / 2;
+      const aw = Math.min(w, h * 1.29);
       artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
-      drawHenAnim(ctx, 'happy', cx, y + h * 0.66, h * 0.62, G.t, { key: 'rate', calm: save.calm, shadow: 0, face: 1 });
-      for (let i = 0; i < 5; i++) { // five stars pop in over her, one after another, in an arc
-        const k = save.calm ? 1 : backK(clamp((age - 0.25 - i * 0.12) / 0.3, 0, 1)), a = (i - 2) * 0.32, sx = cx + Math.sin(a) * h * 0.52, sy = y + h * 0.32 - Math.cos(a) * h * 0.22, r = h * 0.085 * k;
-        if (r > 0.5) drawStar(ctx, sx, sy, r, true);
-      }
+      rateAct(LK, { x: x + (w - aw) / 2, y, w: aw, h }, age);
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'rc:art');
     } },
     lineBlock('Ratings bring new players', 16.5 * s, { color: ui.C.ink, tag: 'rc:line0', gap: 10 * s }), // (12 words a page at most: test-layout WORDS)
@@ -3785,7 +3792,14 @@ function drawRateCard() {
       ui.button('rc:share', 'Share', x + hw + 10 * s, y, hw, 62 * s, { kind: 'primary', size: 22 * s, icon: (c, X, Y, S) => shareIcon(c, X, Y, S * 0.9) });
     } },
     { h: 56 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('rc:no', 'Later', x, y, w, 56 * s, { kind: 'tertiary', size: 21 * s }) },
-  ], { ribbon: '#3cb043', mid: false });
+  ], { ribbon: LK.ribbon, mid: false });
+}
+// the card's act: the hen of this showing, in her outfit, doing the win card's routine (render/cheer.js drawCelebration)
+// on a loop: the routine, a short hold, again. box: the art's area. Calm: her final pose, still.
+function rateAct(LK, box, age) {
+  const R0 = routine(LK.act), per = R0.len + 1.6, u = save.calm ? R0.len : age < per ? age : (age % per);
+  setHenSkin(LK.hen);
+  try { drawCelebration(ctx, LK.act, u, box, { pw: 0.75, calm: save.calm, seed: 7, henH: box.h * 0.62, grow: 1, noEnter: age >= per }); } finally { setHenSkin(G.henSkinCur || 'classic'); }
 }
 function openAdFree() { G.settingsOpen = false; openStore('deals', 'iap:eggscape_collector', true); }
 function drawAdFree() {
@@ -4148,10 +4162,11 @@ function coinPyramid(cx, foot, rows, r, t, age, top, calm) {
       let y = yy;
       if (!calm) {
         const el = age - 0.12 - j * step; if (el <= 0) continue;
-        const q = Math.min(1, el / 0.3); y = top - r + (yy - top + r) * q * q;
+        const q = Math.min(1, el / 0.3), y0 = top + r; y = y0 + (yy - y0) * q * q; // (from just inside the stage's top: never over the page's title)
         if (q >= 1) { const b = (el - 0.3) / 0.22; if (b < 1) y = yy - Math.sin(b * Math.PI) * r * 0.45 * (1 - b); }
       }
-      drawCoin(ctx, xx, y, r, calm ? 0 : t * 0.7 + j * 0.9);
+      const fa = calm ? 1 : clamp((age - 0.12 - j * step) / 0.08, 0, 1);
+      if (fa < 1) { ctx.save(); ctx.globalAlpha *= fa; drawCoin(ctx, xx, y, r, t * 0.7 + j * 0.9); ctx.restore(); } else drawCoin(ctx, xx, y, r, calm ? 0 : t * 0.7 + j * 0.9);
     }
   }
   if (!calm && age > 1.4) { // a glint on one coin, then another
@@ -4170,16 +4185,17 @@ function coinShower(x, y, w, h, P, t, age, s) {
   for (let i = 0; i < n; i++) {
     const f = i / (n - 1), hx = (((Math.sin((i + 1) * 12.9898 + wv * 7.13) * 43758.5453) % 1) + 1) % 1;
     let x0, y0, vx = 0, vy, d;
-    if (shape === 0) { x0 = x + w * (0.1 + 0.8 * f); y0 = y - R * 2; vy = h * 0.2; d = i * 0.08; }
+    const yTop = y + h * 0.1; // (the shower starts inside the stage, under the page's title)
+    if (shape === 0) { x0 = x + w * (0.1 + 0.8 * f); y0 = yTop; vy = h * 0.2; d = i * 0.08; }
     else if (shape === 1) { x0 = P.cx; y0 = P.apex - R; vx = (f * 2 - 1) * w * 0.42 * (0.75 + 0.25 * hx); vy = -h * (0.95 + 0.25 * hx); d = i * 0.05; }
-    else { x0 = x + w * (0.1 + 0.8 * f); y0 = y - R * 2; vy = 0; d = (Math.abs(f - 0.5) * 2) * 0.5; }
+    else { x0 = x + w * (0.1 + 0.8 * f); y0 = yTop; vy = 0; d = (Math.abs(f - 0.5) * 2) * 0.5; }
     let lt = lt0 - d; if (lt <= 0) continue;
     let px = x0, py = y0, land = -1;
     for (let k = 0.02; k <= Math.min(lt, 2.4); k += 0.02) { const qx = x0 + vx * k, qy = y0 + vy * k + 0.5 * g * k * k; if (vy + g * k > 0 && qy >= P.at(qx) - R) { land = k; px = qx; py = P.at(qx) - R; break; } px = qx; py = qy; }
     if (land < 0) { px = x0 + vx * lt; py = y0 + vy * lt + 0.5 * g * lt * lt; }
     let a = 1;
     if (land >= 0) { const b = (lt - land) / 0.55; if (b > 1) continue; py -= Math.abs(Math.sin(b * Math.PI * 1.5)) * R * (1 - b); a = 1 - Math.max(0, (b - 0.45) / 0.55); if (b < 0.14) sparkleAt(px + R * 0.6, py - R * 0.6, R * 0.8, 1 - b / 0.14); }
-    if (py < y - R * 3) continue;
+    a *= clamp((py - yTop + R) / (R * 2), 0, 1) * clamp(lt / 0.12, 0, 1); if (a <= 0.01) continue; // (fades in at the top, never above it)
     ctx.save(); ctx.globalAlpha *= a; drawCoin(ctx, px, py, R, t * 3 + i * 1.7); ctx.restore();
   }
 }
