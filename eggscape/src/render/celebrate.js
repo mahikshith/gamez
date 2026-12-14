@@ -253,3 +253,54 @@ export function bag(ctx, x, y, s, bump = 0) {
   ctx.beginPath(); ctx.moveTo(-s * 0.25, -s * 0.13); ctx.quadraticCurveTo(0, -s * 0.05, s * 0.25, -s * 0.13); ctx.stroke();
   ctx.restore();
 }
+
+// ---- 2026-12-14 a computer's wide screen: a curtain of confetti over the whole width (the phone's party stays round
+// the hen; on a 16:9 screen that left the sky and the sides bare). Pieces start above the top at staggered times, fall
+// with drag, sway and flutter, and fade on the ground. t: seconds since it began; still once t >= life.
+export function confettiCurtain(ctx, x0, w, yTop, yGround, t, o = {}) {
+  const life = o.life || 4.2;
+  if (t <= 0 || t >= life) return;
+  const n = Math.ceil((o.n || 110) * (PERF.low ? 0.5 : 1)), size = o.size || 9, seed = o.seed || 3, fall = (yGround - yTop) * 0.62;
+  ctx.save();
+  const A0 = ctx.globalAlpha;
+  for (let i = 0; i < n; i++) {
+    const h1 = hash(i, seed), h2 = hash(i + 0.5, seed * 1.3), h3 = hash(i, seed + 4.7);
+    const t0 = h2 * 1.4, tt = t - t0; // (staggered: the curtain keeps raining for a moment)
+    if (tt <= 0) continue;
+    const s = size * (0.7 + 0.7 * h3), v = fall * (0.75 + 0.5 * h1); // (px a second, after the first fast drop)
+    const y = yTop - 20 - 40 * h3 + v * tt + 120 * (1 - Math.exp(-3 * tt)), x = x0 + w * ((i + 0.5 * h1) / n) + Math.sin(tt * (1.6 + h2) + i) * s * 2.2;
+    const al = Math.min(1, (life - t) / 0.6, (yGround - y) / (s * 3));
+    if (al <= 0 || y < yTop - 60) continue;
+    ctx.globalAlpha = A0 * al;
+    ctx.fillStyle = CONF_COL[(i * 7) % CONF_COL.length];
+    ctx.save(); ctx.translate(x, y); ctx.rotate(h1 * TAU + tt * (2 + 3 * h2)); ctx.scale(1, Math.cos(tt * (6 + 5 * h3) + i));
+    if (i % 6 === 5) ctx.fillRect(-s * 1.2, -s * 0.15, s * 2.4, s * 0.3); // a streamer
+    else if (i % 6 === 2) { ctx.beginPath(); ctx.arc(0, 0, s * 0.42, 0, TAU); ctx.fill(); } // a round sequin
+    else ctx.fillRect(-s * 0.5, -s * 0.32, s, s * 0.64);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// ---- a firework in an empty patch of sky: a rising trail, then a ring of sparks that droop and fade. t from launch.
+export function firework(ctx, x, y, R, t, col = '#ffd84a', seed = 1) {
+  const up = 0.45, life = up + 1.3;
+  if (t <= 0 || t >= life) return;
+  ctx.save();
+  const A0 = ctx.globalAlpha;
+  if (t < up) { // the rocket climbs from below with a short spark tail
+    const k = t / up, ry = y + R * 2.2 * (1 - (1 - (1 - k) ** 2)) ;
+    for (let j = 0; j < 6; j++) { ctx.globalAlpha = A0 * (1 - j / 6) * 0.9; ctx.fillStyle = '#fff3c0'; ctx.beginPath(); ctx.arc(x + Math.sin(j + t * 30) * 1.5, ry + j * R * 0.06, Math.max(1, R * 0.035 * (1 - j / 7)), 0, TAU); ctx.fill(); }
+    ctx.restore(); return;
+  }
+  const k = (t - up) / (life - up), e = 1 - (1 - Math.min(1, k * 1.6)) ** 3, n = PERF.low ? 14 : 24;
+  if (k < 0.18) { ctx.globalAlpha = A0 * (1 - k / 0.18) * 0.8; const g = ctx.createRadialGradient(x, y, 0, x, y, R * 0.7); g.addColorStop(0, 'rgba(255,250,220,0.95)'); g.addColorStop(1, 'rgba(255,250,220,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 0.7, 0, TAU); ctx.fill(); }
+  for (let i = 0; i < n; i++) {
+    const q = (i / n) * TAU + hash(i, seed) * 0.25, rr = R * e * (0.85 + 0.3 * hash(i, seed + 2)), droop = R * 0.35 * k * k;
+    const px = x + Math.cos(q) * rr, py = y + Math.sin(q) * rr + droop, tw = 0.6 + 0.4 * Math.sin(t * 22 + i * 1.7);
+    ctx.globalAlpha = A0 * (1 - k) * tw;
+    ctx.strokeStyle = i % 3 ? col : '#fff6d0'; ctx.lineWidth = Math.max(1.5, R * 0.045 * (1 - k * 0.6)); ctx.lineCap = 'round';
+    const tl = R * 0.16 * (1 - k); ctx.beginPath(); ctx.moveTo(px - Math.cos(q) * tl, py - Math.sin(q) * tl - droop * 0.2); ctx.lineTo(px, py); ctx.stroke();
+  }
+  ctx.restore();
+}

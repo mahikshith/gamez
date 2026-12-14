@@ -1,0 +1,31 @@
+# Builds the Eggscape WEB game for the portals (Poki, CrazyGames, GameDistribution, YouTube Playables, plain web) and
+# keeps the zips as one run artifact. Run by hand only (Actions > Web portal zips > Run workflow): nothing here is
+# published anywhere, the zips are uploaded to a portal by hand once that portal has said yes.
+name: Web portal zips
+run-name: "WEB ZIPS: Eggscape for Poki, CrazyGames and other web portals (run ${{ github.run_number }})"
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build every web target
+        working-directory: eggscape
+        env:
+          GD_GAME_ID: ${{ vars.GD_GAME_ID }}
+        run: |
+          npm ci
+          node tools/build.mjs --target all
+          ls -l dist/*.zip
+          echo "ZIP_NAME=eggscape-web-$(sed -n "s/.*versionName '\\(.*\\)'.*/\\1/p" android/app/build.gradle)-${GITHUB_REF_NAME##*/}-run${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+      - name: Upload the zips as a run artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: eggscape/dist/*.zip
+          retention-days: 30

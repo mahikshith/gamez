@@ -132,7 +132,10 @@ const TOTAL = 100; // every stage's weights add up to this (tools/test-spin.mjs)
 export const VILLAIN = { id: 'vil', kind: 'villain', n: 0 };
 // what the two tools are worth (a full stack pays this; the reveal's worth line): a booster's worth, as a Scarecrow
 export const TOOL_PRIZE = { mirror: { name: 'Mirror Shield', worth: Math.round(BOOSTERS.scare.price / 5) * 5 }, laser: { name: 'Laser cannon', worth: Math.round(BOOSTERS.scare.price / 5) * 5 } };
-const MISS = SPIN.miss / 100;
+let MISS = SPIN.miss / 100;
+// 2026-12-14 the WEB portals (no money there; Poki rules out gambling-like play): the machine is free or a video only,
+// never coins, and every pull wins (no villains' row). main.js calls this once with !ads.moneyShop.
+export function spinWeb(on) { SPIN.web = !!on; SPIN.miss = on ? 0 : 45; MISS = SPIN.miss / 100; }
 // of all pulls in the long run, the share that win: the villains come on MISS of the pulls that may lose, and never
 // more than SPIN.missRow times in a row, so 1 / (1 + MISS + MISS^2) = 0.605 at 45 and 2 (six pulls in ten win)
 export const hitRate = () => { let n = 0; for (let k = 0; k <= SPIN.missRow; k++) n += MISS ** k; return 1 / n; };
@@ -141,7 +144,7 @@ export const hitRate = () => { let n = 0; for (let k = 0; k <= SPIN.missRow; k++
 export const odds = (st = STAGES) => [...table(st).map((s) => ({ id: s.id, kind: s.kind, n: s.n, pct: ((s.w * 100) / TOTAL) * (1 - MISS) })), { ...VILLAIN, pct: SPIN.miss }];
 // the wheel as drawn for this save: [{ id, kind, n (coins already x tier), pct }]
 export const strip = (save, o = {}) => wheel(save, o).filter((o) => o.kind !== 'ward'); // the reels' tiles: every prize and the villain (three of him are the ward's row)
-export const oddsFor = (save, o = {}) => [...tableFor(save, o).map((s) => ({ id: s.id, kind: s.kind, n: s.n, pct: ((s.w * 100) / TOTAL) * (1 - MISS) })), { ...VILLAIN, pct: SPIN.miss }]; // (his odds: luck() of the big rows)
+export const oddsFor = (save, o = {}) => [...tableFor(save, o).map((s) => ({ id: s.id, kind: s.kind, n: s.n, pct: ((s.w * 100) / TOTAL) * (1 - MISS) })), ...(SPIN.miss ? [{ ...VILLAIN, pct: SPIN.miss }] : [])]; // (his odds: luck() of the big rows)
 export const wheel = (save, o = {}) => oddsFor(save, o).map((o) => (o.kind === 'coins' ? { ...o, n: Math.round((o.n * coinX(save)) / 5) * 5 } : o));
 // each slice's arc on the wheel as fractions of a turn, clockwise from the top: [{ id, a0, a1 }]
 // ---- the reels (render/slot.js draws them): // each reel carries the same prizes in an order of its own, so the three never run side by side in step. The order is
@@ -210,7 +213,7 @@ function today(save, dayStr) { const S = state(save); if (dayStr && S.t.day !== 
 export function ways(save, dayStr) {
   const S = today(save, dayStr), on = open(save);
   const coin = S.t.coin < SPIN.coin.length ? Math.round((SPIN.coin[S.t.coin] * coinX(save)) / 10) * 10 : null; // the price grows with the wheel
-  return { free: on && S.bank > 0, ad: on && !S.bank && S.t.ad < SPIN.adPerDay, coin: on && !S.bank ? coin : null, adLeft: Math.max(0, SPIN.adPerDay - S.t.ad), retry: null, sure: on && !!(S.miss >= SPIN.missRow || !S.n || !S.t.pulls || (S.bank > 0 && S.sure > 0)) }; // (2026-12-04: the first pull of each day always wins too)
+  return { free: on && S.bank > 0, ad: on && !S.bank && S.t.ad < SPIN.adPerDay, coin: on && !S.bank && !SPIN.web ? coin : null, adLeft: Math.max(0, SPIN.adPerDay - S.t.ad), retry: null, sure: on && !!(S.miss >= SPIN.missRow || !S.n || !S.t.pulls || (S.bank > 0 && S.sure > 0)) }; // (2026-12-04: the first pull of each day always wins too)
 }
 
 // one uniform draw over the prizes' weights: rand() in [0, 1). Returns the prize's row.

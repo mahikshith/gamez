@@ -142,7 +142,7 @@ if (!fs.existsSync(page)) { console.log('FAIL no dev build: node tools/build.mjs
 const srv = http.createServer((q, r) => fs.readFile(page, (e, d) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(d); })).listen(0);
 const b = await chromium.launch();
 for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
-  const p = await b.newPage({ viewport: { width: W, height: H } });
+  const p = await b.newPage({ viewport: { width: W, height: H }, hasTouch: true }); // (a phone and a tablet have touch screens: 2026-12-14 a computer's mouse-only screen seats both players upright, checked below)
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`http://localhost:${srv.address().port}/`);
   await p.waitForFunction(() => window.__egg && ['title', 'levels', 'play'].includes(__egg.G.screen), null, { timeout: 60000 });
@@ -252,6 +252,31 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   await ev(() => { __egg.press('coop'); F(20); }); await p.keyboard.press('Escape'); await ev(() => F(20));
   ok(await ev(() => __egg.G.screen === 'title'), pre + 'Back on the menu: home');
   ok(errs.length === 0, pre + 'no page errors' + (errs.length ? ': ' + errs[0] : ''));
+  await p.close();
+}
+// 2026-12-14 (mykee's 10:51 pick) at a computer (a mouse, no touch screen): both halves upright, the top player on
+// W/S + A/D, the bottom one on the arrows; each player's keys turn only their own vault
+{
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(`http://localhost:${srv.address().port}/`);
+  await p.waitForFunction(() => window.__egg && ['title', 'levels', 'play'].includes(__egg.G.screen), null, { timeout: 60000 });
+  const ev = (f, a) => p.evaluate(f, a), fr = (k) => ev((k) => { for (let i = 0; i < k; i++) __egg.frame(1 / 60); }, k);
+  await ev(() => { window.requestAnimationFrame = () => 0; const st = {}; for (let i = 1; i < 30; i++) st[i] = 3; __egg.setSave({ unlocked: 30, stars: st, age: '13+', wallet: { coins: 400 }, coop: { seen: 1 } }); });
+  await fr(30);
+  for (const id of ['coop', 'co:play:clock', 'co:done:0', 'co:passok', 'co:done:1', 'co:howok']) { await ev((id) => __egg.press(id), id); await fr(60); }
+  for (let i = 0; i < 20; i++) { await fr(30); if (await ev(() => __egg.ui.buttons.some((q) => q.id === 'co:ready:1'))) break; }
+  await ev(() => { __egg.press('co:ready:0'); __egg.press('co:ready:1'); }); await fr(280);
+  ok(await ev(() => { const C = __egg.coop(), g = C.geo; return C.phase === 'play' && !g.r[1].rot && !g.r[0].rot; }), 'computer: both halves upright (keyboard co-op)');
+  const ang = () => ev(() => __egg.coop().s.map((S) => S.g.sim.rings[0].body.getAngle()));
+  const a0 = await ang();
+  await p.keyboard.down('KeyD'); await fr(60); await p.keyboard.up('KeyD'); await fr(90); // (the vault eases to its stop)
+  const a1 = await ang();
+  ok(Math.abs(a1[1] - a0[1]) > 0.1 && Math.abs(a1[0] - a0[0]) < 1e-3, 'computer: D turns the top player\'s vault only');
+  await p.keyboard.down('ArrowLeft'); await fr(60); await p.keyboard.up('ArrowLeft');
+  const a2 = await ang();
+  ok(Math.abs(a2[0] - a1[0]) > 0.1 && Math.abs(a2[1] - a1[1]) < 1e-3, 'computer: the left arrow turns the bottom player\'s vault only');
+  ok(errs.length === 0, 'computer: no page errors' + (errs.length ? ': ' + errs[0] : ''));
   await p.close();
 }
 await b.close(); srv.close();

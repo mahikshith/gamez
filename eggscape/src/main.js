@@ -180,7 +180,8 @@ const mapStars = (id) => bestStarsOf(id);
 // 2026-11-20 first-five ladder: nothing is sold or advertised until level 3 is won. The one switch for every entry point
 // (level page Boosters tab, Free booster video, coin/shop chip; win card Bonus chest and offers; the Director's nudges
 // and fail help; offer cards anywhere). The map's own shop button stays. Tune it here.
-E.setPlatform(!ads.moneyShop); // 0.8.11: a web portal sells nothing, so wins and videos pay more there (economy.js PLATFORM)
+E.setPlatform(!ads.moneyShop); SP.spinWeb(!ads.moneyShop); // (2026-12-14 web: the Lucky Spin is free or a video, every pull wins)
+// 0.8.11: a web portal sells nothing, so wins and videos pay more there (economy.js PLATFORM)
 const earlyDays = () => !UNLOCKED && DR.earlyDays(save); // src/director.js: SELL_AFTER
 let DRAWMEMO = null; // 2026-12-14 while the map draws (it asks the same questions hundreds of times a frame and changes nothing): answers kept for that one frame (envOpen)
 const bestTotal = () => LEVELS.reduce((a, L) => a + bestStarsOf(L.id), 0) + SQ.sideTotal(save); // 0.8.17: a side quest's bonus stars count (gates, chests, the map's total)
@@ -189,6 +190,9 @@ const bestTotal = () => LEVELS.reduce((a, L) => a + bestStarsOf(L.id), 0) + SQ.s
 const firstRun = () => !TEST && !allOpen() && bestTotal() === 0 && (save.unlocked || 1) <= 1;
 // 0.8.19: the home page shows PLAY alone only on the very first opening; from the second opening on (save.launches) it shows the regular options
 const homeBare = () => firstRun() && (save.launches || 0) <= 1;
+// 2026-12-14 the WEB portals (Poki: skip menus for first-time players, keep the first minutes on play): until three
+// levels are won, home is PLAY alone there too (shop, daily, extras, co-op come after the third win)
+const webEarly = () => !ads.moneyShop && !TEST && !allOpen() && Object.keys(save.stars || {}).filter((k) => save.stars[k] > 0).length < 3;
 const envOf = (i) => ROAD.worldOfIdx(i);
 const envNeed = (k) => (TEST ? 0 : gateNeed(wStart(k))); // 0.8.21 gates821: the world gate is a star gate like the rest (MINT.gateStep: the need this player has); was MINT.worldNeed (1.4 a level for everyone)
 // a world gate opens by stars, or for coins (2026-11-15: "or they can buy with the coins they earn"); a tester switch opens all.
@@ -1739,6 +1743,8 @@ function wheel(e) {
   if (G.screen === 'wonder') { e.preventDefault(); wonder.wheel(e); return; } // 0.8.17: the bonus vaults zoom too
   if (G.screen !== 'play' || !G.sim || G.sim.state !== 'play') return;
   e.preventDefault();
+  // 2026-12-14 computers: the wheel over a ring turns that ring (down = clockwise); elsewhere, or with Ctrl (a trackpad's pinch), it zooms
+  if (!e.ctrlKey && G.hover && G.hover.grabbable && !G.held.size) { G.keySel = G.hover.i; G.wheelAcc = clamp((G.wheelAcc || 0) - e.deltaY * (e.deltaMode === 1 ? 32 : 1) * 0.006, -1.6, 1.6); return; }
   setZoom((G.zm || 0) - clamp(e.deltaY, -120, 120) * 0.003);
 }
 
@@ -1788,10 +1794,13 @@ function backPress() {
     default: return false;
   }
 }
+// 2026-12-14 (CrazyGames: keys follow the player's keyboard layout): a letter key is read by its PLACE on the keyboard
+// (e.code KeyW..), so W A S D sit where they always do on a French (Z Q S D) or German keyboard too
+function keyOf(e) { const c = e.code || ''; return /^Key[A-Z]$/.test(c) && e.key && e.key.length === 1 ? c.slice(3) : e.key || ''; }
 function keyDown(e) {
   if (G.typing) return; // a name is being typed: its keys are its own (Space, letters, Backspace)
   onFirstInput();
-  const k = e.key;
+  const k = keyOf(e);
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) e.preventDefault();
   G.keys[k.toLowerCase()] = true;
   if (modalOpen()) { if (k === 'Escape' && !e.repeat) backPress(); return; } // 0.8.17: Escape is the phone's Back (backPress)
@@ -1803,6 +1812,11 @@ function keyDown(e) {
   if ((k === 'p' || k === 'P') && !e.repeat) {
     if (G.screen === 'play') press('pause');
     else if (G.screen === 'pause') press('resume');
+    return;
+  }
+  if (G.screen === 'coop' && CO.phase === 'play' && !CO.pause && CO.s) { // 2026-12-14 keyboard co-op: the bottom player's arrows, the top player's W S (A D turn: coopKeys)
+    const i = k === 'ArrowUp' || k === 'ArrowDown' ? 0 : k === 'w' || k === 'W' || k === 's' || k === 'S' ? 1 : -1;
+    if (i >= 0 && CO.s[i]) { const up = k === 'ArrowUp' || k === 'w' || k === 'W'; inSlot(CO.s[i], () => { if (!G.sim) return; G.keys.__kb = true; G.keySel = up ? firstGrabbable(Math.min(G.sim.rings.length - 1, G.keySel + 1), 1) : firstGrabbable(Math.max(0, G.keySel - 1), -1); }); }
     return;
   }
   if (G.screen === 'play' && G.sim) {
@@ -1817,19 +1831,20 @@ function keyDown(e) {
   }
 }
 function keyUp(e) {
-  G.keys[e.key.toLowerCase()] = false;
+  G.keys[keyOf(e).toLowerCase()] = false;
 }
 
 function keyboardTurn(dt) {
   if (G.screen !== 'play' || !G.sim) return;
   const ring = G.sim.rings[G.keySel];
   if (!ring || !ring.grabbable) return;
-  if (ring.lock > 0) { ring.keyHeld = false; if (G.keys['arrowleft'] || G.keys['arrowright'] || G.keys['a'] || G.keys['d']) lockedRing(ring); return; }
-  const dir = (G.keys['arrowleft'] || G.keys['a'] ? 1 : 0) - (G.keys['arrowright'] || G.keys['d'] ? 1 : 0);
+  if (ring.lock > 0) { ring.keyHeld = false; if (G.keys['arrowleft'] || G.keys['arrowright'] || G.keys['a'] || G.keys['d'] || G.wheelAcc) lockedRing(ring); G.wheelAcc = 0; return; }
+  let dir = (G.keys['arrowleft'] || G.keys['a'] ? 1 : 0) - (G.keys['arrowright'] || G.keys['d'] ? 1 : 0), amt = dir * G.sim.maxOmega(ring) * dt * 1.1;
+  if (!dir && G.wheelAcc) { const m = G.sim.maxOmega(ring) * dt * 1.1; amt = clamp(G.wheelAcc, -m, m); G.wheelAcc -= amt; if (Math.abs(G.wheelAcc) < 1e-3) G.wheelAcc = 0; dir = Math.sign(amt); } // (2026-12-14 the mouse wheel over a ring: its turn, at the ring's own top speed)
   if (dir) {
-    if (ring.oneway && dir !== ring.oneway) { onewayDrag(ring, -1); return; }
+    if (ring.oneway && dir !== ring.oneway) { G.wheelAcc = 0; onewayDrag(ring, -1); return; }
     if (!ring.held) ring.target = ring.body.getAngle();
-    ring.target += dir * G.sim.maxOmega(ring) * dt * 1.1;
+    ring.target += amt;
     if (!ring.keyHeld) ring.grabT = G.t;
     ring.keyHeld = true;
   } else ring.keyHeld = false;
@@ -1990,6 +2005,7 @@ async function press(id) {
       for (const b0 of Object.keys(pg.boost || {})) { const b = fitBoost(b0, G.level); if (!boost[b]) { boost[b] = true; picked++; } }
       const lent = G.li >= 0 ? lentTake(G.level) : {}; // 2026-12-04: the boosters lent for the next try (a chest, a treasure, a gift, a video) start this one, and are gone after it
       for (const b of Object.keys(lent)) if (!boost[b]) { boost[b] = true; picked++; }
+      if (G.webBreak) { const sc0 = G.screen; await webBreakGo(); if (G.screen !== sc0) break; } // (web: the portal's break, on the way INTO play)
       if (picked || save.mode !== mode0) { // (a try moved to Easy by the stake: the vault is dealt again on Easy)
         persist();
         startLevel(G.li, { direct: true, golden: G.golden || boost.golden, boost, adBoost: G.adBoost });
@@ -2878,8 +2894,21 @@ function rewound(back) {
 }
 
 function wonderLeave(side) { if (G.theme) audio.music(G.theme.music); audio.setMaterial((G.level && G.level.material) || 'wood'); if (side) { G.world = side.w; G.sideFocus = side.w; G.sideHome = side.w; G.mapTravel = null; setScreen('levels'); } else setScreen('extras'); }
+// 2026-12-14 the WEB portals (Poki: commercialBreak only on the way back INTO play, never leaving it for a menu or the
+// map; CrazyGames: none before a fair bit of play): a natural end only marks the break; it plays as the next level starts
+// (webBreakGo on the level card's PLAY and on Retry), and not before the 4th level
+const webBreaks = () => !ads.moneyShop && !appBridge();
+async function webBreakGo() {
+  if (!G.webBreak || G.adBusy) return;
+  G.webBreak = false;
+  if (G.li < 3 && G.li >= 0) return;
+  G.adBusy = true; G.adVis = 0; portal.gameplayStop();
+  try { await ads.between(breakInfo({})); } catch (_) {}
+  G.adBusy = false;
+}
 async function breakThen(fn, info = {}) {
   if (G.adBusy) return;
+  if (webBreaks()) { G.webBreak = true; fn(); return; }
   const I = breakInfo(info);
   BR.why(save, 'break', null, 'ad break: ' + ads.breakWhy({ ...I, pending: 1 }));
   // 2026-12-08 ad breaks are on (ads.js INTER): when one is due, a short "Ad break" card first (BREAK_LEAD s), so it
@@ -5593,8 +5622,16 @@ function coopRings(sim) { const r = sim.rings.slice(); if (CO.s) for (const S of
 function coopGeo() { // (mykee 11:40: phone and tablet alike, the two players face each other over a slim middle; never side by side)
   const u = ui.u, s = ui.safe || { t: 0, b: 0, l: 0, r: 0 };
   const sw = Math.round(Math.max(30 * u, 26)), h = Math.floor((H_ - sw) / 2);
-  return { side: false, sw, r: [{ x: 0, y: H_ - h, w: W_, h, rot: 0, safe: { l: s.l, r: s.r, t: 0, b: s.b } }, { x: 0, y: 0, w: W_, h, rot: 1, safe: { l: s.r, r: s.l, t: 0, b: s.t } }], strip: { x: 0, y: h, w: W_, h: H_ - 2 * h } };
+  // 2026-12-14 (mykee's card: keyboard co-op on computers): at a computer both players sit on the same side of one screen,
+  // so the top half stands upright too (on a phone or tablet laid flat between them it is turned over, as before)
+  const up = deskPtr();
+  return { side: false, sw, up, r: [{ x: 0, y: H_ - h, w: W_, h, rot: 0, safe: { l: s.l, r: s.r, t: 0, b: s.b } }, { x: 0, y: 0, w: W_, h, rot: up ? 0 : 1, safe: up ? { l: s.l, r: s.r, t: s.t, b: 0 } : { l: s.r, r: s.l, t: 0, b: s.t } }], strip: { x: 0, y: h, w: W_, h: H_ - 2 * h } };
 }
+// is Player 2's half turned over (face to face over a phone)? Computers: no (coopGeo)
+const P1R = () => (CO.geo ? !!CO.geo.r[1].rot : !deskPtr());
+// the strip's second copy of a reading (Player 2's): turned over at the far end (face to face), or, upright, moved to the
+// right of the middle dial by dx
+function coopK(k, cx, cy, dx) { if (!k) return; if (P1R()) { ctx.translate(cx * 2, cy * 2); ctx.rotate(Math.PI); } else ctx.translate(dx, 0); }
 // the set a hen outfit belongs to (economy.js SETS), or null: the cast wears that set's accessories
 function setOfHen(h) { if (!h || h === 'classic') return null; for (const id of E.SET_ORDER) if (E.SETS[id].hen === h) return id; return null; }
 // swap a half's play state in (and the screen size, the canvas and the UI's records with it), and back out
@@ -5972,6 +6009,12 @@ function coopNameEdit(i) {
   el.focus(); el.select();
 }
 // a finger on the co-op page: on a half (in play), it is that half's; everything else is the page's buttons
+// 2026-12-14 keyboard co-op (computers): the bottom player turns with the arrows, the top player with A D; each half
+// keeps its own picked ring (W S / up down pick it)
+function coopKeys(S, dt) {
+  const K = G.keys, l = S.i ? K['a'] : K['arrowleft'], r = S.i ? K['d'] : K['arrowright'];
+  inSlot(S, () => { if (!G.sim || G.sim.state !== 'play') return; const k0 = G.keys; G.keys = { arrowleft: !!l, arrowright: !!r, __kb: true }; try { keyboardTurn(dt); } finally { G.keys = k0; } });
+}
 function coopTouch(kind, e) {
   if (kind === 'down') {
     if (CO.phase !== 'play' || CO.pause || !CO.s) return;
@@ -6026,6 +6069,7 @@ function coopUpdate(dt) {
     if (S.next >= 0 && CO.tt >= S.next) coopDeal(S);
     coopEffects(S, dt);
     inSlot(S, () => update(dt));
+    coopKeys(S, dt);
     // eggs home since the last look
     const sim = S.g.sim, log = sim ? sim.savedLog : [];
     while (S.seen < log.length) {
@@ -6237,9 +6281,11 @@ function coopHalf(i, fn) {
 // Player 1 (each player gets one the right way up), with a beat and a ripple. Then GO! (written for both, one each
 // way) bursts out of it as both halves come alive. go: seconds since the match started (the GO! burst).
 function drawCoopCount(geo, go = null) {
-  const u = ui.u, calm = save.calm, S = geo.strip, cx = S.x + S.w / 2, cy = S.y + S.h / 2, N = CP.COOP.count;
+  const u = ui.u, calm = save.calm, S = geo.strip, cy = S.y + S.h / 2, N = CP.COOP.count;
   const a = go != null ? N + go : G.t - CO.cnt; if (a < 0) return;
-  const R = Math.min(W_ * 0.17, H_ * 0.1, 78 * u), tick = Math.floor(a), q = a - tick, inA = calm ? 1 : CB.easeOut(clamp(a / 0.3, 0, 1));
+  const nar = !P1R() && S.w <= 2.4 * 250 * u, R0 = Math.min(W_ * 0.17, H_ * 0.1, 78 * u); // (2026-12-14 a narrow upright window at a computer: both Ready buttons sit by the bar, so the circle stands
+  const R = nar ? Math.max(30 * u, Math.min(R0, (S.w / 2 - Math.min(250 * u, S.w - 24 * u) / 2 - 18 * u) / 2)) : R0, cx = nar ? S.x + S.w - R - 8 * u : S.x + S.w / 2; //  at the bar's right end, beside them, a little smaller)
+  const tick = Math.floor(a), q = a - tick, inA = calm ? 1 : CB.easeOut(clamp(a / 0.3, 0, 1));
   const out = go != null ? clamp(go / 0.75, 0, 1) : 0;
   ctx.save();
   ctx.fillStyle = `rgba(30,4,22,${(0.38 * inA * (1 - out)).toFixed(3)})`; ctx.fillRect(0, 0, W_, H_); // (the two seats dim a little: all eyes on the middle)
@@ -6255,14 +6301,22 @@ function drawCoopCount(geo, go = null) {
   if (left > 0) { ctx.beginPath(); ctx.arc(0, 0, R * 0.84, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.lineCap = 'round'; ctx.strokeStyle = '#8fe35a'; ctx.stroke(); }
   if (go == null) { // the number: a coin flip in, facing one player, then the other
     const n = N - tick, up = tick % 2 === 0, fl = calm ? 1 : CB.easeOut(clamp(q / 0.2, 0, 1));
-    ctx.save(); if (!up) ctx.rotate(Math.PI); ctx.scale(1, Math.max(0.02, fl));
+    ctx.save(); if (!up && P1R()) ctx.rotate(Math.PI); ctx.scale(1, Math.max(0.02, fl));
     ui.text(String(n), 0, R * 0.04, { size: R * 1.05, align: 'center', color: '#ffe27a', stroke: '#4a2a08', strokeW: 7 * u, noRecord: true });
     ctx.restore();
-  } else for (const up of [true, false]) { // GO!, once for each player
+  } else for (const up of P1R() ? [true, false] : [true]) { // GO!, once for each player (once, upright at a computer)
     ctx.save(); if (!up) ctx.rotate(Math.PI); ui.text('GO!', 0, R * 0.36, { size: R * 0.55, align: 'center', color: '#8fe35a', stroke: '#0a4018', strokeW: 6 * u, noRecord: true }); ctx.restore();
   }
   ctx.restore();
   ui.record({ x: cx - R, y: cy - R, w: 2 * R, h: 2 * R }, 'coop:count');
+  // 2026-12-14 at a computer: each player's keys, in their own half, while the count runs (the top one W A S D, the bottom the arrows)
+  if (go == null && !P1R() && S.w > 2.4 * 250 * u) { // (a narrow upright window: no room beside Ready, so no key hints; portals show computers a wide frame)
+    const kz = Math.min(34 * u, R * 0.5), g = 5 * u, ts = 18 * u, lit = Math.floor(a * 2) % 4;
+    const kx = S.x + Math.max(S.w * 0.17, 90 * u); // (the left of each half, clear of the vault, the level tags and Ready)
+    const row = (labs, y) => { const w = labs.length * kz + (labs.length - 1) * g; labs.forEach((L, j) => keycap(kx - w / 2 + j * (kz + g), y, kz, L, j === lit, ts)); };
+    row(['W', 'A', 'S', 'D'], S.y - kz - 16 * u);
+    row([2, -1, -2, 1], S.y + S.h + 16 * u);
+  }
 }
 function coopEggRow(x, y, n, on, P, s, gap) { for (let k = 0; k < n; k++) coopEgg(ctx, x + k * (s * 0.78 + gap) + s * 0.39, y, s, k < on ? P : null); }
 // the middle (mykee 11:40: the brown band was too thick and did not fit the game): a slim plum seam with coral edges.
@@ -6299,9 +6353,9 @@ function drawCoopStrip(geo) {
   const txt = String(Math.ceil(left)), ts = ph * 0.74;
   ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(cx - 1 * u, py + 4 * u, 2 * u, ph - 8 * u);
   ui.text(txt, cx - pw / 4, cy + 1 * u, { size: ts, align: 'center', color: '#fff', stroke: '#4a0a2a', strokeW: 3 * u, noRecord: true });
-  ctx.save(); ctx.translate(cx + pw / 4, cy - 1 * u); ctx.rotate(Math.PI); ui.text(txt, 0, 0, { size: ts, align: 'center', color: '#fff', stroke: '#4a0a2a', strokeW: 3 * u, noRecord: true }); ctx.restore();
+  ctx.save(); if (P1R()) { ctx.translate(cx + pw / 4, cy - 1 * u); ctx.rotate(Math.PI); } else ctx.translate(cx + pw / 4, cy + 1 * u); ui.text(txt, 0, 0, { size: ts, align: 'center', color: '#fff', stroke: '#4a0a2a', strokeW: 3 * u, noRecord: true }); ctx.restore();
   ui.record({ x: px, y: py, w: pw, h: ph }, 'coop:dial');
-  if (CO.plus && G.t - CO.plus.t0 < 1 && !save.calm) { const a = G.t - CO.plus.t0; for (let k = 0; k < 2; k++) { ctx.save(); ctx.translate(cx, cy); if (k) ctx.rotate(Math.PI); ui.text('+' + CO.plus.n + ' s', pw / 2 + 24 * u, ph * 0.2 + a * 16 * u, { size: 17 * u, align: 'center', color: '#9cff6a', stroke: '#1e3a08', strokeW: 3 * u, alpha: 1 - a, noRecord: true }); ctx.restore(); } }
+  if (CO.plus && G.t - CO.plus.t0 < 1 && !save.calm) { const a = G.t - CO.plus.t0; for (let k = 0; k < (P1R() ? 2 : 1); k++) { ctx.save(); ctx.translate(cx, cy); if (k) ctx.rotate(Math.PI); ui.text('+' + CO.plus.n + ' s', pw / 2 + 24 * u, ph * 0.2 + a * 16 * u, { size: 17 * u, align: 'center', color: '#9cff6a', stroke: '#1e3a08', strokeW: 3 * u, alpha: 1 - a, noRecord: true }); ctx.restore(); } }
   // a pause at each end (each player's own right hand... the left end is Player 1's, the right end Player 2's)
   const pb = S.h + 6 * u, sl = (ui.safe ? ui.safe.l : 0) + 8 * u, sr = (ui.safe ? ui.safe.r : 0) + 8 * u;
   ui.button('co:pause', '', S.x + sl, cy - pb / 2, pb, pb, { kind: 'hud', icon: ICON.pause, round: pb / 2 });
@@ -6310,7 +6364,7 @@ function drawCoopStrip(geo) {
   if (C) { // the team's eggs (and the next star), once for each player
     const nx = CP.COOP.clock.stars.find((q) => q > C.eggs), lab = String(C.eggs);
     for (let k = 0; k < 2; k++) {
-      ctx.save(); if (k) { ctx.translate(cx * 2, cy * 2); ctx.rotate(Math.PI); }
+      ctx.save(); coopK(k, cx, cy, px + pw + 8 * u - ax);
       coopEgg(ctx, ax + es * 0.4, cy, es * 1.1, COOP_EGG[0]); ui.text(lab, ax + es + 4 * u, cy + 1 * u, { size: 17 * u, color: '#fff', noRecord: true });
       if (nx && room > 90 * u) { const sx = ax + es + 4 * u + ui.measure(lab, 17 * u) + 14 * u; drawStar(ctx, sx, cy, 7 * u, false); ui.text(String(nx), sx + 10 * u, cy + 1 * u, { size: 13 * u, color: 'rgba(255,230,240,0.85)', noRecord: true }); }
       ctx.restore();
@@ -6318,7 +6372,7 @@ function drawCoopStrip(geo) {
   } else if (WV) { // Snake Waves: each player's eggs, and a pip for each wave that has come
     const NW = CP.COOP.waves.n, pr = 4.5 * u;
     for (let k = 0; k < 2; k++) {
-      ctx.save(); if (k) { ctx.translate(cx * 2, cy * 2); ctx.rotate(Math.PI); }
+      ctx.save(); coopK(k, cx, cy, px + pw + 8 * u - ax);
       coopEgg(ctx, ax + es * 0.4, cy, es * 1.05, COOP_EGG[k]); ui.text(String(WV.eggs[k]), ax + es + 3 * u, cy + 1 * u, { size: 16 * u, color: '#fff', noRecord: true });
       const px0 = ax + es + 3 * u + ui.measure(String(WV.eggs[k]), 16 * u) + 12 * u;
       if (px0 + NW * pr * 2.6 < px - 6 * u) for (let q = 0; q < NW; q++) { ctx.beginPath(); ctx.arc(px0 + pr + q * pr * 2.6, cy, pr, 0, TAU); ctx.fillStyle = q < WV.k ? '#ff7a5a' : 'rgba(255,255,255,0.22)'; ctx.fill(); ctx.lineWidth = 1.2 * u; ctx.strokeStyle = q < WV.k ? '#fff' : 'rgba(255,255,255,0.4)'; ctx.stroke(); }
@@ -6327,7 +6381,7 @@ function drawCoopStrip(geo) {
   } else if (MR) { // Mirror Race: each player's rounds won (two stars to win) and their eggs home this round
     const need = CP.COOP.mirror.need, st = 8 * u;
     for (let k = 0; k < 2; k++) {
-      ctx.save(); if (k) { ctx.translate(cx * 2, cy * 2); ctx.rotate(Math.PI); }
+      ctx.save(); coopK(k, cx, cy, px + pw + 8 * u - ax);
       const pop = CO.roundT && CO.roundT[0] === k && !save.calm ? Math.max(0, 1 - (G.t - CO.roundT[1]) / 0.5) : 0;
       for (let q = 0; q < need; q++) { const on = q < MR.wins[k], sx = ax + st + q * (st * 2 + 5 * u), sc = on && q === MR.wins[k] - 1 ? 1 + pop * 0.6 : 1; ctx.save(); ctx.translate(sx, cy); ctx.scale(sc, sc); drawStar(ctx, 0, 0, st, on); ctx.restore(); }
       const ex = ax + need * (st * 2 + 5 * u) + 8 * u;
@@ -6337,7 +6391,7 @@ function drawCoopStrip(geo) {
   } else if (P) { // each player's eggs toward the goal, on their own side of the clock
     const n = CP.COOP.pest.goal, s2 = Math.min(es, room / (n * 0.78 + (n - 1) * gap / es + 0.2));
     coopEggRow(ax, cy, n, P.p[0].eggs, COOP_EGG[0], s2, gap);
-    ctx.save(); ctx.translate(bx, cy); ctx.rotate(Math.PI); coopEggRow(0, 0, n, P.p[1].eggs, COOP_EGG[1], s2, gap); ctx.restore();
+    ctx.save(); if (P1R()) { ctx.translate(bx, cy); ctx.rotate(Math.PI); } else ctx.translate(px + pw + 8 * u, cy); coopEggRow(0, 0, n, P.p[1].eggs, COOP_EGG[1], s2, gap); ctx.restore();
   }
 }
 // a heartbeat for things that are on (a power working, a chick ready, a player safe): two quick thumps a beat
@@ -6660,6 +6714,7 @@ function coopRibbon(text, cx, y, a, gold, size) {
 // the sunburst, bursts of light and confetti, WINNER! on the gold ribbon, the name dropping in letter by letter, the
 // crowned hen dancing; a short line at the other player's edge, turned to them. Race the Clock: the team's page.
 function coopFull(rot, fn) { // draw the whole screen the right way up for Player 1 (rot 0) or Player 2 (rot 1), and file its buttons where they are
+  rot = rot && P1R(); // (at a computer both sit upright)
   const b0 = ui.buttons.length, r0 = ui.rects.length;
   ctx.save(); if (rot) { ctx.translate(W_, H_); ctx.rotate(Math.PI); }
   try { fn(); } finally { ctx.restore(); }
@@ -6750,7 +6805,7 @@ function drawCoopWin() {
       ctx.restore();
     }
   });
-  if (!team && !draw) coopFull(1 - me, () => { // the other player: one short line at their own edge, the right way up for them
+  if (!team && !draw && P1R()) coopFull(1 - me, () => { // the other player: one short line at their own edge, the right way up for them
     const u2 = ui.u, safe = ui.safe || { t: 0, b: 0 }, y = H_ - ((1 - me) ? safe.t : safe.b) - 24 * u2, la = calm ? 1 : clamp((a - 1.2) / 0.4, 0, 1), lo = 1 - me;
     ui.text('So close, ' + nm[lo] + '!  ' + (lo === 0 ? R.a : R.b) + ' to ' + (lo === 0 ? R.b : R.a), W_ / 2, y, { size: 16 * u2, align: 'center', color: '#ffd1de', stroke: 'rgba(60,28,6,0.9)', strokeW: 4 * u2, alpha: la, maxW: W_ - 40 * u2, tag: 'coop:loser' });
   });
@@ -6799,8 +6854,9 @@ function drawCoopFace(i, w, h) {
     if (st) ui.text(st, cx, cy + ch * 0.5 + 14 * u, { size: 15 * u, align: 'center', color: '#ffe27a', stroke: '#3a0c2a', strokeW: 3 * u, maxW: A.x1 - A.x, noRecord: true });
   }
   const b = rd ? 1 + coopBeat(CO.readyT ? CO.readyT[1] : 0) * 0.5 : 1;
-  ctx.save(); ctx.translate(cx, by + bh / 2); ctx.scale(b, b); ctx.translate(-cx, -(by + bh / 2));
-  ui.button('co:ready:' + i, rd ? 'Ready!' : 'Tap when ready', cx - bw / 2, by, bw, bh, { kind: reel ? 'off' : rd ? 'primary' : 'coop', disabled: !!reel, keepFace: true, size: (rd ? 23 : 20) * u, shimmer: !rd && !reel });
+  const rx = A.x1 - A.x > 2.4 * bw ? cx + (A.x1 - A.x) * 0.25 : cx; // (2026-12-14 a wide, short half (a computer, a phone on its side): Ready stands right of the middle, clear of the countdown circle on the line between the halves)
+  ctx.save(); ctx.translate(rx, by + bh / 2); ctx.scale(b, b); ctx.translate(-rx, -(by + bh / 2));
+  ui.button('co:ready:' + i, rd ? 'Ready!' : 'Tap when ready', rx - bw / 2, by, bw, bh, { kind: reel ? 'off' : rd ? 'primary' : 'coop', disabled: !!reel, keepFace: true, size: (rd ? 23 : 20) * u, shimmer: !rd && !reel });
   ctx.restore();
   ctx.restore();
 }
@@ -6903,6 +6959,7 @@ function coopHowCardStage(m, Q, x0, top, cw, ch, T0, calm, s, PK, live) {
 // turned over (the friend's half). T: the scene's clock (null: Calm, its key frame). Returns where its ring and nest are,
 // in page coordinates.
 function coopHowStage(b, plan, T, o, flip) {
+  flip = flip && P1R(); // (at a computer the friend's half stands upright)
   const th = G.theme && G.theme.palette, ho = { rooster: allyIcon, goose: (c, x, y, s) => { allyIconLive = true; try { gooseIcon(c, x, y, s); } finally { allyIconLive = false; } }, beam: howBeam, world: howWorld(), calm: T == null, boost: drawBoosterIcon, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, zoom: 1, bare: true, ...o };
   // a tall box: the stage keeps the level card's shape at its foot, the sky above it is the backdrop's own top row
   const sh = Math.min(b.h, b.w * 1.02), bx = { x: b.x, y: b.y + b.h - sh, w: b.w, h: sh };
@@ -6923,7 +6980,7 @@ function coopHowHalves(b, s, PK) {
     const y = b.y + h, g = ctx.createLinearGradient(0, y, 0, y + gap); g.addColorStop(0, '#5a1240'); g.addColorStop(1, '#3a0a2a');
     ctx.fillStyle = g; ctx.fillRect(b.x, y, b.w, gap);
     const tag = (txt, x, yy, rot, P) => { ctx.save(); ctx.translate(x, yy); ctx.rotate(rot); const fs = 13 * s, tw = ui.measure(txt, fs) + 30 * s, th = 22 * s; ui.roundRect(-tw / 2, -th / 2, tw, th, th / 2); ctx.fillStyle = '#3a0a2a'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = P[1]; ctx.stroke(); coopEgg(ctx, -tw / 2 + 12 * s, 0, 12 * s, P); ui.text(txt, 6 * s, 0.5 * s, { size: fs, align: 'center', color: '#fff', noRecord: true }); ctx.restore(); };
-    tag(PK.names[1], b.x + b.w * 0.27, y + gap / 2, Math.PI, COOP_EGG[1]); tag(PK.names[0], b.x + b.w * 0.73, y + gap / 2, 0, COOP_EGG[0]);
+    tag(PK.names[1], b.x + b.w * 0.27, y + gap / 2, P1R() ? Math.PI : 0, COOP_EGG[1]); tag(PK.names[0], b.x + b.w * 0.73, y + gap / 2, 0, COOP_EGG[0]);
   } };
 }
 // a demo of the in-play card (the very button face the corner shows), drawn only: nothing to press on this page
@@ -9037,10 +9094,10 @@ function drawChg() {
     y += lineH;
   }
   y += gap;
-  const bw = (pw - 32 * u - gap) / 2, bx = px + 16 * u, bx2 = bx + bw + gap; // two equal ways, side by side
+  const pv = playVid(), bw = pv ? (pw - 32 * u - gap) / 2 : pw - 32 * u, bx = px + 16 * u, bx2 = bx + bw + gap; // two equal ways, side by side (CrazyGames: coins alone, no video in a level)
   if (short > 0) ui.button('chg:more', 'Coins', bx, y, bw, bh, { kind: 'secondary', icon: (c, X, Y, S2) => shopIcon(c, X, Y, S2), size: 20 * u });
   else stakeBtn('chg:buy', 'Send', bx, y, bw, bh, { size: 21 * u }, { n, way: 'coins' }, u);
-  ui.button('chg:vid', vid ? 'Watch' : 'Back tomorrow', bx2, y, bw, bh, vid ? { kind: 'ad', ad: !ads.premium, shimmer: true, size: 20 * u } : { kind: 'ad', disabled: true, size: 17 * u });
+  if (pv) ui.button('chg:vid', vid ? 'Watch' : 'Back tomorrow', bx2, y, bw, bh, vid ? { kind: 'ad', ad: !ads.premium, shimmer: true, size: 20 * u } : { kind: 'ad', disabled: true, size: 17 * u });
   y += bh + gap;
   ui.button('chg:close', 'Close', bx, y, pw - 32 * u, cbh, { kind: 'tertiary', size: 20 * u });
 }
@@ -11422,9 +11479,13 @@ function revealBack(cx, cy, a = 1) {
 const allyKinds = () => (G.sim && G.sim.ally ? G.sim.ally.avail : []);
 // 2026-12-04: the day's free help used, no ticket, and the ally not free here: the ally button rests (the Ally Ticket is in the shop)
 const allyGone = () => !allyFree() && !G.allyAd && !(save.wallet.tickets.ally > 0) && !helpOk();
+// 2026-12-14 CrazyGames: no video button may stand on the screen while a level is played (their rule; the pause page, the
+// win and fail cards are fine). There the in-level ways that end in a video are left out.
+const playVid = () => portal.name !== 'crazygames';
 function allyShown() {
   const A = G.sim && G.sim.ally;
   if (G.li >= 0 && G.li < 4 && G.level && G.level.id < 5) return false; // the first-five ladder: Papa Rooster arrives with the L5 boss
+  if (!playVid() && !G.allyAd && !G.roosterFirst && !(save.wallet.tickets.ally > 0) && !(G.sim && allyFree())) return false; // (CrazyGames: only a call that needs no video)
   return !!(A && G.sim.state === 'play' && A.avail.length && !A.act && !A.used.rooster && !A.used.goose);
 }
 // 2026-12-13 (mykee 05:26 "look at goose button, completely stale ... not up to the mark"; 05:41 "whatever applies for
@@ -12412,8 +12473,27 @@ function drawKeyHint() {
     ctx.save(); ctx.globalAlpha = ease01(G.screenT / 0.5);
     ui.roundRect(px, py, wd, hh, hh / 2); ctx.fillStyle = 'rgba(30,14,4,0.62)'; ctx.fill();
     ui.text(txt, ui.A.cx, py + hh / 2 + 0.5 * u, { size: ts, align: 'center', color: '#fff', tag: 'coach:drag' });
+    // 2026-12-14 computers (Poki: keyboard instructions on desktop, as pictures): the keys beside the words, A D on the
+    // left, the arrows on the right; the one that turns this ring lights in step with the hand
+    if (deskPtr()) { const kz = 30 * u, g = 4 * u, lit = Math.floor(G.t * 1.4) % 2, ky = py + (hh - kz) / 2;
+      keycap(px - 10 * u - 2 * kz - g, ky, kz, 'A', lit === 0, ts); keycap(px - 10 * u - kz, ky, kz, 'D', lit === 1, ts);
+      keycap(px + wd + 10 * u, ky, kz, -1, lit === 0, ts); keycap(px + wd + 10 * u + kz + g, ky, kz, 1, lit === 1, ts); }
     ctx.restore();
   }
+}
+// a computer with a mouse or trackpad and no touch screen (the keyboard's pictures show there, never on a phone)
+function deskPtr() { try { return !!(window.matchMedia && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(any-pointer: coarse)').matches); } catch (_) { return false; } }
+// one key: a cream cap with its letter, or an arrow (-1 left, 1 right); lit = pressed in the picture
+function keycap(x, y, z, lab, lit, ts) {
+  const dy = lit ? 2 * ui.u : 0, r = z * 0.22;
+  ctx.save();
+  ui.roundRect(x, y + 3 * ui.u, z, z, r); ctx.fillStyle = 'rgba(40,18,4,0.55)'; ctx.fill();
+  ui.roundRect(x, y + dy, z, z, r); ctx.fillStyle = lit ? '#ffe28a' : '#fff6e0'; ctx.fill(); ctx.lineWidth = 2 * ui.u; ctx.strokeStyle = '#4a2a12'; ctx.stroke();
+  const cx = x + z / 2, cy = y + dy + z / 2;
+  if (typeof lab === 'string') ui.text(lab, cx, cy + 0.5 * ui.u, { size: ts, align: 'center', color: '#4a2a12', noRecord: true });
+  else { const a = z * 0.24, ux = lab === 1 ? 1 : lab === -1 ? -1 : 0, uy = lab === 2 ? -1 : lab === -2 ? 1 : 0; // (an arrow: 1 right, -1 left, 2 up, -2 down)
+    ctx.beginPath(); ctx.moveTo(cx + ux * a, cy + uy * a); ctx.lineTo(cx - ux * a * 0.3 - uy * a * 0.9, cy - uy * a * 0.3 - ux * a * 0.9); ctx.lineTo(cx - ux * a * 0.3 + uy * a * 0.9, cy - uy * a * 0.3 + ux * a * 0.9); ctx.closePath(); ctx.fillStyle = '#4a2a12'; ctx.fill(); }
+  ctx.restore();
 }
 
 // Centered card used by intro/pause/win/fail: a cream card in a wooden frame with a ribbon header. Content is a
@@ -15173,7 +15253,7 @@ function henStage(box, s, win) {
 function drawWin() {
   const hb = G.hudBottom;
   G.hudBottom = ui.A.y; // the page starts at the top of the safe area
-  try { drawWinPage(); } finally { G.hudBottom = hb; }
+  try { drawWinPage(); winWideFx(); } finally { G.hudBottom = hb; }
 }
 // feathers and glints drifting down the whole page (fewer on Low graphics, still under reduced motion)
 function winFeathers(alpha) {
@@ -15663,6 +15743,20 @@ function bareStack(title, build, o = {}) {
 // where her feet and her height are on the scene (drawCelebration grows her 1.16x and stands her a little above the box floor)
 const sceneAt = (box, henH) => ({ cx: box.x + box.w / 2, gy: box.y + box.h - henH * 1.16 * 0.05, hh: henH * 1.16 });
 
+// 2026-12-14 (mykee 11:02, bigger screens): on a computer's wide screen the win's party uses the whole screen, not only
+// the hen's column: a confetti curtain over the full width and fireworks in the empty sky (more for three stars). Once,
+// as the page lands; never in Calm; a phone or tablet keeps its own party unchanged.
+function winWideFx() {
+  const r = G.result, A = ui.A, u = ui.u;
+  if (!r || save.calm || !deskPtr() || !(A.w > A.h * 1.15) || winIn(r) < 1) return;
+  if (r.wideT0 == null) r.wideT0 = r.t;
+  const t = r.t - r.wideT0;
+  if (t > 5) return;
+  CB.confettiCurtain(ctx, 0, ui.w, 0, A.y1, t, { n: Math.round(clamp(ui.w / (11 * u), 60, 160)), size: 9 * u, seed: (G.level.id || 3) + 0.5 });
+  const R = Math.max(A.h * 0.16, 70 * u), sky = [[0.5, 0.2, 0.25, '#ffd84a'], [0.07, 0.42, 0.85, '#ff7aa0'], [0.93, 0.16, 1.4, '#7fd0ff']];
+  if (r.stars === 3) sky.push([0.36, 0.1, 1.9, '#b9f27a'], [0.66, 0.08, 2.35, '#ffb347']);
+  sky.forEach(([fx, fy, t0, col], i) => CB.firework(ctx, A.x + A.w * fx, A.y + A.h * fy, R * (0.85 + 0.15 * (i % 2)), t - t0, col, i + 1));
+}
 function drawWinPage() {
   const r = G.result, u = ui.u, A = ui.A, calm = save.calm, seed = G.level.id || 0;
   const SH = winShow(r), k = winIn(r), e = k * k * (3 - 2 * k), inCard = k >= 1, S = winSeq(r), pt = winPT(r), done = calm || r.skipped;
@@ -15804,8 +15898,11 @@ function drawWinPage() {
             ctx.fillStyle = gg; ctx.fillRect(bx - 50 * s, y, 100 * s, h); ctx.restore();
           }
         } });
-      if (dblOn) B.push({ h: D.dblH * s, gap: D.g * s, right: true, draw: (x, y, w) => { if (inCard) winDouble(r, x, y, w, D.dblH * s, s); } }); // the rewarded video (its rules unchanged), big, right over NEXT
+      if (dblOn && !webBreaks()) B.push({ h: D.dblH * s, gap: D.g * s, right: true, draw: (x, y, w) => { if (inCard) winDouble(r, x, y, w, D.dblH * s, s); } }); // the rewarded video (its rules unchanged), big, right over NEXT
     }
+    // 2026-12-14 the WEB portals (Poki: the plain button is as big as the video one or bigger, and sits above or beside
+    // it): there the double-it video comes under NEXT, no taller than NEXT
+    const dblWeb = dblOn && webBreaks();
     B.push({ h: D.btnH * s, gap: (D.g + 2) * s, right: true, draw: (x, y, w) => { // NEXT, big and thick, in the thumb zone; Retry small beside it
       if (!inCard) return;
       const bh = D.btnH * s, sh = G.li >= 0 && !!(G.level && G.level.boss) && shareCan(), sw = sh ? bh + 10 * s : 0; // 2026-12-08 a boss beaten: a round share button at the row's end
@@ -15819,6 +15916,8 @@ function drawWinPage() {
       ui.button('next', nl, x + rw + 10 * s, y, w - sw - rw - 10 * s, bh, { kind: 'primary', icon: ICON.next, size: 30 * s, padR: pr });
       nextLent(x + w - sw, y, bh, s, LN);
     } });
+    if (dblWeb) B.push({ h: Math.min(D.dblH, D.btnH) * s, gap: (D.g + 6) * s, right: true, // (NEXT's raised lip takes some of it: 6 px of air left at the smallest)
+      draw: (x, y, w) => { if (inCard) winDouble(r, x, y, w, Math.min(D.dblH, D.btnH) * s, s); } });
     return B;
   };
   const RIB = '#f0542e', sum = (L) => L.reduce((a, b) => a + (b.gap ?? 10) + b.h, 0), room0 = (A.y1 - 12 * u - A.y - 6 * u) / u;
@@ -16792,7 +16891,7 @@ function drawFailPage() {
   // 0.8.15 "So close": one egg short of the goal is the best moment to offer the way back in (research: the near miss is
   // where a continue is worth most to the player). The page says so, the missing slot glows, and Rewind leads; RETRY stays
   // one row under it, green, free. Never in the first levels (nothing is sold there), never a timer.
-  const near = st.target >= 2 && st.saved === st.target - 1, lead = near && rew && !earlyDays();
+  const near = st.target >= 2 && st.saved === st.target - 1, lead = near && rew && !earlyDays() && !(webBreaks() && !G.freeRewind && !ads.premium); // (2026-12-14 web portals: a VIDEO Rewind never stands over RETRY or outgrows it (Poki); one egg short there RETRY leads, the video Rewind under it)
   // 0.8.15 the Conductor: the way back in, a gift that waits, the Director's help and the meter are candidates; one
   // leads (it alone shimmers), an ask the Brain holds back is not shown, and with nothing else a line says what is near
   const cheer = !!(G.failSpin && G.failSpin.cheer), hk = Hp0 ? (Hp0.kind === 'trialChick' || Hp0.kind === 'trialBoost' || Hp0.kind === 'useBoost' ? 'rescue' : Hp0.kind === 'adBoost' ? 'video' : 'coins') : null;
@@ -17014,7 +17113,7 @@ function drawTitle() {
   const u = ui.u;
   ui.calm = save.calm;
   if (G.opening && G.opening.covers()) G.screenT = 0; // 0.8.25: under the opening's cover the pieces have not started, in THIS frame too (on a slow phone the first frame's own time used to show the toy vault popping in, faint and grey, inside the circle: mykee's recording)
-  const fr = homeBare(); // a brand-new player on the very first opening: the logo's arrival is the moment (slower), one big PLAY, nothing else yet
+  const fr = homeBare(), bare = fr || webEarly(); // a brand-new player on the very first opening: the logo's arrival is the moment (slower), one big PLAY, nothing else yet
   const slow = fr && G.homeIntro !== 2; // (after the opening, which is the logo's moment now, the pieces arrive at the normal pace)
   const intro = !!G.homeIntro && !save.calm && G.screenT < (slow ? 2.6 : 1.2), T = slow ? G.screenT * 0.55 : G.screenT;
   // a piece's progress 0..1 (starts at `d` s, takes `dur` s); 1 when there is no entrance
@@ -17123,14 +17222,14 @@ function drawTitle() {
   const side = fr ? null : ads.canBuyPremium ? (earlyDays() ? null : { id: 'home:premium', label: 'Unlock all', o: { kind: 'gold', icon: (c, x, y, sz) => drawStar(c, x, y, sz * 0.48, true) } })
     : ads.premium && save.wallet.premDay !== today() && save.wallet.charges < E.MAX_CHARGES ? { id: 'home:charge', label: 'Free charge', o: { kind: 'primary', shimmer: true, icon: (c, x, y, sz) => drawStrikeToken(c, 'freeze', x, y, sz * 0.42, G.t, true) } } : null;
   // PLAY breathes
-  const ph = (fr ? 84 : 70) * U, br = save.calm ? 1 : 1 + 0.018 * Math.sin(G.t * 2.6);
+  const ph = (bare ? 84 : 70) * U, br = save.calm ? 1 : 1 + 0.018 * Math.sin(G.t * 2.6);
   pop(0.25, bx, by + ph / 2, () => {
     ctx.save();
     ctx.translate(bx, by + ph / 2); ctx.scale(br, br); ctx.translate(-bx, -(by + ph / 2));
-    ui.button('play', nextIdx() > 0 ? `PLAY  Level ${LEVELS[nextIdx()].id}` : 'PLAY', bx - bw / 2, by, bw, ph, { kind: 'primary', shimmer: true, icon: ICON.play, size: (fr ? 34 : 28) * U, round: 20 * U });
+    ui.button('play', nextIdx() > 0 ? `PLAY  Level ${LEVELS[nextIdx()].id}` : 'PLAY', bx - bw / 2, by, bw, ph, { kind: 'primary', shimmer: true, icon: ICON.play, size: (bare ? 34 : 28) * U, round: 20 * U });
     ctx.restore();
   });
-  if (fr) { if (fade) ctx.globalAlpha = 1; return; } // first launch: PLAY alone (Levels, Daily, Shop, Extras and the bank come with the first win)
+  if (bare) { if (fade) ctx.globalAlpha = 1; return; } // first launch: PLAY alone (Levels, Daily, Shop, Extras and the bank come with the first win)
   const ry = by + ph + 8 * U, rh = 54 * U;
   const bankEh = Math.min(rh * 0.8, 44 * U), bankEw = bankEh * 0.78, bankOn = save.wallet.bank > 0 && ads.moneyShop;
   const bankIn = bankOn && bx + bw / 2 + 8 * U + bankEw > A.x1 - 2 * U; // 0.8.16: no room beside the row: the egg ends the row, on the column's right edge
