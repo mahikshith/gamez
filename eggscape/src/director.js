@@ -56,6 +56,7 @@ export function dirState(save) {
     welcomeAt: Number(d.welcomeAt) || 0,
     afford: obj(d.afford), affordAt: Math.max(0, Number(d.affordAt) || 0),
     hot: Math.max(0, Number(d.hot) || 0), hotLost: Math.max(0, Number(d.hotLost) || 0),
+    hotPend: d.hotPend && Number(d.hotPend.lv) > 0 && Number(d.hotPend.n) > 0 ? { lv: Number(d.hotPend.lv), n: Number(d.hotPend.n) } : null, // (2026-12-15: a streak at risk: a win short of 3 stars on lv)
     // 2026-12-04 (gifts, sales and the Lucky Spin): the first tastes given (s: the level 3 sample, c: the level 5 chick),
     // the Lucky gift boxes (per level, per day), the tries that ended unbought ({ key, won, at }) and when each was last
     // pointed at in the shop, and the last sale day the shop's hand showed
@@ -89,7 +90,13 @@ export function noteResult(save, levelId, won, info = {}) {
   const D = dirState(save);
   const a = D.att[levelId] || { tries: 0, wins: 0, streak: 0, best: 0, help: 0 };
   a.tries++;
-  if (won) { a.wins++; a.streak = 0; D.hot++; D.hotLost = 0; } else { a.streak++; D.hotLost = D.hot; D.hot = 0; }
+  // 2026-12-15 (mykee: "streak is not a level completion streak, it's a 3 star streak"): only a 3-star win grows it. A win
+  // short of 3 stars puts it AT RISK (hotPend): the win card offers a retry; a 3-star retry of that level grows it, any
+  // other level started (or "Continue" on the card) ends it (startHot / breakHot). A loss ends it as before (a Rewind
+  // can bring it back). info.stars missing (old callers): counted as 3.
+  const three = !(info.stars >= 0) || info.stars >= 3;
+  if (won) { a.wins++; a.streak = 0; D.hotLost = 0; if (three) { D.hot++; D.hotPend = null; } else if (D.hot > 0) D.hotPend = { lv: levelId, n: D.hot }; }
+  else { a.streak++; D.hotLost = D.hot; D.hot = 0; D.hotPend = null; }
   a.best = Math.max(a.best, info.saved || 0);
   if (info.helped) a.help++;
   D.att[levelId] = a;
@@ -112,11 +119,25 @@ export const HOT = [[2, ['stone']], [3, ['stone', 'sponge']], [5, ['stone', 'spo
 export function hotBoosts(save) {
   const D = dirState(save);
   if ((save.unlocked || 1) < 6) return [];
-  let out = [];
-  for (const [n, b] of HOT) if (D.hot >= n) out = b;
-  return out;
+  return hotBoostsAt(D.hot);
 }
 export const hotCount = (save) => dirState(save).hot;
+// the streak at risk on this level (its count), else 0
+export const hotRisk = (save, levelId) => { const P = dirState(save).hotPend; return P && P.lv === levelId ? P.n : 0; };
+// the player let it go ("Continue" on the card): it ends, no Rewind brings it back
+export function breakHot(save) { const D = dirState(save); const n = D.hotPend ? D.hotPend.n : 0; D.hot = 0; D.hotLost = 0; D.hotPend = null; return n; }
+// a road level starts: a streak at risk on ANOTHER level ends here (a retry of that level keeps it at risk)
+export function startHot(save, levelId) { const D = dirState(save); if (D.hotPend && D.hotPend.lv !== levelId) return breakHot(save); return 0; }
+// what the streak's next step would start a level with (the HOT table at n)
+// 2026-12-15 (mykee: "why every single time are we only giving the sponges and the hard shells? ... but too many boosters
+// makes it less challenging"): as many as HOT says (1 at 2 in a row, 2 at 3, 3 at 5), but WHICH ones turns through the
+// whole shelf with the streak's length (the level then swaps a Scarecrow for a vault with no villain: main.js fitBoost)
+export const HOT_POOL = ['stone', 'sponge', 'scare', 'golden', 'snips', 'laser', 'nest', 'time'];
+export function hotBoostsAt(n) {
+  let c = 0; for (const [k, b] of HOT) if (n >= k) c = b.length;
+  const out = []; for (let j = 0; j < c; j++) out.push(HOT_POOL[((n - 2) * 3 + j) % HOT_POOL.length]);
+  return [...new Set(out)];
+}
 export const hotLost = (save) => dirState(save).hotLost;
 export function keepHot(save) { const D = dirState(save); if (D.hotLost && !D.hot) { D.hot = D.hotLost; D.hotLost = 0; } }
 // the coin price of a Rewind on the fail card: it climbs with each one bought on the same level (Royal Match's continue).

@@ -812,6 +812,7 @@ const eggPerk = () => E.skinPerk(eggPerkId());
 function startLevel(i, opts = {}) {
   if (G.sim && G.sim.state === 'failed' && G.level) G.fails[G.level.id] = 1; // allies (v3.5): help is offered after a fail
   G.allyOpen = G.allyAd = false;
+  if (i >= 0 && !G.coopSlot && LEVELS[i] && DR.startHot(save, LEVELS[i].id)) persist(); // 2026-12-15: a streak at risk ends when another level starts
   // leaving a level that was not won (quit, or gave up after a fail) ends the star streak
   const CS = !!G.coopSlot; // 0.8.25 a co-op half: a plain vault (no streak, pacer, ward, chick, lesson, music of its own)
   if (!CS && G.sim && !G.result && G.sim.t > 1 && save.streak) { save.streak = 0; persist(); }
@@ -1771,7 +1772,7 @@ function backPress() {
     if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.detail) press('dt:close'); // (a pay page opened from an offer, Home or Settings: back to that page)
-    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.noAdsCard) press('na:no'); else if (G.rateCard) press('rc:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.invite) press('inv:later'); else if (G.leaveAsk) press('leave:stay');
+    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.noAdsCard) press('na:no'); else if (G.rateCard) press('rc:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.invite) press('inv:later'); else if (G.streakAsk) press('sr:on'); else if (G.leaveAsk) press('leave:stay');
     else if (G.treasure) G.treasure = null; else if (G.nudge) press('nudge:no'); else if (G.skipAsk) G.skipAsk = null; else if (G.stuckAsk) press('stuck:no');
     else if (G.chg) press('chg:close');
     return true;
@@ -2270,6 +2271,13 @@ async function press(id) {
     case 'rem:later': G.remAsk = null; break; // the back key: the same as "Not now", without an answer
     case 'inv:go': { const I = G.invite; G.invite = null; if (!I) break; if (I.key === 'bonus') { const B = I.bonus; if (B) { G.world = B.w; if (B.kind === 'side') { G.sideFocus = B.w; press('sq:' + B.w); } } break; } if (I.key === 'coop') press('coop'); else if (I.look) openStoreOn(I.look.key); else openStore('deals'); break; } // 2026-12-08 the invite card: straight into it
     case 'inv:later': G.invite = null; break;
+    case 'sr:retry': G.streakAsk = null; await press('restart'); break; // 2026-12-15 the "1 star short" card: the level again (its card, as the win's Retry)
+    case 'sr:on': { // ... or on: the streak ends here (said plainly), the held gifts stay waiting for a 3-star win of this level
+      const SA = G.streakAsk; G.streakAsk = null;
+      const n = SA && SA.r && SA.r.hotRisk ? DR.breakHot(save) : 0;
+      if (n) { persist(); if (G.result) { G.result.hot = 0; G.result.hotRisk = 0; } audio.play('ui_back'); toast(`Streak of ${n} ended. Your next 3-star win starts a new one.`, 2.8); }
+      break;
+    }
     case 'rem:chip': if (remChipOn()) remAskShow('chip'); break; // the bell with a slash: the question, whenever he wants it
     case 'set:remtest': remTest(); break;
     case 'set:remsys': try { appBridge().notifySettings(remSys() ? 'app' : 'battery'); } catch (_) { /* no shell */ } G.remFrom = remSys() ? 'sys' : null; break;
@@ -3273,7 +3281,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.streakAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3299,6 +3307,7 @@ function drawModals() {
     else if (G.ageAsk) drawAgeAsk();
     else if (G.remAsk) drawRemAsk();
     else if (G.invite) drawInvite();
+    else if (G.streakAsk) drawStreakAsk();
     else if (G.leaveAsk) drawLeaveAsk();
     else if (G.treasure) drawTreasure();
     else if (G.skipAsk) drawSkipAsk();
@@ -7950,6 +7959,54 @@ function drawInvite() {
     { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('inv:later', 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
   ], { ribbon: '#e8a020', twoCol: true, mid: false });
 }
+// 2026-12-15 (mykee: "the streak is a 3 star streak ... show the user you're short of 1 star, you broke your streak, and if
+// you finish it you're gonna get more coins"; 12:03: "put it inside the retry card: 1 star short to keep the streak, and
+// all the things they could get. If they don't want to try again, their streak breaks, starts from the beginning at the
+// next 3-star win, and they lose the bonus. Show that, so they can retry and be more careful; a player who only wants
+// to play on is fine"). After a win short of 3 stars that put something at stake (the streak, a boss treasure, a free
+// gift), once the win page has settled: the stars he missed pulse, the streak's flame flickers, a row of what 3 stars
+// brings, RETRY big and "Continue" (the streak ends: said on the button).
+function drawStreakAsk() {
+  const SA = G.streakAsk, r = SA.r, calm = save.calm, el = G.t - SA.t0, k = calm ? 1 : clamp(el / 0.45, 0, 1), e = 1 - Math.pow(1 - k, 3);
+  if (G.screen !== 'win' || G.result !== r) { G.streakAsk = null; return; }
+  dim(0.6 * e);
+  const n = r.hotRisk | 0, miss = Math.max(1, 3 - (r.stars | 0));
+  const items = [];
+  if (n) items.push({ art: (X, Y, z) => { const B = DR.hotBoostsAt(n + 1); if (B.length) B.forEach((b, j) => drawBoosterIcon(ctx, b, X + (j - (B.length - 1) / 2) * z * 0.5, Y + (j % 2 ? z * 0.06 : 0), z * 0.62, G.t + j)); else streakFlame(ctx, 'sr:item', X, Y + z * 0.06, z * 0.9, n + 1, G.t, calm); }, label: DR.hotBoostsAt(n + 1).length ? 'Free boosters' : `Streak ${n + 1}` });
+  if (r.heldTreasure) items.push({ art: (X, Y, z) => drawChest(ctx, X, Y, z * 0.9, calm ? 0 : G.t, 'locked', 0, calm ? 0 : Math.max(0, Math.sin(G.t * 5)) * 0.5), label: 'Treasure' });
+  if (r.heldGift) { const T = r.heldGift; items.push({ art: (X, Y, z) => (T.kind === 'boost' ? drawBoosterIcon(ctx, T.id, X, Y, z * 0.8, G.t) : tasteArt(T, X, Y, z * 0.9, false)), label: T.kind === 'boost' ? 'Free ' + ((E.BOOSTERS[T.id] || {}).name || 'booster') : 'Free try' }); }
+  if (r.more3 > 0) items.push({ art: (X, Y, z) => { winHeap(X, Y + z * 0.18, z * 0.2, calm ? 0 : G.t, 4); }, label: '+' + r.more3.toLocaleString('en-US') + ' coins' });
+  const title = miss === 1 ? '1 star short!' : `${miss} stars short!`;
+  stackCard(title, (s) => [
+    { h: n ? 150 * s : 96 * s, gap: 6 * s, draw: (x, y, w) => {
+      const cx = x + w / 2, R = 30 * s, sy = y + 40 * s;
+      ctx.save(); ctx.globalAlpha *= 0.3 + 0.7 * e;
+      for (let q = 0; q < 3; q++) { const on = q < (r.stars | 0), px = cx + (q - 1) * R * 2.3, pul = on || calm ? 1 : 1 + 0.12 * Math.sin(G.t * 6 + q); ctx.save(); ctx.translate(px, sy); ctx.scale(pul, pul); MS.brightStar(ctx, 0, 0, R, on); ctx.restore(); if (!on && !calm) { ctx.globalAlpha = 0.35 + 0.35 * Math.sin(G.t * 6 + q); ctx.beginPath(); ctx.arc(px, sy, R * 1.25, 0, TAU); ctx.lineWidth = 3 * s; ctx.strokeStyle = '#ffd23a'; ctx.stroke(); ctx.globalAlpha = 1; } }
+      if (n) { // the streak's flame, flickering as if it could go out
+        const fl = calm ? 1 : 0.82 + 0.18 * Math.abs(Math.sin(G.t * 7.3) * Math.sin(G.t * 3.1));
+        ctx.globalAlpha *= fl; streakFlame(ctx, 'sr:flame', cx, y + 112 * s, 44 * s, n, G.t, calm); ctx.globalAlpha /= fl;
+      }
+      ctx.restore();
+      ui.record({ x: cx - R * 3.6, y: sy - R, w: R * 7.2, h: (n ? 150 : 80) * s - 10 * s }, 'sr:stage');
+    } },
+    lineBlock(n ? `Your 3-star streak of ${n} is about to end.` : 'Get 3 stars on this level to win these.', 17 * s, { color: ui.C.ink, tag: 'sr:line', gap: 8 * s }),
+    ...(n ? [lineBlock('Get 3 stars to keep it and win:', 15 * s, { color: ui.C.ink2, tag: 'sr:line2', gap: 4 * s })] : []),
+    ...(items.length ? [{ h: 92 * s, gap: 8 * s, draw: (x, y, w) => {
+      const m = items.length, sp = Math.min(104 * s, w / m), z = 56 * s;
+      items.forEach((it, j) => {
+        const X = x + w / 2 + (j - (m - 1) / 2) * sp, pop = calm ? 1 : backK(clamp((el - 0.25 - j * 0.12) / 0.35, 0, 1));
+        if (pop <= 0) return;
+        ctx.save(); ctx.translate(X, y + 34 * s); ctx.scale(pop, pop);
+        ctx.beginPath(); ctx.arc(0, 0, z * 0.62, 0, TAU); ctx.fillStyle = 'rgba(255,214,90,0.22)'; ctx.fill();
+        it.art(0, 0, z);
+        ctx.restore();
+        ui.text(it.label, X, y + 80 * s, { size: 13.5 * s, align: 'center', color: ui.C.ink, maxW: sp - 6 * s, tag: 'sr:it' + j });
+      });
+    } }] : []),
+    { h: 58 * s, gap: 12 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('sr:retry', 'Retry for 3 stars', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 20 * s, icon: ICON.retry }) },
+    { h: 50 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('sr:on', n ? 'Continue, end my streak' : 'Not now', x, y, w, 50 * s, { kind: 'tertiary', size: 18 * s }) },
+  ], { ribbon: '#e4572a', twoCol: true, mid: true });
+}
 function drawFeatFinger(ready) {
   if (!G.featShow) {
     if (!ready || G.featSeq === G.scrSeq || G.screenT < 1.2 || G.tourShop || G.shopHand || modalOpen() || G.settingsOpen) return;
@@ -9947,11 +10004,13 @@ function computeResult() {
   // (the win page then shows no coin row: it never says "+65" for nothing)
   const fresh = G.li >= 0 ? stars > bestStarsOf(L.id) : true, replay = G.li >= 0 && !fresh, rpOff = replay && !MINT.replayPays(save.mint, today());
   let coins = (rpOff ? 0 : E.levelCoins({ stars, saved: st.saved, eggs: st.total, perfect: st.perfect, levelId: L.id, hard: isHardLevel(L) && G.li >= 0, fresh, easy: G.li >= 0 && sim.mode === 'easy' }).total) + bonusCoins;
+  // 2026-12-15 the "1 star short" card: what the same win would have paid with 3 stars (a first 3-star win of this level)
+  const more3 = G.li >= 0 && stars < 3 && stars > 0 ? Math.max(0, E.levelCoins({ stars: 3, saved: st.total, eggs: st.total, perfect: true, levelId: L.id, hard: isHardLevel(L), fresh: true, easy: sim.mode === 'easy' }).total - (rpOff ? 0 : coins - bonusCoins)) : 0;
   const stamp = G.li === -3 ? luckyStamp() : G.li === -1 && stars && save.daily.paid !== today() ? dailyStamp() : null; // 0.8.22 the Daily's stamp card (a Lucky Run's vault: its place on the run's row)
   if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // (0.8.23 a star trail's level pays the side quest's first-win coins once, then its replay coins)
   // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
-  return { replay, rpOff, broken: st.broken, cracked, used, fast: !!sim.timeLimit && stars === 3 && used <= sim.timeLimit * BR.RATE.fast, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
+  return { more3, replay, rpOff, broken: st.broken, cracked, used, fast: !!sim.timeLimit && stars === 3 && used <= sim.timeLimit * BR.RATE.fast, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
     goals: goals.map((g, i) => ({ long: g.long, kind: g.kind, bk: g.b && g.b.kind, ok: sc.met[i], res: GL.outcome(g, F, sc.met[i]) })) }; // (kind: the win page's badge icon)
 }
 
@@ -10024,10 +10083,11 @@ function onWin() {
   }
   if (G.result.bonus) save.bonus[sk(G.level.id, G.sim.mode)] = 1;
   if (G.li >= 0 && G.level) { // the Director: the result, a skin trial running down, and now and then a new one as a gift
-    DR.noteResult(save, G.level.id, true, { saved: G.sim.savedLog.length }); BR.note(save, 'level');
+    DR.noteResult(save, G.level.id, true, { saved: G.sim.savedLog.length, stars: G.result.stars }); BR.note(save, 'level'); // (2026-12-15: the streak counts 3-star wins)
     ENG.result(save, { id: G.level.id, won: true, secs: G.sim.t, near: false }, { hard: isHardLevel(G.level), videoShown: !ads.premium && !earlyDays(), coinShown: false, rewound: !!G.usedRewind, boosts: Object.keys(G.boost || {}).filter((k) => G.boost[k]).length });
     DR.tickTrial(save, Date.now());
     G.result.hot = DR.hotCount(save);
+    G.result.hotRisk = DR.hotRisk(save, G.level.id); // (2026-12-15: a streak at risk: the win card's "1 star short" card)
     // 2026-11-20 shop 2.0 (no interstitials in the app): when an ad break would have been due, the win card offers a
     // Bonus chest video instead of Double coins. Never on a losing streak.
     if (!earlyDays() && MINT.winVideoOk(save.mint, today(), E.BONUS_CHEST.coins) && MINT.videoLeft(save.mint, today()) > 0 && ads.bonusDue({ levelId: G.level.id, frustrated: DR.frustration(save, G.level.id) >= 0.5 })) { ads.noteBonus(); const bc = E.bonusChest(G.level.id); G.result.chest = { ...bc, booster: fitBoost(bc.booster) }; }
@@ -10044,7 +10104,8 @@ function onWin() {
     if (G.li >= 0) { const mo = L.boss ? 'boss' : G.result.spin.got ? 'spin' : ''; G.remDue = mo && remAskOk(mo) ? mo : null; } // 0.8.17: the reminder question at a happy moment (a boss beaten, a spin banked)
     persist();
   }
-  if (G.li >= 0 && L.boss && E.bossTreasure(L.id) && !E.treasureOpened(save.wallet, L.id) && bossBeaten(L.id)) { // the boss treasure opens in the celebration, not on the map
+  if (G.li >= 0 && L.boss && E.bossTreasure(L.id) && !E.treasureOpened(save.wallet, L.id) && bossBeaten(L.id) && G.result.stars < 3) G.result.heldTreasure = E.bossTreasure(L.id); // 2026-12-15 (mykee: "even after 1 star I got a gift ... show that if you retry you unlock this bonus"): the treasure waits for 3 stars
+  else if (G.li >= 0 && L.boss && E.bossTreasure(L.id) && !E.treasureOpened(save.wallet, L.id) && bossBeaten(L.id)) { // the boss treasure opens in the celebration, not on the map
     const w = E.openBossTreasure(save.wallet, L.id, { lend: true });
     if (w) { save.wallet = w; G.result.treasure = E.bossTreasure(L.id); lend(G.result.treasure.booster); ledWhy = 'treasure'; persist(); ledWhy = 'win'; }
   }
@@ -10055,6 +10116,7 @@ function onWin() {
     let T = DR.winTaste(save, { levelId: L.id, boss: !!L.boss, chicks, taste });
     if (T && T.first && !helpOk()) { BR.why(save, 'taste', null, `first taste ${T.first} held back: the day's free help is used`); T = null; } // (the first tastes are new free help: inside the day's allowance)
     if (T && T.kind === 'boost') { const id = fitBoost(T.id); T = { ...T, id, name: (E.BOOSTERS[id] || {}).name || T.name }; } // (2026-12-11: no Scarecrow for a level with no villain; 2026-12-15: the swap renames it too, mykee saw "Scarecrow" over the Slow Fuse)
+    if (T && G.result.stars < 3) { G.result.heldGift = T; T = null; } // 2026-12-15 (mykee): a free gift comes with a 3-star win only; short of it, the card shows it waiting
     if (T) {
       if (T.first) helpUse('first taste ' + T.first);
       BR.why(save, 'taste', T.kind + ':' + T.id, T.first ? `the first tastes: ${T.first} at level ${L.id}` : `the rotation, ${taste} taste first`);
@@ -10079,7 +10141,7 @@ function onWin() {
     if (C) { r.dress = C; r.mark = 'hen:' + C.id; BR.why(save, 'dress', 'hen:' + C.id, `dress-up win: ${C.why}`); }
     persist();
   }
-  G.result.hotB = G.li >= 0 && G.result.hot >= 2 ? DR.hotBoosts(save) : []; // what the next level's start will give (the same call it uses)
+  G.result.hotB = G.li >= 0 && !G.result.hotRisk && G.result.stars === 3 && G.result.hot >= 2 ? DR.hotBoosts(save) : []; // what the next level's start will give (the same call it uses)
   { const r = G.result, list = [];
     if (r.treasure) list.push({ kind: 'treasure' });
     if (r.prize) list.push({ kind: 'prize' });
@@ -13575,7 +13637,7 @@ function drawLevelIntro1(L, acc) {
     if (P.on) { S.hold = true; S.y = P.y / P.step; S.k = clamp(Math.round(S.y), 0, S.max); } else { S.hold = false; P.y = (S.y ?? 0) * P.step; }
     return P;
   };
-  const LENT = G.li === -3 && luckyS() ? luckyS().powers : G.li >= 0 && (save.lent || []).length ? E.lendNext(save.lent, null) : [], LENT_H = 46 * s; // (2026-12-04: a road level shows the boosters lent for its try the same way)
+  const LENT = G.li === -3 && luckyS() ? luckyS().powers : G.li >= 0 ? [...new Set([...E.lendNext(save.lent, null).map((b) => fitBoost(b, L)), ...(!(G.dare && G.dare.kind === 'noboost') ? DR.hotBoosts(save).map((b) => fitBoost(b, L)) : [])])].slice(0, 4) : [], LENT_H = 46 * s; // (2026-12-15 mykee: the streak's free boosters show on whichever level he opens next, as the lent ones) // (2026-12-04: a road level shows the boosters lent for its try the same way)
   const DOTS = hasCh ? 14 * s : 0; // the two pages' dots, over the button
   // 0.8.23 (mykee 2026-12-04 00:32, 00:34: "carousel kind of a thing with a centre circle like shop"): who and what is
   // in the level stands on the shop's DIAL along the bottom edge: the one in the gold ring plays on the stage, a swipe
@@ -13587,17 +13649,6 @@ function drawLevelIntro1(L, acc) {
     bigButton(x, y, w);
     if (DOTS) { y -= DOTS; for (let i = 0; i < 2; i++) { const on = (i === 1) === pick; ctx.beginPath(); ctx.arc(x + w / 2 + (i - 0.5) * 16 * s, y + DOTS * 0.42, (on ? 4.2 : 3.2) * s, 0, TAU); ctx.fillStyle = on ? '#ffd23a' : 'rgba(255,246,220,0.5)'; ctx.fill(); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(40,20,5,0.6)'; ctx.stroke(); } }
     G.stripRect = null; G.stripS = null;
-    if (LENT.length) { // a Lucky Run's vault: the powers lent so far stand over PLAY (they start this vault, free)
-      // 2026-12-11 (mykee: "we need at least properly show it"): on the win card's sticker look: a cream pill with a gold
-      // rim, a red FREE tag, then the boosters this try starts with (nothing to tap, nothing to watch)
-      y -= g + LENT_H; const is = LENT_H * 0.92, sp = is + 6 * s, ts = 17 * s, th = ts * 1.32, tw = ui.measure('FREE', ts, { stroke: 1 }) + 16 * s, pw = 6 * s + tw + 8 * s + sp * (LENT.length - 1) + is + 10 * s, px = x + w / 2 - pw / 2, x0 = px + 6 * s + tw + 8 * s + is / 2;
-      ui.roundRect(px, y, pw, LENT_H, LENT_H / 2); ctx.fillStyle = '#ffd34a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#7a4a10'; ctx.stroke();
-      ui.roundRect(px + 3.5 * s, y + 3.5 * s, pw - 7 * s, LENT_H - 7 * s, LENT_H / 2 - 3.5 * s); ctx.fillStyle = '#fff6dc'; ctx.fill();
-      ui.roundRect(px + 6 * s, y + (LENT_H - th) / 2, tw, th, th * 0.42); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#7a1a0e'; ctx.stroke();
-      ui.text('FREE', px + 6 * s + tw / 2, y + LENT_H / 2, { size: ts, align: 'center', color: '#fff', stroke: '#7a1a0e', strokeW: 3.5 * s, tag: 'intro:free', group: 'intro:lent' });
-      LENT.forEach((id, j) => drawBoosterIcon(ctx, id, x0 + j * sp, y + LENT_H / 2 + (calm ? 0 : Math.sin(G.t * 2.4 + j * 1.2) * 1.5 * s), is, G.t));
-      ui.record({ x: px, y, w: pw, h: LENT_H }, 'intro:lent');
-    }
     if (showBoost) {
       y -= g + STRIP; const st0 = boostState(), P = stripDrag(st0.scroll);
       drawBoosterStrip(ui, ctx, x, y, w, STRIP, st0);
@@ -13608,7 +13659,24 @@ function drawLevelIntro1(L, acc) {
     if (rh > 0) { y -= g + rh; ringSpeedStrip(x, y, w, s); }
     return y;
   };
-  const bottomH = (w, g = gp) => footH() + BTN + DOTS + (LENT.length ? g + LENT_H : 0) + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
+  // the FREE pill: the boosters this try starts with for free (lent, the streak's, a Lucky Run's). 2026-12-15 (mykee: "not
+  // between the booster section and PLAY ... there is a lot of empty space at the top, put it there, non-overlapping"):
+  // across the top of the stage, in its sky, over the vault; on the win card's sticker look (cream pill, gold rim, FREE tag)
+  const lentPill = (V) => {
+    if (!LENT.length) return;
+    const k = popK(0.25, 0.3); if (k <= 0.01) return;
+    const is = LENT_H * 0.92, sp = is + 6 * s, ts = 17 * s, th = ts * 1.32, tw = ui.measure('FREE', ts, { stroke: 1 }) + 16 * s, pw = 6 * s + tw + 8 * s + sp * (LENT.length - 1) + is + 10 * s, px = V.x + V.w / 2 - pw / 2, y = V.y + 10 * s, x0 = px + 6 * s + tw + 8 * s + is / 2;
+    ctx.save(); ctx.translate(V.x + V.w / 2, y + LENT_H / 2); ctx.scale(k, k); ctx.translate(-(V.x + V.w / 2), -(y + LENT_H / 2));
+    ui.roundRect(px, y + 2.5 * s, pw, LENT_H, LENT_H / 2); ctx.fillStyle = 'rgba(20,10,0,0.3)'; ctx.fill();
+    ui.roundRect(px, y, pw, LENT_H, LENT_H / 2); ctx.fillStyle = '#ffd34a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#7a4a10'; ctx.stroke();
+    ui.roundRect(px + 3.5 * s, y + 3.5 * s, pw - 7 * s, LENT_H - 7 * s, LENT_H / 2 - 3.5 * s); ctx.fillStyle = '#fff6dc'; ctx.fill();
+    ui.roundRect(px + 6 * s, y + (LENT_H - th) / 2, tw, th, th * 0.42); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#7a1a0e'; ctx.stroke();
+    ui.text('FREE', px + 6 * s + tw / 2, y + LENT_H / 2, { size: ts, align: 'center', color: '#fff', stroke: '#7a1a0e', strokeW: 3.5 * s, tag: 'intro:free', group: 'intro:lent' });
+    LENT.forEach((id, j) => drawBoosterIcon(ctx, id, x0 + j * sp, y + LENT_H / 2 + (calm ? 0 : Math.sin(G.t * 2.4 + j * 1.2) * 1.5 * s), is, G.t));
+    ctx.restore();
+    ui.record({ x: px, y, w: pw, h: LENT_H }, 'intro:lent');
+  };
+  const bottomH = (w, g = gp) => footH() + BTN + DOTS + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
   // card819: PLAY with no booster ticked (press 'go', ui/nudge.js): the owned ones' tick boxes pulse, a ghost finger taps the
   // best one (1.2 s), PLAY beats until a tick or the next tap. Calm: a steady gold rim, no finger.
   const NG = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done ? G.goNudge : null;
@@ -13632,7 +13700,7 @@ function drawLevelIntro1(L, acc) {
   // ---- the perks in force: small badges on the goal's corner, each with a pop as the card opens
   const perks = [];
   { const d = dareNow(); if (d) perks.push({ id: 'dare', col: d.took ? '#e8571c' : '#5c220c', rim: '#ffd23a', tip: 'Dare: ' + d.short, art: (X, Y, r) => pictoFlame(ctx, X, Y, r * 1.2) }); }
-  { const hb = G.li >= 0 ? DR.hotBoosts(save) : []; if (hb.length) { const n = DR.hotCount(save); perks.push({ id: 'hot', num: n, col: '#a3300c', rim: '#ffc878', tip: `${n} wins: free boosters`, art: (X, Y, r) => streakFlame(ctx, 'hot:card', X, Y + r * 0.08, r * 1.45, n, G.t, calm) }); } }
+  { const hb = G.li >= 0 ? DR.hotBoosts(save) : []; if (hb.length) { const n = DR.hotCount(save); perks.push({ id: 'hot', num: n, col: '#a3300c', rim: '#ffc878', tip: `${n} 3-star wins: free boosters`, art: (X, Y, r) => streakFlame(ctx, 'hot:card', X, Y + r * 0.08, r * 1.45, n, G.t, calm) }); } }
   { const R = G.li >= 0 ? DR.trials(save) : {}, k = R.skin ? 'skin' : R.hen ? 'hen' : R.chick ? 'chick' : null;
     if (k) { const q = R[k], TT = { kind: k, id: q.id, name: k === 'skin' ? (E.SKINS[q.id] || {}).name || q.id : k === 'hen' ? (E.HEN_SKINS[q.id] || {}).name || q.id : (STRIKE[q.id] || {}).name || q.id }; perks.push({ id: 'try', num: q.until ? undefined : q.left, col: '#1f4a8a', rim: '#c8e6ff', tip: q.until ? `Gift: ${giftLeft(q.until)} left` : `Free try: ${q.left} ${q.left === 1 ? 'level' : 'levels'}`, art: (X, Y, r) => tasteArt(TT, X, Y + r * 0.04, r * 1.55, false) }); } }
   { const rn = G.li >= 0 && G.level ? PZ.runView(save) : null; // 0.8.21 the perfect run: on a level not tried yet, how far it stands (a small chest, n of 6)
@@ -13949,7 +14017,7 @@ function drawLevelIntro1(L, acc) {
       const sy = goals ? y : null; if (goals) y += SH + g;
       const V = { x: A.x + 4 * s, y, w: Vw, h: stH }; y += stH + g;
       stageBack(V, { y: y - g * 0.5 });
-      drawStage(V); skipAt = { x: V.x + V.w - 8 * s, y: V.y + 8 * s };
+      drawStage(V); lentPill(V); skipAt = { x: V.x + V.w - 8 * s, y: V.y + 8 * s };
       if (goals) aimRow(x0, sy, iw, SH); else perkCorner(x0 + iw, V.y + V.h - 6 * s);
       header(x0, hdrY, iw);
       bottom(x0, iw, g);
@@ -13976,7 +14044,7 @@ function drawLevelIntro1(L, acc) {
       const SH = STARH * fit, used = (goals ? SH : 0) + rest2;
       const g = Math.max(4 * s, (avail - used) / nb);
       let by = top + g;
-      drawStage(V); skipAt = { x: V.x + 8 * s, y: V.y + 8 * s, left: 1 }; // (on its side: the stage's top LEFT corner, off the goals' line in the right column)
+      drawStage(V); lentPill(V); skipAt = { x: V.x + 8 * s, y: V.y + 8 * s, left: 1 }; // (on its side: the stage's top LEFT corner, off the goals' line in the right column)
       if (goals) { aimRow(rx, by, rw, SH); by += SH + g; } else perkCorner(V.x + V.w - 8 * s, V.y + V.h - 8 * s);
       header(x0, hdrY, W0);
       bottom(rx, rw, g);
@@ -15827,6 +15895,7 @@ function drawWinPage() {
   const tilesOn = (r.tilesOn = !first && !earlyDays() && G.li >= 0); // (nothing is pointed at in the first levels, nor in Practice)
   const WL = tilesOn && SP.open(save) ? pageLead('win') : null;
   if (r.mark === undefined) { const M = shopMarkNow(); r.mark = tilesOn && M.on && M.pick ? M.pick.key : null; }
+  if (!r.riskShown && G.li >= 0 && (r.hotRisk || r.heldTreasure || r.heldGift) && !revealing(r) && (done || pt > S.done + 0.5) && !modalOpen() && !land.busy()) { r.riskShown = true; G.streakAsk = { t0: G.t, r }; audio.play('ui_open'); } // 2026-12-15 the "1 star short" card
   const dblOn = !first && !earlyDays() && (r.chest || r.dblOk !== false || G.doubled); // nothing advertised before L3 is won; none once the day's win-video pot is spent
   const last = G.li < 0 || G.li === LEVELS.length - 1;
   // 0.8.19: the stars stand on an arc (a shallow parabola, the middle one highest and a little bigger), larger than
