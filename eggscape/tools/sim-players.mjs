@@ -603,7 +603,8 @@ export function purse({ all = false, perDay = 6, seeds = 200, at = [5, 10, 12, 2
     let wins = 0, day = '', dn = -1, playW = 0;
     const play = (n) => { playW += n; if (leaks) save.mint = MINT.playTake(save.mint, day, n); }; // the video budget's base: coins won by playing today (and the world's play coins)
     const vid = (n) => { if (!leaks) return n; const v = MINT.videoPay(save.mint, day, n); save.mint = v.mint; return v.n; }; // a video's coins, under the budget
-    const freeVideos = () => { for (let c = E.freeCoinsNext(save.adDay, day); c > 0 && (!leaks || MINT.videoLeft(save.mint, day) > 0); c = E.freeCoinsNext(save.adDay, day)) { save.wallet = E.addCoins(save.wallet, vid(c)); save.adDay = E.noteFreeCoins(save.adDay, day); } };
+    const shopVid = (n) => { if (!leaks) return n; const v = MINT.shopVideoPay(save.mint, day, n); save.mint = v.mint; return v.n; }; // (2026-12-15 the shop's video: at least FAUCETS.freeCoins.min past the budget)
+    const freeVideos = () => { for (let c = E.freeCoinsNext(save.adDay, day); c > 0 && (!leaks || MINT.shopVideoLeft(save.mint, day) > 0); c = E.freeCoinsNext(save.adDay, day)) { save.wallet = E.addCoins(save.wallet, shopVid(c)); save.adDay = E.noteFreeCoins(save.adDay, day); } };
     const newDay = (id) => { // a calendar day begins: the daily chest, the Daily Vault (when he plays it), and (before) the videos
       dn++; day = dayKey(T0 + dn * DAY);
       const w = E.openDailyChest(save.wallet, day); if (w) { if (leaks) { const fp = MINT.freePay(save.mint, day, w.coins - save.wallet.coins); save.mint = fp.mint; } save.wallet = w; } // (the chest comes first in a day: always under the ceiling)

@@ -366,7 +366,7 @@ const dailyStamp = () => { const n = Math.max(0, Math.min(TWIST_CARD.stamps - 1,
 // repeats the chest, the samples, the spins and the freebies (same 'YYYY-MM-DD' key as before)
 const today = () => CK.today();
 // the free-coins video: what it pays now (a little less each time, six a day), and seconds until the next one
-const adCoins = () => Math.min(E.freeCoinsNext(save.adDay, today()), MINT.videoLeft(save.mint, today())); // (2026-12-04: never past the Mint's video budget and day ceiling)
+const adCoins = () => Math.min(E.freeCoinsNext(save.adDay, today()), MINT.shopVideoLeft(save.mint, today())); // (2026-12-15: at least FAUCETS.freeCoins.min while the day's rungs last) // (2026-12-04: never past the Mint's video budget and day ceiling)
 // the free-coins video waits for the day's video budget to grow (a win raises it): not done for today, not offered now
 const adSoon = () => E.freeCoinsNext(save.adDay, today()) > 0 && MINT.dayLeft(save.mint, today()) > 0 && adCoins() === 0;
 // 2026-12-04 FREE HELP, ONE DAILY ALLOWANCE (engine/mint.js HELP; the accepted draft 7.2c): may one more free help be
@@ -1920,7 +1920,7 @@ async function press(id) {
       // allies (v3.5): free on Easy and after a fail; otherwise a rewarded ad (never costs progress, the button stays on a miss)
       if (G.screen !== 'play' || !allyShown() || allyGone()) break;
       if (!allyKinds().some((k) => G.sim.allyCan(k))) { toast('Not yet', 1.6); break; } // 0.8.18: three words at most in play
-      if (G.roosterFirst) { save.seen = { ...(save.seen || {}), rooster: 1 }; persist(); G.allyAd = true; G.roosterCoach = G.roosterFirst = false; } // the lesson: his first call is on the house
+      if (G.roosterFirst) { save.seen = { ...(save.seen || {}), rooster: 1 }; persist(); G.allyAd = true; G.roosterCoach = G.roosterFirst = false; G.allyNote = { t0: G.t, run: G.run, msg: 'Free this time!' }; } // the lesson: his first call is on the house (2026-12-15 mykee: say so, so the video next time is no surprise)
       if (!allyFree() && !G.allyAd && save.wallet.tickets.ally > 0) { // an Ally Ticket (shop) stands in for the ad
         const w = E.useTicket(save.wallet, 'ally');
         if (w) { save.wallet = w; persist(); G.allyAd = true; toast('Ally Ticket used', 1.6); }
@@ -2321,7 +2321,7 @@ async function press(id) {
       const fd = save.adDay && save.adDay.day === today() ? save.adDay.n | 0 : 0;
       const pay = adCoins(), src = G.pressAt, ok = await rewarded('coins', { kind: 'coins', n: pay, key: `free:${today()}:${fd}`, kept: () => { save.adClaim = Date.now(); save.adDay = E.noteFreeCoins(save.adDay, today()); } });
       if (ok) {
-        save.mint = MINT.videoPay(save.mint, today(), pay).mint; // (the Mint's video budget and day ceiling: adCoins() already fits under them)
+        save.mint = MINT.shopVideoPay(save.mint, today(), pay).mint; // (the Mint's video budget and day ceiling: adCoins() already fits under them)
         save.wallet = E.addCoins(save.wallet, pay); void src;
         startGot({ name: 'Free coins', art: 'coins', quiet: true, coins: pay, items: [{ art: 'coins', label: '+' + pay }] }); // 0.8.17: a YOU GOT! with the purse on it: the video's coins land in front of the player
         save.adClaim = Date.now();
@@ -3766,13 +3766,16 @@ const ADFREE_STREAK = 3;
 // button stays on the map (over the zoom buttons), and right after a break (the NOADS.after-th, then every NOADS.every-th,
 // once a day at most) a card says a bundle ends them for good. Both open the shop's Featured page on The Whole Coop, and a
 // moment later its Compare button shows itself with a tapping hand. Never for a payer or an ad-free owner.
-const NOADS = { after: 3, every: 4 };
+// 2026-12-15 (mykee: show the remove-ads pop-up more often): from the 2nd break, then every 2nd, up to 3 a day (was the
+// 3rd, every 4th, once a day)
+const NOADS = { after: 2, every: 2, perDay: 3 };
 const noAdsOn = () => ads.moneyShop && !ads.premium && !ads.payer && ads.breaksAll >= NOADS.after && E.iapAvailable(save.wallet, 'eggscape_collector');
 function noAdsCardTry() {
   if (!noAdsOn() || modalOpen()) return false;
   const n = ads.breaksAll, due = n === NOADS.after || (n > NOADS.after && (n - NOADS.after) % NOADS.every === 0);
-  if (!due || save.noAdsDay === today()) return false;
-  save.noAdsDay = today(); persist();
+  const nd = save.noAdsN && save.noAdsN.d === today() ? save.noAdsN.n | 0 : 0;
+  if (!due || nd >= NOADS.perDay) return false;
+  save.noAdsN = { d: today(), n: nd + 1 }; persist();
   G.noAdsCard = { t0: G.t }; audio.play('ui_open');
   return true;
 }
@@ -11893,6 +11896,21 @@ function drawAllyBtn() {
   }
   if (!free && can && tk > 0) allyTicket(x, y, bs, tk); // "Use ticket (N)": a red ticket stub with the count instead of the ad badge
   else if (!free && can && !G.roosterFirst) allyAdBadge(x, y, bs);
+  // 2026-12-15 (mykee: "first use free, then by ad: is that introduced properly?"): the free first call says so as the menu
+  // opens, and the first time the button wears its video badge a bubble says what it takes (once, then saved)
+  if (!free && can && !(tk > 0) && !G.roosterFirst && !(save.seen || {}).allyVid && !G.lesson && !G.roosterCoach && !G.allyNote) { save.seen = { ...(save.seen || {}), allyVid: 1 }; persist(); G.allyNote = { t0: G.t, run: G.run, msg: 'Video for help', vid: 1 }; }
+  if (G.allyNote && (G.allyNote.run !== G.run || G.t - G.allyNote.t0 > 4.5)) G.allyNote = null;
+  if (G.allyNote && !G.lesson) {
+    const N = G.allyNote, age = G.t - N.t0, k = save.calm ? 1 : Math.min(1, age / 0.3) * Math.min(1, (4.5 - age) / 0.4), ts = 15 * u;
+    const iw = N.vid ? 24 * u : 0, tw = Math.min(ui.A.w - 24 * u, ui.measure(N.msg, ts) + 28 * u + iw), th2 = 34 * u;
+    const bx = clamp(x + bs / 2 - tw * 0.25, ui.A.x + 10 * u, ui.A.x1 - tw - 10 * u), by = y - th2 - 26 * u - (G.allyOpen ? (46 * u + 8 * u) * allyKinds().length : 0);
+    ctx.save(); ctx.globalAlpha *= Math.max(0, k);
+    ui.roundRect(bx, by, tw, th2, th2 / 2); ctx.fillStyle = '#fff8e6'; ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = N.vid ? '#2f7fd8' : '#3cb043'; ctx.stroke();
+    if (!G.allyOpen) { ctx.beginPath(); ctx.moveTo(x + bs / 2 - 8 * u, by + th2); ctx.lineTo(x + bs / 2, by + th2 + 10 * u); ctx.lineTo(x + bs / 2 + 8 * u, by + th2); ctx.closePath(); ctx.fillStyle = '#fff8e6'; ctx.fill(); }
+    if (N.vid) drawAdBadge(ctx, bx + 10 * u, by + (th2 - 16 * u) / 2, iw, 16 * u); // (the very badge the button wears)
+    ui.text(N.msg, bx + tw / 2 + iw / 2, by + th2 / 2 + 0.5 * u, { size: ts, align: 'center', color: N.vid ? '#173f73' : '#1f5c1a', maxW: tw - 16 * u - iw, tag: 'ally:note' });
+    ctx.restore();
+  }
   if (!G.allyOpen) return;
   const cw = 124 * u, ch = 46 * u;
   kinds.forEach((k, i) => {

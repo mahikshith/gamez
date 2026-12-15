@@ -58,6 +58,17 @@ async function winNext(p, lv) {
   ok(r3 === 'cadence', `right after a break: none until the next wins and minutes pass (${r3})`);
   ok(p.errs.length === 0, 'no page errors ' + p.errs.slice(0, 2).join(' | '));
   await p.close(); }
+{ // 2026-12-15 (mykee: "a small interstitial right after level 7"): level 7's first win always ends with a break, even
+  // straight after another one; a replay of level 7 is paced as usual
+  const p = await fresh({ unl: 8 }); const r5 = await winNext(p, 5);
+  const w = await p.evaluate(() => __egg.ads.breakWhy({ levelId: 7 }));
+  ok(r5.shown === 1 && w === 'due', `level 7 just after level 5's break: due all the same (${r5.shown}, ${w})`);
+  const r7 = await p.evaluate(async () => { const n0 = __egg.ads.devShown; WIN(7); __egg.press('next'); for (let i = 0; i < 40 && __egg.ads.devShown === n0; i++) { F(2); await new Promise((r) => setTimeout(r, 60)); } return { shown: __egg.ads.devShown - n0, at: __egg.save.adAt }; });
+  ok(r7.shown === 1 && r7.at && r7.at[7], `level 7 won: the break comes (${JSON.stringify(r7)})`);
+  const again = await p.evaluate(() => __egg.ads.breakWhy({ levelId: 7 }));
+  ok(again === 'cadence', `level 7 replayed right after: no second fixed break (${again})`);
+  ok(p.errs.length === 0, 'no page errors ' + p.errs.slice(0, 2).join(' | '));
+  await p.close(); }
 { const p = await fresh({ wallet: { payer: true } }); const r = await winNext(p, 8); ok(r.shown === 0, `a payer: no break (${r.shown})`); await p.close(); }
 { const p = await fresh({ videos: 3 }); const r = await winNext(p, 8); ok(r.shown === 1, `three videos watched today: the breaks still come (${r.shown})`);
   const w1 = await p.evaluate(() => { __egg.ads._breakClock(240, 9); return __egg.ads.breakWhy({ levelId: 9, videosToday: 3 }); }), w2 = await p.evaluate(() => { __egg.ads._breakClock(400, 9); return __egg.ads.breakWhy({ levelId: 9, videosToday: 3 }); }), w3 = await p.evaluate(() => { __egg.ads._breakClock(240, 9); return __egg.ads.breakWhy({ levelId: 9, videosToday: 0 }); });

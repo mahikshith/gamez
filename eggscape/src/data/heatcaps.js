@@ -1,3 +1,4 @@
+import { midOf } from '../road.js';
 // THE PLAYER'S HEAT, proven (0.8.21). The Pacer raises the villains' heat for a player who wins with ease
 // (src/engine/pacer.js HEATS, aggroFor; src/sim/sim.js AGGRO). A level may only be played at a heat the planner has won
 // it at. BUILT BY tools/heatcaps-from-logs.mjs from the lines of tools/prove-top.mjs (all three modes, all 60 levels):
@@ -16,4 +17,9 @@ export const HEAT_CAP = {
 export const HEAT_UNPROVEN = { easy: [], medium: [], hard: [27, 39] };
 // the levels whose proof was not run (played at tier 1, the level as built, until it is)
 export const HEAT_UNRUN = { easy: [44, 48, 52, 56, 60], medium: [], hard: [] };
-export const heatCap = (id, mode) => { const c = (HEAT_CAP[mode] || {})[id]; return c == null ? HEAT_TOP : c; };
+// 2026-12-15 the ids above are on the road the proofs were run on (HEAT_ROAD levels). The 111-level road (2026-12-13)
+// renumbered the levels: a 60-road table is read through road.js midOf (before, new level 14 got old level 14's cap:
+// the World 1 bosses were held at tier 1-2 whatever the player's heat). A level the proofs never saw (a trail level) is
+// played as built (tier 1) until it is proven.
+export const HEAT_ROAD = 60;
+export const heatCap = (id, mode) => { const k = HEAT_ROAD === 60 ? midOf(id) : id; if (!k) return 1; const c = (HEAT_CAP[mode] || {})[k]; return c == null ? HEAT_TOP : c; };

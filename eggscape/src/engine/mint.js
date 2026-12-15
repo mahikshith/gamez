@@ -81,7 +81,7 @@ export const FAUCETS = {
   // for everyone). 2026-12-04 (the coin review B4/C5): one or two charges EVERY day meant a daily player never needed to
   // buy one (350 coins in the shop)
   dailyChest: { coins: [40, 40, 50, 40, 75, 40, 100], chargeEvery: 3, ceiling: 'once a day', why: 'a reason to come back, never a wage' },
-  freeCoins: { ladder: [100, 75, 50, 25], cooldownSec: 180, ceiling: 'four videos a day, 250 coins', why: 'a chosen video is worth a little, never a living' },
+  freeCoins: { ladder: [100, 75, 50, 25], min: 40, cooldownSec: 180, ceiling: 'four videos a day, 250 coins', why: 'a chosen video is worth a little, never a living' }, // min (2026-12-15 mykee: the shop's video paying 30 "too low"): the shop's own video pays at least this (its rung allowing), even when the day's video budget is spent; the day's ceiling still holds
   // the win page's videos: Double coins and the Bonus chest's coins share one pot a day. Once it is spent, the win page
   // offers neither until tomorrow (the video was a chosen reward, so nothing is cut short after it is offered).
   // A Double tapped offline and claimed later (src/waiting.js) counts in the same pot when it is claimed (2026-12-04, the
@@ -238,6 +238,12 @@ export const playTake = (mint, day, n) => { const m = dayOf(mint, day); return {
 export const videoBudget = (mint, day) => { const V = FAUCETS.videoBudget; return Math.max(V.floor, Math.round(dayOf(mint, day).play * V.share)); };
 // the coins a video may still pay today: the budget's rest, and never past the day's ceiling
 export const videoLeft = (mint, day) => Math.max(0, Math.min(videoBudget(mint, day) - dayOf(mint, day).vc, dayLeft(mint, day)));
+// the shop's free-coins video: the budget's rest, or FAUCETS.freeCoins.min when that is more (never past the day's ceiling)
+export const shopVideoLeft = (mint, day) => Math.max(videoLeft(mint, day), Math.min(FAUCETS.freeCoins.min, dayLeft(mint, day)));
+export function shopVideoPay(mint, day, n) {
+  const m = dayOf(mint, day), paid = Math.min(int(n), shopVideoLeft(m, day));
+  return { mint: { ...m, vc: m.vc + paid, fx: m.fx + paid }, n: paid };
+}
 // pay n coins from a video: -> { mint (counted in the budget and the ceiling), n (what may be paid) }
 export function videoPay(mint, day, n) {
   const m = dayOf(mint, day), paid = Math.min(int(n), videoLeft(m, day));

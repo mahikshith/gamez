@@ -60,7 +60,10 @@ export const SKIP_COINS = SKIP_PRICE; // 0.8.19: economy.js decides it (near a m
 // levels 5-19 every 3 wins and 150 s (was 4 / 240), 20-59 every 2 wins and 120 s (was 3 / 180), 60+ every 2 wins and 90 s
 // (was 3 / 150); 10 a sitting (was 6), 30 a day (was 20), 60 s after a chosen video (was 90). Kept: never before level 5,
 // never after a loss, none for payers, a player who watched 3 videos today 6 minutes apart (whaleGapS, his 12-10 word).
-export const INTER = { on: true, from: 5, gapS: 120, levels: 2, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 3, gapS: 150 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
+// 2026-12-15 (mykee: "a small interstitial right after level 7"; "never saw a major ad until level 12, only interstitials ...
+// more often"): INTER.at = wins that always end with a break (cadence and gap aside; caps, payers and losses as ever), and
+// the early pace 2 wins / 100 s (was 3 / 150), later 2 / 100 s (was 120)
+export const INTER = { on: true, from: 5, at: [7], gapS: 100, levels: 2, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 2, gapS: 100 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
 
 const st = { busy: false, lastInter: Date.now(), sinceInter: 0, sessN: 0, lastEnd: Date.now(), lastVideo: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};
@@ -204,12 +207,12 @@ export const ads = {
     this.sitting(); st.lastEnd = Date.now();
     st.sinceInter++; st.sinceBonus++;
     const b = bridge();
-    if (!b && devBreaks() && this.breakDue(info)) { await new Promise((r) => setTimeout(r, 600)); this.noteBreak(); st.devShown = (st.devShown | 0) + 1; return true; } // (dev ?breaks=1: a stand-in break, for tests and shots)
+    if (!b && devBreaks() && this.breakDue(info)) { await new Promise((r) => setTimeout(r, 600)); this.noteBreak(info.levelId); st.devShown = (st.devShown | 0) + 1; return true; } // (dev ?breaks=1: a stand-in break, for tests and shots)
     if (!b) { try { await portal.commercialBreak(); } catch (_) { /* fail open */ } return; }
     if (!this.breakDue(info)) return;
     st.busy = true;
     let shown = false;
-    try { if (await callNative('showInterstitial')) { this.noteBreak(); shown = true; } } catch (_) { /* fail open */ }
+    try { if (await callNative('showInterstitial')) { this.noteBreak(info.levelId); shown = true; } } catch (_) { /* fail open */ }
     st.busy = false;
     return shown; // (2026-12-05: the chip after a break, main.js breakChip)
   },
@@ -228,6 +231,7 @@ export const ads = {
     this.sitting();
     if (st.sessN >= INTER.perSession) return 'sitting cap';
     if (now - st.lastVideo < INTER.afterVideoS * 1000) return 'just watched a video';
+    if (!coop && INTER.at.includes(levelId) && !(save && save.adAt && save.adAt[levelId])) { const b0 = bridge(); if (b0 && typeof b0.interReady === 'function') { try { if (!b0.interReady()) return 'none loaded'; } catch (_) { return 'none loaded'; } } return 'due'; } // (its first win only: a replay of 7 is paced as usual)
     if (coop) { if (now - st.lastInter < INTER.coopGapS * 1000) return 'co-op gap'; }
     else if (st.sinceInter + pending < pace.levels || now - st.lastInter < gapS * 1000) return 'cadence';
     const b = bridge();
@@ -240,7 +244,7 @@ export const ads = {
   sitting() { if (Date.now() - st.lastEnd > INTER.sessionGapS * 1000) st.sessN = 0; },
   get sittingBreaks() { return st.sessN; },
   noteVideo() { st.lastVideo = Date.now(); },
-  noteBreak() { st.lastInter = Date.now(); st.sinceInter = 0; st.sessN++; const d = breakDay(); d.n++; if (save) { save.adb = { ...d, all: ((save.adb && save.adb.all) | 0) + 1 }; persist(); } },
+  noteBreak(levelId) { st.lastInter = Date.now(); st.sinceInter = 0; st.sessN++; const d = breakDay(); d.n++; if (save) { save.adb = { ...d, all: ((save.adb && save.adb.all) | 0) + 1 }; if (INTER.at.includes(levelId)) save.adAt = { ...(save.adAt || {}), [levelId]: 1 }; persist(); } },
   get devShown() { return st.devShown | 0; },
   get breaksAll() { return (save && save.adb && save.adb.all) | 0; },
   interstitialAllowed(info = {}) { return this.breakDue(info); },

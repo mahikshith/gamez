@@ -64,7 +64,7 @@ import java.util.Set;
  */
 public class Monetization {
     static final String REWARDED_UNIT = "ca-app-pub-3940256099942544/5224354917"; // TEST id
-    static final String INTERSTITIAL_UNIT = "ca-app-pub-3940256099942544/1033173712"; // TEST id
+    static final String INTERSTITIAL_UNIT = "ca-app-pub-3940256099942544/8691691433"; // TEST id: Google's VIDEO interstitial (2026-12-15: the still-picture test id 1033173712 made every break look like a banner; the real unit: AdMob ad type Video)
     static final String PREMIUM_SKU = "eggscape_premium";
     /** bought again and again: consumed after the grant (keep in sync with IAP in src/economy.js) */
     static final Set<String> CONSUMABLE = new HashSet<>(Arrays.asList(

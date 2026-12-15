@@ -50,9 +50,13 @@ const F = M.FAUCETS, day = '2026-12-04';
   for (let i = 0; i < 400; i++) { const st = SP.state(S2); st.bank = 1; const c0 = S2.wallet.coins, r = SP.spin(S2, 'free', day, rand, { room: 30 }); if (!r) break; c2 = Math.max(c2, S2.wallet.coins - c0); if (!r.miss && r.coins !== S2.wallet.coins - c0) told = false; }
   ok(c2 <= 30 && told, `with 30 coins of room no pull pays more than 30 (most: ${c2}), and each pull says what it paid`);
   const src = ['case \'ad:coins\'', 'case \'bonus\'', 'case \'double\'', 'case \'home:chest\'', "n.kind === 'welcome'"].map((k) => [k, fnBody(k)]);
-  ok(src.every(([, b]) => /MINT\.(freePay|videoPay)\(/.test(b)), 'main.js: the free-coins video, the Bonus chest, Double, the daily chest and the welcome gift are paid through the Mint\'s ceiling' + src.filter(([, b]) => !/MINT\.(freePay|videoPay)\(/.test(b)).map(([k]) => ' | missing: ' + k).join(''));
+  ok(src.every(([, b]) => /MINT\.(freePay|videoPay|shopVideoPay)\(/.test(b)), 'main.js: the free-coins video, the Bonus chest, Double, the daily chest and the welcome gift are paid through the Mint\'s ceiling' + src.filter(([, b]) => !/MINT\.(freePay|videoPay)\(/.test(b)).map(([k]) => ' | missing: ' + k).join(''));
   ok(/SP\.spin\(save, how, day, Math\.random, \{ (?:\.\.\.spinLuck\(\), )?wardWho, room: how === 'ad' \? MINT\.videoLeft\(save\.mint, day\) : MINT\.dayLeft\(save\.mint, day\) \}\)/.test(MAIN) && /if \(res\.coins > 0\) save\.mint = \(how === 'ad' \? MINT\.videoPay : MINT\.freePay\)\(/.test(MAIN), 'main.js: a pull gets the day\'s room and its coins are counted'); // (2026-12-13: plus the player\'s luck, spin.js luck: never money)
-  ok(/const adCoins = \(\) => Math\.min\(E\.freeCoinsNext\(save\.adDay, today\(\)\), MINT\.(dayLeft|videoLeft)\(/.test(MAIN), 'the free-coins video never offers more than the day\'s room');
+  ok(/const adCoins = \(\) => Math\.min\(E\.freeCoinsNext\(save\.adDay, today\(\)\), MINT\.(dayLeft|videoLeft|shopVideoLeft)\(/.test(MAIN), 'the free-coins video never offers more than the day\'s room');
+  { // 2026-12-15 (mykee: the shop's video paying 30 "too low"): it pays at least FAUCETS.freeCoins.min past the video budget, never past the day's ceiling
+    const d = '2026-12-15', spent = { day: d, play: 0, vc: 999, fx: 0 }, full = { day: d, play: 0, vc: 0, fx: 1e9 };
+    ok(M.videoLeft(spent, d) === 0 && M.shopVideoLeft(spent, d) === Math.min(M.FAUCETS.freeCoins.min, M.dayLeft(spent, d)) && M.shopVideoLeft(full, d) === 0, `the shop's video: ${M.shopVideoLeft(spent, d)} once the budget is spent, 0 at the day's ceiling`);
+  }
 }
 // ---- A4. a star chest's egg skin already owned pays the gift share, like any gift into a full stack
 {
@@ -180,8 +184,9 @@ const F = M.FAUCETS, day = '2026-12-04';
   // after mykee's "make the eagle more aggressive" (sim.js EAGLE_T / EAGLE_AGGRO): an intended change to the eagle, not a coin
   // leak. 2026-12-11: 5, 24, 48, 60 (every mode) and 36:easy re-recorded after mykee's "make every single villain more
   // aggressive ... except for the snakes" (src/data/dynamism.js, the villain sims, boss.js BOSS_PACE, levels 1-20 tightened);
-  // 1 and 12 (no villain / the snakes) are unchanged (LEAKS_HASH=1 prints every hash)
-  const BEFORE = {"1:medium": "7baf89cf", "1:hard": "988df8bd", "1:easy": "cd9908bb", "5:medium": "a20cd666", "5:hard": "f5dd10de", "5:easy": "de6d608", "12:medium": "f6dabf2b", "12:hard": "f4404f13", "12:easy": "96e85b1c", "24:medium": "4d4dada7", "24:hard": "eb696cdc", "24:easy": "9354a7e9", "36:medium": "dd8f408a", "36:hard": "cc591cd9", "36:easy": "d243b7ab", "48:medium": "b1ce7bb", "48:hard": "7eb86f4c", "48:easy": "f09c88ea", "60:medium": "51f0d54a", "60:hard": "d43cfc93", "60:easy": "1f47b33c"};
+  // 1 and 12 (no villain / the snakes) are unchanged (LEAKS_HASH=1 prints every hash). 2026-12-15: 5 (every mode) and 36:easy
+  // re-recorded after mykee's "chicks from eggs fly too slow" (sim/chicks.js CHICK_FALL / CHICK_DRAG): an intended change, no coin leak
+  const BEFORE = {"1:medium": "7baf89cf", "1:hard": "988df8bd", "1:easy": "cd9908bb", "5:medium": "ca1e6538", "5:hard": "68d4896", "5:easy": "f930ca21", "12:medium": "f6dabf2b", "12:hard": "f4404f13", "12:easy": "96e85b1c", "24:medium": "4d4dada7", "24:hard": "eb696cdc", "24:easy": "9354a7e9", "36:medium": "dd8f408a", "36:hard": "cc591cd9", "36:easy": "a88bc3be", "48:medium": "b1ce7bb", "48:hard": "7eb86f4c", "48:easy": "f09c88ea", "60:medium": "51f0d54a", "60:hard": "d43cfc93", "60:easy": "1f47b33c"};
   const diff = [];
   for (const id of [1, 5, 12, 24, 36, 48, 60]) for (const [mode, heat] of [['medium', null], ['hard', { k: 1.3, more: 1, slack: 0 }], ['easy', { k: 1, more: 0, slack: 0.25 }]]) {
     const L = PAC.dealLevel(LEVELS.find((l) => l.id === from60(id)), heat); // (ids on the 60-level road: from60)
