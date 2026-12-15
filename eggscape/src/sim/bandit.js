@@ -289,7 +289,7 @@ export const banditMethods = {
         }
         break;
       case 'laugh': if ((B.t -= dt) <= 0) this.bandSet(B, 'sneak'); break;
-      case 'scared': { const g = this.bandGeo(); this.bandWalk(B, g.x0, dt, 1.4); if (!(this.scareT > 0)) this.bandSet(B, 'sneak'); break; }
+      case 'scared': { const g = this.bandGeo(); this.bandWalk(B, g.x0, dt, 1.4); if (!(this.scareT > 0) && (B.t -= dt) <= 0) this.bandSet(B, 'sneak'); break; } // (2026-12-15: a laser's or a power's scare lasts its own time)
       case 'stun': if ((B.t -= dt) <= 0 && !(X && X.dizzy > 0)) this.bandSet(B, 'sneak'); break;
       // ----- on a ring
       case 'sit': {
@@ -378,7 +378,7 @@ export const banditMethods = {
       case 'perchStun': if ((B.t -= dt) <= 0 && !(X && X.dizzy > 0)) this.bandSet(B, 'sit', 0.8); break;
       case 'duel': this.bandDuelStep(B, dt); break; // 0.8.18 the stand-off
       case 'dust': case 'huh': if ((B.t -= dt) <= 0) { B.duel = null; this.bandSet(B, 'sit', this.bandRest(BAND.tease)); } break;
-      case 'cower': if (!(this.scareT > 0)) this.bandSet(B, 'sit', 0.8); break;
+      case 'cower': if (!(this.scareT > 0) && (B.t -= dt) <= 0) this.bandSet(B, 'sit', 0.8); break;
     }
   },
   bandReach(B) {
@@ -599,6 +599,20 @@ export const banditMethods = {
     const h = this.bandHead(B);
     this.emit('bandHurt', { ...h, why, hits: B.hits, hp: B.hp, left: Math.max(0, B.hp - B.hits), ring: B.ri });
     return true;
+  },
+  // 2026-12-15 (mykee: "the laser cannon is not affecting the raccoon at all", level 9): the plain raccoon (no boss bar)
+  // answers the powers, the chicks' strikes and the laser as his boss self does, in his own states: ice freezes him where
+  // he is (a shake thaws him); a zap, a bolt, a blast or a laser on a ring is one hurt (he lets go and wobbles: bandOuch,
+  // three and he falls); the rest (pepper, a scare, a spin) makes him let go and back off. On the yard he backs off.
+  bandP2(kind, T) {
+    const B = this.band;
+    if (!B || B.done || B.ph === 'defeated' || B.ph === 'fall' || B.ph === 'duel') return;
+    const perched = this.bandPerched(B), h = this.bandHead(B);
+    if (kind === 'ice') { B.fz = Math.max(B.fz, T); this.emit('p2Hit', { kind: 'ice', x: h.x, y: h.y }); return; }
+    if (perched && (kind === 'bolt' || kind === 'zap' || kind === 'out' || kind === 'shock')) { B.hitCD = 0; if (this.bandOuch(B, 'zap')) this.emit('p2Hit', { kind: 'zap', x: h.x, y: h.y }); return; }
+    if (perched) { this.bandLetGo(B, 'scare'); this.bandSet(B, 'cower', Math.max(1.5, Math.min(T, 4))); }
+    else { this.bandSet(B, 'scared', Math.max(1.5, Math.min(T, 4))); B.tgt = 0; }
+    this.emit('p2Hit', { kind: 'scare', x: h.x, y: h.y });
   },
   // he lands in his own sack on the yard: it bursts and every egg flies back into the outer channel (nearest the bottom
   // first, onto floor clear of a gap)

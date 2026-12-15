@@ -79,6 +79,7 @@ export const stkMethods = {
     (this.pips || []).forEach((P) => { if (this.pipLive(P)) add('pp' + P.id, 'pip', P, this.pipBody(P)); }); // 0.8.17 pip
     (this.cocos || []).forEach((C) => { if (this.cocoLive(C)) add('cc' + C.id, 'coco', C, this.cocoBody(C)); }); // 0.8.17 coco
     (this.rogues || []).forEach((G) => { if (this.rogueLive(G) && !G.ours) add('rg' + G.id, 'rogue', G, this.roguePerch(G)); }); // 0.8.23 rogue chicks (never his own towers: Guard the Nest)
+    if (this.band && !this.bandBoss() && !this.band.done && this.band.ph !== 'idle' && this.band.ph !== 'defeated' && this.band.ph !== 'fall') add('bd', 'band', this.band, this.bandHead(this.band)); // 2026-12-15 (mykee: "the laser is not affecting the raccoon at all", level 9): the plain raccoon is a target like the rest
     const B = this.bx && this.bx.boss;
     if (B && !['snake', 'salamander', 'kingcrab', 'gator'].includes(B.kind) && !(B.kind === 'blizzard' && this.geckoOf && this.geckoOf()) && !(B.kind === 'golem' && this.duke && this.duke()) && !B.den && !(B.kind === 'owl' && this.owl && this.owl.down)) add('bx', 'bx', B, B, true);
     return out;
@@ -502,6 +503,7 @@ export const stkMethods = {
       }
       case 'eagle': if (kind === 'spin') this.p2EagleHit('spin', Tm); else this.p2EagleHit(kind === 'out' ? 'out' : kind, Tm); break;
       case 'thief': this.thiefP2Only(R, kind, Tm); break;
+      case 'band': this.bandP2(kind, Tm); break; // 2026-12-15 the plain raccoon (sim/bandit.js)
       case 'frog': if (kind === 'ice' || kind === 'bolt') this.frogHit(kind, Tm, R); else stun3(); break;
       case 'octo': if (kind === 'ice') this.octFreeze(R, Tm); else if (kind === 'bolt') this.octStun(R, Tm, 0.3); else stun3(); break;
       case 'fish': {

@@ -7,6 +7,8 @@
 import { Sim, DT } from '../src/sim/sim.js';
 import { LEVELS } from '../src/data/levels.js';
 import { DASH_T, DASH_REACH, CHICK_R } from '../src/sim/chicks.js';
+import { RING_TH } from '../src/sim/geom.js';
+const STAGE_A = -90; // deg: low in the vault (as robust at -110 and -70)
 import { from60 } from '../src/road.js'; // 2026-12-12: the test names levels by their place on the 60-level road
 let bad = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
@@ -16,9 +18,13 @@ const all = (sim) => sim.rings.flatMap((ring) => ring.thorns.map((th) => ({ ring
 const alive = (sim) => all(sim).filter((q) => q.th.alive).length;
 const ev = (sim, type, from = 0) => sim.events.slice(from).filter((e) => e.type === type);
 
-const stage = () => { // a dash chick at rest in the middle chamber
-  const sim = new Sim(L, { mode: 'medium' }), e = sim.aliveEggs()[0];
+// 2026-12-15 the chicks fall faster (sim/chicks.js CHICK_FALL / CHICK_DRAG): the tiny middle chamber, where a dash only
+// bounced about, gave way to a real channel: the chick rests on the floor of the second ring, low in the vault
+const stage = () => { // a dash chick at rest on the floor of channel 1
+  const sim = new Sim(L, { mode: 'medium' }), e = sim.aliveEggs()[0], R1 = sim.rings[1];
   e.tint = 'dash'; sim.hatch(e);
+  const rr = R1.r - RING_TH / 2 - CHICK_R - 0.01, a = (STAGE_A * Math.PI) / 180;
+  e.body.setTransform({ x: rr * Math.cos(a), y: rr * Math.sin(a) }, 0); e.body.setLinearVelocity({ x: 0, y: 0 }); e.body.setAwake(true);
   for (let i = 0; i < Math.round(1.2 / DT); i++) sim.step();
   return { sim, e };
 };

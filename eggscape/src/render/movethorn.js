@@ -31,10 +31,13 @@ export function moverPose(th, t, calm) {
   let dt = t - M.t;
   if (dt === 0) return M.out;
   M.t = t;
-  if (!(dt > 0 && dt < 0.12)) { dt = 0; M.lean = M.vel = 0; M.bits.length = 0; M.ph = C.ph; M.stopT = M.goT = -9; }
+  // 2026-12-15 (mykee: moving thorns "sometimes animate abruptly"): a slow frame no longer snaps the tip upright; only a
+  // real break (the clock jumped back, or a pause) starts the spring afresh
+  if (!(dt > 0 && dt < 1)) { dt = 0; M.lean = M.vel = 0; M.bits.length = 0; M.ph = C.ph; M.stopT = M.goT = -9; }
+  else dt = Math.min(dt, 1 / 20);
   const sgn = Math.sign(C.to - C.from) || 1;
   if (C.ph !== M.ph) {
-    if (M.ph === 'slide' && C.ph === 'rest') { M.stopT = t; M.vel += sgn * 7; M.puff = sgn; }
+    if (M.ph === 'slide' && C.ph === 'rest') { M.stopT = t; M.vel += sgn * 2.2; M.puff = sgn; } // (a nod at the stop, not a whip)
     if (M.ph === 'rest' && C.ph === 'slide') M.goT = t;
     M.ph = C.ph;
   }
@@ -42,22 +45,22 @@ export function moverPose(th, t, calm) {
   const O = M.out;
   O.hot = 0; O.pop = 0; O.stretch = 1; O.steady = !!calm;
   let target = 0;
-  if (C.ph === 'slide') target = -sgn * 0.62 * Math.tanh(C.spd * 1.15);
+  if (C.ph === 'slide') target = -sgn * 0.26 * Math.tanh(C.spd * 1.2); // the tip trails a little: the base stays seated in its groove
   else if (C.ph === 'rest' && C.t < CREEP.wind) {
     const w = 1 - C.t / CREEP.wind, nd = Math.abs((C.dir > 0 ? C.a1 : C.a0) - C.u) < 1e-4 ? -C.dir : C.dir;
-    O.hot = w; target = nd * 0.3 * w * w; O.stretch = 1 - 0.15 * Math.sin((w * Math.PI) / 2);
+    O.hot = w; target = -nd * 0.12 * w * w; O.stretch = 1 - 0.1 * Math.sin((w * Math.PI) / 2); // the wind-up leans back (the way the slide will hold it), so setting off is no flip
   } else if (C.ph === 'stub' && C.t < CREEP.warn) O.pop = 1 - C.t / CREEP.warn;
   if (calm) { M.lean = M.vel = 0; O.lean = 0; O.stretch = 1; return O; }
   // the tip on a damped spring
   for (let left = dt; left > 1e-6; left -= 1 / 120) {
-    const h = Math.min(left, 1 / 120), W0 = 24, Z = 0.2;
+    const h = Math.min(left, 1 / 120), W0 = 20, Z = 0.42;
     M.vel += (-W0 * W0 * (M.lean - target) - 2 * Z * W0 * M.vel) * h;
     M.lean += M.vel * h;
   }
-  M.lean = clamp(M.lean, -0.8, 0.8);
+  M.lean = clamp(M.lean, -0.4, 0.4);
   const sa = t - M.stopT, ga = t - M.goT;
-  if (sa >= 0 && sa < 0.7) O.stretch += -0.15 * Math.exp(-sa * 8) * Math.cos(sa * 26); // the stop lands: a squash that rings out
-  if (ga >= 0 && ga < 0.4) O.stretch += 0.1 * Math.sin((ga / 0.4) * Math.PI) * (1 - ga / 0.4); // off the mark: a stretch
+  if (sa >= 0 && sa < 0.7) O.stretch += -0.07 * Math.exp(-sa * 9) * Math.cos(sa * 20); // the stop lands: a small squash
+  if (ga >= 0 && ga < 0.4) O.stretch += 0.05 * Math.sin((ga / 0.4) * Math.PI) * (1 - ga / 0.4); // off the mark: a stretch
   O.lean = C.ph === 'stub' || C.ph === 'grow' ? 0 : M.lean;
   return O;
 }
@@ -85,9 +88,31 @@ export function drawGroove(ctx, ring, th, col, px) {
   ctx.restore();
 }
 
+// 2026-12-15 (mykee: the moving thorn is "not properly attached to the ring"): the foot it slides on. A dark runner set
+// down into the groove under the thorn's base, a lit rim on its top edge and a rivet each side, so the eye reads a thorn
+// mounted on a slider in the rim, not a triangle drifting over it. It rides at the thorn's own angle (the hit shape).
+function drawShoe(ctx, ring, th, col) {
+  if (!th.alive) return;
+  const u = th.a, inn = th.side === 'in', d = inn ? 1 : -1, hA = (CREEP.half * 1.18) / ring.r, n = 8;
+  const r0 = th.base - d * 0.012, r1 = th.base + d * 0.07; // from just under the thorn's foot down into the rim
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const [x, y] = ringPt(ring, u - hA + (2 * hA * i) / n, r0); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  for (let i = n; i >= 0; i--) { const [x, y] = ringPt(ring, u - hA * 0.8 + (1.6 * hA * i) / n, r1); ctx.lineTo(x, y); }
+  ctx.closePath();
+  ctx.fillStyle = darken(col.dark, 0.35); ctx.fill();
+  ctx.lineWidth = 0.012; ctx.strokeStyle = darken(col.dark, 0.6); ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const [x, y] = ringPt(ring, u - hA + (2 * hA * i) / n, r0); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.strokeStyle = col.light; ctx.globalAlpha = 0.75; ctx.lineWidth = 0.014; ctx.stroke(); ctx.globalAlpha = 1;
+  for (const s of [-0.62, 0.62]) { const [x, y] = ringPt(ring, u + hA * s, (r0 + r1) / 2); ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(x, y, 0.014, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+
 // scrape bits and the stop's puff: drawn after the ring's thorns. kind: bitKind(ring.mat, look)
 export function drawMoverFx(ctx, ring, th, t, col, kind, calm) {
   const C = th.mv, M = mem(C, t);
+  drawShoe(ctx, ring, th, col);
   if (calm || PERF.low) { M.bits.length = 0; M.puff = 0; return; }
   const dtF = 1 / 60, A = ring.body.getAngle(), gx = -Math.sin(A), gy = -Math.cos(A); // world down, in ring space
   const out = th.side === 'in' ? -1 : 1, hA = CREEP.half / ring.r;

@@ -85,7 +85,14 @@ const ctx = (o = {}) => ({ levelId: 12, now: T0, nearMiss: false, timeout: false
   DR.noteResult(s, 41, true, {});
   ok(DR.hotBoosts(s).join() === 'stone', 'two in a row: a free Stone shell');
   DR.noteResult(s, 42, true, {});
-  ok(DR.hotBoosts(s).join() === 'stone,sponge', 'three in a row: Stone shell + Sponge pad');
+  ok(DR.hotBoosts(s).join() === 'golden,snips', 'three in a row: two boosters, the shelf turning (2026-12-15 mykee: not always Stone + Sponge)');
+  { // 2026-12-15 the streak boosters turn through the whole shelf; the counts stay the HOT table's (1, 2, 3: no more than before)
+    const seen = new Set(), cnt = (n) => DR.hotBoostsAt(n).length;
+    for (let n = 2; n < 12; n++) DR.hotBoostsAt(n).forEach((b) => seen.add(b));
+    ok(DR.HOT_POOL.every((b) => seen.has(b)), `every booster of the pool comes up in a long streak (${[...seen].join(', ')})`);
+    ok(cnt(2) === 1 && cnt(3) === 2 && cnt(4) === 2 && cnt(5) === 3 && cnt(9) === 3, 'as many as before: 1 at two wins, 2 at three, 3 from five');
+    ok([2, 3, 4, 5, 6, 7, 8].every((n) => new Set(DR.hotBoostsAt(n)).size === DR.hotBoostsAt(n).length), 'never the same booster twice in one gift');
+  }
   DR.noteResult(s, 43, false, {});
   ok(DR.hotBoosts(s).length === 0 && DR.hotLost(s) === 3, 'a loss ends it (and remembers it)');
   DR.keepHot(s);

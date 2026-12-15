@@ -381,7 +381,7 @@ const lentTake = (Lv = null) => { const L = E.lendNext(save.lent, null).map((b) 
 // a power up"): a vault with no villain (hazards do not count) never gets the Scarecrow. A free one meant for the next
 // level is swapped, where it is dealt, for one that works anywhere (the level after this one is the one it is for;
 // lentTake checks again at the start, as a retry or another level may come first). The level card hides its tile there.
-const foesIn = (Lv) => !!Lv && (!!Lv.boss || villainKinds(Lv).some((k) => (VILLAIN_INFO[k] || {}).group !== 'hazard'));
+const foesIn = (Lv) => !!Lv && (!!Lv.boss || !!Lv.raccoon || villainKinds(Lv).some((k) => (VILLAIN_INFO[k] || {}).group !== 'hazard')); // 2026-12-15 the plain raccoon (levels 9-11) has no info kind but is a villain
 const nextLv = () => (G.li >= 0 ? LEVELS[G.li + 1] || LEVELS[G.li] : null);
 function fitBoost(id, Lv = nextLv()) {
   if (id !== 'scare' || !Lv || foesIn(Lv)) return id;
@@ -2734,6 +2734,10 @@ async function press(id) {
       } else if (id === 'strip:more' || id === 'strip:back') { // the booster row one page on or back (0.8.17: it scrolls, ">>" then "<<"; it starts at the first again on another level)
         const lid = G.level && G.level.id, P = G.boostPg && G.boostPg.lid === lid ? G.boostPg : (G.boostPg = { lid, k: 0 });
         if (P.n) P.k = E.stripStep(P.n, P.fit, P.k, id === 'strip:more' ? 1 : -1); audio.play('ui_tap');
+      } else if (id === 'btip:use') { // 2026-12-15 the level card's booster tip: arm the one it names (owned), else buy it with coins (short: Get more)
+        const b = G.bTip && G.bTip.id; if (!b) return;
+        if (E.ownedCount(save.wallet, b) > 0) { G.boostSel.add(b); G.boostLast = b; audio.play('power_pickup', { vol: 0.6 }); }
+        else { const w = E.buy(save.wallet, b); if (!w) needCoins(E.BOOSTERS[b].price); else { save.wallet = w; persist(); G.boostSel.add(b); G.boostLast = b; audio.play('power_pickup', { vol: 0.6 }); popPrize(E.BOOSTERS[b].name, (c, x, y, S, t) => drawBoosterIcon(c, b, x, y, S, t), ['btn:go', 'btn:inext'], 0.3); } }
       } else if (id && id.startsWith('sbuy:')) { // 0.8.17 the level card's spend moment: one tap buys the booster with coins, the purse counts down into it, it is armed
         const b = id.slice(5), w = E.BOOSTERS[b] ? E.buy(save.wallet, b) : null;
         if (!w) { if (E.BOOSTERS[b]) needCoins(E.BOOSTERS[b].price); }
@@ -11463,7 +11467,7 @@ function stripSpot(L) {
   return null;
 }
 function boostUse(L) {
-  const foes = villainKinds(L).some((k) => (VILLAIN_INFO[k] || {}).group !== 'hazard'), thorns = (L.rings || []).some((r) => r.thorns && r.thorns.length);
+  const foes = foesIn(L), thorns = (L.rings || []).some((r) => r.thorns && r.thorns.length);
   return { first: [foes && 'scare', thorns && 'snips'].filter(Boolean), last: [!foes && 'scare', !thorns && 'snips'].filter(Boolean) };
 }
 // The Scarecrow booster in the level (0.8.15, mykee: "one time immunity from villains"): it stands at the nest's other
@@ -13787,6 +13791,7 @@ function drawLevelIntro1(L, acc) {
       drawBoosterStrip(ui, ctx, x, y, w, STRIP, st0);
       if (P.max > 0) { G.stripRect = { x, y, w, h: STRIP }; G.stripS = P; }
       nudgeDraw(y + STRIP);
+      boostTip(x, y, w);
     }
     const rh = ringStripH(x, w, s);
     if (rh > 0) { y -= g + rh; ringSpeedStrip(x, y, w, s); }
@@ -13814,6 +13819,37 @@ function drawLevelIntro1(L, acc) {
   // best one (1.2 s), PLAY beats until a tick or the next tap. Calm: a steady gold rim, no finger.
   const NG = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done ? G.goNudge : null;
   if (NG && G.boostSel && G.boostSel.size) NG.done = true;
+  // 2026-12-15 (mykee 12:09/12:18: "if they couldn't get 3 stars, when they come back show the major boosters they can
+  // afford, e.g. the Scarecrow keeps the villains out ... probably a ghost finger"; "on the second try remind them they
+  // can always use a booster: they buy it with coins; short of coins, the rewarded video"): a level tried before and
+  // still short of 3 stars, nothing ticked: a tip over the booster row names the booster that answers this level (why
+  // it was lost, its villains, its thorns), with its price (or Use when owned) and a ghost finger. One tap buys and arms
+  // it (short of coins: Get more, the free-coins video first). Gone once a booster is ticked.
+  const boostTip = (x, y0, w) => {
+    if (!(G.li >= 0) || earlyDays() || (G.boostSel && G.boostSel.size)) return;
+    if (!G.bTip || G.bTip.seq !== G.scrSeq) {
+      const tries = DR.triesOn(save, L.id), best = bestStarsOf(L.id), U = boostUse(L);
+      const id = tries >= 1 && best < 3 ? [U.first.includes('scare') && 'scare', LOSS_BOOST[G.lastLoss], ...U.first, L.boss ? 'stone' : 'time'].find((b) => b && E.BOOSTERS[b] && !LENT.includes(b) && !(U.last || []).includes(b)) : null;
+      G.bTip = { seq: G.scrSeq, id, t0: G.t };
+    }
+    const T = G.bTip; if (!T.id) return;
+    const B = E.BOOSTERS[T.id], own = E.ownedCount(save.wallet, T.id) > 0, el = G.t - T.t0, k = calm ? 1 : backK(clamp((el - 0.5) / 0.35, 0, 1));
+    if (k <= 0.01) return;
+    const h = 62 * s, bw = 92 * s, y = y0 - h - 10 * s, cy = y + h / 2;
+    ctx.save(); ctx.translate(x + w / 2, cy); ctx.scale(k, k); ctx.translate(-(x + w / 2), -cy);
+    ui.roundRect(x, y + 3 * s, w, h, h * 0.42); ctx.fillStyle = 'rgba(20,10,0,0.35)'; ctx.fill();
+    ui.roundRect(x, y, w, h, h * 0.42); ctx.fillStyle = '#fff6dc'; ctx.fill(); ctx.lineWidth = 3 * s; ctx.strokeStyle = '#e8a020'; ctx.stroke();
+    const tx = x + w / 2 + 40 * s; ctx.beginPath(); ctx.moveTo(tx - 10 * s, y + h - 1); ctx.lineTo(tx, y + h + 10 * s); ctx.lineTo(tx + 10 * s, y + h - 1); ctx.closePath(); ctx.fillStyle = '#fff6dc'; ctx.fill(); // (its point, down at the row)
+    drawBoosterIcon(ctx, T.id, x + h * 0.55, cy, h * 0.78, G.t);
+    const lx = x + h * 1.05, lw = w - h * 1.05 - bw - 14 * s;
+    ui.text(`Stuck? Try the ${B.name}`, lx, cy - 10 * s, { size: 16 * s, color: '#5a3200', maxW: lw, tag: 'btip:t' });
+    ui.text(B.line, lx, cy + 12 * s, { size: 12.5 * s, color: '#7a5a30', maxW: lw, tag: 'btip:l' });
+    const bx = x + w - bw - 10 * s, by = cy - 22 * s, rb = ui.button('btip:use', own ? 'Use' : '', bx, by, bw, 44 * s, { kind: own ? 'primary' : 'gold', size: 18 * s });
+    if (!own) { const pr = B.price.toLocaleString('en-US'), fs = 17 * s, pw = ui.measure(pr, fs), cr = 9 * s, tot = cr * 2 + 5 * s + pw, lx2 = bx + bw / 2 - tot / 2; drawCoin(ctx, lx2 + cr, rb.cy, cr, calm ? 0 : G.t); ui.text(pr, lx2 + cr * 2 + 5 * s, rb.cy + 0.5 * s, { size: fs, color: '#fff', stroke: '#6b3d04', strokeW: 3 * s, noRecord: true }); }
+    ctx.restore();
+    const q = (el - 0.9) % 4.5; // the ghost finger taps the button now and then
+    if (!calm && q > 0 && q < 1.4) { const a = clamp(q / 0.2, 0, 1) * (1 - clamp((q - 1.1) / 0.3, 0, 1)), down = q > 0.55 && q < 0.8; ctx.save(); ctx.globalAlpha *= a * 0.92; teachHand(ctx, bx + bw * 0.6, by + 30 * s - (down ? 0 : 10 * s), 40 * s, down, 1); ctx.restore(); }
+  };
   const nudgeDraw = () => {
     if (!NG || NG.done) return;
     const el = G.t - NG.t0, own = ui.buttons.filter((b) => /^boost:/.test(b.id) && E.ownedCount(save.wallet, b.id.slice(6)) > 0);

@@ -16,6 +16,7 @@
 // Events: lunge {x, dir} as she sets off, catch {x, y, egg, far, off} on a save during a run or within RUN.after s of
 // one (beside the normal 'save'), catchMiss {x, egg} when the egg she ran for hits the ground.
 import { Vec2 } from 'planck';
+import { CHICK_FALL } from './chicks.js';
 
 export const RUN = { acc: 22, brake: 30, vmax: 6, walk: 1.5, walkAcc: 4, hold: 0.4, after: 0.3, catchY: 0.7, safe: 0.32 };
 const EGG_OUT = (e) => !e.alive || e.saved || !e.body || !e.body.isActive() || e.phx || e.thf || e.octo || e.hc || e.clamp || e.honey > 0 || e.icy > 0 || e.bubble > 0;
@@ -39,7 +40,7 @@ export const reachMethods = {
     if (ch === n - 1 && !loose && !this.reachInGap(e, p, u)) return null;
     const h = p.y - yc;
     if (h <= 0 || p.y > 0 || u.y > 1.5) return null; // below the rim already, above the vault's middle, or flying up
-    const g = e.chick ? 0.4 * this.g0 : this.g;
+    const g = e.chick ? CHICK_FALL * this.g0 : this.g;
     const tf = (u.y + Math.sqrt(u.y * u.y + 2 * g * h)) / g;
     const ax = this.wind ? this.wind * this.pushK(e) : 0;
     return { x: p.x + u.x * tf + 0.5 * ax * tf * tf, tf };

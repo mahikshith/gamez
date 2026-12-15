@@ -233,6 +233,7 @@ export const p2Methods = {
     this.bayouP2?.(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // v3.7: gators, turtles, mosquitoes
     this.pipP2?.(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // 0.8.17 pip
     this.cocoP2?.(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // 0.8.17 coco
+    if (this.band && !this.bandBoss()) this.bandP2(kind, kind === 'bolt' ? P2.thunderclap.stun * this.p2M.up : T); // 2026-12-15 the plain raccoon (his boss self: p2Boss)
   },
   // fish schools: frozen by ice, stunned by lightning; they just carry on for the rest
   p2Fish(S, kind, T) {
@@ -447,12 +448,13 @@ export const p2Methods = {
         if (!R.boss) this.gFlee(R, T, 'laser');
         else if (!this.gatorHurt(R, 'laser')) { R.flinch = Math.max(R.flinch || 0, F); R.stn = R.stnMax = Math.max(R.stn, F); } // Grandpa: a tooth only while dizzy
       } else {
-        const reach = { eagle: 0.9, thief: 0.3, frog: 0.4, octo: 0.5, fish: 0.6, hermit: 0.35, puff: 0.4, jelly: 0.35, kc: 0.9, spider: 0.3, beetle: 0.35, jack: 0.3, turtle: 0.45, mosq: 0.35, bx: 0.9 }[ty] ?? 0.4;
+        const reach = { band: 0.6, eagle: 0.9, thief: 0.3, frog: 0.4, octo: 0.5, fish: 0.6, hermit: 0.35, puff: 0.4, jelly: 0.35, kc: 0.9, spider: 0.3, beetle: 0.35, jack: 0.3, turtle: 0.45, mosq: 0.35, bx: 0.9 }[ty] ?? 0.4;
         let on = !(ty === 'octo' && R.ph === 'in') && test(V.x, V.y, reach); // an octopus still climbing in cannot be stunned yet
         if (ty === 'kc') for (const C of R.claws) if (this.kcIn(C) && test(this.kcTip(C).x, this.kcTip(C).y, 0.3)) { on = true; this.kcRecoil(C, 'zap'); } // claws on the line let go
         if (!on || !hit(V.key, ty === 'thief' ? R.kind : ty, V.x, V.y, V.boss)) continue;
         if (ty === 'eagle') this.p2EagleHit('scare', T); // it drops a carried egg
         else if (ty === 'thief') { if (!R.boss) this.thiefP2Only(R, 'scare', T); else if (R.ph === 'trapped') this.thHurt(R, 'zap', this.thBody(R)); else { R.zap = 0.3; this.thDaze(R, F, 'zap'); } }
+        else if (ty === 'band') this.bandP2('zap', T); // 2026-12-15 the plain raccoon: singed, he lets go and wobbles (a hit), or flees the yard
         else if (ty === 'turtle') { if (R.eid) this.tLet(R, 'laser'); this.stkApply(V, 'bolt', T, 'laser'); }
         else if (ty === 'mosq') this.qScatter(R, Math.max(T, 3), 'laser');
         else if (ty === 'kc' || ty === 'bx') { const B = this.bx && this.bx.boss; if (B) { B.flinch = Math.max(B.flinch || 0, F); B.dizzy = Math.max(B.dizzy || 0, F); this.p2Mark('b', 'scare', F); } }

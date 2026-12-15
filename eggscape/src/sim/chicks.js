@@ -44,6 +44,9 @@ export const BULK_T = 5, BULK_LEN = 0.62; // half length of the puffed body alon
 export const PICK_T = 0.55, ICE_LEN = 0.8, ICE_GAP_T = 6;
 const STUN_T = 3, DAZE_EAGLE = 2.2, EAGLE_UP = 1.2;
 export const CHICK_R = 0.3;
+// 2026-12-15 (mykee: chicks from eggs "fly too slow ... users get frustrated"): a hatched chick still flutters, but
+// falls CHICK_FALL g0 net (was 0.4) against drag CHICK_DRAG (was 2.2): about 4.4 m/s at most instead of 1.8.
+export const CHICK_FALL = 0.62, CHICK_DRAG = 1.4;
 
 const P = (rad, ang) => Vec2(rad * Math.cos(ang), rad * Math.sin(ang));
 
@@ -273,7 +276,7 @@ export const chickMethods = {
     const b = egg.body, p = b.getPosition(), v = b.getLinearVelocity(), r = Math.hypot(p.x, p.y) || 1;
     const ux = p.x / r, uy = p.y / r, tx = -uy * egg.powA, ty = ux * egg.powA, vr = v.x * ux + v.y * uy;
     b.setLinearVelocity(Vec2(tx * DASH_V + ux * vr, ty * DASH_V + uy * vr));
-    b.applyForceToCenter(Vec2(0, -b.getMass() * (this.g - 0.4 * this.g0)), true); // no flutter while it shoots
+    b.applyForceToCenter(Vec2(0, -b.getMass() * (this.g - CHICK_FALL * this.g0)), true); // no flutter while it shoots
     for (const S of this.snakes) {
       if (S.gone || !S.inside || S.daze > 0 || !S.pts.length) continue;
       if (S.pts.some((q, i) => i % 2 === 0 && Math.hypot(q.x - p.x, q.y - p.y) < CHICK_R + 0.28)) {
@@ -383,7 +386,7 @@ export const chickMethods = {
     const b = egg.body, p = b.getPosition();
     egg.bulk = Math.max(0, egg.powT);
     b.setTransform(p, Math.atan2(p.y, p.x) + Math.PI / 2); // lies along the channel
-    b.applyForceToCenter(Vec2(0, -b.getMass() * (this.g - 0.4 * this.g0)), true); // too heavy to flutter
+    b.applyForceToCenter(Vec2(0, -b.getMass() * (this.g - CHICK_FALL * this.g0)), true); // too heavy to flutter
     if (egg.powT <= 0) {
       egg.powK = 0; egg.bulk = 0;
       this.bulkBody(egg, false);

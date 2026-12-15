@@ -2,7 +2,7 @@
 import { World, Vec2, Polygon, Circle, Box, RopeJoint } from 'planck';
 import { EGG_H, EGG_W, RING_TH, TAU, eggHull, solidArcs, wrap, clamp, rng } from './geom.js';
 import { v31Init, v31Step, v31State, v31Load, v31Contact, frostOrb, animalsHit } from './boss.js'; // bosses (v3.1)
-import { chickMethods, CHICK_KEYS } from './chicks.js'; // v3.2 chick kinds
+import { CHICK_FALL, CHICK_DRAG, chickMethods, CHICK_KEYS } from './chicks.js'; // v3.2 chick kinds
 import { guardMethods } from './guard.js'; // 0.8.23 Guard the Nest
 import { salMethods, VOLC } from './salamander.js'; // v3.2 lava salamander; 0.8.19 (aggroB) the volcano's bombs
 import { frogMethods } from './frog.js'; // v3.3 frog
@@ -712,7 +712,7 @@ export class Sim {
         if ((egg.bubble -= dt) <= 0) this.popBubble(egg);
       }
       // a chick flutters: most of its weight is carried by its wings
-      if (egg.chick) b.applyForceToCenter(Vec2(0, b.getMass() * (this.g - 0.4 * this.g0)), true); // net fall 0.4 g0
+      if (egg.chick) b.applyForceToCenter(Vec2(0, b.getMass() * (this.g - CHICK_FALL * this.g0)), true); // net fall CHICK_FALL g0
       if (egg.magnet > 0 && (egg.magnet -= dt) <= 0) this.unMagnet(egg);
       if (egg.joint && egg.joint.a === egg && !egg.joint.dead) this.magnetPull(egg.joint);
       if (this.wind) b.applyForceToCenter(Vec2(this.wind * this.pushK(egg) * b.getMass() * (egg.bubble > 0 ? 2.2 : 1) * (this.weather === 'current' ? this.gripK() : 1), 0), true); // Grip (Robo Egg): a current pushes less
@@ -1302,7 +1302,7 @@ export class Sim {
   }
 
   damping(egg) {
-    return egg.chick ? 2.2 : this.water ? WATER.drag : 0.02;
+    return egg.chick ? CHICK_DRAG : this.water ? WATER.drag : 0.02;
   }
 
   setBubble(egg) {
