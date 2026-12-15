@@ -33,7 +33,7 @@ import { rays, glow, burst, confetti, sparkleRing } from '../render/celebrate.js
 
 const STAG = 0.075, FLY = 0.55, ROLL = 0.1, BUMP = 0.2, I_FLY = 0.6, I_STAG = 0.14, CALM_ROLL = 0.6;
 export const PLATE_H = 90, PLATE_GAP = 14; // the next-level plate's height and the air a page keeps round it (design units)
-export const PLATE_WORD = 'FREE next level';
+export const PLATE_WORD = 'FREE, any level'; // 2026-12-15 the pouch (was: FREE next level)
 // the plate's default place: centred, its bottom y1 (default: the safe rect's bottom), as wide as a phone allows
 export function plateBox(A, u, y1 = A.y1 - PLATE_GAP * u, maxW = 380 * u) {
   const h = PLATE_H * u, w = Math.min(A.w - 28 * u, maxW);

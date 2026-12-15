@@ -64,17 +64,23 @@ async function winNext(p, lv) {
   const w = await p.evaluate(() => __egg.ads.breakWhy({ levelId: 7 }));
   ok(r5.shown === 1 && w === 'due', `level 7 just after level 5's break: due all the same (${r5.shown}, ${w})`);
   // 2026-12-15 (mykee 13:46): the 2nd break is a BONUS break: its card (a booster for the next level, a 5 s count, No
-  // thanks) first; Watch plays it and lends the booster
-  const r7 = await p.evaluate(async () => { const n0 = __egg.ads.devShown; let card = false; WIN(7); __egg.press('next'); for (let i = 0; i < 60 && __egg.ads.devShown === n0; i++) { F(2); if (__egg.G.bonusAsk && !card) { card = __egg.G.bonusAsk.id; __egg.press('bb:go'); } await new Promise((r) => setTimeout(r, 60)); } for (let i = 0; i < 20 && !__egg.G.got; i++) { F(2); await new Promise((r) => setTimeout(r, 60)); } return { shown: __egg.ads.devShown - n0, at: __egg.save.adAt, card, lent: __egg.save.lent, got: __egg.G.got && __egg.G.got.items[0].art }; });
+  // thanks) first; Watch plays it and puts the booster in his free pouch (2026-12-15 14:47)
+  const r7 = await p.evaluate(async () => { const n0 = __egg.ads.devShown; let card = false; WIN(7); __egg.press('next'); for (let i = 0; i < 60 && __egg.ads.devShown === n0; i++) { F(2); if (__egg.G.bonusAsk && !card) { card = __egg.G.bonusAsk.id; __egg.press('bb:go'); } await new Promise((r) => setTimeout(r, 60)); } for (let i = 0; i < 20 && !__egg.G.got; i++) { F(2); await new Promise((r) => setTimeout(r, 60)); } return { shown: __egg.ads.devShown - n0, at: __egg.save.adAt, card, lent: (__egg.save.pouch || []).map((q) => q.id), got: __egg.G.got && __egg.G.got.items[0].art }; });
   ok(r7.shown === 1 && r7.at && r7.at[7], `level 7 won: the break comes (${JSON.stringify(r7)})`);
-  ok(r7.card && (r7.lent || []).includes(r7.card) && r7.got === 'boost:' + r7.card, `it is the bonus break: its card, then the booster lent for the next level and shown (${JSON.stringify(r7)})`);
+  ok(r7.card && (r7.lent || []).includes(r7.card) && r7.got === 'boost:' + r7.card, `it is the bonus break: its card, then the booster put in his free pouch and shown (${JSON.stringify(r7)})`);
   const again = await p.evaluate(() => __egg.ads.breakWhy({ levelId: 7 }));
   ok(again === 'cadence', `level 7 replayed right after: no second fixed break (${again})`);
   ok(p.errs.length === 0, 'no page errors ' + p.errs.slice(0, 2).join(' | '));
   await p.close(); }
+{ // 2026-12-15 a FULL free pouch: the bonus break's gift would only push one out, so the 2nd break is a plain one
+  const p = await fresh({ unl: 8, adb: { all: 1 } });
+  const r = await p.evaluate(async () => { const t = Date.now() + 9e6; __egg.save.pouch = [{ id: 'stone', exp: t }, { id: 'sponge', exp: t }, { id: 'nest', exp: t }]; __egg.ads._breakClock(); const n0 = __egg.ads.devShown; let card = false; WIN(7); __egg.press('next'); for (let i = 0; i < 60 && __egg.ads.devShown === n0; i++) { F(2); if (__egg.G.bonusAsk) card = true; await new Promise((r) => setTimeout(r, 60)); } return { card, shown: __egg.ads.devShown - n0, pouch: __egg.save.pouch.length }; });
+  ok(!r.card && r.shown === 1 && r.pouch === 3, `full pouch: no bonus card, the plain break plays (${JSON.stringify(r)})`);
+  ok(p.errs.length === 0, 'no page errors ' + p.errs.slice(0, 2).join(' | '));
+  await p.close(); }
 { // the bonus break's No thanks: no ad, nothing given, and the break pace runs on (the next plain break comes as usual)
   const p = await fresh({ unl: 8, adb: { all: 1 } });
-  const r = await p.evaluate(async () => { __egg.ads._breakClock(); const n0 = __egg.ads.devShown; let card = false; WIN(7); __egg.press('next'); for (let i = 0; i < 30 && !card; i++) { F(2); if (__egg.G.bonusAsk) { card = true; __egg.press('bb:no'); } await new Promise((r) => setTimeout(r, 60)); } for (let i = 0; i < 10; i++) { F(2); await new Promise((r) => setTimeout(r, 40)); } return { card, shown: __egg.ads.devShown - n0, lent: __egg.save.lent, got: !!(__egg.G.got && __egg.G.got.items.some((i) => i.lent)), screen: __egg.G.screen, at: __egg.save.adAt, all: __egg.save.adb.all }; });
+  const r = await p.evaluate(async () => { __egg.ads._breakClock(); const n0 = __egg.ads.devShown; let card = false; WIN(7); __egg.press('next'); for (let i = 0; i < 30 && !card; i++) { F(2); if (__egg.G.bonusAsk) { card = true; __egg.press('bb:no'); } await new Promise((r) => setTimeout(r, 60)); } for (let i = 0; i < 10; i++) { F(2); await new Promise((r) => setTimeout(r, 40)); } return { card, shown: __egg.ads.devShown - n0, lent: (__egg.save.pouch || []).map((q) => q.id), got: !!(__egg.G.got && __egg.G.got.items.some((i) => i.lent)), screen: __egg.G.screen, at: __egg.save.adAt, all: __egg.save.adb.all }; });
   ok(r.card && r.shown === 0 && !(r.lent || []).length && r.screen === 'levels', `No thanks: no video, nothing lent, on to the map (${JSON.stringify(r)})`);
   ok(r.at && r.at[7] && r.all === 1, `No thanks uses up level 7's fixed point and counts no break (${JSON.stringify(r)})`);
   // the count runs out by itself: the video plays

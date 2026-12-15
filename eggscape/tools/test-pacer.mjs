@@ -162,6 +162,11 @@ const plan = (s, id, o = {}) => PA.failPlan(s, { levelId: id, boss: id % 5 === 0
   const s = fresh();
   ok(at(s, 1).k === 1 && at(s, 2).k === 1 && at(s, 9).tier === 1, 'a new player meets every level as built (tier 1)');
   for (const id of [1, 2]) PA.result(s, { id, won: true, stars: 3, first: true });
+  { // 2026-12-15 a try on a free booster from the pouch: half a tier hotter than his heat, under the same caps
+    const b = PA.aggroFor(s, { levelId: 10, mode: 'medium', cap: H.top, boosted: true }), e = PA.aggroFor(s, { levelId: 10, mode: 'easy', cap: H.top, boosted: true });
+    ok(H.freeUp > 0 && b.tier === at(s, 10).tier + H.freeUp && b.k > at(s, 10).k, `a free booster's try plays +${H.freeUp} tier (${at(s, 10).tier} -> ${b.tier})`);
+    ok(PA.aggroFor(s, { levelId: 10, mode: 'medium', cap: 2, boosted: true }).tier === 2 && e.tier <= H.mode.easy && PA.aggroFor(s, { levelId: 2, mode: 'medium', boosted: true }).tier === 1, 'and never past the proof, the mode or the teaching levels');
+  }
   ok(at(s, 2).tier === 1 && at(s, 4).tier === 3 && at(s, 10).tier === 3, 'two first-try three-star wins: levels 1 and 2 stay as built, every later level is at tier 3 (0.8.23: no low cap on levels 3 to 5)');
   PA.result(s, { id: 4, won: true, stars: 3, first: true }); PA.result(s, { id: 6, won: true, stars: 3, first: true });
   ok(PA.heat(s) === H.top && at(s, 10).tier === H.top && at(s, 10).k === H.k[H.top], `it tops out at tier ${H.top} (x${H.k[H.top]})`);

@@ -458,6 +458,46 @@ export function tasteBooster(wallet, id) { const w = sanitizeWallet(wallet); giv
 // road try starts with all of them and the list empties, used or not. Only a booster bought in the shop or won on the
 // Lucky Spin goes in the bag to keep. Each kind at most once (a booster is on or off for a try).
 export const LEND_MAX = 4;
+// 2026-12-15 (mykee 14:47: "if you are giving away free boosters the user will not use the boosters in the pre-level card
+// ... they can use it anytime they want ... a timer: if they don't use them within a limited time, they expire"): THE
+// FREE BOOSTER POUCH. Every free booster (gifts, chests, the bonus break, the streak's treasure, shares) goes in here with
+// its own clock, not onto the next level. The player picks when to use one, ONE per try (so a hard level still wants
+// boosters bought with coins), and at most POUCH.max wait at once: a new gift past that pushes out the one closest to its
+// end. Unused, it expires.
+// 14:49 his rule: the clock follows the booster's coin value. A cheap one (Stone, Sponge) keeps 24 hours, a dear one
+// (Scarecrow) only about 3: POUCH.byPrice keys on the price as a multiple of the cheapest booster's, so a price change
+// moves its clock too. Today: Stone/Sponge 24 h, Slow Fuse/Golden/Wide Nest 12 h, Rewind 6 h, Snips/Laser 4 h, Scarecrow 3 h.
+export const POUCH = { max: 3, hours: 24, warnH: 3, byPrice: [[1, 24], [1.5, 12], [1.9, 6], [2, 4], [Infinity, 3]] };
+export function pouchHours(id) {
+  const b = BOOSTERS[id];
+  if (!b) return POUCH.hours;
+  const low = Math.min(...Object.values(BOOSTERS).map((x) => x.price)), r = b.price / low;
+  return POUCH.byPrice.find(([k]) => r <= k + 1e-6)[1];
+}
+// the pouch as it stands at `now`: { live: [{ id, exp }] soonest first, gone: the ones whose clock ran out }
+export function pouchLive(list, now) {
+  const L = (Array.isArray(list) ? list : []).filter((p) => p && BOOSTERS[p.id] && Number.isFinite(+p.exp)).map((p) => ({ id: p.id, exp: +p.exp }));
+  return { live: L.filter((p) => p.exp > now).sort((a, b) => a.exp - b.exp), gone: L.filter((p) => p.exp <= now) };
+}
+// a free booster into the pouch: { list (the new pouch), out (a booster pushed out to make room, or null) }
+// Past POUCH.max the CHEAPEST one goes (ties: the one closest to its end), so a full pouch never eats a Scarecrow for a Stone.
+export function pouchAdd(list, id, now, hours = pouchHours(id)) {
+  if (!BOOSTERS[id]) return { list: pouchLive(list, now).live, out: null };
+  const live = [...pouchLive(list, now).live, { id, exp: now + hours * 3600e3 }].sort((a, b) => a.exp - b.exp);
+  let out = null;
+  if (live.length > POUCH.max) {
+    let k = 0;
+    live.forEach((p, i) => { if (BOOSTERS[p.id].price < BOOSTERS[live[k].id].price) k = i; });
+    out = live.splice(k, 1)[0];
+  }
+  return { list: live, out };
+}
+// one used on a level: the one with that id closest to its end
+export function pouchUse(list, id, now) {
+  const live = pouchLive(list, now).live, i = live.findIndex((p) => p.id === id);
+  if (i >= 0) live.splice(i, 1);
+  return live;
+}
 export function lendNext(list, id) {
   const L = (Array.isArray(list) ? list : []).filter((b, i, a) => BOOSTERS[b] && a.indexOf(b) === i);
   return BOOSTERS[id] && !L.includes(id) ? [...L, id].slice(-LEND_MAX) : L.slice(-LEND_MAX);

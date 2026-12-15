@@ -162,6 +162,9 @@ const heShe = (q) => (String(q.key || '').startsWith('hen:') ? 'She' : 'It');
 const bossPic = (c) => (BOSSES.includes(c.bossKind) ? 'boss_' + c.bossKind : 'level'); // the boss himself when there is a card of him
 const backNote = (id, from, to, vars) => ({ id, kind: 'gift', pri: 100, cool: 24 * 40, land: 'home', back: from, pic: 'gift',
   when: (c, at, now) => !!c.giftOk && away(at, now) >= from && away(at, now) < to, vars });
+const POUCH_NOTE = 6; // hours: how close to its end a free booster has to be for the note
+const pouchSoon = (c, at) => (Array.isArray(c.pouch) ? c.pouch : []).find((p) => p && p.name && num(p.exp) > at && num(p.exp) - at <= POUCH_NOTE * HOUR) || null;
+const inHours = (ms) => { const h = Math.max(1, Math.round(ms / HOUR)); return h === 1 ? '1 hour' : `${h} hours`; };
 export const CATALOGUE = [
   // a refill is ready
   { id: 'spin', kind: 'gift', pri: 90, cool: 20, land: 'spin', pic: 'spin', when: (c) => num(c.spins) > 0, vars: [
@@ -218,6 +221,14 @@ export const CATALOGUE = [
     V('r1', 'real', (c) => [`Your ${num(c.flame)}-win flame is still burning`, 'One more win keeps it going.']),
     V('c1', 'cheeky', (c) => [`${num(c.flame)} wins in a row and the flame still burns`, 'The raccoon is blowing on it.']),
     V('p1', 'progress', (c) => [`${num(c.flame)} wins in a row`, `Win the next one for ${num(c.flame) + 1}.`]),
+  ] },
+  // 2026-12-15 (mykee 14:47: "put this in the notifications as well, like your free booster is expiring, come and play"):
+  // a free booster in his pouch whose clock runs out within POUCH_NOTE hours of the note (c.pouch: [{ name, exp }], the
+  // soonest first). Only when it is still alive at that moment.
+  { id: 'pouch', kind: 'rescue', pri: 88, cool: 20, land: 'level', pic: 'gift', when: (c, at) => !!pouchSoon(c, at), vars: [
+    V('r1', 'real', (c, at) => { const p = pouchSoon(c, at) || { name: 'booster', exp: at + 2 * HOUR }; return [`Your free ${str(p.name, 24)} runs out soon`, `${inHours(p.exp - at)} left to use it. Come and play.`]; }),
+    V('c1', 'cheeky', (c, at) => { const p = pouchSoon(c, at) || { name: 'booster', exp: at + 2 * HOUR }; return [`Your ${str(p.name, 24)} is packing its bags`, `It leaves in ${inHours(p.exp - at)}. Use it on a level first.`]; }),
+    V('p1', 'progress', (c, at) => { const p = pouchSoon(c, at) || { name: 'booster', exp: at + 2 * HOUR }; return [`${inHours(p.exp - at)} left on your free ${str(p.name, 24)}`, 'After that it is gone. One level is enough to use it.']; }),
   ] },
   // stuck: the booster is really in the bag
   { id: 'helper', kind: 'rescue', pri: 85, cool: 70, land: 'level', pic: 'chick', when: (c) => num(c.stuck) > 0 && !!c.stuckBoost, vars: [
