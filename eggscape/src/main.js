@@ -203,7 +203,9 @@ const envNeed = (k) => (TEST ? 0 : gateNeed(wStart(k))); // 0.8.21 gates821: the
 // stars stay the key, and ON TOP each next world asks its coin toll (MINT.tollPrice, one number per world from the Mint's
 // table, the same for everyone), paid once (save.tolls). Missing stars are quoted once for all (MINT.gateQuote: counted
 // against the flat need, never his heat). Unlock Everything opens every level: no toll (allOpen).
-const tollPaid = (k) => k <= 0 || !!(save.tolls && save.tolls[k]);
+// 2026-12-15 (mykee: "as long as they have finished the stars, that's fine ... 800 coins to move forward is absurd"): the
+// coin toll is gone; the stars alone open a world (coins still buy stars a player is missing: MINT.gateQuote)
+const tollPaid = () => true; // (save.tolls stays in old saves, unread)
 const gateBuyNow = (k) => MINT.worldBuy(k, { stars: bestTotal(), need: envNeed(k), perEnv: WSTART, coins: save.wallet.coins, open: envOpen, bossPassed: envBoss, tollPaid: tollPaid(k), starsBought: !!(save.gates && save.gates[k]) || gateOk(wStart(k)) });
 const GATE_COINS = (k) => { const B = gateBuyNow(k); return B.why === 'coins' ? B.price : 0; }; // what opening world k costs now: its toll, and the quote for stars it still misses
 // world k's boss (or its last level) is won or skipped: the next world may open
@@ -10052,7 +10054,7 @@ function onWin() {
     const taste = BR.model(save, { now: Date.now() }).taste; // (2026-12-04: the player's taste orders the rotation, the rules' section 6)
     let T = DR.winTaste(save, { levelId: L.id, boss: !!L.boss, chicks, taste });
     if (T && T.first && !helpOk()) { BR.why(save, 'taste', null, `first taste ${T.first} held back: the day's free help is used`); T = null; } // (the first tastes are new free help: inside the day's allowance)
-    if (T && T.kind === 'boost') T = { ...T, id: fitBoost(T.id) }; // (2026-12-11: no Scarecrow for a level with no villain)
+    if (T && T.kind === 'boost') { const id = fitBoost(T.id); T = { ...T, id, name: (E.BOOSTERS[id] || {}).name || T.name }; } // (2026-12-11: no Scarecrow for a level with no villain; 2026-12-15: the swap renames it too, mykee saw "Scarecrow" over the Slow Fuse)
     if (T) {
       if (T.first) helpUse('first taste ' + T.first);
       BR.why(save, 'taste', T.kind + ':' + T.id, T.first ? `the first tastes: ${T.first} at level ${L.id}` : `the rotation, ${taste} taste first`);
@@ -17473,7 +17475,7 @@ function mapPanStep(dt) {
 }
 // a trail's road, fields and plots, painted with its world's band (the side room's ground): the trail land's own painter
 function mapTrailPaint(c, w) { const L = G.mapL, q = MT.trailSpot(L, w); if (!q) return; if (TRAIL_PAINT[w]) TRAIL_PAINT[w](c, { W: L.x1, H: q.PL.y1, u: L.u, PL: q.PL, inMap: true }); else MT.paintLane(c, L, q); }
-const curI0 = () => { const nx = nextIdx(), gs = gateStand(); return gs > 0 && isMidGate(gs) && playable(gs - 1) ? gs - 1 : nx; }; // the nest the hen sits in on the map
+const curI0 = () => { const nx = nextIdx(), gs = gateStand(); return gs > 0 && playable(gs - 1) ? gs - 1 : nx; }; // (2026-12-15 mykee: "the hen was nowhere to be found" at a shut WORLD gate too: she waits in the last open nest) // the nest the hen sits in on the map
 function mapLayoutNow() {
   const A = ui.A, k = `${W_}x${H_}x${A.x}x${A.y}x${A.w}x${A.h}x${ui.u}`;
   if (!G.mapL || G.mapL.key !== k) { G.mapL = MS.mapLayout({ W: W_, A, u: ui.u, n: LEVELS.length, side: mapSideRoom() }); G.mapL.key = k; G.mapL.chestStops = LEVELS.map((Lv, i) => (Lv.boss && E.bossTreasure(Lv.id) ? i : -1)).filter((i) => i >= 0); MSIDE.sidePlan(G.mapL); MT.trailPlan(G.mapL); G.mapL.trailPaint = mapTrailPaint; } // (the side quests' doors first: the scenery keeps off them)
@@ -17775,7 +17777,7 @@ function drawLevels0() {
   MS.drawLand(ctx, L, sy, VT0z, VBz, DPR, sx + VLz, sx + VRz, Z, camMoving); // (2026-12-14: no tile painted mid-glide or mid-scroll while any picture of it stands in)
   // (2026-12-10: a quiet frame now and then paints a tile the view will want next, so a pan, fling or pinch finds it ready)
   if (G.screenT > 0.6 && !MZ.anim && !MZ.pinch && !(G.pdrag && G.pdrag.moved) && Math.abs(S.v || 0) < 5 && Math.abs(S.vx || 0) < 5 && !TR && ((G.warmMapF = (G.warmMapF | 0) + 1) % 5 === 0)) MS.warmTiles(L, sy, VTz, VBz, DPR, Z);
-  const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && isMidGate(gStand) && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut mid gate the hen waits in the nest before it)
+  const nx = nextIdx(), gStand = gateStand(), curI = gStand > 0 && playable(gStand - 1) ? gStand - 1 : nx; // (0.8.21 gates821: at a shut mid gate the hen waits in the nest before it)
   const passed = (i) => bestStarsOf(LEVELS[i].id) > 0 || SK.isSkipped(save, LEVELS[i].id); // (won, or passed with no stars: a skip, a level the 100-level road opened behind him)
   let doneTo = null; for (let i = 0; i < LEVELS.length; i++) if (!L.stops[i].trail && passed(i)) doneTo = L.stops[i].y; // (the road's own stops: the loop's gold is its own)
   for (const q of MT.trailPlan(L)) if (doneTo != null && q.J1.y < doneTo && q.t.some(passed)) doneTo = q.J1.y; // (2026-12-14 inside a trail loop the walked road shines on up to its fork, where the lane's gold takes over)

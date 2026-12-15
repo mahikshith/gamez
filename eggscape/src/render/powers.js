@@ -1095,7 +1095,11 @@ export function drawOrb(ctx, id, cx, cy, r, t = 0, known = true) {
     ctx.beginPath();
     ctx.arc(0, 0, 100, 0, TAU);
     ctx.strokeStyle = gl[2];
-    ctx.lineWidth = Math.max(6, 120 / r);
+    // 2026-12-15 the outline is at least ~1.2 screen px: measured in screen px (a booster icon draws in unit space,
+    // r = 0.42, where 120 / r made a stroke wider than the orb: the black disc he saw for the laser everywhere)
+    let px = r;
+    try { const m = ctx.getTransform(); px = r * Math.hypot(m.a, m.b); } catch (_) { /* old canvas: keep r */ }
+    ctx.lineWidth = Math.min(14, Math.max(6, 120 / Math.max(1, px)));
     ctx.stroke();
   } catch (e) {
     // art must never break the frame

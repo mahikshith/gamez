@@ -23,7 +23,7 @@ import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDE
 import { salesOn } from '../sales.js'; // 2026-12-04: the sale calendar (the same for everyone, from the date)
 import { drawStrikeToken, STRIKES } from '../render/strike.js';
 import { drawMirrorShield } from '../render/mirror.js';
-import { drawOrb } from '../render/powers.js';
+import { drawOrb, EMBLEM_ART } from '../render/powers.js';
 import { drawRooster, drawGoose, roosterPose, goosePose } from '../render/allies.js'; // the Ally Ticket's stage: the two friends it calls
 import { drawHenPose, henPose, setHenSkin, drawHenAnim } from '../render/hen.js';
 import { skinId } from '../render/skins.js';
@@ -173,7 +173,10 @@ export function drawBoosterIcon(ctx, id, cx, cy, s, t = 0) {
   ctx.scale(s, s); // draw in unit space: roughly -0.5..0.5
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  if (id === 'laser') { drawOrb(ctx, 'laser', 0, 0, 0.42, t, true); ctx.restore(); return; } // 2026-12-14 the laser cannon booster: the game's own orb
+  if (id === 'laser') { // 2026-12-15 the laser cannon booster: the cannon itself, like the other boosters (no dark orb round it)
+    if (EMBLEM_ART.laser) { ctx.scale(0.0054, 0.0054); ctx.translate(-12, 12); EMBLEM_ART.laser(ctx, t); } else drawOrb(ctx, 'laser', 0, 0, 0.42, t, true);
+    ctx.restore(); return;
+  }
   const lw = (px) => px; // unit-space line widths
   if (id === 'stone') {
     eggPath(ctx, 0.64, 0.86);
