@@ -1772,7 +1772,7 @@ function backPress() {
     if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.detail) press('dt:close'); // (a pay page opened from an offer, Home or Settings: back to that page)
-    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.noAdsCard) press('na:no'); else if (G.rateCard) press('rc:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.invite) press('inv:later'); else if (G.streakAsk) press('sr:on'); else if (G.leaveAsk) press('leave:stay');
+    else if (G.adFree) press('af:no'); else if (G.offer) press('of:no'); else if (G.noAdsCard) press('na:no'); else if (G.rateCard) press('rc:no'); else if (G.ageAsk) press('age:later'); else if (G.remAsk) press('rem:later'); else if (G.invite) press('inv:later'); else if (G.streakAsk) press('sr:on'); else if (G.gateAsk) press('ga:later'); else if (G.worldWin) press('ww:go'); else if (G.leaveAsk) press('leave:stay');
     else if (G.treasure) G.treasure = null; else if (G.nudge) press('nudge:no'); else if (G.skipAsk) G.skipAsk = null; else if (G.stuckAsk) press('stuck:no');
     else if (G.chg) press('chg:close');
     return true;
@@ -2271,6 +2271,10 @@ async function press(id) {
     case 'rem:later': G.remAsk = null; break; // the back key: the same as "Not now", without an answer
     case 'inv:go': { const I = G.invite; G.invite = null; if (!I) break; if (I.key === 'bonus') { const B = I.bonus; if (B) { G.world = B.w; if (B.kind === 'side') { G.sideFocus = B.w; press('sq:' + B.w); } } break; } if (I.key === 'coop') press('coop'); else if (I.look) openStoreOn(I.look.key); else openStore('deals'); break; } // 2026-12-08 the invite card: straight into it
     case 'inv:later': G.invite = null; break;
+    case 'ga:play': { const A = G.gateAsk; G.gateAsk = null; if (!A) break; const i = (A.marks || []).find((j) => playable(j)) ?? LEVELS.slice(0, A.g).findIndex((Lv, j) => playable(j) && bestStarsOf(Lv.id) < 3); if (i >= 0) startLevel(i); break; } // 2026-12-15 the gate card: the stop where the next star is nearest
+    case 'ga:buy': { const A = G.gateAsk; G.gateAsk = null; if (!A) break; await press(isMidGate(A.g) ? 'mgate:' + A.g : 'gate:' + envOf(A.g)); break; } // (short of coins: the Get more sheet, coin packs included)
+    case 'ga:later': G.gateAsk = null; break;
+    case 'ww:go': { const W = G.worldWin; if (!W) break; if (G.t - W.t0 < WW.end && !save.calm) { W.t0 = G.t - WW.end; break; } G.worldWin = null; audio.play('ui_tap'); break; } // (a tap mid-show jumps to its end; then on to the new world)
     case 'sr:retry': G.streakAsk = null; await press('restart'); break; // 2026-12-15 the "1 star short" card: the level again (its card, as the win's Retry)
     case 'sr:on': { // ... or on: the streak ends here (said plainly), the held gifts stay waiting for a 3-star win of this level
       const SA = G.streakAsk; G.streakAsk = null;
@@ -3281,7 +3285,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.streakAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3308,6 +3312,8 @@ function drawModals() {
     else if (G.remAsk) drawRemAsk();
     else if (G.invite) drawInvite();
     else if (G.streakAsk) drawStreakAsk();
+    else if (G.gateAsk) drawGateAsk();
+    else if (G.worldWin) drawWorldWin();
     else if (G.leaveAsk) drawLeaveAsk();
     else if (G.treasure) drawTreasure();
     else if (G.skipAsk) drawSkipAsk();
@@ -5386,9 +5392,21 @@ function pacerStopMark(id, x, y, r, t, calm) {
     G.pmarkT = G.t;
     const gS = gateStand(), short = gS < 0 ? 0 : Math.max(0, gateNeed(gS) - bestTotal()); // (0.8.21 gates821: the gate he stands at, a world's or a mid gate)
     const sig = `${gS}|${short}|${bestTotal()}|${save.adapt !== false}`;
-    if (!G.pmarks || G.pmarks.sig !== sig) G.pmarks = { sig, ids: short > 0 ? gateMarks(gS).map((i) => LEVELS[i].id) : [] };
+    if (!G.pmarks || G.pmarks.sig !== sig) G.pmarks = { sig, ids: short > 0 ? gateMarks(gS).map((i) => LEVELS[i].id) : [], beat: new Set(short > 0 ? LEVELS.slice(0, gS).filter((Lv, i) => playable(i) && (bestStarsOf(Lv.id) > 0 ? bestStarsOf(Lv.id) < 3 : SK.isSkipped(save, Lv.id))).map((Lv) => Lv.id) : []) }; // (2026-12-15: every stop short of 3 stars before the gate he stands at)
   }
   const u = ui.u, R = Math.max(r, 20 * u);
+  // 2026-12-15 (mykee: "apart from showing the star on top of those levels, show a blinking heartbeat kind of a thing"; "show
+  // the star icon on top of the levels the user skipped"): at a shut gate every stop before it still short of 3 stars beats
+  // (a lub-dub of gold rings); a skipped level always wears a small star badge (its stars are still to win)
+  if (G.pmarks.beat && G.pmarks.beat.has(id) && !calm) {
+    const ph = (G.t + id * 0.17) % 1.3;
+    for (const q of [ph, ph - 0.24]) { if (q < 0 || q > 0.75) continue; const k = q / 0.75; ctx.beginPath(); ctx.arc(x, y, R * (1.05 + 0.6 * k), 0, TAU); ctx.lineWidth = (4 - 2.5 * k) * u; ctx.strokeStyle = `rgba(255,214,70,${0.85 * (1 - k)})`; ctx.stroke(); }
+  }
+  if (SK.isSkipped(save, id) && bestStarsOf(id) <= 0) {
+    const bx = x + R * 0.95, by = y - R * 0.6, beat = calm ? 1 : 1 + 0.12 * Math.max(0, Math.sin(G.t * 4 + id));
+    ctx.beginPath(); ctx.arc(bx, by, 11 * u * beat, 0, TAU); ctx.fillStyle = 'rgba(60,30,4,0.88)'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffd23a'; ctx.stroke();
+    MS.brightStar(ctx, bx, by, 7.5 * u * beat, true);
+  }
   if (ENG.pacer.dared(save, id)) { // a dare met: a small flame badge on the nest's shoulder
     const fx = x - R * 0.95, fy = y - R * 0.55;
     ctx.beginPath(); ctx.arc(fx, fy, 10 * u, 0, 7); ctx.fillStyle = 'rgba(70,20,6,0.9)'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffb02a'; ctx.stroke();
@@ -7966,6 +7984,121 @@ function drawInvite() {
 // to play on is fine"). After a win short of 3 stars that put something at stake (the streak, a boss treasure, a free
 // gift), once the win page has settled: the stars he missed pulse, the streak's flame flickers, a row of what 3 stars
 // brings, RETRY big and "Continue" (the streak ends: said on the button).
+// 2026-12-15 (mykee: "I finished 15 levels, the hen was nowhere to be found ... show an animation that they have only got
+// 33 out of 36 ... they could get more coins there, buy coins: that's the hook ... or go back and find the levels where
+// they missed stars"): once the gate moment has counted his stars and lit the nearest ones, a card at the gate: the hen
+// waiting by her purse of stars, the count against the need with the missing slots beating, then the two ways on:
+// replay where the next star is nearest (big), or open it now for coins (a short purse goes to Get more: coin packs).
+function drawGateAsk() {
+  const A = G.gateAsk, calm = save.calm, el = G.t - A.t0, k = calm ? 1 : clamp(el / 0.45, 0, 1), e = 1 - Math.pow(1 - k, 3);
+  if (G.screen !== 'levels' || A.g !== gateStand()) { G.gateAsk = null; return; }
+  dim(0.55 * e);
+  const g = A.g, have = bestTotal(), need = gateNeed(g), miss = Math.max(0, need - have), mid = isMidGate(g), w = envOf(g);
+  const price = mid ? (earlyDays() ? 0 : MINT.gateQuote(g, have, need)) : GATE_COINS(w), fmt = (n) => n.toLocaleString('en-US');
+  stackCard(`${have} of ${need} stars`, (s) => [
+    { h: 170 * s, gap: 6 * s, draw: (x, y, w0) => {
+      const cx = x + w0 / 2, hy = y + 92 * s, hh = 118 * s;
+      ctx.save(); ctx.globalAlpha *= 0.3 + 0.7 * e;
+      const gl = ctx.createRadialGradient(cx, hy, 8 * s, cx, hy, w0 * 0.45); gl.addColorStop(0, 'rgba(255,214,110,0.55)'); gl.addColorStop(1, 'rgba(255,214,110,0)'); ctx.fillStyle = gl; ctx.fillRect(x, y, w0, 170 * s);
+      try { setHenSkin(G.henSkinCur || save.wallet.henSkin || 'classic'); drawHenAnim(ctx, 'worried', cx - w0 * 0.2, hy + 6 * s, hh, G.t, { key: 'ga:hen', face: 1, calm, shadow: 0.2 }); } finally { setHenSkin(G.henSkinCur || 'classic'); }
+      // the stars he has, then the missing ones as empty slots that beat (at most six shown, "+N" past that)
+      const n = Math.min(6, miss), R = 15 * s, x0 = cx + w0 * 0.06, sy = hy - 26 * s;
+      MS.brightStar(ctx, x0 + R, sy, R * 1.25, true);
+      ui.text(fmt(have), x0 + R * 2.6, sy + 1 * s, { size: 22 * s, color: '#fff', stroke: '#6b3d04', strokeW: 4 * s, align: 'left', tag: 'ga:have', noRecord: true });
+      for (let j = 0; j < n; j++) { const bx = x0 + R + (j % 3) * R * 2.4, by = sy + 40 * s + Math.floor(j / 3) * R * 2.4, b = calm ? 1 : 1 + 0.16 * Math.max(0, Math.sin(G.t * 6 - j * 0.5)); ctx.save(); ctx.translate(bx, by); ctx.scale(b, b); MS.brightStar(ctx, 0, 0, R, false); ctx.restore(); }
+      if (miss > n) ui.text('+' + (miss - n), x0 + R + 3 * R * 2.4, sy + 40 * s, { size: 16 * s, color: '#fff', stroke: '#6b3d04', strokeW: 3 * s, align: 'left', tag: 'ga:more', noRecord: true });
+      ctx.restore();
+      ui.record({ x: cx - w0 * 0.42, y: y + 20 * s, w: w0 * 0.84, h: 150 * s }, 'ga:stage');
+    } },
+    lineBlock(miss === 1 ? '1 more star opens the way.' : `${miss} more stars open the way.`, 19 * s, { color: ui.C.ink, tag: 'ga:line', gap: 6 * s }),
+    lineBlock('Play again where a star is waiting.', 15 * s, { color: ui.C.ink2, tag: 'ga:line2', gap: 4 * s }),
+    { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w0) => ui.button('ga:play', 'Win more stars', x, y, w0, 58 * s, { kind: 'primary', shimmer: true, size: 20 * s, icon: ICON.play }) },
+    ...(price > 0 ? [{ h: 54 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w0) => { const B = ui.button('ga:buy', '', x, y, w0, 54 * s, { kind: 'gold' }); const t0 = 'Open now', fs = 19 * s, ow = ui.measure(t0, fs), pw = ui.measure(fmt(price), fs), cr = 10 * s, tot = ow + 10 * s + cr * 2 + 5 * s + pw, lx = x + w0 / 2 - tot / 2; ui.text(t0, lx, B.cy + 0.5 * s, { size: fs, color: '#fff', stroke: '#6b3d04', strokeW: 3 * s, align: 'left', noRecord: true }); drawCoin(ctx, lx + ow + 10 * s + cr, B.cy, cr, calm ? 0 : G.t); ui.text(fmt(price), lx + ow + 10 * s + cr * 2 + 5 * s, B.cy + 0.5 * s, { size: fs, color: '#fff', stroke: '#6b3d04', strokeW: 3 * s, align: 'left', noRecord: true }); } }] : []),
+    { h: 48 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w0) => ui.button('ga:later', 'Later', x, y, w0, 48 * s, { kind: 'tertiary', size: 18 * s }) },
+  ], { ribbon: '#d89a1c', twoCol: true, mid: false });
+}
+// 2026-12-15 (mykee 12:13: "once they get 36 out of 36 the gate should open by itself, and we should properly show it ...
+// they are moving to a new world, the hen is gonna be very happy; a proper set of animation only for unlocking the worlds,
+// the same every world, but something they haven't seen; properly use the stars, the hen and a new set of animation").
+// After the map's gate has swung open: the night falls on the map, every star he won streams in from the edges on a
+// spiral and builds one great star in the middle (it grows with each), the great star turns into a KEY that spins into a
+// keyhole of light; the keyhole opens like a door onto the new world's sky (its own colours), the world's sign drops on
+// ropes, she bursts out of the light jumping for joy, fireworks in the new world's colours, then "Let's go!".
+const WW = { stream: 1.6, key: 2.05, open: 2.6, sign: 2.9, end: 3.8 };
+function drawWorldWin() {
+  const W = G.worldWin, calm = save.calm, u = ui.u, A = ui.A, t = calm ? WW.end + 1 : G.t - W.t0;
+  if (G.screen !== 'levels') { G.worldWin = null; return; }
+  const cx = A.cx, cy = A.y + A.h * 0.4, Lv = LEVELS[wStart(W.w)] || LEVELS[0], th = themeFor(Lv), pal = (th && th.palette) || {};
+  const sky0 = pal.skyTop || '#5fa8ff', sky1 = pal.skyBottom || '#cfe8ff', R0 = Math.min(A.w, A.h) * 0.2;
+  // the night over the map
+  ctx.save(); ctx.fillStyle = `rgba(8,10,30,${0.82 * clamp(t / 0.4, 0, 1)})`; ctx.fillRect(0, 0, ui.w, ui.h); ctx.restore();
+  // the door of light onto the new world (a keyhole first, then a circle that grows to the whole page)
+  const op = clamp((t - WW.open) / 0.7, 0, 1), oe = 1 - Math.pow(1 - op, 3);
+  if (op > 0) {
+    ctx.save(); ctx.beginPath(); const rr = R0 * 0.5 + oe * Math.hypot(ui.w, ui.h); ctx.arc(cx, cy, rr, 0, TAU); ctx.clip();
+    const g = ctx.createLinearGradient(0, 0, 0, ui.h); g.addColorStop(0, sky0); g.addColorStop(1, sky1); ctx.fillStyle = g; ctx.fillRect(0, 0, ui.w, ui.h);
+    CB.rays(ctx, cx, cy, Math.max(ui.w, ui.h), calm ? 0 : G.t * 0.25, 'rgba(255,255,255,0.16)', 14);
+    const gr = ctx.createLinearGradient(0, A.y + A.h * 0.78, 0, ui.h); gr.addColorStop(0, pal.groundTop || '#7ccf4e'); gr.addColorStop(1, '#3e8a2a'); ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.moveTo(0, A.y + A.h * 0.8); ctx.quadraticCurveTo(cx, A.y + A.h * 0.73, ui.w, A.y + A.h * 0.8); ctx.lineTo(ui.w, ui.h); ctx.lineTo(0, ui.h); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    if (op < 1) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R0 * 0.5 + oe * Math.hypot(ui.w, ui.h), 0, TAU); ctx.lineWidth = 10 * u * (1 - op); ctx.strokeStyle = '#fff6c8'; ctx.stroke(); ctx.restore(); }
+  }
+  // the stars stream in on a spiral, one after another, and build the great star
+  const n = W.n, arrive = (j) => 0.35 + (j / n) * (WW.stream - 0.6);
+  let got = 0;
+  if (t < WW.key + 0.2) for (let j = 0; j < n; j++) {
+    const a0 = arrive(j) - 0.55, k = clamp((t - a0) / 0.55, 0, 1);
+    if (k >= 1) { got++; continue; } if (k <= 0) continue;
+    const ang = (j * 2.399) + k * 2.6, rad = (1 - k) * Math.hypot(A.w, A.h) * 0.62, ke = k * k;
+    const x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad;
+    ctx.save(); ctx.globalAlpha = 0.25 + 0.75 * k; ctx.fillStyle = 'rgba(255,230,120,0.35)'; ctx.beginPath(); ctx.arc(x, y, 12 * u * (1 - ke), 0, TAU); ctx.fill(); MS.brightStar(ctx, x, y, (11 - 4 * ke) * u, true); ctx.restore();
+  } else got = n;
+  if (got > (W.got || 0) && !calm) { W.got = got; audio.play('score_tick', { vol: 0.35, pitch: 0.9 + 0.6 * got / n }); }
+  // the great star, then the key it becomes, spinning into the keyhole
+  const kk = clamp((t - WW.key) / 0.45, 0, 1);
+  if (t < WW.open + 0.15) {
+    const sz = R0 * (0.25 + 0.75 * got / n) * (1 + 0.06 * Math.sin(G.t * 8)), glowA = 0.5 + 0.5 * got / n;
+    CB.glow(ctx, cx, cy, sz * 2.6, glowA);
+    if (kk <= 0) { CB.rays(ctx, cx, cy, sz * 2.2, calm ? 0 : G.t * 0.8, 'rgba(255,240,170,0.3)', 10); MS.brightStar(ctx, cx, cy, sz, true); }
+    else { // the key: a gold bow (a star) and a shaft with teeth, turning a quarter turn as it goes in
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(-Math.PI / 2 * (1 - kk) + kk * Math.PI / 2); ctx.scale(1 - 0.35 * kk, 1 - 0.35 * kk);
+      ctx.fillStyle = '#ffd23a'; ctx.strokeStyle = '#7a4a10'; ctx.lineWidth = 4 * u;
+      ui.roundRect(-sz * 0.12, -sz * 0.1, sz * 0.24, sz * 1.5, sz * 0.08); ctx.fill(); ctx.stroke();
+      for (const q of [0.95, 1.2]) { ctx.fillRect(sz * 0.1, sz * q, sz * 0.22, sz * 0.12); ctx.strokeRect(sz * 0.1, sz * q, sz * 0.22, sz * 0.12); }
+      MS.brightStar(ctx, 0, -sz * 0.3, sz * 0.62, true);
+      ctx.restore();
+    }
+    if (t >= WW.open - 0.05 && !W.snd1) { W.snd1 = 1; audio.play('unlock', { pitch: 1.1 }); audio.play('treasure_open'); buzz('treasure'); }
+  }
+  // fireworks in the new world's colours, and confetti as the door opens
+  if (op > 0) {
+    const cols = [sky0, '#ffd84a', '#ff7aa8', '#9fe8ff'];
+    for (let q = 0; q < 4; q++) CB.firework(ctx, A.x + A.w * (0.2 + 0.2 * q), A.y + A.h * (0.16 + 0.07 * (q % 2)), 70 * u, t - WW.open - 0.15 - q * 0.28, cols[q], q + 1);
+    CB.confetti(ctx, cx, cy, t - WW.open, { n: 70, speed: 620 * u, g: 700 * u, life: 2.4, size: 9 * u, seed: 7 });
+  }
+  // the world's sign drops on its ropes; then she jumps for joy out of the light
+  const sg = clamp((t - WW.sign) / 0.5, 0, 1);
+  if (sg > 0) {
+    const bounce = 1 + (calm ? 0 : Math.sin(sg * Math.PI * 2.5) * (1 - sg) * 0.25), sy = A.y + A.h * 0.12 + (1 - Math.min(1, sg * 1.4)) * -A.h * 0.25;
+    ctx.save(); ctx.strokeStyle = '#6b4a22'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.moveTo(cx - 90 * u, A.y); ctx.lineTo(cx - 90 * u, sy); ctx.moveTo(cx + 90 * u, A.y); ctx.lineTo(cx + 90 * u, sy); ctx.stroke(); ctx.restore();
+    ui.ribbon('World ' + (W.w + 1) + ' unlocked!', cx, sy + 8 * u, Math.min(A.w - 40 * u, 340 * u), 54 * u * bounce, { color: '#d93a2b', size: 26 * u, noRecord: true });
+    ui.text(WORLDS[W.w] || '', cx, sy + 96 * u, { size: 30 * u, align: 'center', color: '#fff', stroke: '#3a2408', strokeW: 6 * u, tag: 'ww:name', noRecord: true });
+    if (!W.snd2) { W.snd2 = 1; audio.play('tada'); }
+  }
+  const hj = clamp((t - WW.open - 0.25) / 0.45, 0, 1);
+  if (hj > 0) {
+    const hh = Math.min(A.h * 0.2, 170 * u), hop = calm ? 0 : Math.abs(Math.sin(G.t * 5.2)) * 26 * u, hy = A.y + A.h * 0.62 - hop + (1 - hj) * 60 * u;
+    ctx.save(); ctx.globalAlpha = hj;
+    try { setHenSkin(G.henSkinCur || save.wallet.henSkin || 'classic'); drawHenAnim(ctx, 'dance', cx, hy, hh, G.t, { key: 'ww:hen', face: 1, calm, shadow: 0.25 }); } finally { setHenSkin(G.henSkinCur || 'classic'); }
+    CB.sparkleRing(ctx, cx, hy, hh * 0.62, hh * 0.3, calm ? 0 : G.t, 10, 9 * u);
+    ctx.restore();
+  }
+  // the way on
+  const bk = clamp((t - WW.end + 0.3) / 0.35, 0, 1);
+  const bw = Math.min(A.w - 48 * u, 320 * u), bh = 60 * u, by = A.y1 - bh - Math.max(24 * u, A.h * 0.05);
+  if (bk > 0) { ctx.save(); ctx.globalAlpha = bk; ui.button('ww:go', "Let's go!", cx - bw / 2, by, bw, bh, { kind: 'primary', shimmer: true, size: 24 * u, icon: ICON.play }); ctx.restore(); }
+  else ui.buttons.push({ id: 'ww:go', x: 0, y: 0, w: ui.w, h: ui.h }); // (a tap anywhere jumps to the end)
+}
 function drawStreakAsk() {
   const SA = G.streakAsk, r = SA.r, calm = save.calm, el = G.t - SA.t0, k = calm ? 1 : clamp(el / 0.45, 0, 1), e = 1 - Math.pow(1 - k, 3);
   if (G.screen !== 'win' || G.result !== r) { G.streakAsk = null; return; }
@@ -8005,7 +8138,7 @@ function drawStreakAsk() {
     } }] : []),
     { h: 58 * s, gap: 12 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('sr:retry', 'Retry for 3 stars', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 20 * s, icon: ICON.retry }) },
     { h: 50 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('sr:on', n ? 'Continue, end my streak' : 'Not now', x, y, w, 50 * s, { kind: 'tertiary', size: 18 * s }) },
-  ], { ribbon: '#e4572a', twoCol: true, mid: true });
+  ], { ribbon: '#e4572a', twoCol: true, mid: false });
 }
 function drawFeatFinger(ready) {
   if (!G.featShow) {
@@ -17704,6 +17837,7 @@ function drawLevels0() {
     if (gs >= 1.2 && !GA.snd2) { GA.snd2 = 1; audio.play('tada'); }
     if (gs >= GATE_T) {
       SN.w |= 1 << GA.w; G.mapGate = null;
+      if (GA.w > 0 && !(save.seen && save.seen['ww' + GA.w])) { save.seen = { ...(save.seen || {}), ['ww' + GA.w]: 1 }; G.worldWin = { w: GA.w, t0: G.t, n: Math.min(36, Math.max(12, envNeed(GA.w) || 24)) }; persist(); } // 2026-12-15 the world's own celebration (once per world)
     }
   } else if (!TR) SN.top = Math.max(SN.top, topPlay());
   // 0.8.21 gates821: a mid gate newer than what the map has shown open opens on screen: the camera eases to it, its last star
@@ -17749,9 +17883,9 @@ function drawLevels0() {
     gmS = { g, ms, shown: ms < 0 ? 0 : GM.fast ? have : K ? Math.round((have * arr) / K) : have, need, K, FLY, GAP, FT, fast: !!GM.fast, calm: calmM, fade,
       slotK: GM.fast ? 1 : clamp((ms - SL0) / 0.35, 0, 1), more: (GM.fast ? fade : clamp((ms - SL0 - 0.15) / 0.3, 0, 1)) * (1 - clamp((ms - END - 1.2) / 0.5, 0, 1)), pulse: ms >= SL0 ? 1 : 0 };
     if (!GM.fast && ms >= END - 0.3 && ms < END + 1.2 && GM.marks.length) camTo(gy, 0.3, false); // back to the gate (high on the screen: the road below, with its lit stops, in view)
-    if (ms > END + 1.8) { G.gateMoment = null; G.gmLit = null; }
+    if (ms > END + 1.8) { G.gateMoment = null; G.gmLit = null; if (!(G.gaSeen || (G.gaSeen = {}))[g] && !earlyDays() && have < need) { G.gaSeen[g] = 1; G.gateAsk = { g, t0: G.t, marks: (GM.marks || []).slice().sort((a, b) => a - b) }; audio.play('ui_open'); } } // 2026-12-15 the "33 of 36" card
   }
-  const gateHold = !!(TR && (G.mapGate || G.midOpen)); // a world (or a mid gate) opening first, then the trip
+  const gateHold = !!(TR && (G.mapGate || G.midOpen || G.worldWin)); // (2026-12-15: and the world's celebration) // a world (or a mid gate) opening first, then the trip
   // a boss was just beaten and its treasure is still shut: the chest opens first, then the hen walks on (2026-11-20:
   // the win chain walked straight past it to the next level, so most players never saw their boss reward)
   if (TR && !TR.tr) {
@@ -17963,7 +18097,7 @@ function drawLevels0() {
     }
     if (state === 'cur') { if (!(TR && !TR.arrived)) MS.drawStopCall(ctx, L, x, y, t, calm, boss); curAt = { x, y, o, boss, i }; }
     MS.drawStop(ctx, L, x, y, state, o);
-    if (state === 'won' || state === 'cur') pacerStopMark(Lv.id, x, y, L.stopR, t, calm); // the Pacer: a dare met here, or "+1 star here" at a star gate
+    if (state === 'won' || state === 'cur' || state === 'skip') pacerStopMark(Lv.id, x, y, L.stopR, t, calm); // the Pacer: a dare met here, or "+1 star here" at a star gate
   }
   // 0.8.17 the side quests' doors (render/mapside.js): locked (dim; 0.8.18: the padlock sits on the fork), open (it glows
   // and bobs), won (its stars). A tap on an open one, or on its fork (0.8.18), walks the hen there and opens its card; a

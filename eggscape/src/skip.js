@@ -21,7 +21,7 @@ export function applySkip(save, lv) {
   save.unlocked = Math.max(save.unlocked || 1, Math.min(lv.count, lv.id + 1)); // the same line a win runs (recordResult)
   save.skipped = { ...(save.skipped || {}), [lv.id]: 1 };
   save.streak = 0; // the 3-star streak ends
-  if (save.dir && typeof save.dir === 'object') { save.dir.hot = 0; save.dir.hotLost = 0; } // the win streak too (and no "rewind keeps it")
+  if (save.dir && typeof save.dir === 'object') { save.dir.hot = 0; save.dir.hotLost = 0; save.dir.hotPend = null; } // the win streak too (and no "rewind keeps it")
   return true;
 }
 
