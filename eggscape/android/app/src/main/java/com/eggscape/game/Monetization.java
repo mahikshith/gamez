@@ -311,7 +311,9 @@ public class Monetization {
         List<QueryProductDetailsParams.Product> list = new ArrayList<>();
         for (Set<String> set : Arrays.asList(CONSUMABLE, ONE_TIME))
             for (String sku : set) list.add(QueryProductDetailsParams.Product.newBuilder().setProductId(sku).setProductType(BillingClient.ProductType.INAPP).build());
-        billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(list).build(), (r, details) -> {
+        // Billing Library 8 (Play requires 8+ from 2026-08-31): the answer comes as a QueryProductDetailsResult
+        billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(list).build(), (r, res) -> {
+            List<ProductDetails> details = res == null ? null : res.getProductDetailsList();
             if (r.getResponseCode() != BillingClient.BillingResponseCode.OK || details == null) return;
             for (ProductDetails d : details) {
                 synchronized (products) { products.put(d.getProductId(), d); }

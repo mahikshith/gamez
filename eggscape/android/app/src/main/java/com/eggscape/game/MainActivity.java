@@ -431,6 +431,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        listenBack();
         holdSplash();
         noteOpenedFrom(getIntent());
         Window w = getWindow();
@@ -631,8 +632,18 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() { if (web != null) web.destroy(); super.onDestroy(); }
 
+    // 2026-12-15 Play audit: from Android 16 (targetSdk 36, which Play requires) the system no longer calls onBackPressed
+    // or sends KEYCODE_BACK; back comes through OnBackInvokedCallback (manifest enableOnBackInvokedCallback). Both ways
+    // land in goBack, so back works on every Android version.
     @SuppressWarnings("deprecation")
-    @Override public void onBackPressed() {
+    @Override public void onBackPressed() { goBack(); }
+
+    private void listenBack() {
+        if (Build.VERSION.SDK_INT >= 33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
+    }
+
+    private void goBack() {
         // the game consumes back where it has a natural back (pause, menus); otherwise press twice within 2 s to exit
         if (web == null) { finish(); return; }
         web.evaluateJavascript("(function(){try{return window.__eggBack?window.__eggBack():false}catch(e){return false}})()", r -> {
