@@ -176,6 +176,15 @@ const HOUR = 3600000, DAY = 24 * HOUR, T0 = new Date(2026, 10, 24, 18, 0, 0).get
   ok(!A({ moment: 'boss', sess: 1 }) && !A({ moment: 'boss', sess: 2, days: ['2026-11-25', '2026-11-26'] }) && A({ moment: 'boss', sess: 3, days: ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'] }), '"not now": never twice in a session, back after three days of play');
   for (let i = 0; i < 6; i++) HE.noteAsk(s, { sess: 10 + i }, T0 + i * 4 * DAY);
   ok(HE.askNow(s, { moment: 'spin', won3: true, won5: true, sess: 99, days: ['2026-12-20', '2026-12-21', '2026-12-22'] }, T0) && HE.herState(s).asks === 7, 'no cap in total: it keeps coming back at that pace');
+  { // 2026-12-15 (mykee: "Not now" -> "keep reminding again, like after five levels or so"): any win five levels on, even in the same session
+    const s2 = mk({ unlocked: 8 }), A2 = (o) => HE.askNow(s2, { won3: true, won5: true, sess: 1, days: [], ...o }, T0);
+    HE.noteAsk(s2, { sess: 1, lv: 8 }, T0); HE.answer(s2, false, T0);
+    ok(!A2({ moment: 'win', lv: 12 }) && !A2({ moment: 'boss', lv: 12 }) && A2({ moment: 'win', lv: 13 }) && A2({ moment: 'boss', lv: 13 }) && !A2({ moment: 'fail', lv: 20 }), '"not now": asked again at a win five levels on (not before, never after a loss)');
+    HE.noteAsk(s2, { sess: 1, lv: 13 }, T0);
+    ok(!A2({ moment: 'win', lv: 17 }) && A2({ moment: 'win', lv: 18 }), 'and again five levels after that');
+    HE.answer(s2, true, T0);
+    ok(!A2({ moment: 'win', lv: 30, on: true }), 'never once they are on');
+  }
   HE.answer(s, true, T0);
   const P = HE.plan(s, C({ spins: 1 }), T0), at = new Date(P.at);
   ok([P, ...P.more].some((q) => q.id === 'spin' && q.land === 'spin') && P.at - T0 >= HE.HERALD.minAheadH * HOUR && P.at - T0 <= 30 * HOUR, 'a banked spin is told in the first day of the series: ' + [P, ...P.more].find((q) => q.id === 'spin').title);

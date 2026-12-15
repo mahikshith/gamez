@@ -63,6 +63,7 @@ export const HERALD = {
   sent: 24, // notes remembered
   askFrom: 5, // the first "Want a reminder?" card: from the first boss win
   askEvery: 3, // later cards: one per three days of play at most
+  askLv: 5, // 2026-12-15 (mykee: after "Not now" "keep reminding again, like after five levels or so"): or five levels on
   backFrom: 3, // the welcome-back gift exists once level 3 is won
   giveUp: 6, // = series.length: six unanswered and the phone stays quiet until he comes back
 };
@@ -79,7 +80,7 @@ export function herState(save) {
   const s = {
     ok: h.ok === 1 ? 1 : h.ok === -1 ? -1 : 0, // 1 allowed, -1 "not now" or refused on the phone, 0 never asked
     asked: num(h.asked), off: !!h.off, // off: the player's own switch in Settings
-    asks: Math.floor(num(h.asks)), askT: num(h.askT), askSess: num(h.askSess), // the ask card: how often, when last, in which session
+    asks: Math.floor(num(h.asks)), askT: num(h.askT), askSess: num(h.askSess), askLv: Math.floor(num(h.askLv)), // the ask card: how often, when last, in which session
     plan: h.plan && typeof h.plan === 'object' && at(h.plan) ? { at: num(h.plan.at), id: str(h.plan.id), v: str(h.plan.v, 4), p: str(h.plan.p, 8), k: str(h.plan.k, 30), more: (Array.isArray(h.plan.more) ? h.plan.more : []).filter(at).slice(0, HERALD.slots - 1).map((m) => ({ at: num(m.at), id: str(m.id), v: str(m.v, 4), p: str(m.p, 8), k: str(m.k, 30) })) } : null, // v: the variant of its words, p: the part of the day
     sent: Array.isArray(h.sent) ? h.sent.filter((q) => q && num(q.t)).slice(-HERALD.sent).map((q) => ({ t: num(q.t), id: str(q.id), v: str(q.v, 4), p: str(q.p, 8), open: q.open ? 1 : 0 })) : [],
     part: pairs(h.part, (k) => PART_KEYS.includes(k)), // [taps, sends] per part of the day
@@ -485,13 +486,14 @@ export function askNow(save, ctx = {}, now = Date.now()) {
   const H = herState(save);
   if (ctx.on || ctx.child || !ctx.won3) return false;
   if (ctx.moment === 'chip') return true; // he tapped the bell himself
+  if (H.asks && H.ok !== 1 && num(ctx.lv) && H.askLv && num(ctx.lv) - H.askLv >= HERALD.askLv && ['boss', 'spin', 'welcome', 'win'].includes(ctx.moment)) return true; // "Not now": again five levels on (any win)
   if (!['boss', 'spin', 'welcome'].includes(ctx.moment)) return false; // happy moments only: never after a loss
   if (H.askSess && ctx.sess && H.askSess === ctx.sess) return false; // never twice in a session
   if (!H.asks) return !!ctx.won5; // the first: from the first boss win
   const since = dayOf(H.askT), days = (Array.isArray(ctx.days) ? ctx.days : []).filter((d) => d > since);
   return days.length >= HERALD.askEvery;
 }
-export function noteAsk(save, ctx = {}, now = Date.now()) { const H = herState(save); H.asks += 1; H.askT = now; H.askSess = num(ctx.sess); }
+export function noteAsk(save, ctx = {}, now = Date.now()) { const H = herState(save); H.asks += 1; H.askT = now; H.askSess = num(ctx.sess); H.askLv = Math.floor(num(ctx.lv)); }
 // kept for older callers: the first ask's rule
 export function shouldAsk(save, ctx = {}) { return askNow(save, { moment: num(ctx.unlocked) > HERALD.askFrom && num(ctx.spins) > 0 ? 'spin' : 'boss', won3: num(ctx.unlocked) > 3, won5: num(ctx.unlocked) > HERALD.askFrom, ...ctx }); }
 export function answer(save, yes, now = Date.now()) { const H = herState(save); H.ok = yes ? 1 : -1; H.asked = now; if (yes) H.off = false; }

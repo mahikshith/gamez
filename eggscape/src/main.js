@@ -561,11 +561,11 @@ function remLine() {
 function remAskOk(moment) {
   if (!remCan()) return false;
   const P = save.eng && save.eng.pulse, S = P && P.sess && P.sess[P.sess.length - 1];
-  return ENG.herald.askNow(save, { moment, on: remOn(), child: OF.childSafe(save), won3: !earlyDays(), won5: bestStarsOf(5) > 0, sess: S ? S.t : 0, days: (P && P.days) || [] });
+  return ENG.herald.askNow(save, { moment, on: remOn(), child: OF.childSafe(save), won3: !earlyDays(), won5: bestStarsOf(5) > 0, sess: S ? S.t : 0, days: (P && P.days) || [], lv: save.unlocked || 0 });
 }
 function remAskShow(moment) {
   const P = save.eng && save.eng.pulse, S = P && P.sess && P.sess[P.sess.length - 1];
-  ENG.herald.noteAsk(save, { sess: S ? S.t : 0 });
+  ENG.herald.noteAsk(save, { sess: S ? S.t : 0, lv: save.unlocked || 0 });
   G.remAsk = { ...waitingCtx(), moment, t0: G.t }; audio.play('ui_open');
   BR.why(save, moment === 'chip' ? 'home' : moment === 'welcome' ? 'home' : 'win', 'reminder', `the reminder question (${moment})`); persist();
 }
@@ -3995,6 +3995,7 @@ function remPreview(R) {
   if (R.flame >= 2) return [`Your ${R.flame}-win flame is still burning`, 'flame'];
   return ['A fresh chest landed in the coop', 'chest'];
 }
+const REM_LOOKS = [{ act: 'dance' }, { act: 'juggle' }, { act: 'pump' }, { act: 'strut' }]; // the reminder card's routines, one per asking, in the hen he wears
 function drawRemAsk() {
   const R = G.remAsk, [text, what] = remPreview(R), sys = remSys(), calm = save.calm;
   const yes = sys ? 'Turn on in phone settings' : what === 'spin' ? 'Tell me when my spin is ready' : what === 'flame' ? 'Tell me before it goes out' : 'Tell me when my chest is ready';
@@ -4002,6 +4003,19 @@ function drawRemAsk() {
   const k = calm ? 1 : clamp((G.t - (R.t0 ?? G.t - 1)) / 0.55, 0, 1), e = 1 - Math.pow(1 - k, 3), ring = calm ? 0 : Math.max(0, 1 - Math.abs(G.t - (R.t0 ?? -9) - 0.7) / 0.35);
   dim(0.55);
   stackCard('Want a reminder?', (s, iw) => [
+    { h: 128 * s, gap: 2 * s, flex: true, draw: (x, y, w, h = 128 * s) => { // 2026-12-15 (mykee: "the reminder page is empty ... animated like the share page"): the hen's own routine with the bell ringing over her
+      const aw = Math.min(w, h * 1.29), ax = x + (w - aw) / 2, age = calm ? 9 : G.t - (R.t0 ?? G.t);
+      artGlow(ax, y, aw, h, '#fff1cf');
+      const LK = REM_LOOKS[((ENG.herald.state(save) || {}).asks | 0) % REM_LOOKS.length], R0 = routine(LK.act), per = R0.len + 1.6, uu = calm ? R0.len : age < per ? age : age % per;
+      setHenSkin(G.henSkinCur || 'classic');
+      try { drawCelebration(ctx, LK.act, uu, { x: ax, y, w: aw, h }, { pw: 0.75, calm, seed: 11, henH: h * 0.6, grow: 1, noEnter: age >= per }); } finally { setHenSkin(G.henSkinCur || 'classic'); }
+      // the bell: it swings on its own beat and rings out (arcs either side), high on the art's right
+      const bx = ax + aw * 0.8, by = y + h * 0.3, bd = Math.min(h * 0.36, 46 * s), q = calm ? 0 : (age % 2.4) / 2.4, ringK = calm ? 0 : Math.max(0, 1 - q / 0.45);
+      ctx.save(); ctx.translate(bx, by - bd * 0.45); ctx.rotate(Math.sin(age * 18) * 0.42 * ringK); ctx.translate(-bx, -(by - bd * 0.45));
+      ctx.shadowColor = 'rgba(120,60,0,0.35)'; ctx.shadowBlur = 8 * s; ctx.fillStyle = '#f4b623'; SI.bell(ctx, bx, by, bd); ctx.restore();
+      if (ringK > 0) for (const sd of [-1, 1]) for (let i = 0; i < 2; i++) { const rr = bd * (0.55 + 0.28 * i + 0.25 * (1 - ringK)); ctx.save(); ctx.globalAlpha = ringK * (0.8 - 0.3 * i); ctx.strokeStyle = '#e8a020'; ctx.lineWidth = 3 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(bx, by, rr, sd > 0 ? -0.6 : Math.PI - 0.6 + 0.0, sd > 0 ? 0.6 : Math.PI + 0.6); ctx.stroke(); ctx.restore(); }
+      ui.record({ x: ax, y, w: aw, h }, 'rem:art');
+    } },
     { h: 96 * s, gap: 6 * s, draw: (x, y, w) => {
       const bw = Math.min(w, 320 * s), bx = x + (w - bw) / 2, bh = 72 * s, by = y + 12 * s - (1 - e) * 22 * s + (calm ? 0 : Math.sin(G.t * 2.2) * 2 * s * k), d = 44 * s;
       ctx.save(); ctx.globalAlpha *= 0.25 + 0.75 * e;
@@ -7662,15 +7676,39 @@ function coopDice(c, x, y, s) {
   c.fillStyle = '#c9541c'; for (const [a, b] of [[-0.5, -0.5], [0, 0], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5]]) { c.beginPath(); c.arc(a * r, b * r, r * 0.16, 0, 7); c.fill(); }
   c.restore();
 }
-function markBadge(x, y, r, t, label = '!', steady = false) {
+// 2026-12-15 (mykee: the map coin pill's red "!" sits behind the snow cap): every mark drawn this frame is kept, and
+// menuFx paints them again over the settled snow (menuFx 'over'), so snow never buries one
+const MARKS = { t: -1, list: [] };
+function markBadge(x, y, r, t, label = '!', steady = false, over = false) {
+  if (!over) { if (MARKS.t !== G.t) { MARKS.t = G.t; MARKS.list.length = 0; } MARKS.list.push([x, y, r, t, label, steady, ctx.getTransform ? ctx.getTransform() : null]); }
   const still = save.calm || steady, k = still ? 1 : 1 + 0.09 * (1 - Math.cos(((t % 1.2) / 1.2) * Math.PI * 2));
   ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
-  if (!still) { const a = ((t % 1.2) / 1.2); ctx.globalAlpha = 0.45 * (1 - a); ctx.beginPath(); ctx.arc(0, 0, r * (1 + 0.7 * a), 0, 7); ctx.fillStyle = '#ff6b5a'; ctx.fill(); ctx.globalAlpha = 1; }
+  if (!still && !over) { const a = ((t % 1.2) / 1.2); ctx.globalAlpha = 0.45 * (1 - a); ctx.beginPath(); ctx.arc(0, 0, r * (1 + 0.7 * a), 0, 7); ctx.fillStyle = '#ff6b5a'; ctx.fill(); ctx.globalAlpha = 1; }
   ctx.beginPath(); ctx.arc(0, r * 0.12, r, 0, 7); ctx.fillStyle = 'rgba(60,8,4,0.35)'; ctx.fill(); // its shadow
   ctx.beginPath(); ctx.arc(0, 0, r, 0, 7);
   const g = ctx.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#ff6a55'); g.addColorStop(1, '#d8251a');
   ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = Math.max(1.5, r * 0.18); ctx.strokeStyle = '#fff'; ctx.stroke();
   ui.text(label, 0, r * 0.04, { size: r * (label.length > 1 ? 1.05 : 1.35), align: 'center', color: '#fff', noRecord: true });
+  ctx.restore();
+}
+// 2026-12-15 (mykee: the free treasure "Open!" and the Spin pill "must blink hard so nobody misses them"): a beating gold
+// halo behind the pill (under: front false) and a white flash across its face with a ring that leaps off it (front
+// true), once every 1.1 s; ph shifts the beat (two pills side by side never blink together). Calm: a steady glow.
+function blinkPill(x, y, w, h, ph, front) {
+  const u = ui.u, calm = save.calm, T = 1.1, q = (((G.t / T + ph) % 1) + 1) % 1, beat = calm ? 0.5 : Math.pow(Math.max(0, Math.cos(q * Math.PI * 2)), 3), rr = h * 0.32;
+  const rect = (pad) => { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - pad, y - pad, w + 2 * pad, h + 2 * pad, rr + pad) : ctx.rect(x - pad, y - pad, w + 2 * pad, h + 2 * pad); };
+  ctx.save();
+  if (!front) {
+    ctx.shadowColor = 'rgba(255,200,40,1)'; ctx.shadowBlur = (14 + 30 * beat) * u;
+    rect(3 * u + 7 * u * beat); ctx.fillStyle = `rgba(255,214,70,${(0.5 + 0.5 * beat).toFixed(3)})`; ctx.fill();
+    ctx.lineWidth = 2.5 * u; ctx.strokeStyle = `rgba(255,255,255,${(0.3 + 0.7 * beat).toFixed(3)})`; ctx.stroke();
+  } else if (!calm) {
+    rect(-2 * u); ctx.clip();
+    ctx.globalAlpha = 0.55 * beat; ctx.fillStyle = '#fffbe0'; ctx.fillRect(x, y, w, h); // the face flashes
+    ctx.restore(); ctx.save();
+    const a = q < 0.6 ? q / 0.6 : 1; // a ring leaps off the pill
+    if (a < 1) { ctx.globalAlpha = 0.8 * (1 - a); ctx.lineWidth = 3 * u; ctx.strokeStyle = '#ffe36a'; rect(3 * u + 12 * u * a); ctx.stroke(); }
+  }
   ctx.restore();
 }
 // a shop thing's picture (the mark's bubble, the win card's chip, the pause page's shop banner): h is its height
@@ -10238,7 +10276,7 @@ function onWin() {
   if (G.li >= -1) {
     const got = SP.noteWin(save, freshWin), played = G.sim.t >= 15 && SP.notePlayed(save, today());
     G.result.spin = { fresh: freshWin && SP.open(save), got: (got ? 1 : 0) + (played ? 1 : 0), ...SP.meter(save) };
-    if (G.li >= 0) { const mo = L.boss ? 'boss' : G.result.spin.got ? 'spin' : ''; G.remDue = mo && remAskOk(mo) ? mo : null; } // 0.8.17: the reminder question at a happy moment (a boss beaten, a spin banked)
+    if (G.li >= 0) { const mo = L.boss ? 'boss' : G.result.spin.got ? 'spin' : 'win'; G.remDue = mo && remAskOk(mo) ? mo : null; } // 0.8.17: the reminder question at a happy moment (a boss beaten, a spin banked)
     persist();
   }
   if (G.li >= 0 && L.boss && E.bossTreasure(L.id) && !E.treasureOpened(save.wallet, L.id) && bossBeaten(L.id) && G.result.stars < 3) G.result.heldTreasure = E.bossTreasure(L.id); // 2026-12-15 (mykee: "even after 1 star I got a gift ... show that if you retry you unlock this bonus"): the treasure waits for 3 stars
@@ -10559,7 +10597,7 @@ function lastEggMoment(sim) {
 // ---------------------------------------------------------------- render
 const MENU_FX = { title: 1, levels: 1, store: 1, extras: 1, practice: 1, info: 1, intro: 1, pause: 1, win: 1, fail: 1, spin: 1 };
 const SCENE_SCREENS = { title: 1, store: 1, practice: 1, levels: 1, spin: 1 }; // these paint a full themed scene (0.8.10: the map paints its own whole picture too, and the wash, drawn after it, dimmed its header and PLAY); the others keep the game behind and get a wash
-function menuFx() { if (MENU_FX[G.screen] && !SCENE_SCREENS[G.screen]) themeWash(ctx, ui.skin, W_, H_); if (MENU_FX[G.screen]) menuFxBack(ctx, fxSkin(), save, W_, H_, ui.u, DPR, G.t); }
+function menuFx() { if (MENU_FX[G.screen] && !SCENE_SCREENS[G.screen]) themeWash(ctx, ui.skin, W_, H_); if (MENU_FX[G.screen]) { const sk = fxSkin(); menuFxBack(ctx, sk, save, W_, H_, ui.u, DPR, G.t); if (sk && sk.fx === 'snow' && MARKS.t === G.t) for (const m of MARKS.list) { ctx.save(); if (m[6]) ctx.setTransform(m[6]); markBadge(m[0], m[1], m[2], m[3], m[4], m[5], true); ctx.restore(); } } } // (the marks over the settled snow)
 // 2026-12-08 (mykee 18:15: "push the Christmas skins, the snowy effects and everything"): in the Christmas season every
 // menu snows, whatever she wears (an outfit with its own effect keeps it)
 // 2026-12-09 (mykee: the snow and the outfits' effects "everywhere ... they are paying"): co-op's menu, setup and win
@@ -18389,11 +18427,15 @@ function drawLevels0() {
   const bw4 = wide ? (spinOn ? 108 : 120) * u : 0, rh = Math.max(44 * u, 46), rowY = wide ? Y0 + (HB - rh) / 2 : Y0 + HB + 12 * u;
   const midW = wide ? bw4 * nb + 10 * u * (nb - 1) : Math.min(A.w - 2 * pad, 440 * u), mx = wide ? chipX - 14 * u - midW : A.cx - midW / 2, half = (midW - 10 * u * (nb - 1)) / nb;
   purseBtn(mx, rowY, half, rh, 17 * u);
+  if (chest && chest.ready) blinkPill(mx + half + 10 * u, rowY, half, rh, 0, false); // 2026-12-15 (mykee: a free treasure must blink hard so nobody misses it)
+  if (spinOn && SP.meter(save).bank) blinkPill(mx + 2 * (half + 10 * u), rowY, half, rh, 0.55, false); // (and the free Spin, half a beat apart)
   if (chest) ui.button('chest', chest.ready ? 'Open!' : `${totalStars}/${chest.at}`, mx + half + 10 * u, rowY, half, rh, { kind: chest.ready ? 'primary' : 'off', shimmer: chest.ready, disabled: !chest.ready, dim: 1, iconS: 1.25, icon: (c, x, y, s2) => { drawChest(c, x, y, s2, G.t, chest.ready ? 'ready' : 'locked'); if (chest.reward.skin && !E.ownsSkin(save.wallet, chest.reward.skin)) drawSkinPreview(c, chest.reward.skin, x - s2 * 0.55, y - s2 * 0.08, s2 * 0.8, G.t); }, size: 15 * u });
   if (spinOn) { // free spins waiting: green and it says so; none: the meter (wins so far of the three a spin takes)
     const M = SP.meter(save);
     ui.button('spin', M.bank ? (M.bank > 1 ? `Spin x${M.bank}` : 'Spin!') : `${M.have}/${M.of}`, mx + 2 * (half + 10 * u), rowY, half, rh, { kind: M.bank ? 'primary' : 'secondary', shimmer: !!M.bank, iconS: 1.2, icon: (c, x, y, s2) => drawSlotIcon(c, x, y, s2 * 0.42, M.bank && !save.calm ? G.t : 0), size: 15 * u });
   }
+  if (chest && chest.ready) blinkPill(mx + half + 10 * u, rowY, half, rh, 0, true);
+  if (spinOn && SP.meter(save).bank) blinkPill(mx + 2 * (half + 10 * u), rowY, half, rh, 0.55, true);
   // the ribbon names the world in the middle of the view
   const midY = S.y + vh * 0.5;
   let wv = 0;
