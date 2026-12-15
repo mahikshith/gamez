@@ -4635,6 +4635,59 @@ function payUpStrip(U, x, y, w, h, s, age) {
   ctx.beginPath(); ctx.moveTo(cx - 5 * s, cy - 9 * s); ctx.lineTo(cx + 4 * s, cy); ctx.lineTo(cx - 5 * s, cy + 9 * s); ctx.stroke(); ctx.restore();
   void age;
 }
+// 2026-12-15 (mykee 11:59/12:12: "coin chest $3.99 next to the Whole Coop, same price ... the $0.99 5000 coins vs the Starter
+// Nest ... fill the empty space with better-value buttons ... the decoy effects, that is important"): a coin pack's sheet
+// carries the bundle at the SAME price, and what it holds on top, counted from the tables (never typed in). The Pouch and
+// the Starter Nest hold the very same coins, so the Nest reads as the same coins plus 13 things free. When that bundle can
+// no longer be bought, the next coin pack up stands there instead ("8x the coins for $3 more"). Tapping opens its sheet.
+const PAY_DECOY = { coins_250: 'starter_nest', coins_850: PREMIUM_SKU, coins_3300: 'eggscape_collector' };
+const PAY_DECOY_COINS = { coins_250: 'coins_3300', coins_850: 'coins_3300' };
+function payDecoy(sku) {
+  const P = E.IAP[sku]; if (!P || !E.COIN_PACKS.includes(sku)) return null;
+  const pa = String(ads.price(sku)), $ = (v) => '$' + (Math.round(v * 100) / 100);
+  const nx = PAY_DECOY[sku];
+  if (nx && E.IAP[nx] && E.iapAvailable(save.wallet, nx)) {
+    const B = E.bundleParts(nx), pb = String(ads.price(nx)), d = E.IAP[nx].usd - P.usd, same = pa === pb || Math.abs(d) < 0.005;
+    const head = same ? 'Same ' + pa + ', far more' : pa.startsWith('$') && pb.startsWith('$') ? 'Only ' + $(d) + ' more' : 'Far more';
+    const l1 = B.coins >= P.coins ? 'The same ' + payNum(P.coins) + ' coins, plus:' : B.premium ? 'No ad breaks, every level open' : payNum(B.coins) + ' coins, plus:';
+    const extra = [];
+    if (B.chicks.length) extra.push(B.chicks.length + ' power chicks');
+    if (B.hens.length) extra.push(B.hens.length + ' outfits');
+    if (B.eggs.length) extra.push(B.eggs.length + ' eggs');
+    if (B.boosts) extra.push(B.boosts + ' of every boost');
+    if (B.premium && B.coins < P.coins) extra.push(payNum(B.coins) + ' coins');
+    return { sku: nx, head, name: E.IAP[nx].name, l1, l2: '+ ' + extra.slice(0, 3).join(', '), times: E.bundleTimes(nx), art: nx };
+  }
+  const up = PAY_DECOY_COINS[sku], U = up && E.IAP[up];
+  if (!U || !E.iapAvailable(save.wallet, up)) return null;
+  const k = Math.floor((U.coins / P.coins) * 10) / 10, pb = String(ads.price(up));
+  return { sku: up, head: pa.startsWith('$') && pb.startsWith('$') ? 'Only ' + $(U.usd - P.usd) + ' more' : 'One step up', name: U.name, l1: k + 'x the coins: ' + payNum(U.coins), l2: 'The most coins for each dollar', times: 0, art: up };
+}
+function payDecoyCard(D, x, y, w, h, s) {
+  const t = G.t, calm = save.calm, beat = calm ? 0 : Math.max(0, Math.sin((t % 1.3) / 1.3 * Math.PI * 2 * 2)) * (((t % 1.3) < 0.65) ? 1 : 0); // (a lub-dub, the Compare column's heartbeat)
+  ui.button('pay:up:' + D.sku, '', x, y, w, h, { kind: 'secondary', round: 20 * s, keepFace: true });
+  ctx.save(); ui.roundRect(x, y, w, h, 20 * s); ctx.clip();
+  const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#7a2fb8'); g.addColorStop(0.55, '#b0388e'); g.addColorStop(1, '#e2702a'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  if (!calm) { const sx = x - w * 0.3 + ((t * 0.45) % 1.6) * w; const sg = ctx.createLinearGradient(sx - 60 * s, 0, sx + 60 * s, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.22)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sg; ctx.fillRect(x, y, w, h); } // a shine running across
+  ctx.restore();
+  ctx.save(); ctx.lineWidth = 3 * s; ctx.strokeStyle = `rgba(255,230,120,${0.7 + 0.3 * beat})`; ctx.shadowColor = '#ffd34a'; ctx.shadowBlur = calm ? 0 : 6 * s + 18 * s * beat;
+  ui.roundRect(x + 1.5 * s, y + 1.5 * s, w - 3 * s, h - 3 * s, 19 * s); ctx.stroke(); ctx.restore();
+  // the art on the left, swelling on the beat
+  const as = h * 0.86, ax = x + 12 * s + as / 2, ay = y + h / 2, k = 1 + 0.05 * beat;
+  ctx.save(); ctx.translate(ax, ay); ctx.scale(k, k); CB.glow(ctx, 0, 0, as * 0.55, 0.5 + 0.3 * beat); drawOfferArt(ctx, D.art, 0, 0, as, t, save.wallet); ctx.restore();
+  ui.record({ x: ax - as / 2, y: ay - as / 2, w: as, h: as }, 'pay:decoy:art');
+  const br = D.times >= 2 ? Math.min(30 * s, h * 0.3) : 0, tx = ax + as / 2 + 10 * s, tw = x + w - tx - (br ? br * 2 + 8 * s : 30 * s);
+  // the head as a gold tag, then the name, then the two lines
+  const hs = 15 * s, hw = Math.min(tw, ui.measure(D.head, hs) + 20 * s), hy = y + 10 * s;
+  ui.roundRect(tx, hy, hw, 24 * s, 12 * s); ctx.fillStyle = '#ffd34a'; ctx.fill();
+  ui.text(D.head, tx + hw / 2, hy + 12.5 * s, { size: hs, align: 'center', color: '#6a2a00', maxW: hw - 10 * s, tag: 'pay:decoy:head' });
+  ui.text(D.name, tx, y + h * 0.5, { size: 22 * s, maxW: tw, color: '#fff', stroke: 'rgba(60,10,40,0.85)', strokeW: 4 * s, tag: 'pay:decoy:name' });
+  ui.text(D.l1, tx, y + h * 0.5 + 23 * s, { size: 15 * s, maxW: tw, color: '#fff3c4', stroke: 'rgba(60,10,40,0.7)', strokeW: 3 * s, tag: 'pay:decoy:l1' });
+  ui.text(D.l2, tx, y + h * 0.5 + 42 * s, { size: 15 * s, maxW: tw, color: '#fff', stroke: 'rgba(60,10,40,0.7)', strokeW: 3 * s, tag: 'pay:decoy:l2' });
+  if (br) valueBadge(ui, ctx, D.times, x + w - br - 8 * s, y + h / 2 - 4 * s, br, s, t, 'pay:decoy:value', 'btn:pay:up:' + D.sku);
+  else { ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; const cx = x + w - 18 * s + (calm ? 0 : Math.sin(t * 3.4) * 2 * s), cy = y + h / 2;
+    ctx.beginPath(); ctx.moveTo(cx - 5 * s, cy - 9 * s); ctx.lineTo(cx + 4 * s, cy); ctx.lineTo(cx - 5 * s, cy + 9 * s); ctx.stroke(); ctx.restore(); }
+}
 function drawIapSheet(sku) {
   const P = E.IAP[sku], can = E.iapAvailable(save.wallet, sku), price = ads.price(sku), calm = save.calm, A = ui.A;
   if (PAY.key !== sku || G.t < PAY.t0) { PAY.key = sku; PAY.t0 = G.t; G.payTip = null; if (!calm) audio.play('ui_open'); }
@@ -4649,7 +4702,7 @@ function drawIapSheet(sku) {
   // the column(s): portrait stacks stage, tiles, button; landscape puts the stage left and the rest right
   const RX = wide ? X + W - Math.min(440 * s, (W - 18 * s) / 2) : X, RW = wide ? X + W - RX : W;
   const cols = wide ? (tiles.length === 4 ? 4 : 3) : tiles.length === 4 ? 2 : 3, rows = tiles.length ? Math.ceil(tiles.length / cols) : 0, tw = (RW - (cols - 1) * gT) / cols;
-  const up = can ? payUpsell(sku) : null, upH = up ? 64 * s : 0; // 12-14: "for a dollar more" on the smaller packs
+  const dec = payDecoy(sku), up = can && !dec ? payUpsell(sku) : null, upH = dec ? 112 * s : up ? 64 * s : 0; // 12-14: "for a dollar more" on the smaller packs; 12-15: the coin packs' same-price bundle
   const fixedB = btnH + (noteH ? 8 * s + noteH : 0) + (upH ? 10 * s + upH : 0) + 4 * s + notH; // the button, its quiet line, the step up, Not now
   const minG = [12 * s, 14 * s, 30 * s, 6 * s]; // header-stage, stage-tiles, tiles-button (the sticker's room), Not now-bottom
   let th = tiles.length ? clamp(tw * (cols === 2 ? 0.5 : 0.82), 76 * s, 118 * s) : 0;
@@ -4687,11 +4740,11 @@ function drawIapSheet(sku) {
     });
     y += rows * th + (rows - 1) * gT;
   } else { // one clear amount: the coin and the number
-    const ns = 52 * s, nw = ui.measure(amountStr, ns), cw = ui.measure('coins', 24 * s), total = 48 * s + 12 * s + nw + 10 * s + cw, x0 = RX + RW / 2 - total / 2, cy = y + amtH / 2;
+    const ns = 52 * s, nw = ui.measure(amountStr, ns), cw = ui.measure('coins', 24 * s), total = 48 * s + 12 * s + nw + 18 * s + cw, x0 = RX + RW / 2 - total / 2, cy = y + amtH / 2;
     popIn(0.2, RX + RW / 2, cy, () => {
       drawCoin(ctx, x0 + 24 * s, cy, 23 * s, G.t);
       ui.num(amountStr, x0 + 60 * s, cy, { size: ns, tag: 'pay:amt', maxW: RW - 140 * s });
-      ui.text('coins', x0 + 70 * s + nw, cy + 6 * s, { size: 24 * s, color: '#fff3d0', stroke: '#8a4a04', strokeW: 4 * s, tag: 'pay:unit' });
+      ui.text('coins', x0 + 78 * s + nw, cy + 6 * s, { size: 24 * s, color: '#fff3d0', stroke: '#8a4a04', strokeW: 4 * s, tag: 'pay:unit' });
     });
     y += amtH;
   }
@@ -4699,7 +4752,8 @@ function drawIapSheet(sku) {
   popIn(0.36, RX + RW / 2, y + btnH / 2, () => payBuy(sku, RX, y, RW, btnH, s, can, price));
   y += btnH;
   if (noteH) { y += 8 * s; ui.text(note, RX + RW / 2, y + noteH / 2, { size: 15 * s, align: 'center', color: '#fff6e0', stroke: 'rgba(110,44,0,0.85)', strokeW: 3.5 * s, maxW: RW, tag: 'pay:once' }); y += noteH; }
-  if (upH) { y += 10 * s; const uy = y; popIn(0.5, RX + RW / 2, uy + upH / 2, () => payUpStrip(up, RX, uy, RW, upH, s, age)); y += upH; }
+  if (upH) { y += 10 * s; const uy = y; popIn(0.5, RX + RW / 2, uy + upH / 2, () => (dec ? payDecoyCard(dec, RX, uy, RW, upH, s) : payUpStrip(up, RX, uy, RW, upH, s, age))); y += upH; }
+  if (dec && !calm && age > 2.2) { const hk = ((age - 2.2) % 7); if (hk < 2.4) tapHand(RX + 12 * s + upH * 0.5, y - upH * 0.42, Math.min(54 * s, upH * 0.5), -0.35, G.t - hk); } // (a ghost finger on it now and then)
   y += 4 * s;
   ui.button('dt:close', 'Not now', RX, y, RW, notH, { kind: 'tertiary', size: 19 * s }); // (frame818: the same cream button as every page's Not now)
 }
@@ -4831,6 +4885,68 @@ function startGiftReveal(B) {
   startGot({ ...it, gift: B, quiet: true });
   G.got.end += 0.3; G.got.land += 0.3; // (the box opens first: what was inside lands a beat later)
 }
+// 2026-12-15 (mykee 11:59 #13 / 12:12: "bigger coin packs fill the entire screen with the coins ... the same for higher
+// bundle packs, like the 3.99 pack and 2.99 pack"): a coin storm behind the YOU GOT! reveal of a bought pack. Coins blow out
+// of the prize to every edge, a rain of them falls over the whole screen in three depths, and a heap grows along the bottom
+// edge. Its size follows the coins bought: the Pouch and the Starter get a shower, the Bag, the Chest, the Golden Pass, the
+// Whole Coop and the Booster Kit fill the screen. Coins are one cached picture per size (cheap to draw by the hundred).
+// Calm: none. Low quality: a third of them.
+const STORM_BIG = new Set([PREMIUM_SKU, 'eggscape_collector', 'bundle_helper']);
+const COIN_SPRITES = new Map();
+function coinSprite(r) {
+  const k = Math.max(4, Math.round(r)); let c = COIN_SPRITES.get(k);
+  if (!c) { c = document.createElement('canvas'); c.width = c.height = k * 2 + 4; const x = c.getContext('2d'); drawCoinRich(x, k + 2, k + 2, k, 0, 0, 0.35); COIN_SPRITES.set(k, c); if (COIN_SPRITES.size > 24) COIN_SPRITES.delete(COIN_SPRITES.keys().next().value); }
+  return c;
+}
+function spriteCoin(x, y, r, flip, a) { // a flat coin turning: the cached face squeezed by its turn, the dark edge behind it
+  const c = coinSprite(r), sx = Math.max(0.08, Math.abs(Math.cos(flip))), d = c.width / 2;
+  ctx.save(); ctx.globalAlpha *= a; ctx.translate(x, y); ctx.scale(sx, 1);
+  if (sx < 0.9) { ctx.fillStyle = '#8a5204'; ctx.beginPath(); ctx.ellipse(r * 0.14 / sx * (1 - sx), 0, r, r, 0, 0, TAU); ctx.fill(); }
+  ctx.drawImage(c, -d, -d); ctx.restore();
+}
+function stormOf(R) {
+  if (!R.sku || save.calm) return 0;
+  const P = E.IAP[R.sku]; if (!P) return 0;
+  return STORM_BIG.has(R.sku) || (P.coins || 0) >= 8000 ? 1 : (P.coins || 0) > 0 ? 0.45 : 0;
+}
+function coinStorm(R, t, hx, hy, back, limY) {
+  const k = stormOf(R); if (!k) return;
+  const A = ui.A, u = ui.u, lo = PERF.low ? 0.34 : 1, h01 = (i, q) => hash01(i * 7.31 + q * 13.17 + 0.5);
+  if (back) {
+    // the heap along the bottom edge: rows rise as the coins land, each coin dropping in with a small bounce
+    const cr = Math.max(9, 15 * u), rows = Math.max(2, Math.min(Math.round((k >= 1 ? 7 : 2) * (PERF.low ? 0.6 : 1)), Math.floor((A.y1 - (limY ?? 0)) / (cr * 0.95)))), lvl = clamp((t - 0.5) / 2.6, 0, 1) * rows;
+    for (let j = 0; j < rows; j++) {
+      if (lvl <= j) break;
+      const n = Math.ceil(A.w / (cr * 1.5)) + 1, yb = A.y1 - cr * 0.6 - j * cr * 0.95;
+      for (let i = 0; i < n; i++) {
+        const q = clamp((lvl - j) * 2.2 - h01(i, j) * 1.2, 0, 1); if (q <= 0) continue;
+        const x = A.x + (i + (j % 2) * 0.5 + (h01(i, j + 9) - 0.5) * 0.4) * cr * 1.5, dy = (1 - CB.backOut(q)) * -cr * 3;
+        spriteCoin(x, yb + dy + (h01(i, j + 3) - 0.5) * cr * 0.5, cr * (0.85 + 0.3 * h01(i, j + 5)), (h01(i, j + 7) - 0.5) * 1.6, Math.min(1, q * 3));
+      }
+    }
+    // the far rain: small and dim, slow
+    rainLayer(t, Math.round(44 * k * lo), 0.55, 9 * u, 0.55, 3);
+    return;
+  }
+  // the near rain: big and quick, over the stage (behind the words)
+  rainLayer(t, Math.round(40 * k * lo), 1, 17 * u, 0.95, 11);
+  // the blow-out: coins leave the prize for every edge, spinning
+  const nB = Math.round(84 * k * lo), te = t - 0.14;
+  if (te > 0 && te < 2.2) for (let i = 0; i < nB; i++) {
+    const a = h01(i, 1) * TAU, sp = (0.55 + 0.6 * h01(i, 2)) * Math.max(A.w, A.h) * 0.9, g = A.h * 1.3, tt = te - h01(i, 3) * 0.25; if (tt <= 0) continue;
+    const x = hx + Math.cos(a) * sp * tt, y = hy + Math.sin(a) * sp * tt - sp * 0.35 * tt + 0.5 * g * tt * tt; if (y > A.y1 + 40 || x < A.x - 40 || x > A.x1 + 40) continue;
+    spriteCoin(x, y, (10 + 10 * h01(i, 4)) * u, tt * (8 + 6 * h01(i, 5)), Math.min(1, tt * 6) * (1 - clamp((tt - 1.6) / 0.5, 0, 1)));
+  }
+}
+function rainLayer(t, n, sp, r0, a0, seed) {
+  const A = ui.A, ramp = clamp((t - 0.25) / 0.6, 0, 1), calmDown = 1 - 0.55 * clamp((t - 4) / 2, 0, 1); // (it settles to a steady drizzle while the card waits)
+  for (let i = 0; i < n; i++) {
+    if (hash01(i * 3.3 + seed) > calmDown) continue;
+    const P = (1.4 + 1.2 * hash01(i * 1.7 + seed)) / sp, ph = (t / P + hash01(i * 5.1 + seed)) % 1, r = r0 * (0.75 + 0.5 * hash01(i * 2.9 + seed));
+    const x = A.x + A.w * hash01(i * 9.7 + seed + Math.floor(t / P + hash01(i * 5.1 + seed))) + Math.sin(ph * 6 + i) * r, y = A.y - r * 2 + (A.h + r * 4) * ph;
+    spriteCoin(x, y, r, t * (5 + 4 * hash01(i * 4.4 + seed)) + i, a0 * ramp);
+  }
+}
 function drawGot() {
   const R = G.got, calm = save.calm, A = ui.A, u = ui.u, t = calm ? R.end + 1 : G.t - R.t0, ink = 'rgba(60,28,6,0.9)';
   if (!calm) {
@@ -4865,6 +4981,7 @@ function drawGot() {
   const heroX = wide ? A.x + A.w * 0.27 : A.cx, heroY = wide ? A.y + A.h * 0.47 : at0.hero.y + 0.31 * S * m, cx = heroX;
   const ribY = at0.rib.y + hs * 0.85 + 2 * u, nameY = at0.name.y + nameS * 0.65, rowTop = at0.items ? at0.items.y + cell * 0.04 : 0;
   revealBack(cx, heroY, clamp(t / 0.18, 0, 1)); // (frame818: its own ground, the page under it gone)
+  coinStorm(R, t, cx, heroY, true, at0.items ? at0.items.y + at0.items.h - 6 * u : at0.name.y + at0.name.h); // 12-15: a bought pack's coin storm, the heap and the far rain behind the prize
   ctx.save(); ctx.globalAlpha = clamp(t / 0.18, 0, 1);
   sunburst(cx, heroY, S * 1.3 * m, 'rgba(255,226,140,0.17)', 14);
   const g = ctx.createRadialGradient(cx, heroY, 0, cx, heroY, S * 0.75 * m); g.addColorStop(0, 'rgba(255,220,120,0.42)'); g.addColorStop(1, 'rgba(255,220,120,0)');
@@ -4876,6 +4993,7 @@ function drawGot() {
     if (t > 0.18 && t < 0.78) { ctx.save(); ctx.globalAlpha = 0.6; CB.burst(ctx, cx, heroY, S * m * (0.38 + 0.25 * wt), (t - 0.18) / 0.6); ctx.restore(); }
     CB.confetti(ctx, cx, heroY, t - 0.1, { n: Math.round(18 + 34 * wt), speed: S * (1.4 + 0.6 * wt), g: S * 1.5, life: 1.9, seed: 3, size: Math.max(6, S * 0.024) });
   }
+  coinStorm(R, t, cx, heroY, false); // (the near rain and the blow-out over the light, under the prize and the words)
   // the prize: the bundle's banner art, or the item itself
   const hw = Math.min(A.w - 30 * u, S * 1.05);
   if (R.gift) { ctx.save(); ctx.translate(cx, heroY); ctx.scale(m, m); giftHero(R, hh * 1.5, calm ? 9 : t); ctx.restore(); } // (2026-12-05 the Lucky gift: it drops, lands, wobbles and bursts open in the reveal's own light)
@@ -20174,7 +20292,7 @@ async function boot() {
 // test hook (used by the QA bot and screenshot tools); compiled out of release builds
 if (DEV || PHONE_LAB) window.__egg = { MZ,
   gset: () => { if (!G.gset) return null; const R = gsetTray(), sim = G.sim; return { phase: G.gset.phase, slots: [0, 1, 2].map((i) => R.slot(i)), go: R.go, spots: gsetSpots(sim, -1).map((q) => ({ ...q, s: toScreen(q.x, q.y) })), towers: sim.rogues.filter((T) => T.ours).map((T) => ({ id: T.id, off: !!T.off, ring: T.ring, s: T.off ? null : toScreen(towerAt(sim, T).x, towerAt(sim, T).y) })) }; }, // 2026-12-14 QA: the guards' placement
-  diag, rec: REC,
+  diag, rec: REC, gotIap: (sku) => gotIap(sku),
   howto: { drawHowTo, howToPlan, chickPlan, BASIC: HOWTO_BASIC, ROOSTER: HOWTO_ROOSTER, rooster: (c, x, y, s) => allyIcon(c, x, y, s) },
   stampStats,
   perf: { bodyCache, ringCache, stampStats, shutterCache, PERF, STEPS, hud: HUD_CACHE, hudLayers: HL, applySettings: () => { applySettings(save); setDPR(); } },
