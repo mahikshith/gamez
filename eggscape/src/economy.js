@@ -266,6 +266,12 @@ export function buy(wallet, id) {
 }
 
 // Consume one owned booster at level start. Returns a new wallet, or null if none owned.
+// 2026-12-15 (mykee: "keep the unused free boosters ... an option to convert boosters to coins at a much lower rate than
+// buying, with a card and animation; coins stay scarce"): one booster held -> SWAP.rate of its price in coins (rounded to
+// 5, at least SWAP.min), SWAP.perDay a day. The coins go through the Mint's day ceiling (main.js 'sw:yes').
+export const SWAP = { rate: 0.15, min: 10, perDay: 3 };
+export const swapValue = (id) => (BOOSTERS[id] ? Math.max(SWAP.min, Math.round((BOOSTERS[id].price * SWAP.rate) / 5) * 5) : 0);
+export const swapsLeft = (swapDay, day) => Math.max(0, SWAP.perDay - (swapDay && swapDay.day === day ? swapDay.n | 0 : 0));
 export function useBooster(wallet, id) {
   if (!BOOSTERS[id] || !wallet || ownedCount(wallet, id) < 1) return null;
   const owned = { ...wallet.owned, [id]: ownedCount(wallet, id) - 1 };
