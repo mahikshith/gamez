@@ -58,11 +58,8 @@ const ok = (c, m) => { n++; if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} $
       Q = await prog();
       ok(Q.total >= Q.need[i] && Q.ok[i], `gate before level ${i + 1}: ${Q.total} stars against its need of ${Q.need[i]}: met`);
       if (world) {
-        ok(!Q.play[i] && Q.toll[wk] > 0, `world gate before level ${i + 1}: stars met, still shut until its coin toll (${Q.toll[wk]}) is paid`);
-        const coins = await p.evaluate((c) => { __egg.save.wallet = { ...__egg.save.wallet, coins: c + 1000 }; return __egg.save.wallet.coins; }, Q.toll[wk]);
-        await p.evaluate((k) => __egg.press('gate:' + k), wk); await frames(2);
-        const after = await p.evaluate(() => __egg.save.wallet.coins);
-        ok(coins - after === Q.toll[wk], `the toll took exactly ${Q.toll[wk]} coins`);
+        // 2026-12-15 (mykee: "stars alone open a world, a coin toll is absurd"): no toll, the gate opens on its stars
+        ok(!(Q.toll[wk] > 0), `world gate before level ${i + 1}: no coin toll (${Q.toll[wk]})`);
       }
       Q = await prog();
       ok(Q.play[i], `level ${i + 1} opens once its gate is met`);
