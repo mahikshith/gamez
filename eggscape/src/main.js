@@ -4423,13 +4423,14 @@ function payScene(cx, cy, a = 1) {
   ctx.save(); ctx.globalAlpha *= a;
   const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
   // 2026-12-15 (mykee 13:36: "in the background we have a yellow and brown sunlight ... the same [gold coins] over there ...
-  // users will not notice the coins falling"): the money pages stand on a royal night-blue to violet sky now, so every gold
-  // coin (the rain, the pyramids, the storm) reads against it. The light in the middle is a cool lavender, not gold.
-  g.addColorStop(0, '#8f7cf0'); g.addColorStop(0.22, '#5b44c8'); g.addColorStop(0.6, '#2c1f86'); g.addColorStop(1, '#100b3c');
+  // users will not notice the coins falling"; 13:38: "do not use the blue color, it looks cheap ... always use a rich color
+  // that grabs the user attention"): the money pages stand on a ruby-to-crimson velvet (gold on red, the jackpot's colours),
+  // so every gold coin (the rain, the pyramids, the storm) reads against it. The light in the middle is a hot rose-pink.
+  g.addColorStop(0, '#ff6f8e'); g.addColorStop(0.2, '#e0264e'); g.addColorStop(0.58, '#9c0a2c'); g.addColorStop(1, '#3e0212');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W_, H_);
-  CB.rays(ctx, cx, cy, R, calm ? 0.2 : G.t * 0.1, 'rgba(200,210,255,0.13)', 16, 0.5);
-  if (!PERF.low) CB.glow(ctx, cx, cy, Math.min(W_, H_) * 0.5, 0.35);
-  const f = ctx.createLinearGradient(0, H_ * 0.55, 0, H_); f.addColorStop(0, 'rgba(8,4,40,0)'); f.addColorStop(1, 'rgba(8,4,40,0.5)');
+  CB.rays(ctx, cx, cy, R, calm ? 0.2 : G.t * 0.1, 'rgba(255,210,220,0.14)', 16, 0.5);
+  if (!PERF.low) CB.glow(ctx, cx, cy, Math.min(W_, H_) * 0.5, 0.3);
+  const f = ctx.createLinearGradient(0, H_ * 0.55, 0, H_); f.addColorStop(0, 'rgba(40,0,10,0)'); f.addColorStop(1, 'rgba(40,0,10,0.5)');
   ctx.fillStyle = f; ctx.fillRect(0, H_ * 0.55, W_, H_ * 0.45);
   ctx.restore();
 }
@@ -4986,12 +4987,12 @@ function drawGot() {
   { let y = y0 + gap; for (const [k, h] of B) { at0[k] = { y, h }; y += h + gap; } }
   const heroX = wide ? A.x + A.w * 0.27 : A.cx, heroY = wide ? A.y + A.h * 0.47 : at0.hero.y + 0.31 * S * m, cx = heroX;
   const ribY = at0.rib.y + hs * 0.85 + 2 * u, nameY = at0.name.y + nameS * 0.65, rowTop = at0.items ? at0.items.y + cell * 0.04 : 0;
-  if (stormOf(R)) payScene(cx, heroY, clamp(t / 0.18, 0, 1)); else revealBack(cx, heroY, clamp(t / 0.18, 0, 1)); // (frame818: its own ground, the page under it gone; 12-15 a bought pack's coin storm on the blue money sky, where gold shows)
+  if (stormOf(R)) payScene(cx, heroY, clamp(t / 0.18, 0, 1)); else revealBack(cx, heroY, clamp(t / 0.18, 0, 1)); // (frame818: its own ground, the page under it gone; 12-15 a bought pack's coin storm on the ruby money velvet, where gold shows)
   coinStorm(R, t, cx, heroY, true, at0.items ? at0.items.y + at0.items.h - 6 * u : at0.name.y + at0.name.h); // 12-15: a bought pack's coin storm, the heap and the far rain behind the prize
   ctx.save(); ctx.globalAlpha = clamp(t / 0.18, 0, 1);
   const blue = !!stormOf(R);
-  sunburst(cx, heroY, S * 1.3 * m, blue ? 'rgba(210,220,255,0.12)' : 'rgba(255,226,140,0.17)', 14);
-  const g = ctx.createRadialGradient(cx, heroY, 0, cx, heroY, S * 0.75 * m); g.addColorStop(0, blue ? 'rgba(190,175,255,0.4)' : 'rgba(255,220,120,0.42)'); g.addColorStop(1, blue ? 'rgba(190,175,255,0)' : 'rgba(255,220,120,0)');
+  sunburst(cx, heroY, S * 1.3 * m, blue ? 'rgba(255,215,225,0.12)' : 'rgba(255,226,140,0.17)', 14);
+  const g = ctx.createRadialGradient(cx, heroY, 0, cx, heroY, S * 0.75 * m); g.addColorStop(0, blue ? 'rgba(255,140,170,0.4)' : 'rgba(255,220,120,0.42)'); g.addColorStop(1, blue ? 'rgba(255,140,170,0)' : 'rgba(255,220,120,0)');
   ctx.fillStyle = g; ctx.fillRect(cx - S * m, heroY - S * m, 2 * S * m, 2 * S * m);
   ctx.restore();
   const pop = (t0, x, y, draw) => { const k = calm ? 1 : backK((t - t0) / 0.32); if (k <= 0.01) return; ctx.save(); ctx.translate(x, y); ctx.scale(k, k); draw(); ctx.restore(); };
