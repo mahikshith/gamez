@@ -1,0 +1,2306 @@
+{
+ "seed": 3686,
+ "tried": {
+  "4.0": {
+   "ok": true,
+   "time": 70,
+   "proof": {
+    "medium": {
+     "t": 48.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 55.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 38.1,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 3/3 48.4s, hard won 3/3 55.4s, easy won 3/3 38.1s",
+   "wall": 186
+  },
+  "1.0": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "2.0": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "3.0": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "7.0": {
+   "ok": false,
+   "why": "medium probe failed 0/3",
+   "wall": 31
+  },
+  "9.0": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 176
+  },
+  "8.0": {
+   "ok": true,
+   "time": 60,
+   "proof": {
+    "medium": {
+     "t": 41.2,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 48.9,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 55.4,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 2/3 41.2s, hard won 2/3 48.9s, easy won 2/3 55.4s",
+   "wall": 228
+  },
+  "10.0": {
+   "ok": false,
+   "why": "medium probe play 1/3",
+   "wall": 148
+  },
+  "5.0": {
+   "ok": false,
+   "why": "clock 50 s: medium won 2/3 36.2s, hard won 2/3 32.4s, easy timeout undefined/undefined undefineds",
+   "wall": 537
+  },
+  "13.0": {
+   "ok": false,
+   "why": "medium probe failed 0/5",
+   "wall": 25
+  },
+  "11.0": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 254
+  },
+  "14.0": {
+   "ok": false,
+   "why": "medium probe failed 0/5",
+   "wall": 117
+  },
+  "6.0": {
+   "ok": true,
+   "time": 95,
+   "proof": {
+    "medium": {
+     "t": 65,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 48.8,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 61.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 3/3 65s, hard won 3/3 48.8s, easy won 3/3 61.4s",
+   "wall": 587
+  },
+  "15.0": {
+   "ok": true,
+   "time": 60,
+   "proof": {
+    "medium": {
+     "t": 41.1,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 29.9,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 62.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 3/3 41.1s, hard won 2/3 29.9s, easy won 3/3 62.4s",
+   "wall": 149
+  },
+  "12.0": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "17.0": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 137
+  },
+  "16.0": {
+   "ok": true,
+   "time": 45,
+   "proof": {
+    "medium": {
+     "t": 31.4,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 32.5,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 45.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 2/3 31.4s, hard won 2/3 32.5s, easy won 3/3 45.4s",
+   "wall": 200
+  },
+  "18.0": {
+   "ok": true,
+   "time": 50,
+   "proof": {
+    "medium": {
+     "t": 35.9,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 37.1,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 44.5,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 3/3 35.9s, hard won 2/3 37.1s, easy won 3/3 44.5s",
+   "wall": 150
+  },
+  "19.0": {
+   "ok": false,
+   "why": "medium probe failed 1/5",
+   "wall": 174
+  },
+  "20.0": {
+   "ok": false,
+   "why": "medium probe play 0/5",
+   "wall": 111
+  },
+  "24.0": {
+   "ok": false,
+   "why": "medium probe play 0/5",
+   "wall": 188
+  },
+  "22.0": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "21.0": {
+   "ok": false,
+   "why": "clock 95 s: medium won 5/5 67.4s, hard timeout undefined/undefined undefineds",
+   "wall": 555
+  },
+  "25.0": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "26.0": {
+   "ok": true,
+   "time": 85,
+   "proof": {
+    "medium": {
+     "t": 57.9,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 33.6,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "easy": {
+     "t": 51.1,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    }
+   },
+   "line": "medium won 5/5 57.9s, hard won 5/5 33.6s, easy won 4/5 51.1s",
+   "wall": 295
+  },
+  "27.0": {
+   "ok": false,
+   "why": "medium probe failed 3/5",
+   "wall": 60
+  },
+  "28.0": {
+   "ok": false,
+   "why": "medium probe play 1/3",
+   "wall": 139
+  },
+  "23.0": {
+   "ok": false,
+   "why": "clock 80 s: medium won 4/5 55.4s, hard won 5/5 60.8s, easy timeout undefined/undefined undefineds",
+   "wall": 730
+  },
+  "1.1": {
+   "ok": true,
+   "time": 60,
+   "proof": {
+    "medium": {
+     "t": 43.1,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 48.9,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    },
+    "easy": {
+     "t": 53.1,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    }
+   },
+   "line": "medium won 5/5 43.1s, hard won 4/5 48.9s, easy won 4/5 53.1s",
+   "wall": 205
+  },
+  "2.1": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 172
+  },
+  "4.1": {
+   "ok": false,
+   "why": "medium probe failed 0/5",
+   "wall": 78
+  },
+  "30.0": {
+   "ok": true,
+   "time": 55,
+   "proof": {
+    "medium": {
+     "t": 38.1,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 32.6,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 74.8,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 2/3 38.1s, hard won 2/3 32.6s, easy won 2/3 74.8s",
+   "wall": 615
+  },
+  "5.1": {
+   "ok": false,
+   "why": "clock 35 s: medium won 2/3 22.3s, hard failed 0/3 29.1s d2",
+   "wall": 251
+  },
+  "29.0": {
+   "ok": false,
+   "why": "clock 90 s: medium won 5/5 61.6s, hard timeout undefined/undefined undefineds",
+   "wall": 723
+  },
+  "7.1": {
+   "ok": true,
+   "time": 50,
+   "proof": {
+    "medium": {
+     "t": 33.6,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 32.3,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 37.2,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 3/3 33.6s, hard won 3/3 32.3s, easy won 3/3 37.2s",
+   "wall": 143
+  },
+  "3.1": {
+   "ok": false,
+   "why": "clock 60 s: medium won 2/3 40s, hard timeout undefined/undefined undefineds",
+   "wall": 540
+  },
+  "10.1": {
+   "ok": true,
+   "time": 55,
+   "proof": {
+    "medium": {
+     "t": 37.1,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 33.7,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 47.7,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 3/3 37.1s, hard won 3/3 33.7s, easy won 3/3 47.7s",
+   "wall": 105
+  },
+  "11.1": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 46
+  },
+  "12.1": {
+   "ok": false,
+   "why": "medium probe play 0/5",
+   "wall": 20
+  },
+  "13.1": {
+   "ok": false,
+   "why": "medium probe failed 1/3",
+   "wall": 143
+  },
+  "8.1": {
+   "ok": false,
+   "why": "clock 95 s: medium won 4/5 68.6s, hard play 3/5 46.7s d2",
+   "wall": 435
+  },
+  "6.1": {
+   "ok": false,
+   "why": "clock 95 s: medium won 3/3 79s, hard timeout undefined/undefined undefineds",
+   "wall": 607
+  },
+  "9.1": {
+   "ok": true,
+   "time": 70,
+   "proof": {
+    "medium": {
+     "t": 46.9,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 51.1,
+     "saved": 5,
+     "total": 5,
+     "depth2": true
+    },
+    "easy": {
+     "t": 39,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    }
+   },
+   "line": "medium won 4/5 46.9s, hard won 5/5 51.1s d2, easy won 4/5 39s",
+   "wall": 451
+  },
+  "14.1": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "15.1": {
+   "ok": true,
+   "time": 60,
+   "proof": {
+    "medium": {
+     "t": 40.7,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 37.2,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 47.9,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 2/3 40.7s, hard won 2/3 37.2s, easy won 2/3 47.9s",
+   "wall": 303
+  },
+  "17.1": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 236
+  },
+  "19.1": {
+   "ok": true,
+   "time": 95,
+   "proof": {
+    "medium": {
+     "t": 68.3,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 60.8,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "easy": {
+     "t": 58,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    }
+   },
+   "line": "medium won 5/5 68.3s, hard won 5/5 60.8s, easy won 5/5 58s",
+   "wall": 255
+  },
+  "18.1": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "16.1": {
+   "ok": false,
+   "why": "clock 95 s: medium won 4/5 66.5s, hard timeout undefined/undefined undefineds",
+   "wall": 547
+  },
+  "20.1": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "23.1": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 82
+  },
+  "24.1": {
+   "ok": true,
+   "time": 60,
+   "proof": {
+    "medium": {
+     "t": 41.4,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 33.3,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "easy": {
+     "t": 37,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    }
+   },
+   "line": "medium won 5/5 41.4s, hard won 5/5 33.3s, easy won 5/5 37s",
+   "wall": 163
+  },
+  "22.1": {
+   "ok": true,
+   "time": 90,
+   "proof": {
+    "medium": {
+     "t": 61.9,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 43.9,
+     "saved": 5,
+     "total": 5,
+     "depth2": true
+    },
+    "easy": {
+     "t": 40.3,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    }
+   },
+   "line": "medium won 5/5 61.9s, hard won 5/5 43.9s d2, easy won 5/5 40.3s",
+   "wall": 280
+  },
+  "21.1": {
+   "ok": false,
+   "why": "clock 50 s: medium won 4/5 34.4s, hard timeout undefined/undefined undefineds",
+   "wall": 372
+  },
+  "27.1": {
+   "ok": false,
+   "why": "medium probe failed 0/3",
+   "wall": 101
+  },
+  "29.1": {
+   "ok": false,
+   "why": "medium probe failed 0/3",
+   "wall": 18
+  },
+  "30.1": {
+   "ok": false,
+   "why": "medium probe failed 0/3",
+   "wall": 45
+  },
+  "2.2": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 53
+  },
+  "28.1": {
+   "ok": true,
+   "time": 60,
+   "proof": {
+    "medium": {
+     "t": 39.7,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 48.9,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 44,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 3/3 39.7s, hard won 2/3 48.9s, easy won 3/3 44s",
+   "wall": 201
+  },
+  "25.1": {
+   "ok": false,
+   "why": "clock 50 s: medium won 2/3 34.1s, hard won 2/3 32.2s, easy timeout undefined/undefined undefineds",
+   "wall": 452
+  },
+  "5.2": {
+   "ok": false,
+   "why": "medium probe play 0/3",
+   "wall": 98
+  },
+  "11.2": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "12.2": {
+   "ok": false,
+   "why": "medium probe timeout 0/?",
+   "wall": 300
+  },
+  "26.1": {
+   "ok": false,
+   "why": "clock 95 s: medium won 5/5 67s, hard timeout undefined/undefined undefineds",
+   "wall": 752
+  },
+  "17.2": {
+   "ok": false,
+   "why": "medium probe failed 0/3",
+   "wall": 9
+  },
+  "13.2": {
+   "ok": false,
+   "why": "medium probe play 1/5",
+   "wall": 136
+  },
+  "20.2": {
+   "ok": false,
+   "why": "medium probe failed 0/3",
+   "wall": 35
+  },
+  "3.2": {
+   "ok": true,
+   "time": 95,
+   "proof": {
+    "medium": {
+     "t": 78.8,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 70.7,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 68.5,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    }
+   },
+   "line": "medium won 2/3 78.8s, hard won 3/3 70.7s, easy won 2/3 68.5s",
+   "wall": 666
+  }
+ },
+ "screened": [
+  {
+   "n": 1,
+   "name": "Wild Rat 112",
+   "sig": "100|-|-|rats|-|tornado|-",
+   "why": "unfair start medium: break:thorn at 5.8 s"
+  },
+  {
+   "n": 2,
+   "name": "Beam Salamander 113",
+   "sig": "16|-|-|salamander|moon|-|-|beam",
+   "why": "unfair start easy: break:beam at 3.2 s"
+  },
+  {
+   "n": 2,
+   "name": "Beam Vault 113",
+   "sig": "70|-|-|-|-|-|-|keep|beam",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 2,
+   "name": "Beam Rat 113",
+   "sig": "55|-|-|rats|-|-|-|beam",
+   "why": "unfair start easy: break:beam at 3.5 s"
+  },
+  {
+   "n": 3,
+   "name": "Beam Chameleon 114",
+   "sig": "16|-|-|chameleon|-|tornado|-|beam|pow:feather/shock,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 4,
+   "name": "Beam Frost 115",
+   "sig": "17|-|-|-|-|freeze|-|keep|beam|pow:pepper/.,frost",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 4,
+   "name": "Beam Chameleon 115",
+   "sig": "17|-|-|chameleon|-|freeze|-|beam|chick:swoop",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 5,
+   "name": "Wild Boom 116",
+   "sig": "100|-|-|-|-|bomb|-|chick:pick",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 5,
+   "name": "Wild Boom 116",
+   "sig": "104|-|-|-|-|bomb|c|chick:glow",
+   "why": "unfair start hard: break:thorn at 5.4 s"
+  },
+  {
+   "n": 6,
+   "name": "Wild Square 117",
+   "sig": "32|square|-|salamander|-|-|c|chick:pick",
+   "why": "unfair start easy: crack:spike at 1.9 s"
+  },
+  {
+   "n": 7,
+   "name": "Wild Rat 118",
+   "sig": "64|-|-|rats|-|bomb|-|chick:swoop",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 7,
+   "name": "Beam Frost 118",
+   "sig": "62|-|-|-|-|freeze|-|keep|beam|pow:laser/.,.,shock,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 8,
+   "name": "Wild Frost 119",
+   "sig": "105|-|-|-|-|freeze|-|keep|chick:pick",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 8,
+   "name": "Beam Serpent 119",
+   "sig": "30|-|-|frog+snake|-|-|-|beam|pow:laser/stone,.,.,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 8,
+   "name": "Wild Square 119",
+   "sig": "33|square|-|-|-|bomb|-",
+   "why": "unfair start easy: crack:icicle at 5.8 s"
+  },
+  {
+   "n": 9,
+   "name": "Beam Rat 120",
+   "sig": "16|-|-|rats|-|tornado|-|beam",
+   "why": "unfair start easy: break:beam at 3.2 s"
+  },
+  {
+   "n": 9,
+   "name": "Beam Bandit 120",
+   "sig": "62|-|-|raccoon|portal|-|-|beam|pow:iron/.,.,shock,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 9,
+   "name": "Beam Salamander 120",
+   "sig": "65|-|-|salamander|-|-|-|beam",
+   "why": "unfair start easy: break:beam at 3.3 s"
+  },
+  {
+   "n": 10,
+   "name": "Wild Twister 121",
+   "sig": "34|-|-|-|-|tornado|-",
+   "why": "unfair start hard: break:thorn at 5.8 s"
+  },
+  {
+   "n": 10,
+   "name": "Wild Honeycomb 121",
+   "sig": "33|hex|-|chameleon|-|-|c|chick:glow",
+   "why": "unfair start easy: crack:icicle at 5.9 s"
+  },
+  {
+   "n": 11,
+   "name": "Beam Honeycomb 122",
+   "sig": "53|hex|-|raccoon|-|freeze|c|beam|chick:swoop",
+   "why": "unfair start easy: break:beam at 3.7 s"
+  },
+  {
+   "n": 11,
+   "name": "Wild Square 122",
+   "sig": "60|square|-|penguin|-|-|-",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 11,
+   "name": "Windy Penguin 122",
+   "sig": "100|-|-|penguin|gusts|tornado|-",
+   "why": "unfair start medium: break:thorn at 5.8 s"
+  },
+  {
+   "n": 12,
+   "name": "Beam Boom 123",
+   "sig": "92|-|-|-|-|bomb|-|beam",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 12,
+   "name": "Beam Monkey 123",
+   "sig": "52|-|-|monkey|-|-|c|beam",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 12,
+   "name": "Wild Honeycomb 123",
+   "sig": "52|hex|-|frog|-|-|c",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 12,
+   "name": "Beam Honeycomb 123",
+   "sig": "17|hex|-|-|-|bomb|c|beam|chick:glow",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 13,
+   "name": "Beam Frost 124",
+   "sig": "55|-|-|-|-|freeze|c|beam",
+   "why": "unfair start easy: break:beam at 3.5 s"
+  },
+  {
+   "n": 13,
+   "name": "Beam Bandit 124",
+   "sig": "16|-|-|raccoon|-|tornado|c|beam|pow:stone/frost,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 14,
+   "name": "Beam Penguin 125",
+   "sig": "52|-|-|penguin|moon|freeze|-|beam|chick:dash",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 14,
+   "name": "Windy Bandit 125",
+   "sig": "60|-|-|raccoon|gusts|tornado|c|chick:pick",
+   "why": "unfair start medium: break:thorn at 5.9 s"
+  },
+  {
+   "n": 15,
+   "name": "Beam Square 126",
+   "sig": "33|square|-|chameleon|-|-|c|beam|chick:pick",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 17,
+   "name": "Beam Square 128",
+   "sig": "17|square|-|raccoon|-|freeze|-|beam|chick:bulk",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 17,
+   "name": "Beam Salamander 128",
+   "sig": "95|-|-|salamander|-|bomb|-|beam",
+   "why": "unfair start easy: break:beam at 3.8 s"
+  },
+  {
+   "n": 18,
+   "name": "Frozen Bandit 129",
+   "sig": "52|-|freeze|raccoon|-|-|-|beam",
+   "why": "unfair start easy: break:beam at 3.1 s"
+  },
+  {
+   "n": 18,
+   "name": "Beam Honeycomb 129",
+   "sig": "53|hex|-|rats|-|bomb|c|beam|chick:bulk",
+   "why": "unfair start easy: break:beam at 3.7 s"
+  },
+  {
+   "n": 19,
+   "name": "Wild Eagle 130",
+   "sig": "105|-|-|eagle|-|tornado|c|chick:pick",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 19,
+   "name": "Wild Twister 130",
+   "sig": "19|-|-|-|-|tornado+freeze|-|keep",
+   "why": "unfair start hard: break:thorn at 6.0 s"
+  },
+  {
+   "n": 19,
+   "name": "Beam Frog 130",
+   "sig": "92|-|-|frog|-|-|-|beam",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 20,
+   "name": "Beam Frog 131",
+   "sig": "17|-|-|frog|-|-|c|beam|pow:hourglass/.,shock",
+   "why": "unfair start medium: break:beam at 3.0 s"
+  },
+  {
+   "n": 20,
+   "name": "Wild Eagle 131",
+   "sig": "60|-|-|eagle|-|bomb|-|chick:pick",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 21,
+   "name": "Beam Square 132",
+   "sig": "60|square|-|raccoon|-|-|c|beam|pow:rockskin/shrink,.,.,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 21,
+   "name": "Beam Square 132",
+   "sig": "32|square|-|salamander|-|bomb|-|beam|chick:pick",
+   "why": "unfair start easy: break:beam at 3.3 s"
+  },
+  {
+   "n": 21,
+   "name": "Warp Boom 132",
+   "sig": "105|-|-|-|portal|bomb|-|keep|pow:frost/shrink,rockskin",
+   "why": "unfair start hard: break:thorn at 5.2 s"
+  },
+  {
+   "n": 21,
+   "name": "Beam Square 132",
+   "sig": "53|square|-|frog|-|tornado|-|beam|chick:swoop",
+   "why": "unfair start easy: break:beam at 3.7 s"
+  },
+  {
+   "n": 22,
+   "name": "Beam Salamander 133",
+   "sig": "52|-|-|salamander|gears|freeze|-|beam",
+   "why": "unfair start easy: break:beam at 3.1 s"
+  },
+  {
+   "n": 22,
+   "name": "Beam Bandit 133",
+   "sig": "95|-|-|raccoon|-|bomb|c|beam",
+   "why": "unfair start easy: break:beam at 3.8 s"
+  },
+  {
+   "n": 22,
+   "name": "Beam Square 133",
+   "sig": "53|square|-|penguin|-|tornado|-|beam|pow:laser/.,.,magnet,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 23,
+   "name": "Beam Honeycomb 134",
+   "sig": "93|hex|-|monkey|-|-|-|beam|chick:glow",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 23,
+   "name": "Wild Serpent 134",
+   "sig": "60|-|-|snake|-|bomb|c",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 23,
+   "name": "Wild Twister 134",
+   "sig": "60|-|-|-|-|tornado|c|keep",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 23,
+   "name": "Clockwork Twister 134",
+   "sig": "105|-|-|-|gears|tornado+bomb|-|pow:feather/rockskin,rockskin",
+   "why": "unfair start easy: crack:spike at 5.5 s"
+  },
+  {
+   "n": 23,
+   "name": "Beam Square 134",
+   "sig": "32|square|-|-|-|freeze|c|beam",
+   "why": "unfair start easy: break:beam at 3.3 s"
+  },
+  {
+   "n": 24,
+   "name": "Wild Twister 135",
+   "sig": "60|-|-|-|-|tornado|c|keep|chick:swoop",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 24,
+   "name": "Beam Eagle 135",
+   "sig": "65|-|-|eagle|-|bomb|-|beam|pow:laser/rockskin,.,.,.",
+   "why": "unfair start easy: crack:spike at 5.9 s"
+  },
+  {
+   "n": 24,
+   "name": "Beam Frost 135",
+   "sig": "55|-|-|-|-|freeze|c|keep|beam|chick:bulk",
+   "why": "unfair start easy: break:beam at 3.5 s"
+  },
+  {
+   "n": 24,
+   "name": "Frozen Chameleon 135",
+   "sig": "94|-|freeze|chameleon|-|tornado|-|beam|chick:bulk",
+   "why": "unfair start easy: break:beam at 3.3 s"
+  },
+  {
+   "n": 24,
+   "name": "Beam Honeycomb 135",
+   "sig": "104|hex|-|monkey|-|-|c|beam|pow:frost/magnet,pepper,magnet",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 24,
+   "name": "Stormy Square 135",
+   "sig": "60|square|-|salamander|thunder|-|-|chick:glow",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 24,
+   "name": "Beam Square 135",
+   "sig": "65|square|-|frog|-|-|-|beam|chick:glow",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 24,
+   "name": "Beam Square 135",
+   "sig": "92|square|-|snake|-|freeze|-|beam|pow:shrink/stone,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 24,
+   "name": "Wild Square 135",
+   "sig": "60|square|-|penguin|-|tornado|-",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 25,
+   "name": "Beam Frog 136",
+   "sig": "94|-|-|frog|moon|-|-|beam",
+   "why": "unfair start easy: break:beam at 3.3 s"
+  },
+  {
+   "n": 25,
+   "name": "Beam Square 136",
+   "sig": "35|square|-|salamander|-|-|c|beam|pow:pepper/rockskin,rockskin",
+   "why": "unfair start easy: break:beam at 3.5 s"
+  },
+  {
+   "n": 25,
+   "name": "Frozen Bandit 136",
+   "sig": "75|-|freeze|raccoon|-|freeze|-|beam|pow:laser/.,.,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 25,
+   "name": "Beam Honeycomb 136",
+   "sig": "53|hex|-|raccoon|gears|-|c|beam|chick:bulk",
+   "why": "unfair start easy: break:beam at 3.7 s"
+  },
+  {
+   "n": 25,
+   "name": "Beam Twister 136",
+   "sig": "100|-|-|-|-|tornado|-|keep|beam|chick:bulk",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 25,
+   "name": "Warp Twister 136",
+   "sig": "64|-|-|-|portal|tornado|-|keep|chick:pick",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 25,
+   "name": "Beam Salamander 136",
+   "sig": "103|-|-|salamander|moon|-|c|beam|pow:shrink/feather,iron,spin",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 26,
+   "name": "Frozen Eagle 137",
+   "sig": "55|-|freeze|eagle|-|-|-|beam|pow:shock/.,.,frost",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 26,
+   "name": "Beam Square 137",
+   "sig": "33|square|-|snake|-|bomb|c|beam|pow:spin/spin,.,hourglass",
+   "why": "unfair start medium: crack:icicle at 5.7 s"
+  },
+  {
+   "n": 26,
+   "name": "Wild Twister 137",
+   "sig": "102|-|-|-|-|tornado+freeze|-|keep",
+   "why": "unfair start easy: crack:spike at 5.5 s"
+  },
+  {
+   "n": 26,
+   "name": "Wild Boom 137",
+   "sig": "104|-|-|-|-|bomb+freeze|c|keep|chick:glow",
+   "why": "unfair start hard: break:thorn at 5.4 s"
+  },
+  {
+   "n": 26,
+   "name": "Windy Frog 137",
+   "sig": "65|-|-|frog|gusts|tornado|-|chick:swoop",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 26,
+   "name": "Wild Square 137",
+   "sig": "100|square|-|raccoon|-|tornado|c|pow:magnet/laser,.,shrink,frostnova,laser",
+   "why": "unfair start easy: crack:spike at 5.7 s"
+  },
+  {
+   "n": 27,
+   "name": "Frozen Square 138",
+   "sig": "33|square|freeze|-|-|-|c|keep",
+   "why": "unfair start easy: crack:icicle at 5.8 s"
+  },
+  {
+   "n": 27,
+   "name": "Wild Square 138",
+   "sig": "100|square|-|raccoon|-|-|c|chick:dash",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 27,
+   "name": "Beam Square 138",
+   "sig": "55|square|-|monkey|-|freeze|-|beam",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 27,
+   "name": "Warp Chameleon 138",
+   "sig": "34|-|-|chameleon|portal|tornado+bomb|-|pow:iron/.,.,.",
+   "why": "unfair start hard: break:thorn at 5.8 s"
+  },
+  {
+   "n": 27,
+   "name": "Stormy Chameleon 138",
+   "sig": "60|-|-|chameleon|thunder|freeze|-|chick:dash",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 28,
+   "name": "Beam Penguin 139",
+   "sig": "105|-|-|penguin|-|freeze|-|beam|chick:dash",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 28,
+   "name": "Beam Frost 139",
+   "sig": "95|-|-|-|-|freeze|c|beam|pow:hourglass/shrink,frost,.",
+   "why": "unfair start easy: break:beam at 3.8 s"
+  },
+  {
+   "n": 29,
+   "name": "Twin-Gear Square 140",
+   "sig": "75|square|-|monkey|pairs|bomb|-|chick:glow",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  },
+  {
+   "n": 29,
+   "name": "Moon Eagle 140",
+   "sig": "65|-|-|eagle|moon|bomb|-|pow:pepper/rockskin,.,.,.",
+   "why": "unfair start easy: crack:spike at 5.9 s"
+  },
+  {
+   "n": 29,
+   "name": "Wild Square 140",
+   "sig": "100|square|-|frog|-|tornado+bomb|-",
+   "why": "unfair start easy: crack:spike at 5.7 s"
+  },
+  {
+   "n": 29,
+   "name": "Beam Square 140",
+   "sig": "93|square|-|-|pairs|freeze|-|beam|pow:rockskin/shrink,.,magnet,.",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 30,
+   "name": "Wild Serpent 141",
+   "sig": "102|-|-|snake|-|tornado|c|pow:feather/spin,.",
+   "why": "unfair start easy: crack:spike at 5.5 s"
+  },
+  {
+   "n": 30,
+   "name": "Beam Frost 141",
+   "sig": "62|-|-|-|pairs|freeze|-|keep|beam|chick:swoop",
+   "why": "unfair start easy: break:beam at 3.0 s"
+  },
+  {
+   "n": 30,
+   "name": "Moon Square 141",
+   "sig": "100|square|-|-|moon|bomb|-|pow:shrink/magnet,.,iron,hourglass,magnet",
+   "why": "unfair start easy: crack:spike at 1.5 s"
+  }
+ ],
+ "levels": [
+  {
+   "n": 1,
+   "id": 112,
+   "alt": 2,
+   "spec": {
+    "base": 18,
+    "name": "Twin-Gear Boom 112",
+    "rule": "",
+    "cast": [],
+    "mods": [
+     "pairs"
+    ],
+    "eggs": 5,
+    "target": 4,
+    "set": {
+     "theme": "windmill",
+     "rogue": [
+      {
+       "k": "bomb"
+      },
+      {
+       "k": "tornado"
+      }
+     ],
+     "lend": "bomb",
+     "chickEggs": [
+      {
+       "kind": "glow",
+       "hatched": true
+      }
+     ]
+    },
+    "forge": {
+     "cost": 4,
+     "gift": "chick",
+     "sig": "18|-|-|-|pairs|bomb+tornado|-|chick:glow"
+    },
+    "time": 60
+   },
+   "proof": {
+    "medium": {
+     "t": 43.1,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 48.9,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    },
+    "easy": {
+     "t": 53.1,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 2,
+   "id": 113,
+   "gap": true
+  },
+  {
+   "n": 3,
+   "id": 114,
+   "alt": 3,
+   "spec": {
+    "base": 74,
+    "name": "Beam Twister 114",
+    "rule": "",
+    "cast": [],
+    "mods": [],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "storm",
+     "beam": {
+      "kind": "laser",
+      "side": 1,
+      "warn": 1.2,
+      "fire": 1,
+      "rest": 0.6,
+      "every": 3.6
+     },
+     "beamMirrors": 1,
+     "rogue": [
+      {
+       "k": "tornado"
+      }
+     ],
+     "lend": "tornado",
+     "chickEggs": [
+      {
+       "kind": "glow",
+       "hatched": true
+      }
+     ]
+    },
+    "creep": [
+     [
+      2,
+      {
+       "len": 22,
+       "v": 0.38,
+       "rest": 1.4500000000000002,
+       "delay": 3
+      }
+     ]
+    ],
+    "forge": {
+     "cost": 3,
+     "gift": "chick",
+     "sig": "74|-|-|-|-|tornado|c|beam|chick:glow"
+    },
+    "time": 95
+   },
+   "proof": {
+    "medium": {
+     "t": 78.8,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 70.7,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 68.5,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 4,
+   "id": 115,
+   "alt": 1,
+   "spec": {
+    "base": 100,
+    "name": "Stormy Boom 115",
+    "rule": "",
+    "cast": [],
+    "mods": [
+     "thunder"
+    ],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "farm",
+     "rogue": [
+      {
+       "k": "bomb"
+      }
+     ],
+     "lend": "bomb"
+    },
+    "forge": {
+     "cost": 2,
+     "gift": "",
+     "sig": "100|-|-|-|thunder|bomb|-"
+    },
+    "time": 70
+   },
+   "proof": {
+    "medium": {
+     "t": 48.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 55.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 38.1,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 5,
+   "id": 116,
+   "gap": true
+  },
+  {
+   "n": 6,
+   "id": 117,
+   "alt": 1,
+   "spec": {
+    "base": 100,
+    "name": "Wild Honeycomb 117",
+    "rule": "",
+    "cast": [
+     "snake"
+    ],
+    "mods": [],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "crystal"
+    },
+    "shape": "hex",
+    "forge": {
+     "cost": 2,
+     "gift": "",
+     "sig": "100|hex|-|snake|-|-|-"
+    },
+    "time": 95
+   },
+   "proof": {
+    "medium": {
+     "t": 65,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 48.8,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 61.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 7,
+   "id": 118,
+   "alt": 2,
+   "spec": {
+    "base": 55,
+    "name": "Windy Chameleon 118",
+    "rule": "",
+    "cast": [
+     "chameleon"
+    ],
+    "mods": [
+     "gusts"
+    ],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "blizzard"
+    },
+    "forge": {
+     "cost": 2,
+     "gift": "",
+     "sig": "55|-|-|chameleon|gusts|-|-"
+    },
+    "time": 50
+   },
+   "proof": {
+    "medium": {
+     "t": 33.6,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 32.3,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 37.2,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 8,
+   "id": 119,
+   "alt": 1,
+   "spec": {
+    "base": 65,
+    "name": "Windy Vault 119",
+    "rule": "",
+    "cast": [],
+    "mods": [
+     "gusts"
+    ],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "coop"
+    },
+    "keep": 1,
+    "forge": {
+     "cost": 2,
+     "gift": "",
+     "sig": "65|-|-|-|gusts|-|-|keep"
+    },
+    "time": 60
+   },
+   "proof": {
+    "medium": {
+     "t": 41.2,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 48.9,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 55.4,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 9,
+   "id": 120,
+   "alt": 2,
+   "spec": {
+    "base": 32,
+    "name": "Wild Twister 120",
+    "rule": "",
+    "cast": [],
+    "mods": [],
+    "eggs": 5,
+    "target": 4,
+    "set": {
+     "theme": "redbarn",
+     "rogue": [
+      {
+       "k": "tornado"
+      },
+      {
+       "k": "freeze"
+      }
+     ],
+     "lend": "tornado",
+     "chickEggs": [
+      {
+       "kind": "dash",
+       "hatched": true
+      }
+     ]
+    },
+    "creep": [
+     [
+      2,
+      {
+       "len": 24,
+       "v": 0.4,
+       "rest": 1.4000000000000001,
+       "delay": 3
+      }
+     ]
+    ],
+    "forge": {
+     "cost": 4,
+     "gift": "chick",
+     "sig": "32|-|-|-|-|tornado+freeze|c|chick:dash"
+    },
+    "time": 70
+   },
+   "proof": {
+    "medium": {
+     "t": 46.9,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 51.1,
+     "saved": 5,
+     "total": 5,
+     "depth2": true
+    },
+    "easy": {
+     "t": 39,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 10,
+   "id": 121,
+   "alt": 2,
+   "spec": {
+    "base": 92,
+    "name": "Wild Frost 121",
+    "rule": "",
+    "cast": [],
+    "mods": [],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "hayfield",
+     "rogue": [
+      {
+       "k": "freeze"
+      },
+      {
+       "k": "tornado"
+      }
+     ],
+     "lend": "freeze",
+     "orbs": [
+      {
+       "type": "stone",
+       "ch": 2,
+       "a": -34
+      },
+      {
+       "type": "fire_red",
+       "ch": 3,
+       "a": -129
+      },
+      {
+       "type": "hourglass",
+       "ch": 2,
+       "a": 90
+      }
+     ]
+    },
+    "forge": {
+     "cost": 2,
+     "gift": "power",
+     "sig": "92|-|-|-|-|freeze+tornado|-|pow:hourglass/stone,."
+    },
+    "time": 55
+   },
+   "proof": {
+    "medium": {
+     "t": 37.1,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 33.7,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 47.7,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 11,
+   "id": 122,
+   "gap": true
+  },
+  {
+   "n": 12,
+   "id": 123,
+   "gap": true
+  },
+  {
+   "n": 13,
+   "id": 124,
+   "gap": true
+  },
+  {
+   "n": 14,
+   "id": 125,
+   "gap": true
+  },
+  {
+   "n": 15,
+   "id": 126,
+   "alt": 1,
+   "spec": {
+    "base": 70,
+    "name": "Wild Penguin 126",
+    "rule": "",
+    "cast": [
+     "penguin"
+    ],
+    "mods": [],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "coop",
+     "rogue": [
+      {
+       "k": "bomb"
+      }
+     ],
+     "lend": "bomb"
+    },
+    "forge": {
+     "cost": 2,
+     "gift": "",
+     "sig": "70|-|-|penguin|-|bomb|-"
+    },
+    "time": 60
+   },
+   "proof": {
+    "medium": {
+     "t": 41.1,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 29.9,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 62.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 16,
+   "id": 127,
+   "alt": 1,
+   "spec": {
+    "base": 53,
+    "name": "Clockwork Twister 127",
+    "rule": "",
+    "cast": [],
+    "mods": [
+     "gears"
+    ],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "blizzard",
+     "rogue": [
+      {
+       "k": "tornado"
+      },
+      {
+       "k": "bomb"
+      }
+     ],
+     "lend": "tornado"
+    },
+    "creep": [
+     [
+      1,
+      {
+       "len": 24,
+       "v": 0.34,
+       "rest": 1.55,
+       "delay": 3
+      }
+     ]
+    ],
+    "forge": {
+     "cost": 4,
+     "gift": "",
+     "sig": "53|-|-|-|gears|tornado+bomb|c"
+    },
+    "time": 45
+   },
+   "proof": {
+    "medium": {
+     "t": 31.4,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 32.5,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 45.4,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 17,
+   "id": 128,
+   "gap": true
+  },
+  {
+   "n": 18,
+   "id": 129,
+   "alt": 1,
+   "spec": {
+    "base": 94,
+    "name": "Windy Rat 129",
+    "rule": "",
+    "cast": [
+     "rats"
+    ],
+    "mods": [
+     "gusts"
+    ],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "blizzard",
+     "rogue": [
+      {
+       "k": "bomb"
+      }
+     ],
+     "lend": "bomb"
+    },
+    "forge": {
+     "cost": 3,
+     "gift": "",
+     "sig": "94|-|-|rats|gusts|bomb|-"
+    },
+    "time": 50
+   },
+   "proof": {
+    "medium": {
+     "t": 35.9,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 37.1,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 44.5,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 19,
+   "id": 130,
+   "alt": 2,
+   "spec": {
+    "base": 62,
+    "name": "Twin-Gear Vault 130",
+    "rule": "",
+    "cast": [],
+    "mods": [
+     "pairs"
+    ],
+    "eggs": 5,
+    "target": 4,
+    "set": {
+     "theme": "mushroom"
+    },
+    "keep": 1,
+    "forge": {
+     "cost": 3,
+     "gift": "",
+     "sig": "62|-|-|-|pairs|-|-|keep"
+    },
+    "time": 95
+   },
+   "proof": {
+    "medium": {
+     "t": 68.3,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 60.8,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "easy": {
+     "t": 58,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 20,
+   "id": 131,
+   "gap": true
+  },
+  {
+   "n": 21,
+   "id": 132,
+   "gap": true
+  },
+  {
+   "n": 22,
+   "id": 133,
+   "alt": 2,
+   "spec": {
+    "base": 19,
+    "name": "Frozen Eagle 133",
+    "rule": "freeze",
+    "cast": [
+     "eagle"
+    ],
+    "mods": [
+     "moon"
+    ],
+    "eggs": 5,
+    "target": 4,
+    "set": {
+     "theme": "redbarn",
+     "rogue": [
+      {
+       "k": "freeze"
+      }
+     ],
+     "lend": "freeze",
+     "orbs": [
+      {
+       "type": "fire_red",
+       "ch": 1,
+       "a": 36
+      },
+      {
+       "type": "iron",
+       "ch": 3,
+       "a": 61
+      },
+      {
+       "type": "rockskin",
+       "ch": 2,
+       "a": 90
+      }
+     ]
+    },
+    "forge": {
+     "cost": 5,
+     "gift": "power",
+     "sig": "19|-|freeze|eagle|moon|freeze|-|pow:rockskin/.,iron"
+    },
+    "time": 90
+   },
+   "proof": {
+    "medium": {
+     "t": 61.9,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 43.9,
+     "saved": 5,
+     "total": 5,
+     "depth2": true
+    },
+    "easy": {
+     "t": 40.3,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 23,
+   "id": 134,
+   "gap": true
+  },
+  {
+   "n": 24,
+   "id": 135,
+   "alt": 2,
+   "spec": {
+    "base": 53,
+    "name": "Wild Bandit 135",
+    "rule": "",
+    "cast": [
+     "raccoon",
+     "monkey"
+    ],
+    "mods": [],
+    "eggs": 5,
+    "target": 4,
+    "set": {
+     "theme": "coop",
+     "rogue": [
+      {
+       "k": "bomb"
+      }
+     ],
+     "lend": "bomb"
+    },
+    "forge": {
+     "cost": 5,
+     "gift": "",
+     "sig": "53|-|-|monkey+raccoon|-|bomb|-"
+    },
+    "time": 60
+   },
+   "proof": {
+    "medium": {
+     "t": 41.4,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 33.3,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "easy": {
+     "t": 37,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 25,
+   "id": 136,
+   "gap": true
+  },
+  {
+   "n": 26,
+   "id": 137,
+   "alt": 1,
+   "spec": {
+    "base": 18,
+    "name": "Frozen Chameleon 137",
+    "rule": "freeze",
+    "cast": [
+     "chameleon"
+    ],
+    "mods": [
+     "thunder"
+    ],
+    "eggs": 5,
+    "target": 4,
+    "set": {
+     "theme": "farm",
+     "rogue": [
+      {
+       "k": "bomb"
+      }
+     ],
+     "lend": "bomb",
+     "chickEggs": [
+      {
+       "kind": "glow",
+       "hatched": true
+      }
+     ]
+    },
+    "forge": {
+     "cost": 5,
+     "gift": "chick",
+     "sig": "18|-|freeze|chameleon|thunder|bomb|-|chick:glow"
+    },
+    "time": 85
+   },
+   "proof": {
+    "medium": {
+     "t": 57.9,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "hard": {
+     "t": 33.6,
+     "saved": 5,
+     "total": 5,
+     "depth2": false
+    },
+    "easy": {
+     "t": 51.1,
+     "saved": 4,
+     "total": 5,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 27,
+   "id": 138,
+   "gap": true
+  },
+  {
+   "n": 28,
+   "id": 139,
+   "alt": 2,
+   "spec": {
+    "base": 70,
+    "name": "Wild Rat 139",
+    "rule": "",
+    "cast": [
+     "rats",
+     "monkey"
+    ],
+    "mods": [],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "coop",
+     "rogue": [
+      {
+       "k": "tornado"
+      }
+     ],
+     "lend": "tornado"
+    },
+    "forge": {
+     "cost": 4,
+     "gift": "",
+     "sig": "70|-|-|monkey+rats|-|tornado|-"
+    },
+    "time": 60
+   },
+   "proof": {
+    "medium": {
+     "t": 39.7,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 48.9,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 44,
+     "saved": 3,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  },
+  {
+   "n": 29,
+   "id": 140,
+   "gap": true
+  },
+  {
+   "n": 30,
+   "id": 141,
+   "alt": 1,
+   "spec": {
+    "base": 53,
+    "name": "Wild Serpent 141",
+    "rule": "",
+    "cast": [
+     "snake",
+     "frog"
+    ],
+    "mods": [],
+    "eggs": 3,
+    "target": 2,
+    "set": {
+     "theme": "jungle",
+     "rogue": [
+      {
+       "k": "tornado"
+      }
+     ],
+     "lend": "tornado",
+     "chickEggs": [
+      {
+       "kind": "pick",
+       "hatched": true
+      }
+     ]
+    },
+    "creep": [
+     [
+      2,
+      {
+       "len": 22,
+       "v": 0.32,
+       "rest": 1.6,
+       "delay": 3
+      }
+     ]
+    ],
+    "forge": {
+     "cost": 5,
+     "gift": "chick",
+     "sig": "53|-|-|frog+snake|-|tornado|c|chick:pick"
+    },
+    "time": 55
+   },
+   "proof": {
+    "medium": {
+     "t": 38.1,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "hard": {
+     "t": 32.6,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    },
+    "easy": {
+     "t": 74.8,
+     "saved": 2,
+     "total": 3,
+     "depth2": false
+    }
+   }
+  }
+ ]
+}
