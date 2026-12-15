@@ -41,7 +41,7 @@ import { ALLY_DEMOS } from './data/ally-demos.js';
 import { createWeather } from './render/weather.js';
 import * as E from './economy.js';
 import * as SALE from './sales.js'; // 2026-12-04 the sale calendar (from the date alone, the same for everyone)
-import ads, { SKIP_COINS, PREMIUM_SKU } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
+import ads, { SKIP_COINS, PREMIUM_SKU, INTER } from './ads.js'; // 2026-11-15: rewarded/interstitial policy; 2026-11-16: every in-app product
 import { setCastWear } from './render/castwear.js';
 import { SHELF, drawCompare, drawCompareFab, compareOk, drawGoalRing, drawStore, drawCoin, drawCoinRich, drawBoosterStrip, stripHeadH, drawChest, drawGlassEgg, storeItem, drawOfferArt, drawBoosterIcon, drawSkinPreview, drawHenSkinPreview, iapRows, iapValueLine, drawIapBanner, drawCoopHero, coopHeroOf, drawPart, drawItemArt, PROMISE, valueBadge, STAGE_TABS, drawDial as shopDial, carStep as dialStep } from './ui/store.js';
 import * as GL from './goals.js'; // 2026-11-20: the three star goals of each level
@@ -1769,7 +1769,7 @@ function backPress() {
     press('leave:go'); return true;
   }
   if (modalOpen()) { // a sheet closes first
-    if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
+    if (G.bonusAsk) press('bb:no'); else if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.swapAsk) press('sw:no');
     else if (G.detail) press('dt:close'); // (a pay page opened from an offer, Home or Settings: back to that page)
@@ -2266,6 +2266,8 @@ async function press(id) {
       G.ageAsk = false; G.ageLater = true; // asked again next launch
       break;
     case 'sw:no': G.swapAsk = null; break;
+    case 'bb:go': bonusChoose(true); break;
+    case 'bb:no': bonusChoose(false); break;
     case 'sw:yes': { // 2026-12-15 one booster held -> a few coins (economy.js SWAP), under the Mint's day ceiling
       const A = G.swapAsk; G.swapAsk = null; if (!A || !(swapsLeft() > 0)) break;
       const w = E.useBooster(save.wallet, A.id); if (!w) break;
@@ -2943,6 +2945,7 @@ async function breakThen(fn, info = {}) {
   if (webBreaks()) { G.webBreak = true; fn(); return; }
   const I = breakInfo(info);
   BR.why(save, 'break', null, 'ad break: ' + ads.breakWhy({ ...I, pending: 1 }));
+  if (G.li >= 0 && ads.breakDue({ ...I, pending: 1 }) && ads.bonusTurn(I)) { await bonusBreakThen(fn, I); return; } // 2026-12-15: every 2nd break is a bonus break
   // 2026-12-08 ad breaks are on (ads.js INTER): when one is due, a short "Ad break" card first (BREAK_LEAD s), so it
   // never jumps at the player; then the ad; then what the tap was for
   if (ads.breakDue({ ...I, pending: 1 })) { G.breakCard = { t0: G.t }; audio.play('hud_pop', { vol: 0.6 }); await new Promise((r) => setTimeout(r, BREAK_LEAD * 1000)); }
@@ -2956,6 +2959,59 @@ async function breakThen(fn, info = {}) {
   if (shown === true && !G.noAdsCard) shopPushArm('ad'); // 2026-12-15 (mykee: "users must visit the shop ... right after a hard level or after an ad")
 }
 const BREAK_LEAD = 1.1;
+// 2026-12-15 (mykee 13:46: "swap some of the interstitials with rewarded interstitials ... take the shop, the coin engine
+// and the level engine into account"): THE BONUS BREAK. Its card says what it gives (a booster lent for the next level,
+// never coins: the coin budget stays as proven), counts 5 s, and offers No thanks (Google's rule for rewarded
+// interstitials: an intro with a way out before it plays). Watched to the end: the booster flies to the next level's
+// chip. No thanks or closed early: nothing given, no ad, and the next plain break comes on the usual pace.
+function bonusPick() {
+  const n = ((save.adb && save.adb.all) | 0), Lv = nextLv();
+  return fitBoost(E.bonusChest(n + (Lv ? Lv.id : 0)).booster, Lv);
+}
+async function bonusBreakThen(fn, I) {
+  const id = bonusPick();
+  const watch = await new Promise((res) => { G.bonusAsk = { t0: G.t, id, res }; audio.play('ui_open'); });
+  G.bonusAsk = null;
+  if (watch) { G.adBusy = true; G.adVis = 0; portal.gameplayStop(); }
+  let got = false;
+  try { got = await ads.bonusBreak(I, watch); } catch (_) { got = false; }
+  G.adBusy = false;
+  fn();
+  BR.why(save, 'break', null, 'bonus break: ' + (watch ? (got ? 'watched, lent ' + id : 'not finished') : 'no thanks'));
+  if (got) {
+    lend(id); persist();
+    startGot({ name: E.BOOSTERS[id].name, art: 'boost:' + id, what: E.BOOSTERS[id].line, items: [{ art: 'boost:' + id, label: '+1', lent: true }], line: NEXT_LINE });
+  }
+  if (watch && !G.noAdsCard && got) shopPushArm('ad');
+}
+function bonusChoose(watch) { const A = G.bonusAsk; if (!A || A.done) return; A.done = true; A.res(watch); }
+function drawBonusAsk() {
+  const A = G.bonusAsk, B = E.BOOSTERS[A.id], calm = save.calm, el = G.t - A.t0, lead = INTER.bonusLead || 5, left = Math.max(0, Math.ceil(lead - el));
+  if (!B) { bonusChoose(false); return; }
+  if (el >= lead) bonusChoose(true); // (the count ran out: the video plays)
+  dim(0.6);
+  stackCard('Bonus video', (s) => [
+    { h: 140 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 140 * s) => {
+      const aw = Math.min(w, h * 1.5), ax = x + (w - aw) / 2, cx = x + w / 2, cy = y + h * 0.5, R = Math.min(h * 0.42, 56 * s);
+      artGlow(ax, y, aw, h, '#fff1cf');
+      // the count: a gold ring that empties around the booster, the seconds on its badge
+      const f = clamp(el / lead, 0, 1);
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R + 8 * s, 0, TAU); ctx.lineWidth = 7 * s; ctx.strokeStyle = 'rgba(160,90,10,0.18)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, R + 8 * s, -Math.PI / 2 + TAU * f, Math.PI * 1.5); ctx.strokeStyle = '#f2a516'; ctx.lineCap = 'round'; ctx.stroke(); ctx.restore();
+      const bob = calm ? 0 : Math.sin(G.t * 2.6) * 3 * s, k = calm ? 1 : backK(clamp(el / 0.4, 0, 1));
+      ctx.save(); ctx.translate(cx, cy + bob); ctx.scale(k, k); drawBoosterIcon(ctx, A.id, 0, 0, R * 1.5, G.t); ctx.restore();
+      const bx = cx + R * 0.95, by = cy - R * 0.95, br = 17 * s;
+      ctx.save(); ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU); ctx.fillStyle = '#d8322e'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
+      ui.text(String(left), bx, by + 1 * s, { size: 19 * s, align: 'center', color: '#fff', tag: 'bb:count' });
+      ui.record({ x: ax, y, w: aw, h }, 'bb:art');
+    } },
+    lineBlock(`A free ${B.name}`, 24 * s, { color: ui.C.ink, tag: 'bb:line', gap: 10 * s }),
+    lineBlock('for your next level, after a short video', 17 * s, { color: ui.C.ink2, tag: 'bb:what', gap: 4 * s }),
+    lineBlock(`Starts in ${left} s`, 16 * s, { color: '#c0392b', tag: 'bb:why', gap: 8 * s }),
+    { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('bb:go', 'Watch now', x, y, w, 58 * s, { kind: 'ad', ad: true, shimmer: !calm, size: 21 * s }) },
+    { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('bb:no', 'No thanks', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
+  ], { ribbon: '#e8a020', twoCol: true, mid: false });
+}
 const VID_CARD = { n: 4, lead: 2.2 }; // the "a short video" card: before a player's first 4 videos, 2.2 s (enough to read three short lines)
 // what the break rules read: the road's progress (a level outside the road counts the road's), a loss or a losing streak, the videos watched today
 function breakInfo(info = {}) {
@@ -3303,7 +3359,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.swapAsk || G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!(G.bonusAsk || G.swapAsk || G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3312,7 +3368,8 @@ function drawModals() {
   const pk = xfPopK(); // 0.8.19: every pop-up pops up (xfPopK)
   if (pk !== 1) { XF.pop = true; ctx.save(); ctx.translate(ui.A.cx, ui.A.cy); ctx.scale(pk, pk); ctx.translate(-ui.A.cx, -ui.A.cy); }
   try {
-    if (G.got) { if (G.party) drawParty(true); drawGot(); } // the coins' reveal runs over the unlock party's stage
+    if (G.bonusAsk) drawBonusAsk();
+    else if (G.got) { if (G.party) drawParty(true); drawGot(); } // the coins' reveal runs over the unlock party's stage
     else if (G.party) drawParty();
     else if (G.parent) drawParentCheck();
     else if (G.waitList) drawWaitList();
@@ -10821,7 +10878,7 @@ const XF = { cv: null, cx: null, scr: null, ov: 0, mod: '', tab: '', mT0: -9, po
 const XF_DEPTH = { title: 0, levels: 1, intro: 2, play: 3, pause: 4, win: 4, fail: 4 };
 function xfModal() {
   if (!modalOpen()) return '';
-  return G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.swapAsk ? 'swap' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
+  return G.bonusAsk ? 'bonus' : G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.swapAsk ? 'swap' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
 }
 function xfModalBox() { // the pop-up just drawn: where its content is (drawModals starts the frame's records afresh, so they are all its own)
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;

@@ -97,6 +97,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void booted() { runOnUiThread(new Runnable() { @Override public void run() { if (money != null) money.start(); } }); }
         @JavascriptInterface public void showRewarded(String tag, String id) { if (money != null) money.showRewarded(tag, id); }
         @JavascriptInterface public void showInterstitial(String id) { if (money != null) money.showInterstitial(id); }
+        @JavascriptInterface public void showBonusBreak(String id) { if (money != null) money.showBonusBreak(id); }
+        @JavascriptInterface public boolean bonusReady() { return money != null && money.bonusReady(); }
         @JavascriptInterface public void buy(String sku, String id) { if (money != null) money.buy(sku, id); }
         @JavascriptInterface public void restorePurchases() { if (money != null) money.restore(); }
         /**

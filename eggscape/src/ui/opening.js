@@ -163,6 +163,13 @@ export function createOpening(env) {
     clock = anim(ring, hs, { duration: ms });
     anim(cam, zs, { duration: ms });
     if (ring) anim(ring.querySelector('#spRim'), [{ opacity: 1 }, { opacity: 0.85, offset: 0.55 }, { opacity: 0 }], { duration: ms });
+    // 2026-12-15 (mykee 13:44: "rather than a static sunrise ... show a transition ... would it feel laggy or stuck?"): the
+    // sun stays still while the game is read (a busy phone stutters anything that moves then: 0.8.24-0.8.27), and comes alive
+    // only now, with the circle: its beams turn (the two rings opposite ways), its glow swells. Transforms only, on the
+    // same frame-held clock as the circle (paused and stepped below), so they move exactly with it and never ahead.
+    { const turn = (el, deg) => anim(el, [{ transform: 'rotate(0deg)' }, { transform: `rotate(${deg}deg)` }], { duration: ms, easing: 'cubic-bezier(0.3, 0.6, 0.4, 1)' });
+      turn($('spBeams'), 38); turn($('spThin'), -26);
+      anim($('spGlow'), [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.4)', opacity: 1, offset: 0.6 }, { transform: 'scale(1.55)', opacity: 0.85 }], { duration: ms, easing: 'ease-out' }); }
     if (clock) clock.onfinish = end; else end();
     for (const a of all) { try { a.pause(); a.currentTime = 0; } catch (e) { /* it plays on its own clock */ } }
     stepped = true; prog = 0; fT = null; fN = 0;

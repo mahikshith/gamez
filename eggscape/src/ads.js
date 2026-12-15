@@ -69,7 +69,13 @@ export const SKIP_COINS = SKIP_PRICE; // 0.8.19: economy.js decides it (near a m
 // World 2 also its 12th). Same rules as level 7: the "Ad break" card first, never after a loss, none for payers, the day and
 // sitting caps hold; a replay is paced as usual.
 const breakPoints = () => { const at = [7]; for (let w = 0; w < WORLD_N; w++) { const f = firstOf(w), n = sizeOf(w); for (const k of w === 0 ? [11] : n >= 14 ? [2, 6, 11] : [2, 6]) if (f + k <= ROAD_N) at.push(f + k); } return at; };
-export const INTER = { on: true, from: 5, at: breakPoints(), gapS: 100, levels: 2, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 2, gapS: 100 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
+// 2026-12-15 13:46 (mykee: "swap some of the interstitials with rewarded interstitials ... take the shop, the coin engine and
+// the level engine into account"): every bonusEvery-th break is a BONUS BREAK (a rewarded interstitial) when one is loaded:
+// the game's own card first (what it gives, a 5 s count, No thanks), then the video; watched to the end it lends a booster
+// for the next level (never coins: the Mint's coin budget stays as proven, and a lent booster is gone after one try, so it
+// shows the player what boosters do without leaving him rich). No thanks costs nothing and shows no ad; the break pace is
+// not reset, so the next plain break comes on the usual pace (fewer ads lost).
+export const INTER = { on: true, from: 5, at: breakPoints(), bonusEvery: 2, bonusLead: 5, gapS: 100, levels: 2, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 2, gapS: 100 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
 
 const st = { busy: false, lastInter: Date.now(), sinceInter: 0, sessN: 0, lastEnd: Date.now(), lastVideo: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};
@@ -133,7 +139,7 @@ function callNative(fn, ...args) {
   const b = bridge();
   if (!b || typeof b[fn] !== 'function') return Promise.resolve(false);
   const id = 'r' + ++st.seq;
-  const ad = fn === 'showRewarded' || fn === 'showInterstitial';
+  const ad = fn === 'showRewarded' || fn === 'showInterstitial' || fn === 'showBonusBreak';
   return new Promise((resolve) => {
     st.pending.set(id, resolve);
     if (ad) st.adWait.add(id);
@@ -221,6 +227,28 @@ export const ads = {
     try { if (await callNative('showInterstitial')) { this.noteBreak(info.levelId); shown = true; } } catch (_) { /* fail open */ }
     st.busy = false;
     return shown; // (2026-12-05: the chip after a break, main.js breakChip)
+  },
+  // 2026-12-15 is this due break a bonus break? (every INTER.bonusEvery-th break, a bonus video loaded; not in co-op)
+  bonusTurn(info = {}) {
+    if (info.coop || !(INTER.bonusEvery > 0)) return false;
+    if ((((save && save.adb && save.adb.all) | 0) + 1) % INTER.bonusEvery !== 0) return false;
+    const b = bridge();
+    if (!b) return devBreaks();
+    try { return typeof b.bonusReady === 'function' && b.bonusReady() === true; } catch (_) { return false; }
+  },
+  // the bonus break itself (watch: the player let the card run or tapped Watch). True when the video was watched to the
+  // end (the reward is the game's to give). No thanks: the level counts toward the pace, no ad, no break noted.
+  async bonusBreak(info = {}, watch = true) {
+    this.sitting(); st.lastEnd = Date.now(); st.sinceInter++; st.sinceBonus++;
+    if (!watch) { if (save && INTER.at.includes(info.levelId)) { save.adAt = { ...(save.adAt || {}), [info.levelId]: 1 }; persist(); } return false; } // (a fixed point the player said No thanks to is used up all the same)
+    const b = bridge();
+    if (!b) { await new Promise((r) => setTimeout(r, 600)); this.noteBreak(info.levelId); st.devShown = (st.devShown | 0) + 1; return true; } // (dev ?breaks=1 stand-in)
+    st.busy = true;
+    let ok = false;
+    try { ok = await callNative('showBonusBreak'); } catch (_) { ok = false; }
+    st.busy = false;
+    if (ok) this.noteBreak(info.levelId);
+    return ok;
   },
   // is an ad break due now (the app; a loaded one where the shell can tell)? info as between's, counted BEFORE between()
   breakDue(info = {}) { return this.breakWhy(info) === 'due'; },

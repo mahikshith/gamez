@@ -26,6 +26,8 @@ import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd;
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.UserMessagingPlatform;
@@ -64,6 +66,8 @@ import java.util.Set;
  */
 public class Monetization {
     static final String REWARDED_UNIT = "ca-app-pub-3940256099942544/5224354917"; // TEST id
+    // 2026-12-15 (mykee 13:46): the bonus break, a rewarded interstitial (the game shows its own intro card with No thanks first)
+    static final String REWARDED_INTER_UNIT = "ca-app-pub-3940256099942544/5354046379"; // TEST id
     static final String INTERSTITIAL_UNIT = "ca-app-pub-3940256099942544/8691691433"; // TEST id: Google's VIDEO interstitial (2026-12-15: the still-picture test id 1033173712 made every break look like a banner; the real unit: AdMob ad type Video)
     static final String PREMIUM_SKU = "eggscape_premium";
     /** bought again and again: consumed after the grant (keep in sync with IAP in src/economy.js) */
@@ -86,6 +90,8 @@ public class Monetization {
     private final WebView web;
     private volatile RewardedAd rewarded; // read from the JS bridge thread too (adReady)
     private InterstitialAd interstitial;
+    private RewardedInterstitialAd bonus;
+    private boolean loadingBonus;
     private volatile boolean loadingRewarded;
     private boolean loadingInterstitial;
     private long lastRewardedTry;
@@ -148,7 +154,7 @@ public class Monetization {
             try {
                 // a child-safe player (the game's age question) keeps child-directed ad requests from the very first ad
                 applyChildSafe(child);
-                MobileAds.initialize(act, status -> act.runOnUiThread(() -> { adsUp = true; loadRewarded(); loadInterstitial(); }));
+                MobileAds.initialize(act, status -> act.runOnUiThread(() -> { adsUp = true; loadRewarded(); loadInterstitial(); loadBonus(); }));
             } catch (Throwable t) { /* ads are optional: the game still runs */ }
         }, "egg-ads-init").start();
     }
@@ -187,7 +193,7 @@ public class Monetization {
                 applyChildSafe(on);
                 // ads already loaded were requested without the tag: drop them and load new ones
                 rewarded = null; interstitial = null;
-                loadRewarded(); loadInterstitial();
+                loadRewarded(); loadInterstitial(); loadBonus();
             } catch (Throwable t) { /* ads are optional */ }
         });
     }
@@ -216,6 +222,38 @@ public class Monetization {
         if (!adsUp) return false;
         if (interstitial == null && !loadingInterstitial) loadInterstitial();
         return interstitial != null;
+    }
+
+    /** 2026-12-15 a bonus break (rewarded interstitial) is loaded */
+    boolean bonusReady() {
+        if (!adsUp) return false;
+        if (bonus == null && !loadingBonus) loadBonus();
+        return bonus != null;
+    }
+
+    private void loadBonus() {
+        if (!adsUp || bonus != null || loadingBonus) return;
+        loadingBonus = true;
+        act.runOnUiThread(() -> RewardedInterstitialAd.load(act, REWARDED_INTER_UNIT, new AdRequest.Builder().build(), new RewardedInterstitialAdLoadCallback() {
+            @Override public void onAdLoaded(@NonNull RewardedInterstitialAd ad) { bonus = ad; loadingBonus = false; }
+            @Override public void onAdFailedToLoad(@NonNull LoadAdError e) { bonus = null; loadingBonus = false; }
+        }));
+    }
+
+    /** the bonus break: answers true only when Google reported the reward (watched to the end) */
+    void showBonusBreak(String id) {
+        act.runOnUiThread(() -> {
+            RewardedInterstitialAd ad = bonus;
+            if (ad == null) { adResult(id, false); loadBonus(); return; }
+            bonus = null;
+            final boolean[] earned = { false };
+            showingId = id; showingOk = earned;
+            ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override public void onAdDismissedFullScreenContent() { adDone(id, earned[0]); loadBonus(); }
+                @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError e) { adDone(id, false); loadBonus(); }
+            });
+            ad.show(act, reward -> earned[0] = true);
+        });
     }
 
     private void loadRewarded() {
@@ -259,7 +297,7 @@ public class Monetization {
             if (!id.equals(showingId)) return;
             boolean ok = showingOk != null && showingOk[0];
             adDone(id, ok);
-            loadRewarded(); loadInterstitial();
+            loadRewarded(); loadInterstitial(); loadBonus();
         }, 1500);
     }
 
