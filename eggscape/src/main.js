@@ -4418,6 +4418,9 @@ function payChickSpots(n, cx, floor, w, h) {
 // the cast pops in), henDX (the hen's walk-in offset), henMood, chickK (i => 0..1 pop), lockA (i => lock state or null) }
 // frame818 (owner: frameless pages): the pay page and the party are one warm scene edge to edge, the sunburst centred on
 // the cast, deepening to amber at the screen's edges and its foot, so the cream tiles and the buttons float on it
+// the money sky's two ends: [stop, ruby, amber gold]
+const PAY_SKY = [[0, '#ff6f8e', '#ffe39a'], [0.2, '#e0264e', '#f7a92e'], [0.58, '#9c0a2c', '#c8620a'], [1, '#3e0212', '#5e2204']];
+const mixHex = (a, b, k) => { const p = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16), c = (i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k); return `rgb(${c(0)},${c(1)},${c(2)})`; };
 function payScene(cx, cy, a = 1) {
   const calm = save.calm, R = Math.hypot(Math.max(cx, W_ - cx), Math.max(cy, H_ - cy));
   ctx.save(); ctx.globalAlpha *= a;
@@ -4426,9 +4429,13 @@ function payScene(cx, cy, a = 1) {
   // users will not notice the coins falling"; 13:38: "do not use the blue color, it looks cheap ... always use a rich color
   // that grabs the user attention"): the money pages stand on a ruby-to-crimson velvet (gold on red, the jackpot's colours),
   // so every gold coin (the rain, the pyramids, the storm) reads against it. The light in the middle is a hot rose-pink.
-  g.addColorStop(0, '#ff6f8e'); g.addColorStop(0.2, '#e0264e'); g.addColorStop(0.58, '#9c0a2c'); g.addColorStop(1, '#3e0212');
+  // 13:43 (mykee: "rather than a static ruby ... the sunrise rotates and it transforms from ruby to gold"): as the rays turn,
+  // the sky breathes from ruby to a deep amber gold and back (14 s round). The gold end stays amber, deeper than a coin,
+  // and most of the round is red, so the coins still read. Calm: ruby, still.
+  const k = calm ? 0 : 0.5 - 0.5 * Math.cos(G.t * Math.PI * 2 / 14);
+  PAY_SKY.forEach(([at, a, b]) => g.addColorStop(at, mixHex(a, b, k)));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W_, H_);
-  CB.rays(ctx, cx, cy, R, calm ? 0.2 : G.t * 0.1, 'rgba(255,210,220,0.14)', 16, 0.5);
+  CB.rays(ctx, cx, cy, R, calm ? 0.2 : G.t * 0.12, `rgba(255,${Math.round(210 + 30 * k)},${Math.round(220 - 60 * k)},${0.14 + 0.04 * k})`, 16, 0.5);
   if (!PERF.low) CB.glow(ctx, cx, cy, Math.min(W_, H_) * 0.5, 0.3);
   const f = ctx.createLinearGradient(0, H_ * 0.55, 0, H_); f.addColorStop(0, 'rgba(40,0,10,0)'); f.addColorStop(1, 'rgba(40,0,10,0.5)');
   ctx.fillStyle = f; ctx.fillRect(0, H_ * 0.55, W_, H_ * 0.45);
@@ -4677,17 +4684,17 @@ function payDecoyCard(D, x, y, w, h, s) {
   ctx.save(); ctx.lineWidth = 3 * s; ctx.strokeStyle = `rgba(255,230,120,${0.7 + 0.3 * beat})`; ctx.shadowColor = '#ffd34a'; ctx.shadowBlur = calm ? 0 : 6 * s + 18 * s * beat;
   ui.roundRect(x + 1.5 * s, y + 1.5 * s, w - 3 * s, h - 3 * s, 19 * s); ctx.stroke(); ctx.restore();
   // the art on the left, swelling on the beat
-  const as = h * 0.86, ax = x + 12 * s + as / 2, ay = y + h / 2, k = 1 + 0.05 * beat;
+  const as = h * 0.8, ax = x + 16 * s + as / 2, ay = y + h / 2, k = 1 + 0.05 * beat;
   ctx.save(); ctx.translate(ax, ay); ctx.scale(k, k); CB.glow(ctx, 0, 0, as * 0.55, 0.5 + 0.3 * beat); drawOfferArt(ctx, D.art, 0, 0, as, t, save.wallet); ctx.restore();
   ui.record({ x: ax - as / 2, y: ay - as / 2, w: as, h: as }, 'pay:decoy:art');
   const br = D.times >= 2 ? Math.min(30 * s, h * 0.3) : 0, tx = ax + as / 2 + 10 * s, tw = x + w - tx - (br ? br * 2 + 8 * s : 30 * s);
   // the head as a gold tag, then the name, then the two lines
-  const hs = 15 * s, hw = Math.min(tw, ui.measure(D.head, hs) + 20 * s), hy = y + 10 * s;
+  const hs = 15 * s, hw = Math.min(tw, ui.measure(D.head, hs) + 20 * s), hy = y + 14 * s;
   ui.roundRect(tx, hy, hw, 24 * s, 12 * s); ctx.fillStyle = '#ffd34a'; ctx.fill();
   ui.text(D.head, tx + hw / 2, hy + 12.5 * s, { size: hs, align: 'center', color: '#6a2a00', maxW: hw - 10 * s, tag: 'pay:decoy:head' });
-  ui.text(D.name, tx, y + h * 0.5, { size: 22 * s, maxW: tw, color: '#fff', stroke: 'rgba(60,10,40,0.85)', strokeW: 4 * s, tag: 'pay:decoy:name' });
-  ui.text(D.l1, tx, y + h * 0.5 + 23 * s, { size: 15 * s, maxW: tw, color: '#fff3c4', stroke: 'rgba(60,10,40,0.7)', strokeW: 3 * s, tag: 'pay:decoy:l1' });
-  ui.text(D.l2, tx, y + h * 0.5 + 42 * s, { size: 15 * s, maxW: tw, color: '#fff', stroke: 'rgba(60,10,40,0.7)', strokeW: 3 * s, tag: 'pay:decoy:l2' });
+  ui.text(D.name, tx, y + h * 0.47, { size: 22 * s, maxW: tw, color: '#fff', stroke: 'rgba(60,10,40,0.85)', strokeW: 4 * s, tag: 'pay:decoy:name' });
+  ui.text(D.l1, tx, y + h * 0.47 + 26 * s, { size: 15 * s, maxW: tw, color: '#fff3c4', stroke: 'rgba(60,10,40,0.7)', strokeW: 3 * s, tag: 'pay:decoy:l1' });
+  ui.text(D.l2, tx, y + h * 0.47 + 47 * s, { size: 15 * s, maxW: tw, color: '#fff', stroke: 'rgba(60,10,40,0.7)', strokeW: 3 * s, tag: 'pay:decoy:l2' });
   if (br) valueBadge(ui, ctx, D.times, x + w - br - 8 * s, y + h / 2 - 4 * s, br, s, t, 'pay:decoy:value', 'btn:pay:up:' + D.sku);
   else { ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; const cx = x + w - 18 * s + (calm ? 0 : Math.sin(t * 3.4) * 2 * s), cy = y + h / 2;
     ctx.beginPath(); ctx.moveTo(cx - 5 * s, cy - 9 * s); ctx.lineTo(cx + 4 * s, cy); ctx.lineTo(cx - 5 * s, cy + 9 * s); ctx.stroke(); ctx.restore(); }
@@ -4706,8 +4713,11 @@ function drawIapSheet(sku) {
   // the column(s): portrait stacks stage, tiles, button; landscape puts the stage left and the rest right
   const RX = wide ? X + W - Math.min(440 * s, (W - 18 * s) / 2) : X, RW = wide ? X + W - RX : W;
   const cols = wide ? (tiles.length === 4 ? 4 : 3) : tiles.length === 4 ? 2 : 3, rows = tiles.length ? Math.ceil(tiles.length / cols) : 0, tw = (RW - (cols - 1) * gT) / cols;
-  const dec = payDecoy(sku), up = can && !dec ? payUpsell(sku) : null, upH = dec ? 112 * s : up ? 64 * s : 0; // 12-14: "for a dollar more" on the smaller packs; 12-15: the coin packs' same-price bundle
-  const fixedB = btnH + (noteH ? 8 * s + noteH : 0) + (upH ? 10 * s + upH : 0) + 4 * s + notH; // the button, its quiet line, the step up, Not now
+  const dec = payDecoy(sku), up = can && !dec ? payUpsell(sku) : null, upH = dec ? 128 * s : up ? 68 * s : 0; // 12-14: "for a dollar more" on the smaller packs; 12-15: the coin packs' same-price bundle
+  // 12-15 (mykee 13:39: "add a bit of space between Get it and Not now ... the Whole Coop banner looks congested ... make it
+  // equally spacious ... the same across all the things"): the button, the card under it and Not now stand gB apart, evenly
+  const gB = 18 * s;
+  const fixedB = btnH + (noteH ? 6 * s + noteH : 0) + (upH ? gB + upH : 0) + gB + notH; // the button, its quiet line, the step up, Not now
   const minG = [12 * s, 14 * s, 30 * s, 6 * s]; // header-stage, stage-tiles, tiles-button (the sticker's room), Not now-bottom
   let th = tiles.length ? clamp(tw * (cols === 2 ? 0.5 : 0.82), 76 * s, 118 * s) : 0;
   const amtH = amt ? 70 * s : 0;
@@ -4733,10 +4743,11 @@ function drawIapSheet(sku) {
   // 12-15 (mykee 13:36: "when they click on the kit itself, the coins should keep falling"): every money page rains coins
   // over the whole screen, in two depths, behind the cast and the buttons (none in Calm or on Low quality)
   if (!calm && !PERF.low && (P.coins || P.bank)) { const big = STORM_BIG.has(sku) || (P.coins || 0) >= 8000; rainLayer(G.t, big ? 26 : 14, 0.55, 9 * ui.u, 0.6, 3, true); rainLayer(G.t, big ? 14 : 8, 0.9, 15 * ui.u, 0.95, 11, true); }
+  payStage(sku, stage.x, stage.y, stage.w, stage.h, s, { age, bare: true });
+  // (12-15: the header after the stage, so a coin the stage's shower throws up never crosses the title)
   ui.button('dt:close', '', X, Pb.y, Pb.h, Pb.h, { kind: 'hud', icon: xIcon, iconS: 1.15, round: Pb.h / 2 });
   { const rw = Math.min(ui.measure(P.name, 25 * s) + 56 * s, W - 2 * (Pb.h + 26 * s));
     ui.ribbon(P.name, A.cx, Pb.y + 2 * s, rw, Pb.h - 6 * s, { s, color: payHero(sku) ? '#d89a1c' : '#8a5ad8', size: Math.min(25 * s, 25 * s * (rw - 30 * s) / ui.measure(P.name, 25 * s)), tag: 'card:title' }); }
-  payStage(sku, stage.x, stage.y, stage.w, stage.h, s, { age, bare: true });
   let y = Y0;
   const popIn = (d, cx, cy, draw) => { const k = calm ? 1 : backK((age - d) / 0.34); if (k <= 0.01) return; ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); draw(); ctx.restore(); };
   if (rows) {
@@ -4758,10 +4769,10 @@ function drawIapSheet(sku) {
   y += gaps[2];
   popIn(0.36, RX + RW / 2, y + btnH / 2, () => payBuy(sku, RX, y, RW, btnH, s, can, price));
   y += btnH;
-  if (noteH) { y += 8 * s; ui.text(note, RX + RW / 2, y + noteH / 2, { size: 15 * s, align: 'center', color: '#fff6e0', stroke: 'rgba(110,44,0,0.85)', strokeW: 3.5 * s, maxW: RW, tag: 'pay:once' }); y += noteH; }
-  if (upH) { y += 10 * s; const uy = y; popIn(0.5, RX + RW / 2, uy + upH / 2, () => (dec ? payDecoyCard(dec, RX, uy, RW, upH, s) : payUpStrip(up, RX, uy, RW, upH, s, age))); y += upH; }
+  if (noteH) { y += 6 * s; ui.text(note, RX + RW / 2, y + noteH / 2, { size: 15 * s, align: 'center', color: '#fff6e0', stroke: 'rgba(110,44,0,0.85)', strokeW: 3.5 * s, maxW: RW, tag: 'pay:once' }); y += noteH; }
+  if (upH) { y += gB; const uy = y; popIn(0.5, RX + RW / 2, uy + upH / 2, () => (dec ? payDecoyCard(dec, RX, uy, RW, upH, s) : payUpStrip(up, RX, uy, RW, upH, s, age))); y += upH; }
   if (dec && !calm && age > 2.2) { const hk = ((age - 2.2) % 7); if (hk < 2.4) tapHand(RX + 12 * s + upH * 0.5, y - upH * 0.42, Math.min(54 * s, upH * 0.5), -0.35, G.t - hk); } // (a ghost finger on it now and then)
-  y += 4 * s;
+  y += gB;
   ui.button('dt:close', 'Not now', RX, y, RW, notH, { kind: 'tertiary', size: 19 * s }); // (frame818: the same cream button as every page's Not now)
 }
 
