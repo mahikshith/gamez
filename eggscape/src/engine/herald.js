@@ -115,7 +115,7 @@ export const LEAN = {
 // 2026-12-08 each part of the day its own kind of note: breakfast the chest, the spin and today's deal; lunch a quick
 // level; the evening co-op, the looks and Christmas
 export const PART_LEAN = {
-  morning: { daily: 50, spin: 25, deal: 22, sale: 15, charge: 15, videos: 10 },
+  morning: { daily: 50, ally: 24, spin: 25, deal: 22, sale: 15, charge: 15, videos: 10 },
   lunch: { next: 30, flame: 25, boss: 15, spin1: 15, helper: 15, near: 15, newbie: 10 },
   evening: { coop: 35, xmas: 22, afford: 22, deal: 12, world: 15, chest1: 15, quest: 10, sale: 10 },
 };
@@ -229,6 +229,13 @@ export const CATALOGUE = [
     V('r1', 'real', (c, at) => { const p = pouchSoon(c, at) || { name: 'booster', exp: at + 2 * HOUR }; return [`Your free ${str(p.name, 24)} runs out soon`, `${inHours(p.exp - at)} left to use it. Come and play.`]; }),
     V('c1', 'cheeky', (c, at) => { const p = pouchSoon(c, at) || { name: 'booster', exp: at + 2 * HOUR }; return [`Your ${str(p.name, 24)} is packing its bags`, `It leaves in ${inHours(p.exp - at)}. Use it on a level first.`]; }),
     V('p1', 'progress', (c, at) => { const p = pouchSoon(c, at) || { name: 'booster', exp: at + 2 * HOUR }; return [`${inHours(p.exp - at)} left on your free ${str(p.name, 24)}`, 'After that it is gone. One level is enough to use it.']; }),
+  ] },
+  // 2026-12-16 (mykee 07:26: "when it activates, send a notification that the rooster is back"): the farm friends rested
+  // after the day's free help was used (c.allyRest: that day); the next day they are back, and the note says so.
+  { id: 'ally', kind: 'gift', pri: 78, cool: 44, land: 'level', pic: 'level', when: (c, at) => !!c.allyRest && dayOf(at) !== c.allyRest, vars: [
+    V('r1', 'real', ['Papa Rooster is back', 'He had a good nap. He is ready to help you again.']),
+    V('c1', 'cheeky', ['Papa Rooster woke up', 'He crowed at the sun. Twice. Now he wants to help.']),
+    V('p1', 'progress', ['Your farm friends are back', 'Papa Rooster and Mother Goose are rested and ready.']),
   ] },
   // stuck: the booster is really in the bag
   { id: 'helper', kind: 'rescue', pri: 85, cool: 70, land: 'level', pic: 'chick', when: (c) => num(c.stuck) > 0 && !!c.stuckBoost, vars: [

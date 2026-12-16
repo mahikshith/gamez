@@ -8,6 +8,7 @@ import { WONDER_LEVELS, wonderByKey } from './data/wonder-levels.js';
 import { RING_TH, TAU, clamp, lerp, wrap } from './sim/geom.js';
 import { THEMES, createBackdrop } from './themes.js';
 import { FX } from './render/fx.js';
+import { drawOrb } from './render/powers.js';
 import * as W from './render/world.js';
 import { drawHenActor } from './render/sprites.js';
 import { ICON, drawStar, drawEggIcon, tint } from './ui/ui.js';
@@ -494,6 +495,7 @@ export function createWonder(env) {
       if (e.warm > 0 && !e.chick) { ctx.save(); ctx.translate(p.x, p.y); const j = 0.02 * Math.sin(t * 40) * Math.min(1, e.warm * 2); ctx.translate(j, 0); ctx.translate(-p.x, -p.y); W.drawEgg(ctx, e, t, k); ctx.restore(); }
       else W.drawEgg(ctx, e, t, k);
     }
+    for (const ob of sim.orbs || []) if (ob.alive) { ctx.save(); ctx.translate(ob.x, ob.y); ctx.scale(1 / k, -1 / k); drawOrb(ctx, ob.type, 0, 0, 0.2 * k, t, true); ctx.restore(); } // 2026-12-16 the Thorn Mill's flames (a portal that emits orbs)
     if (sim.snakes && sim.snakes.length) { W.drawFuryMarks(ctx, sim, t, !!env.save().calm); W.drawSnakes(ctx, sim, t, k); } // 2026-12-10 Thorn Mill: a snake in a bonus vault
     if (sim.eagle) W.drawEagleAt(ctx, sim, t, k, 'front');
     fx.draw(ctx, 'front');

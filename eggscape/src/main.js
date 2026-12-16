@@ -117,6 +117,7 @@ import { drawRogues, drawRogueMarks, rogueEvent, drawTowerReach, TOWER_AVOID, to
 import { GUARD } from './sim/guard.js'; // (2026-12-14 the guards' reach, shown as he places them)
 import { drawTrailPal } from './render/trailpals.js'; // 2026-12-10 the trails' watchers: sheep and hedgehogs // 0.8.23 rogue chicks: a star trail's guardians
 import { drawRaiderHearts, drawWaveMarks, waveMarksW } from './render/guard.js'; // 0.8.23 Guard the Nest: the raiders' hearts, the wave marks
+import { drawRaccoon, raccoonPose } from './render/raccoon.js'; // 12-16 the cast on the reminder / rating pages
 import { drawStrikeWorld, strikeEvent, drawStrikeButton, drawStrikeToken, drawStrikeStage, drawStrikeChick, strikeSeat, heartbeat as beatOf } from './render/strike.js';
 import { drawPremiumBadge } from './render/premium.js'; // the premium chicks' crown // Chick Strike powers
 import { STRIKES, STRIKE, STRIKE_FROM, EGG_STRIKES } from './data/strikes.js';
@@ -471,6 +472,7 @@ function waitingCtx() {
     starsToWorld: wk > 0 ? Math.max(0, envNeed(wk) - total) : 0, nextWorld: wk > 0 ? WORLDS[wk] : '', nextBoss: nx && nx.boss && !won(nx.id) && playable(nextIdx()) ? nx.id : 0, quest: '', flame: DR.hotCount(save),
     stuck, stuckBoost: stuck && bag.length ? E.BOOSTERS[bag[0]].name : '', unlocked: save.unlocked || 1, allDone: LEVELS.every((L) => won(L.id)), newContent: false, giftOk: !earlyDays(),
     bossKind: nx && nx.boss ? String(nx.boss) : '', nextFoe: nx ? (nx.boss ? String(nx.boss) : ['monkey', 'weasel', 'snake', 'frog', 'raccoon'].find((k) => nx[k]) || '') : '', // 2026-12-05: who a cheeky note may talk as (herald.js: only when he is really there)
+    allyRest: (save.seen || {}).rooster && (save.unlocked || 1) > 5 && !helpOk() ? today() : '', // 12-16 the farm friends rest until tomorrow (the Herald's 'ally' note: "Papa Rooster is back")
     pouch: pouchNow().map((p) => ({ name: E.BOOSTERS[p.id].name, exp: p.exp })), // 2026-12-15 his free boosters' clocks (the Herald's 'pouch' note)
     ...noteDeals() };
 }
@@ -783,7 +785,7 @@ function trimPictures(level) {
 }
 if (typeof window !== 'undefined') window.__eggTrim = trimPictures;
 function backdropFor(theme, seed) {
-  if (G.coopSlot) { const b = createBackdrop(theme, seed); b.resize(W_, H_, DPR); b.setParallax(0, 0); coopOwn(b); return b; } // 0.8.25 (freed when the match ends)
+  if (G.coopSlot) return coopBackdrop(theme); // 0.8.25 (freed when the match ends)
   const key = theme.id + '|' + seed, sz = W_ + 'x' + H_ + '@' + DPR;
   let b = BD.get(key);
   if (b) BD.delete(key);
@@ -859,7 +861,7 @@ function startLevel(i, opts = {}) {
   if (G.sim.portals.some((pt) => pt.pull || Math.hypot(pt.ax - pt.bx, pt.ay - pt.by) > 0.05) && !save.seen.portalTip) {
     save.seen.portalTip = 1; G.portalTip = 1;
   }
-  G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.stkM0 = null; G.stkGainT = -9; G.chg = null; G.chgFx = null; G.chgNudge = null; G.henAt = null; TOWER_AVOID.hen = null; G.stkHint = null; G.stkHintN = 0;
+  G.introFoe = null; G.stkPick = null; G.stkWob = -9; G.stkFullT = 0; G.stkM0 = null; G.stkGainT = -9; G.chg = null; G.allyRest = null; G.chgFx = null; G.chgNudge = null; G.henAt = null; TOWER_AVOID.hen = null; G.stkHint = null; G.stkHintN = 0;
   G.golden = !!opts.golden || (i === -3 && !!G.boost.golden);
   G.adBoost = opts.adBoost || null;
   G.freeRewind = !!G.boost.rewind;
@@ -1782,7 +1784,7 @@ function backPress() {
     press('leave:go'); return true;
   }
   if (modalOpen()) { // a sheet closes first
-    if (G.bagOpen && G.screen === 'intro') press('bag:close'); else if (G.bonusAsk) press('bb:no'); else if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
+    if (G.bagOpen && G.screen === 'intro') press('bag:close'); else if (G.allyRest && G.screen === 'play') press('ally:restno'); else if (G.bonusAsk) press('bb:no'); else if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.pouchGone) press('pg:ok');
     else if (G.swapAsk) press('sw:no');
@@ -1947,6 +1949,20 @@ async function press(id) {
         if (!ok) break;
       }
       G.allyOpen = !G.allyOpen;
+      break;
+    }
+    case 'ally:rest': if (G.screen === 'play' && allyResting() && G.sim && G.sim.state === 'play') { G.allyRest = { t0: G.t }; portal.gameplayStop(); audio.play('ui_open'); buzz('tap'); BR.why(save, 'help', 'ally:rest', 'the resting farm friend tapped: his pop-up'); } break;
+    case 'ally:restpanel': break; // (a tap on the pop-up itself keeps it open)
+    case 'ally:restno': if (G.allyRest) { G.allyRest = null; audio.play('ui_back'); if (G.screen === 'play') portal.gameplayStart(); } break;
+    case 'ally:restvid': { // that one call by video, past the day's cap (the cap stays as it is for everything else)
+      if (!G.allyRest || G.screen !== 'play' || !allyResting()) break;
+      const ok = await rewarded('ally');
+      if (G.screen === 'play') portal.gameplayStart();
+      G.allyRest = null;
+      if (!ok) break;
+      G.allyAd = true; BR.why(save, 'help', 'ally:restvid', 'a resting farm friend called by video, past the day\'s cap'); persist();
+      popPrize('Farm friend', (c, x, y, S, t) => drawPart(c, 'ally', x, y, S, t), 'btn:ally', 0.3);
+      G.allyOpen = true;
       break;
     }
     case 'ally:rooster':
@@ -3020,7 +3036,7 @@ function drawBonusAsk() {
   stackCard('Bonus video', (s) => [
     { h: 140 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 140 * s) => {
       const aw = Math.min(w, h * 1.5), ax = x + (w - aw) / 2, cx = x + w / 2, cy = y + h * 0.5, R = Math.min(h * 0.42, 56 * s);
-      artGlow(ax, y, aw, h, '#fff1cf');
+      artGlow(ax, y, aw, h, '#ffd86a');
       // the count: a gold ring that empties around the booster, the seconds on its badge
       const f = clamp(el / lead, 0, 1);
       ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R + 8 * s, 0, TAU); ctx.lineWidth = 7 * s; ctx.strokeStyle = 'rgba(160,90,10,0.18)'; ctx.stroke();
@@ -3386,7 +3402,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!((G.bagOpen && G.screen === 'intro') || G.bonusAsk || G.pouchGone || G.swapAsk || G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!((G.bagOpen && G.screen === 'intro') || (G.allyRest && G.screen === 'play') || G.bonusAsk || G.pouchGone || G.swapAsk || G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3396,6 +3412,7 @@ function drawModals() {
   if (pk !== 1) { XF.pop = true; ctx.save(); ctx.translate(ui.A.cx, ui.A.cy); ctx.scale(pk, pk); ctx.translate(-ui.A.cx, -ui.A.cy); }
   try {
     if (G.bagOpen && G.screen === 'intro') drawBagPop();
+    else if (G.allyRest && G.screen === 'play') drawAllyRestPop();
     else if (G.bonusAsk) drawBonusAsk();
     else if (G.got) { if (G.party) drawParty(true); drawGot(); } // the coins' reveal runs over the unlock party's stage
     else if (G.party) drawParty();
@@ -3728,7 +3745,7 @@ function drawOffer() {
     return [
       { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => { // (0.8.21: on a tall phone the picture takes the page's spare room)
         const aw = Math.min(w, h * 1.29);
-        artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+        artGlow(x + (w - aw) / 2, y, aw, h, '#ffd86a');
         drawOfferArt(ctx, O.sku || O.item, x + w / 2, y + h / 2, Math.min(h * 0.91, aw * 0.86), G.t, save.wallet);
         ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'of:art');
       } },
@@ -3814,25 +3831,46 @@ function drawTriedBundle(n) {
   if (!B && !n.bought) { G.nudge = null; return; }
   const BB = B || n.B, age = save.calm ? 9 : G.t - (n.t0 ?? (n.t0 = G.t));
   stackCard('Everything you tried', (s, iw) => [
-    { h: 150 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 150 * s) => {
-      artGlow(x, y, w, h, '#fff6dc');
-      // 2026-12-05 (mykee: no empty space): a tall page stacks them in two rows (a pyramid: the first alone on top, big),
-      // so the items fill the room instead of one small row in the middle of it
-      const k = BB.items.length, one = Math.min(h - 40 * s, (w / k) * 1.1, 190 * s);
-      const two = k >= 2 ? Math.min((h - 2 * 40 * s) / 2, (w / Math.ceil(k / 2 + 0.5)) * 1.05, 230 * s) : 0, rowsN = two > one * 1.25 ? 2 : 1;
-      const ah = rowsN === 2 ? two : one, rowH = ah + 40 * s, top0 = y + (h - rowsN * rowH) / 2 + 4 * s;
-      const n1 = rowsN === 2 ? Math.max(1, Math.floor(k / 2)) : k, place = (i) => { const r = i < n1 ? 0 : 1, inRow = r ? k - n1 : n1, j = r ? i - n1 : i, cw0 = w / inRow; return { cx: x + cw0 * (j + 0.5), top: top0 + r * rowH, cw: cw0 }; };
-      ctx.save(); ctx.globalAlpha *= 0.5; sunburst(x + w / 2, y + h / 2, Math.min(w, h) * 0.62, 'rgba(255,214,120,0.22)', 12); ctx.restore(); // (the reveal's own light behind them)
-      BB.items.forEach((it, i) => {
-        const { cx, top, cw } = place(i), cy = top + ah / 2, e = CB.backOut((age - 0.12 - i * 0.16) / 0.42);
-        if (e <= 0.01) return;
-        const bob = save.calm ? 0 : Math.sin(G.t * 2.4 + i * 1.7) * 4 * s, rot = save.calm ? 0 : Math.sin(G.t * 1.9 + i * 2.1) * 0.08;
-        ctx.save(); ctx.translate(cx, cy + ah * 0.4); ctx.rotate(rot); ctx.scale(e, e); ctx.translate(-cx, -(cy + ah * 0.4)); keyArt(it.key, cx, cy + bob, ah * 0.86); ctx.restore();
-        const tx = String(it.was), ts = 15 * s, tw = ui.measure(tx, ts), ty = top + ah + 18 * s;
-        ui.text(tx, cx, ty, { size: ts, align: 'center', maxW: cw - 6 * s, color: 'rgba(110,70,30,0.85)', tag: 'bundle:was' + i });
-        ctx.save(); ctx.strokeStyle = '#e8402e'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - tw / 2 - 3 * s, ty + ts * 0.2); ctx.lineTo(cx + tw / 2 + 3 * s, ty - ts * 0.2); ctx.stroke(); ctx.restore();
-      });
-      for (let r = 0; r < rowsN; r++) ui.record({ x, y: top0 + r * rowH, w, h: ah + 4 * s }, r ? 'nudge:art2' : 'nudge:art'); // (each row's art alone: its prices sit under it)
+    // 2026-12-16 (mykee 07:14: "this needs to be full screen ... a lot of empty space ... animate them flying around with the
+    // eggs ... a rotation animation"): the page's whole middle is a show. Each thing tried flies in from off the page and
+    // joins a slow orbit round a ruby SAVE badge (the true saving), turning as it goes, nearer ones bigger and in front,
+    // its old price struck under it; a ring of eggs tumbles round the other way, faster; rays turn behind it all.
+    // Calm: they stand still on the ring.
+    { h: 230 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 230 * s) => {
+      const calm = save.calm, k = BB.items.length, cx = x + w / 2, cy = y + h * 0.5, Rx = w * 0.34, Ry = Math.min(h * 0.32, w * 0.5), ah = Math.min(h * 0.28, w * 0.3, 170 * s);
+      artGlow(x, y, w, h, '#ffd86a');
+      ctx.save(); ctx.globalAlpha *= 0.55; sunburst(cx, cy, Math.max(w, h) * 0.6, 'rgba(255,190,80,0.28)', 14); ctx.restore();
+      const spin = calm ? 0 : age * 0.45;
+      const P = BB.items.map((it, i) => { const a = spin + (i / k) * TAU - Math.PI / 2, d = Math.sin(a); return { it, i, a, d, x: cx + Math.cos(a) * Rx, y: cy + d * Ry }; });
+      // the eggs: a ring of small ones tumbling round the other way
+      const eggs = (sk, n, R, back) => { for (let j = 0; j < n; j++) { const a = -spin * 1.7 + (j / n) * TAU, d = Math.sin(a); if ((d < 0) !== back) continue; const ex = cx + Math.cos(a) * R * 1.18, ey = cy + d * R * 0.95, z = ah * (0.26 + 0.06 * d), ea = calm ? 1 : clamp((age - 0.4 - j * 0.06) / 0.4, 0, 1); if (ea <= 0.01) continue; ctx.save(); ctx.globalAlpha *= ea * (0.75 + 0.25 * d); ctx.translate(ex, ey); ctx.rotate(calm ? 0 : G.t * 2.2 + j); drawSkinPreview(ctx, sk[j % sk.length], 0, 0, z, G.t); ctx.restore(); } };
+      const sk = BB.items.map((q) => q.key).filter((q) => q.startsWith('skin:')).map((q) => q.slice(5)); if (!sk.length) sk.push('classic', 'speckled');
+      const item = (q) => { // one thing tried: in from off the page, then on the orbit, turning
+        const e = calm ? 1 : CB.backOut((age - 0.1 - q.i * 0.18) / 0.55); if (e <= 0.01) return;
+        const fx = q.x + (1 - e) * (q.x < cx ? -w * 0.7 : w * 0.7), fy = q.y - (1 - e) * h * 0.3, z = ah * (0.82 + 0.18 * q.d), rot = calm ? 0 : Math.sin(G.t * 1.6 + q.i * 2.1) * 0.22;
+        ctx.save(); ctx.translate(fx, fy); ctx.rotate(rot); keyArt(q.it.key, 0, 0, z); ctx.restore();
+        const tx = String(q.it.was), ts = 15 * s, tw = ui.measure(tx, ts), ty = fy + z * 0.55 + 6 * s;
+        ui.roundRect(fx - tw / 2 - 9 * s, ty - ts * 0.72, tw + 18 * s, ts * 1.44, ts * 0.72); ctx.fillStyle = 'rgba(40,10,20,0.6)'; ctx.fill();
+        ui.text(tx, fx, ty, { size: ts, align: 'center', color: '#ffe9a8', tag: 'bundle:was' + q.i, noRecord: true });
+        ctx.save(); ctx.strokeStyle = '#ff4a5a'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(fx - tw / 2 - 4 * s, ty + ts * 0.25); ctx.lineTo(fx + tw / 2 + 4 * s, ty - ts * 0.25); ctx.stroke(); ctx.restore();
+      };
+      eggs(sk, 8, Rx, true);
+      P.filter((q) => q.d < 0).sort((a, b2) => a.d - b2.d).forEach(item);
+      { // the SAVE badge in the middle: a ruby star burst that breathes, the saving on it
+        const bk = calm ? 1 : CB.backOut((age - 0.25) / 0.45), br = Math.min(ah * 0.62, 84 * s) * bk * (calm ? 1 : 1 + 0.04 * Math.sin(G.t * 3.2));
+        if (br > 1) {
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate(calm ? 0 : G.t * 0.25);
+          ctx.beginPath(); for (let j = 0; j < 24; j++) { const a = (j / 24) * TAU, r = j % 2 ? br * 0.84 : br; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath();
+          const g = ctx.createRadialGradient(0, -br * 0.3, br * 0.1, 0, 0, br); g.addColorStop(0, '#ff5a78'); g.addColorStop(1, '#8a0a2c'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 3 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+          ctx.restore();
+          ui.text('SAVE', cx, cy - br * 0.26, { size: br * 0.28, align: 'center', color: '#ffe9a8', stroke: '#4a0216', strokeW: 3 * s, tag: 'bundle:save', noRecord: true });
+          const sw2 = ui.measure(String(BB.save), br * 0.32), cr2 = br * 0.14, gx2 = cx - (sw2 + cr2 * 2 + 4 * s) / 2; drawCoin(ctx, gx2 + cr2, cy + br * 0.14, cr2, G.t);
+          ui.text(String(BB.save), gx2 + cr2 * 2 + 4 * s + sw2 / 2, cy + br * 0.15, { size: br * 0.32, align: 'center', color: '#fff', stroke: '#4a0216', strokeW: 3.5 * s, tag: 'bundle:saveN', noRecord: true });
+        }
+      }
+      P.filter((q) => q.d >= 0).sort((a, b2) => a.d - b2.d).forEach(item);
+      eggs(sk, 8, Rx, false);
+      ui.record({ x: cx - Rx - ah * 0.5, y: cy - Ry - ah * 0.5, w: 2 * Rx + ah, h: 2 * Ry + ah }, 'nudge:art');
     } },
     lineBlock(`All ${BB.items.length} for ${BB.price}: you save ${BB.save}`, 16.5 * s, { color: ui.C.ink, tag: 'bundle:line', gap: 10 * s }),
     { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:yes', String(BB.price), x, y, w, 58 * s, { kind: save.wallet.coins >= BB.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= BB.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) }) },
@@ -3897,7 +3935,7 @@ function drawNoAdsCard() {
   stackCard('No ad breaks', (s, iw) => [
     { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => {
       const aw = Math.min(w, h * 1.29);
-      artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+      artGlow(x + (w - aw) / 2, y, aw, h, '#ffd86a');
       drawOfferArt(ctx, 'eggscape_collector', x + w / 2, y + h * 0.62, Math.min(h * 0.72, aw * 0.8), G.t, save.wallet);
       const r = Math.min(h * 0.17, 27 * s), bx = x + w / 2, by = y + r * 1.1; // the struck-through video: what goes away
       ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#e7b04a'; ctx.stroke();
@@ -3940,11 +3978,11 @@ function cmpHintDraw(fr) {
 const RATECARD = { first: 10, every: 6, hours: 15, minWins: 5 };
 const RC_LOOKS = [ // (06:40: "we already have the hen juggling eggs animation right? lets reuse it": the win card's own routines, render/cheer.js)
   { hen: 'golden', act: 'juggle', ribbon: '#3cb043' },
-  { hen: 'pirate', act: 'backflip', ribbon: '#2f7fd8' },
+  { hen: 'pirate', act: 'backflip', ribbon: '#c8283f' },
   { hen: 'royal', act: 'strut', ribbon: '#8a4fd8' },
   { hen: 'santa', act: 'chicks', ribbon: '#d8433a' },
   { hen: 'firefighter', act: 'juggle', ribbon: '#e07a1a' },
-  { hen: 'diver', act: 'dance', ribbon: '#1aa3b8' },
+  { hen: 'diver', act: 'dance', ribbon: '#d0367a' },
   { hen: 'scientist', act: 'pump', ribbon: '#3b8f5a' },
   { hen: 'skier', act: 'juggle', ribbon: '#c2408a' },
 ];
@@ -3966,8 +4004,9 @@ function drawRateCard() {
   stackCard('Help Eggscape grow', (s, iw) => [
     { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => {
       const aw = Math.min(w, h * 1.29);
-      artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
-      rateAct(LK, { x: x + (w - aw) / 2, y, w: aw, h }, age);
+      artGlow(x + (w - aw) / 2, y, aw, h, '#ffd86a');
+      const cast = CAST_SHOW[(((save.rc || {}).n | 0) + 2) % CAST_SHOW.length]; // 12-16: the cast in turn (the hen's own acts one turn in six)
+      if (cast === 'hen') rateAct(LK, { x: x + (w - aw) / 2, y, w: aw, h }, age); else castShow(cast, { x: x + (w - aw) / 2, y, w: aw, h }, age);
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'rc:art');
     } },
     lineBlock('Ratings bring new players', 16.5 * s, { color: ui.C.ink, tag: 'rc:line0', gap: 10 * s }), // (12 words a page at most: test-layout WORDS)
@@ -4078,7 +4117,7 @@ function drawSpendAsk() {
   stackCard('You can get it!', (s) => [
     { h: 190 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 190 * s) => { // the thing, big and alive: the hen wearing it, the egg, the chick
       const aw = Math.min(w, h * 1.29), cx = x + w / 2, bob = calm ? 0 : Math.sin(G.t * 2.4) * 3 * s;
-      artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+      artGlow(x + (w - aw) / 2, y, aw, h, '#ffd86a');
       ctx.save(); ctx.globalAlpha *= cl(pop * 2); ctx.translate(cx, y + h * 0.92); ctx.scale(Math.max(0.01, pop), Math.max(0.01, pop)); ctx.translate(-cx, -(y + h * 0.92));
       if (k === 'hen') drawHenSkinPreview(ctx, id, cx, y + h * 0.56 + bob, h * 0.74, G.t);
       else if (k === 'skin') drawSkinPreview(ctx, id, cx, y + h * 0.52 + bob, h * 0.7, G.t);
@@ -4243,7 +4282,7 @@ function drawSwapAsk() {
   stackCard('Swap for coins?', (s, iw) => [
     { h: 128 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 128 * s) => {
       const aw = Math.min(w, h * 1.6), ax = x + (w - aw) / 2, cy = y + h * 0.5, sz = Math.min(h * 0.62, aw * 0.3);
-      artGlow(ax, y, aw, h, '#fff3d6');
+      artGlow(ax, y, aw, h, '#ffd86a');
       const bob = calm ? 0 : Math.sin(G.t * 2.4) * 3 * s;
       drawBoosterIcon(ctx, A.id, ax + aw * 0.22, cy + bob, sz, G.t);
       // the arrow: three chevrons running left to right
@@ -4260,46 +4299,72 @@ function drawSwapAsk() {
   ], { ribbon: '#e8a020', twoCol: true, mid: false });
   void el;
 }
+// 12-16 (mykee 07:30: "instead of showing an hen, we could show other animals as well ... raccoon and kids are properly
+// animated ... for notifications and for ratings ... sharing ... just to make things fun and different"): the cast of the
+// asking pages, in turn. Each act loops on the page's own clock (age); box: the art's area, its floor near the bottom.
+const CAST_SHOW = ['raccoon', 'chicks', 'rooster', 'goose', 'laugh', 'hen'];
+function castShow(kind, box, age, o = {}) {
+  const { x, y, w, h } = box, calm = save.calm, t = calm ? 0.4 : G.t, cx = x + w * (o.cx ?? 0.5), gy = y + h * 0.94;
+  ctx.save(); ctx.globalAlpha *= 0.28; ctx.fillStyle = '#2a0a10'; ctx.beginPath(); ctx.ellipse(cx, gy, Math.min(w * 0.3, h * 0.42), h * 0.05, 0, 0, TAU); ctx.fill(); ctx.restore();
+  if (kind === 'raccoon' || kind === 'laugh') { // Bandit: whistling for you, or laughing his head off
+    const per = kind === 'laugh' ? 2.2 : 2.8, cyc = calm ? 0.6 : (age % per) / per;
+    drawRaccoon(ctx, cx, gy, h * 0.72, t, raccoonPose(kind === 'laugh' ? 'laugh' : 'whistle', t, cyc), { egg: false, eye: kind === 'laugh' ? 'happy' : undefined });
+  } else if (kind === 'chicks') { // the power chicks hopping in turn, a cheer each
+    const ids = (strikesOpen().map((q) => q.id).concat(['freeze', 'blast', 'flame'])).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3), sz = Math.min(h * 0.46, w * 0.25);
+    ids.forEach((id, i) => { const ph = calm ? 0 : (age * 2.2 - i * 0.45) % 2, hop = ph > 0 && ph < 1 ? Math.sin(ph * Math.PI) : 0, px = cx + (i - 1) * sz * 1.05; drawStrikeChick(ctx, id, px, gy - sz * 0.5 - hop * h * 0.18, sz * 1.05, t + i * 0.37, { feet: true, fog: false }); }); // (sz * 1.05: three abreast)
+  } else if (kind === 'rooster') { // Papa Rooster crowing, puffing up between crows
+    const per = 2.4, q = calm ? 0.5 : (age % per) / per, P = ALLY_ART.roosterPose('crow', q < 0.6 ? Math.sin((q / 0.6) * Math.PI) : 0, t);
+    ALLY_ART.drawRooster(ctx, cx, gy - h * 0.17, h * 0.46, P);
+  } else if (kind === 'goose') { // Mother Goose waddling to and fro
+    const P = ALLY_ART.goosePose('waddle', 0, t, t * 6), sway = calm ? 0 : Math.sin(age * 1.2) * w * 0.08;
+    ALLY_ART.drawGoose(ctx, cx + sway, gy - h * 0.24, h * 0.6, P);
+  } else { const LK = o.hen || REM_LOOKS[0], R0 = routine(LK.act), per = R0.len + 1.6, uu = calm ? R0.len : age < per ? age : age % per; setHenSkin(o.henSkin || G.henSkinCur || 'classic'); try { drawCelebration(ctx, LK.act, uu, o.cx != null ? { x: cx - w * 0.3, y, w: w * 0.6, h } : box, { pw: 0.75, calm, seed: 11, henH: h * 0.6, grow: 1, noEnter: age >= per }); } finally { setHenSkin(G.henSkinCur || 'classic'); } }
+}
+// words that pop in one after another (each grows in with a small overshoot), centred on cx; shrinks to fit maxW
+function popWords(str, cx, cy, size, age, o = {}) {
+  const W = String(str).split(' '), sp = size * 0.34; let sz = size, tw = 0;
+  const mo = { stroke: 1, strokeW: 1 };
+  for (let k = 0; k < 3; k++) { tw = W.reduce((a, q) => a + ui.measure(q, sz, mo), 0) + sp * (W.length - 1) * (sz / size); if (!o.maxW || tw <= o.maxW) break; sz *= o.maxW / tw; }
+  let xx = cx - tw / 2;
+  W.forEach((q, i) => {
+    const ww = ui.measure(q, sz, mo), k = save.calm ? 1 : clamp((age - (o.delay || 0) - i * 0.09) / 0.28, 0, 1), sc = k <= 0 ? 0 : 0.4 + 0.6 * backK(k);
+    if (k > 0) { ctx.save(); ctx.globalAlpha *= Math.min(1, k * 2); ctx.translate(xx + ww / 2, cy + (1 - k) * 10 * ui.u); ctx.scale(sc, sc); ui.text(q, 0, 0, { size: sz, align: 'center', color: o.color || '#fff', grad: o.grad, stroke: o.stroke || 'rgba(70,20,4,0.85)', strokeW: (o.strokeW || 4) * ui.u, noRecord: true }); ctx.restore(); }
+    xx += ww + sp * (sz / size);
+  });
+  if (o.tag) ui.record({ x: cx - tw / 2, y: cy - sz * 0.6, w: tw, h: sz * 1.2 }, o.tag);
+}
 function drawRemAsk() {
-  const R = G.remAsk, [text, what] = remPreview(R), sys = remSys(), calm = save.calm;
+  const R = G.remAsk, [text, what] = remPreview(R), sys = remSys(), calm = save.calm, age = calm ? 9 : G.t - (R.t0 ?? G.t);
   const yes = sys ? 'Turn on in phone settings' : what === 'spin' ? 'Tell me when my spin is ready' : what === 'flame' ? 'Tell me before it goes out' : 'Tell me when my chest is ready';
-  // the note slides down into place (eased) and gives a little ring; Calm: it simply sits there
-  const k = calm ? 1 : clamp((G.t - (R.t0 ?? G.t - 1)) / 0.55, 0, 1), e = 1 - Math.pow(1 - k, 3), ring = calm ? 0 : Math.max(0, 1 - Math.abs(G.t - (R.t0 ?? -9) - 0.7) / 0.35);
+  const cast = CAST_SHOW[((ENG.herald.state(save) || {}).asks | 0) % CAST_SHOW.length];
   dim(0.55);
+  // 12-16 (mykee 07:23: "add some cool animation ... ditch the cream color ... simply show a bell icon rather than showing all
+  // this information, and pop-up kind of an animation for font and everything"): no paper note. A big golden bell swings
+  // and rings over the cast (a different one each asking: CAST_SHOW), notes fly off it, and what the reminder would say pops
+  // in word by word under it.
   stackCard('Want a reminder?', (s, iw) => [
-    { h: 128 * s, gap: 2 * s, flex: true, draw: (x, y, w, h = 128 * s) => { // 2026-12-15 (mykee: "the reminder page is empty ... animated like the share page"): the hen's own routine with the bell ringing over her
-      const aw = Math.min(w, h * 1.29), ax = x + (w - aw) / 2, age = calm ? 9 : G.t - (R.t0 ?? G.t);
-      artGlow(ax, y, aw, h, '#fff1cf');
-      const LK = REM_LOOKS[((ENG.herald.state(save) || {}).asks | 0) % REM_LOOKS.length], R0 = routine(LK.act), per = R0.len + 1.6, uu = calm ? R0.len : age < per ? age : age % per;
-      setHenSkin(G.henSkinCur || 'classic');
-      try { drawCelebration(ctx, LK.act, uu, { x: ax, y, w: aw, h }, { pw: 0.75, calm, seed: 11, henH: h * 0.6, grow: 1, noEnter: age >= per }); } finally { setHenSkin(G.henSkinCur || 'classic'); }
-      // the bell: it swings on its own beat and rings out (arcs either side), high on the art's right
-      const bx = ax + aw * 0.8, by = y + h * 0.3, bd = Math.min(h * 0.36, 46 * s), q = calm ? 0 : (age % 2.4) / 2.4, ringK = calm ? 0 : Math.max(0, 1 - q / 0.45);
-      ctx.save(); ctx.translate(bx, by - bd * 0.45); ctx.rotate(Math.sin(age * 18) * 0.42 * ringK); ctx.translate(-bx, -(by - bd * 0.45));
-      ctx.shadowColor = 'rgba(120,60,0,0.35)'; ctx.shadowBlur = 8 * s; ctx.fillStyle = '#f4b623'; SI.bell(ctx, bx, by, bd); ctx.restore();
-      if (ringK > 0) for (const sd of [-1, 1]) for (let i = 0; i < 2; i++) { const rr = bd * (0.55 + 0.28 * i + 0.25 * (1 - ringK)); ctx.save(); ctx.globalAlpha = ringK * (0.8 - 0.3 * i); ctx.strokeStyle = '#e8a020'; ctx.lineWidth = 3 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(bx, by, rr, sd > 0 ? -0.6 : Math.PI - 0.6 + 0.0, sd > 0 ? 0.6 : Math.PI + 0.6); ctx.stroke(); ctx.restore(); }
+    { h: 190 * s, gap: 2 * s, flex: true, draw: (x, y, w, h = 190 * s) => {
+      const aw = Math.min(w, h * 1.3), ax = x + (w - aw) / 2;
+      artGlow(ax, y, aw, h, '#ffd86a');
+      castShow(cast, { x: ax, y: y + h * 0.3, w: aw, h: h * 0.7 }, age, { cx: 0.34, hen: REM_LOOKS[((ENG.herald.state(save) || {}).asks | 0) % REM_LOOKS.length] });
+      // the bell: it drops in with a bounce, then swings on its beat and rings out (arcs, flying notes, a "ding!")
+      const inK = calm ? 1 : clamp(age / 0.5, 0, 1), bd = Math.min(h * 0.5, aw * 0.36), bx = ax + aw * 0.72, by = y + h * 0.36 - (1 - backK(inK)) * h * 0.4;
+      const q = calm ? 0 : ((age + 0.6) % 2.2) / 2.2, ringK = calm ? 0 : Math.max(0, 1 - q / 0.5);
+      { const g = ctx.createRadialGradient(bx, by, bd * 0.2, bx, by, bd * 1.2); g.addColorStop(0, `rgba(255,214,90,${0.45 + 0.35 * ringK})`); g.addColorStop(1, 'rgba(255,214,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, bd * 1.2, 0, TAU); ctx.fill(); }
+      ctx.save(); ctx.globalAlpha *= Math.min(1, inK * 2); ctx.translate(bx, by - bd * 0.5); ctx.rotate(Math.sin(age * 16) * 0.38 * ringK); ctx.translate(-bx, -(by - bd * 0.5));
+      ctx.shadowColor = 'rgba(90,30,0,0.45)'; ctx.shadowBlur = 10 * s; ctx.shadowOffsetY = 4 * s;
+      const bg = ctx.createLinearGradient(bx - bd / 2, 0, bx + bd / 2, 0); bg.addColorStop(0, '#ffe27a'); bg.addColorStop(0.5, '#f6b21c'); bg.addColorStop(1, '#c67a0a'); ctx.fillStyle = bg; SI.bell(ctx, bx, by, bd);
+      ctx.restore();
+      if (ringK > 0) for (const sd of [-1, 1]) for (let k = 0; k < 2; k++) { const rr = bd * (0.62 + 0.26 * k + 0.28 * (1 - ringK)); ctx.save(); ctx.globalAlpha = ringK * (0.85 - 0.3 * k); ctx.strokeStyle = '#ffcf3a'; ctx.lineWidth = 3.5 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(bx, by, rr, sd > 0 ? -0.6 : Math.PI - 0.6, sd > 0 ? 0.6 : Math.PI + 0.6); ctx.stroke(); ctx.restore(); }
+      if (!calm) for (let k = 0; k < 3; k++) { const nq = ((age * 0.7 + k / 3) % 1), nx = bx + (k - 1) * bd * 0.5 + Math.sin(nq * 6 + k) * 6 * s, ny = by - bd * 0.3 - nq * h * 0.45; ctx.save(); ctx.globalAlpha = Math.sin(nq * Math.PI) * 0.95; ui.text(k === 1 ? '♫' : '♪', nx, ny, { size: (16 + 6 * nq) * s, align: 'center', color: '#fff', stroke: '#b3173f', strokeW: 3 * s, noRecord: true }); ctx.restore(); }
+      if (ringK > 0.2 && !calm) { ctx.save(); ctx.globalAlpha = Math.min(1, (ringK - 0.2) * 2); const ds = 1 + 0.25 * (1 - ringK); ctx.translate(bx + bd * 0.62, by - bd * 0.7); ctx.rotate(0.2); ctx.scale(ds, ds); ui.text('ding!', 0, 0, { size: 18 * s, align: 'center', color: '#fff', stroke: '#b3173f', strokeW: 4 * s, noRecord: true }); ctx.restore(); }
       ui.record({ x: ax, y, w: aw, h }, 'rem:art');
     } },
-    { h: 96 * s, gap: 6 * s, draw: (x, y, w) => {
-      const bw = Math.min(w, 320 * s), bx = x + (w - bw) / 2, bh = 72 * s, by = y + 12 * s - (1 - e) * 22 * s + (calm ? 0 : Math.sin(G.t * 2.2) * 2 * s * k), d = 44 * s;
-      ctx.save(); ctx.globalAlpha *= 0.25 + 0.75 * e;
-      ctx.shadowColor = 'rgba(40,20,5,0.35)'; ctx.shadowBlur = 14 * s; ctx.shadowOffsetY = 4 * s;
-      ui.roundRect(bx, by, bw, bh, 18 * s); ctx.fillStyle = '#fffdf6'; ctx.fill();
-      ctx.restore();
-      ui.roundRect(bx, by, bw, bh, 18 * s); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(70,40,10,0.35)'; ctx.stroke();
-      const ix = bx + 14 * s + d / 2, iy = by + bh / 2;
-      ctx.beginPath(); ctx.arc(ix, iy, d / 2, 0, 7); ctx.fillStyle = '#e8a020'; ctx.fill();
-      ctx.save(); ctx.translate(ix, iy - d * 0.3); ctx.rotate(Math.sin(G.t * 26) * 0.32 * ring); ctx.translate(-ix, -(iy - d * 0.3)); // the bell rings once as the note lands
-      ctx.fillStyle = '#fff'; SI.bell(ctx, ix, iy, d * 0.78); ctx.restore();
-      const tx = bx + 14 * s + d + 12 * s, tw = bw - (tx - bx) - 12 * s, ts = Math.min(17 * s, tw * 17 / Math.max(1, ui.measure(text, 17)));
-      ui.text('Eggscape', tx, by + bh / 2 - 12 * s, { size: 13 * s, color: ui.C.ink2, maxW: tw, tag: 'rem:app' });
-      ui.text(text, tx, by + bh / 2 + 9 * s, { size: ts, color: ui.C.ink, maxW: tw, tag: 'rem:text' });
-      ui.record({ x: bx + 14 * s, y: by + (bh - d) / 2, w: d, h: d }, 'rem:icon');
-    } },
-    { ...lineBlock(sys ? 'Notifications are off for Eggscape on this phone.' : 'A few a day. Never at night.', 15 * s, { color: ui.C.ink2, tag: 'rem:why', gap: 8 * s }), right: true },
+    { h: 34 * s, gap: 6 * s, draw: (x, y, w) => popWords(text, x + w / 2, y + 17 * s, 21 * s, age, { maxW: w - 8 * s, delay: 0.45, grad: ['#fff8cf', '#ffc22e'], stroke: '#5a0a1e', tag: 'rem:text' }) },
+    { h: 24 * s, gap: 4 * s, right: true, draw: (x, y, w) => popWords(sys ? 'Notifications are off on this phone' : 'A few a day. Never at night.', x + w / 2, y + 12 * s, 15 * s, age, { maxW: w - 8 * s, delay: 0.95, color: '#fff', stroke: 'rgba(40,10,20,0.75)', strokeW: 3, tag: 'rem:why' }) },
     { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('rem:yes', yes, x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: Math.min(22 * s, (w - 28 * s) * 22 / Math.max(1, ui.measure(yes, 22))) }) },
     { h: 52 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('rem:no', 'Not now', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) },
-  ], { ribbon: '#e8a020', twoCol: true, mid: false }); // 0.8.17 (mykee: landscape "too much empty UI space"): on its side the note left, the words and the buttons right
+  ], { ribbon: '#e8a020', twoCol: true, mid: false }); // 0.8.17 (mykee: landscape "too much empty UI space"): on its side the art left, the words and the buttons right
 }
 // first launch (app only, behind OF.AGE_GATE): a neutral question, two equal buttons, nothing pre-chosen
 function drawAgeAsk() {
@@ -6070,6 +6135,36 @@ function coopLooks() {
 function giftLeft(until) { const m = Math.max(1, Math.ceil((until - Date.now()) / 60000)); return m >= 60 ? Math.ceil(m / 60) + ' h' : m + ' min'; } // a timed gift's time left
 function xmasOn() { const d = new Date(CK.now ? CK.now() : Date.now()), m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); }
 function coopOwn(o) { CO.own.push(o); }
+// 12-16 (mykee: "co-op stutters on landing, at the ring shuffle"; root cause measured headless: 87% of a new vault's cost
+// in a half was painting a brand-new backdrop, 110 to 330 ms in one frame, and the shuffle deals both halves at once;
+// every one was kept until the match ended, so memory climbed vault after vault): each half keeps ONE backdrop per world
+// for the whole match (its world's own look, not the level's variant), the last few in turn, and a world seen again
+// costs nothing. One that falls out is handed back at once.
+const COOP_BD_KEEP = 4;
+// the worlds a half will meet next, painted ahead at a quiet moment (the reel's page before Ready, the banner after a vault):
+// one a call, never the one a half shows now
+function coopWarm(S, n = 1) {
+  if (!S || !S.deck || !S.deck.length || !S.g) return false;
+  const seen = new Set([S.g.theme && S.g.theme.id]);
+  for (let j = 0; j < Math.min(S.deck.length, 8) && n > 0; j++) {
+    const li = S.deck[(S.k + j) % S.deck.length], L = li >= CP.FORGE0 ? coopForged(li) : LEVELS[li]; if (!L) continue;
+    const th = themeFor(L); if (!th || seen.has(th.id)) continue; seen.add(th.id);
+    if (seen.size > COOP_BD_KEEP) break;
+    const key = (S.i + 1) + '|' + th.id + '|' + S.w + 'x' + S.h + '@' + S.dpr;
+    if (CO.bd && CO.bd.has(key)) continue;
+    inSlot(S, () => coopBackdrop(th)); n--; return true;
+  }
+  return false;
+}
+function coopBackdrop(theme) {
+  const M = CO.bd || (CO.bd = new Map()), key = G.coopSlot + '|' + theme.id + '|' + W_ + 'x' + H_ + '@' + DPR;
+  let b = M.get(key);
+  if (b) { M.delete(key); M.set(key, b); return b; }
+  b = createBackdrop(theme, 1); b.resize(W_, H_, DPR); b.setParallax(0, 0); coopOwn(b); M.set(key, b);
+  const mine = [...M.keys()].filter((k) => k.startsWith(G.coopSlot + '|'));
+  while (mine.length > COOP_BD_KEEP) { const k = mine.shift(), o = M.get(k); if (o === G.backdrop) continue; M.delete(k); CO.own = CO.own.filter((q) => q !== o); o.sz = ''; if (o.dispose) o.dispose(); }
+  return b;
+}
 // the rings of the other half too: a new vault's start keeps both halves' ring pictures
 function coopRings(sim) { const r = sim.rings.slice(); if (CO.s) for (const S of CO.s) { const q = S.g.sim; if (q && q !== sim) r.push(...q.rings); } return r; }
 function coopGeo() { // (mykee 11:40: phone and tablet alike, the two players face each other over a slim middle; never side by side there)
@@ -6126,7 +6221,7 @@ function coopSlot(i, R) {
 }
 function coopSize(S, R) {
   S.w = R.w; S.h = R.h; S.safe = R.safe;
-  S.dpr = DPR * (PERF.tier === 'high' ? 1 : PERF.low ? 0.7 : 0.85); // (two whole vaults a frame: on Medium and Low graphics each half paints fewer pixels, scaled up into place)
+  S.dpr = Math.min(2, DPR * (PERF.tier === 'high' ? 1 : PERF.low ? 0.7 : 0.85)); // (12-16: never past 2x: each half is half a screen, two whole vaults a frame) // (two whole vaults a frame: on Medium and Low graphics each half paints fewer pixels, scaled up into place)
   const pw = Math.max(1, Math.round(R.w * S.dpr)), ph = Math.max(1, Math.round(R.h * S.dpr));
   if (S.cv.width !== pw || S.cv.height !== ph) { S.cv.width = pw; S.cv.height = ph; }
   if (S.g.backdrop) S.g.backdrop.resize(R.w, R.h, S.dpr);
@@ -6147,7 +6242,7 @@ function coopDeal(S) {
     G.slow = null;
   });
   if (S.bonus) { coopBanner(S.i, 'Bonus booster: ' + ((E.BOOSTERS[S.bonus] || {}).name || 'Booster') + '!', '#9cff6a'); audio.play('power_pickup', { vol: 0.8 }); S.bonusT = G.t; S.bonus = null; }
-  S.seen = 0; S.next = -1; S.spin = null; S.glue = null; S.n++; S.dealt = CO.tt; S.chm = new WeakMap(); S.worm = null; S.hit = null; // (Mirror Race: how far out each egg has been; the rival's portal)
+  S.seen = 0; S.next = -1; S.warmed = false; S.spin = null; S.glue = null; S.n++; S.dealt = CO.tt; S.chm = new WeakMap(); S.worm = null; S.hit = null; // (Mirror Race: how far out each egg has been; the rival's portal)
   S.doors = coopDoorOrder(S); // (Lockdown: the order this vault's doors shut in)
   coopDoorSet(S, true);
 }
@@ -6179,7 +6274,7 @@ function coopFree() {
   if (CO.s) for (const S of CO.s) { for (const h of S.g.held ? S.g.held.values() : []) h.ring.held = false; freeCanvas(S.cv); if (S.g.weather && S.g.weather.dispose) S.g.weather.dispose(); }
   for (const b of CO.own) { b.sz = ''; if (b.dispose) b.dispose(); }
   coopArtFree();
-  CO.own = []; CO.s = null; CO.pid.clear(); CO.fly = []; CO.ban = [null, null]; CO.banQ = [[], []];
+  CO.own = []; CO.bd = null; CO.s = null; CO.pid.clear(); CO.fly = []; CO.ban = [null, null]; CO.banQ = [[], []];
   releaseRings(G.sim ? G.sim.rings : []);
 }
 // the two seats: both halves are made and dealt, then the reel shows which level each got
@@ -6192,7 +6287,7 @@ function coopSeat(anim) {
   coopGfxKeep();
   CO.phase = 'face'; CO.t0 = G.t; CO.tt = 0; CO.seatT = anim ? G.t : null; CO.ready = [false, false]; CO.sent = [0, 0]; CO.powAt = [null, null]; CO.hintDid = {}; CO.cnt = null; CO.res = null; CO.pause = false;
   CO.clock = null; CO.pest = null; CO.waves = null;
-  coopShuffle(anim ? 0.85 : 0.1);
+  coopShuffle(anim ? 0.85 : 0.3);
 }
 // random levels: new decks for both halves (Pest Swap: the same vaults for both, fair), dealt now under the reel
 function coopShuffle(wait) {
@@ -6200,7 +6295,7 @@ function coopShuffle(wait) {
     seed = ((Date.now() ^ (Math.random() * 0xffffff)) & 0xffffff) | 1;
   CO.s[0].deck = CP.deck(pool, seed); CO.s[1].deck = m !== 'clock' ? CO.s[0].deck.slice() : CP.deck(pool, seed * 7 + 3);
   for (const S of CO.s) { S.k = 0; S.n = 0; coopDeal(S); inSlot(S, () => update(0)); } // (one still step: the camera frames the new vault)
-  CO.shuf = { t0: G.t + wait, dur: 2.1, pool, seed, n: -1 }; CO.landT = null;
+  CO.shuf = { t0: G.t + wait, dur: 2.1, pool, seed, n: -1 }; CO.landT = null; CO.warmN = 0;
   CO.ready = [false, false]; CO.cnt = null;
 }
 const coopReeling = () => !!CO.shuf;
@@ -6400,7 +6495,7 @@ function coopPress(id) {
   if (/^co:face:\d+$/.test(id)) { const k = +id.slice(8), D = CO.dial; if (D && D.step) { if (Math.round((D.tgt != null ? D.tgt : D.y) / D.step) === k) coopTake(); else { D.goto = k; audio.play('ui_tap', { vol: 0.5 }); } } return; }
   if (id === 'co:take') { coopTake(); return; }
   if (/^co:mode:[a-z]+$/.test(id)) { const k = CP.MODES.indexOf(id.slice(8)); if (k >= 0 && k !== CO.mode) { CO.modeDir = k > CO.mode ? 1 : -1; CO.mode = k; CO.modeT = G.t; audio.play('ui_tap'); } return; }
-  if (id === 'co:shuffle') { if (CO.phase === 'face' && !coopReeling() && CO.cnt == null) { coopShuffle(0); audio.play('ui_tap'); buzz('tap'); } return; }
+  if (id === 'co:shuffle') { if (CO.phase === 'face' && !coopReeling() && CO.cnt == null) { coopShuffle(0.3); /* (12-16: the new vaults are dealt first, the reel starts after: it never jumps) */ audio.play('ui_tap'); buzz('tap'); } return; }
   if (/^co:pause/.test(id)) { if (CO.phase === 'play') { CO.pause = true; CO.pauseT = G.t; for (const S of CO.s) for (const h of S.g.held.values()) h.ring.held = false; } return; }
   if (/^co:resume/.test(id)) { CO.pause = false; return; }
   if (/^co:again/.test(id)) { if (CO.phase === 'over') { coopSeat(false); CO.auto = true; } return; } // (a rematch: new levels shuffle in, then straight to the 3-2-1)
@@ -6518,6 +6613,7 @@ function coopUpdate(dt) {
       CO.shuf.n = n;
       if (a >= CO.shuf.dur) { CO.shuf = null; CO.landT = G.t; audio.play('slot_stop'); buzz('tap'); if (CO.auto) { CO.auto = false; CO.ready = [true, true]; CO.cnt = G.t + 0.5; } }
     }
+    if (!CO.shuf && CO.cnt == null && (CO.warmN | 0) < 2 && G.t - (CO.landT || 0) > 0.6 && G.t - (CO.warmT || 0) > 0.5) { CO.warmT = G.t; CO.warmN = (CO.warmN | 0) + 1; if (!coopWarm(CO.s[CO.warmN - 1])) coopWarm(CO.s[2 - CO.warmN]); } // 12-16: the next worlds painted while they read the reel
     if (CO.cnt != null) {
       const a = G.t - CO.cnt; if (a >= 0 && Math.floor(a) !== CO.cntN) { CO.cntN = Math.floor(a); if (a < CP.COOP.count) audio.play('countdown'); }
       if (a >= CP.COOP.count) { CO.cnt = null; CO.cntN = -1; coopStart(); }
@@ -6529,6 +6625,7 @@ function coopUpdate(dt) {
   const nm = coopPk().names;
   for (const S of CO.s) {
     if (S.next >= 0 && CO.tt >= S.next) coopDeal(S);
+    else if (S.next >= 0 && !S.warmed && CO.tt >= S.next - CP.COOP.next + 0.35) { S.warmed = true; coopWarm(S); } // 12-16: the next vault's world painted under the banner, not on the frame it lands
     coopEffects(S, dt);
     inSlot(S, () => update(dt));
     coopKeys(S, dt);
@@ -9766,7 +9863,7 @@ function drawChg() {
   const px = A.cx - pw / 2, py = A.y1 - 14 * u - ph; // at thumb level: the bottom of the screen
   dim(0.5);
   // dark glass, never paper (2026-12-05, mykee 11:20: "make sure u don't use sloppy or creamy colors")
-  ui.roundRect(px, py, pw, ph, 26 * u); ctx.fillStyle = 'rgba(16,22,50,0.9)'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(255,255,255,0.26)'; ctx.stroke();
+  ui.roundRect(px, py, pw, ph, 26 * u); ctx.fillStyle = 'rgba(70,6,26,0.94)'; ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = 'rgba(255,207,74,0.75)'; ctx.stroke(); // (12-16: ruby glass, never navy)
   const ax = A.cx, ay = py + 16 * u + artH / 2;
   { const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, artH * 0.85); g.addColorStop(0, 'rgba(255,214,90,0.5)'); g.addColorStop(1, 'rgba(255,214,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, artH * 0.85, 0, 7); ctx.fill(); }
   drawStrikeStage(ctx, K.id, ax - artH * 0.6, py + 16 * u, artH * 1.2, artH, save.calm ? 0.4 : G.t);
@@ -9830,15 +9927,22 @@ function drawStrikeBtn() {
   G.stkM0 = K.m;
   // 2026-12-05: with the farm friend's button beside it, each button's glow stays on its own side of the gap between
   // them (both beating at once, the halos ran into each other and read as one smudge)
-  const sideBy = !G.zb.side && allyShown() && !allyGone();
+  const sideBy = !G.zb.side && allySlot();
   if (sideBy) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, r.x + r.w + 4 * ui.u, 1e5); ctx.clip(); }
   drawStrikeButton(ctx, r.x, r.y, r.w, { id: K.id, m: K.m, busy: !!(K.fly || K.phx || K.spent), t: G.t, fullT: G.stkFullT, wobT: G.stkWob, gainT: G.stkGainT, pressed: ui.pressedId === 'strike', calm: save.calm });
   if (sideBy) ctx.restore();
   chgNudgeTick();
   if (G.chgFx && G.chgFx.coins && G.chgPill && G.t < G.chgFx.hold) chgPurse(G.chgPill, 'chg:purse:fly'); // (the coins leave the sheet's purse for the ring)
   if (G.chgFx && G.t - G.chgFx.t0 < 0.9 && !save.calm) { const k = (G.t - G.chgFx.t0) / 0.9; CB.burst(ctx, r.x + r.w / 2, r.y + r.w / 2, r.w * 1.1, k); CB.sparks(ctx, r.x + r.w / 2, r.y + r.w / 2, r.w * 0.7, k, 10, 3); } // a Chick Charge landed: the ring bursts gold
-  if (G.chgNudge && G.chgNudge.run === G.run && G.t - G.chgNudge.t0 < 8 && K.m < 1 && !K.fly) { // the Brain's "+": the ring can be filled now
-    const bx = r.x + r.w * 0.86, by = r.y + r.w * 0.14, br = 12 * ui.u * (1 + (save.calm ? 0 : 0.14 * Math.max(0, Math.sin((G.t - G.chgNudge.t0) * 6))));
+  // 12-16 (mykee 07:26: "I'm kind of lost here"): while the ring is not full and a Chick Charge can be had right here, the
+  // button always says so: a gold "+" on its corner, and under it what fills it (a video badge, or a coin). A tap opens
+  // the same sheet as before (coins, or a video). The Brain's nudge only makes the "+" beat harder for a moment.
+  const canFill = K.m < 1 && !K.fly && !K.spent && chgSellOk() && !G.chg && (EGG_STRIKES.has(K.id) || !G.sim.stkTargets || G.sim.stkTargets().length > 0);
+  const nudging = G.chgNudge && G.chgNudge.run === G.run && G.t - G.chgNudge.t0 < 8;
+  if (canFill || (nudging && K.m < 1 && !K.fly)) { // the "+": the ring can be filled now
+    const beat = save.calm ? 0 : nudging ? 0.14 * Math.max(0, Math.sin((G.t - G.chgNudge.t0) * 6)) : 0.05 * Math.sin(G.t * 3);
+    const bx = r.x + r.w * 0.86, by = r.y + r.w * 0.14, br = 12 * ui.u * (1 + beat);
+    if (canFill) { const vid = chgVidOk() && !ads.premium; if (vid) drawAdBadge(ctx, r.x + r.w * 0.86 - 13 * ui.u, r.y + r.w * 0.86, 26 * ui.u, 18 * ui.u); else drawCoin(ctx, r.x + r.w * 0.86, r.y + r.w * 0.86, 9 * ui.u, G.t); }
     ctx.save(); ctx.fillStyle = '#ffcf3a'; ctx.strokeStyle = '#5a3208'; ctx.lineWidth = 2.5 * ui.u;
     ctx.beginPath(); ctx.arc(bx, by, br, 0, 7); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = '#5a3208'; ctx.lineWidth = 3 * ui.u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx - br * 0.5, by); ctx.lineTo(bx + br * 0.5, by); ctx.moveTo(bx, by - br * 0.5); ctx.lineTo(bx, by + br * 0.5); ctx.stroke();
@@ -10828,7 +10932,7 @@ function update(dt) {
   const sim = G.sim;
   // the world only runs in play (plus a few seconds of settling behind the end cards), never behind menus
   fuseIntroTick(dt, sim); // the fuse intro: the world waits until it ends
-  const running = (G.screen === 'play' && !fuseIntroOn() && !G.chg && !(G.chgFx && G.t < G.chgFx.hold)) || ((G.screen === 'win' || G.screen === 'fail') && G.screenT < 4); // (2026-12-05: the in-level Chick Charge sheet holds the world, no time lost)
+  const running = (G.screen === 'play' && !fuseIntroOn() && !G.chg && !G.allyRest && !(G.chgFx && G.t < G.chgFx.hold)) || ((G.screen === 'win' || G.screen === 'fail') && G.screenT < 4); // (2026-12-05: the in-level Chick Charge sheet holds the world, no time lost)
   if (!CS) keyboardTurn(dt);
   // slow motion (power cards, the last egg) scales the world's time, not the UI's
   const sdt = (G.slow ? dt * slowScale(G.slow) : dt) * lessonTick(dt) * resumeEase(); // 0.8.18: a teaching moment slows the world too
@@ -11043,7 +11147,7 @@ const XF = { cv: null, cx: null, scr: null, ov: 0, mod: '', tab: '', mT0: -9, po
 const XF_DEPTH = { title: 0, levels: 1, intro: 2, play: 3, pause: 4, win: 4, fail: 4 };
 function xfModal() {
   if (!modalOpen()) return '';
-  return G.bagOpen && G.screen === 'intro' ? 'bag' : G.bonusAsk ? 'bonus' : G.pouchGone ? 'pouchgone' : G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.swapAsk ? 'swap' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
+  return G.bagOpen && G.screen === 'intro' ? 'bag' : G.allyRest && G.screen === 'play' ? 'allyrest' : G.bonusAsk ? 'bonus' : G.pouchGone ? 'pouchgone' : G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.swapAsk ? 'swap' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
 }
 function xfModalBox() { // the pop-up just drawn: where its content is (drawModals starts the frame's records afresh, so they are all its own)
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -12176,6 +12280,22 @@ function revealBack(cx, cy, a = 1) {
 const allyKinds = () => (G.sim && G.sim.ally ? G.sim.ally.avail : []);
 // 2026-12-04: the day's free help used, no ticket, and the ally not free here: the ally button rests (the Ally Ticket is in the shop)
 const allyGone = () => !allyFree() && !G.allyAd && !(save.wallet.tickets.ally > 0) && !helpOk();
+// 12-16 (mykee 07:26-07:28: "show an off-colour badge that slowly fills until it activates ... a simple pop-up ... wait until
+// the clock fills in, or else watch a video for instant ... or not now"): the friend no longer vanishes when the day's free
+// help is used. His button stays, dimmed and asleep, a gold ring filling round it until the allowance is back (the next day);
+// a tap pauses play under a small pop-up (allyRestPop): "Papa Rooster is resting", the clock, a video to call him now (that
+// one call, past the day's cap) and Not now. The day's cap itself is unchanged. CrazyGames (no video in a level): hidden.
+const allyResting = () => allyShown() && allyGone() && playVid();
+const allySlot = () => allyShown() && (!allyGone() || playVid()); // the button's place in the zoom strip, resting or not
+const ALLY_REST_KEY = 'egg.allyRest';
+function allyRestFrac() { // how far the clock has filled: from the moment the friend went to rest to the next day's start
+  const day = today(), now = Date.now(); let o = null;
+  try { o = JSON.parse(localStorage.getItem(ALLY_REST_KEY) || 'null'); } catch (_) { o = null; }
+  if (!o || o.day !== day) { o = { day, t0: now }; try { localStorage.setItem(ALLY_REST_KEY, JSON.stringify(o)); } catch (_) { /* a private window: from now */ } }
+  const d = new Date(now), end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+  return { k: clamp((now - o.t0) / Math.max(60e3, end - o.t0), 0, 1), left: Math.max(0, end - now) };
+}
+const restLeftWords = (ms) => { const h = Math.floor(ms / 3600e3), m = Math.max(1, Math.ceil((ms % 3600e3) / 60e3)); return h >= 1 ? `${h} h ${m} m` : `${m} min`; };
 // 2026-12-14 CrazyGames: no video button may stand on the screen while a level is played (their rule; the pause page, the
 // win and fail cards are fine). There the in-level ways that end in a video are left out.
 const playVid = () => portal.name !== 'crazygames';
@@ -12225,7 +12345,7 @@ let allyIconLive = false; // faces3: the ally button is drawn live (not from the
 function drawBankBtn() {
   const sim = G.sim, B = sim.banked ? sim.banked() : [];
   if (!B.length) return;
-  const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u, n = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0);
+  const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u, n = (strikeShown() ? 1 : 0) + (allySlot() ? 1 : 0);
   const x = side ? ui.A.x1 - pad - bs : ui.A.x + pad + n * (bs + gap), y = side ? G.play.y + (strikeShown() ? bs + gap : 0) : G.zb.bot;
   const kind = B[0].chickKind, p = save.calm ? 0.5 : 0.5 + 0.5 * Math.sin(G.t * 5);
   ctx.save();
@@ -12256,8 +12376,68 @@ function allyAdBadge(x, y, bs) {
   const u = ui.u, w = 27 * u, h = 20 * u;
   drawAdBadge(ctx, x + bs - w + 5 * u, y + 2 * u, w, h);
 }
+// the resting friend's button: his face asleep on a dimmed button, a gold ring filling round it, small Zz rising
+function drawAllyRest() {
+  const { bs, pad, side } = G.zb, u = ui.u, x = side ? ui.A.x1 - pad - bs : ui.A.x + pad + (strikeShown() ? bs + 8 * u : 0), y = G.zb.bot, calm = save.calm;
+  const kinds = allyKinds(), goose = kinds.includes('goose') && !kinds.includes('rooster'), R = allyRestFrac(), cx = x + bs / 2, cy = y + bs / 2;
+  allyIconLive = false; allyHop = 0;
+  ui.button('ally:rest', '', x, y, bs, bs, { kind: 'gold', icon: goose ? gooseIcon : allyIcon, iconS: 1.45, round: 15 * u });
+  ctx.save();
+  ui.roundRect(x, y, bs, bs, 15 * u); ctx.fillStyle = 'rgba(40,20,30,0.5)'; ctx.fill(); // dimmed: asleep
+  const rr = bs * 0.6, a0 = -Math.PI / 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TAU); ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(30,10,16,0.65)'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, rr, a0, a0 + TAU * Math.max(0.02, R.k)); ctx.lineWidth = 4 * u; ctx.strokeStyle = '#ffcf3a'; ctx.stroke(); // the clock filling
+  const hx = cx + Math.cos(a0 + TAU * R.k) * rr, hy = cy + Math.sin(a0 + TAU * R.k) * rr; ctx.beginPath(); ctx.arc(hx, hy, 3.5 * u, 0, TAU); ctx.fillStyle = '#fff3b0'; ctx.fill();
+  for (let i = 0; i < 2; i++) { // Zz
+    const q = calm ? 0.5 : ((G.t * 0.45 + i * 0.5) % 1), zx = x + bs * (0.72 + 0.12 * q), zy = y + bs * (0.32 - 0.3 * q), zs = (9 + 5 * q) * u;
+    ctx.globalAlpha = calm ? 0.9 : Math.sin(q * Math.PI); ui.text('z', zx, zy, { size: zs, align: 'center', color: '#fff', stroke: 'rgba(40,10,20,0.8)', strokeW: 3 * u, noRecord: true });
+  }
+  ctx.restore();
+}
+// the pop-up over the paused level: who is resting, the clock filling round his face, how long, and two ways
+function drawAllyRestPop() {
+  if (G.screen !== 'play' || !allyResting()) { G.allyRest = null; return; }
+  const P = G.allyRest, u = ui.u, calm = save.calm, el = G.t - P.t0, A = ui.A, R = allyRestFrac();
+  const kinds = allyKinds(), goose = kinds.includes('goose') && !kinds.includes('rooster'), who = goose ? 'Mother Goose' : 'Papa Rooster';
+  dim(0.55 * clamp(el / 0.2, calm ? 1 : 0, 1));
+  ui.buttons.push({ id: 'ally:restno', x: 0, y: 0, w: W_, h: H_ });
+  const s = Math.min(u, (A.w - 24 * u) / 360), pw = Math.min(A.w - 32 * u, 360 * s), ph = 372 * s, px = A.cx - pw / 2, py = A.cy - ph / 2;
+  const k = calm ? 1 : backK(clamp(el / 0.32, 0, 1));
+  ctx.save(); ctx.translate(A.cx, A.cy); ctx.scale(k, k); ctx.translate(-A.cx, -A.cy);
+  ui.buttons.push({ id: 'ally:restpanel', x: px, y: py, w: pw, h: ph });
+  ui.roundRect(px, py + 5 * s, pw, ph, 24 * s); ctx.fillStyle = 'rgba(20,0,8,0.45)'; ctx.fill();
+  ui.roundRect(px, py, pw, ph, 24 * s); const g = ctx.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, '#a3123a'); g.addColorStop(1, '#5a0420'); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+  ui.roundRect(px + 5 * s, py + 5 * s, pw - 10 * s, ph - 10 * s, 20 * s); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(255,207,74,0.45)'; ctx.stroke();
+  const wIn = (d) => (calm ? 1 : clamp((el - d) / 0.25, 0, 1)); // each line pops in after the last
+  { const q = wIn(0.1); ctx.save(); ctx.globalAlpha *= q; ctx.translate(A.cx, py + 34 * s); ctx.scale(0.7 + 0.3 * backK(q), 0.7 + 0.3 * backK(q)); ui.text(`${who} is resting`, 0, 0, { size: 23 * s, align: 'center', grad: ['#fff8cf', '#ffc22e'], stroke: '#3e0212', strokeW: 4 * s, maxW: pw - 30 * s, tag: 'rest:title' }); ctx.restore(); }
+  // the clock: his face asleep in the middle, the gold ring filling to where it stands now (it runs up as the pop-up opens)
+  const ccx = A.cx, ccy = py + 140 * s, cr = 66 * s, shown = R.k * (calm ? 1 : CB.easeOut(clamp((el - 0.15) / 0.8, 0, 1))), a0 = -Math.PI / 2;
+  ctx.save();
+  { const hg = ctx.createRadialGradient(ccx, ccy, cr * 0.4, ccx, ccy, cr * 1.5); hg.addColorStop(0, 'rgba(255,207,74,0.35)'); hg.addColorStop(1, 'rgba(255,207,74,0)'); ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(ccx, ccy, cr * 1.5, 0, TAU); ctx.fill(); }
+  ctx.beginPath(); ctx.arc(ccx, ccy, cr, 0, TAU); ctx.fillStyle = 'rgba(30,0,10,0.55)'; ctx.fill();
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; ctx.beginPath(); ctx.moveTo(ccx + Math.cos(a) * cr * 0.84, ccy + Math.sin(a) * cr * 0.84); ctx.lineTo(ccx + Math.cos(a) * cr * 0.92, ccy + Math.sin(a) * cr * 0.92); ctx.lineWidth = 2 * s; ctx.strokeStyle = 'rgba(255,220,150,0.5)'; ctx.stroke(); }
+  ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(ccx, ccy, cr, 0, TAU); ctx.lineWidth = 9 * s; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(ccx, ccy, cr, a0, a0 + TAU * Math.max(0.01, shown)); ctx.lineWidth = 8 * s; ctx.strokeStyle = '#ffcf3a'; ctx.stroke();
+  { const hx = ccx + Math.cos(a0 + TAU * shown) * cr, hy = ccy + Math.sin(a0 + TAU * shown) * cr, p = calm ? 0.5 : 0.5 + 0.5 * Math.sin(G.t * 5); ctx.beginPath(); ctx.arc(hx, hy, (6 + 2 * p) * s, 0, TAU); ctx.fillStyle = '#fff3b0'; ctx.fill(); }
+  const bob = calm ? 0 : Math.sin(G.t * 1.6) * 3 * s; // asleep: a slow breath
+  ctx.save(); ctx.translate(ccx, ccy + bob); ctx.scale(1, calm ? 1 : 1 + 0.025 * Math.sin(G.t * 1.6)); (goose ? gooseIcon : allyIcon)(ctx, 0, 0, cr * 1.15); ctx.restore();
+  for (let i = 0; i < 3; i++) { const q = calm ? 0.3 + i * 0.25 : ((G.t * 0.5 + i / 3) % 1), zx = ccx + cr * (0.45 + 0.35 * q), zy = ccy - cr * (0.35 + 0.7 * q); ctx.globalAlpha = calm ? 0.9 : Math.sin(q * Math.PI); ui.text('Z', zx, zy, { size: (12 + 10 * q) * s, align: 'center', color: '#fff', stroke: 'rgba(60,4,20,0.85)', strokeW: 3 * s, noRecord: true }); }
+  ctx.restore();
+  ui.record({ x: ccx - cr, y: ccy - cr, w: cr * 2, h: cr * 2 }, 'rest:clock');
+  { const q = wIn(0.35); ctx.save(); ctx.globalAlpha *= q; ui.text(`Back in ${restLeftWords(R.left)}`, A.cx, py + 232 * s + (1 - q) * 8 * s, { size: 18 * s, align: 'center', color: '#fff', stroke: '#3e0212', strokeW: 3 * s, maxW: pw - 30 * s, tag: 'rest:left' }); ui.text('Free help is used up for today', A.cx, py + 256 * s + (1 - q) * 8 * s, { size: 13.5 * s, align: 'center', color: '#ffd98a', maxW: pw - 30 * s, tag: 'rest:why' }); ctx.restore(); }
+  const bx = px + 18 * s, bw = pw - 36 * s, vid = !!(ads.videoOk || ads.premium);
+  if (wIn(0.5) > 0.5) {
+    ui.button('ally:restvid', 'Call him now', bx, py + 276 * s, bw, 52 * s, vid ? { kind: 'ad', ad: !ads.premium, shimmer: true, size: 20 * s } : { kind: 'ad', disabled: true, size: 18 * s });
+    ui.button('ally:restno', 'Not now', bx, py + 334 * s, bw, 30 * s, { kind: 'tertiary', size: 16 * s });
+  }
+  ctx.restore();
+  ui.record({ x: px, y: py, w: pw, h: ph }, 'rest:pop');
+}
 // the ally button sits in the zoom strip (bottom left in portrait, bottom of the right column in landscape); the choice opens beside or above it
 function drawAllyBtn() {
+  if (allyResting()) { G.allyOpen = false; drawAllyRest(); return; }
   if (!allyShown() || allyGone()) { G.allyOpen = false; return; }
   const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u;
   const x = side ? ui.A.x1 - pad - bs : ui.A.x + pad + (strikeShown() ? bs + gap : 0), y = G.zb.bot; // Chick Strike takes the corner
@@ -12808,7 +12988,7 @@ function zoomWanted() {
 const laserFree = () => (G.boost && G.boost.laser && G.laserRun !== G.run ? 1 : 0); // 2026-12-14 the Laser cannon start booster: one free shot this run (used: G.laserRun = G.run)
 function drawLaserBtn() {
   const sim = G.sim, held = ((save.wallet.tickets || {}).laser || 0) + laserFree(); if (!sim || held <= 0 || G.li < 0) return;
-  const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u, k = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0) + (sim.beams && sim.beams.length ? 1 : 0);
+  const { bs, pad, side } = G.zb, u = ui.u, gap = 8 * u, k = (strikeShown() ? 1 : 0) + (allySlot() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0) + (sim.beams && sim.beams.length ? 1 : 0);
   const x = ui.A.x + pad + k * (bs + gap), y = G.zb.bot, nz = G.zm != null ? 3 : 2, zl = side || !zoomWanted() ? ui.A.x1 - pad : ui.A.x1 - pad - bs * nz - gap * (nz - 1);
   if (x + bs > zl - gap) return;
   const can = !(sim.p2.laser > 0);
@@ -12819,7 +12999,7 @@ function drawLaserBtn() {
 function drawMirrorBtn() {
   const sim = G.sim; if (!sim || !sim.beams) return;
   if (G.mirrorRun !== G.run) { G.mirrorRun = G.run; G.mirrorN = sim.level.beamMirrors != null ? sim.level.beamMirrors : 1; }
-  const { bs, pad } = G.zb, u = ui.u, gap = 8 * u, n = (G.mirrorN | 0) + ((save.wallet.tickets || {}).mirror || 0), k = (strikeShown() ? 1 : 0) + (allyShown() && !allyGone() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0);
+  const { bs, pad } = G.zb, u = ui.u, gap = 8 * u, n = (G.mirrorN | 0) + ((save.wallet.tickets || {}).mirror || 0), k = (strikeShown() ? 1 : 0) + (allySlot() ? 1 : 0) + (sim.banked && sim.banked().length ? 1 : 0);
   const x = ui.A.x + pad + k * (bs + gap), y = G.zb.bot; // (next in the bottom-left row, after the strike, ally and bank buttons)
   const can = n > 0 && sim.beams.some((B) => !B.mirror && !B.dazed && B.ph !== 'fire');
   const icon = (c, cx, cy, S) => drawMirrorShield(c, cx, cy, S * 0.86, { t: save.calm ? 0 : G.t });
@@ -13425,7 +13605,7 @@ const lineBlock = (str, size, o = {}) => ({
 
 // a dark stage inside a card for art that glows (chicks, salamander, clockwork)
 // frame818: a picture's place on a frameless page: a soft pool of light behind it that melts into the scene (no box)
-function artGlow(x, y, w, h, col = '#fff6dc') {
+function artGlow(x, y, w, h, col = '#ffd86a') {
   const cx = x + w / 2, cy = y + h / 2, R = Math.max(w, h) * 0.6;
   ctx.save(); ctx.translate(cx, cy); ctx.scale(1, clamp(h / w, 0.55, 1.2));
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
@@ -14367,13 +14547,13 @@ function drawLevelIntro1(L, acc) {
 
   // ---- the perks in force: small badges on the goal's corner, each with a pop as the card opens
   const perks = [];
-  { const d = dareNow(); if (d) perks.push({ id: 'dare', col: d.took ? '#e8571c' : '#5c220c', rim: '#ffd23a', tip: 'Dare: ' + d.short, art: (X, Y, r) => pictoFlame(ctx, X, Y, r * 1.2) }); }
-  { const hb = G.li >= 0 ? DR.hotBoosts(save) : []; if (hb.length) { const n = DR.hotCount(save); perks.push({ id: 'hot', num: n, col: '#a3300c', rim: '#ffc878', tip: `${n} 3-star wins: free boosters`, art: (X, Y, r) => streakFlame(ctx, 'hot:card', X, Y + r * 0.08, r * 1.45, n, G.t, calm) }); } }
+  { const d = dareNow(); if (d) perks.push({ id: 'dare', cap: 'Dare', col: d.took ? '#e8571c' : '#5c220c', rim: '#ffd23a', tip: 'Dare: ' + d.short, art: (X, Y, r) => pictoFlame(ctx, X, Y, r * 1.2) }); }
+  { const hb = G.li >= 0 ? DR.hotBoosts(save) : []; if (hb.length) { const n = DR.hotCount(save); perks.push({ id: 'hot', num: n, cap: `Streak ${n}`, col: '#a3300c', rim: '#ffc878', tip: `${n} 3-star wins: free boosters`, art: (X, Y, r) => streakFlame(ctx, 'hot:card', X, Y + r * 0.08, r * 1.45, n, G.t, calm) }); } }
   { const R = G.li >= 0 ? DR.trials(save) : {}, k = R.skin ? 'skin' : R.hen ? 'hen' : R.chick ? 'chick' : null;
-    if (k) { const q = R[k], TT = { kind: k, id: q.id, name: k === 'skin' ? (E.SKINS[q.id] || {}).name || q.id : k === 'hen' ? (E.HEN_SKINS[q.id] || {}).name || q.id : (STRIKE[q.id] || {}).name || q.id }; perks.push({ id: 'try', num: q.until ? undefined : q.left, col: '#1f4a8a', rim: '#c8e6ff', tip: q.until ? `Gift: ${giftLeft(q.until)} left` : `Free try: ${q.left} ${q.left === 1 ? 'level' : 'levels'}`, art: (X, Y, r) => tasteArt(TT, X, Y + r * 0.04, r * 1.55, false) }); } }
+    if (k) { const q = R[k], TT = { kind: k, id: q.id, name: k === 'skin' ? (E.SKINS[q.id] || {}).name || q.id : k === 'hen' ? (E.HEN_SKINS[q.id] || {}).name || q.id : (STRIKE[q.id] || {}).name || q.id }; perks.push({ id: 'try', num: q.until ? undefined : q.left, cap: q.until ? `${giftLeft(q.until)} left` : `${q.left} ${q.left === 1 ? 'level' : 'levels'} free`, col: '#b3173f', rim: '#ffd23a', tip: q.until ? `Gift: ${giftLeft(q.until)} left` : `Free try: ${q.left} ${q.left === 1 ? 'level' : 'levels'}`, art: (X, Y, r) => tasteArt(TT, X, Y + r * 0.04, r * 1.55, false) }); } }
   { const rn = G.li >= 0 && G.level ? PZ.runView(save) : null; // 0.8.21 the perfect run: on a level not tried yet, how far it stands (a small chest, n of 6)
-    if (rn && rn.open && rn.n > 0 && DR.triesOn(save, G.level.id) === 0) perks.push({ id: 'run', num: rn.n, col: '#6a3fb0', rim: '#f0dcff', tip: `Perfect run: ${rn.n} of ${rn.len}`, art: (X, Y, r) => drawChest(ctx, X, Y + r * 0.1, r * 1.5, G.t, 'locked') }); }
-  { const P = eggPerk(); if (P) perks.push({ id: 'perk', col: '#4a2a78', rim: '#e2ceff', tip: P.line, art: (X, Y, r) => pictoPerk(ctx, P.icon, X, Y, r * 1.45, G.t) }); }
+    if (rn && rn.open && rn.n > 0 && DR.triesOn(save, G.level.id) === 0) perks.push({ id: 'run', num: rn.n, cap: `${rn.n} of ${rn.len}`, col: '#6a3fb0', rim: '#f0dcff', tip: `Perfect run: ${rn.n} of ${rn.len}`, art: (X, Y, r) => drawChest(ctx, X, Y + r * 0.1, r * 1.5, G.t, 'locked') }); }
+  { const P = eggPerk(); if (P) perks.push({ id: 'perk', cap: 'Egg power', col: '#4a2a78', rim: '#e2ceff', tip: P.line, art: (X, Y, r) => pictoPerk(ctx, P.icon, X, Y, r * 1.45, G.t) }); }
   if (perks.length && !calm && !G.lcPerkSnd && st > 0.22) { G.lcPerkSnd = true; audio.play('hud_pop', { vol: 0.4 }); }
   if (st < 0.05) G.lcPerkSnd = false;
   const PR = 28 * s, PG = 8 * s; // (a crowded foot: the goal and the badges a size down together, never under 0.82)
@@ -14386,6 +14566,11 @@ function drawLevelIntro1(L, acc) {
     P.art(0, 0, PR * 0.95);
     if (P.num) { const nr = 10.5 * s, nx = PR * 0.74, ny = PR * 0.72; ctx.beginPath(); ctx.arc(nx, ny, nr, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = P.col; ctx.stroke(); ui.text(String(P.num), nx, ny + 0.5 * s, { size: 15 * s, align: 'center', color: P.col, noRecord: true }); } // the count: wins in a row, levels left
     ctx.restore();
+    if (P.cap) { // 12-16 (mykee: the badges need words, "3 levels free"): what the badge means, on a small dark plate under it
+      const cs = 12 * s * f, cw = Math.min(ui.measure(P.cap, cs) + 12 * s * f, (PR * 2 + PG) * f - 2 * s), cyc = cy + (PR + 10 * s) * f;
+      ctx.save(); ctx.globalAlpha *= clamp(k, 0, 1); ui.roundRect(X - cw / 2, cyc - 9 * s * f, cw, 18 * s * f, 9 * s * f); ctx.fillStyle = 'rgba(30,8,14,0.72)'; ctx.fill();
+      ui.text(P.cap, X, cyc + 0.5 * s, { size: cs, align: 'center', maxW: cw - 8 * s * f, color: '#fff', noRecord: true }); ctx.restore();
+    }
     const r = { x: X - PR * f, y: cy - PR * f, w: PR * 2 * f, h: PR * 2 * f };
     const bid = P.id === 'dare' ? 'dare:chip' : 'perk:' + P.id; // the dare keeps its own id: a tap takes it, another puts it back
     ui.record(r, 'intro:perk' + i); ui.buttons.push({ id: bid, ...r }); tips[bid] = P.tip;
@@ -14536,7 +14721,7 @@ function drawLevelIntro1(L, acc) {
   // the perks in force (the Pacer's dare, the win streak's free boosters, a free try, the egg skin's power): their badges
   // in the stage's lower right corner, right edge at xr, feet at yb. (The 0.8.19 card rebuild left perkRow uncalled: the
   // dare could not be taken any more. qa-overlap's pacer-dare state caught it.)
-  const perkCorner = (xr, yb) => { if (!perks.length) return; const f = perks.length > 2 ? 0.86 : 1, wd = (perks.length * PR * 2 + (perks.length - 1) * PG) * f; perkRow(xr - wd, yb - PR * f, f); };
+  const perkCorner = (xr, yb) => { if (!perks.length) return; const f = perks.length > 2 ? 0.86 : 1, wd = (perks.length * PR * 2 + (perks.length - 1) * PG) * f; perkRow(xr - wd, yb - PR * f - 20 * s * f, f); }; // (lifted: its words go under the badges)
 
   // ---- the chick picker (the chick's face): its power on the hero, the row of chicks, its way in; Back closes it
   const nI = items.length;
@@ -17723,13 +17908,15 @@ function drawFailPage() {
     const TH3 = sd ? 66 : 100;
     if (three) B.push({ h: TH3 * s, gap: (sd ? 6 : 10) * s, draw: (x, y, w) => { // 0.8.19 the stuck player's choices: one row of kid-size pictures
       const T = [];
-      if (Hp) T.push(['help:go', Hp.kind === 'adBoost' ? 'ad' : 'primary', (cx, cy, S) => { if (Hp.kind === 'trialChick') drawStrikeChick(ctx, Hp.id, cx, cy + S * 0.12, S * 0.9, G.t, {}); else drawBoosterIcon(ctx, Hp.id, cx, cy, S, G.t); spendFx.at('failhelp', { x: cx - S / 2, y: cy - S / 2, w: S, h: S }); }, Hp.kind === 'adBoost' && !ads.premium ? 'ad' : Hp.kind === 'buyBoost' ? Hp.price : null]);
-      if (save.mode !== 'easy') T.push(['fail:easy', ui.faceOf('#2f9e8f'), (cx, cy, S) => pictoTurtle(ctx, cx, cy, S * 1.15), null]);
-      if (ways.length) T.push(['fail:skip', ui.faceOf('#5a6ee0'), (cx, cy, S) => (save.wallet.tickets.skip > 0 ? drawItemArt(ctx, 'skip', cx, cy, S * 1.05, G.t) : ICON.next(ctx, cx, cy, S * 0.95)), null]);
+      if (Hp) T.push(['help:go', Hp.kind === 'adBoost' ? 'ad' : 'primary', (cx, cy, S) => { if (Hp.kind === 'trialChick') drawStrikeChick(ctx, Hp.id, cx, cy + S * 0.12, S * 0.9, G.t, {}); else drawBoosterIcon(ctx, Hp.id, cx, cy, S, G.t); spendFx.at('failhelp', { x: cx - S / 2, y: cy - S / 2, w: S, h: S }); }, Hp.kind === 'adBoost' && !ads.premium ? 'ad' : Hp.kind === 'buyBoost' ? Hp.price : null, (Hp.kind === 'adBoost' && !ads.premium) || Hp.kind === 'buyBoost' ? null : 'Free try']);
+      if (save.mode !== 'easy') T.push(['fail:easy', ui.faceOf('#2f9e8f'), (cx, cy, S) => pictoTurtle(ctx, cx, cy, S * 1.15), null, 'Easier']);
+      if (ways.length) T.push(['fail:skip', ui.faceOf('#e0782a'), (cx, cy, S) => (save.wallet.tickets.skip > 0 ? drawItemArt(ctx, 'skip', cx, cy, S * 1.05, G.t) : ICON.next(ctx, cx, cy, S * 0.95)), null, 'Skip level']); // (12-16: amber, never blue)
       const g = 10 * s, tw = (w - g * 2) / 3, x0 = x + (w - (T.length * tw + (T.length - 1) * g)) / 2;
-      T.forEach(([id, face, art, mark], i) => {
+      T.forEach(([id, face, art, mark, word], i) => {
         const bx = x0 + i * (tw + g), Bt = ui.button(id, '', bx, y, tw, TH3 * s, { ...(typeof face === 'string' ? { kind: face } : { face }), round: 22 * s, shimmer: id === 'help:go' && top === 'help', ...(id === 'help:go' && Hp.bought ? { disabled: true, keepFace: true } : {}) });
-        art(bx + tw / 2, Bt.cy - (mark && !sd ? 8 * s : 0), (sd ? 44 : 60) * s);
+        // 12-16 (mykee: "simple words ... inside the button itself, right below the icons"): the picture up, its word under it
+        art(bx + tw / 2, Bt.cy - (word ? (sd ? 9 : 13) * s : mark && !sd ? 8 * s : 0), (sd ? 40 : 56) * s);
+        if (word) ui.text(word, bx + tw / 2, Bt.cy + (sd ? 20 : 31) * s, { size: (sd ? 13 : 16) * s, align: 'center', maxW: tw - 10 * s, color: '#fff', stroke: 'rgba(20,10,4,0.6)', strokeW: 3 * s, noRecord: true });
         if (mark === 'ad') drawAdBadge(ctx, sd ? bx + tw - 34 * s : bx + tw / 2 - 15 * s, Bt.cy + (sd ? 16 : 32) * s, 30 * s, 21 * s);
         else if (mark) { const t = String(mark), mw = ui.measure(t, 16 * s) + 22 * s; drawCoin(ctx, bx + tw / 2 - mw / 2 + 8 * s, Bt.cy + 32 * s, 8 * s, G.t); ui.text(t, bx + tw / 2 - mw / 2 + 20 * s, Bt.cy + 32 * s, { size: 16 * s, color: '#fff', stroke: 'rgba(30,14,4,0.7)', strokeW: 3 * s, noRecord: true }); }
         if (id === 'help:go') { spendFx.at('failhelp:btn', { x: bx, y, w: tw, h: TH3 * s }); ui.record({ x: bx, y, w: tw, h: TH3 * s }, 'panel:failhelp'); }
@@ -17839,7 +18026,7 @@ function drawFailPage() {
   }
   if (G.li >= 0 && G.screenT > 0.6) spendOnce('fail', 'fail', SC);
   const title = near ? 'So close!' : timeout ? 'Out of time!' : 'Oh no!'; // 0.8.19: the line under the stars says why (the title said "broke", the line "lost")
-  const card = stackCard(title, build(stH), { ...(sd ? sd.cardO : { full: true }), ribbon: near ? '#e0882a' : '#5a82c8', minS: u, scroll: G.fscroll, grow: 1.2, evening: true });
+  const card = stackCard(title, build(stH), { ...(sd ? sd.cardO : { full: true }), ribbon: near ? '#e0882a' : '#c8283f', minS: u, scroll: G.fscroll, grow: 1.2, evening: true });
   if (sd) {
     const { box, henH } = sideStage(sd, { y: card.y, h: ui.A.y1 - card.y }); // (lint819: her stage runs to the screen's foot whatever the card holds, so her size and the sky over her never change)
     const hcx = box.x + box.w / 2; // (2026-12-05: the gift box opens in its own reveal: she keeps the middle of her stage)
@@ -19137,7 +19324,12 @@ async function spinGo(how) {
     for (let r = 0; r < 3; r++) if (r !== vr && pool.length) row[r] = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
     S.vilReel = vr;
   } else S.vilReel = -1;
-  S.run = [0, 1, 2].map((r) => { const a0 = S.reels[r], k = stripPos(r, row[r], n); let a1 = Math.ceil(a0) + (2 + r) * n; a1 += (((k - a1) % n) + n) % n; return { a0, a1, t0: G.t + 0.16 + r * 0.04, dur: REEL_T[r], done: false, want: false, stop: null }; });
+  // 12-16 (mykee: "add even more randomness to the spinning mechanism ... it should rotate even more quickly"): each pull
+  // runs its own number of turns and its own time (a little longer or shorter, the right reel still last), and a flick
+  // of the lever throws the reels harder: more turns in less time. Looks only: the result was rolled above.
+  const fk = clamp(S.flickNext || 0, 0, 1); S.flickNext = 0; S.flick = fk;
+  const jit = [0, 1, 2].map(() => 0.9 + Math.random() * 0.2), extra = [0, 1, 2].map(() => Math.floor(Math.random() * 2) + Math.round(fk * 3));
+  S.run = [0, 1, 2].map((r) => { const a0 = S.reels[r], k = stripPos(r, row[r], n); let a1 = Math.ceil(a0) + (2 + r + extra[r]) * n; a1 += (((k - a1) % n) + n) % n; return { a0, a1, t0: G.t + 0.16 + r * 0.04 + Math.random() * 0.05, dur: REEL_T[r] * jit[r] * (1 - 0.16 * fk), done: false, want: false, stop: null }; });
   S.lit = false; S.leverT = G.t;
   audio.play('slot_lever'); buzz('tap');
   if (save.calm) { S.run.forEach((r, i) => { S.reels[i] = r.a1; }); S.run = null; S.st = S.miss ? 'stolen' : 'stopped'; S.tStop = G.t; S.lit = !S.miss; if (S.miss) { S.missT = G.t; S.vSide = -1; audio.play('slot_miss'); } } else { S.st = 'spinning'; audio.play('slot_spin', { intensity: 1, vol: 0.8 }); }
@@ -19183,6 +19375,7 @@ function leverUp() {
   const tap = !V.moved && G.t - V.t0 < 0.5;
   if (tap || V.to >= LEVER_PULL) {
     const k = S.lvK || 0;
+    S.flickNext = tap ? 0 : clamp((V.to / Math.max(0.04, G.t - V.t0) - 2.2) / 4.5, 0, 1); // 12-16 (mykee: "rotate even more quickly" on a flick): a fast pull, faster reels
     press('spin:lever'); // (spinGo runs at once for a free spin: S.st and S.leverT are set before this returns)
     if (S.st !== 'idle') { S.leverT = G.t - 0.13 * clamp(k, 0, 1); S.lvK = 0; S.lvV = 0; if (!tap) leverNote(); return; } // the pull carries on from where the hand let go
   }
@@ -19230,6 +19423,50 @@ function spinPrize(S, res, how, w0, c0) {
 // the prize out of the tray: it rises and grows (SPIN_POP), shows its name and what it does (spinHold), then flies
 const SPIN_POP = 0.4;
 const spinHold = (S) => (S.got && S.got.where ? (S.got.what ? 1.5 : 1.1) : 0.55);
+// 12-16 (mykee: "when the user win, we should even have more celebration to it"): a win on the reels bursts: a gold flash
+// over the cabinet, a ring of light, turning rays behind it, stars thrown out and a shower of rich confetti (ruby, gold,
+// emerald, magenta, orange; never blue). A big prize throws twice as much and coins with it. Every piece follows its own
+// arc from the moment of the win (no state kept per piece), about three seconds.
+const PARTY_COL = ['#e0193f', '#ffc928', '#1fbf5a', '#e43ad0', '#ff7a1a', '#fff1a8'];
+function spinRays(P, cx, cy, mw) { // the party's turning rays, behind the cabinet
+  const t = G.t - P.t0;
+  if (t < 0 || t >= 2.6) return;
+  ctx.save();
+  const a = clamp(t / 0.25, 0, 1) * clamp((2.6 - t) / 0.8, 0, 1);
+  ctx.globalAlpha = 0.6 * a; ctx.translate(cx, cy); ctx.rotate(t * 0.8);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, mw * 1.2); g.addColorStop(0, 'rgba(255,214,90,0.95)'); g.addColorStop(1, 'rgba(255,120,40,0)'); ctx.fillStyle = g;
+  for (let k = 0; k < 12; k++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, mw * 1.2, (k / 12) * TAU, (k / 12 + 0.04) * TAU); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+}
+function spinParty(P, cx, cy, mw, A) {
+  const t = G.t - P.t0, T = 3.2;
+  if (t < 0 || t > T) return;
+  const u = ui.u, R = (i, k) => { const x = Math.sin((P.seed + i * 12.9898 + k * 78.233) * 43758.5453); return x - Math.floor(x); };
+  ctx.save();
+  if (t < 0.45) { const a = 1 - t / 0.45; ctx.globalAlpha = 0.7 * a; const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, mw * 0.9); g.addColorStop(0, '#fff8d0'); g.addColorStop(1, 'rgba(255,200,80,0)'); ctx.fillStyle = g; ctx.fillRect(cx - mw, cy - mw, mw * 2, mw * 2); } // the flash
+  if (t < 0.8) { const q = t / 0.8; ctx.globalAlpha = (1 - q) * 0.9; ctx.lineWidth = (10 - 8 * q) * u; ctx.strokeStyle = '#ffd34a'; ctx.beginPath(); ctx.arc(cx, cy, mw * (0.2 + 0.75 * CB.backOut(Math.min(1, q * 1.2))), 0, TAU); ctx.stroke(); } // a ring of light
+  const nS = P.big >= 1 ? 14 : 9;
+  for (let i = 0; i < nS; i++) { // stars thrown out from the reels
+    const q = (t - R(i, 9) * 0.15) / 1.1; if (q <= 0 || q >= 1) continue;
+    const an = (i / nS) * TAU + R(i, 1), d = mw * (0.25 + 0.55 * (1 - (1 - q) ** 2)), sx = cx + Math.cos(an) * d, sy = cy + Math.sin(an) * d * 0.8 + q * q * 40 * u, sr = (7 + 6 * R(i, 2)) * u * (1 - q * 0.5);
+    ctx.globalAlpha = 1 - q ** 2; ctx.fillStyle = i % 3 ? '#ffd34a' : '#fff4b0'; ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const r = k % 2 ? sr * 0.45 : sr, a = (k / 10) * TAU + q * 4; ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); }
+    ctx.closePath(); ctx.fill();
+  }
+  const nC = P.big >= 1 ? 90 : 50, gy = 900 * u;
+  for (let i = 0; i < nC; i++) { // the confetti: up out of the cabinet's top, then down past it, fluttering
+    const d0 = R(i, 3) * 0.35, tt = t - d0; if (tt <= 0) continue;
+    const an = -Math.PI / 2 + (R(i, 4) - 0.5) * 2.2, v = (420 + 380 * R(i, 5)) * u, x = cx + (R(i, 6) - 0.5) * mw * 0.5 + Math.cos(an) * v * tt * 0.8 + Math.sin(tt * (4 + 4 * R(i, 7)) + i) * 12 * u, y = cy + Math.sin(an) * v * tt + 0.5 * gy * tt * tt * 0.55;
+    if (y > A.y + A.h + 20 * u) continue;
+    const a = clamp((T - t) / 0.6, 0, 1); ctx.globalAlpha = a;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(tt * (5 + 6 * R(i, 8)) + i);
+    if (P.big >= 1 && i % 6 === 0) drawCoin(ctx, 0, 0, 8 * u, G.t);
+    else { ctx.scale(1, Math.abs(Math.cos(tt * (6 + 5 * R(i, 2)) + i)) + 0.15); ctx.fillStyle = PARTY_COL[i % PARTY_COL.length]; ctx.fillRect(-5 * u, -3 * u, 10 * u, 6 * u); }
+    ctx.restore();
+  }
+  ctx.restore();
+  if (t > T - 0.05) P.done = true;
+}
 function drawSpin() {
   const u = ui.u, A = ui.A, S = G.spin, calm = save.calm;
   if (!S) { setScreen('levels'); return; }
@@ -19310,7 +19547,7 @@ function drawSpin() {
       S.run.forEach((r, i) => { S.reels[i] = r.a1; }); S.run = null; S.tStop = G.t; S.henN++;
       nudgeNote(S.tapped);
       if (S.miss) { S.st = 'stolen'; S.missT = G.t; S.vSide = -1; audio.play('slot_miss'); buzz('fail'); }
-      else { S.st = 'stopped'; S.lit = true; audio.play('slot_win', { intensity: S.big }); audio.play('cluck', { vol: 0.7 }); buzz('treasure'); }
+      else { S.st = 'stopped'; S.lit = true; S.party = { t0: G.t, seed: Math.random() * 1000, big: S.big || 0 }; audio.play('slot_win', { intensity: S.big }); audio.play('cluck', { vol: 0.7 }); buzz('treasure'); }
     }
   }
   S.lastT = G.t;
@@ -19329,6 +19566,7 @@ function drawSpin() {
   const mcx = mx + mw / 2, mcy = my + mh * 0.5;
   ctx.save(); ctx.globalAlpha = 0.9; sunburst(mcx, mcy, mw * 1.25, 'rgba(255,214,120,0.09)', 14); ctx.restore();
   { const g = ctx.createRadialGradient(mcx, mcy, mw * 0.2, mcx, mcy, mw); g.addColorStop(0, 'rgba(255,220,130,0.26)'); g.addColorStop(1, 'rgba(255,220,130,0)'); ctx.fillStyle = g; ctx.fillRect(mcx - mw, mcy - mw, mw * 2, mw * 2); }
+  if (S.party && !calm) spinRays(S.party, mcx, mcy, mw);
   const idle = S.st === 'idle', litK = S.lit ? (idle ? clamp(1 - (G.t - (S.doneT || 0)) / 2.5, 0, 1) : 1) : 0;
   const lt = G.t - S.leverT, lk0 = calm ? 0 : lt < 0.13 ? lt / 0.13 : lt < 0.42 ? 1 : clamp(1 - (lt - 0.42) / 0.5, 0, 1) * (1 + 0.12 * Math.sin((lt - 0.42) * 22) * clamp(1 - (lt - 0.42) / 0.5, 0, 1));
   S.leverOk = idle && !!W.free && !S.sheet; // 0.8.17: a free spin can be pulled by dragging the lever (leverDown)
@@ -19371,6 +19609,7 @@ function drawSpin() {
     ui.record({ x: hxp - hH * 0.4, y: fY - hH * 0.9, w: hH * 0.8, h: (onP ? Math.min(fY, pTop) : fY) - (fY - hH * 0.9) }, 'spin:hen'); // (her feet go onto the plate as it comes)
     drawHenAnim(ctx, mood, hxp, fY - hH * 0.5, hH, G.t, { key: 'spin', face: 1, n: S.henN, drift: drift * hh / hH, calm, danger: spinning && !S.stops ? 0.5 : 0 });
   }
+  if (S.party && !calm) spinParty(S.party, mcx, GM.bodyY + GM.bodyH * 0.32, mw, A);
   ui.record({ x: mx, y: GM.bodyY, w: mw, h: GM.bodyH }, 'spin:machine');
   if (idle) { // the lever's grip: the knob's whole travel, at least 56 px wide for a thumb (a drag pulls it, a tap is the SPIN button's tap)
     const Lv = GM.lever, gw = Math.max(56, Lv.h * 0.95), gx = Math.min(Lv.x - Lv.h * 0.35, A.x1 - gw); // (lint819: inside the safe rect; it hung 4 px under the edge)
@@ -19586,16 +19825,31 @@ function drawLeaveAsk() {
 }
 // the machine's entry on other pages: a row with its small picture, how many spins wait, and SPIN
 function spinRowBlock(s, o = {}) {
-  return { h: 70 * s, gap: o.gap ?? 10 * s, draw: (x, y, w) => {
-    const n = SP.banked(save), bw = Math.min(124 * s, w * 0.34);
-    ui.well(x, y, w, 70 * s, { s, a: '#ffe9b0', b: '#fff6dc' });
-    drawSlotIcon(ctx, x + 36 * s, y + 36 * s, 22 * s, save.calm ? 0 : G.t);
-    const tx = x + 68 * s, tw = x + w - bw - 16 * s - tx;
+  // 12-16 (mykee: "your free spin is waiting ... should be bigger ... properly align ... no cream"): a ruby velvet row
+  // with a gold rim, the machine big on the left, the words in white, SPIN on the right, all on one centre line
+  const H = 84 * s;
+  return { h: H, gap: o.gap ?? 10 * s, draw: (x, y, w) => {
+    const n = SP.banked(save), bw = Math.min(132 * s, w * 0.34), cy = y + H / 2, t = save.calm ? 0 : G.t, p = 0.5 + 0.5 * Math.sin(t * 3.2);
+    ctx.save();
+    ui.roundRect(x, y + 3 * s, w, H, 18 * s); ctx.fillStyle = 'rgba(40,4,16,0.35)'; ctx.fill();
+    ui.roundRect(x, y, w, H, 18 * s);
+    const g = ctx.createLinearGradient(0, y, 0, y + H); g.addColorStop(0, '#c4173f'); g.addColorStop(1, '#7a0a26'); ctx.fillStyle = g; ctx.fill();
+    ctx.save(); ctx.clip();
+    const sx = x - 60 * s + ((t * 0.35) % 1.6) * (w + 120 * s), sh = ctx.createLinearGradient(sx - 40 * s, 0, sx + 40 * s, 0);
+    sh.addColorStop(0, 'rgba(255,220,150,0)'); sh.addColorStop(0.5, 'rgba(255,220,150,0.22)'); sh.addColorStop(1, 'rgba(255,220,150,0)');
+    ctx.fillStyle = sh; ctx.fillRect(x, y, w, H); // a slow shine across the velvet
+    ctx.restore();
+    ui.roundRect(x, y, w, H, 18 * s); ctx.lineWidth = 3 * s; ctx.strokeStyle = `rgba(255,${200 + 30 * p | 0},80,${0.75 + 0.25 * p})`; ctx.stroke();
+    const ix = x + 46 * s;
+    ctx.globalAlpha = 0.35 + 0.3 * p; ctx.fillStyle = '#ffcf4a'; ctx.beginPath(); ctx.arc(ix, cy, 33 * s, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    drawSlotIcon(ctx, ix, cy, 29 * s, t);
+    ctx.restore();
+    const tx = x + 88 * s, tw = x + w - bw - 14 * s - tx - 8 * s;
     const long = o.cheer ? 'A cheer-up spin for you' : n > 1 ? `${n} free spins waiting` : 'A free spin is waiting';
-    const say = ui.measure(long, 16 * s) <= tw ? long : o.cheer ? 'Cheer-up spin' : n > 1 ? `${n} free spins` : 'Free spin waiting'; // a narrow column: the short wording, never cut off
-    ui.text(say, tx, y + 35 * s, { size: 16 * s, color: ui.C.ink, maxW: tw, tag: 'spinrow:t' });
-    ui.button('spin', 'SPIN', x + w - bw - 8 * s, y + 10 * s, bw, 50 * s, { kind: 'primary', shimmer: o.quiet ? false : true, size: 21 * s });
-    ui.record({ x, y, w, h: 70 * s }, 'panel:spinrow');
+    const say = ui.measure(long, 19 * s) <= tw ? long : o.cheer ? 'Cheer-up spin' : n > 1 ? `${n} free spins` : 'Free spin waiting'; // a narrow column: the short wording, never cut off
+    ui.text(say, tx, cy, { size: 19 * s, color: '#fff', stroke: 'rgba(60,4,20,0.85)', strokeW: 4 * s, maxW: tw, tag: 'spinrow:t' });
+    ui.button('spin', 'SPIN', x + w - bw - 14 * s, cy - 29 * s, bw, 58 * s, { kind: 'primary', shimmer: o.quiet ? false : true, size: 24 * s });
+    ui.record({ x, y, w, h: H }, 'panel:spinrow');
   } };
 }
 

@@ -96,10 +96,18 @@ export const WONDER_LEVELS = [
     // thorn; side.js), and gets nastier: the gaps of the inner ring and the geared third ring are PADLOCKED DOORS that slam
     // shut on their own beats (4 s and 5 s, a gold padlock drops on each, boardart lockFx), and at 10 s a Wild Woods snake
     // slithers in to hunt whatever is still out. 3 of the 4 eggs in 46 s.
-    id: 905, key: 'hatch', name: 'Thorn Mill', theme: 'bramble', material: 'wood', eggs: 4, target: 3, time: 46, r0: 1.05, spacing: 1.0, seed: 9, nest: { w: 2.6 },
-    pitch: 'Locked doors, sliding thorns, a snake', tip: 'Wait for the padlock to fly off',
+    // 2026-12-16 (mykee 07:14: "users are not able to proceed ... if they missed out on the power, they have thorns on left
+    // hand side and right hand side ... rotate in any direction, they're still gonna hit the thorns ... make it really tough,
+    // but always they have to find a way to proceed ... something related to thornmill"): THE MILL. A flame mill in the third
+    // floor's low right (where the sliding thorns pin an egg) drops a red flame every 7 s (at most two waiting): an egg that
+    // rolls through it burns every thorn it touches, so a pinned egg is never a dead end; miss one and the next comes. In
+    // return it is tougher: 41 s (was 46), the snake comes at 8 s (was 10) and quicker. Proven: the planner's replayed
+    // Medium clear below wins in 37.6 s (tools/wonder-check.mjs); the naive orders still fail.
+    id: 905, key: 'hatch', name: 'Thorn Mill', theme: 'bramble', material: 'wood', eggs: 4, target: 3, time: 41, r0: 1.05, spacing: 1.0, seed: 9, nest: { w: 2.6 },
+    pitch: 'Locked doors, sliding thorns, a snake', tip: 'Roll through the mill\'s flame: it burns thorns',
     wonder: { kind: 'run' },
-    snake: { delay: 10, speed: 0.3 },
+    snake: { delay: 8, speed: 0.34 },
+    portals: [{ a: [1.78, -3.07], b: [1.78, -3.07], emit: ['fire_red'], every: 7, pull: 0 }], // the mill
     rings: [
       { gaps: [{ a: 30, shut: { period: 4, open: 0.6, lock: 1 } }], thorns: [{ a: -150, n: 1 }] },
       { motor: 20, gaps: [{ a: -35, len: 0.9 }] },
@@ -107,7 +115,7 @@ export const WONDER_LEVELS = [
       { gaps: [{ a: 20, len: 0.9 }], thorns: [{ a: -40, n: 2 }], pads: [{ a: -90, len: 1.2 }], creep: { a0: -170, a1: -110, v: 0.5, rest: 1, delay: 4 } },
     ],
     // the planner's Medium clear (tools/planner.mjs, depth 2, played on one sim): ['act', ring, turn (degrees)]
-    solve: [['act', 0, -140.0], ['act', 0, 35.0], ['act', 2, 140.0], ['act', 2, -220.0], ['act', 2, 80.0], ['act', -1, 0, 0.4], ['act', 2, -140.0], ['act', 2, 35.0], ['act', 2, 35.0], ['act', 3, 35.0], ['act', 3, 80.0], ['act', 3, 80.0], ['act', -1, 0, 0.4]],
+    solve: [['act', 0, -140], ['act', 0, 35], ['act', 2, 140], ['act', 2, 220], ['act', 2, 35], ['act', 2, -140], ['act', 3, 80], ['act', 3, 35], ['act', -1, 0, 0.4], ['act', 3, 35], ['act', -1, 0, 0.4]],
     fails: [[['down', -1, 1.5]], [['down', 1, 1.5]]],
   },
   // ---- the second vaults (0.8.17): side quests further down the road (src/side.js). Each is an earlier vault drawn in

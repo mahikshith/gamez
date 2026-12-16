@@ -662,7 +662,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (m === 'frog') { // 0.8.18: it locks on the egg, licks its lips, a dotted line shows where its tongue will go; the finger
       // turns its ring: it rides away on it while the gap comes under the egg, the tongue falls short and slaps the rim: BONK,
       // dizzy stars, and the egg drops home
-      const fA0 = -0.36, d = ease(seg(T, 1.25, 2.0)); th = -gap0 * d; hand = dragHand(at, T, 1.15, 2.0, fA0 + 0.08, fA0 + 0.08 - gap0);
+      const fA0 = -0.3, d = ease(seg(T, 1.25, 2.0)); // (2026-12-16: a step in from the stage's soft left edge, the whole frog in view) th = -gap0 * d; hand = dragHand(at, T, 1.15, 2.0, fA0 + 0.08, fA0 + 0.08 - gap0);
       eD = seg(T, 2.05, 2.45); done = seg(T, 2.5, 2.85);
       const lock = seg(T, 0.25, 0.6), shot = seg(T, 1.95, 2.15), back = seg(T, 2.15, 2.3), dizzy = seg(T, 2.3, 2.45) * (1 - seg(T, 3.4, 3.7));
       toy.under = () => {
@@ -670,8 +670,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
         const op = { face: 1, id: 3, look: { x: 0.9, y: 0.25 }, greed: T < 1.95 ? lock : 0, lick: T > 0.6 && T < 1.9 ? ((T - 0.6) / 1.3) % 1 : -1, puff: 0.6 * lock * (T < 1.95 ? 1 : 0) };
         if (T >= 1.95 && T < 2.3) { // the shot: out to where the egg was, short of it, then back into its face
           const reach = 0.95 * um * (T < 2.15 ? ease(shot) : 1 - ease(back)), e0 = at(0, eggS * 0.5);
-          const dx = e0.x - p.x, dy = e0.y - p.y, a = phi, lx = (dx * Math.cos(a) + dy * Math.sin(a)) / (sPx / 100), ly = (-dx * Math.sin(a) + dy * Math.cos(a)) / (sPx / 100), n = Math.hypot(lx, ly) || 1;
-          op.tongue = { x: 30 + (lx / n) * reach, y: -22 + (ly / n) * reach }; op.tout = T < 2.15 ? 1 : 0; op.mouth = 1;
+          const sc = sPx / 100, mX = p.x + (30 * Math.cos(phi) - 22 * Math.sin(phi)) * sc, mY = p.y + (-30 * Math.sin(phi) - 22 * Math.cos(phi)) * sc, dx = e0.x - mX, dy = e0.y - mY, a = phi, lx = (dx * Math.cos(a) - dy * Math.sin(a)) / (sPx / 100), ly = (dx * Math.sin(a) + dy * Math.cos(a)) / (sPx / 100), n = Math.hypot(lx, ly) || 1;
+          op.tongue = { x: 30 + (lx / n) * reach, y: -22 + (ly / n) * reach }; op.tout = T < 2.15 ? 1 : 0; op.mouth = 1; // (2026-12-16 mykee: "the tongue looks detached ... not working": the egg's direction into the frog's own turned frame was rotated the wrong way, so the tongue shot down through the ring)
           if (T > 2.12) { op.bonk = 1; op.lean = -0.3; }
         }
         if (dizzy > 0) op.stun = dizzy;
