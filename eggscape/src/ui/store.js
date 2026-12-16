@@ -1823,23 +1823,44 @@ function drawStage(ui, ctx, W, H, AR, P, top, tab, st, state, t) {
   ui.buttons.push({ id: 'tile:' + it.key, x: scx - artW / 2, y: feetY - artH, w: artW, h: artH }); // the item itself: its sheet (what it is, in a few words)
   // 2026-12-09 (mykee: "if some hens and eggs are included in packs even those were not shown"): the packs this look
   // comes in, as chips at the top of its stage; a tap opens that pack
+  // 2026-12-16 (mykee 07:14: the green "Also in" chips "look stale ... make a proper alignment, like horizontal ... modify the
+  // texture and font"): the packs this look comes in stand side by side across the top of its stage, each a small velvet
+  // card in its pack's own rich colour (Starter ruby, Golden Pass amber gold, Whole Coop royal purple; a coin set ember),
+  // a gift box on it, its name in the shop's display letters and its price on a dark pill under its foot. They float a
+  // little out of step and a shine runs across them every few seconds (Calm: still). A tap opens that pack.
   if (!it.owned && Math.abs(f - ci) < 0.3) {
-    const ch = 30 * s, fs = 13.5 * s, room = (stage.y + stage.h * 0.5 - 28 * s - 6 * s) - (stage.y + 10 * s + 16 * s); // (they stay above the side arrows; a short screen shows fewer, or none)
-    const packs = packsOf(it.key, { ...st, price: st.price || state.price, money: st.money ?? state.money, early: st.early ?? state.early }).slice(0, Math.max(0, Math.floor((room + 6 * s) / (ch + 6 * s)))); let py = stage.y + 10 * s;
-    // 2026-12-14 (mykee on 0.8.34: the "Also in" list "is not properly aligned ... make it centred"): the label and the
-    // chips stand centred over the stage, every chip as wide as the widest, so their names and prices line up
-    const pcx = stage.x + stage.w / 2;
-    const cwOf = (pk) => { const cs = pk.coins ? fmtNum(pk.coins) : ''; return ui.measure(pk.name, fs, { stroke: 1 }) + (pk.usd ? ui.measure(pk.usd, fs) + 14 * s : 0) + (cs ? ui.measure(cs, fs) + fs + 18 * s : 0) + 30 * s; }; // (a set's chip: its coin price, a pack's: its money price)
-    const cw = packs.reduce((m, pk) => Math.max(m, cwOf(pk)), 0), px0 = pcx - cw / 2;
-    if (packs.length) ui.text('ALSO IN', pcx, py + 7 * s, { size: 11 * s, align: 'center', color: '#ffe9a0', still: true, tag: 'store:packs' });
-    py += 16 * s;
-    for (const pk of packs) {
-      const cs = pk.coins ? fmtNum(pk.coins) : '';
-      ui.button('tile:' + pk.key, '', px0, py, cw, ch, { kind: pk.usd ? 'primary' : 'gold', round: ch / 2 });
-      ui.text(pk.name, px0 + 14 * s, py + ch * 0.44, { size: fs, color: '#fff', stroke: 'rgba(40,20,4,0.85)', strokeW: 3 * s, noRecord: true });
-      if (cs) { ui.text(cs, px0 + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(80,40,0,0.9)', strokeW: 3 * s, noRecord: true }); drawCoin(ctx, px0 + cw - 14 * s - ui.measure(cs, fs) - fs * 0.62, py + ch * 0.47, fs * 0.5, t); }
-      if (pk.usd) ui.text(pk.usd, px0 + cw - 14 * s, py + ch * 0.44, { size: fs, align: 'right', color: '#fff8c0', stroke: 'rgba(10,50,10,0.9)', strokeW: 3 * s, noRecord: true });
-      py += ch + 6 * s;
+    const room = (stage.y + stage.h * 0.5 - 28 * s - 6 * s) - (stage.y + 10 * s + 16 * s), CH = 70 * s;
+    const all = packsOf(it.key, { ...st, price: st.price || state.price, money: st.money ?? state.money, early: st.early ?? state.early });
+    const packs = room >= CH + 10 * s ? all.slice(0, 3) : [];
+    if (packs.length) {
+      const pcx = stage.x + stage.w / 2, gap = 10 * s, cw = Math.min(124 * s, (stage.w - 2 * 18 * s - gap * (packs.length - 1)) / packs.length), tw = packs.length * cw + (packs.length - 1) * gap, x0 = pcx - tw / 2;
+      let py = stage.y + 10 * s;
+      const lab = 'ALSO IN', ls = 12.5 * s, lw = ui.measure(lab, ls);
+      ui.text(lab, pcx, py + 7 * s, { size: ls, align: 'center', grad: ['#fff8cf', '#ffc22e'], stroke: '#3a1a04', strokeW: 3 * s, still: true, tag: 'store:packs' });
+      ctx.save(); ctx.strokeStyle = 'rgba(255,207,74,0.7)'; ctx.lineWidth = 1.5 * s; ctx.lineCap = 'round';
+      for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(pcx + d * (lw / 2 + 8 * s), py + 7 * s); ctx.lineTo(pcx + d * (lw / 2 + 34 * s), py + 7 * s); ctx.stroke(); }
+      ctx.restore();
+      py += 18 * s;
+      const TINT = (pk) => (/collector|coop/i.test(pk.key) ? ['#8a3cd0', '#3e1270', '#e9c6ff'] : /golden|premium/i.test(pk.key) ? ['#ffcf4a', '#b46a06', '#fff3c0'] : pk.usd ? ['#e23a5c', '#7a0620', '#ffc6d2'] : ['#f07a2a', '#8a2c06', '#ffd8b0']);
+      packs.forEach((pk, i) => {
+        const cx = x0 + i * (cw + gap), fy = calm ? 0 : Math.sin(t * 1.8 + i * 1.3) * 2 * s, y = py + fy, [c0, c1, rim] = TINT(pk), gold = c0 === '#ffcf4a';
+        ui.roundRect(cx, y + 3 * s, cw, CH - 12 * s, 14 * s); ctx.fillStyle = 'rgba(10,4,20,0.4)'; ctx.fill();
+        ui.roundRect(cx, y, cw, CH - 12 * s, 14 * s); const g = ctx.createLinearGradient(0, y, 0, y + CH - 12 * s); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g; ctx.fill();
+        ctx.lineWidth = 2 * s; ctx.strokeStyle = rim; ctx.stroke();
+        if (!calm) { // the shine: a slanted band of light crossing the cards one after another
+          const q = ((t * 0.32 - i * 0.12) % 1 + 1) % 1; if (q < 0.35) { const sx = cx - cw * 0.4 + (q / 0.35) * cw * 1.8; ctx.save(); ui.roundRect(cx, y, cw, CH - 12 * s, 14 * s); ctx.clip(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(sx + 14 * s, y); ctx.lineTo(sx - 6 * s, y + CH); ctx.lineTo(sx - 20 * s, y + CH); ctx.closePath(); ctx.fill(); ctx.restore(); }
+        }
+        giftBox(ctx, cx + 17 * s, y + (CH - 12 * s) / 2, 22 * s, gold ? '#b3123a' : '#ffcf4a', gold ? '#ffe9a8' : '#fff', calm ? 0 : t + i);
+        const nx = cx + 32 * s, nw = cw - 36 * s, words = wrapLines(ui, pk.name.replace(/^The /, ''), 12.5 * s, nw).slice(0, 2), ns = words.length > 1 ? 12.5 * s : 13.5 * s;
+        words.forEach((l, j) => ui.text(l, nx, y + (CH - 12 * s) / 2 + (j - (words.length - 1) / 2) * ns * 1.15, { size: ns, color: gold ? '#4a1a00' : '#fff', stroke: gold ? 'rgba(255,248,200,0.8)' : 'rgba(30,6,20,0.85)', strokeW: 2.5 * s, maxW: nw, noRecord: true }));
+        // the price, on a dark pill under the card's foot
+        const cs = pk.coins ? fmtNum(pk.coins) : '', pr = pk.usd || cs, prS = 12.5 * s, pw = ui.measure(pr, prS) + (cs ? prS * 1.4 : 0) + 16 * s, ph = 20 * s, ppx = cx + cw / 2 - pw / 2, ppy = y + CH - 12 * s - ph * 0.45;
+        ui.roundRect(ppx, ppy, pw, ph, ph / 2); ctx.fillStyle = '#1e0a10'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+        if (cs) { drawCoin(ctx, ppx + 8 * s + prS * 0.5, ppy + ph / 2, prS * 0.5, t); ui.text(cs, ppx + 8 * s + prS * 1.4, ppy + ph / 2 + 0.5 * s, { size: prS, color: '#ffe27a', noRecord: true }); }
+        else ui.text(pr, ppx + pw / 2, ppy + ph / 2 + 0.5 * s, { size: prS, align: 'center', color: '#ffe27a', noRecord: true });
+        const r = { x: cx, y: py - 2 * s, w: cw, h: CH };
+        ui.record(r, 'btn:tile:' + pk.key); ui.buttons.push({ id: 'tile:' + pk.key, ...r });
+      });
     }
   }
   // the arrows at the stage's sides (the row turns one step)
@@ -3197,7 +3218,11 @@ function stripName(ui, ctx, str, x, y, w, lab, labH, s, t, stars) {
   }
 }
 export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
-  const { wallet, selected = new Set(), lastTapped = null, t = 0, hide = [], ad = null, mark = null, first = [], last = [], teach = null, spot = null } = state, s = state.s || ui.u;
+  const { wallet, selected = new Set(), lastTapped = null, t = 0, hide = [], ad = null, mark = null, first = [], last = [], teach = null, spot = null, tip = null, headR = 0 } = state, s = state.s || ui.u;
+  // 2026-12-16 (mykee: the cream "Stuck? Try the Scarecrow" card covered the stage): state.tip names the booster that answers
+  // this level; its tile leads the row with a ruby-gold halo, the label says "Stuck? Try the X" in the strip's own gold
+  // letters, and a tap on it arms it (owned) or buys and arms it ('btip:use'). state.headR: room kept at the label row's
+  // right end (the free boosters' bag); the label stays centred in what is left between equal margins.
   // 0.8.17 spot: a spend moment on one booster not owned ({ id, xf (its hop: dy, sx, sy, a), at(rect), buy }): its picture
   // hops in, main.js swings its price tag on it, and while it runs a tap on it buys it with coins (no trip to the shop)
   // (the ones this level has a use for lead, the ones it has no use for come last: a Scarecrow where no villain lives)
@@ -3206,6 +3231,7 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
   const toGet = BOOSTER_ORDER.filter((id) => !owned.includes(id) && !hide.includes(id) && BOOSTERS[id] && BOOSTERS[id].price > 0).sort((a, b) => BOOSTERS[a].price - BOOSTERS[b].price);
   const { lab, labH, tg } = stripHead(s, !!state.land), c = Math.min(h - labH - tg, 64 * s), gap = 8 * s; // (lint819: the tiles stand at least 6 px under the BOOSTERS label; 0.8.23: far more, see stripHead)
   const all = [...(ad && BOOSTERS[ad] ? [{ id: ad, ad: true }] : []), ...owned.map((id) => ({ id, own: true })), ...toGet.map((id) => ({ id }))];
+  if (tip) { const ti = all.findIndex((it) => it.id === tip && !it.ad); if (ti > 0) all.unshift(all.splice(ti, 1)[0]); }
   // 0.8.15: there are eight boosters now and the row holds six tiles. Every booster owned must be within reach (a
   // Scarecrow won on the Lucky Spin that cannot be picked is a broken promise), and no tile shrinks: when they do not
   // all fit, the last tile turns the row to its next page
@@ -3220,8 +3246,10 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
   // with what it does, and its tile glows; no free booster is given for it)
   const say = lastTapped && BOOSTERS[lastTapped] && ownedCount(wallet, lastTapped) > 0 ? lastTapped : teach && BOOSTERS[teach] && ownedCount(wallet, teach) > 0 && !selected.has(teach) ? teach : null, tapped = say ? BOOSTERS[say] : null;
   let str = 'BOOSTERS';
+  const tipB = !tapped && tip && BOOSTERS[tip] && all.some((it) => it.id === tip && !it.ad) ? BOOSTERS[tip] : null;
   if (tapped) str = tapped.name; // 0.8.19 (mykee, three times: no text explaining the power-ups): its name only; the tap plays what it does on the stage above
-  stripName(ui, ctx, str, x, y, w, lab, labH, s, t, !tapped);
+  else if (tipB) str = `Stuck? Try the ${tipB.name}`;
+  stripName(ui, ctx, str, x + headR, y, w - 2 * headR, lab, labH, s, t, !tapped && !tipB);
   // 0.8.16: a full row runs edge to edge (the same left and right edges as the button under it): the room is shared between the tiles
   const jg = n === fit && n > 1 ? (w - n * c) / (n - 1) : gap, ty = y + labH + tg, tw = n * c + (n - 1) * jg, x0 = x + w / 2 - tw / 2;
   let V = null, win = null;
@@ -3238,13 +3266,20 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
     const cx = x0 + (S ? i - S.y : i) * (c + jg), id = it.id, B = BOOSTERS[id], on = it.own && selected.has(id);
     if (S && (cx + c < win.x || cx > win.x1)) return;
     const r0 = ui.rects.length, b0 = ui.buttons.length, part = S && (cx < win.x - 0.5 || cx + c > win.x1 + 0.5); // half under an arrow while it glides: drawn, not tappable
+    const isTip = !!tipB && id === tip && !it.ad;
+    if (isTip) { // the tip's tile: a ruby-gold halo that breathes (Calm: steady)
+      const k = ui.calm ? 0.7 : 0.5 + 0.5 * Math.sin(t * 4.2);
+      ctx.save(); ui.roundRect(cx - 4 * s, ty - 4 * s, c + 8 * s, c + 8 * s, 18 * s);
+      if (!ui.calm) { ctx.lineWidth = 11 * s; ctx.strokeStyle = `rgba(230,30,70,${(0.22 + 0.25 * k).toFixed(3)})`; ctx.stroke(); }
+      ctx.lineWidth = (3 + 1.5 * k) * s; ctx.strokeStyle = `rgb(255,${Math.round(190 + 50 * k)},${Math.round(40 + 120 * k)})`; ctx.stroke(); ctx.restore();
+    }
     if (it.ad) {
       ui.button('adboost', '', cx, ty, c, c, { kind: 'ad', round: 14 * s });
       drawBoosterIcon(ctx, id, cx + c / 2, ty + c * 0.38, c * 0.5, t);
       const bh = c * 0.26, bw = bh * 1.38; drawAdBadge(ctx, cx + c / 2 - bw / 2, ty + c * 0.76, bw, bh);
       if (mark) mark(cx + c - 9 * s, ty + 9 * s, 7.5 * s); // (inside the tile's corner: clear of its neighbours and the label)
     } else if (it.own) {
-      ui.button('boost:' + id, '', cx, ty, c, c, { kind: on ? 'primary' : 'tertiary', round: 14 * s });
+      ui.button(isTip ? 'btip:use' : 'boost:' + id, '', cx, ty, c, c, { kind: on ? 'primary' : 'tertiary', round: 14 * s });
       if (id === teach && !on && !lastTapped) { const k = ui.calm ? 0.7 : 0.5 + 0.5 * Math.sin(t * 4); ctx.save(); ui.roundRect(cx - 2 * s, ty - 2 * s, c + 4 * s, c + 4 * s, 16 * s); ctx.lineWidth = 3 * s; ctx.strokeStyle = `rgba(255,196,40,${0.35 + 0.6 * k})`; ctx.stroke(); ctx.restore(); }
       drawBoosterIcon(ctx, id, cx + c / 2, ty + c * 0.38, c * 0.5, t);
       // how many you have, on a chip where the others show their price
@@ -3261,7 +3296,7 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
       const afford = ((wallet && wallet.coins) || 0) >= B.price, sp = spot && spot.id === id ? spot : null;
       // 0.8.21 spend821 (state.buy: past the early days): a booster the purse covers is bought and armed in one tap right
       // here (main.js 'sbuy:'), its normal price on the chip; one it does not cover still opens the shop's Boosts row
-      ui.button(((sp && sp.buy) || state.buy) && afford ? 'sbuy:' + id : 'shop:boosts', '', cx, ty, c, c, { kind: 'tertiary', round: 14 * s });
+      ui.button(isTip ? 'btip:use' : ((sp && sp.buy) || state.buy) && afford ? 'sbuy:' + id : 'shop:boosts', '', cx, ty, c, c, { kind: 'tertiary', round: 14 * s });
       const xf = sp && sp.xf, icx = cx + c / 2, icy = ty + c * 0.38;
       if (xf) { ctx.save(); ctx.globalAlpha *= xf.a; ctx.translate(icx, icy + c * 0.25 + xf.dy * c * 0.6); ctx.scale(xf.sx, xf.sy); ctx.translate(-icx, -icy - c * 0.25); }
       drawBoosterIcon(ctx, id, icx, icy, c * 0.5, t);
@@ -3294,6 +3329,19 @@ export function drawBoosterStrip(ui, ctx, x, y, w, h, state) {
   }
 }
 
+// a small wrapped gift (the "Also in" cards): a box, its lid, a ribbon both ways and a bow that bobs (t 0: still)
+function giftBox(ctx, x, y, z, box, ribbon, t) {
+  const w = z, h = z * 0.78, lh = z * 0.26, b = t ? Math.sin(t * 3) * z * 0.03 : 0;
+  ctx.save(); ctx.translate(x, y + z * 0.08);
+  ctx.fillStyle = box; ctx.strokeStyle = 'rgba(30,6,10,0.85)'; ctx.lineWidth = Math.max(1, z * 0.06);
+  ctx.beginPath(); ctx.rect(-w * 0.44, -h * 0.2, w * 0.88, h * 0.62); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.rect(-w * 0.5, -h * 0.2 - lh, w, lh); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = ribbon; ctx.fillRect(-w * 0.07, -h * 0.2 - lh, w * 0.14, h * 0.62 + lh);
+  ctx.save(); ctx.translate(0, -h * 0.2 - lh + b);
+  for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(d * w * 0.17, -z * 0.1, w * 0.17, z * 0.11, d * -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(0, -z * 0.04, z * 0.07, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore(); ctx.restore();
+}
 // 0.8.21 spend821 the savings goal's ring round a purse's coin: a thin track and a gold arc filling toward the price
 // (frac 0..1; full: it glows green). Calm: no glow pulse.
 export function drawGoalRing(ctx, cx, cy, r, frac, t = 0, calm = false) {

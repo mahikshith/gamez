@@ -99,7 +99,9 @@ export function createWonder(env) {
     const B = stage(), h = A.h - 20 * u, vw = h * (B.x1 - B.x0) / (B.y1 - B.y0), m = (A.w - (Z.side ? Z.bs + 2 * Z.pad : 0) - vw) / 2;
     return m >= 160 * u ? Math.min(m, 230 * u) : 0;
   }
+  let PR = null; // the card's live preview: the box the vaults are drawn into instead of the play area
   function playRect() {
+    if (PR) return PR;
     const A = ui.A, u = ui.u, Z = zoomBar(), top = A.y + (marginCol() ? 10 : 62) * u, bot = Math.max((S.game.kind === 'plan' ? 86 : 10) * u, Z.side ? 10 * u : Z.bs + Z.pad + 2 * u); // the vaults frame inside the safe rect
     const sw = Z.side ? Z.bs + 2 * Z.pad : 0;
     return { x: A.x, y: top, w: A.w - sw, h: A.y1 - top - bot };
@@ -321,11 +323,45 @@ export function createWonder(env) {
     g.events.length = 0;
   }
 
+  // 2026-12-16 (mykee 07:14: the Thorn Mill's card "looks shitty ... you have configured properly everything for every other
+  // level except for Thorn Mill ... have a look at the pre-level cards for all the bonus levels"): every bonus vault's card
+  // shows the vault ITSELF, alive: its own copy (S.pv, a second WonderGame nobody touches) runs on the card, so the motor
+  // ring turns, the padlocked doors slam and fly open, the thorns slide, the snake slithers in at its time; drawn with the
+  // game's own art into the card's stage. It starts over when its clock runs out or it ends. Calm: it stands still.
+  const PV_DT = 1 / 60;
+  function pvStep(dt) {
+    if (env.save().calm) return;
+    if (!S.pv || S.pv.level !== S.level) { S.pv = { level: S.level, g: new WonderGame(S.level), acc: 0, t: 0, fx: S.game.sims.map(() => new FX()), hens: S.game.sims.map(() => ({ mood: 'idle', t: 0, face: 1 })) }; }
+    const P = S.pv; P.acc += Math.min(dt, 0.1); P.t += Math.min(dt, 0.1);
+    let n = 0; while (P.acc >= PV_DT && n < 8) { P.g.step(); P.acc -= PV_DT; n++; }
+    P.g.events.length = 0;
+    if (P.g.state !== 'play' || P.t > Math.min(20, (P.g.timeLimit || 20))) S.pv = null; // (over, or long enough: from the top)
+  }
+  function pvDraw(x, y, w, h, t) {
+    if (!S.pv) pvStep(0);
+    const P = S.pv, g0 = S.game, cam0 = S.cam, off0 = S.off, fx0 = S.fx, hens0 = S.hens;
+    if (!P && !env.save().calm) return false;
+    const g = P ? P.g : g0;
+    S.game = g; S.fx = P ? P.fx : fx0; S.hens = P ? P.hens : hens0;
+    try {
+      const B = stage(), k = Math.min(w / (B.x1 - B.x0), h / (B.y1 - B.y0));
+      PR = { x, y, w, h }; S.cam = { ...cam0, x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2, k };
+      ctx.save();
+      for (let si = 0; si < g.sims.length; si++) drawVault(si, P ? P.t : t);
+      ctx.restore();
+    } catch (_) { /* the picture must never break the card */ } finally {
+      PR = null; S.game = g0; S.cam = cam0; S.off = off0; S.fx = fx0; S.hens = hens0;
+      const z = env.size(); ctx.setTransform(z.DPR, 0, 0, z.DPR, 0, 0);
+    }
+    return true;
+  }
+
   // ---------------------------------------------------------------- update
   function update(dt) {
     const g = S.game;
     if (!g) return;
-    if (S.card === 'intro' || S.card === 'pause') { S.cardT += dt; camera(dt); return; } // the side quest's card and the pause page: the vault stands still
+    if (S.card === 'intro') { S.cardT += dt; camera(dt); pvStep(dt); return; } // the side quest's card: the vault stands still behind it, its live copy plays on the card
+    if (S.card === 'pause') { S.cardT += dt; camera(dt); return; } // the pause page: the vault stands still
     S.t += dt;
     if (S.tipT > 0 && S.touched) S.tipT = Math.min(S.tipT, 0.6);
     S.tipT -= dt;
@@ -645,9 +681,10 @@ export function createWonder(env) {
       if (hit()) px = Math.max(px, Math.min(keep.x1 + pic / 2, x + w - pic / 2));
       if (hit()) { const d = Math.min(keep.x1 - (px - pic / 2), keep.y1 - (py - pic / 2)); pic -= d; px += d / 2; py += d / 2; }
     }
-    drawExtraIcon(ctx, L.wonder.kind, px, py, pic, t, { calm: env.save().calm, bare: true });
+    const live = S.card === 'intro' && pvDraw(x + w * 0.04, y + h * 0.04, w * 0.92, h * 0.92, t);
+    if (!live) drawExtraIcon(ctx, L.wonder.kind, px, py, pic, t, { calm: env.save().calm, bare: true }); // (the card: the vault itself, alive; the pause page keeps the picture)
     ui.record({ x: px - pic / 2, y: py - pic / 2, w: pic, h: pic }, 'wv:introPic', 'wv:introPic');
-    if (/2$/.test(L.key)) { // the II badge on the picture's corner
+    if (!live && /2$/.test(L.key)) { // the II badge on the picture's corner
       const k = pic / 150, tw = 30 * k, th = 20 * k, tx = px + pic / 2 - tw + 6 * k, ty = py - pic / 2 - 6 * k;
       ui.roundRect(tx, ty, tw, th, th / 2); ctx.fillStyle = '#d8402e'; ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = '#3a0a04'; ctx.stroke();
       ctx.fillStyle = '#fff'; for (const d of [-1, 1]) { ui.roundRect(tx + tw / 2 + d * 4.2 * k - 1.9 * k, ty + 4.6 * k, 3.8 * k, th - 9.2 * k, 1.6 * k); ctx.fill(); } // two bars: the second vault of its kind (0.8.23: a mark, not letters, on the art)

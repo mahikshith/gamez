@@ -1782,7 +1782,7 @@ function backPress() {
     press('leave:go'); return true;
   }
   if (modalOpen()) { // a sheet closes first
-    if (G.bonusAsk) press('bb:no'); else if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
+    if (G.bagOpen && G.screen === 'intro') press('bag:close'); else if (G.bonusAsk) press('bb:no'); else if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.pouchGone) press('pg:ok');
     else if (G.swapAsk) press('sw:no');
@@ -2767,10 +2767,14 @@ async function press(id) {
       } else if (id === 'strip:more' || id === 'strip:back') { // the booster row one page on or back (0.8.17: it scrolls, ">>" then "<<"; it starts at the first again on another level)
         const lid = G.level && G.level.id, P = G.boostPg && G.boostPg.lid === lid ? G.boostPg : (G.boostPg = { lid, k: 0 });
         if (P.n) P.k = E.stripStep(P.n, P.fit, P.k, id === 'strip:more' ? 1 : -1); audio.play('ui_tap');
-      } else if (id && id.startsWith('pouch:')) { // 2026-12-15 the level card's pouch: pick one free booster for this try (a second tap puts it back)
-        const p = (G.li >= 0 ? pouchNow() : [])[parseInt(id.slice(6), 10)]; if (!p || !G.level) return;
+      } else if (id === 'bag:open') { // 2026-12-16 the free boosters' bag: its pop-up
+        G.bagOpen = { t0: G.t }; save.seen = { ...(save.seen || {}), bagOpen: ((save.seen || {}).bagOpen | 0) + 1 }; persist(); audio.play('ui_open'); buzz('tap');
+      } else if (id === 'bag:close') { G.bagOpen = null; audio.play('ui_back');
+      } else if (id === 'bag:panel') { // (a tap on the panel between its buttons: it stays open)
+      } else if (id && id.startsWith('bag:use:')) { // the pouch: pick one free booster for this try (a second tap puts it back); the pop-up closes and the booster flies onto PLAY
+        const p = (G.li >= 0 && G.screen === 'intro' ? pouchNow() : [])[parseInt(id.slice(8), 10)]; if (!p || !G.level) return;
         if (pouchPicked() === p.id) { G.pouchPick = null; audio.play('ui_tap'); }
-        else { G.pouchPick = { lid: G.level.id, id: p.id, seq: G.scrSeq }; audio.play('power_pickup', { vol: 0.6 }); buzz('tap'); }
+        else { G.pouchPick = { lid: G.level.id, id: p.id, seq: G.scrSeq }; G.bagOpen = null; audio.play('power_pickup', { vol: 0.6 }); buzz('tap'); popPrize(E.BOOSTERS[p.id].name, (c, x, y, S, t) => drawBoosterIcon(c, p.id, x, y, S, t), ['btn:go', 'btn:inext'], 0.3); }
       } else if (id === 'btip:use') { // 2026-12-15 the level card's booster tip: arm the one it names (owned), else buy it with coins (short: Get more)
         const b = G.bTip && G.bTip.id; if (!b) return;
         if (E.ownedCount(save.wallet, b) > 0) { G.boostSel.add(b); G.boostLast = b; audio.play('power_pickup', { vol: 0.6 }); }
@@ -3382,7 +3386,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!(G.bonusAsk || G.pouchGone || G.swapAsk || G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!((G.bagOpen && G.screen === 'intro') || G.bonusAsk || G.pouchGone || G.swapAsk || G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3391,7 +3395,8 @@ function drawModals() {
   const pk = xfPopK(); // 0.8.19: every pop-up pops up (xfPopK)
   if (pk !== 1) { XF.pop = true; ctx.save(); ctx.translate(ui.A.cx, ui.A.cy); ctx.scale(pk, pk); ctx.translate(-ui.A.cx, -ui.A.cy); }
   try {
-    if (G.bonusAsk) drawBonusAsk();
+    if (G.bagOpen && G.screen === 'intro') drawBagPop();
+    else if (G.bonusAsk) drawBonusAsk();
     else if (G.got) { if (G.party) drawParty(true); drawGot(); } // the coins' reveal runs over the unlock party's stage
     else if (G.party) drawParty();
     else if (G.parent) drawParentCheck();
@@ -3753,8 +3758,8 @@ function drawNudge() {
   if (n.kind === 'keep' && !n.bought && G.got == null && save.wallet.coins >= n.price) spendOnce('keep', 'home', [{ id: 'keep', kind: 'wave', slot: 'keep', key: (n.what === 'hen' ? 'hen:' : 'skin:') + n.id, price: n.price, taste: 'looks' }]);
   stackCard(title, (s, iw) => [
     { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => { // (0.8.21: on a tall phone the picture takes the page's spare room)
-      const aw = Math.min(w, h * 1.29), wx = n.kind === 'keep' ? spendFx.waveXf('keep') : null, q = Math.min(h / 132, aw / 170), cy = y + h / 2;
-      artGlow(x + (w - aw) / 2, y, aw, h, '#fff6dc');
+      const aw = Math.min(w, h * 1.29), wx = n.kind === 'keep' ? spendFx.waveXf('keep') : null, q = Math.min(h / 132, aw / 170), cy = y + h * 0.44; // (2026-12-16 mykee: "move the egg a bit topper")
+      artGlow(x + (w - aw) / 2, y, aw, h, '#ffd86a'); // (warm gold: no cream)
       if (n.kind === 'keep') spendFx.at('keep', { x: x + (w - aw) / 2, y, w: aw, h });
       if (wx) { ctx.save(); ctx.translate(x + w / 2, cy + 54 * q + wx.dy * h); ctx.rotate(wx.rot); ctx.translate(-(x + w / 2), -(cy + 54 * q)); } // (rocks on its foot)
       if (bye) { // waving goodbye (rocking on its foot, little hops), then a ghost with a glowing outline
@@ -3769,6 +3774,17 @@ function drawNudge() {
       if (wx) ctx.restore();
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'nudge:art');
     } },
+    // 2026-12-16 (mykee: "what exactly is the striped egg? ... the benefit ... one single line, like the first crack is free"):
+    // a kept egg's power, on a ruby plate with its picture: "Bouncy: survives harder falls"
+    ...(n.kind === 'keep' && n.what !== 'hen' && E.SKINS[n.id] && E.SKINS[n.id].perk ? [{ h: 46 * s, gap: 6 * s, draw: (x, y, w) => {
+      const P = E.SKINS[n.id].perk, str = `${P.name}: ${P.line.charAt(0).toLowerCase() + P.line.slice(1)}`, fs = 17 * s, tw = ui.measure(str, fs, { stroke: 1 }) + 52 * s, pw = Math.min(w, tw), px = x + w / 2 - pw / 2, k = save.calm ? 1 : backK(clamp((G.t - n.t0 - 0.35) / 0.35, 0, 1));
+      ctx.save(); ctx.translate(x + w / 2, y + 23 * s); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + 23 * s));
+      ui.roundRect(px, y + 2 * s, pw, 42 * s, 21 * s); ctx.fillStyle = '#b3123a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(px + 22 * s, y + 23 * s, 15 * s, 0, TAU); ctx.fillStyle = '#5c0418'; ctx.fill();
+      pictoPerk(ctx, P.icon, px + 22 * s, y + 23 * s, 22 * s, G.t);
+      ui.text(str, px + 44 * s, y + 23.5 * s, { size: fs, color: '#fff', stroke: '#4a0216', strokeW: 3.5 * s, maxW: pw - 52 * s, tag: 'nudge:perk' });
+      ctx.restore();
+    } }] : []),
     ...wrapText(line, 16.5 * s, iw).slice(0, 2).map((l, i) => lineBlock(l, 16.5 * s, { color: ui.C.ink, tag: 'nudge:line' + i, gap: i ? 2 * s : 10 * s })),
     { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => n.kind === 'keep' && TB ? (() => { // keep it | the bundle of everything tried
       const hw = (w - 10 * s) / 2;
@@ -4138,6 +4154,86 @@ function drawPouchGone() {
     lineBlock('The stronger a free booster, the sooner it runs out.', 14 * s, { color: ui.C.ink2, tag: 'pg:why', gap: 4 * s }),
     { h: 58 * s, gap: 14 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('pg:ok', 'Got it', x, y, w, 58 * s, { kind: 'primary', size: 21 * s }) },
   ], { ribbon: '#b3123a', twoCol: true, mid: false });
+}
+// 2026-12-16 the free boosters' bag (the level card's BOOSTERS row): a ruby velvet sack, gold cord tied in a bow at its
+// neck, a fold of velvet over the top and a star glinting at the opening. (x, y) its middle, h its height; t 0 = still.
+function drawBagArt(c, x, y, h, t) {
+  const w = h * 0.9, u = h / 40;
+  c.save(); c.translate(x, y);
+  c.beginPath(); c.ellipse(0, h * 0.42, w * 0.42, h * 0.07, 0, 0, TAU); c.fillStyle = 'rgba(20,0,6,0.35)'; c.fill(); // its shadow
+  const body = () => { c.beginPath(); c.moveTo(-w * 0.18, -h * 0.16); c.bezierCurveTo(-w * 0.56, -h * 0.02, -w * 0.56, h * 0.42, 0, h * 0.42); c.bezierCurveTo(w * 0.56, h * 0.42, w * 0.56, -h * 0.02, w * 0.18, -h * 0.16); c.closePath(); };
+  body(); const g = c.createRadialGradient(-w * 0.16, h * 0.04, h * 0.03, 0, h * 0.14, h * 0.5); g.addColorStop(0, '#f0405f'); g.addColorStop(0.55, '#b3123a'); g.addColorStop(1, '#6a0620'); c.fillStyle = g; c.fill();
+  c.lineWidth = 2.2 * u; c.strokeStyle = '#3e0212'; c.stroke();
+  c.save(); body(); c.clip(); c.globalAlpha = 0.28; c.strokeStyle = '#ff9ab0'; c.lineWidth = 1.4 * u; // velvet folds
+  for (const d of [-0.2, 0.06, 0.26]) { c.beginPath(); c.moveTo(w * d * 0.5, -h * 0.1); c.quadraticCurveTo(w * d * 1.3, h * 0.16, w * d, h * 0.4); c.stroke(); }
+  c.restore();
+  // the neck's frill and the opening
+  c.beginPath(); c.moveTo(-w * 0.18, -h * 0.16); c.quadraticCurveTo(-w * 0.34, -h * 0.34, -w * 0.22, -h * 0.4); c.quadraticCurveTo(0, -h * 0.3, w * 0.22, -h * 0.4); c.quadraticCurveTo(w * 0.34, -h * 0.34, w * 0.18, -h * 0.16); c.closePath();
+  c.fillStyle = '#d4264c'; c.fill(); c.lineWidth = 2 * u; c.strokeStyle = '#3e0212'; c.stroke();
+  c.beginPath(); c.ellipse(0, -h * 0.35, w * 0.17, h * 0.05, 0, 0, TAU); c.fillStyle = '#4a0216'; c.fill();
+  // the gold cord round the neck, its bow and two tails
+  c.lineCap = 'round'; c.lineWidth = 3.2 * u; c.strokeStyle = '#7a4a08'; c.beginPath(); c.moveTo(-w * 0.2, -h * 0.17); c.quadraticCurveTo(0, -h * 0.11, w * 0.2, -h * 0.17); c.stroke();
+  c.lineWidth = 2 * u; c.strokeStyle = '#ffcf4a'; c.stroke();
+  for (const d of [-1, 1]) { c.beginPath(); c.ellipse(d * w * 0.1, -h * 0.17, w * 0.09, h * 0.045, d * 0.5, 0, TAU); c.lineWidth = 2 * u; c.strokeStyle = '#ffcf4a'; c.stroke(); c.beginPath(); c.moveTo(d * w * 0.02, -h * 0.15); c.quadraticCurveTo(d * w * 0.08, -h * 0.02, d * w * 0.05 + d * Math.sin(t * 2.2) * 1.2 * u, h * 0.05); c.stroke(); }
+  c.beginPath(); c.arc(0, -h * 0.16, 2.4 * u, 0, TAU); c.fillStyle = '#ffe27a'; c.fill();
+  // a star glints over the opening (Calm: still, small)
+  const k = t ? 0.5 + 0.5 * Math.sin(t * 3.1) : 0.6, r = (4 + 3 * k) * u;
+  c.save(); c.translate(w * 0.12, -h * 0.42); c.rotate(t * 0.8); c.globalAlpha *= 0.6 + 0.4 * k; c.beginPath(); for (let j = 0; j < 8; j++) { const a = (j * Math.PI) / 4, rr = j % 2 ? r * 0.3 : r; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } c.closePath(); c.fillStyle = '#fff6b0'; c.fill(); c.restore();
+  c.restore();
+}
+// the bag's pop-up: it grows out of the bag over the stage, a ruby velvet panel with a gold rim (no cream: mykee 07:14).
+// "On for this try": the lent ones (a FREE tag). "Pick one for this try": the pouch's, each with its clock and a Use
+// button (Picked: a tap puts it back). A tap outside, the X or Back closes it.
+function drawBagPop() {
+  const A = G.bagOpen, D = G.bagData, at = G.bagAt;
+  if (!D || !at || G.screen !== 'intro' || D.seq !== G.scrSeq) { G.bagOpen = null; return; }
+  const u = ui.u, calm = save.calm, el = G.t - A.t0, k = calm ? 1 : backK(clamp(el / 0.28, 0, 1)), pk = pouchPicked(), now = Date.now();
+  dim(0.45 * clamp(el / 0.2, calm ? 1 : 0, 1));
+  ui.buttons.push({ id: 'bag:close', x: 0, y: 0, w: W_, h: H_ });
+  const rows = [...D.lent.map((id) => ({ id, lent: true })), ...D.pouch.map((p, j) => ({ ...p, j }))];
+  const s = Math.min(u, (ui.A.w - 24 * u) / 360), pw = Math.min(ui.A.w - 24 * u, 380 * s), RH = 66 * s, HEAD = 50 * s, SUB = 24 * s;
+  const nSub = (D.lent.length ? 1 : 0) + (D.pouch.length ? 1 : 0), ph = HEAD + nSub * SUB + rows.length * (RH + 6 * s) + 34 * s;
+  const px = clamp(at.x - pw * 0.78, ui.A.x + 12 * u, ui.A.x1 - 12 * u - pw), py = Math.max(ui.A.y + 8 * u, at.r.y - 14 * s - ph);
+  const ox = at.x, oy = at.r.y; // it grows out of the bag
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(k, k); ctx.translate(-ox, -oy);
+  ui.roundRect(px, py + 4 * s, pw, ph, 22 * s); ctx.fillStyle = 'rgba(20,0,6,0.45)'; ctx.fill();
+  ui.roundRect(px, py, pw, ph, 22 * s); const g = ctx.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, '#9c0e33'); g.addColorStop(1, '#5a0420'); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+  ui.roundRect(px + 5 * s, py + 5 * s, pw - 10 * s, ph - 10 * s, 18 * s); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(255,207,74,0.45)'; ctx.stroke();
+  const tx = clamp(ox, px + 30 * s, px + pw - 30 * s); ctx.beginPath(); ctx.moveTo(tx - 13 * s, py + ph - 1); ctx.lineTo(tx, py + ph + 13 * s); ctx.lineTo(tx + 13 * s, py + ph - 1); ctx.closePath(); ctx.fillStyle = '#5a0420'; ctx.fill(); // (its point, down at the bag)
+  ctx.beginPath(); ctx.moveTo(tx - 13 * s, py + ph); ctx.lineTo(tx, py + ph + 13 * s); ctx.lineTo(tx + 13 * s, py + ph); ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+  drawBagArt(ctx, px + 30 * s, py + HEAD / 2 + 2 * s, 34 * s, calm ? 0 : G.t);
+  ui.text('Your free boosters', px + 54 * s, py + HEAD / 2 + 2 * s, { size: 21 * s, grad: ['#fff8cf', '#ffc22e'], stroke: '#3e0212', strokeW: 4 * s, maxW: pw - 110 * s, tag: 'bag:title' });
+  const cx0 = px + pw - 26 * s, cy0 = py + 24 * s; // the X
+  ctx.beginPath(); ctx.arc(cx0, cy0, 15 * s, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx0 - 5.5 * s, cy0 - 5.5 * s); ctx.lineTo(cx0 + 5.5 * s, cy0 + 5.5 * s); ctx.moveTo(cx0 + 5.5 * s, cy0 - 5.5 * s); ctx.lineTo(cx0 - 5.5 * s, cy0 + 5.5 * s); ctx.lineWidth = 3 * s; ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ui.buttons.push({ id: 'bag:close', x: cx0 - 22 * s, y: cy0 - 22 * s, w: 44 * s, h: 44 * s });
+  ui.buttons.push({ id: 'bag:panel', x: px, y: py, w: pw, h: ph }); // (a tap on the panel itself keeps it open)
+  let y = py + HEAD, i = 0;
+  const sub = (str) => { ui.text(str, px + 18 * s, y + SUB / 2, { size: 13.5 * s, color: '#ffd98a', tag: 'bag:sub' + i }); y += SUB; };
+  rows.forEach((R) => {
+    if (R.lent && i === 0) sub('On for this try');
+    if (!R.lent && (i === D.lent.length)) sub('Pick one for this try');
+    const q = calm ? 1 : clamp((el - 0.12 - i * 0.06) / 0.25, 0, 1), dx = (1 - ease01(q)) * 26 * s, B = E.BOOSTERS[R.id] || {};
+    ctx.save(); ctx.globalAlpha *= q; ctx.translate(dx, 0);
+    const rx = px + 12 * s, rw = pw - 24 * s, on = !R.lent && pk === R.id && D.pouch.findIndex((p) => p.id === R.id) === R.j;
+    ui.roundRect(rx, y, rw, RH, 14 * s); ctx.fillStyle = on ? 'rgba(47,154,60,0.45)' : 'rgba(30,0,10,0.42)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = on ? '#8ef07a' : 'rgba(255,207,74,0.35)'; ctx.stroke();
+    ctx.save(); if (!R.lent && !R.ok) ctx.globalAlpha *= 0.4; drawBoosterIcon(ctx, R.id, rx + 34 * s, y + RH / 2 + (calm ? 0 : Math.sin(G.t * 2.4 + i) * 1.5 * s), 46 * s, G.t); ctx.restore();
+    const lx = rx + 66 * s, bw = 84 * s, lw = rw - 66 * s - bw - 18 * s;
+    ui.text(B.name || R.id, lx, y + RH / 2 - 10 * s, { size: 17 * s, color: '#fff', stroke: '#3e0212', strokeW: 3 * s, maxW: lw, tag: 'bag:n' + i });
+    let line, warn = false;
+    if (R.lent) line = 'Already on: free this try';
+    else { const left = R.exp - now, hh = Math.floor(left / 3600e3), mm = Math.floor((left % 3600e3) / 60e3), ss = Math.floor((left % 60e3) / 1000); warn = left < E.POUCH.warnH * 3600e3; line = !R.ok ? 'No villains on this level' : `Any level · ${hh >= 1 ? `${hh}h ${String(mm).padStart(2, '0')}m` : mm >= 1 ? `${mm}m ${String(ss).padStart(2, '0')}s` : `${ss}s`} left`; }
+    ui.text(line, lx, y + RH / 2 + 12 * s, { size: 13 * s, color: warn ? '#ff8a8a' : '#ffd98a', maxW: lw, tag: 'bag:l' + i });
+    const bx = rx + rw - bw - 10 * s, by = y + RH / 2 - 21 * s;
+    if (R.lent) { const fw = 62 * s, fh = 28 * s, fx = rx + rw - fw - 16 * s; ui.roundRect(fx, y + RH / 2 - fh / 2, fw, fh, fh * 0.42); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke(); ui.text('FREE', fx + fw / 2, y + RH / 2 + 0.5 * s, { size: 15 * s, align: 'center', color: '#fff', stroke: '#7a1a0e', strokeW: 3 * s, noRecord: true }); }
+    else if (R.ok && q > 0.6) ui.button('bag:use:' + R.j, on ? 'Picked' : 'Use', bx, by, bw, 42 * s, { kind: on ? 'gold' : 'primary', size: 18 * s });
+    ctx.restore();
+    y += RH + 6 * s; i++;
+  });
+  ui.text(D.pouch.length ? 'One free booster per try. The rest wait for later.' : 'They come with you into this level.', px + pw / 2, py + ph - 18 * s, { size: 12.5 * s, align: 'center', color: '#ffd98a', maxW: pw - 30 * s, tag: 'bag:foot' });
+  ctx.restore();
+  ui.record({ x: px, y: py, w: pw, h: ph }, 'bag:pop');
 }
 // 2026-12-15 the swap card: the booster held, an arrow, the coins it turns into; what it gives up said plainly
 function drawSwapAsk() {
@@ -10947,7 +11043,7 @@ const XF = { cv: null, cx: null, scr: null, ov: 0, mod: '', tab: '', mT0: -9, po
 const XF_DEPTH = { title: 0, levels: 1, intro: 2, play: 3, pause: 4, win: 4, fail: 4 };
 function xfModal() {
   if (!modalOpen()) return '';
-  return G.bonusAsk ? 'bonus' : G.pouchGone ? 'pouchgone' : G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.swapAsk ? 'swap' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
+  return G.bagOpen && G.screen === 'intro' ? 'bag' : G.bonusAsk ? 'bonus' : G.pouchGone ? 'pouchgone' : G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.swapAsk ? 'swap' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
 }
 function xfModalBox() { // the pop-up just drawn: where its content is (drawModals starts the frame's records afresh, so they are all its own)
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -10960,7 +11056,7 @@ function xfModalBox() { // the pop-up just drawn: where its content is (drawModa
 // under it does not move (dim). The ones with an entrance of their own (the leave page, a reveal, the party, a chest) keep it.
 function xfPopK() {
   const el = G.t - XF.mT0, m = XF.mod;
-  if (save.calm || !(el >= 0 && el < 0.2) || m === 'got' || m === 'party' || m === 'leave' || m === 'treasure' || !m) return 1;
+  if (save.calm || !(el >= 0 && el < 0.2) || m === 'got' || m === 'party' || m === 'leave' || m === 'treasure' || m === 'bag' || !m) return 1; // (the bag's pop-up grows out of the bag itself)
   return 0.9 + 0.1 * backK(el / 0.2);
 }
 function xfWatch() { // before the frame is drawn: has the page or its overlay changed since the last one?
@@ -14170,71 +14266,60 @@ function drawLevelIntro1(L, acc) {
     if (DOTS) { y -= DOTS; for (let i = 0; i < 2; i++) { const on = (i === 1) === pick; ctx.beginPath(); ctx.arc(x + w / 2 + (i - 0.5) * 16 * s, y + DOTS * 0.42, (on ? 4.2 : 3.2) * s, 0, TAU); ctx.fillStyle = on ? '#ffd23a' : 'rgba(255,246,220,0.5)'; ctx.fill(); ctx.lineWidth = 1.2 * s; ctx.strokeStyle = 'rgba(40,20,5,0.6)'; ctx.stroke(); } }
     G.stripRect = null; G.stripS = null;
     if (showBoost) {
-      y -= g + STRIP; const st0 = boostState(), P = stripDrag(st0.scroll);
+      y -= g + STRIP; const st0 = { ...boostState(), tip: boostTipId(), headR: BAG_R }, P = stripDrag(st0.scroll);
       drawBoosterStrip(ui, ctx, x, y, w, STRIP, st0);
       if (P.max > 0) { G.stripRect = { x, y, w, h: STRIP }; G.stripS = P; }
       nudgeDraw(y + STRIP);
-      boostTip(x, y, w);
-    }
+      tipFinger();
+      bagDraw(x + w, y + LABH / 2);
+    } else if (BAG_N && !pick) { y -= g + LABH + 10 * s; bagDraw(x + w, y + LABH / 2 + 5 * s, true); } // (no booster row yet, the early days: the bag on a row of its own over PLAY)
     const rh = ringStripH(x, w, s);
     if (rh > 0) { y -= g + rh; ringSpeedStrip(x, y, w, s); }
     return y;
   };
-  // the FREE pill: the boosters this try starts with for free (lent, the streak's, a Lucky Run's). 2026-12-15 (mykee: "not
-  // between the booster section and PLAY ... there is a lot of empty space at the top, put it there, non-overlapping"):
-  // across the top of the stage, in its sky, over the vault; on the win card's sticker look (cream pill, gold rim, FREE tag)
-  const lentPill = (V) => {
-    if (!LENT.length) return;
-    const k = popK(0.25, 0.3); if (k <= 0.01) return;
-    const is = LENT_H * 0.92, sp = is + 6 * s, ts = 17 * s, th = ts * 1.32, tw = ui.measure('FREE', ts, { stroke: 1 }) + 16 * s, pw = 6 * s + tw + 8 * s + sp * (LENT.length - 1) + is + 10 * s, px = V.x + V.w / 2 - pw / 2, y = V.y + 10 * s, x0 = px + 6 * s + tw + 8 * s + is / 2;
-    ctx.save(); ctx.translate(V.x + V.w / 2, y + LENT_H / 2); ctx.scale(k, k); ctx.translate(-(V.x + V.w / 2), -(y + LENT_H / 2));
-    ui.roundRect(px, y + 2.5 * s, pw, LENT_H, LENT_H / 2); ctx.fillStyle = 'rgba(20,10,0,0.3)'; ctx.fill();
-    ui.roundRect(px, y, pw, LENT_H, LENT_H / 2); ctx.fillStyle = '#ffd34a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#7a4a10'; ctx.stroke();
-    ui.roundRect(px + 3.5 * s, y + 3.5 * s, pw - 7 * s, LENT_H - 7 * s, LENT_H / 2 - 3.5 * s); ctx.fillStyle = '#fff6dc'; ctx.fill();
-    ui.roundRect(px + 6 * s, y + (LENT_H - th) / 2, tw, th, th * 0.42); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#7a1a0e'; ctx.stroke();
-    ui.text('FREE', px + 6 * s + tw / 2, y + LENT_H / 2, { size: ts, align: 'center', color: '#fff', stroke: '#7a1a0e', strokeW: 3.5 * s, tag: 'intro:free', group: 'intro:lent' });
-    LENT.forEach((id, j) => drawBoosterIcon(ctx, id, x0 + j * sp, y + LENT_H / 2 + (calm ? 0 : Math.sin(G.t * 2.4 + j * 1.2) * 1.5 * s), is, G.t));
-    ctx.restore();
-    ui.record({ x: px, y, w: pw, h: LENT_H }, 'intro:lent');
-  };
-  // 2026-12-15 (mykee 14:47/14:49) THE POUCH PILL: his free boosters, each with its clock running down; a tap picks ONE
-  // for this try (a second tap puts it back), PLAY uses it. Under the FREE pill, in the stage's sky. Ruby rim (his rule:
-  // a rich colour), the picked one sits on a green plate with a tick; while none is picked they breathe, inviting a tap.
-  // Its last POUCH.warnH hours the clock turns red; its last minutes it counts seconds. A Scarecrow on a level with no
-  // villain is shown greyed (nothing to scare).
+  // 2026-12-16 (mykee 07:14: "your free boosters and the skip button are overlapping most of the times ... the user don't
+  // know whether they need to click on the free boosters or not"; "you could add like the bag icon over there for the
+  // boosters where I marked ... and a small timer ... and a ghost finger"; "ditch the cream color"): the FREE pill and the
+  // pouch pill left the stage. Every free booster of this try (the lent ones, the streak's, a Lucky Run's) and of the pouch
+  // (each on its own clock) is in ONE bag at the right end of the BOOSTERS label row: a ruby velvet sack with a gold cord,
+  // a count on its corner, the soonest clock (or FREE) on a chip under it. A tap opens the bag's pop-up (drawBagPop): what
+  // is already on for this try, and the pouch's boosters to pick one from. A ghost finger taps the bag on a card where the
+  // pouch holds boosters, none is picked and the bag was opened fewer than 3 times.
   const POUCH_L = G.li >= 0 && !(G.dare && G.dare.kind === 'noboost') ? pouchNow() : [];
-  const pouchPill = (V) => {
-    if (!POUCH_L.length) return;
-    const k = popK(0.32, 0.3); if (k <= 0.01) return;
-    const now = Date.now(), pk = pouchPicked(), PH = 80 * s, is = 44 * s, cw = 66 * s, hs = 13 * s, hw = Math.max(ui.measure('Your free', hs), ui.measure('boosters', hs)) + 18 * s;
-    const pw = 8 * s + hw + cw * POUCH_L.length + 8 * s, px = V.x + V.w / 2 - pw / 2, y = V.y + 10 * s + (LENT.length ? LENT_H + 8 * s : 0), cyy = y + PH / 2;
-    ctx.save(); ctx.translate(V.x + V.w / 2, cyy); ctx.scale(k, k); ctx.translate(-(V.x + V.w / 2), -cyy);
-    ui.roundRect(px, y + 3 * s, pw, PH, 20 * s); ctx.fillStyle = 'rgba(20,0,5,0.32)'; ctx.fill();
-    ui.roundRect(px, y, pw, PH, 20 * s); ctx.fillStyle = '#b3123a'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#5c0418'; ctx.stroke();
-    ui.roundRect(px + 4 * s, y + 4 * s, pw - 8 * s, PH - 8 * s, 16 * s); ctx.fillStyle = '#fff6dc'; ctx.fill();
-    const hx = px + 8 * s + hw / 2;
-    ui.text('Your free', hx, cyy - 9 * s, { size: hs, align: 'center', color: '#8a1030', tag: 'pouch:h1', group: 'intro:pouch' });
-    ui.text('boosters', hx, cyy + 8 * s, { size: hs, align: 'center', color: '#8a1030', tag: 'pouch:h2', group: 'intro:pouch' });
-    ctx.fillStyle = 'rgba(138,16,48,0.25)'; ctx.fillRect(px + 8 * s + hw - 1 * s, y + 12 * s, 2 * s, PH - 24 * s);
-    POUCH_L.forEach((p, j) => {
-      const cx = px + 8 * s + hw + cw * (j + 0.5), on = pk === p.id && POUCH_L.findIndex((q) => q.id === p.id) === j, ok = fitBoost(p.id, L) === p.id;
-      const left = p.exp - now, warn = left < E.POUCH.warnH * 3600e3, hh = Math.floor(left / 3600e3), mm = Math.floor((left % 3600e3) / 60e3), ss = Math.floor((left % 60e3) / 1000);
-      const clock = hh >= 1 ? `${hh}h ${String(mm).padStart(2, '0')}m` : `${mm}:${String(ss).padStart(2, '0')}`;
-      if (on) { ui.roundRect(cx - cw / 2 + 3 * s, y + 7 * s, cw - 6 * s, PH - 14 * s, 12 * s); ctx.fillStyle = '#d9f5c8'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#2f9a3c'; ctx.stroke(); }
-      const br = !ok || pk || calm ? 1 : 1 + 0.06 * Math.max(0, Math.sin(G.t * 3.2 - j * 0.9)), iy = y + 8 * s + is / 2;
-      ctx.save(); if (!ok) ctx.globalAlpha *= 0.38;
-      ctx.translate(cx, iy); ctx.scale(br, br); drawBoosterIcon(ctx, p.id, 0, 0, is, G.t); ctx.restore();
-      if (on) { const tx = cx + is * 0.42, ty = iy - is * 0.36; ctx.beginPath(); ctx.arc(tx, ty, 8.5 * s, 0, TAU); ctx.fillStyle = '#2f9a3c'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.beginPath(); ctx.moveTo(tx - 4 * s, ty); ctx.lineTo(tx - 1 * s, ty + 3.2 * s); ctx.lineTo(tx + 4.2 * s, ty - 3.4 * s); ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
-      const blink = warn && !calm && left < 1800e3 ? 0.55 + 0.45 * Math.abs(Math.sin(G.t * 4)) : 1;
-      ctx.save(); ctx.globalAlpha *= (ok ? 1 : 0.6) * blink;
-      ui.text(clock, cx, y + PH - 16 * s, { size: 12.5 * s, align: 'center', color: warn ? '#d0102c' : '#5a3200', tag: 'pouch:t' + j, group: 'intro:pouch', noRecord: true });
-      ctx.restore();
-      if (ok) { const r = { x: cx - cw / 2, y, w: cw, h: PH }; ui.record(r, 'btn:pouch:' + j, 'intro:pouch'); ui.buttons.push({ id: 'pouch:' + j, ...r }); }
-    });
+  const BAG_N = LENT.length + POUCH_L.length, BAG_R = BAG_N ? 70 * s : 0, LABH = land ? 21 * s : 26 * s;
+  if (BAG_N) G.bagData = { lid: L.id, seq: G.scrSeq, lent: LENT.slice(), pouch: POUCH_L.map((p) => ({ id: p.id, exp: p.exp, ok: fitBoost(p.id, L) === p.id })) };
+  else G.bagData = null;
+  const bagDraw = (xr, cy, named) => { // xr: the row's right edge; cy: the label row's middle; named: its own words beside it (no BOOSTERS label on its row)
+    if (!BAG_N) return;
+    const k = popK(0.3, 0.3); if (k <= 0.01) return;
+    if (named) ui.text('Free boosters', xr - BAG_R - 2 * s, cy - 3 * s, { size: LABH * 0.8, align: 'right', grad: ['#fff8cf', '#ffc22e'], stroke: '#4a2408', strokeW: Math.max(2.5, LABH * 0.12), shadow: '#4a2408', shadowD: LABH * 0.06, tag: 'bag:name' });
+    const pk = pouchPicked(), now = Date.now(), soon = POUCH_L.reduce((m, p) => Math.min(m, p.exp), Infinity), left = soon - now;
+    const warn = POUCH_L.length && left < E.POUCH.warnH * 3600e3, hh = Math.floor(left / 3600e3), mm = Math.floor((left % 3600e3) / 60e3), ss = Math.floor((left % 60e3) / 1000);
+    const chip = !POUCH_L.length ? 'FREE' : hh >= 1 ? `${hh}h ${String(mm).padStart(2, '0')}m` : mm >= 1 ? `${mm}m ${String(ss).padStart(2, '0')}s` : `${ss}s`;
+    const bh = 46 * s, bx = xr - BAG_R / 2, by = cy - 9 * s, invite = POUCH_L.length && !pk && !G.bagOpen;
+    const br = calm || !invite ? 1 : 1 + 0.05 * Math.max(0, Math.sin(G.t * 3.4));
+    ctx.save(); ctx.translate(bx, by); ctx.scale(k * br, k * br);
+    if (invite && !calm && !low) { const g = 0.5 + 0.5 * Math.sin(G.t * 3.4); ctx.beginPath(); ctx.arc(0, 0, bh * 0.62, 0, TAU); ctx.fillStyle = `rgba(255,190,60,${(0.12 + 0.14 * g).toFixed(3)})`; ctx.fill(); }
+    drawBagArt(ctx, 0, 0, bh, calm ? 0 : G.t);
+    // the chip: the soonest clock (red its last hours), or FREE when only this try's boosters are in it
+    const cs = 11.5 * s, cw = ui.measure(chip, cs) + 12 * s, ch = 17 * s, cyy = bh * 0.46;
+    ui.roundRect(-cw / 2, cyy - ch / 2, cw, ch, ch / 2); ctx.fillStyle = warn ? '#d0102c' : '#2a0a12'; ctx.fill(); ctx.lineWidth = 1.6 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+    ui.text(chip, 0, cyy + 0.5 * s, { size: cs, align: 'center', color: '#ffe9a8', tag: 'bag:clock', noRecord: true });
+    // the corner: how many are in it, or a green tick once one is picked for this try
+    const nx = bh * 0.4, ny = -bh * 0.4, nr = 9.5 * s;
+    ctx.beginPath(); ctx.arc(nx, ny, nr, 0, TAU); ctx.fillStyle = pk ? '#2f9a3c' : '#ffcf4a'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = pk ? '#fff' : '#5c0418'; ctx.stroke();
+    if (pk) { ctx.beginPath(); ctx.moveTo(nx - 4 * s, ny); ctx.lineTo(nx - 1 * s, ny + 3.2 * s); ctx.lineTo(nx + 4.2 * s, ny - 3.4 * s); ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+    else ui.text(String(BAG_N), nx, ny + 0.5 * s, { size: 12.5 * s, align: 'center', color: '#5c0418', noRecord: true });
     ctx.restore();
-    ui.record({ x: px, y, w: pw, h: PH }, 'intro:pouch');
+    const r = { x: xr - BAG_R, y: by - bh * 0.62, w: BAG_R, h: bh * 0.62 + cyy + ch / 2 + 2 * s };
+    ui.record(r, 'btn:bag:open', 'intro:bag'); ui.buttons.push({ id: 'bag:open', ...r }); G.bagAt = { x: bx, y: by, r };
+    const seen = ((save.seen || {}).bagOpen | 0);
+    if (invite && seen < 3 && !calm) { // the ghost finger: in, a tap, away; every 4.5 s, off the tip's beat
+      const q = (G.t - (G.bTip && G.bTip.t0 != null ? G.bTip.t0 : 0) + 2.25) % 4.5;
+      if (q > 0.3 && q < 1.7) { const qq = q - 0.3, a = clamp(qq / 0.2, 0, 1) * (1 - clamp((qq - 1.1) / 0.3, 0, 1)), down = qq > 0.55 && qq < 0.8; ctx.save(); ctx.globalAlpha *= a * 0.92; teachHand(ctx, bx + 4 * s, by + 8 * s - (down ? 0 : 10 * s), 38 * s, down, 1); ctx.restore(); }
+    }
   };
-  const bottomH = (w, g = gp) => footH() + BTN + DOTS + (showBoost ? g + STRIP : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
+  const bottomH = (w, g = gp) => footH() + BTN + DOTS + (showBoost ? g + STRIP : BAG_N && !pick ? g + LABH + 10 * s : 0) + (ringStripH(x0, w, s) > 0 ? g + ringStripH(x0, w, s) : 0);
   // card819: PLAY with no booster ticked (press 'go', ui/nudge.js): the owned ones' tick boxes pulse, a ghost finger taps the
   // best one (1.2 s), PLAY beats until a tick or the next tap. Calm: a steady gold rim, no finger.
   const NG = G.goNudge && G.goNudge.lid === L.id && G.goNudge.seq === G.scrSeq && !G.goNudge.done ? G.goNudge : null;
@@ -14245,30 +14330,24 @@ function drawLevelIntro1(L, acc) {
   // still short of 3 stars, nothing ticked: a tip over the booster row names the booster that answers this level (why
   // it was lost, its villains, its thorns), with its price (or Use when owned) and a ghost finger. One tap buys and arms
   // it (short of coins: Get more, the free-coins video first). Gone once a booster is ticked.
-  const boostTip = (x, y0, w) => {
-    if (!(G.li >= 0) || earlyDays() || (G.boostSel && G.boostSel.size)) return;
+  // 2026-12-16 (mykee 07:14: the tip was a cream card over the stage and covered the basket): the tip now lives IN the
+  // booster row (ui/store.js state.tip): its tile leads the row with a ruby-gold halo, the row's label says "Stuck? Try the
+  // X", a tap arms it or buys and arms it ('btip:use'), and the ghost finger taps that tile.
+  const boostTipId = () => {
+    if (!(G.li >= 0) || earlyDays() || (G.boostSel && G.boostSel.size)) return null;
     if (!G.bTip || G.bTip.seq !== G.scrSeq) {
       const tries = DR.triesOn(save, L.id), best = bestStarsOf(L.id), U = boostUse(L);
       const id = tries >= 1 && best < 3 ? [U.first.includes('scare') && 'scare', LOSS_BOOST[G.lastLoss], ...U.first, L.boss ? 'stone' : 'time'].find((b) => b && E.BOOSTERS[b] && !LENT.includes(b) && !(U.last || []).includes(b)) : null;
       G.bTip = { seq: G.scrSeq, id, t0: G.t };
+      if (id && G.boostPg && G.boostPg.lid === L.id) G.boostPg.k = 0; // (the row starts at its first tile: the tip's)
     }
-    const T = G.bTip; if (!T.id) return;
-    const B = E.BOOSTERS[T.id], own = E.ownedCount(save.wallet, T.id) > 0, el = G.t - T.t0, k = calm ? 1 : backK(clamp((el - 0.5) / 0.35, 0, 1));
-    if (k <= 0.01) return;
-    const h = 62 * s, bw = 92 * s, y = y0 - h - 10 * s, cy = y + h / 2;
-    ctx.save(); ctx.translate(x + w / 2, cy); ctx.scale(k, k); ctx.translate(-(x + w / 2), -cy);
-    ui.roundRect(x, y + 3 * s, w, h, h * 0.42); ctx.fillStyle = 'rgba(20,10,0,0.35)'; ctx.fill();
-    ui.roundRect(x, y, w, h, h * 0.42); ctx.fillStyle = '#fff6dc'; ctx.fill(); ctx.lineWidth = 3 * s; ctx.strokeStyle = '#e8a020'; ctx.stroke();
-    const tx = x + w / 2 + 40 * s; ctx.beginPath(); ctx.moveTo(tx - 10 * s, y + h - 1); ctx.lineTo(tx, y + h + 10 * s); ctx.lineTo(tx + 10 * s, y + h - 1); ctx.closePath(); ctx.fillStyle = '#fff6dc'; ctx.fill(); // (its point, down at the row)
-    drawBoosterIcon(ctx, T.id, x + h * 0.55, cy, h * 0.78, G.t);
-    const lx = x + h * 1.05, lw = w - h * 1.05 - bw - 14 * s;
-    ui.text(`Stuck? Try the ${B.name}`, lx, cy - 10 * s, { size: 16 * s, color: '#5a3200', maxW: lw, tag: 'btip:t' });
-    ui.text(B.line, lx, cy + 12 * s, { size: 12.5 * s, color: '#7a5a30', maxW: lw, tag: 'btip:l' });
-    const bx = x + w - bw - 10 * s, by = cy - 22 * s, rb = ui.button('btip:use', own ? 'Use' : '', bx, by, bw, 44 * s, { kind: own ? 'primary' : 'gold', size: 18 * s });
-    if (!own) { const pr = B.price.toLocaleString('en-US'), fs = 17 * s, pw = ui.measure(pr, fs), cr = 9 * s, tot = cr * 2 + 5 * s + pw, lx2 = bx + bw / 2 - tot / 2; drawCoin(ctx, lx2 + cr, rb.cy, cr, calm ? 0 : G.t); ui.text(pr, lx2 + cr * 2 + 5 * s, rb.cy + 0.5 * s, { size: fs, color: '#fff', stroke: '#6b3d04', strokeW: 3 * s, noRecord: true }); }
-    ctx.restore();
-    const q = (el - 0.9) % 4.5; // the ghost finger taps the button now and then
-    if (!calm && q > 0 && q < 1.4) { const a = clamp(q / 0.2, 0, 1) * (1 - clamp((q - 1.1) / 0.3, 0, 1)), down = q > 0.55 && q < 0.8; ctx.save(); ctx.globalAlpha *= a * 0.92; teachHand(ctx, bx + bw * 0.6, by + 30 * s - (down ? 0 : 10 * s), 40 * s, down, 1); ctx.restore(); }
+    return G.bTip.id || null;
+  };
+  const tipFinger = () => {
+    const T = G.bTip; if (!T || !T.id || calm || G.bagOpen) return;
+    const B = ui.buttons.find((q) => q.id === 'btip:use'); if (!B) return;
+    const q = (G.t - T.t0 - 0.9) % 4.5;
+    if (q > 0 && q < 1.4) { const a = clamp(q / 0.2, 0, 1) * (1 - clamp((q - 1.1) / 0.3, 0, 1)), down = q > 0.55 && q < 0.8; ctx.save(); ctx.globalAlpha *= a * 0.92; teachHand(ctx, B.x + B.w * 0.62, B.y + B.h * 0.6 - (down ? 0 : 10 * s), Math.min(B.w * 0.68, 42 * s), down, 1); ctx.restore(); }
   };
   const nudgeDraw = () => {
     if (!NG || NG.done) return;
@@ -14606,7 +14685,7 @@ function drawLevelIntro1(L, acc) {
       const sy = goals ? y : null; if (goals) y += SH + g;
       const V = { x: A.x + 4 * s, y, w: Vw, h: stH }; y += stH + g;
       stageBack(V, { y: y - g * 0.5 });
-      drawStage(V); lentPill(V); pouchPill(V); skipAt = { x: V.x + V.w - 8 * s, y: V.y + 8 * s };
+      drawStage(V); skipAt = { x: V.x + V.w - 8 * s, y: V.y + 8 * s };
       if (goals) aimRow(x0, sy, iw, SH); else perkCorner(x0 + iw, V.y + V.h - 6 * s);
       header(x0, hdrY, iw);
       bottom(x0, iw, g);
@@ -14633,7 +14712,7 @@ function drawLevelIntro1(L, acc) {
       const SH = STARH * fit, used = (goals ? SH : 0) + rest2;
       const g = Math.max(4 * s, (avail - used) / nb);
       let by = top + g;
-      drawStage(V); lentPill(V); pouchPill(V); skipAt = { x: V.x + 8 * s, y: V.y + 8 * s, left: 1 }; // (on its side: the stage's top LEFT corner, off the goals' line in the right column)
+      drawStage(V); skipAt = { x: V.x + 8 * s, y: V.y + 8 * s, left: 1 }; // (on its side: the stage's top LEFT corner, off the goals' line in the right column)
       if (goals) { aimRow(rx, by, rw, SH); by += SH + g; } else perkCorner(V.x + V.w - 8 * s, V.y + V.h - 8 * s);
       header(x0, hdrY, W0);
       bottom(rx, rw, g);
@@ -15369,7 +15448,15 @@ function shareCard(kind, o = {}) {
   return cv.toDataURL('image/png');
 }
 const SHARE_LINES = {
-  friend: () => ['Can you save the eggs?', `I'm playing Eggscape: spin the rings, save the eggs, beat the villains. Try it: ${STORE_LINK}`],
+  // 2026-12-16 (mykee: "more fun into the sentences, more funky ... they should be at least clicking on the link"): a playful
+  // dare that changes with every share (his level in it, a villain to blame, a challenge to answer), the link last
+  friend: () => { const lv = Math.max(1, (save.unlocked || 1) - 1), F = [
+    ['EGG EMERGENCY!', `\u{1F95A}\u{1F6A8} EGG EMERGENCY! Snakes, raccoons and a very rude frog are stealing eggs and I'm the only hen holding the line. I'm on level ${lv} of Eggscape. Bet you crack before level 5 \u{1F60F} ${STORE_LINK}`],
+    ['A raccoon stole my egg!', `A raccoon just stole my egg and I am NOT okay \u{1F624} Help me get revenge in Eggscape: spin the rings, save the eggs, roast the villains \u{1F414}\u{1F525} ${STORE_LINK}`],
+    [`Beat my level ${lv}?`, `Warning: Eggscape eats your free time. I'm on level ${lv} and my thumbs need a break. Think you can catch me? It's free \u{1F449} ${STORE_LINK}`],
+    ['Spin. Dodge. Save the egg.', `Spin. Dodge. Save the egg. Yell at a snake. Repeat. My new favourite game is Eggscape \u{1F602} Come play, then lose to me in co-op: ${STORE_LINK}`],
+    ['Can you save the eggs?', `I've saved more eggs than a breakfast buffet \u{1F373} Eggscape is ridiculously fun. Your turn, hero: ${STORE_LINK}`],
+  ]; return F[(save.shareN || 0) % F.length]; },
   boss: (o) => { const nm = o.name ? o.name.replace(/^The /, 'the ') : 'the boss'; return [`I beat ${nm}!`, `I just beat ${nm} in Eggscape${o.stars ? ` with ${o.stars} star${o.stars > 1 ? 's' : ''}` : ''}. Can you? ${STORE_LINK}`]; },
   coop: (o) => [o.line || 'We won together!', `We just played Eggscape co-op on one phone: ${o.line || 'what a match'}! Grab a friend: ${STORE_LINK}`],
   finale: () => [`All ${LEVELS.length} levels won!`, `I won all ${LEVELS.length} levels of Eggscape! Can you? ${STORE_LINK}`],

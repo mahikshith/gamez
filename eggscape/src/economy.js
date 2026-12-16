@@ -295,7 +295,7 @@ const PK = (id, name, icon, line) => ({ id, name, icon, line });
 export const SKINS = {
   classic: { id: 'classic', name: 'Classic', line: 'The good old cream egg.', price: 0, sku: 'skin_classic' },
   speckled: { id: 'speckled', name: 'Speckled', line: 'Cream shell with brown freckles.', price: shopPrice('look', 600), sku: 'skin_speckled', perk: PK('speckled', 'Lucky Freckles', 'crack', 'First crack is free') },
-  striped: { id: 'striped', name: 'Striped', line: 'Candy stripes in red and blue.', price: shopPrice('look', 600), sku: 'skin_striped', perk: PK('striped', 'Bouncy', 'bounce', 'Takes harder landings') },
+  striped: { id: 'striped', name: 'Striped', line: 'Candy stripes in red and blue.', price: shopPrice('look', 600), sku: 'skin_striped', perk: PK('striped', 'Bouncy', 'bounce', 'Survives harder falls') },
   dino: { id: 'dino', name: 'Dino', line: 'A green dino egg with spots.', price: shopPrice('look', 1000), sku: 'skin_dino', perk: PK('dino', 'Thick Shell', 'thorn', 'First thorn only cracks') },
   golden: { id: 'golden', name: 'Golden', line: 'Shiny gold, and richer wins.', price: shopPrice('look', 1500), sku: 'skin_golden', perk: PK('golden', 'Midas', 'coin', '+15% win coins') },
   // 2026-11-16: a Christmas pair and one for each world theme

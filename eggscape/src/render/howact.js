@@ -433,7 +433,7 @@ export const ACTORS = {
 // the moves an actor plays; any other plan keeps the portrait
 ACTORS['boss:raccoon'] = banditActor; // 0.8.17 bandit
 ACTORS['boss:weasel'] = ACTORS.weasel; // the Weasel Raid's boss is the weasel himself: his whole body, not a head on the ring
-const PLAYS = { 'boss:raccoon': ['turn'], 'boss:ratking': ['turn', 'tap', 'rooster'], 'boss:gator': ['drop'], 'boss:snake': ['tap'], 'boss:weasel': ['turn', 'tap', 'rooster'], snake: ['turn', 'tap', 'tower'], weasel: ['turn', 'tap', 'rooster'], rats: ['turn', 'tap'], salamander: ['turn', 'tap'], frostsal: ['turn', 'tap'], faceoff: ['faceoff'], chameleon: ['turn', 'tap'], spike: ['stone', 'tap'], 'boss:golem': ['stone', 'tap'] };
+const PLAYS = { 'boss:raccoon': ['turn'], 'boss:ratking': ['turn', 'tap', 'rooster'], 'boss:gator': ['drop'], 'boss:snake': ['tap'], 'boss:weasel': ['turn', 'tap', 'rooster'], snake: ['turn', 'tap', 'tower', 'rooster'], weasel: ['turn', 'tap', 'rooster'], rats: ['turn', 'tap', 'rooster'], salamander: ['turn', 'tap'], frostsal: ['turn', 'tap'], faceoff: ['faceoff'], chameleon: ['turn', 'tap'], spike: ['stone', 'tap'], 'boss:golem': ['stone', 'tap'] };
 ACTORS.penguin = pipActor; PLAYS.penguin = ['turn']; // 0.8.17 pip
 ACTORS.urchin = urchinActor; PLAYS.urchin = ['turn']; // 0.8.17 urchin: Spike acts his own scene
 ACTORS.monkey = cocoActor; PLAYS.monkey = ['turn']; // 0.8.17 coco

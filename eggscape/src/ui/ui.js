@@ -25,7 +25,7 @@ export const C = {
 
 const KIND = {
   primary: { a: '#93ea52', b: '#3eb42d', lip: '#237f1d', line: '#134f0f', ink: '#fff' },
-  secondary: { a: '#7fc3ff', b: '#3a80ea', lip: '#2355b3', line: '#133878', ink: '#fff' },
+  secondary: { a: '#ff7f9c', b: '#d21f4f', lip: '#8c0c30', line: '#4a0518', ink: '#fff' }, // 2026-12-16 (mykee, standing since 12-15: "do not use the blue color ... looks cheap; always a rich color that grabs attention"): ruby, was sky blue
   gold: { a: '#ffe274', b: '#f6a21b', lip: '#b46b08', line: '#6b3d04', ink: '#fff' },
   ad: { a: '#c7a0ff', b: '#7a48e8', lip: '#4b2aa6', line: '#2b1566', ink: '#fff' },
   orange: { a: '#ffc060', b: '#f3781c', lip: '#ae4a09', line: '#692b04', ink: '#fff' },
