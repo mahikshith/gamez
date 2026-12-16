@@ -18008,21 +18008,24 @@ function spotCamX(L, sp, z = mapZoom()) { const A = ui.A; if (sp.x >= A.x && sp.
 // the home page"): the opening and the home page come up with only what they need; what the first tap would build (the
 // sound graph, the map's layout with its doors and trails) is built in the home page's quiet moments, one piece at a
 // time, never while a finger is down, so the first PLAY does not stall
-const WARM = [() => audio.warm(), () => { mapLayoutNow(); }];
+const WARM = [() => audio.warm(), () => { mapLayoutNow(); }, () => { const L = LEVELS[clamp((save.unlocked || 1) - 1, 0, LEVELS.length - 1)]; backdropFor(themeFor(L), L.id * 97); }]; // (2026-12-16: the next level's backdrop moved here from under the opening)
 // 2026-12-11 (mykee: "do not keep the loading on the home page or on the map, keep it somewhere else"): what the home page
 // and the map would build in their first seconds is built under the opening's still picture, one piece a frame, before the
 // circle starts (opening.js env.ready): nothing moves on the screen then, so a long piece is never seen
 // (the map's pictures too: its tiles around the hen, sharp and pulled back for the overview; a step that answers true goes again)
-const OPWARM = [() => audio.warm(), () => { mapLayoutNow(); }, () => { const L = LEVELS[clamp((save.unlocked || 1) - 1, 0, LEVELS.length - 1)]; backdropFor(themeFor(L), L.id * 97); },
+// 2026-12-16 (mykee on 0.8.36: "the startup is taking too much time"): the next level's backdrop is no longer built here
+// (the level card is at least two taps away: it is built at home or on the map); the map's layout stays (the map and its
+// tiles need it) only for a player who opens on the map; home builds it in its quiet moments (WARM, mapHomeWarm)
+const OPWARM = [() => audio.warm(), () => { if (G.screen === 'levels') mapLayoutNow(); },
   () => { if (G.screen !== 'levels' || (G.opWarmN = (G.opWarmN | 0) + 1) > 24) return false; const L = mapLayoutNow(), vt = levelPageTop(); return MS.warmTiles(L, snapPx(G.mscroll.y - vt, DPR), vt, ui.A.y1, DPR, 1); }];
 let opWarmI = 0;
-function opWarmStep() { if (opWarmI >= OPWARM.length) return; let again = false; try { again = OPWARM[opWarmI]() === true; } catch (e) { /* built when it is needed */ } if (!again) opWarmI++; if (opWarmI >= OPWARM.length) G.warmI = WARM.length; }
+function opWarmStep() { if (opWarmI >= OPWARM.length) return; let again = false; const t0 = performance.now(); try { again = OPWARM[opWarmI]() === true; } catch (e) { /* built when it is needed */ } if (DEV) (window.__opw = window.__opw || []).push([opWarmI, Math.round(performance.now() - t0)]); if (!again) opWarmI++; if (opWarmI >= OPWARM.length) G.warmI = Math.max(G.warmI | 0, 1); } // (the sound is done; the layout and the backdrop are left for home)
 const opWarmDone = () => opWarmI >= OPWARM.length;
 // 2026-12-14 (mykee on 0.8.32: the map's opening glide and its scroll stuttered; "load it and put it inside cache"): on the
 // home screen, while nothing is touched, the map's pictures the visit opens on are painted ahead, one every quarter second:
 // the overview of her world and the two beside it, then her world as sharp as the camera lands on it
 function mapHomeWarm() {
-  if (TEST || G.opening || G.screen !== 'title' || G.screenT < 1 || PERF.low) return;
+  if (TEST || G.opening || G.screen !== 'title' || G.screenT < 2 || PERF.low) return; // (2026-12-16: from 2 s, after home's own entrance: the first piece builds the map's layout)
   if (G.t - (G.touchAt ?? -99) < 0.6 || G.t - (G.mapWarmT ?? -9) < 0.25) return;
   const L = mapLayoutNow(), w = curSpot(L).w, key = w + ':' + L.W + ':' + L.u;
   if (G.mapWarmK === key) return;

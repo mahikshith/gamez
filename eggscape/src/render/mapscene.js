@@ -643,6 +643,18 @@ function prefetch(L, want, DPR) {
   if (px - free + need > TILE_CAP) { TILE_LOG.full++; return false; } // (the budget is full of tiles in use: no more prefetch)
   TILE_PAINTS = 0; bandCanvas(L, w, DPR, part, q, true, true); return true;
 }
+// 2026-12-16 (mykee on 0.8.36: "when the camera zooms into the current level ... it is stuttering when it is closing in"):
+// a canvas only RECORDS what is painted into it; the web view draws it into pixels the first time that canvas is used.
+// So a tile painted ahead (at home, in the overview's hold) was really drawn mid-glide, the frame the zoom first reached
+// its sharpness: the stutter. A prefetched tile is now drawn into pixels at once, by copying it into a 2 px canvas (a
+// copy needs its pixels; no read back to the processor, so the tile stays on the graphics chip).
+let RASTER = null;
+function rasterNow(cv) {
+  try {
+    if (!RASTER) { const c = document.createElement('canvas'); c.width = c.height = 2; RASTER = c.getContext('2d'); }
+    RASTER.drawImage(cv, 0, 0, 2, 2); RASTER.clearRect(0, 0, 2, 2); // (the copy takes the tile's pixels as it is made; the clear lets go of it)
+  } catch (e) { /* drawn when first used */ }
+}
 export function tileStats() { return { n: cache.size, px: cachePx(), cap: TILE_CAP }; }
 function bandCanvas(L, w, DPR, part = 0, q = 1, may = true, pre = false) { // pre: a prefetch's paint (gives back only stale tiles)
   const [tx0, tx1] = tileX(L, part), TW = tx1 - tx0;
@@ -669,6 +681,7 @@ function bandCanvas(L, w, DPR, part = 0, q = 1, may = true, pre = false) { // pr
     c.translate(BLEED - tx0, HEAD * L.u); // the painters draw with y 0 at the crest's overhang; the headroom sits above it
     paintBand(c, L, w);
   }
+  if (pre) rasterNow(cv); // 2026-12-16 (below)
   cache.delete(ck); cache.set(ck, { canvas: cv, key, base, w, q, fr: TILE_FR });
   let px = cachePx();
   for (const [k0, e0] of cache) { if (cache.size <= 4 || px <= TILE_CAP) break; if (k0 === ck || e0.fr === TILE_FR || (pre && e0.fr >= TILE_FR - TILE_STALE)) continue; px -= e0.canvas.width * e0.canvas.height; freeCanvas(e0.canvas); cache.delete(k0); } // keep the few tiles around the view (0.8.10: one that leaves gives its picture back at once)
@@ -1101,11 +1114,12 @@ function snakeOnBranch(ctx, x, y, s, t, face, calm) {
 // MOVES (o.moving: a finger on it, a fling, the camera's glide) each band's cast is one picture, painted once at the
 // moment the finger lands and remade twelve times a second after (0.8.24, mykee: "not all the animals on the world map
 // are moving": a frozen cast while he scrolled read as dead animals). At rest the cast is live again, at full rate.
-let castHoldAt = -9;
+let castHoldAt = -9, CAST_FR = 0; const CAST_ONE = { fr: -1 }; // (CAST_FR: drawCast's frame count; CAST_ONE.fr: the frame a held strip was last painted in)
 export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
   L._avx0 = o.vx0 ?? L.A.x; L._avx1 = o.vx1 ?? L.A.x1; // (the map x in view: the ambience's side stretches out of it are not drawn)
   L.sy = sy;
   const hold = !!o.moving && !PERF.low && typeof document !== 'undefined', now = o.now ?? t;
+  CAST_FR++;
   if (hold) castHoldAt = now; else if (!PERF.low && CASTC.size && now - castHoldAt > 3) { for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); } } // (still for a while: the pictures go back to the phone)
   L.t = t; L.calm = calm; // (the beyond's land is drawn before the cast: it takes the cast's clock from here, a frame late)
   if (L.TOP + 60 * L.u - sy > vt) BEY.drawBeyond(ctx, L, sy, vt, vb, t, calm, o.fin || null, (x, y, num) => drawStop(ctx, L, x, y, 'far', { w: L.nw - 1, num, stars: 0, boss: false, DPR }));
@@ -1183,14 +1197,21 @@ function castCached(ctx, L, w, sy, t, calm, DPR, hold = false, vx0 = 0, vx1 = L.
   // span changes every 64 u; its canvas was resized each time (a new picture in memory). It only grows now, and the
   // strip uses its top-left part)
   const pw = Math.ceil(CW * d), ph = Math.ceil(h * d);
-  if (!E || E.key !== key) { const cv = (E && E.cv) || document.createElement('canvas'); if (cv.width < pw || cv.height < ph || cv.width * cv.height > pw * ph * 2.2) { cv.width = pw; cv.height = ph; } E = { cv, key, t: -1, at: null }; CASTC.set(w, E); }
-  if (E.t < 0 || t - E.t >= 1 / 12 || t < E.t) { // (twelve times a second, held or not: 0.8.24, the cast lives on while the map moves)
-    const c = E.cv.getContext('2d');
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, Math.min(E.cv.width, pw + 2), Math.min(E.cv.height, ph + 2)); c.save(); c.beginPath(); c.rect(0, 0, pw, ph); c.clip(); c.setTransform(d, 0, 0, d, -cx0 * d, 0);
+  if (!E) { E = { cv: document.createElement('canvas'), key: '', t: -1, at: null, cx0, d, pw, ph }; CASTC.set(w, E); }
+  // 2026-12-16 (mykee on 0.8.36: the camera "stutters when it is closing in" on the hen's level): in the arrival glide the
+  // view narrows, so each band's strip changed its span every few frames and was painted again then, besides its twelve
+  // a second, two or three bands in the same frame now and then: the stutter. Now at most ONE strip is painted a frame
+  // (CAST_ONE); a strip waiting its turn is still drawn, where it was painted, from its own last span
+  const due = E.t < 0 || E.key !== key || t - E.t >= 1 / 12 || t < E.t;
+  if (due && (E.t < 0 || CAST_ONE.fr !== CAST_FR)) { // (twelve times a second, held or not: 0.8.24, the cast lives on while the map moves)
+    CAST_ONE.fr = CAST_FR;
+    const cv = E.cv; if (cv.width < pw || cv.height < ph || cv.width * cv.height > pw * ph * 2.2) { cv.width = pw; cv.height = ph; }
+    const c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, Math.min(cv.width, pw + 2), Math.min(cv.height, ph + 2)); c.save(); c.beginPath(); c.rect(0, 0, pw, ph); c.clip(); c.setTransform(d, 0, 0, d, -cx0 * d, 0);
     castBand(c, L, w, y0, t, calm); c.restore();
-    E.t = t + (w % 2) * 0.04; E.at = t; // neighbouring bands repaint on different frames
+    E.t = t + (w % 2) * 0.04; E.at = t; E.key = key; E.cx0 = cx0; E.d = d; E.pw = pw; E.ph = ph; // neighbouring bands repaint on different frames
   }
-  ctx.drawImage(E.cv, 0, 0, pw, ph, cx0, y0 - sy, pw / d, ph / d);
+  ctx.drawImage(E.cv, 0, 0, E.pw, E.ph, E.cx0, y0 - sy, E.pw / E.d, E.ph / E.d);
   if (CASTC.size > 4) for (const k of [...CASTC.keys()]) { if (Math.abs(k - w) > 1) { freeCanvas(CASTC.get(k).cv); CASTC.delete(k); } }
 }
 // what the ambience layer (render/mapamb.js) needs to know about a band on screen

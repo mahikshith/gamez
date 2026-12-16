@@ -74,7 +74,7 @@ ok(REC.state === 'suspect', 'one slow screen alone, with a fast probe, never sta
 W('intro', 60, 4); ok(REC.state === 'ok' && REC.bad === 0, 'a healthy second clears it');
 // only the game's own canvas slow (fresh canvases fine): every screen slow, menus too
 W('intro', 30, 4); W('intro', 30, 4); recProbe({ n: 2.4 }); W('play', 14, 70); W('play', 14, 70); W('play', 14, 70); W('play', 14, 70);
-ok(REC.state === 'sick' && REC.why === 'fps', 'card and play both slow for six seconds: ill without the probe\'s proof');
+ok(REC.state === 'ok' && !recIll() && logs.some((l) => l.e === 'slow' && l.why === 'fps'), '2026-12-16: card and play both slow for six seconds without the probe\'s proof: written down, never a reload (a reload looks like a crash)');
 
 // 6. a new phone: no judgement before 20 healthy seconds; a phone that never drew fast has no probe verdict
 st = mem(); clock += 1e7; start(st); for (let i = 0; i < 5; i++) { W('intro', 60, 4); } for (let i = 0; i < 5; i++) W('intro', 20, 4);
@@ -99,22 +99,12 @@ ok(start(st) === null && REC.state === 'ok', 'a mark older than 25 s is a normal
 st = mem(); clock += 1e8; age = { s: 657, fr: 9000 }; start(st); healthy(st);
 ok(recPre('levels', false) === 0, 'a phone that was never ill is never refreshed ahead of time');
 W('intro', 33, 4); W('intro', 33, 4); recProbe({ n: 31 }); recGo({ scr: 'intro', li: 12, world: 2 });
-ok(JSON.parse(st.m['eggscape.rec.v1']).ill.s === 657, 'the point where it struck is remembered');
+ok(JSON.parse(st.m['eggscape.rec.v1']).ill.s === 657, 'the point where it struck is still written down (for the log)');
 clock += 1500; age = { s: 2, fr: 0 }; start(st); recProbe({ n: 2 }); W('intro', 60, 4); W('intro', 60, 4); W('intro', 60, 4);
-ok(REC.state === 'ok' && recPre('levels', false) === 0, 'cured; two seconds into the new page nothing is due');
-// the next session
+// 2026-12-16 (mykee: the app "abruptly shuts down" between levels and opens back on the current one): no refresh ahead of
+// time any more, whatever the phone did before
 clock += 3600000; age = { s: 10, fr: 50 }; start(st); healthy(st, 12);
-age = { s: 500, fr: 3000 }; ok(recPre('levels', false) === 0, 'at 500 s of 657: not yet');
-age = { s: 530, fr: 3000 }; ok(recPre('play', false) === 0 && recPre('win', false) === 0 && recPre('levels', true) === 0, 'at 530 s: due, but never in play, on the win page or under a sheet');
-ok(recPre('levels', false) === 1, 'on the map: the rung that cured it');
-age = { s: 200, fr: 7300 }; ok(recPre('intro', false) === 1, 'or when as many pictures have gone by, whichever comes first');
-const mp = recGo({ scr: 'levels', li: 10, world: 2 }, 1);
-ok(mp.why === 'pre' && mp.rung === 1 && mp.scr === 'levels', 'the mark says it was ahead of time');
-clock += 1200; age = { s: 1, fr: 0 }; back = start(st); recProbe({ n: 2 }); W('levels', 60, 3); W('levels', 60, 3); W('levels', 60, 3);
-ok(back.why === 'pre' && REC.state === 'ok' && logs.some((l) => l.e === 'fresh') && REC.note !== 'ok', 'back on the map, no verdict, no toast');
-// a phone that fell ill early (under five minutes) is not refreshed ahead of time: too often
-st = mem(); clock += 1e8; age = { s: 120, fr: 800 }; start(st); healthy(st); W('intro', 33, 4); W('intro', 33, 4); recProbe({ n: 31 }); recGo({ scr: 'intro', li: 2, world: 0 });
-clock += 1500; age = { s: 2, fr: 0 }; start(st); recProbe({ n: 2 }); W('intro', 60, 4); W('intro', 60, 4); W('intro', 60, 4);
-age = { s: 119, fr: 799 }; ok(recPre('levels', false) === 0, 'struck at two minutes: no refresh ahead of time');
+age = { s: 530, fr: 3000 }; ok(recPre('levels', false) === 0 && recPre('intro', false) === 0, 'at 530 s of 657, on the map: no refresh ahead of time');
+age = { s: 5000, fr: 90000 }; ok(recPre('levels', false) === 0, 'not even hours in');
 console.log(bad ? `${bad} of ${n} FAILED` : `recover: ${n} checks passed`);
 process.exit(bad ? 1 : 0);

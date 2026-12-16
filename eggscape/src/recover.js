@@ -22,6 +22,7 @@
 // worked is remembered and tried first the next time. If none works the watchdog rests for a day. At most three cures
 // in ten minutes. Everything is written to the speed log as "rec" and "prb" lines. Nothing leaves the phone.
 //
+// [2026-12-16: the ahead-of-time refresh and the cure without the probe's proof are switched off: see recPre, recWindow]
 // Ahead of time (mykee, 2026-11-23: "something that refreshes or removes all the previous level memory from the graphic
 // processor"): once a phone has fallen ill and a rung has cured it, the game remembers how far into the session it was
 // (seconds, and pictures handed back, the measure of how much it has drawn and thrown away). In later sessions it
@@ -86,7 +87,11 @@ export function recWindow(w) {
       if (REC.bad % 4 === 0) REC.want = true; // ask the probe again while it lasts
       // no proof from the probe (it has no healthy time to compare with, or fresh canvases are fine and only the game's
       // own is slow): every screen slow for six seconds, menus included, on a phone that is not hot
-      if (REC.bad >= 6 && Object.keys(REC.badScr).length >= 2) sick('fps');
+      // 2026-12-16 (mykee: "the app abruptly shuts down ... and opens back into the current level"): that was this, a
+      // reload with no proof: his shop page (a heavy screen) was slow for six seconds, the page reloaded, and from then on
+      // every session was reloaded "ahead of time" on the map. To a player a reload IS a crash. Without the probe's proof
+      // it is only written down now; the quality steps deal with a slow phone.
+      if (REC.bad >= 6 && Object.keys(REC.badScr).length >= 2) { say(Object.assign({ e: 'slow', why: 'fps' }, REC.inc)); REC.bad = 0; REC.badScr = {}; REC.inc = null; REC.state = 'ok'; }
     }
     return;
   }
@@ -154,7 +159,11 @@ export function recDue(scr, busy, playT = 99) {
 }
 // A refresh ahead of time is due: a healthy phone that has been ill before, a rung that cured it, and this session now
 // 80% as far along (seconds, or pictures handed back) as it was when it struck. -> the rung, or 0
+// 2026-12-16: OFF. A refresh ahead of time is a reload while nothing is wrong, and a player sees the app shut down and
+// open again (mykee's "abruptly shuts down" between levels 27 and 28 and others). Kept for its callers; always 0.
+export const PRE_ON = false;
 export function recPre(scr, busy) {
+  if (!PRE_ON) return 0;
   if (!REC.on || REC.state !== 'ok' || REC.bad || busy || !SAFE[scr] || !REC.age) return 0;
   const i = REC.store.ill, b = REC.store.best; if (!i || !b || !(i.s >= PRE_MIN)) return 0;
   const a = REC.age(), t = REC.now();

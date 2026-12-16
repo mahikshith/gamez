@@ -53,11 +53,12 @@ export const BEATS = {
   // abruptly"; "do not keep the loading on the home page or the map"): the loading is done under the still picture
   // (env.ready: the page's warm-up is through), and the move waits for calm frames after it, up to `hold` s; on the phone
   // the move starts only once Android's own start screen has really gone (the shell answers window.__opGo), never under it
-  hold: 0.9, // 2026-12-11 12:57 (mykee: "the logo and the sun for 5 seconds ... keep it under 2 seconds"): was 2.5
+  hold: 0.6, // 2026-12-11 12:57 (mykee: "the logo and the sun for 5 seconds ... keep it under 2 seconds"): was 2.5; 2026-12-16 (mykee: "speed up the startup"): was 0.9
   shell: 1.2, // the most the move waits for the shell's answer
 };
 // the circle: drawn at 4x the egg's window (rx, ry of the egg's box S), dy below the middle; grows as k ** pace from a
 // dot (h0) until its edge is past the screen's corners (reach of the diagonal); the egg is pushed in by `push`
+const SUN_FAST = 5; // 2026-12-16 how much faster the beams turn while the circle opens
 export const CURVE = { rx: 1.08, ry: 1.24, dy: 0.02, win: 0.25, pace: 2, push: 0.06, reach: 0.62, h0: 0.012, step: 1.03 }; // (the template's script has the same: window.__op.c)
 const C = CURVE;
 const c01 = (k) => (k < 0 ? 0 : k > 1 ? 1 : k);
@@ -85,7 +86,7 @@ export function createOpening(env) {
   // is not showing it to the user"): the move's clock is the page's own frames, not the wall clock. Its animations are
   // held paused and moved on each frame by that frame's time, at most STEP ms: a phone that stalls (or a screen not yet
   // on show) holds the circle where it is, it never jumps ahead. The first HOLD frames after the start show it at 0.
-  let prog = 0, fT = null, fN = 0, stepped = false; const STEP = 34, HOLDF = 2;
+  let prog = 0, fT = null, fN = 0, stepped = false; const STEP = 50, HOLDF = 1; // (2026-12-16: was 34 ms and two frames: on a slow frame the circle crawled, mykee "waiting for some time for the ring transition")
   let cv = null, home = null; // the game's canvas while it is in the circle, and where it goes back to
   const all = still ? OP.all.slice() : [];
   if (still) { clock = OP.all[0]; t0 = born; wait = (OP.wait || 0) / 1000; }
@@ -167,9 +168,11 @@ export function createOpening(env) {
     // sun stays still while the game is read (a busy phone stutters anything that moves then: 0.8.24-0.8.27), and comes alive
     // only now, with the circle: its beams turn (the two rings opposite ways), its glow swells. Transforms only, on the
     // same frame-held clock as the circle (paused and stepped below), so they move exactly with it and never ahead.
-    { const turn = (el, deg) => anim(el, [{ transform: 'rotate(0deg)' }, { transform: `rotate(${deg}deg)` }], { duration: ms, easing: 'cubic-bezier(0.3, 0.6, 0.4, 1)' });
-      turn($('spBeams'), 38); turn($('spThin'), -26);
-      anim($('spGlow'), [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.4)', opacity: 1, offset: 0.6 }, { transform: 'scale(1.55)', opacity: 0.85 }], { duration: ms, easing: 'ease-out' }); }
+    // 2026-12-16 (mykee on 0.8.36: the rays "don't move or transition"): the beams have been turning since the page came
+    // up (the template's CSS, on the compositor); now they speed up (updatePlaybackRate keeps their angle: no jump) and the
+    // whole sun swells, its beams past the screen's edges, as the circle opens
+    { for (const id of ['spBeams', 'spThin']) { const el = $(id); try { for (const a of el && el.getAnimations ? el.getAnimations() : []) { if (a.updatePlaybackRate) a.updatePlaybackRate(SUN_FAST); else a.playbackRate = SUN_FAST; } } catch (e) { /* they turn at their own pace */ } }
+      anim($('spSun'), [{ transform: 'scale(1)' }, { transform: 'scale(1.22)', offset: 0.6 }, { transform: 'scale(1.32)' }], { duration: ms, easing: 'ease-out' }); }
     if (clock) clock.onfinish = end; else end();
     for (const a of all) { try { a.pause(); a.currentTime = 0; } catch (e) { /* it plays on its own clock */ } }
     stepped = true; prog = 0; fT = null; fN = 0;
