@@ -1,0 +1,11 @@
+{
+  "name": "eggscape-promo",
+  "private": true,
+  "type": "module",
+  "description": "Records the game without a browser and cuts the footage into vertical promo shorts",
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "jsdom": "^31.3.0",
+    "node-web-audio-api": "^2.3.0"
+  }
+}
