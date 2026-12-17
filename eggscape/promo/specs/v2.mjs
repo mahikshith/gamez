@@ -26,4 +26,4 @@ closing(s, 19.5);
 s.audio.music = [{ file: ROOT + '/music/strut.wav', from: 22.0, vol: 0.95, fadeOut: 0.8 }];
 s.audio.musicShape = [[0, 1], [3.7, 1], [3.9, 0], [4.8, 0], [5.0, 1]];
 s.audio.gameVol = 0.9;
-await run(s, [0.6, 2.3, 3.0, 4.3, 5.6, 9.0, 10.2, 13.0, 15.4, 16.7, 21.5]);
+await run(s, [16.7, 17.2]);

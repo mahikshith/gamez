@@ -85,10 +85,12 @@ function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arc
 
 // ---------------------------------------------------------------- layers (drawn over the game picture)
 // every layer: { type, t0, t1, ... } in seconds of the finished video
+const TS = 1.16; // round 3: all added text is bigger
+const sparkle = (ctx, x, y, r, a) => { if (a <= 0) return; ctx.save(); ctx.translate(x, y); ctx.globalAlpha *= a; ctx.fillStyle = '#fff6c8'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const ang = i * Math.PI / 4, k = i % 2 ? 0.28 : 1; ctx.lineTo(Math.cos(ang) * r * k, Math.sin(ang) * r * k); } ctx.closePath(); ctx.fill(); ctx.restore(); };
 const LAYERS = {
   // the big line at the top: words pop in one after another
   hook(ctx, L, t) {
-    const px = L.size || 98, rows = layoutLines(ctx, L.lines, px, L.maxW || 900), lh = px * 1.12, cx = L.x ?? 540, y0 = L.y ?? 380, stag = L.stagger ?? 0.06, inD = 0.26, outD = 0.16;
+    const px = (L.size || 98) * TS, rows = layoutLines(ctx, L.lines, px, L.maxW || 980), lh = px * 1.12, cx = L.x ?? 540, y0 = L.y ?? 380, stag = L.stagger ?? 0.06, inD = 0.26, outD = 0.16;
     const outU = L.t1 - t < outD ? easeOut(c01(1 - (L.t1 - t) / outD)) : 0; let k = 0;
     if (L.scrim !== false) { const a0 = easeOut(c01((t - L.t0) / 0.2)) * (1 - outU), g = ctx.createLinearGradient(0, y0 - 150, 0, y0 + rows.length * lh + 170); g.addColorStop(0, 'rgba(10,5,3,0)'); g.addColorStop(0.3, `rgba(10,5,3,${0.5 * a0})`); g.addColorStop(0.7, `rgba(10,5,3,${0.5 * a0})`); g.addColorStop(1, 'rgba(10,5,3,0)'); ctx.fillStyle = g; ctx.fillRect(0, y0 - 150, W, rows.length * lh + 320); }
     ctx.save(); if (outU) { ctx.translate(cx, y0 + rows.length * lh / 2); ctx.scale(1 - 0.04 * outU, 1 - 0.04 * outU); ctx.translate(-cx, -(y0 + rows.length * lh / 2)); }
@@ -97,26 +99,38 @@ const LAYERS = {
   },
   // spoken-line captions: small, quick, low in the safe area and left of the platform's buttons
   cap(ctx, L, t) {
-    const px = L.size || 62, rows = layoutLines(ctx, [L.text], px, L.maxW || 760), lh = px * 1.14, cx = L.x ?? 486, y0 = (L.y ?? 1200) - rows.length * lh;
+    const px = (L.size || 62) * TS, rows = layoutLines(ctx, [L.text], px, L.maxW || 820), lh = px * 1.14, cx = L.x ?? 486, y0 = (L.y ?? 1200) - rows.length * lh;
     const u = easeOut(c01((t - L.t0) / 0.12)), o = c01((L.t1 - t) / 0.08);
     rows.forEach((row, i) => { for (const w of row.words) drawWord(ctx, w.text, cx - row.width / 2 + w.x, y0 + px + i * lh, px, w.color, u * o, 0.96 + 0.04 * u, 0); });
   },
   // a rubber stamp that slams in at an angle
   stamp(ctx, L, t) {
-    const px = L.size || 120, u = easeOut(c01((t - L.t0) / 0.16)), o = c01((L.t1 - t) / 0.14), s = lerp(1.45, 1, u), col = L.color || COL.red;
+    const px = (L.size || 120) * TS, u = easeOut(c01((t - L.t0) / 0.16)), o = c01((L.t1 - t) / 0.14), s = lerp(1.45, 1, u), col = L.color || COL.red;
     ctx.save(); ctx.translate(L.x ?? 540, L.y ?? 760); ctx.rotate((L.rot ?? -8) * Math.PI / 180); ctx.scale(s, s); ctx.globalAlpha = u * o;
     ctx.font = FONT(px); const tw = ctx.measureText(L.text).width, bw = tw + px * 0.7, bh = px * 1.35;
     rr(ctx, -bw / 2, -bh / 2, bw, bh, px * 0.22); ctx.fillStyle = 'rgba(20,10,4,0.72)'; ctx.fill(); ctx.lineWidth = px * 0.09; ctx.strokeStyle = col; ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = col; ctx.fillText(L.text, 0, px * 0.04);
+    if (col !== COL.red) { const r = rng((L.seed || 5) + Math.round(L.t0 * 10)), dt = t - L.t0; for (let i = 0; i < 7; i++) { const ang = r() * 6.283, d = 0.62 + r() * 0.25, ph = r() * 6.283; sparkle(ctx, Math.cos(ang) * bw * d, Math.sin(ang) * bh * d * 1.25, px * (0.16 + r() * 0.14), c01(dt * 4 - i * 0.25) * (0.55 + 0.45 * Math.sin(dt * 9 + ph))); } } // twinkles around a happy stamp
     ctx.restore();
   },
   // a pill label in the game's own HUD style
   badge(ctx, L, t) {
-    const px = L.size || 50, u = easeOut(c01((t - L.t0) / 0.22)), o = easeOut(c01((L.t1 - t) / 0.16)), a = Math.min(u, o);
+    const px = (L.size || 50) * TS, u = easeOut(c01((t - L.t0) / 0.22)), o = easeOut(c01((L.t1 - t) / 0.16)), a = Math.min(u, o);
     ctx.save(); ctx.font = FONT(px); const toks = tokens(L.text), sp = px * 0.27; let tw = -sp; for (const k of toks) { k.w = ctx.measureText(k.text).width; tw += k.w + sp; }
     const bw = tw + px * 1.3, bh = px * 1.7, x = (L.x ?? 540) - bw / 2, y = (L.y ?? 310) - (1 - a) * 28;
     ctx.globalAlpha = a; rr(ctx, x, y, bw, bh, bh / 2); ctx.fillStyle = '#3a2416'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#e9c46a'; ctx.stroke();
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; let cx = x + px * 0.65; for (const k of toks) { ctx.fillStyle = k.color; ctx.fillText(k.text, cx, y + bh / 2 + px * 0.04); cx += k.w + sp; }
+    ctx.restore();
+  },
+  // a comic burst that pops over the action: one short word
+  pop(ctx, L, t) {
+    const dt = t - L.t0, px = L.size || 96, o = easeOut(c01((L.t1 - t) / 0.14)), a = Math.min(easeOut(c01(dt / 0.12)), o), s = (0.9 + 0.1 * spring(dt, 0.45, 0.3)) * (0.95 + 0.05 * o), col = L.color || COL.yellow;
+    ctx.save(); ctx.translate(L.x ?? 540, L.y ?? 760); ctx.rotate(((L.rot ?? -8) + Math.sin(dt * 7) * 1.6) * Math.PI / 180); ctx.scale(s, s); ctx.globalAlpha = a;
+    ctx.font = FONT(px); const tw = ctx.measureText(L.text).width, rx = tw / 2 + px * 0.62, ry = px * 1.02, n = 13;
+    ctx.beginPath(); for (let i = 0; i < n * 2; i++) { const ang = i * Math.PI / n + 0.2, k = i % 2 ? 1 : 1.27, x = Math.cos(ang) * rx * k, y = Math.sin(ang) * ry * k; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.closePath();
+    ctx.lineJoin = 'round'; ctx.save(); ctx.translate(0, px * 0.12); ctx.lineWidth = px * 0.2; ctx.strokeStyle = 'rgba(20,10,4,0.5)'; ctx.stroke(); ctx.restore();
+    ctx.lineWidth = px * 0.2; ctx.strokeStyle = COL.ink; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = px * 0.17; ctx.strokeStyle = COL.ink; ctx.strokeText(L.text, 0, px * 0.05); ctx.fillStyle = '#fff'; ctx.fillText(L.text, 0, px * 0.05);
     ctx.restore();
   },
   // paper confetti from a point
@@ -154,6 +168,7 @@ const LAYERS = {
   cta(ctx, L, t, R) {
     const dt = t - L.t0, a = easeOut(c01(dt / 0.25)), cy = L.y ?? 640, icon = R.images[L.icon], isz = 280;
     ctx.save(); ctx.globalAlpha = (L.dim ?? 0.88) * a; ctx.fillStyle = '#0a0503'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.save(); ctx.translate(540, cy); ctx.rotate(dt * 0.3); ctx.globalAlpha = 0.17 * a; ctx.fillStyle = COL.yellow; for (let i = 0; i < 12; i++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 1500, i * Math.PI / 6, i * Math.PI / 6 + Math.PI / 12); ctx.closePath(); ctx.fill(); } ctx.restore(); // slow sun rays behind the icon
     // icon: small bounce, then a slow gentle float
     const s = 0.9 + 0.1 * spring(dt, 0.55, 0.28), fl = Math.sin(dt * 2.4) * 8;
     ctx.save(); ctx.translate(540, cy + fl); ctx.rotate(Math.sin(dt * 1.7) * 0.025); ctx.scale(s, s); ctx.globalAlpha = a;
@@ -162,11 +177,11 @@ const LAYERS = {
     // the name, letter by letter (40 ms apart), each with a little hop
     const title = L.title ?? '', px = L.titleSize || 136; ctx.font = FONT(px); const ws = [...title].map((ch) => ctx.measureText(ch).width + px * 0.02), tw = ws.reduce((x, y) => x + y, 0); let x = 540 - tw / 2;
     [...title].forEach((ch, i) => { const ld = dt - 0.12 - i * 0.04, u = easeOut(c01(ld / 0.24)), hop = ld > 0 ? -22 * Math.exp(-ld * 5) * Math.abs(Math.sin(ld * 9)) : 0, wave = Math.sin(dt * 3 - i * 0.55) * 5 * c01(ld - 0.4); if (ch !== ' ') drawWord(ctx, ch, x + ws[i] / 2, cy + isz / 2 + 160, px, i % 2 ? COL.yellow : '#ffe27a', u, 0.9 + 0.1 * u, (1 - u) * 24 + hop + wave); x += ws[i]; });
-    if (L.sub) { const u3 = easeOut(c01((dt - 0.45) / 0.26)); const sz = title ? 60 : 84, rows = layoutLines(ctx, [L.sub], sz, 900); rows.forEach((row, i) => { for (const w of row.words) drawWord(ctx, w.text, 540 - row.width / 2 + w.x, cy + isz / 2 + (title ? 252 : 150) + i * sz * 1.16, sz, w.color, u3, 0.94 + 0.06 * u3, (1 - u3) * 14); }); }
+    if (L.sub) { const u3 = easeOut(c01((dt - 0.45) / 0.26)); const sz = title ? 60 : 104, rows = layoutLines(ctx, L.sub.split('\n'), sz, 980); L.__rows = rows.length; const stag3 = 0.18; rows.forEach((row, i) => { for (const w of row.words) drawWord(ctx, w.text, 540 - row.width / 2 + w.x, cy + isz / 2 + (title ? 252 : 150) + i * sz * 1.16, sz, w.color, u3, 0.94 + 0.06 * u3, (1 - u3) * 14); }); }
     // the button
     if (L.cta) {
       const bd = dt - 0.6, ub = easeOut(c01(bd / 0.28)); if (ub > 0) {
-        const bpx = L.ctaSize || 64, by = cy + isz / 2 + (title ? 420 : 330), pulse = 1 + 0.035 * Math.sin(Math.max(0, bd - 0.3) * 5.2) * c01(bd - 0.3), sc = (0.9 + 0.1 * spring(bd, 0.5, 0.3)) * pulse;
+        const bpx = L.ctaSize || 68, by = cy + isz / 2 + (title ? 420 : 330) + (title ? 0 : ((L.__rows || 1) - 1) * 104 * 1.16 + 20), pulse = 1 + 0.035 * Math.sin(Math.max(0, bd - 0.3) * 5.2) * c01(bd - 0.3), sc = (0.9 + 0.1 * spring(bd, 0.5, 0.3)) * pulse;
         ctx.save(); ctx.translate(540, by); ctx.scale(sc, sc); ctx.globalAlpha = ub; ctx.font = FONT(bpx);
         const txt = L.cta, tw2 = ctx.measureText(txt).width, ar = bpx * 0.95, bw = tw2 + ar + bpx * 1.5, bh = bpx * 2.0;
         ctx.save(); rr(ctx, -bw / 2, -bh / 2 + 12, bw, bh, bh / 2); ctx.fillStyle = '#1f6e2a'; ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12; ctx.fill(); ctx.restore();

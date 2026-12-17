@@ -14,4 +14,4 @@ s.layers.push({ type: 'confetti', t0: 12.65, t1: 15.4, x: 540, y: 1300, n: 170, 
 closing(s, 16.0, { vo: false });
 s.audio.music = [{ file: ROOT + '/music/strut.wav', from: 37.0, vol: 0.5, fadeOut: 0.8 }];
 s.audio.gameVol = 1.25;
-await run(s, [0.6, 3.0, 6.5, 8.5, 11.5, 12.9, 14.5, 17.5]);
+await run(s, [12.9, 17.5]);

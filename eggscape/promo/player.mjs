@@ -5,7 +5,8 @@ export function makePlayer(H, opts = {}) {
   const W = H.W, E = W.__egg, canvas = W.document.getElementById('game');
   const ptr = { x: -1, y: -1, down: false };
   const track = []; // per frame: [x, y, down]
-  const ev = (type, x, y) => { const e = new W.PointerEvent(type, { clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }); canvas.dispatchEvent(e); };
+  const evlog = []; // every touch event, exact, with the frame it was sent before: replay.mjs plays these back
+  const ev = (type, x, y) => { evlog.push([H.frame, type, x, y]); const e = new W.PointerEvent(type, { clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }); canvas.dispatchEvent(e); };
   const scr = (x, y) => { const G = E.G, P = G.play; return { x: P.x + P.w / 2 + (x - G.cam.x) * G.cam.k, y: P.y + P.h / 2 - (y - G.cam.y) * G.cam.k }; };
   const onFrame = opts.onFrame || (async () => {});
   async function frame() { await H.step(); track.push([Math.round(ptr.x * 10) / 10, Math.round(ptr.y * 10) / 10, ptr.down ? 1 : 0]); await onFrame(); }
@@ -125,5 +126,5 @@ export function makePlayer(H, opts = {}) {
     }
     return log;
   }
-  return { frame, wait, tapAt, pressButton, play, track, ptr, scr, choose };
+  return { frame, wait, tapAt, pressButton, play, track, evlog, ptr, scr, choose };
 }
