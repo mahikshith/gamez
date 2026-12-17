@@ -158,7 +158,7 @@ export function defaultWallet() {
     // 2026-11-20 shop 2.0: The Whole Coop owned; the boosters tried free from the shop (Free sample), and today's claim
     collector: false, sampled: [], sampleDay: '', sampleId: '',
     // 0.8.15: a half-price ticket held (0 or 1)
-    coupon: 0,
+    coupon: 0, couponExp: 0, // (2026-12-17: when it runs out)
     // 0.8.9 TODAY'S DEAL: the day it was bought and what it was (once a day)
     dealDay: '', dealKey: '' };
 }
@@ -220,6 +220,8 @@ export function sanitizeWallet(w) {
   out.dealDay = typeof w.dealDay === 'string' ? w.dealDay : '';
   out.dealKey = typeof w.dealKey === 'string' ? w.dealKey : '';
   out.coupon = Number(w.coupon) > 0 ? 1 : 0;
+  out.couponExp = out.coupon ? (Number(w.couponExp) > 0 ? Number(w.couponExp) : Date.now() + COUPON.hours * 3600e3) : 0;
+  if (out.coupon && out.couponExp <= Date.now()) { out.coupon = 0; out.couponExp = 0; } // (its day is over)
   if (w.collector) Object.assign(out, collectAll(out));
   return out;
 }
@@ -353,7 +355,7 @@ export function buySkin(wallet, id) {
   if (!canAffordSkin(wallet, id) || SKINS[id].trail != null) return null; // (a trail's egg is found, never bought)
   const skins = Array.isArray(wallet.skins) ? wallet.skins : ['classic'];
   const U = unlockPrice(wallet, SKINS[id].price);
-  return { ...wallet, coins: wallet.coins - U.price, coupon: U.coupon ? 0 : wallet.coupon || 0, skins: [...skins, id], skin: id };
+  return { ...wallet, coins: wallet.coins - U.price, coupon: U.coupon ? 0 : wallet.coupon || 0, couponExp: U.coupon ? 0 : wallet.couponExp || 0, skins: [...skins, id], skin: id };
 }
 
 // Equip an owned skin. New wallet, or null if not owned.
@@ -367,8 +369,12 @@ export function equipSkin(wallet, id) {
 // skin, a hen outfit, a power chick) at half its coin price, the player's choice: it is used by the first of them he
 // buys. One held at a time, it never runs out and there is no clock on it. The shop shows the old price crossed out on
 // everything it fits while he holds it. It is the one prize that makes coins leave the purse instead of adding to it.
-export const COUPON = { off: 0.5, max: 1, coins: FAUCETS.spin.coupon }; // coins: what a second ticket pays while one is held (x the wheel's tier; 0.8.17 the Mint: 20, was 40)
-export const couponHeld = (wallet) => (wallet && Number(wallet.coupon) > 0 ? 1 : 0);
+// 2026-12-17 (mykee: "remind the user that the 50% is available only for a limited period ... it will expire in a day"):
+// the ticket now has a clock: COUPON.hours from the moment it is won (couponExp). A ticket held from before has its
+// 24 hours start when the wallet is next read. Still coins only: it never touches a real-money price.
+export const COUPON = { off: 0.5, max: 1, coins: FAUCETS.spin.coupon, hours: 24, warnH: 6 }; // coins: what a second ticket pays while one is held (x the wheel's tier; 0.8.17 the Mint: 20, was 40)
+export const couponHeld = (wallet, now = Date.now()) => (wallet && Number(wallet.coupon) > 0 && !(Number(wallet.couponExp) > 0 && Number(wallet.couponExp) <= now) ? 1 : 0);
+export const couponLeft = (wallet, now = Date.now()) => (couponHeld(wallet, now) ? Math.max(0, (Number(wallet.couponExp) || now + COUPON.hours * 3600e3) - now) : 0); // ms
 // the coin price of a thing to own for this wallet: { price, was, coupon } (was = the list price; coupon: the ticket applies)
 export function unlockPrice(wallet, list) {
   const was = Math.max(0, Math.floor(Number(list) || 0)), on = couponHeld(wallet) && was > 0;
@@ -588,7 +594,7 @@ export function buyHenSkin(wallet, id) {
   const w = sanitizeWallet(wallet), k = HEN_SKINS[id];
   const U = k ? unlockPrice(w, k.price) : null;
   if (!k || k.premium || ownsHenSkin(w, id) || w.coins < U.price) return null;
-  w.coins -= U.price; if (U.coupon) w.coupon = 0; w.henSkins = [...w.henSkins, id]; w.henSkin = id;
+  w.coins -= U.price; if (U.coupon) { w.coupon = 0; w.couponExp = 0; } w.henSkins = [...w.henSkins, id]; w.henSkin = id;
   return w;
 }
 export function equipHenSkin(wallet, id) {
@@ -648,7 +654,7 @@ export function buyChick(wallet, id) {
   const w = sanitizeWallet(wallet), p = CHICK_PRICES[id];
   const U = p ? unlockPrice(w, p) : null;
   if (!p || ownsChick(w, id) || w.coins < U.price) return null;
-  w.coins -= U.price; if (U.coupon) w.coupon = 0; w.chicks = [...w.chicks, id];
+  w.coins -= U.price; if (U.coupon) { w.coupon = 0; w.couponExp = 0; } w.chicks = [...w.chicks, id];
   return w;
 }
 

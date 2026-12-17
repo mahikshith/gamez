@@ -44,8 +44,9 @@ if (!fs.existsSync(dist)) { console.log('FAIL no dev build at dist/dev (node too
 const SIZES = (process.env.LAYOUT_SIZES || '450x1000,853x384').split(',').map((s) => s.split('x').map(Number));
 
 // the key states: each a function run in the page (it sets the state up and draws it); names as in tools/qa-overlap.cjs
-// (2026-12-10 seen.mapzoom: the map's once-a-day zoom-out is a moment, like the hen's trip: the states are the map at rest)
-const SAVE = (lv, extra = '') => `const E = __egg, st = {}; for (let i = 1; i < ${lv}; i++) st[i] = 3; E.setSave({ unlocked: ${lv}, stars: st, wallet: { coins: 735 }, seen: { pickN: 2, rsTried: 1, setOpen: 1, shopHand: 1, mapzoom: ((d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())(new Date()) } }); const s = E.save; for (let i = 1; i <= ${ROAD_N}; i++) s.intro[i] = 1; s.strikeSeen = new Proxy({}, { get: () => 1 }); E.G.toasts = []; E.G.toast = null; ${extra}`;
+// (2026-12-10 seen.mapzoom: the map's once-a-day zoom-out is a moment, like the hen's trip: the states are the map at rest;
+// 2026-12-17 seen.brightPop: the one-time brightness pop-up is such a moment too)
+const SAVE = (lv, extra = '') => `const E = __egg, st = {}; for (let i = 1; i < ${lv}; i++) st[i] = 3; E.setSave({ unlocked: ${lv}, stars: st, wallet: { coins: 735 }, seen: { pickN: 2, rsTried: 1, setOpen: 1, shopHand: 1, brightPop: 1, mapzoom: ((d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())(new Date()) } }); const s = E.save; for (let i = 1; i <= ${ROAD_N}; i++) s.intro[i] = 1; s.strikeSeen = new Proxy({}, { get: () => 1 }); E.G.toasts = []; E.G.toast = null; ${extra}`;
 const F = (n) => `for (let k = 0; k < ${n}; k++) E.frame(1 / 60);`;
 const TO_PLAY = `for (let k = 0; k < 4 && E.G.screen === 'intro'; k++) { E.press(k % 2 ? 'inext' : 'go'); ${F(3)} } if (E.G.screen === 'intro') E.G.screen = 'play';`;
 const ONLY_S = process.env.LAYOUT_ONLY ? new RegExp(process.env.LAYOUT_ONLY) : null;

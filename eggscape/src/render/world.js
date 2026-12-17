@@ -1177,6 +1177,11 @@ function homeEgg(e) {
   }
   return h;
 }
+// 2026-12-17 (players: "when the chick lands in the basket ... it is turning into a flame chick immediately"): the
+// stand-in at home copied only egg.chick, so drawEgg drew the classic chick with its power-ready sun crest (powU unset)
+// for every kind. It now carries the chick's kind and whether its power is spent, and a kind chick is drawn by
+// render/chicks.js (set by main.js: HOME_DRAW.egg = drawChickEgg; chicks.js imports this file, so not imported here).
+export const HOME_DRAW = { egg: null };
 export function drawHomeEggs(ctx, sim, savedCount, drops, now, t, k, depth = 0) {
   const n = Math.min(4, savedCount);
   if (!n) return;
@@ -1186,6 +1191,7 @@ export function drawHomeEggs(ctx, sim, savedCount, drops, now, t, k, depth = 0) 
     const S = sim.savedLog[i], e = S && sim.eggs.find((q) => q.id === S.id);
     if (!e) continue;
     const H = homeEgg(e), B = H.body, ds = (KIND_S[e.kind] || 1) * EGG_DRAW;
+    H.id = e.id; H.chick = e.chick; H.chickKind = e.chickKind; H.powU = e.chick ? 1 : 0; H.saved = true; // (at home its power is the bank button's: no sun crest burning in the basket)
     const sx = HOME_SLOT[i][0] * f, s = sx / W, lip = depth || 0.5 - 0.07 * (1 - s * s) - 0.03; // the front rope's top edge here
     const sy = lip + 0.07 * ds + (i >= 2 ? 0.035 : 0), tilt = HOME_SLOT[i][1];
     const D = drops && drops[i], age = D ? now - D.t0 : 9;
@@ -1198,7 +1204,7 @@ export function drawHomeEggs(ctx, sim, savedCount, drops, now, t, k, depth = 0) 
     } else if (latest < 0.6 && i < n - 1) y -= 0.035 * Math.sin(Math.PI * clamp((latest - 0.18) / 0.32, 0, 1)) * (1 - 0.3 * i); // nudged by the new one
     B.p.x = x; B.p.y = y; B.a = a;
     if (sq) { ctx.save(); ctx.translate(x, y - 0.28 * ds); ctx.scale(1 + sq * 0.7, 1 - sq); ctx.translate(-x, -(y - 0.28 * ds)); }
-    drawEgg(ctx, H, t, k);
+    if (!(H.chick && H.chickKind && H.chickKind !== 'peck' && HOME_DRAW.egg && HOME_DRAW.egg(ctx, H, t, k))) drawEgg(ctx, H, t, k);
     if (sq) ctx.restore();
   }
 }

@@ -75,6 +75,7 @@ import { magnetEvent, magnetLean } from './render/magnet.js'; // 2026-11-20: the
 import { puzzleLive, puzzleTick, drawPuzzle, puzzleReset } from './puzzle.js'; // 0.8.21 twists: Freeze Frame, Lights Out (level.rule; Mama Catch dropped 2026-12-04)
 import { powerFx, drawPowerFx, pfxWants } from './render/powerfx.js'; // 0.8.21 fx821: every power its own effect and sound
 import { drawChickEgg, drawChickFX, drawHardIce, chickEvent, chickLabel, drawKindChick, drawReady, drawRoars, drawRoar, roarOn } from './render/chicks.js'; // v3.2 chick kinds
+W.HOME_DRAW.egg = drawChickEgg; // 2026-12-17: a kind chick at home in the basket keeps its own look (world.js drawHomeEggs)
 import { drawP2Back, drawP2Front, p2Event, drawLiveRing } from './render/powers2.js'; // v3.4 powers and combos
 import { warpXfBegin, warpXfEnd, paintVortex } from './render/warp.js'; // v3.4 warp gate: a creature drawn going through it
 import { POWER_DEMOS } from './data/power-demos.js'; // v3.4 studio vaults
@@ -387,6 +388,16 @@ const lend = (id) => { if (!E.BOOSTERS[id]) return; save.pouch = E.pouchAdd(pouc
 const lendTry = (id) => { save.lent = E.lendNext(save.lent, id); };
 const pouchFull = () => pouchNow().length >= E.POUCH.max;
 // the one he picked on this level card (a tap on it in the card's pouch pill), still in the pouch: its id, else null
+// 2026-12-17 (mykee on Hard: level 3 "shows free try ... but after that on the screen it doesn't show anything"): the
+// gift a win gives (the Director's free try of a booster) went into the bag and waited there for a tap nobody knew to
+// make. Now it is picked for the very next level by itself: the card shows it on PLAY, and the try starts with it.
+const giftArm = () => {
+  const q = save.giftPick; if (!q || !G.level || q.lid !== G.level.id || G.screen !== 'intro') return;
+  if (!pouchNow().some((p) => p.id === q.id)) { save.giftPick = null; return; }
+  if (pouchPicked() || (G.dare && G.dare.kind === 'noboost')) return;
+  G.pouchPick = { lid: G.level.id, id: q.id, seq: G.scrSeq, gift: true };
+  popPrize('Free ' + ((E.BOOSTERS[q.id] || {}).name || 'booster'), (c, x, y, S, t) => drawBoosterIcon(c, q.id, x, y, S, t), ['btn:go', 'btn:inext'], 0.45);
+};
 const pouchPicked = () => { const P = G.pouchPick; return P && G.level && P.lid === G.level.id && P.seq === G.scrSeq && !(G.dare && G.dare.kind === 'noboost') && pouchNow().some((q) => q.id === P.id) ? P.id : null; };
 // the next road try takes every lent booster (used or not, they are gone after it): -> { id: true, ... }
 const lentTake = (Lv = null) => { const L = E.lendNext(save.lent, null).map((b) => fitBoost(b, Lv)); save.lent = []; return Object.fromEntries(L.map((b) => [b, true])); };
@@ -639,6 +650,23 @@ function persist() {
 
 // ---------------------------------------------------------------- canvas
 const canvas = document.getElementById('game') || Object.assign(document.body.appendChild(document.createElement('canvas')), { id: 'game' });
+// 2026-12-17 (mykee: "a brightness kind of a setting ... the more the brightness, the game looks colorful ... always show
+// the game in the auto setting, and they could always change the brightness"): BRIGHTNESS. A CSS filter on the game's
+// canvas (the compositor does it on the GPU: no canvas pass, nothing redrawn). save.bright: 'auto' (the default) or a
+// step 0..4 the player picked in Settings. Auto is a little brighter and richer than the art as drawn, and lifts a dark
+// world more (its sky's own lightness: the night farm, caves, the graveyard). The steps run from the art as drawn to
+// bright and vivid.
+const BRIGHT_STEPS = [{ b: 0.94, s: 1 }, { b: 1, s: 1.06 }, { b: 1.07, s: 1.14 }, { b: 1.14, s: 1.22 }, { b: 1.22, s: 1.3 }];
+const BRIGHT_AUTO = { b: 1.07, s: 1.16, dark: 0.08 }; // dark: the most it adds on the darkest sky
+const lumOf = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 0.5; const v = parseInt(m[1], 16); return (0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255; };
+function brightNow() {
+  const st = save && save.bright, k = Number.isInteger(st) && BRIGHT_STEPS[st] ? BRIGHT_STEPS[st] : null;
+  if (k) return k;
+  const pal = (G.screen === 'play' || G.screen === 'intro' || G.screen === 'pause') && G.theme && G.theme.palette, L = pal ? (lumOf(pal.skyTop) + lumOf(pal.skyBottom)) / 2 : 0.5;
+  return { b: BRIGHT_AUTO.b + BRIGHT_AUTO.dark * clamp((0.45 - L) / 0.35, 0, 1), s: BRIGHT_AUTO.s };
+}
+let brightCss = '';
+function brightApply() { const k = brightNow(), css = Math.abs(k.b - 1) < 0.005 && Math.abs(k.s - 1) < 0.005 ? 'none' : `brightness(${k.b.toFixed(3)}) saturate(${k.s.toFixed(3)})`; if (css !== brightCss) { brightCss = css; canvas.style.filter = css === 'none' ? '' : css; } }
 // 2026-11-20 speed: an opaque canvas. Every screen paints the whole canvas each frame anyway (nothing below it ever
 // shows), and an opaque canvas lets the compositor skip blending it over the page and skip the page background under it
 // (one less full-screen fill a frame, which a phone's graphics chip pays for). desynchronized is NOT used: on some
@@ -922,6 +950,7 @@ function startLevel(i, opts = {}) {
   audio.setFireLoop(false);
   if (!CS) audio.music({ ...G.theme.music, lvl: G.level.id, boss: !!G.level.bossFight }); // the world's tune, in this level's arrangement (a boss: faster, heavier drums)
   setScreen(opts.direct ? 'play' : 'intro');
+  if (!opts.direct && i >= 0) giftArm();
   if (opts.direct && !CS) {
     portal.gameplayStart();
     audio.musicIntro(); // the world's short intro sting, then its loop
@@ -1784,7 +1813,7 @@ function backPress() {
     press('leave:go'); return true;
   }
   if (modalOpen()) { // a sheet closes first
-    if (G.bagOpen && G.screen === 'intro') press('bag:close'); else if (G.allyRest && G.screen === 'play') press('ally:restno'); else if (G.bonusAsk) press('bb:no'); else if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
+    if (G.bagOpen && G.screen === 'intro') press('bag:close'); else if (G.ticketPop && TICKET_SCR[G.screen]) press('tk:no'); else if (G.brightPop && G.screen === 'levels') press('bp:done'); else if (G.allyRest && G.screen === 'play') press('ally:restno'); else if (G.bonusAsk) press('bb:no'); else if (G.got) press('got:tap'); else if (G.party) press(G.party.phase === 'show' ? 'party:tap' : 'party:close');
     else if (G.parent) G.parent = null; else if (G.waitList) G.waitList = null; else if (G.getMore) G.getMore = null; else if (G.chickBuy) G.chickBuy = null;
     else if (G.pouchGone) press('pg:ok');
     else if (G.swapAsk) press('sw:no');
@@ -2018,7 +2047,7 @@ async function press(id) {
         G.stkSel = { lid: G.level.id, id: S.id }; G.introPick = { id: S.id, t: G.t, lid: G.level.id };
         stkEquipNow();
       }
-      if (G.itab !== 'chicks' && introNudge()) break; // card819: owned boosters that fit, none ticked: the first tap shows them (0.8.23: on the level page, where the boosters are)
+      // (2026-12-17, mykee: "sometimes the next button is not working ... user has to click it twice": the owned-boosters nudge no longer eats the first tap on PLAY or NEXT; it comes up by itself while the card is open, see introCardTick)
       { const T = introChicks(); if (T.id) { save.lastStk = T.id; if (T.choice) save.seen.pickN = (save.seen.pickN || 0) + 1; persist(); } }
       if (worldOpener(G.level)) { save.intro[G.level.id] = 1; persist(); }
       const mode0 = save.mode; // 2026-12-05 the retry stake: a try from the level card pays it too (or its video, or Easy)
@@ -2042,7 +2071,7 @@ async function press(id) {
       for (const b of Object.keys(lent)) if (!boost[b]) { boost[b] = true; picked++; }
       // 2026-12-15 the one free booster he picked from his pouch on this card: used now (and the try plays a little hotter: pacer.js HEATS.freeUp)
       const pp = G.li >= 0 ? pouchPicked() : null; let fromPouch = false;
-      if (pp) { const b = fitBoost(pp, G.level); if (!boost[b]) { save.pouch = E.pouchUse(pouchNow(), pp, Date.now()); boost[b] = true; picked++; fromPouch = true; } }
+      if (pp) { const b = fitBoost(pp, G.level); if (!boost[b]) { save.pouch = E.pouchUse(pouchNow(), pp, Date.now()); boost[b] = true; picked++; fromPouch = true; } if (save.giftPick && save.giftPick.id === pp) save.giftPick = null; }
       G.pouchPick = null;
       if (G.webBreak) { const sc0 = G.screen; await webBreakGo(); if (G.screen !== sc0) break; } // (web: the portal's break, on the way INTO play)
       if (picked || save.mode !== mode0) { // (a try moved to Easy by the stake: the vault is dealt again on Easy)
@@ -2653,6 +2682,10 @@ async function press(id) {
       save.adapt = save.adapt === false; setPop('set:adapt'); persist();
       if (G.settingsOpen) G.setTip = { id: 'set:adapt', t0: G.t }; // (2026-12-09: the note under its row says what it now does)
       break;
+    case 'br:auto': case 'br:0': case 'br:1': case 'br:2': case 'br:3': case 'br:4': { // 2026-12-17 brightness
+      const v = id === 'br:auto' ? 'auto' : +id.slice(3); if (save.bright !== v) { save.bright = v; setPop(id); persist(); buzz('settle'); audio.play('ui_tap'); }
+      G.brightHl = null; break;
+    }
     case 'set:fpsshow':
       save.showFps = !save.showFps; setPop('set:fpsshow'); persist();
       break;
@@ -2785,6 +2818,12 @@ async function press(id) {
         if (P.n) P.k = E.stripStep(P.n, P.fit, P.k, id === 'strip:more' ? 1 : -1); audio.play('ui_tap');
       } else if (id === 'bag:open') { // 2026-12-16 the free boosters' bag: its pop-up
         G.bagOpen = { t0: G.t }; save.seen = { ...(save.seen || {}), bagOpen: ((save.seen || {}).bagOpen | 0) + 1 }; persist(); audio.play('ui_open'); buzz('tap');
+      } else if (id === 'bp:done') { G.brightPop = null; audio.play('ui_back');
+      } else if (id === 'bp:panel') {
+      } else if (id === 'bp:set') { G.brightPop = null; G.brightHl = { t0: G.t + 0.6 }; press('settings');
+      } else if (id === 'tk:no') { G.ticketPop = null; audio.play('ui_back');
+      } else if (id === 'tk:panel') { // (a tap on the card itself: it stays)
+      } else if (id === 'tk:shop') { G.ticketPop = null; audio.play('ui_open'); openStore('skins');
       } else if (id === 'bag:close') { G.bagOpen = null; audio.play('ui_back');
       } else if (id === 'bag:panel') { // (a tap on the panel between its buttons: it stays open)
       } else if (id && id.startsWith('bag:use:')) { // the pouch: pick one free booster for this try (a second tap puts it back); the pop-up closes and the booster flies onto PLAY
@@ -2809,7 +2848,7 @@ async function press(id) {
         G.boostLast = b;
       } else if (id === 'car:prev' || id === 'car:next') { // the chick picker's arrows: one chick back / on (the row glides, the stage plays it)
         const R = G.car; if (R && R.step) { R.go = (R.go || 0) + (id === 'car:next' ? 1 : -1); audio.play('ui_tap'); } // (0.8.23: the chicks' dial: store.js carStep takes the step)
-      } else if (id === 'inext') { if (introNudge()) return; await press('itab:chicks'); // (owned boosters, none ticked: the first tap shows them, as PLAY did)
+      } else if (id === 'inext') { await press('itab:chicks'); // (2026-12-17: one tap always moves on; the boosters' nudge shows by itself before it)
       } else if (id && id.startsWith('itab:')) { // the level page's tabs
         if (G.itab !== id.slice(5)) buzz('settle'); // (0.8.17: a light tick as the tab changes)
         ipagerTab(id.slice(5)); // 0.8.23: the page slides in from its side
@@ -3281,6 +3320,7 @@ function pagerStep() { // once a frame, before the shop is drawn
 function openStore(tab, want = null, point = false) { TR.featNote(save, 'shop'); if (save.shopNag && save.shopNag.ign) save.shopNag = { ...save.shopNag, ign: 0 }; if (!(save.seen && save.seen.shopOpen)) save.seen = { ...(save.seen || {}), shopOpen: 1 }; // 2026-12-08 the invite card asks only a player who never opened it // point: the thing gets the ring and the tapping hand for ~4 s (openStoreOn)
   if (G.screen !== 'store') { G.storeFrom = G.screen; G.storeFlash = null; setScreen('store'); }
   shopSeen(); // the shop mark goes off: what the coins reach is in front of the player now
+  ticketPopDue('store'); // 2026-12-17: a held half-price ticket says what it is for, once a session
   G.storeTab = tab || storeTabFor(want);
   pagerRest(); G.sscroll = { y: 0, v: 0, max: 0, t: G.t, want }; G.scar = null; // 0.8.21: the stage's row opens on the wanted item, else on what is worn (the packs: on The Whole Coop)
   if (point && want) focusAsk(G.sscroll, want);
@@ -3402,7 +3442,7 @@ const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wa
 // popups and sheets over any screen; while one shows only its own buttons take taps
 // the id of level index li when it is a beaten boss whose treasure chest is still shut (else 0)
 function treasureDue(li) { const Lf = LEVELS[li]; return Lf && Lf.boss && E.bossTreasure(Lf.id) && bossBeaten(Lf.id) && !E.treasureOpened(save.wallet, Lf.id) ? Lf.id : 0; }
-function modalOpen() { return !!((G.bagOpen && G.screen === 'intro') || (G.allyRest && G.screen === 'play') || G.bonusAsk || G.pouchGone || G.swapAsk || G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
+function modalOpen() { return !!((G.bagOpen && G.screen === 'intro') || (G.ticketPop && TICKET_SCR[G.screen]) || (G.brightPop && G.screen === 'levels') || (G.allyRest && G.screen === 'play') || G.bonusAsk || G.pouchGone || G.swapAsk || G.worldWin || G.streakAsk || G.gateAsk || G.stepUp || G.chg || G.got || G.party || G.waitList || G.getMore || G.detail || G.offer || G.noAdsCard || G.rateCard || G.ageAsk || G.remAsk || G.invite || G.leaveAsk || G.parent || G.chickBuy || G.treasure || G.nudge || G.spendAsk || G.adFree || (G.skipAsk && (G.screen === 'pause' || G.screen === 'fail' || G.screen === 'intro')) || (G.stuckAsk && G.screen === 'fail' && G.screenT >= STUCK_AFTER)); }
 function drawModals() {
   if (!modalOpen()) return;
   ui.buttons.length = 0; ui.rects.length = 0;
@@ -3412,6 +3452,8 @@ function drawModals() {
   if (pk !== 1) { XF.pop = true; ctx.save(); ctx.translate(ui.A.cx, ui.A.cy); ctx.scale(pk, pk); ctx.translate(-ui.A.cx, -ui.A.cy); }
   try {
     if (G.bagOpen && G.screen === 'intro') drawBagPop();
+    else if (G.ticketPop && TICKET_SCR[G.screen]) drawTicketPop();
+    else if (G.brightPop && G.screen === 'levels') drawBrightPop();
     else if (G.allyRest && G.screen === 'play') drawAllyRestPop();
     else if (G.bonusAsk) drawBonusAsk();
     else if (G.got) { if (G.party) drawParty(true); drawGot(); } // the coins' reveal runs over the unlock party's stage
@@ -4246,8 +4288,8 @@ function drawBagPop() {
   const cx0 = px + pw - 26 * s, cy0 = py + 24 * s; // the X
   ctx.beginPath(); ctx.arc(cx0, cy0, 15 * s, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx0 - 5.5 * s, cy0 - 5.5 * s); ctx.lineTo(cx0 + 5.5 * s, cy0 + 5.5 * s); ctx.moveTo(cx0 + 5.5 * s, cy0 - 5.5 * s); ctx.lineTo(cx0 - 5.5 * s, cy0 + 5.5 * s); ctx.lineWidth = 3 * s; ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke();
-  ui.buttons.push({ id: 'bag:close', x: cx0 - 22 * s, y: cy0 - 22 * s, w: 44 * s, h: 44 * s });
   ui.buttons.push({ id: 'bag:panel', x: px, y: py, w: pw, h: ph }); // (a tap on the panel itself keeps it open)
+  ui.buttons.push({ id: 'bag:close', x: cx0 - 24 * s, y: cy0 - 24 * s, w: 48 * s, h: 48 * s }); // 2026-12-17 (mykee: "close button not working in the bag pop-up"): the X goes AFTER the panel, the last one pushed takes the tap
   let y = py + HEAD, i = 0;
   const sub = (str) => { ui.text(str, px + 18 * s, y + SUB / 2, { size: 13.5 * s, color: '#ffd98a', tag: 'bag:sub' + i }); y += SUB; };
   rows.forEach((R) => {
@@ -10826,7 +10868,7 @@ function onWin() {
       if (T.first) helpUse('first taste ' + T.first);
       BR.why(save, 'taste', T.kind + ':' + T.id, T.first ? `the first tastes: ${T.first} at level ${L.id}` : `the rotation, ${taste} taste first`);
       DR.startTaste(save, T, Date.now());
-      if (T.kind === 'boost') { lend(T.id); ledger('gift'); } // (2026-12-04: a taste is lent for the next try, not stocked)
+      if (T.kind === 'boost') { lend(T.id); ledger('gift'); save.giftPick = { lid: L.id + 1, id: T.id }; } // (2026-12-04: a taste is lent for the next try, not stocked)
       if (T.kind === 'chick') G.stkSel = { lid: L.id + 1, id: T.id }; // picked for the next level by itself
       G.result.gift = T; persist();
     }
@@ -11127,7 +11169,10 @@ function lastEggMoment(sim) {
 // ---------------------------------------------------------------- render
 const MENU_FX = { title: 1, levels: 1, store: 1, extras: 1, practice: 1, info: 1, intro: 1, pause: 1, win: 1, fail: 1, spin: 1 };
 const SCENE_SCREENS = { title: 1, store: 1, practice: 1, levels: 1, spin: 1 }; // these paint a full themed scene (0.8.10: the map paints its own whole picture too, and the wash, drawn after it, dimmed its header and PLAY); the others keep the game behind and get a wash
-function menuFx() { if (MENU_FX[G.screen] && !SCENE_SCREENS[G.screen]) themeWash(ctx, ui.skin, W_, H_); if (MENU_FX[G.screen]) { const sk = fxSkin(); menuFxBack(ctx, sk, save, W_, H_, ui.u, DPR, G.t); if (sk && sk.fx === 'snow' && MARKS.t === G.t) for (const m of MARKS.list) { ctx.save(); if (m[6]) ctx.setTransform(m[6]); markBadge(m[0], m[1], m[2], m[3], m[4], m[5], true); ctx.restore(); } } } // (the marks over the settled snow)
+// 2026-12-17 (mykee: "each hen has its own environment ... the snow is constant everywhere ... only their own
+// environment in the background"): on the shop's Hens stage no season snow falls; each outfit's world shows as itself
+const fxOn = () => MENU_FX[G.screen] && !(G.screen === 'store' && G.storeTab === 'hens');
+function menuFx() { if (fxOn() && !SCENE_SCREENS[G.screen]) themeWash(ctx, ui.skin, W_, H_); if (fxOn()) { const sk = fxSkin(); menuFxBack(ctx, sk, save, W_, H_, ui.u, DPR, G.t); if (sk && sk.fx === 'snow' && MARKS.t === G.t) for (const m of MARKS.list) { ctx.save(); if (m[6]) ctx.setTransform(m[6]); markBadge(m[0], m[1], m[2], m[3], m[4], m[5], true); ctx.restore(); } } } // (the marks over the settled snow)
 // 2026-12-08 (mykee 18:15: "push the Christmas skins, the snowy effects and everything"): in the Christmas season every
 // menu snows, whatever she wears (an outfit with its own effect keeps it)
 // 2026-12-09 (mykee: the snow and the outfits' effects "everywhere ... they are paying"): co-op's menu, setup and win
@@ -11147,7 +11192,7 @@ const XF = { cv: null, cx: null, scr: null, ov: 0, mod: '', tab: '', mT0: -9, po
 const XF_DEPTH = { title: 0, levels: 1, intro: 2, play: 3, pause: 4, win: 4, fail: 4 };
 function xfModal() {
   if (!modalOpen()) return '';
-  return G.bagOpen && G.screen === 'intro' ? 'bag' : G.allyRest && G.screen === 'play' ? 'allyrest' : G.bonusAsk ? 'bonus' : G.pouchGone ? 'pouchgone' : G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.swapAsk ? 'swap' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
+  return G.bagOpen && G.screen === 'intro' ? 'bag' : G.ticketPop && TICKET_SCR[G.screen] ? 'ticket' : G.brightPop && G.screen === 'levels' ? 'bright' : G.allyRest && G.screen === 'play' ? 'allyrest' : G.bonusAsk ? 'bonus' : G.pouchGone ? 'pouchgone' : G.got ? 'got' : G.party ? 'party' : G.parent ? 'parent' : G.waitList ? 'wait' : G.getMore ? 'more' : G.chickBuy ? 'chick' : G.swapAsk ? 'swap' : G.detail ? 'detail' : G.offer ? 'offer' : G.nudge ? 'nudge' : G.ageAsk ? 'age' : G.remAsk ? 'rem' : G.invite ? 'invite' : G.leaveAsk ? 'leave' : G.treasure ? 'treasure' : G.skipAsk ? 'skip' : 'stuck';
 }
 function xfModalBox() { // the pop-up just drawn: where its content is (drawModals starts the frame's records afresh, so they are all its own)
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -11245,7 +11290,7 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
   else ctx.drawImage(c, 0, 0);
   ctx.restore();
 }
-function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if ((MENU_FX[G.screen] || coopFxOn()) && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t, ui.rects); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.vidCard) drawVidCard(); else if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
+function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); brightApply(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if ((fxOn() || coopFxOn()) && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t, ui.rects); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.vidCard) drawVidCard(); else if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 // 2026-12-09 COMPARE (mykee 10:53): the packs side by side, over the shop; it slides in from the right and out again.
 const cmpEase = (p) => 1 - Math.pow(1 - p, 3);
 // Returns true while the shop under it still has to be drawn (the slide), false when the page covers it.
@@ -11965,6 +12010,30 @@ function guardCountdown(sim) {
 // as a bar running down with a light sweeping it and a spark at its end; it drops in and pops at each wave, refills during
 // the 3-2-1, turns red and shakes in its last 5 s (a tick a second), and flashes green when the clock sends the raiders away
 const GPILL = { drop: 0.45, low: 5, flash: 0.9 };
+// 2026-12-17 (mykee on Hard: a free try "doesn't show boosters or anything, just the empty screen"): the boosters this
+// try started with are on the screen. Each drops in at the start as a ruby badge under the HUD's left end with its name
+// ("Slow fuse ON") for a few seconds, then stays as a small badge for the whole try. Nothing on it takes a tap.
+function boostOnHud(u) {
+  if (G.screen !== 'play' || G.coopSlot || !G.sim || G.li < 0 && G.li !== -3) return;
+  const ids = Object.keys(G.boost || {}).filter((k) => G.boost[k] && E.BOOSTERS[k]); if (G.golden && !ids.includes('golden') && E.BOOSTERS.golden) ids.push('golden');
+  if (!ids.length) return;
+  const P = G.bon && G.bon.run === G.run ? G.bon : (G.bon = { run: G.run, t0: G.t });
+  const A = ui.A, calm = !!save.calm, el = G.t - P.t0, R = 19 * u, x = (G.sideHud && G.hudCol > 0 ? G.play.x : A.x) + 10 * u + R, y0 = G.hudBottom + 10 * u + R;
+  ids.slice(0, 4).forEach((id, j) => {
+    const q = calm ? 1 : clamp((el - 0.25 - j * 0.18) / 0.4, 0, 1); if (q <= 0) return;
+    const k = calm ? 1 : CB.backOut(q), y = y0 + j * (2 * R + 8 * u), lab = calm ? (el < 4 ? 1 : 0) : clamp(Math.min((el - 0.5 - j * 0.18) / 0.25, (4.2 - el) / 0.5), 0, 1);
+    if (lab > 0) { // the name beside it, for the first seconds
+      const str = ((E.BOOSTERS[id] || {}).name || id) + ' ON', fs = 15 * u, tw = ui.measure(str, fs, { stroke: 1 }) + 24 * u, lx = x + R * 0.6;
+      ctx.save(); ctx.globalAlpha *= lab; ui.roundRect(lx, y - 14 * u, tw + R * 0.6, 28 * u, 14 * u); const g = ctx.createLinearGradient(0, y - 14 * u, 0, y + 14 * u); g.addColorStop(0, '#b3173f'); g.addColorStop(1, '#6e0624'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+      ui.text(str, lx + R * 0.6 + 10 * u, y, { size: fs, color: '#fff', stroke: '#3e0212', strokeW: 3 * u, noRecord: true }); ctx.restore();
+    }
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); const g = ctx.createRadialGradient(-R * 0.3, -R * 0.4, R * 0.1, 0, 0, R); g.addColorStop(0, '#d42a52'); g.addColorStop(1, '#6e0624'); ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 2.2 * u; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+    drawBoosterIcon(ctx, id, 0, 0, R * 1.55, G.t);
+    ctx.restore();
+  });
+}
 function guardWavePill(Y, u) {
   const sim = G.sim, D = sim && sim.gd; if (!D || G.coopSlot || G.screen !== 'play' || G.guardShow) return;
   const A = ui.A, t = G.t, calm = !!save.calm, side = G.sideHud && G.hudCol > 0, w = Math.min(300 * u, (side ? G.play.w : A.w) - 24 * u), h = 36 * u, x = (side ? G.play.x + G.play.w / 2 : A.cx) - w / 2, y0 = G.hudBottom + 8 * u;
@@ -12650,6 +12719,7 @@ function drawHUD() {
     }
   }
   guardWavePill(Y, u); // 2026-12-14 Guard the Nest: the wave and its clock (mykee 09:17)
+  boostOnHud(u);
   skipPauseHint(Y, u); // 2026-12-14 after 2 losses: a finger on the pause button at the try's start (never in the way)
   if (V.perk) perkChipHud(Y.X0 + Y.bs + 8 * u, row1 - 15 * u, u); // the equipped egg's power, while it pulses
   if (Y.clk && !Y.GW) { // the clock in the title pill: the clock face, the time (red and pulsing in the last 10 s); Guard the Nest has none (its wave marks stand there)
@@ -13693,6 +13763,7 @@ function drawIntro() {
     return;
   }
   drawLevelIntro(L, acc);
+  if (G.li >= 0 && (G.itab || 'level') === 'level' && !G.stkCard && !G.bagOpen && G.screenT > 1.6 && G.nudgeTry !== G.scrSeq) { G.nudgeTry = G.scrSeq; introNudge(); } // 2026-12-17: owned boosters, none ticked: they are pointed out while the card is up (it used to wait for a tap on PLAY/NEXT and eat it)
   if (G.introPages && (G.itab || 'level') === 'level' && !G.stkCard && G.screenT > 1.2) { const PG = introPager(), B = ui.buttons.find((q) => q.id === 'inext'), strip = G.li >= 0 && !(save.seen || {})['strip:' + L.id] && G.stripVisits <= 3; if (B && !PG.tab2 && !PG.x && !strip) { const hs = Math.min(56 * ui.u, B.h * 0.9); swipeHand('card', B.x + B.w * 0.78, B.x + B.w * 0.22, B.y + B.h * 0.42, hs); } } // 2026-12-09 the swipe hand: the chicks' page is a swipe away; it slides along NEXT (the same way there), clear of the level's own how-to hand, and waits while the booster strip's pointer is up
 }
 // The scenes a level's "new thing" card plays (0.8.14): each villain or hazard first met on this level, then a toy or a
@@ -13778,8 +13849,23 @@ function introBackdrop() {
 }
 
 // card819 (ui/nudge.js): PLAY or NEXT with owned boosters that fit and none ticked: the first tap shows them. -> nudged
+// 2026-12-17 (mykee: after level 10 he replayed level 1 and got "all the boosters and everything ... imagine I gave my phone
+// to a friend who wants to start from level 1 ... we need a proper strategy"). THE REPLAY CARD:
+//   - a level played for the first time: the card as it always was (levels 1-3 never had boosters for a new player)
+//   - a replay of a teaching level (1-3), at any stage of the game: the same simple card a new player sees (the stage
+//     shows the move, the goals, PLAY), no booster row, no bag: a friend handed the phone meets level 1 as it was meant
+//   - a replay of a level he already has 3 stars on: no booster row (there is nothing left for a booster to win there;
+//     his free bag stays, a free booster is his to spend)
+//   - a replay of a level short of 3 stars: the full card with the boosters and the "use a booster for more stars" help,
+//     because that is where they matter (the 12-15 loop: short of stars -> replay -> boosters)
+const REPLAY_LITE = { teach: 3 };
+function replayLite(L) {
+  if (!L || G.li < 0 || UNLOCKED) return false;
+  if (L.id <= REPLAY_LITE.teach) return bestStarsOf(L.id) >= 1;
+  return (save.stars[sk(L.id, save.mode)] || 0) >= 3; // (3 stars in the mode he plays now: Hard asks for its own)
+}
 function introNudge() {
-  if (!(G.screen === 'intro' && G.li >= 0 && save.wallet)) return false;
+  if (!(G.screen === 'intro' && G.li >= 0 && save.wallet) || replayLite(G.level)) return false;
   const U = boostUse(G.level), nid = playNudge({ won3: !earlyDays(), owned: save.wallet.owned || {}, order: E.BOOSTER_ORDER, first: U.first, last: U.last, hide: [...(G.golden ? ['golden'] : []), ...(foesIn(G.level) ? [] : ['scare'])], ticked: G.boostSel ? G.boostSel.size : 0, nudged: !!(G.goNudge && G.goNudge.lid === G.level.id && G.goNudge.seq === G.scrSeq) });
   if (!nid) return false;
   G.goNudge = { lid: G.level.id, seq: G.scrSeq, t0: G.t, id: nid }; audio.play('hud_pop', { vol: 0.5 }); buzz('settle');
@@ -14344,7 +14430,7 @@ function drawLevelIntro1(L, acc) {
   if (!T.open.length && locked.length) T.id = null;
   const items = [...T.open.map((S) => ({ S })), ...locked.map((c) => ({ S: STRIKE[c.id], locked: c }))];
   const hasCh = items.length > 0, pick = hasCh && G.itab === 'chicks';
-  const early = earlyDays(), showBoost = !!save.wallet && !early && !pick; // 0.8.23: the boosters live on the level page; the chicks have the second page to themselves
+  const early = earlyDays(), lite = replayLite(L), showBoost = !!save.wallet && !early && !pick && !lite; // 0.8.23: the boosters live on the level page; the chicks have the second page to themselves (2026-12-17: not on a light replay card, replayLite)
   G.introPages = hasCh; // (the pager: a sideways drag turns the page only when there is a second one)
   const s = u * clamp(A.w / (390 * u), 0.82, 1), pad = 16 * u;
   const th = G.theme && G.theme.palette;
@@ -14452,7 +14538,7 @@ function drawLevelIntro1(L, acc) {
       nudgeDraw(y + STRIP);
       tipFinger();
       bagDraw(x + w, y + LABH / 2);
-    } else if (BAG_N && !pick) { y -= g + LABH + 10 * s; bagDraw(x + w, y + LABH / 2 + 5 * s, true); } // (no booster row yet, the early days: the bag on a row of its own over PLAY)
+    } else if (BAG_N && !pick && !(lite && L.id <= REPLAY_LITE.teach)) { y -= g + LABH + 10 * s; bagDraw(x + w, y + LABH / 2 + 5 * s, true); } // (no booster row yet, the early days: the bag on a row of its own over PLAY)
     const rh = ringStripH(x, w, s);
     if (rh > 0) { y -= g + rh; ringSpeedStrip(x, y, w, s); }
     return y;
@@ -14667,7 +14753,19 @@ function drawLevelIntro1(L, acc) {
       ctx.fillStyle = '#c98f3a'; ctx.fill(); ctx.lineWidth = Math.max(1.5, P * 0.045); ctx.strokeStyle = '#4a2a0a'; ctx.stroke(); ctx.lineWidth = Math.max(2, P * 0.06); ctx.strokeStyle = '#e8b45a'; ctx.beginPath(); ctx.moveTo(cx - bw / 2, by - P * 0.08); ctx.lineTo(cx + bw / 2, by - P * 0.08); ctx.stroke(); ctx.restore();
       return String(Math.round((g.n || L.target) * Math.min(1, p / 0.8)));
     }
-    if (kd === 'clean' || kd === 'perfect' || kd === 'prize' || kd === 'all') { // an egg with a crack, the crack struck out
+    if (kd === 'all' || kd === 'perfect' || kd === 'prize') { // 2026-12-17 (mykee: "there is always a cracked egg"): only "No cracks" shows the crack now. Lose none: the shield pops up and an egg settles safe in front of it; Flawless: a shining egg with a glint; the speckled egg: itself, bouncing in
+      const q = e(0.05, 0.55), k = calm ? 1 : backK(q);
+      if (kd === 'all') { ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); goalGlyph('all', cx, cy, P * 0.98); ctx.restore(); }
+      else { const dy = calm ? 0 : (1 - ease01(q)) * -P * 0.5; ctx.save(); ctx.translate(0, dy); goalGlyph(kd, cx, cy, P * 0.98); ctx.restore(); if (kd === 'perfect') { const g2 = e(0.55, 0.85), R = P * 0.2 * Math.sin(g2 * Math.PI) + (p >= 1 ? P * 0.08 : 0); if (R > 0.5) { ctx.save(); ctx.fillStyle = '#fff6b0'; const gx = cx + P * 0.24, gy = cy - P * 0.28; ctx.beginPath(); ctx.moveTo(gx, gy - R); ctx.quadraticCurveTo(gx, gy, gx + R, gy); ctx.quadraticCurveTo(gx, gy, gx, gy + R); ctx.quadraticCurveTo(gx, gy, gx - R, gy); ctx.quadraticCurveTo(gx, gy, gx, gy - R); ctx.fill(); ctx.restore(); } } }
+      return '';
+    }
+    if (kd === 'combo') { // two eggs drop together, and "x2" pops between them
+      const q = e(0.05, 0.45);
+      for (const j of [-1, 1]) drawEggIcon(ctx, cx + j * P * 0.2, cy + P * 0.06 - (1 - ease01(q)) * P * 0.55, P * 0.52, 'alive');
+      const x2 = e(0.45, 0.75); if (x2 > 0) ui.text('x2', cx, cy - P * 0.3, { size: P * 0.42 * (calm ? 1 : backK(x2)), align: 'center', color: '#ffe066', stroke: '#7a1a08', strokeW: Math.max(2, P * 0.08), noRecord: true });
+      return '';
+    }
+    if (kd === 'clean') { // an egg with a crack, the crack struck out
       drawEggIcon(ctx, cx, cy, P * 0.74, 'alive');
       const c1 = e(0.1, 0.4); if (c1 > 0) { ctx.save(); ctx.strokeStyle = '#5a3416'; ctx.lineWidth = Math.max(1.5, P * 0.05); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); const pts = [[-0.02, -0.3], [0.08, -0.14], [-0.06, -0.02], [0.07, 0.12]], m = Math.max(1, Math.round(c1 * 3)); ctx.moveTo(cx + pts[0][0] * P, cy + pts[0][1] * P); for (let j = 1; j <= m; j++) ctx.lineTo(cx + pts[j][0] * P, cy + pts[j][1] * P); ctx.stroke(); ctx.restore(); }
       const x1 = e(0.45, 0.75); if (x1 > 0) { const r = P * 0.44 * (calm ? 1 : backK(x1)); ctx.save(); ctx.lineWidth = Math.max(3, P * 0.1); ctx.strokeStyle = '#e0362a'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(cx - r * 0.7, cy - r * 0.7); ctx.lineTo(cx + r * 0.7, cy + r * 0.7); ctx.stroke(); ctx.restore(); }
@@ -15782,6 +15880,43 @@ function setList(s) { // Picture (opens its sheet), Smart help, Calm motion
     });
   } };
 }
+// 2026-12-17 BRIGHTNESS (mykee): Auto (the default, lit gold) and five steps from the art as drawn to bright and vivid,
+// each a sun a little bigger than the last; a tap or a drag along them changes the whole game at once. The first visit
+// after the brightness pop-up: a ghost finger slides along the row.
+function setBright(s) {
+  const h = 128 * s, cur = Number.isInteger(save.bright) ? save.bright : -1;
+  return { h, gap: 14 * s, draw: (x, y, w) => {
+    setGlass(x, y, w, h, s);
+    const ix = x + 16 * s, d = 30 * s, cy = y + 30 * s;
+    ctx.save(); ctx.fillStyle = '#ffd23a'; ctx.strokeStyle = '#ffd23a'; SI.sun ? SI.sun(ctx, ix + d / 2, cy, d) : brightSun(ctx, ix + d / 2, cy, d * 0.5, 1); ctx.restore();
+    const tx = ix + d + 14 * s;
+    ui.text('Brightness', tx, cy - 9 * s, { size: 18.5 * s, color: '#fff', maxW: w - 140 * s, tag: 'set:l:bright' });
+    ui.text(cur < 0 ? 'Auto: bright and colourful' : 'Your own setting', tx, cy + 12 * s, { size: 12.5 * s, color: '#b9a6e6', maxW: w - 140 * s, tag: 'set:s:bright' });
+    const by = y + 62 * s, bh = 50 * s, bx = x + 14 * s, bw = w - 28 * s, { aw, gw, gp } = brightCells(bw, s);
+    const cell = (id, cx0, cw0, on, draw) => {
+      const P = G.setPop && G.setPop[id], pk = P && !save.calm ? clamp((G.t - P) / 0.4, 0, 1) : 1, sc = 1 + 0.12 * Math.sin(pk * Math.PI * 2.2) * (1 - pk);
+      ctx.save(); ctx.translate(cx0 + cw0 / 2, by + bh / 2); ctx.scale(sc, sc); ctx.translate(-(cx0 + cw0 / 2), -(by + bh / 2));
+      ui.roundRect(cx0, by, cw0, bh, 14 * s); const g = ctx.createLinearGradient(0, by, 0, by + bh); if (on) { g.addColorStop(0, '#ffd23a'); g.addColorStop(1, '#e8901c'); } else { g.addColorStop(0, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(255,255,255,0.06)'); }
+      ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = on ? '#fff3b0' : 'rgba(255,255,255,0.2)'; ctx.stroke();
+      draw(cx0 + cw0 / 2, by + bh / 2, on); ctx.restore();
+      ui.buttons.push({ id, x: cx0, y: by - 6 * s, w: cw0, h: bh + 12 * s });
+    };
+    cell('br:auto', bx, aw, cur < 0, (cx, cy2, on) => ui.text('Auto', cx, cy2, { size: 17 * s, align: 'center', color: on ? '#5a1a00' : '#fff', noRecord: true }));
+    for (let j = 0; j < 5; j++) cell('br:' + j, bx + aw + gp + j * (gw + gp), gw, cur === j, (cx, cy2, on) => brightSun(ctx, cx, cy2, Math.min((7 + j * 2.2) * s, gw * 0.3), on ? 1 : 0.55 + j * 0.1, on));
+    const H = G.brightHl; // the ghost finger: Auto, then along the suns and back
+    if (H && G.t - H.t0 < 4.5) { const q = ((G.t - H.t0) % 2.2) / 2.2, f = q < 0.5 ? q / 0.5 : (1 - q) / 0.5, hx = bx + aw / 2 + (bw - aw) * ease01(f), a = Math.min(1, (4.5 - (G.t - H.t0)) / 0.4);
+      ctx.save(); ctx.translate(hx, by + bh * 0.62); teachHand(ctx, 0, 0, 54 * s, f > 0.02 && f < 0.98, a); ctx.restore(); } else if (H) G.brightHl = null;
+  } };
+}
+// the row's cells: every sun at least 46 px wide (a finger), Auto takes what is left (never under 56 px)
+function brightCells(bw, s) { const gp = Math.min(6 * s, 6); let gw = Math.max(46, Math.min(64 * s, (bw * 0.74 - 5 * gp) / 5)); let aw = bw - 5 * gw - 5 * gp; if (aw < 56) { aw = 56; gw = (bw - aw - 5 * gp) / 5; } return { aw, gw, gp }; }
+function brightSun(c, x, y, r, a = 1, dark = false) {
+  c.save(); c.globalAlpha *= a; const col = dark ? '#7a2a00' : '#ffd23a';
+  c.fillStyle = col; c.strokeStyle = col; c.lineWidth = Math.max(1.5, r * 0.28); c.lineCap = 'round';
+  c.beginPath(); c.arc(x, y, r * 0.55, 0, TAU); c.fill();
+  for (let i = 0; i < 8; i++) { const an = (i * Math.PI) / 4; c.beginPath(); c.moveTo(x + Math.cos(an) * r * 0.8, y + Math.sin(an) * r * 0.8); c.lineTo(x + Math.cos(an) * r * 1.15, y + Math.sin(an) * r * 1.15); c.stroke(); }
+  c.restore();
+}
 // 2026-12-09 18:34 (mykee: "Privacy, Reset and Speed tools need proper buttons, in the same style as the rest of
 // Settings"): three round buttons with their names under them, on the same glass card as Sound, Music and Vibration
 function setLinks(s) { // speed tools, privacy, reset
@@ -15833,8 +15968,8 @@ function drawSettings() {
   const vt = hy + hh + 8 * s, V = { x: A.x, y: vt, w: A.w, h: Math.max(60, vb - vt) };
   const rsLook = focusLook(pg.hl, G.t, save.calm); // the first visit (the Settings mark): the ring round the speed card ~4 s or until a touch
   if (pg.hl && !rsLook && G.t - pg.hl.t0 >= 0) pg.hl = null;
-  const top = setTopGrid(s), sw = setSwitches(s), play = setPlay(s, rsLook), list = setList(s), links = setLinks(s);
-  const Lc = [top, sw].filter(Boolean), Rc = [play, list, links];
+  const top = setTopGrid(s), sw = setSwitches(s), play = setPlay(s, rsLook), bright = setBright(s), list = setList(s), links = setLinks(s);
+  const Lc = [top, sw].filter(Boolean), Rc = [play, bright, list, links];
   if (land) Rc.push({ h: 28 * s, gap: 8 * s, draw: (x, y, w) => setFooter(x + w / 2, y + 14 * s, s) }); // the version and the support id (a tap copies them)
   let i = 0; const rise = (b) => setRise(b, i++);
   const BL = (two ? Lc : [...Lc, ...Rc]).map(rise), BR = two ? Rc.map(rise) : null;
@@ -16255,7 +16390,7 @@ function winLootTile(r, kind, x, y, w, h, s) {
     const T = r.gift;
     tasteArt(T, cx, y + 29 * s, (T.kind === 'hen' ? 50 : T.kind === 'boost' ? 64 : 46) * s, false); // (a booster's icon draws small for its size)
     ui.text(tasteName(T), cx, l1, { size: 14.5 * s, align: 'center', color: C.ink, maxW: tw, tag: 'win:gift' });
-    line2(T.kind === 'boost' ? '+1 in your bag' : `Free for ${DR.DIR.skinLevels} levels`, 'win:gift2');
+    line2(T.kind === 'boost' ? 'On for the next level' : `Free for ${DR.DIR.skinLevels} levels`, 'win:gift2');
   } else { // the win streak: its flame, and the boosters it brings to the next level
     const hb = r.hotB || [], iw = Math.min(30 * s, (w - 56 * s) / Math.max(1, hb.length)), gw = 40 * s + hb.length * iw, fx = cx - gw / 2 + 20 * s;
     streakFlame(ctx, 'hot:win', fx, y + 30 * s, 38 * s, r.hot, G.t, save.calm);
@@ -16521,6 +16656,7 @@ function goalGlyph(kind, x, y, S) {
     ctx.fillStyle = '#f08a1c'; ctx.fill(); ctx.lineWidth = S * 0.05; ctx.strokeStyle = ink; ctx.stroke(); ctx.restore(); return;
   }
   if (kind === 'orbs') { pictoGem(ctx, x, y, S * 0.9); return; }
+  if (kind === 'combo') { for (const j of [-1, 1]) drawEggIcon(ctx, x + j * S * 0.19, y + S * 0.08, S * 0.5, 'alive'); ui.text('x2', x, y - S * 0.28, { size: S * 0.4, align: 'center', color: '#ffe066', stroke: '#7a1a08', strokeW: Math.max(1.5, S * 0.07), noRecord: true }); return; } // 2026-12-17: two eggs home together
   pictoTarget(ctx, x, y, S * 0.9);
 }
 // the number behind a goal, short (no sentence): "3/3", "0 lost", "0 cracks", "41 s", "11 turns"
@@ -17784,7 +17920,7 @@ function drawReveal(r, drawStars) {
     const hf = Math.min(hs, (hs * (A.w - 124 * u)) / Math.max(1, ui.measure(head, hs))); // a long boss name: the words shrink to the ribbon, never cut
     const hw = Math.min(A.w - 36 * u, ui.measure(head, hf) + 80 * u), pk = calm ? 1 : backK(t / 0.3);
     ctx.save(); ctx.translate(cx, hy); ctx.scale(pk, pk); ctx.translate(-cx, -hy);
-    ui.ribbon(head, cx, hy - hs * 0.85, hw, hs * 1.7, { color: it.kind === 'hot' ? '#e4572a' : it.kind === 'gift' ? '#2f8fd8' : it.kind === 'prize' ? '#8a4fd8' : '#d89a1c', size: hf, noRecord: true });
+    ui.ribbon(head, cx, hy - hs * 0.85, hw, hs * 1.7, { color: it.kind === 'hot' ? '#e4572a' : it.kind === 'gift' ? '#c8283f' : it.kind === 'prize' ? '#8a4fd8' : '#d89a1c', size: hf, noRecord: true });
     ctx.restore();
   }
   if (RV.list.length > 1) RV.list.forEach((q, j) => { ctx.beginPath(); ctx.arc(cx + (j - (RV.list.length - 1) / 2) * 18 * u, Math.min(A.y1 - 22 * u, cy + 0.9 * S), (j === RV.i ? 6 : 4) * u, 0, 7); ctx.fillStyle = j === RV.i ? '#fff' : 'rgba(255,255,255,0.4)'; ctx.fill(); });
@@ -19278,6 +19414,104 @@ function closeSpin() {
   if (S && S.st !== 'idle') return spinSkip();
   land.clear(); releaseSlot();
   setScreen(S && S.from && S.from !== 'spin' ? S.from : 'levels');
+  ticketPopDue('spin');
+}
+// 2026-12-17 (mykee: "users could think that once they get a 50% offer they are also getting it on the dollar amount ...
+// show the 50% cross mark ... remind the user it is available only for a limited period"): the half-price ticket's own
+// pop-up. It comes once for each ticket right after it is won (the wheel closes), and once a session when the shop
+// opens while one is held. It says plainly: half off ONE egg, hen outfit or chick bought with COINS; packs paid with
+// money keep their price; its clock; one real price struck through beside the half one. "See half prices" opens Eggs.
+const TICKET_SCR = { store: 1, levels: 1, title: 1 }; // (the screens it may stand on: the shop, and the map or home the wheel goes back to)
+function ticketPopDue(from) {
+  const w = save.wallet; if (!E.couponHeld(w)) return;
+  const key = String(w.couponExp || 1);
+  if (from === 'spin') { if ((save.seen || {}).ticketPop === key) return; save.seen = { ...(save.seen || {}), ticketPop: key }; persist(); }
+  else { if (G.ticketSess === key) return; }
+  G.ticketSess = key; G.ticketPop = { t0: G.t, from };
+}
+// 2026-12-17 (mykee: brightness "... add a ghost finger to that, and also have a pop-up"): once, on the map after level 2,
+// a pop-up shows the dancing hen and the same Auto / five suns row as Settings: a tap changes the whole game at once,
+// behind it, so the player sees it live. A ghost finger slides along the row. "Done" keeps what is picked (Auto by
+// default); "Settings" opens Settings with the finger on its Brightness row.
+const BRIGHT_POP = { from: 3 };
+function drawBrightPop() {
+  if (G.screen !== 'levels') { G.brightPop = null; return; } // (it belongs to the map: any other screen closes it)
+  const P = G.brightPop, A = ui.A, u = ui.u, calm = !!save.calm, el = G.t - P.t0;
+  dim(0.35 * clamp(el / 0.2, calm ? 1 : 0, 1)); // (a light dim: the game behind it shows the change)
+  ui.buttons.push({ id: 'bp:done', x: 0, y: 0, w: W_, h: H_ });
+  const s = Math.min(u, (A.h - 16 * u) / 300, (A.w - 28 * u) / 360), pw = Math.min(A.w - 28 * u, Math.max(380 * s, 360)), art = A.h >= 470 * s + 40 * u, HB = art ? 170 * s : 0, ph = 278 * s + HB, px = A.cx - pw / 2, py = A.cy - ph / 2; // (a short landscape screen: no hen, the words and the row only)
+  ui.roundRect(px, py + 5 * s, pw, ph, 24 * s); ctx.fillStyle = 'rgba(20,0,6,0.45)'; ctx.fill();
+  ui.roundRect(px, py, pw, ph, 24 * s); const g = ctx.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, '#a8143e'); g.addColorStop(1, '#5a0420'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+  ui.buttons.push({ id: 'bp:panel', x: px, y: py, w: pw, h: ph });
+  // the hen dancing in a pool of sunlight, the suns turning round her
+  if (art) { const bx = px + 20 * s, by = py + 16 * s, bw = pw - 40 * s, bh = 150 * s, cx = bx + bw / 2, cy = by + bh * 0.5;
+    const rg = ctx.createRadialGradient(cx, cy, 8 * s, cx, cy, bh * 0.75); rg.addColorStop(0, 'rgba(255,220,90,0.6)'); rg.addColorStop(1, 'rgba(255,220,90,0)'); ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(cx, cy, bh * 0.75, 0, TAU); ctx.fill();
+    for (let j = 0; j < 5; j++) { const a = (calm ? 0 : G.t * 0.6) + (j * TAU) / 5, r = bh * 0.52; brightSun(ctx, cx + Math.cos(a) * r * 1.25, cy + Math.sin(a) * r * 0.55, (6 + j * 1.6) * s, 0.9); }
+    castShow('hen', { x: bx, y: by, w: bw, h: bh }, el); }
+  let y = py + 22 * s + HB;
+  popWords('Make it shine!', px + pw / 2, y, 28 * s, el - 0.15, { grad: ['#fff8cf', '#ffc22e'], stroke: '#3e0212', strokeW: 5 * s });
+  y += 34 * s;
+  ui.text('Auto: bright and colourful', px + pw / 2, y + 8 * s, { size: 16 * s, align: 'center', color: '#fff', maxW: pw - 30 * s, tag: 'bp:l1' }); y += 48 * s; // (the finger and the suns say the rest: a tap changes it at once)
+  const cur = Number.isInteger(save.bright) ? save.bright : -1, bx = px + 18 * s, bw = pw - 36 * s, bh = 52 * s, { aw, gw, gp } = brightCells(bw, s);
+  const cell = (id, cx0, cw0, on, draw) => {
+    const Pp = G.setPop && G.setPop[id], pk = Pp && !calm ? clamp((G.t - Pp) / 0.4, 0, 1) : 1, sc = 1 + 0.12 * Math.sin(pk * Math.PI * 2.2) * (1 - pk);
+    ctx.save(); ctx.translate(cx0 + cw0 / 2, y + bh / 2); ctx.scale(sc, sc); ctx.translate(-(cx0 + cw0 / 2), -(y + bh / 2));
+    ui.roundRect(cx0, y, cw0, bh, 14 * s); const gg = ctx.createLinearGradient(0, y, 0, y + bh); if (on) { gg.addColorStop(0, '#ffd23a'); gg.addColorStop(1, '#e8901c'); } else { gg.addColorStop(0, 'rgba(0,0,0,0.28)'); gg.addColorStop(1, 'rgba(0,0,0,0.4)'); }
+    ctx.fillStyle = gg; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = on ? '#fff3b0' : 'rgba(255,207,74,0.4)'; ctx.stroke(); draw(cx0 + cw0 / 2, y + bh / 2, on); ctx.restore();
+    ui.buttons.push({ id, x: cx0, y: y - 6 * s, w: cw0, h: bh + 12 * s });
+  };
+  cell('br:auto', bx, aw, cur < 0, (cx, cy2, on) => ui.text('Auto', cx, cy2, { size: 17 * s, align: 'center', color: on ? '#5a1a00' : '#fff', noRecord: true }));
+  for (let j = 0; j < 5; j++) cell('br:' + j, bx + aw + gp + j * (gw + gp), gw, cur === j, (cx, cy2, on) => brightSun(ctx, cx, cy2, Math.min((7 + j * 2.2) * s, gw * 0.3), on ? 1 : 0.55 + j * 0.1, on));
+  if (!calm && el > 0.8 && el < 6) { const q = ((el - 0.8) % 2.2) / 2.2, f = q < 0.5 ? q / 0.5 : (1 - q) / 0.5, hx = bx + aw / 2 + (bw - aw) * ease01(f), a = Math.min(1, (6 - el) / 0.4); ctx.save(); ctx.translate(hx, y + bh * 0.62); teachHand(ctx, 0, 0, 54 * s, f > 0.02 && f < 0.98, a); ctx.restore(); }
+  const bb = 54 * s, by2 = py + ph - bb - 18 * s, hw = (pw - 44 * s) / 2;
+  ui.button('bp:set', 'Settings', px + 16 * s, by2, hw, bb, { kind: 'secondary', size: 19 * s });
+  ui.button('bp:done', 'Done', px + 28 * s + hw, by2, hw, bb, { kind: 'primary', shimmer: true, icon: ICON.check, size: 21 * s });
+}
+function drawTicketPop() {
+  const P = G.ticketPop, w = save.wallet; if (!E.couponHeld(w)) { G.ticketPop = null; return; }
+  const A = ui.A, u = ui.u, calm = !!save.calm, el = G.t - P.t0, t = calm ? 0 : G.t;
+  dim(0.55 * clamp(el / 0.2, calm ? 1 : 0, 1));
+  ui.buttons.push({ id: 'tk:no', x: 0, y: 0, w: W_, h: H_ });
+  const s = Math.min(u, (A.w - 28 * u) / 360, (A.h - 16 * u) / 440), pw = Math.min(A.w - 28 * u, 380 * s), ph = 432 * s, px = A.cx - pw / 2, py = A.cy - ph / 2 - 10 * s;
+  ui.roundRect(px, py + 5 * s, pw, ph, 24 * s); ctx.fillStyle = 'rgba(20,0,6,0.45)'; ctx.fill();
+  ui.roundRect(px, py, pw, ph, 24 * s); const g = ctx.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, '#a8143e'); g.addColorStop(1, '#5a0420'); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+  ui.buttons.push({ id: 'tk:panel', x: px, y: py, w: pw, h: ph });
+  const cx = A.cx, pop = (d) => (calm ? 1 : backK(clamp((el - d) / 0.35, 0, 1)));
+  // the ticket, big, swinging a little, with its -50% stamp
+  { const ty = py + 92 * s, k = pop(0.05), sw = calm ? 0 : Math.sin(t * 2.2) * 0.06;
+    ctx.save(); ctx.translate(cx, ty); ctx.rotate(-0.08 + sw); ctx.scale(k, k);
+    const rg = ctx.createRadialGradient(0, 0, 10 * s, 0, 0, 110 * s); rg.addColorStop(0, 'rgba(255,216,106,0.55)'); rg.addColorStop(1, 'rgba(255,216,106,0)'); ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, 110 * s, 0, TAU); ctx.fill();
+    drawTicket(ctx, 0, 0, 120 * s);
+    const sk = pop(0.35); ctx.translate(48 * s, -30 * s); ctx.rotate(0.22); ctx.scale(sk, sk);
+    ctx.beginPath(); ctx.arc(0, 0, 30 * s, 0, TAU); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 3 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ui.text('-50%', 0, 1 * s, { size: 19 * s, align: 'center', color: '#fff', stroke: '#7a0a10', strokeW: 3 * s, noRecord: true });
+    ctx.restore(); }
+  let y = py + 182 * s;
+  ui.text('Half-price ticket', cx, y, { size: 27 * s, align: 'center', grad: ['#fff8cf', '#ffc22e'], stroke: '#3e0212', strokeW: 5 * s, maxW: pw - 30 * s, tag: 'tk:title' }); y += 38 * s;
+  ui.text('50% off ONE egg, hen outfit or chick', cx, y, { size: 17 * s, align: 'center', color: '#fff', stroke: '#3e0212', strokeW: 3 * s, maxW: pw - 30 * s, tag: 'tk:l1' }); y += 26 * s;
+  ui.text('Coins only. Packs paid with money keep their price.', cx, y, { size: 14 * s, align: 'center', color: '#ffd98a', maxW: pw - 30 * s, tag: 'tk:l2' }); y += 40 * s;
+  // one real price, struck through beside the half one
+  const U = E.unlockables(w).sort((a, b) => a.price - b.price)[0];
+  if (U) { const H2 = E.unlockPrice(w, U.price), was = String(H2.was), now = String(H2.price), fs = 24 * s, ww = ui.measure(was, fs), nw = ui.measure(now, fs * 1.15), cw = 30 * s, gap = 16 * s, tot = cw + 6 * s + ww + gap + 22 * s + gap + cw + 6 * s + nw; let x = cx - tot / 2;
+    const st = pop(0.6);
+    drawCoin(ctx, x + cw / 2, y, cw * 0.5, t); x += cw + 6 * s; ui.text(was, x, y, { size: fs, align: 'left', color: '#ffffff', stroke: '#3e0212', strokeW: 3 * s, noRecord: true });
+    if (st > 0) { ctx.save(); ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 3.5 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 3 * s, y + 7 * s); ctx.lineTo(x - 3 * s + (ww + 6 * s) * Math.min(1, st), y + 7 * s - 14 * s * Math.min(1, st)); ctx.stroke(); ctx.restore(); }
+    x += ww + gap; ui.text('→', x, y, { size: 22 * s, align: 'left', color: '#ffd98a', noRecord: true }); x += 22 * s + gap;
+    ctx.save(); const nk = pop(0.85); ctx.translate(x + (cw + nw) / 2, y); ctx.scale(nk, nk); ctx.translate(-(x + (cw + nw) / 2), -y);
+    drawCoin(ctx, x + cw / 2, y, cw * 0.5, t); ui.text(now, x + cw + 6 * s, y, { size: fs * 1.15, align: 'left', color: '#7dff8a', stroke: '#0e3a0a', strokeW: 3.5 * s, noRecord: true }); ctx.restore();
+    y += 22 * s; ui.text(U.kind === 'hen' ? 'e.g. a hen outfit' : U.kind === 'chick' ? 'e.g. a power chick' : 'e.g. an egg', cx, y, { size: 12.5 * s, align: 'center', color: 'rgba(255,217,138,0.8)', tag: 'tk:eg' }); }
+  y += 32 * s;
+  // the clock: red and beating in its last hours
+  { const left = E.couponLeft(w), hh = Math.floor(left / 3600e3), mm = Math.floor((left % 3600e3) / 60e3), warn = left < E.COUPON.warnH * 3600e3, k = warn && !calm ? 1 + 0.05 * Math.sin(G.t * 7) : 1;
+    const str = `Ends in ${hh >= 1 ? `${hh} h ${String(mm).padStart(2, '0')} m` : `${mm} m`}`, fs = 17 * s, tw = ui.measure(str, fs) + 40 * s;
+    ctx.save(); ctx.translate(cx, y); ctx.scale(k, k); ctx.translate(-cx, -y);
+    ui.roundRect(cx - tw / 2, y - 16 * s, tw, 32 * s, 16 * s); ctx.fillStyle = warn ? '#e8402e' : 'rgba(0,0,0,0.3)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+    pictoClock(ctx, cx - tw / 2 + 18 * s, y, 20 * s); ui.text(str, cx + 10 * s, y, { size: fs, align: 'center', color: '#fff', tag: 'tk:clock' }); ctx.restore(); }
+  y += 34 * s;
+  const bh = 56 * s, bw = (pw - 44 * s) / 2, by = py + ph - bh - 18 * s;
+  if (P.from === 'store') ui.button('tk:no', 'Got it', px + 16 * s, by, pw - 32 * s, bh, { kind: 'primary', shimmer: true, size: 22 * s });
+  else { ui.button('tk:no', 'Later', px + 16 * s, by, bw, bh, { kind: 'secondary', size: 20 * s }); ui.button('tk:shop', 'See half prices', px + 28 * s + bw, by, bw, bh, { kind: 'primary', shimmer: true, size: 18 * s }); }
 }
 // a tap while the machine is busy: it stops the next reel; with the row in, it sends the prize on its way (a second
 // lands it at once); after the villains, it lets them go
@@ -19415,7 +19649,7 @@ function spinPrize(S, res, how, w0, c0) {
     name: coins ? `${gained} coins` : P.kind === 'ward' ? 'Head start!' : P.kind === 'booster' ? (P.n > 1 ? `${P.n} x ${P.name}` : P.name) : P.kind === 'hen' ? `${P.name} outfit` : P.kind === 'loan' || P.kind === 'skin' ? `${P.name} egg` : chick ? chick.name : P.name,
     art, coins: gained > 0 ? gained : 0, from: c0 - res.paid,
     // 0.8.16 (mykee: "if the user gets any power up from the reward machine, they should know what exactly it does")
-    what: coins ? '' : P.kind === 'loan' ? `Yours to wear for ${P.n} levels` : P.kind === 'skin' ? 'Yours to keep' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'mirror' ? 'Blocks one more beam shot' : P.kind === 'laser' ? 'Tap its button in a level to fire' : P.kind === 'coupon' ? 'Half off one thing in the shop' : '',
+    what: coins ? '' : P.kind === 'loan' ? `Yours to wear for ${P.n} levels` : P.kind === 'skin' ? 'Yours to keep' : P.kind === 'ward' ? `${SP.WARD.secs} s head start on ${villainName(P.item)}` : P.kind === 'booster' ? E.BOOSTERS[P.item].line : chick ? chick.up : P.kind === 'charge' ? E.CHARGE_ITEM.line : P.kind === 'skip' ? E.ITEMS.skip.line : P.kind === 'mirror' ? 'Blocks one more beam shot' : P.kind === 'laser' ? 'Tap its button in a level to fire' : P.kind === 'coupon' ? 'Half off one coin item for 24 hours' : '',
     // where it lives: coins on the purse; boosters, charges and tickets in the bag (with how many there are now); looks in the shop
     where: coins ? null : P.kind === 'ward' ? { dest: 'bag', n: SP.wardsHeld(w, P.item) } : P.kind === 'booster' ? (P.lent ? { dest: 'next', name: P.name } : { dest: 'bag', n: E.ownedCount(w, P.item) }) : P.kind === 'charge' ? { dest: 'bag', n: w.charges } : P.kind === 'skip' ? { dest: 'bag', n: (w.tickets || {}).skip || 0 } : P.kind === 'mirror' || P.kind === 'laser' ? { dest: 'bag', n: (w.tickets || {})[P.kind] || 0 } : P.kind === 'coupon' ? { dest: 'bag' } : P.kind === 'loan' || P.kind === 'skin' ? { dest: 'egg' } : { dest: 'shop' },
   };
@@ -20499,6 +20733,7 @@ function frame(now) {
   if (REC.want && !G.adBusy && !G.opening && G.t > 3 && (G.screen !== 'play' || REC.state !== 'ok')) recProbe({ n: gpuProbe() }); // rare: three early on, then on the menus about every two minutes, and whenever the watchdog asks
   try {
     if (!(G.giftChk > G.t - 5)) { G.giftChk = G.t; if (DR.henExpire(save, Date.now())) persist(); } // the Christmas gift's day is up: it goes ("Keep it?" on home)
+    if (G.screen === 'levels' && !modalOpen() && !G.party && !G.mapTravel && G.screenT > 1.6 && (save.unlocked || 1) >= BRIGHT_POP.from && !(save.seen || {}).brightPop && !G.tutorial) { save.seen = { ...(save.seen || {}), brightPop: 1 }; persist(); G.brightPop = { t0: G.t }; } // 2026-12-17 the brightness pop-up, once
     if (G.xmasGiftDue && (G.screen === 'levels' || G.screen === 'title') && !modalOpen() && !G.party) { G.xmasGiftDue = false; const id = DR.trialHen(save); if (id) startGot({ name: (E.HEN_SKINS[id] || {}).name || id, key: 'hen:' + id, items: [], what: 'A Christmas gift: yours for one day', line: 'Your hen wears it now' }); }
     { const hs = DR.trialHen(save) || save.wallet.henSkin; if (G.henSkinCur !== hs) { G.henSkinCur = hs; setHenSkin(hs); ui.skin = skinUI(hs); } } setCastWear(setOfHen(G.henSkinCur), save.calm); // 2026-12-09: the hen's set dresses the cast (render/castwear.js) // hen + rooster skin (an outfit on trial too), and the menus' theme
     const w0 = performance.now(), b0 = stampStats.builds;

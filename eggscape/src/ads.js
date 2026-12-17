@@ -75,7 +75,12 @@ const breakPoints = () => { const at = [7]; for (let w = 0; w < WORLD_N; w++) { 
 // for the next level (never coins: the Mint's coin budget stays as proven, and a lent booster is gone after one try, so it
 // shows the player what boosters do without leaving him rich). No thanks costs nothing and shows no ad; the break pace is
 // not reset, so the next plain break comes on the usual pace (fewer ads lost).
-export const INTER = { on: true, from: 5, at: breakPoints(), bonusEvery: 2, bonusLead: 5, gapS: 100, levels: 2, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 2, gapS: 100 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
+// 2026-12-17 (mykee: "user could always make the decision to not see the ads ... they could anyway get the freebies from
+// the casino, or easily buy them from the coins ... do a cost comparison ... we could replace them with interstitial
+// ads"): BONUS BREAKS ARE OFF (bonusEvery 0). Every break is a plain interstitial again, on the same pace and the same
+// fixed points; the card, the rewarded-interstitial unit and the code stay, off. The comparison is in
+// /mnt/project-files/eggscape/0831/fix-1217/rewarded-interstitial-vs-interstitial.md.
+export const INTER = { on: true, from: 5, at: breakPoints(), bonusEvery: 0, bonusLead: 5, gapS: 100, levels: 2, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 2, gapS: 100 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
 
 const st = { busy: false, lastInter: Date.now(), sinceInter: 0, sessN: 0, lastEnd: Date.now(), lastVideo: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};

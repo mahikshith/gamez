@@ -35,9 +35,10 @@ export function levelGoals(L, fuse = 1, campaign = true, mode = 'medium') {
     const k = (m) => ({ kind: 'home', n: m, short: m === n ? `All ${n} home` : m === 1 ? '1 egg home' : `${m} home`, long: m === n ? `All ${n} eggs home` : m === 1 ? '1 egg home' : `${m} eggs home` });
     return [k(t), ...[t + 1, n].filter((m, i, a) => m <= n && a.indexOf(m) === i).map(k), clean].slice(0, 3);
   }
-  if (campaign && id >= 4 && world < 1 && t < n) { const g3 = bonusGoal(L, fuse); if (g3) return [home, all, g3]; }
+  if (campaign && id >= 4 && world < 1 && t < n) { const g3 = bonusGoal(L, fuse) || styleGoal(L, fuse, clean); return [home, all, g3]; }
+  if (campaign && id >= 4 && world < 1 && t === n) { const g3 = bonusGoal(L, fuse), gs = styleGoal(L, fuse, clean); return g3 ? [home, clean, g3] : [home, gs, gs.kind === 'clean' ? all : clean]; } // (2026-12-17: World 1's all-home levels turn too)
   if (!campaign || id < 1 || world < 1) return [home, t === n ? clean : all, t === n ? (bonusGoal(L, fuse) || all) : clean]; // t === n with no bonus: 'Lose none' is its own star where a twin orb makes an extra egg (L3)
-  const g3 = bonusGoal(L, fuse) || clean;
+  const g3 = bonusGoal(L, fuse) || styleGoal(L, fuse, clean);
   // 0.8.19 the star rule (mykee: "out of 3 only 2 eggs were saved and we give 3 stars, the users are quite confused"):
   // where the target is fewer than the eggs, the second star is always "lose none" (flawless from world 7), so three
   // stars always means every egg came home; the level's own challenge keeps the third place. See starsSound().
@@ -53,7 +54,7 @@ export function starsSound(L, mode = 'medium', campaign = true) {
   const n = L.eggs || 1, t = L.target || 1, fuse = mode === 'easy' ? 1.6 : 1; // (the fuse only scales a time goal's number)
   const goals = levelGoals(L, fuse, campaign, mode), twins = JSON.stringify(L).split('twin').length - 1;
   for (let extra = 0; extra <= twins; extra++) for (let out = 1; out <= n + extra - t; out++) for (const broken of [0, out]) { // not home: broken, or carried off / left out (not broken)
-    const F = { won: true, saved: n + extra - out, target: t, total: n + extra, broken, fled: 0, crackedHome: 0, crackedLive: 0, used: 0, turns: 0, prizeHome: true, prizeGone: false, orbs: 99, orbsAll: 99 };
+    const F = { won: true, saved: n + extra - out, target: t, total: n + extra, broken, fled: 0, crackedHome: 0, crackedLive: 0, used: 0, turns: 0, prizeHome: true, prizeGone: false, orbs: 99, orbsAll: 99, combo: 9 };
     if (score(goals, F).stars === 3) return false;
   }
   return true;
@@ -81,6 +82,25 @@ function guardGoals(L) {
   const k = (m) => ({ kind: 'home', kept: 1, n: m, short: m === n ? `All ${n} kept` : `${m} kept`, long: m === n ? `All ${n} eggs kept` : `${m} eggs kept` });
   return [t, Math.min(n, t + 1), n].map(k);
 }
+// 2026-12-17 (mykee on Hard: "there is always a cracked egg in one of the goals for all these levels ... we need some
+// dynamism"): a level with no challenge of its own no longer always falls back to "No cracks". From level 4 on its third
+// star turns with the level number between three aims, so two levels side by side never ask the same thing:
+//   combo  two eggs home within 3 s of each other (the game's own COMBO x2; needs a target of 2 or more)
+//   time   a time goal from the level's own clock: 80 % of it (the ratio the hand-set time goals already use, proven by
+//          the planner at 75-80 %), scaled by the mode like every time goal
+//   clean  no cracks, as before
+// Deterministic (the level id), the same for every player; never asked before level 4 (the first levels teach).
+export const STYLE = ['combo', 'time', 'clean'], STYLE_TIME = 0.8;
+function styleGoal(L, fuse, clean) {
+  const id = L.id || 0; if (id < 4) return clean;
+  for (let j = 0; j < STYLE.length; j++) {
+    const k = STYLE[(id + j) % STYLE.length];
+    if (k === 'combo' && (L.target || 1) >= 2 && L.rule !== 'guard') return { kind: 'combo', n: 2, short: 'Combo x2', long: 'Two eggs home within 3 s' };
+    if (k === 'time' && L.time > 0) { const s = Math.round(L.time * STYLE_TIME * fuse); return { kind: 'time', s, style: true, short: `Under ${s} s`, long: `Finish within ${s} s` }; }
+    if (k === 'clean') return clean;
+  }
+  return clean;
+}
 function bonusGoal(L, fuse) {
   const B = L.bonus;
   if (!B) return null;
@@ -102,7 +122,7 @@ export function facts(sim) {
     crackedLive: sim.eggs.filter((e) => e.alive && !e.fled && e.cracks > 0).length, // a cracked egg still on its way
     used, turns: sim.turns || 0,
     prizeHome: log.some((q) => q.prize), prizeGone: !!prizeEgg && !prizeEgg.alive && !log.some((q) => q.prize),
-    orbs: sim.orbsTaken || 0, orbsAll: sim.orbsStart || 0,
+    orbs: sim.orbsTaken || 0, orbsAll: sim.orbsStart || 0, combo: log.reduce((m, q) => Math.max(m, q.combo || 0), 0),
     fled: sim.eggs.filter((e) => e.fled && !e.saved).length, // carried off: neither broken nor home
   };
 }
@@ -121,6 +141,7 @@ export function judge(g, F) {
     case 'time': return F.used > g.s ? 'lost' : done ? 'met' : 'open';
     case 'prize': return F.prizeHome ? 'met' : F.prizeGone || done ? 'lost' : 'open';
     case 'orbs': return F.orbsAll > 0 && F.orbs >= F.orbsAll ? (done ? 'met' : 'open') : done ? 'lost' : 'open';
+    case 'combo': return (F.combo || 0) >= (g.n || 2) ? 'met' : done ? 'lost' : 'open'; // 2026-12-17: two eggs home close together (sim.combo)
     case 'both': { const a = judge(g.a, F), b = judge(g.b, F); return a === 'lost' || b === 'lost' ? 'lost' : a === 'met' && b === 'met' ? 'met' : 'open'; } // Easy's third star: two goals at once
     default: return 'open';
   }
@@ -142,6 +163,7 @@ export function outcome(g, F, ok) {
     case 'time': return `${Math.round(F.used)} s`;
     case 'prize': return ok ? 'It is home' : 'It was lost';
     case 'orbs': return `${F.orbs} of ${F.orbsAll}`;
+    case 'combo': return (F.combo || 0) >= 2 ? `Combo x${F.combo}` : 'No combo';
     case 'both': { const a = judge(g.a, F) === 'met'; return !a ? outcome(g.a, F, false) : outcome(g.b, F, judge(g.b, F) === 'met'); } // what kept the star, else the bonus's own words
     default: return '';
   }

@@ -193,7 +193,7 @@ export function createLanding(env) {
   return api;
 }
 
-// the next-level plate: the game's wooden card with a cream face; the lent booster(s) big on its left in a warm glow, the
+// the next-level plate: the game's wooden card with a ruby face; the lent booster(s) big on its left in a warm glow, the
 // word ("FREE next level") and the name(s) beside them. o: { k: its pop 0..1+, landed(q), t, calm, word, age (s since
 // it began) }. Returns its rect and where each booster sits on it (slots: { x, y, size }), for their flights.
 function plate(ctx, ui, kit, B, qs, o) {
@@ -206,7 +206,7 @@ function plate(ctx, ui, kit, B, qs, o) {
   const landed = qs.filter(o.landed), sc = Math.max(0, o.k);
   if (sc <= 0) return { slots, x, y, w, h }; // (not up yet: only where it will stand)
   ctx.save(); ctx.translate(cx, y + h); ctx.scale(sc, sc); ctx.translate(-cx, -(y + h)); if (o.k < 1) ctx.globalAlpha *= Math.min(1, o.k * 2.5); // (it grows up from its foot)
-  ui.frame(x, y, w, fh, { s, r: Math.min(22 * s, fh * 0.34), fw: 6 * s, lip, plain: true });
+  ui.frame(x, y, w, fh, { s, r: Math.min(22 * s, fh * 0.34), fw: 6 * s, lip, plain: true, ca: '#a8143e', cb: '#640520' }); // (2026-12-17: a ruby face, no cream anywhere)
   // the light the boosters stand in (a soft gold disc), then the boosters, breathing; each one that lands bumps once
   const gx = sx0 + (n - 1) * step / 2, g = ctx.createRadialGradient(gx, cy, IS * 0.1, gx, cy, slotW * 0.62);
   g.addColorStop(0, 'rgba(255,214,90,0.75)'); g.addColorStop(1, 'rgba(255,214,90,0)');
@@ -226,7 +226,7 @@ function plate(ctx, ui, kit, B, qs, o) {
     let name = nm.join(' + ');
     if (nm.length > 1 && ui.measure(name, fs[1]) > tw) name = nm.length + ' boosters';
     ui.text(o.word, tx, cy - fs[1] * 0.62, { size: fs[0], color: '#fff', stroke: '#1f6b12', strokeW: Math.max(2.5, fs[0] * 0.2), maxW: tw, tag: 'land:plate:word', group: 'land:plate' });
-    if (name) ui.text(name, tx, cy + fs[0] * 0.62, { size: fs[1], color: '#5a2c08', maxW: tw, tag: 'land:plate:name', group: 'land:plate' });
+    if (name) ui.text(name, tx, cy + fs[0] * 0.62, { size: fs[1], color: '#ffd98a', stroke: '#3e0212', strokeW: Math.max(2, fs[1] * 0.16), maxW: tw, tag: 'land:plate:name', group: 'land:plate' });
   }
   if (!o.calm && o.age > 0.5) { const q = ((o.age - 0.5) % 3.4) / 0.7; if (q < 1) sweep(ctx, ui, x, y, w, fh, q); } // a light runs over it now and then
   ctx.restore();

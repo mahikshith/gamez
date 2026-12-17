@@ -31,7 +31,7 @@ for (const sku of ['starter_nest', 'eggscape_premium', 'eggscape_collector']) {
   await p.waitForFunction(() => window.__egg && ['title', 'levels', 'play'].includes(__egg.G.screen), null, { timeout: 60000 });
   const r = await p.evaluate(async ({ sku, B, IDS }) => {
     const E = __egg; window.requestAnimationFrame = () => 0; const F = (k) => { for (let i = 0; i < k; i++) E.frame(1 / 60); };
-    const st = {}; for (let i = 1; i < 12; i++) st[i] = 3;
+    const st = {}; for (let i = 1; i < 12; i++) st[i] = 3; st[8] = 2; // (2026-12-17: the card it opens is one short of 3 stars: a 3-starred replay shows no booster row, main.js replayLite)
     E.setSave({ unlocked: 12, stars: st, age: '13+', mode: 'medium', wallet: { coins: 300 }, seen: { pickN: 2, rsTried: 1, setOpen: 1, shopHand: 1 } });
     const s = E.save; for (let i = 1; i <= 60; i++) s.intro[i] = 1; s.strikeSeen = new Proxy({}, { get: () => 1 });
     const QUIET = () => { E.G.toasts = []; E.G.toast = null; E.G.offer = null; E.G.nudge = null; E.G.stuckAsk = null; E.G.offerTried = true; E.G.got = null; E.G.party = null; };

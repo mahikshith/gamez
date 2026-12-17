@@ -27,7 +27,7 @@ const ok = (c, m) => { n++; if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} $
   const finish = (kind) => p.evaluate((kind) => {
     const G = __egg.G, s = G.sim, t = s.level.target || 1, best = kind === 'best';
     s.savedLog.length = 0;
-    s.eggs.forEach((e, i) => { const home = best || i < t; e.alive = false; e.fled = false; e.saved = home; e.cracks = home && !best ? 1 : 0; if (home) s.savedLog.push({ id: e.id, t: 1, cracks: e.cracks, pts: 100, mult: 1, combo: 0, prize: best && !!e.prize, chick: false, relay: 0 }); });
+    s.eggs.forEach((e, i) => { const home = best || i < t; e.alive = false; e.fled = false; e.saved = home; e.cracks = home && !best ? 1 : 0; if (home) s.savedLog.push({ id: e.id, t: 1, cracks: e.cracks, pts: 100, mult: 1, combo: best && s.savedLog.length ? 2 : 1, /* 2026-12-17: a perfect run has its combo (goals.js combo goal) */ prize: best && !!e.prize, chick: false, relay: 0 }); });
     s.turns = best ? 0 : 999; s.orbsTaken = best ? s.orbsStart || 0 : 0; s.t = best ? 1 : 9999; if (s.timeLimit) s.timeLeft = best ? s.timeLimit - 1 : 0.01;
     s.state = 'won'; __egg.endRun(true);
     return { stars: G.result.stars, mode: s.mode, id: s.level.id };

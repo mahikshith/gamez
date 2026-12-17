@@ -285,7 +285,7 @@ export function grant(wallet, P) {
   const w = sanitizeWallet(wallet);
   if (P.kind === 'coins') w.coins += P.n;
   else if (P.kind === 'booster') return giftBooster(w, P.item, P.n); // a full stack pays the Mint's gift share in coins (a quarter), so a winning pull is never empty
-  else if (P.kind === 'coupon') w.coupon = 1;
+  else if (P.kind === 'coupon') { w.coupon = 1; w.couponExp = Date.now() + COUPON.hours * 3600e3; } // (2026-12-17: good for a day)
   else if (P.kind === 'ward') w.wards = { ...w.wards, [P.item]: Math.min(WARD.max, wardsHeld(w, P.item) + 1) };
   else if (P.kind === 'charge') { const n = Math.min(P.n, MAX_CHARGES - w.charges); w.charges += n; w.coins += Math.round(((P.n - n) * CHARGE_ITEM.price * GIFT_FULL) / 5) * 5; } // 0.8.17: a full sack pays the Mint's gift share
   else if (P.kind === 'mirror' || P.kind === 'laser') { const k = P.kind, have = (w.tickets && w.tickets[k]) || 0; if (have < MAX_TICKETS) w.tickets = { ...w.tickets, [k]: have + 1 }; else w.coins += TOOL_PRIZE[k].worth; }
