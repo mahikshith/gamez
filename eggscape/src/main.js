@@ -660,8 +660,9 @@ const BRIGHT_STEPS = [{ b: 0.94, s: 1 }, { b: 1, s: 1.06 }, { b: 1.07, s: 1.14 }
 const BRIGHT_AUTO = { b: 1.07, s: 1.16, dark: 0.08 }; // dark: the most it adds on the darkest sky
 const lumOf = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 0.5; const v = parseInt(m[1], 16); return (0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255; };
 function brightNow() {
-  const st = save && save.bright, k = Number.isInteger(st) && BRIGHT_STEPS[st] ? BRIGHT_STEPS[st] : null;
-  if (k) return k;
+  const st = save && save.bright;
+  if (Number.isInteger(st) && BRIGHT_STEPS[st]) { save.bright = 'own'; save.brightV = st / 4; } // (a step from 0.8.38: onto the slider)
+  if (save && save.bright === 'own') { const v = clamp(Number.isFinite(+save.brightV) ? +save.brightV : 0.42, 0, 1); return { b: 0.9 + 0.4 * v, s: 1 + 0.35 * v }; } // (the slider: the art as drawn a touch dim at 0, very bright and vivid at 1)
   const pal = (G.screen === 'play' || G.screen === 'intro' || G.screen === 'pause') && G.theme && G.theme.palette, L = pal ? (lumOf(pal.skyTop) + lumOf(pal.skyBottom)) / 2 : 0.5;
   return { b: BRIGHT_AUTO.b + BRIGHT_AUTO.dark * clamp((0.45 - L) / 0.35, 0, 1), s: BRIGHT_AUTO.s };
 }
@@ -1539,6 +1540,7 @@ function pointerDown(e) {
   G.mapInvite = null; // 0.8.24: any touch: the stop's invitation is over (the tap still does its job)
   const x = e.clientX, y = e.clientY;
   const id = ui.hit(x, y);
+  if (id === 'br:track') { G.brDrag = { pid: e.pointerId }; brightSet(x); G.brightHl = null; return; } // 2026-12-17 the brightness slider: it follows the finger
   focusEnd(G.sscroll); focusEnd(G.setpage); // any touch: the ring and the hand let go
   spendFx.skip(); // 0.8.17: a spend moment jumps to its end state (a second tap lets it go); the tap still does its job
   if (!G.adBusy && G.detail && !G.got && G.dscroll && G.detail === 'iap:' + G.dscroll.key && G.dscroll.max > 0 && G.dlRect && x >= G.dlRect.x && x <= G.dlRect.x + G.dlRect.w && y >= G.dlRect.y && y <= G.dlRect.y + G.dlRect.h) { // the bundle sheet's list scrolls under a finger
@@ -1654,6 +1656,7 @@ const TOUCH_TURN_GAIN = 1.3;
 function pointerMove(e) {
   const x = e.clientX, y = e.clientY;
   G.pointer = { x, y };
+  if (G.brDrag && G.brDrag.pid === e.pointerId) { brightSet(x); return; }
   if (G.gset && G.gset.drag && G.gset.drag.pid === e.pointerId) { G.gset.drag.x = x; G.gset.drag.y = y; return; }
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) { leverMove(y); return; } // the spin lever under a finger
   if (MZ.pts.has(e.pointerId)) { MZ.pts.set(e.pointerId, { x, y }); if (MZ.pinch) { if (G.screen === 'levels') pinchMove(); return; } }
@@ -1743,6 +1746,7 @@ function flingSpeed(pd) {
   return clamp(((a[0] - b[0]) / dt) * 1000 * 1.15, -7000, 7000);
 }
 function pointerUp(e) {
+  if (G.brDrag && G.brDrag.pid === e.pointerId) { G.brDrag = null; persist(); audio.play('ui_tap'); return; }
   if (G.gset && G.gset.drag && G.gset.drag.pid === e.pointerId) { gsetDrop(); return; }
   if (G.spin && G.spin.lv && G.spin.lv.pid === e.pointerId) leverUp();
   if (MZ.pts.has(e.pointerId)) { MZ.pts.delete(e.pointerId); if (MZ.pinch) { if (MZ.pts.size < 2) MZ.pinch = null; MZ.tapId = null; ui.pressedId = null; G.pdrag = null; return; } }
@@ -2682,8 +2686,9 @@ async function press(id) {
       save.adapt = save.adapt === false; setPop('set:adapt'); persist();
       if (G.settingsOpen) G.setTip = { id: 'set:adapt', t0: G.t }; // (2026-12-09: the note under its row says what it now does)
       break;
-    case 'br:auto': case 'br:0': case 'br:1': case 'br:2': case 'br:3': case 'br:4': { // 2026-12-17 brightness
-      const v = id === 'br:auto' ? 'auto' : +id.slice(3); if (save.bright !== v) { save.bright = v; setPop(id); persist(); buzz('settle'); audio.play('ui_tap'); }
+    case 'br:track': break; // (the slider moves under the finger: pointerDown / pointerMove)
+    case 'br:auto': { // 2026-12-17 brightness: back to Auto
+      if (save.bright !== 'auto') { save.bright = 'auto'; setPop(id); persist(); buzz('settle'); audio.play('ui_tap'); }
       G.brightHl = null; break;
     }
     case 'set:fpsshow':
@@ -15884,7 +15889,7 @@ function setList(s) { // Picture (opens its sheet), Smart help, Calm motion
 // each a sun a little bigger than the last; a tap or a drag along them changes the whole game at once. The first visit
 // after the brightness pop-up: a ghost finger slides along the row.
 function setBright(s) {
-  const h = 128 * s, cur = Number.isInteger(save.bright) ? save.bright : -1;
+  const h = 128 * s, cur = save.bright === 'own' ? 1 : -1;
   return { h, gap: 14 * s, draw: (x, y, w) => {
     setGlass(x, y, w, h, s);
     const ix = x + 16 * s, d = 30 * s, cy = y + 30 * s;
@@ -15892,24 +15897,42 @@ function setBright(s) {
     const tx = ix + d + 14 * s;
     ui.text('Brightness', tx, cy - 9 * s, { size: 18.5 * s, color: '#fff', maxW: w - 140 * s, tag: 'set:l:bright' });
     ui.text(cur < 0 ? 'Auto: bright and colourful' : 'Your own setting', tx, cy + 12 * s, { size: 12.5 * s, color: '#b9a6e6', maxW: w - 140 * s, tag: 'set:s:bright' });
-    const by = y + 62 * s, bh = 50 * s, bx = x + 14 * s, bw = w - 28 * s, { aw, gw, gp } = brightCells(bw, s);
-    const cell = (id, cx0, cw0, on, draw) => {
-      const P = G.setPop && G.setPop[id], pk = P && !save.calm ? clamp((G.t - P) / 0.4, 0, 1) : 1, sc = 1 + 0.12 * Math.sin(pk * Math.PI * 2.2) * (1 - pk);
-      ctx.save(); ctx.translate(cx0 + cw0 / 2, by + bh / 2); ctx.scale(sc, sc); ctx.translate(-(cx0 + cw0 / 2), -(by + bh / 2));
-      ui.roundRect(cx0, by, cw0, bh, 14 * s); const g = ctx.createLinearGradient(0, by, 0, by + bh); if (on) { g.addColorStop(0, '#ffd23a'); g.addColorStop(1, '#e8901c'); } else { g.addColorStop(0, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(255,255,255,0.06)'); }
-      ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = on ? '#fff3b0' : 'rgba(255,255,255,0.2)'; ctx.stroke();
-      draw(cx0 + cw0 / 2, by + bh / 2, on); ctx.restore();
-      ui.buttons.push({ id, x: cx0, y: by - 6 * s, w: cw0, h: bh + 12 * s });
-    };
-    cell('br:auto', bx, aw, cur < 0, (cx, cy2, on) => ui.text('Auto', cx, cy2, { size: 17 * s, align: 'center', color: on ? '#5a1a00' : '#fff', noRecord: true }));
-    for (let j = 0; j < 5; j++) cell('br:' + j, bx + aw + gp + j * (gw + gp), gw, cur === j, (cx, cy2, on) => brightSun(ctx, cx, cy2, Math.min((7 + j * 2.2) * s, gw * 0.3), on ? 1 : 0.55 + j * 0.1, on));
-    const H = G.brightHl; // the ghost finger: Auto, then along the suns and back
-    if (H && G.t - H.t0 < 4.5) { const q = ((G.t - H.t0) % 2.2) / 2.2, f = q < 0.5 ? q / 0.5 : (1 - q) / 0.5, hx = bx + aw / 2 + (bw - aw) * ease01(f), a = Math.min(1, (4.5 - (G.t - H.t0)) / 0.4);
-      ctx.save(); ctx.translate(hx, by + bh * 0.62); teachHand(ctx, 0, 0, 54 * s, f > 0.02 && f < 0.98, a); ctx.restore(); } else if (H) G.brightHl = null;
+    brightSlider(x + 14 * s, y + 62 * s, w - 28 * s, 50 * s, s, { hl: G.brightHl && G.t - G.brightHl.t0 < 4.5 ? G.t - G.brightHl.t0 : -1, glass: true });
+    if (G.brightHl && G.t - G.brightHl.t0 >= 4.5) G.brightHl = null;
   } };
 }
 // the row's cells: every sun at least 46 px wide (a finger), Auto takes what is left (never under 56 px)
-function brightCells(bw, s) { const gp = Math.min(6 * s, 6); let gw = Math.max(46, Math.min(64 * s, (bw * 0.74 - 5 * gp) / 5)); let aw = bw - 5 * gw - 5 * gp; if (aw < 56) { aw = 56; gw = (bw - aw - 5 * gp) / 5; } return { aw, gw, gp }; }
+// 2026-12-17 16:08 (mykee: "make the brightness a proper slider"): Auto on the left (a gold chip, on by default), then
+// a track from a small sun to a big one; the thumb is a glowing sun the finger drags (or a tap jumps it there). While
+// Auto is on the thumb rests at Auto's own level, dimmed, and a drag hands it to the player (save.bright 'own',
+// save.brightV 0..1); a tap on Auto gives it back. The whole game changes as it moves.
+function brightSlider(x, y, w, h, s, o = {}) {
+  const calm = !!save.calm, own = save.bright === 'own', v = own ? brightV() : BRIGHT_AUTO_V, aw = Math.max(64, 76 * s), gp = 10 * s;
+  { const on = !own, P = G.setPop && G.setPop['br:auto'], pk = P && !calm ? clamp((G.t - P) / 0.4, 0, 1) : 1, sc = 1 + 0.12 * Math.sin(pk * Math.PI * 2.2) * (1 - pk);
+    ctx.save(); ctx.translate(x + aw / 2, y + h / 2); ctx.scale(sc, sc); ctx.translate(-(x + aw / 2), -(y + h / 2));
+    ui.roundRect(x, y, aw, h, h / 2); const g = ctx.createLinearGradient(0, y, 0, y + h); if (on) { g.addColorStop(0, '#ffd23a'); g.addColorStop(1, '#e8901c'); } else { g.addColorStop(0, 'rgba(0,0,0,0.25)'); g.addColorStop(1, 'rgba(0,0,0,0.4)'); }
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = on ? '#fff3b0' : 'rgba(255,207,74,0.45)'; ctx.stroke();
+    ui.text('Auto', x + aw / 2, y + h / 2, { size: 17 * s, align: 'center', color: on ? '#5a1a00' : '#fff', noRecord: true }); ctx.restore();
+    ui.buttons.push({ id: 'br:auto', x, y: y - 6 * s, w: aw, h: h + 12 * s }); }
+  const tx0 = x + aw + gp + 16 * s, tx1 = x + w - 22 * s, ty = y + h / 2, th = 12 * s, kx = tx0 + (tx1 - tx0) * v;
+  brightSun(ctx, tx0 - 4 * s, ty, 6 * s, 0.8); brightSun(ctx, tx1 + 8 * s, ty, 10 * s, 1);
+  const a0 = tx0 + 10 * s, a1 = tx1 - 12 * s; // the track between the two suns
+  const K = a0 + (a1 - a0) * v;
+  ui.roundRect(a0, ty - th / 2, a1 - a0, th, th / 2); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(255,207,74,0.45)'; ctx.stroke();
+  if (K > a0 + 1) { ui.roundRect(a0, ty - th / 2, K - a0, th, th / 2); const fg = ctx.createLinearGradient(a0, 0, a1, 0); fg.addColorStop(0, '#b8741c'); fg.addColorStop(1, '#ffe066'); ctx.save(); if (!own) ctx.globalAlpha *= 0.55; ctx.fillStyle = fg; ctx.fill(); ctx.restore(); }
+  for (let j = 1; j < 5; j++) { const mx = a0 + ((a1 - a0) * j) / 5; ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(mx - 1 * s, ty - th * 0.25, 2 * s, th * 0.5); }
+  { const drag = !!(G.brDrag), R = (drag ? 19 : 16) * s, pul = calm || own ? 0 : 0.08 * Math.sin(G.t * 3);
+    ctx.save(); if (!own) ctx.globalAlpha *= 0.75;
+    const rg = ctx.createRadialGradient(K, ty, R * 0.2, K, ty, R * 1.9); rg.addColorStop(0, 'rgba(255,220,90,0.7)'); rg.addColorStop(1, 'rgba(255,220,90,0)'); ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(K, ty, R * 1.9, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(K, ty, R * (1 + pul), 0, TAU); const kg = ctx.createRadialGradient(K - R * 0.3, ty - R * 0.35, R * 0.1, K, ty, R); kg.addColorStop(0, '#fff6b0'); kg.addColorStop(1, '#f0a020'); ctx.fillStyle = kg; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#7a3a00'; ctx.stroke();
+    brightSun(ctx, K, ty, R * 0.55, 1, true); ctx.restore(); }
+  G.brTrack = { x0: a0, x1: a1 };
+  ui.buttons.push({ id: 'br:track', x: x + aw + gp, y: y - 8 * s, w: x + w - (x + aw + gp), h: h + 16 * s });
+  if (o.hl >= 0) { const q = (o.hl % 2.4) / 2.4, f = q < 0.5 ? q / 0.5 : (1 - q) / 0.5, hx = a0 + (a1 - a0) * (0.15 + 0.7 * ease01(f)), a = Math.min(1, Math.max(0, (4.5 - o.hl) / 0.4)); ctx.save(); ctx.translate(hx, ty + 10 * s); teachHand(ctx, 0, 0, 54 * s, true, a); ctx.restore(); }
+}
+const BRIGHT_AUTO_V = 0.42; // where Auto sits on the track (its brightness 1.07: brightNow)
+const brightV = () => clamp(Number.isFinite(+save.brightV) ? +save.brightV : BRIGHT_AUTO_V, 0, 1);
+function brightSet(x) { const T = G.brTrack; if (!T) return; const v = Math.round(clamp((x - T.x0) / (T.x1 - T.x0), 0, 1) * 100) / 100; const was = brightV(); save.bright = 'own'; save.brightV = v; if (Math.floor(was * 10) !== Math.floor(v * 10)) buzz('tick'); }
 function brightSun(c, x, y, r, a = 1, dark = false) {
   c.save(); c.globalAlpha *= a; const col = dark ? '#7a2a00' : '#ffd23a';
   c.fillStyle = col; c.strokeStyle = col; c.lineWidth = Math.max(1.5, r * 0.28); c.lineCap = 'round';
@@ -19451,18 +19474,8 @@ function drawBrightPop() {
   let y = py + 22 * s + HB;
   popWords('Make it shine!', px + pw / 2, y, 28 * s, el - 0.15, { grad: ['#fff8cf', '#ffc22e'], stroke: '#3e0212', strokeW: 5 * s });
   y += 34 * s;
-  ui.text('Auto: bright and colourful', px + pw / 2, y + 8 * s, { size: 16 * s, align: 'center', color: '#fff', maxW: pw - 30 * s, tag: 'bp:l1' }); y += 48 * s; // (the finger and the suns say the rest: a tap changes it at once)
-  const cur = Number.isInteger(save.bright) ? save.bright : -1, bx = px + 18 * s, bw = pw - 36 * s, bh = 52 * s, { aw, gw, gp } = brightCells(bw, s);
-  const cell = (id, cx0, cw0, on, draw) => {
-    const Pp = G.setPop && G.setPop[id], pk = Pp && !calm ? clamp((G.t - Pp) / 0.4, 0, 1) : 1, sc = 1 + 0.12 * Math.sin(pk * Math.PI * 2.2) * (1 - pk);
-    ctx.save(); ctx.translate(cx0 + cw0 / 2, y + bh / 2); ctx.scale(sc, sc); ctx.translate(-(cx0 + cw0 / 2), -(y + bh / 2));
-    ui.roundRect(cx0, y, cw0, bh, 14 * s); const gg = ctx.createLinearGradient(0, y, 0, y + bh); if (on) { gg.addColorStop(0, '#ffd23a'); gg.addColorStop(1, '#e8901c'); } else { gg.addColorStop(0, 'rgba(0,0,0,0.28)'); gg.addColorStop(1, 'rgba(0,0,0,0.4)'); }
-    ctx.fillStyle = gg; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = on ? '#fff3b0' : 'rgba(255,207,74,0.4)'; ctx.stroke(); draw(cx0 + cw0 / 2, y + bh / 2, on); ctx.restore();
-    ui.buttons.push({ id, x: cx0, y: y - 6 * s, w: cw0, h: bh + 12 * s });
-  };
-  cell('br:auto', bx, aw, cur < 0, (cx, cy2, on) => ui.text('Auto', cx, cy2, { size: 17 * s, align: 'center', color: on ? '#5a1a00' : '#fff', noRecord: true }));
-  for (let j = 0; j < 5; j++) cell('br:' + j, bx + aw + gp + j * (gw + gp), gw, cur === j, (cx, cy2, on) => brightSun(ctx, cx, cy2, Math.min((7 + j * 2.2) * s, gw * 0.3), on ? 1 : 0.55 + j * 0.1, on));
-  if (!calm && el > 0.8 && el < 6) { const q = ((el - 0.8) % 2.2) / 2.2, f = q < 0.5 ? q / 0.5 : (1 - q) / 0.5, hx = bx + aw / 2 + (bw - aw) * ease01(f), a = Math.min(1, (6 - el) / 0.4); ctx.save(); ctx.translate(hx, y + bh * 0.62); teachHand(ctx, 0, 0, 54 * s, f > 0.02 && f < 0.98, a); ctx.restore(); }
+  ui.text(save.bright === 'own' ? 'Slide the sun to choose' : 'Auto: bright and colourful', px + pw / 2, y + 8 * s, { size: 16 * s, align: 'center', color: '#fff', maxW: pw - 30 * s, tag: 'bp:l1' }); y += 48 * s; // (the finger and the suns say the rest: a tap changes it at once)
+  brightSlider(px + 18 * s, y, pw - 36 * s, 52 * s, s, { hl: !calm && el > 0.8 && el < 6 ? el - 0.8 : -1 });
   const bb = 54 * s, by2 = py + ph - bb - 18 * s, hw = (pw - 44 * s) / 2;
   ui.button('bp:set', 'Settings', px + 16 * s, by2, hw, bb, { kind: 'secondary', size: 19 * s });
   ui.button('bp:done', 'Done', px + 28 * s + hw, by2, hw, bb, { kind: 'primary', shimmer: true, icon: ICON.check, size: 21 * s });
