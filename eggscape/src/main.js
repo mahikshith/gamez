@@ -4050,6 +4050,40 @@ function noStamp(cx, cy, r, k) { // the red circle and bar, slammed down (k: 0 =
   ctx.lineWidth = r * 0.15; ctx.strokeStyle = '#e8213a'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.moveTo(-r * 0.7, -r * 0.7); ctx.lineTo(r * 0.7, r * 0.7); ctx.stroke();
   ctx.restore();
 }
+function henCarousel(cx, fy, R, hh, el, calm) {
+  const t = calm ? 0.7 : G.t, rot = calm ? 0.3 : t * 0.55, roll = calm ? 1 : backK(clamp(el / 0.6, 0, 1));
+  if (roll <= 0) return;
+  const pcy = fy - R * 0.2, prx = R * 1.12, pry = R * 0.24; // the ride's deck
+  ctx.save(); ctx.translate(cx, fy); ctx.scale(roll, roll); ctx.translate(-cx, -fy);
+  ctx.save(); ctx.globalAlpha *= 0.35; ctx.fillStyle = '#2a0610'; ctx.beginPath(); ctx.ellipse(cx, fy - R * 0.02, prx * 1.04, pry * 0.7, 0, 0, TAU); ctx.fill(); ctx.restore();
+  // the deck: a ruby skirt with gold trim, then the top with a ring of blinking bulbs
+  ctx.fillStyle = '#7a0a22'; ctx.beginPath(); ctx.ellipse(cx, pcy + R * 0.1, prx, pry, 0, 0, Math.PI); ctx.lineTo(cx - prx, pcy); ctx.ellipse(cx, pcy, prx, pry, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill();
+  ctx.lineWidth = Math.max(2, R * 0.025); ctx.strokeStyle = '#ffc93a'; ctx.beginPath(); ctx.ellipse(cx, pcy + R * 0.1, prx, pry, 0, 0, Math.PI); ctx.stroke();
+  const tg = ctx.createLinearGradient(0, pcy - pry, 0, pcy + pry); tg.addColorStop(0, '#ff5a78'); tg.addColorStop(1, '#c8163c');
+  ctx.fillStyle = tg; ctx.beginPath(); ctx.ellipse(cx, pcy, prx, pry, 0, 0, TAU); ctx.fill(); ctx.lineWidth = Math.max(2.5, R * 0.03); ctx.strokeStyle = '#ffd84a'; ctx.stroke();
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU + rot, on = calm || (Math.floor(t * 6) + i) % 2 === 0; ctx.fillStyle = on ? '#fff6b0' : '#c88a1a'; ctx.beginPath(); ctx.arc(cx + Math.sin(a) * prx * 0.92, pcy + Math.cos(a) * pry * 0.82, Math.max(1.5, R * 0.022), 0, TAU); ctx.fill(); }
+  // what rides: the hens on their poles and the spinning eggs above, drawn back to front
+  const HENS = ['pirate', 'royal', 'santa', 'golden'], EGGS = ['galaxy', 'lava', 'treasure', 'golden', 'dino', 'thunder'], items = [];
+  HENS.forEach((id, i) => { const a = rot + (i / HENS.length) * TAU; items.push({ z: Math.cos(a), draw: () => {
+    const z = Math.cos(a), x = cx + Math.sin(a) * R * 0.86, base = pcy + z * pry * 0.62, sc = 0.62 + 0.38 * (z + 1) / 2, h2 = hh * 0.82 * sc;
+    const bob = calm ? 0 : (0.5 + 0.5 * Math.sin(t * 3.2 + i * 1.7)) * h2 * 0.22, feet = base - h2 * 0.12 - bob, top = base - h2 * 1.45;
+    ctx.save(); ctx.globalAlpha *= 0.65 + 0.35 * (z + 1) / 2;
+    const pg = ctx.createLinearGradient(x - 3, 0, x + 3, 0); pg.addColorStop(0, '#b06a08'); pg.addColorStop(0.5, '#fff0a0'); pg.addColorStop(1, '#b06a08');
+    ctx.fillStyle = pg; ctx.fillRect(x - Math.max(1.5, h2 * 0.03), top, Math.max(3, h2 * 0.06), base - top);
+    ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(x, top, Math.max(2.5, h2 * 0.05), 0, TAU); ctx.fill();
+    try { setHenSkin(id); drawHenAnim(ctx, i % 2 ? 'dance' : 'happy', x, feet, h2, t + i * 0.37, { key: 'na:hen' + i, face: Math.sin(a + Math.PI / 2) > 0 ? -1 : 1, calm, shadow: 0 }); } finally { setHenSkin(G.henSkinCur || save.wallet.henSkin || 'classic'); }
+    ctx.restore();
+  } }); });
+  const ey = pcy - hh * 1.3, erx = R * 1.15, ery = R * 0.14, es = hh * 0.34;
+  EGGS.forEach((id, j) => { const a = -rot * 1.6 + (j / EGGS.length) * TAU; items.push({ z: Math.cos(a) - 0.05, draw: () => {
+    const z = Math.cos(a), x = cx + Math.sin(a) * erx, yy = ey + z * ery + (calm ? 0 : Math.sin(t * 4 + j) * es * 0.12), sc = 0.7 + 0.3 * (z + 1) / 2, spin = calm ? 1 : Math.cos(t * 4.5 + j * 1.1);
+    ctx.save(); ctx.globalAlpha *= 0.6 + 0.4 * (z + 1) / 2; ctx.translate(x, yy); ctx.scale(Math.max(0.12, Math.abs(spin)) * sc, sc);
+    drawSkinPreview(ctx, id, 0, 0, es, t);
+    ctx.restore();
+  } }); });
+  items.sort((p, q) => p.z - q.z).forEach((it) => it.draw());
+  ctx.restore();
+}
 function drawNoAdsCard() {
   dim(0.55); G.hudBottom = 0; // (the page under it is dimmed: the card takes the whole height)
   const N = G.noAdsCard, calm = save.calm, el = calm ? 9 : G.t - (N.t0 ?? G.t), SL = 0.55; // SL: when the stamp lands
@@ -4058,16 +4092,18 @@ function drawNoAdsCard() {
     { h: 250 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 250 * s) => {
       const aw = Math.min(w, h * 1.2), cx = x + w / 2, landK = calm ? 1 : clamp((el - SL + 0.22) / 0.22, 0, 1), after = el - SL;
       const shake = !calm && after > 0 && after < 0.35 ? Math.sin(after * 70) * 6 * s * (1 - after / 0.35) : 0;
-      const sw = Math.min(aw * 0.66, h * 0.62), sh = sw * 0.62, sy = y + sh / 2 + 10 * s;
+      const sw = Math.min(aw * 0.56, h * 0.46), sh = sw * 0.62, sy = y + sh / 2 + 8 * s;
       CB.glow(ctx, cx, sy, sw * 1.1, 0.7);
       if (after > 0) CB.rays(ctx, cx, sy, sw * 1.2, calm ? 0 : G.t * 0.4, 'rgba(255,220,120,0.28)', 14);
       adScreen(cx, sy, sw, sh, G.t, after > 0.05, shake);
       noStamp(cx, sy, sh * 0.62, landK);
       if (!calm && after > 0 && after < 0.6) CB.burst(ctx, cx, sy, sw * (0.5 + after), 1 - after / 0.6, '#ffe39a');
       if (!calm) CB.confetti(ctx, cx, sy, after, { n: 50, speed: 560 * s, g: 640 * s, life: 2.2, size: 8 * s, seed: 5 });
-      // the coop's hens and eggs under it, bouncing for joy once the ads are gone
-      const hy = y + h * 0.78, joy = calm || after <= 0 ? 0 : Math.abs(Math.sin(G.t * 5)) * 7 * s;
-      drawOfferArt(ctx, 'eggscape_collector', cx, hy - joy, Math.min(h * 0.5, aw * 0.75), G.t, save.wallet);
+      // 12-18 evening (mykee: "animate the hens ... eggs rotating and everything ... a new set of animation"): under the stamp
+      // the coop's hens ride a merry-go-round, each on its own gold pole bobbing up and down, the ride turning so the
+      // front hen comes big and the back ones small, while a ring of eggs spins above them the other way, each egg turning
+      // on its own axis. It rolls in once the stamp is down (calm: still).
+      { const hh = Math.max(40 * s, (h - (sy + sh / 2 - y) - 14 * s) * 0.5); henCarousel(cx, y + h - 6 * s, Math.min(aw * 0.44, 170 * s, hh * 1.7), hh, calm ? 0 : Math.max(0, after), calm); }
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'na:art');
     } },
     { h: 50 * s, gap: 6 * s, draw: (x, y, w) => { // the words, popping in once the stamp is down, then breathing
@@ -4477,6 +4513,26 @@ function castShow(kind, box, age, o = {}) {
   } else { const LK = o.hen || REM_LOOKS[0], R0 = routine(LK.act), per = R0.len + 1.6, uu = calm ? R0.len : age < per ? age : age % per; setHenSkin(o.henSkin || G.henSkinCur || 'classic'); try { drawCelebration(ctx, LK.act, uu, o.cx != null ? { x: cx - w * 0.3, y, w: w * 0.6, h } : box, { pw: 0.75, calm, seed: 11, henH: h * 0.6, grow: 1, noEnter: age >= per }); } finally { setHenSkin(G.henSkinCur || 'classic'); } }
 }
 // words that pop in one after another (each grows in with a small overshoot), centred on cx; shrinks to fit maxW
+// 12-18 evening (mykee: "animated text"): a name whose letters rain in one by one, each landing with a squash and a bounce,
+// then ride a wave that runs through them while a glint sweeps across (the world-unlock card)
+function waveLetters(str, cx, cy, size, age, o = {}) {
+  const L = [...String(str)], mo = { stroke: 1, strokeW: 1 }, calm = save.calm;
+  let sz = size, ws = L.map((c) => ui.measure(c === ' ' ? 'n' : c, sz, mo) * (c === ' ' ? 0.6 : 1)), tw = ws.reduce((a, b) => a + b, 0);
+  if (o.maxW && tw > o.maxW) { const k = o.maxW / tw; sz *= k; ws = ws.map((w) => w * k); tw = o.maxW; }
+  let xx = cx - tw / 2;
+  const glint = calm ? -9 : ((age - 1.2) % 2.6) / 1.1; // 0..1 while the glint crosses
+  L.forEach((c, i) => {
+    const w = ws[i], k = calm ? 1 : clamp((age - i * 0.06) / 0.34, 0, 1), x = xx + w / 2; xx += w;
+    if (c === ' ' || k <= 0) return;
+    const drop = (1 - k) * (1 - k) * -size * 2.2, land = calm ? 0 : clamp((age - i * 0.06 - 0.34) / 0.25, 0, 1), sq = land > 0 && land < 1 ? Math.sin(land * Math.PI) * 0.22 : 0;
+    const wave = calm || k < 1 ? 0 : Math.sin(age * 4.2 - i * 0.55) * size * 0.09, rot = calm ? 0 : Math.sin(age * 3.1 - i * 0.7) * 0.06 * (k >= 1 ? 1 : 0);
+    const g = glint > 0 && glint < 1 && Math.abs((x - (cx - tw / 2)) / tw - glint) < 0.08;
+    ctx.save(); ctx.globalAlpha *= Math.min(1, k * 3); ctx.translate(x, cy + drop + wave); ctx.rotate(rot); ctx.scale(1 + sq, 1 - sq);
+    ui.text(c, 0, 0, { size: sz, align: 'center', color: '#fff', grad: g ? ['#ffffff', '#fff6c8'] : o.grad, stroke: o.stroke || '#3a2408', strokeW: (o.strokeW || 6) * ui.u, noRecord: true });
+    ctx.restore();
+  });
+  if (o.tag) ui.record({ x: cx - tw / 2, y: cy - sz * 0.6, w: tw, h: sz * 1.2 }, o.tag);
+}
 function popWords(str, cx, cy, size, age, o = {}) {
   const W = String(str).split(' '), sp = size * 0.34; let sz = size, tw = 0;
   const mo = { stroke: 1, strokeW: 1 };
@@ -8812,62 +8868,72 @@ function drawWorldWin() {
     ui.ribbon('World ' + (W.w + 1) + ' unlocked!', cx, sy + 8 * u, Math.min(A.w - 40 * u, 340 * u), 54 * u * bounce, { color: '#d93a2b', size: 26 * u, noRecord: true });
     ctx.restore();
     const nk = calm ? 1 : clamp((t - WW.sign - 0.25) / 0.35, 0, 1);
-    if (nk > 0) { ctx.save(); ctx.translate(cx, nameY + (sy - sgY)); const sc = 0.5 + 0.5 * backK(nk) + (calm ? 0 : 0.03 * Math.sin(G.t * 3)); ctx.scale(sc, sc); ui.text(WORLDS[W.w] || '', 0, 0, { size: 32 * u, align: 'center', color: '#fff', grad: ['#fff7b0', '#ffc12a'], stroke: '#3a2408', strokeW: 6 * u, tag: 'ww:name', noRecord: true }); ctx.restore(); }
+    if (nk > 0) waveLetters(WORLDS[W.w] || '', cx, nameY + (sy - sgY), 34 * u, calm ? 9 : t - WW.sign - 0.25, { grad: ['#fff7b0', '#ffc12a'], maxW: A.w - 40 * u });
     if (!W.snd2) { W.snd2 = 1; audio.play('tada'); }
   }
   // the way on (where the button stands: the art keeps above it)
   const bw = Math.min(A.w - 48 * u, 320 * u), bh = 60 * u, by = A.y1 - bh - Math.max(24 * u, A.h * 0.05);
-  // 12-18 (mykee: "why do we have to go with the hens ... show the villains ... a simple preview of the villain that you are
-  // facing"): out of the light comes the new world's BOSS: its card flips in, "BOSS AHEAD" pops over it, its name under it,
-  // and every couple of seconds it rears up with a red pulse. (A world without a boss card keeps her jumping for joy.)
+  // 12-18 evening (mykee: "just don't go with the villains ... put the hens back ... a new unlocking animation"): out of the
+  // light rises a great GOLDEN EGG (the game's own Golden egg art). It wobbles harder and harder while cracks run over it,
+  // then it bursts: the top of the shell flies off in two pieces, a flash, and she jumps out of the bottom half, which
+  // stays under her feet as a cup, dancing in her own outfit, a ring of sparkles round her and shell crumbs raining.
   const hj = clamp((t - WW.open - 0.25) / 0.45, 0, 1);
-  const bossL = LEVELS.slice(wStart(W.w), wStart(W.w + 1)).find((L) => L.boss), bossK = bossL ? 'boss:' + bossL.boss : '';
-  if (hj > 0 && bossL && hasPortrait(bossK)) {
-    const nk = newKindsFor(W.w).filter((k) => k !== bossL.boss && (VILLAIN_INFO[k] || {}).group !== 'hazard').slice(0, 4), rowH = nk.length ? 96 * u : 0;
-    const wide = A.w > A.h * 1.15, top = nameY + 34 * u, bot = by - 22 * u, tagH = 30 * u, nmH = 34 * u, room = bot - top - tagH - nmH - 16 * u - (wide ? 0 : rowH);
-    const ch = Math.max(90 * u, Math.min(room, A.w * 0.8, 360 * u)), cw = ch * 0.86, ccy = top + tagH + 8 * u + ch / 2 + Math.max(0, room - ch) * 0.35;
-    // a phone on its side: the boss stands left of the middle, its crew to the right of it (the button keeps the floor)
-    const bxC = wide && nk.length ? cx - Math.min(A.w * 0.2, 220 * u) : cx;
-    const fk = calm ? 1 : clamp((t - WW.open - 0.25) / 0.55, 0, 1), flip = calm ? 1 : Math.abs(Math.cos((1 - fk) * Math.PI * 1.5)) * (0.6 + 0.4 * backK(fk));
-    const per = 2.6, rq = calm ? 1 : ((t - WW.open - 1) % per) / per, rear = !calm && t > WW.open + 1 && rq < 0.22 ? Math.sin((rq / 0.22) * Math.PI) : 0;
-    ctx.save(); ctx.globalAlpha = Math.min(1, hj * 1.5);
-    CB.glow(ctx, bxC, ccy, ch * 0.95, 0.75);
-    CB.rays(ctx, bxC, ccy, ch * 0.95, calm ? 0 : G.t * 0.5, 'rgba(255,90,60,0.22)', 12);
-    if (rear > 0) { ctx.save(); ctx.globalAlpha *= 0.55 * rear; ctx.lineWidth = 7 * u; ctx.strokeStyle = '#ff3a2a'; ctx.beginPath(); ctx.arc(bxC, ccy, ch * (0.55 + 0.25 * rear), 0, TAU); ctx.stroke(); ctx.restore(); }
-    ctx.save(); ctx.translate(bxC + (calm ? 0 : Math.sin(G.t * 40) * 3 * u * rear), ccy); ctx.scale(flip * (1 + 0.06 * rear), 1 + 0.06 * rear); ctx.rotate(calm ? 0 : -0.04 * rear + 0.02 * Math.sin(G.t * 1.6));
-    bossPortrait(ctx, bossL.boss, -cw / 2, -ch / 2, cw, ch, calm ? 0 : G.t);
-    ctx.restore();
-    const tk = calm ? 1 : clamp((t - WW.open - 0.7) / 0.3, 0, 1);
-    if (tk > 0) { // the tag over the card
-      const tw = Math.max(150 * u, ui.measure('BOSS AHEAD', 17 * u) + 40 * u), ty = top + tagH / 2, sc = 0.5 + 0.5 * backK(tk);
-      ctx.save(); ctx.translate(bxC, ty); ctx.scale(sc, sc);
-      ctx.fillStyle = '#b3122e'; ui.roundRect(-tw / 2, -tagH / 2, tw, tagH, tagH / 2); ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = '#ffd84a'; ctx.stroke();
-      ui.text('BOSS AHEAD', 0, 1 * u, { size: 17 * u, align: 'center', color: '#fff', noRecord: true });
-      ctx.restore();
-      const nm = (VILLAIN_INFO[bossK] || {}).name || bossL.name || '';
-      if (nm) ui.text(nm, bxC, ccy + ch / 2 + 6 * u + nmH / 2, { size: 22 * u, align: 'center', color: '#fff', stroke: '#4a0a16', strokeW: 5 * u, maxW: wide && nk.length ? A.w * 0.4 : A.w - 40 * u, tag: 'ww:boss', noRecord: true });
-    }
-    if (nk.length) { // the world's new villains under it, hopping in one by one, each bobbing on its own beat
-      const cols = wide ? Math.min(2, nk.length) : nk.length, P = wide ? Math.min(90 * u, (bot - top) / 2 - 16 * u) : Math.min(78 * u, (A.w - 60 * u) / nk.length - 12 * u);
-      const rows = Math.ceil(nk.length / cols), gx = wide ? cx + Math.min(A.w * 0.2, 220 * u) : cx, gy0 = wide ? (top + bot) / 2 - (rows * P + (rows - 1) * 16 * u) / 2 + P / 2 : ccy + ch / 2 + nmH + 14 * u + P / 2;
-      nk.forEach((k, q) => {
-        const cq = q % cols, rq2 = Math.floor(q / cols), nIn = Math.min(cols, nk.length - rq2 * cols), x0 = gx - (nIn * P + (nIn - 1) * 12 * u) / 2, ry = gy0 + rq2 * (P + 16 * u);
-        const pk = calm ? 1 : backK(clamp((t - WW.open - 1.1 - q * 0.16) / 0.35, 0, 1)); if (pk <= 0) return;
-        const px = x0 + cq * (P + 12 * u) + P / 2, hop = calm ? 0 : Math.max(0, Math.sin(G.t * 3.4 - q * 0.9)) * 6 * u, fl = ry + P * 0.46;
-        ctx.save(); ctx.globalAlpha *= 0.3; ctx.fillStyle = '#1a2a10'; ctx.beginPath(); ctx.ellipse(px, fl, P * 0.36, P * 0.07, 0, 0, TAU); ctx.fill(); ctx.restore();
-        ctx.save(); ctx.translate(px, fl); ctx.scale(pk, pk); ctx.translate(-px, -fl);
-        drawVillainPortrait(ctx, k, px, ry - hop, P, G.t + q * 0.7);
-        ctx.restore();
+  if (hj > 0) {
+    const te = calm ? 9 : t - WW.open - 0.25, HB = 1.15; // HB: the burst
+    const top = nameY + 40 * u, bot = by - 24 * u, eh = Math.max(110 * u, Math.min(bot - top, A.w * 0.62, 300 * u) * 0.78), ecx = cx, ecy = top + (bot - top) * 0.56;
+    const pop = calm ? 1 : backK(clamp(te / 0.4, 0, 1));
+    CB.glow(ctx, ecx, ecy, eh * (1.1 + (te > HB ? 0.25 : 0.35 * clamp(te / HB, 0, 1))), 0.85);
+    CB.rays(ctx, ecx, ecy, eh * 1.15, calm ? 0 : G.t * 0.45, 'rgba(255,236,150,0.3)', 14);
+    const cuts = [0.38, 0.7, 0.95], nCut = cuts.filter((c) => te >= c).length;
+    if (!calm && nCut > (W.cut || 0)) { W.cut = nCut; audio.play('egg_crack', { pitch: 0.8 + 0.15 * nCut }); buzz('settle'); }
+    // the zigzag the shell splits along (egg units: half height = 1), its teeth growing with each crack
+    const zig = (k) => { const P = []; for (let i = 0; i <= 8; i++) { const xx = -0.42 + (i / 8) * 0.84; P.push([xx, -0.08 + (i % 2 ? -0.13 : 0.1) * k]); } return P; };
+    const egg = (fn) => { ctx.save(); fn(); ctx.restore(); };
+    if (te < HB) { // the whole egg: pops in, then rocks harder as it cracks
+      const wob = calm ? 0 : Math.sin(te * (14 + 10 * te)) * 0.12 * clamp((te - 0.3) / 0.8, 0, 1), hop = calm ? 0 : Math.abs(Math.sin(te * 9)) * 6 * u * clamp((te - 0.5) / 0.6, 0, 1);
+      egg(() => {
+        ctx.translate(ecx, ecy + eh * 0.5 - hop); ctx.rotate(wob); ctx.scale(pop, pop); ctx.translate(0, -eh * 0.5);
+        drawSkinPreview(ctx, 'golden', 0, 0, eh, G.t);
+        if (nCut) { // the cracks, drawn into the shell (clipped to it): the split line, then branches off it
+          const k = nCut / 3, Z = zig(k), hw = eh * 0.39, hh = eh * 0.5;
+          ctx.save(); ctx.beginPath(); ctx.ellipse(0, eh * 0.03, hw * 1.0, hh * 0.98, 0, 0, TAU); ctx.clip();
+          ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = '#6a3a06'; ctx.lineWidth = Math.max(2, eh * 0.022);
+          const n = Math.ceil(Z.length * Math.min(1, 0.4 + 0.6 * k)); ctx.beginPath(); Z.slice(0, n).forEach(([zx, zy], i) => (i ? ctx.lineTo(zx * hw * 2.4, zy * hh) : ctx.moveTo(zx * hw * 2.4, zy * hh))); ctx.stroke();
+          if (nCut > 1) { ctx.beginPath(); ctx.moveTo(-0.1 * hw, -0.18 * hh); ctx.lineTo(-0.02 * hw, -0.38 * hh); ctx.lineTo(0.1 * hw, -0.46 * hh); ctx.moveTo(0.22 * hw, 0.02 * hh); ctx.lineTo(0.3 * hw, 0.2 * hh); ctx.stroke(); }
+          ctx.strokeStyle = 'rgba(255,250,210,0.9)'; ctx.lineWidth = Math.max(1, eh * 0.008); ctx.beginPath(); Z.slice(0, n).forEach(([zx, zy], i) => (i ? ctx.lineTo(zx * hw * 2.4, zy * hh + eh * 0.012) : ctx.moveTo(zx * hw * 2.4, zy * hh + eh * 0.012))); ctx.stroke();
+          ctx.restore();
+          if (nCut === 3 && !calm) { ctx.save(); ctx.globalAlpha = 0.5 + 0.5 * Math.sin(G.t * 30); ctx.fillStyle = 'rgba(255,250,200,0.55)'; ctx.beginPath(); ctx.ellipse(0, -eh * 0.08, eh * 0.3, eh * 0.06, 0, 0, TAU); ctx.fill(); ctx.restore(); } // light through the split
+        }
       });
+    } else {
+      const ab = te - HB;
+      if (!W.snd3) { W.snd3 = 1; audio.play('treasure_open'); audio.play('hen_win'); buzz('treasure'); }
+      if (!calm && ab < 0.5) CB.burst(ctx, ecx, ecy, eh * (0.6 + ab * 1.6), 1 - ab / 0.5, '#fff3a0');
+      if (!calm) CB.confetti(ctx, ecx, ecy - eh * 0.1, ab, { n: 46, speed: 520 * u, g: 760 * u, life: 2, size: 7 * u, seed: 11 });
+      const Z = zig(1), hw = eh * 0.39, hh = eh * 0.5;
+      const half = (upper, dx, dy, rot, al) => egg(() => { // one piece of the shell, cut along the zigzag
+        ctx.globalAlpha *= al; ctx.translate(ecx + dx, ecy + dy); ctx.rotate(rot);
+        ctx.beginPath(); ctx.moveTo(-hw * 1.4, upper ? -hh * 1.3 : hh * 1.3); Z.forEach(([zx, zy]) => ctx.lineTo(zx * hw * 2.4 * (zx < 0 ? 1.5 : 1.5), zy * hh)); ctx.lineTo(hw * 1.4, upper ? -hh * 1.3 : hh * 1.3); ctx.closePath(); ctx.clip();
+        drawSkinPreview(ctx, 'golden', 0, 0, eh, G.t);
+      });
+      // the top flies off in two pieces, spinning and fading; the bottom stays as her cup
+      const fly = calm ? 1 : clamp(ab / 0.9, 0, 1), fe = 1 - Math.pow(1 - fly, 2);
+      if (fly < 1) for (const sd of [-1, 1]) egg(() => { ctx.beginPath(); ctx.rect(sd < 0 ? -ui.w : ecx, 0, ui.w + (sd < 0 ? ecx : 0), ui.h); ctx.clip(); half(true, sd * fe * A.w * 0.32, -fe * eh * 0.7 + fe * fe * eh * 0.9, sd * fe * 1.6, 1 - fly); });
+      const hh2 = Math.min(eh * 1.05, A.h * 0.24), hk = calm ? 1 : backK(clamp((ab - 0.05) / 0.4, 0, 1)), dance = calm ? 0 : Math.abs(Math.sin(G.t * 5.2)) * 18 * u, fy = ecy - eh * 0.02;
+      CB.sparkleRing(ctx, ecx, fy - hh2 * 0.35, hh2 * 0.7, hh2 * 0.3, calm ? 0 : G.t, 12, 9 * u);
+      ctx.save(); ctx.translate(ecx, fy); ctx.scale(hk, hk); ctx.translate(-ecx, -fy);
+      try { setHenSkin(G.henSkinCur || save.wallet.henSkin || 'classic'); drawHenAnim(ctx, 'dance', ecx, fy - dance, hh2, G.t, { key: 'ww:hen', face: 1, calm, shadow: 0 }); } finally { setHenSkin(G.henSkinCur || 'classic'); }
+      ctx.restore();
+      { const rot = calm ? 0 : Math.sin(G.t * 5.2) * 0.04; half(false, 0, 0, rot, 1); // her cup, in front of her feet, its broken rim inked
+        egg(() => { ctx.translate(ecx, ecy); ctx.rotate(rot); ctx.beginPath(); ctx.ellipse(0, eh * 0.03, hw * 0.99, hh * 0.97, 0, 0, TAU); ctx.clip(); ctx.beginPath(); Z.forEach(([zx, zy], i) => (i ? ctx.lineTo(zx * hw * 3.6, zy * hh) : ctx.moveTo(zx * hw * 3.6, zy * hh)));
+          ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2.5, eh * 0.024); ctx.strokeStyle = '#7a4206'; ctx.stroke(); ctx.lineWidth = Math.max(1, eh * 0.008); ctx.strokeStyle = '#fff6c0'; ctx.translate(0, eh * 0.014); ctx.stroke(); }); }
+      if (!calm) for (let q = 0; q < 10; q++) { // shell crumbs raining round her
+        const ph = ((G.t * 0.5 + hash1(q) * 3) % 1.6) / 1.6, x0 = ecx + (hash1(q * 3) - 0.5) * A.w * 0.7, y0 = A.y + ph * A.h * 0.8;
+        ctx.save(); ctx.globalAlpha = 0.85 * (1 - ph); ctx.translate(x0, y0); ctx.rotate(G.t * 3 + q);
+        ctx.fillStyle = q % 2 ? '#ffd23a' : '#fff1a8'; ctx.strokeStyle = '#8a5208'; ctx.lineWidth = 1.5 * u;
+        ctx.beginPath(); ctx.moveTo(-6 * u, -3 * u); ctx.lineTo(5 * u, -5 * u); ctx.lineTo(3 * u, 4 * u); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      }
     }
-    if (!W.snd3 && fk >= 1) { W.snd3 = 1; audio.play('boss_roar', { vol: 0.5 }); }
-    ctx.restore();
-  } else if (hj > 0) {
-    const hh = Math.min(A.h * 0.2, 170 * u), hop = calm ? 0 : Math.abs(Math.sin(G.t * 5.2)) * 26 * u, hy = A.y + A.h * 0.62 - hop + (1 - hj) * 60 * u;
-    ctx.save(); ctx.globalAlpha = hj;
-    try { setHenSkin(G.henSkinCur || save.wallet.henSkin || 'classic'); drawHenAnim(ctx, 'dance', cx, hy, hh, G.t, { key: 'ww:hen', face: 1, calm, shadow: 0.25 }); } finally { setHenSkin(G.henSkinCur || 'classic'); }
-    CB.sparkleRing(ctx, cx, hy, hh * 0.62, hh * 0.3, calm ? 0 : G.t, 10, 9 * u);
-    ctx.restore();
   }
   const bk = clamp((t - WW.end + 0.3) / 0.35, 0, 1);
   if (bk > 0) { ctx.save(); ctx.globalAlpha = bk; ui.button('ww:go', "Let's go!", cx - bw / 2, by, bw, bh, { kind: 'primary', shimmer: true, size: 24 * u, icon: ICON.play }); ctx.restore(); }
