@@ -141,6 +141,7 @@ import { drawHowTo, howToPlan, towerPlan, chickPlan, rogueStrikePlan, toyPlan, f
 import { createWonder } from './wonder.js'; // WONDER: the bonus world (own screen, own loop) and the Extras menu screen
 import * as SQ from './side.js'; // 0.8.17: the side quests (a Wonder Vault a world, off the road on the map)
 import * as MSIDE from './render/mapside.js';
+import * as MC from './render/mapclouds.js'; // 2026-12-18 the shut worlds' clouds
 import * as TRL from './trail.js'; // 2026-12-12 the trail levels (a world's 5th to 8th, road levels): their prize egg
 import * as LL from './render/landlife.js'; // 0.8.23 the trail land's birds
 import * as MT from './render/maptrail.js'; // 2026-12-12 the trail loops on the map (each world's levels 5..8, in its side room)
@@ -661,12 +662,12 @@ const canvas = document.getElementById('game') || Object.assign(document.body.ap
 // world more (its sky's own lightness: the night farm, caves, the graveyard). The steps run from the art as drawn to
 // bright and vivid.
 const BRIGHT_STEPS = [{ b: 0.94, s: 1 }, { b: 1, s: 1.06 }, { b: 1.07, s: 1.14 }, { b: 1.14, s: 1.22 }, { b: 1.22, s: 1.3 }];
-const BRIGHT_AUTO = { b: 1.07, s: 1.16, dark: 0.08 }; // dark: the most it adds on the darkest sky
+const BRIGHT_AUTO = { b: 1.18, s: 1.245, dark: 0.06 }; // dark: the most it adds on the darkest sky. 2026-12-18 (mykee: "at least 70 percent brightness by default, make it the Auto"): Auto = the slider at 70% (b 0.9 + 0.4 x 0.7, s 1 + 0.35 x 0.7)
 const lumOf = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 0.5; const v = parseInt(m[1], 16); return (0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255; };
 function brightNow() {
   const st = save && save.bright;
   if (Number.isInteger(st) && BRIGHT_STEPS[st]) { save.bright = 'own'; save.brightV = st / 4; } // (a step from 0.8.38: onto the slider)
-  if (save && save.bright === 'own') { const v = clamp(Number.isFinite(+save.brightV) ? +save.brightV : 0.42, 0, 1); return { b: 0.9 + 0.4 * v, s: 1 + 0.35 * v }; } // (the slider: the art as drawn a touch dim at 0, very bright and vivid at 1)
+  if (save && save.bright === 'own') { const v = clamp(Number.isFinite(+save.brightV) ? +save.brightV : 0.7, 0, 1); return { b: 0.9 + 0.4 * v, s: 1 + 0.35 * v }; } // (the slider: the art as drawn a touch dim at 0, very bright and vivid at 1)
   const pal = (G.screen === 'play' || G.screen === 'intro' || G.screen === 'pause') && G.theme && G.theme.palette, L = pal ? (lumOf(pal.skyTop) + lumOf(pal.skyBottom)) / 2 : 0.5;
   return { b: BRIGHT_AUTO.b + BRIGHT_AUTO.dark * clamp((0.45 - L) / 0.35, 0, 1), s: BRIGHT_AUTO.s };
 }
@@ -972,7 +973,9 @@ function setScreen(s) {
   if (s !== 'win') G.rateCard = null; if (s === 'play' || s === 'intro') G.noAdsCard = null; // 2026-12-13 (the rate card belongs to its win page; the No ads card to home and the map)
   if (G.screen === 'intro' && s !== 'intro' && G.toast) G.toast = null; // the level page's hints stay on the level page
   if (s !== 'levels' && G.mscroll && G.mscroll.z && G.mscroll.z !== 1) { G.mscroll.z = 1; MZ.anim = null; MZ.pinch = null; MZ.tour = null; } // (the map opens at its own size again)
-  MZ.pts.clear(); MZ.fromHome = s === 'levels' && !['play', 'levels', 'wonder', 'win', 'fail', 'coop'].includes(G.screen); if (s !== 'levels') { MZ.tour = null; MZ.anim = null; } // (the day's zoom-out plays on a visit from home or a launch onto the map; not on the way back from a level)
+  MZ.pts.clear(); MZ.fromHome = s === 'levels' && !['play', 'levels', 'wonder', 'win', 'fail', 'coop'].includes(G.screen);
+  // 2026-12-18 (mykee on 0.8.40: "right after playing level 1 ... show the camera zoom into the map as well, the same as when the user comes back to the game"): the first map after the first level won plays the arrival tour too, then the hen walks on to level 2
+  MZ.afterWin = s === 'levels' && ['win', 'play'].includes(G.screen) && !(save.seen || {}).tourWin && (save.unlocked || 1) <= 3 && LEVELS[0] && bestStarsOf(LEVELS[0].id) > 0; if (MZ.afterWin) MZ.fromHome = true; if (s !== 'levels') { MZ.tour = null; MZ.anim = null; } // (the day's zoom-out plays on a visit from home or a launch onto the map; not on the way back from a level)
   G.screen = s;
   G.screenT = 0;
   G.scrSeq = (G.scrSeq || 0) + 1; // a frozen backdrop (frozenBack) belongs to one visit of one screen
@@ -2835,6 +2838,7 @@ async function press(id) {
       } else if (id === 'tk:shop') { G.ticketPop = null; audio.play('ui_open'); openStore('skins');
       } else if (id === 'bag:close') { G.bagOpen = null; audio.play('ui_back');
       } else if (id === 'bag:panel') { // (a tap on the panel between its buttons: it stays open)
+      } else if (id && id.startsWith('bag:on:')) { const B = E.BOOSTERS[id.slice(7)] || {}; G.bagOnTap = { id: id.slice(7), t0: G.t }; void B; audio.play('ui_tap'); buzz('tap'); // (its row answers in the pop-up itself: a toast lay under the pop-up's dim)
       } else if (id && id.startsWith('bag:use:')) { // the pouch: pick one free booster for this try (a second tap puts it back); the pop-up closes and the booster flies onto PLAY
         const p = (G.li >= 0 && G.screen === 'intro' ? pouchNow() : [])[parseInt(id.slice(8), 10)]; if (!p || !G.level) return;
         if (pouchPicked() === p.id) { G.pouchPick = null; audio.play('ui_tap'); }
@@ -4312,11 +4316,24 @@ function drawBagPop() {
     const lx = rx + 66 * s, bw = 84 * s, lw = rw - 66 * s - bw - 18 * s;
     ui.text(B.name || R.id, lx, y + RH / 2 - 10 * s, { size: 17 * s, color: '#fff', stroke: '#3e0212', strokeW: 3 * s, maxW: lw, tag: 'bag:n' + i });
     let line, warn = false;
-    if (R.lent) line = 'Already on: free this try';
+    const tapK = R.lent && G.bagOnTap && G.bagOnTap.id === R.id ? G.t - G.bagOnTap.t0 : 9; // (a tap on an applied row: its line says so in gold and the badge jumps)
+    if (R.lent) line = tapK < 2.2 ? 'Already on: it works this level' : 'On for this level, free';
     else { const left = R.exp - now, hh = Math.floor(left / 3600e3), mm = Math.floor((left % 3600e3) / 60e3), ss = Math.floor((left % 60e3) / 1000); warn = left < E.POUCH.warnH * 3600e3; line = !R.ok ? 'No villains on this level' : `Any level · ${hh >= 1 ? `${hh}h ${String(mm).padStart(2, '0')}m` : mm >= 1 ? `${mm}m ${String(ss).padStart(2, '0')}s` : `${ss}s`} left`; }
-    ui.text(line, lx, y + RH / 2 + 12 * s, { size: 13 * s, color: warn ? '#ff8a8a' : '#ffd98a', maxW: lw, tag: 'bag:l' + i });
+    ui.text(line, lx, y + RH / 2 + 12 * s, { size: 13 * s, color: warn ? '#ff8a8a' : tapK < 2.2 ? '#ffe14a' : '#ffd98a', maxW: lw, tag: 'bag:l' + i });
     const bx = rx + rw - bw - 10 * s, by = y + RH / 2 - 21 * s;
-    if (R.lent) { const fw = 62 * s, fh = 28 * s, fx = rx + rw - fw - 16 * s; ui.roundRect(fx, y + RH / 2 - fh / 2, fw, fh, fh * 0.42); ctx.fillStyle = '#e8402e'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke(); ui.text('FREE', fx + fw / 2, y + RH / 2 + 0.5 * s, { size: 15 * s, align: 'center', color: '#fff', stroke: '#7a1a0e', strokeW: 3 * s, noRecord: true }); }
+    // 2026-12-18 (mykee on 0.8.40: "show applied or something that indicates the booster is being applied on the next level
+    // rather than showing FREE ... if the user clicks on it, it is not showing anything"): a booster already on for this try
+    // wears a green APPLIED badge with a tick (it breathes once as the row comes in); a tap on its row says so
+    if (R.lent) {
+      const fw = 92 * s, fh = 30 * s, fx = rx + rw - fw - 12 * s, fy = y + RH / 2 - fh / 2, pop = calm ? 1 : 1 + 0.12 * Math.sin(Math.PI * clamp((el - 0.3 - i * 0.06) / 0.35, 0, 1)) + 0.22 * Math.sin(Math.PI * clamp(tapK / 0.32, 0, 1)) * (tapK < 0.32 ? 1 : 0);
+      ctx.save(); ctx.translate(fx + fw / 2, fy + fh / 2); ctx.scale(pop, pop); ctx.translate(-fx - fw / 2, -fy - fh / 2);
+      ui.roundRect(fx, fy + 2.5 * s, fw, fh, fh / 2); ctx.fillStyle = '#145c1e'; ctx.fill();
+      ui.roundRect(fx, fy, fw, fh, fh / 2); const gg = ctx.createLinearGradient(0, fy, 0, fy + fh); gg.addColorStop(0, '#5fd35a'); gg.addColorStop(1, '#22912e'); ctx.fillStyle = gg; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+      const tx2 = fx + 16 * s, ty2 = fy + fh / 2; ctx.beginPath(); ctx.moveTo(tx2 - 6 * s, ty2); ctx.lineTo(tx2 - 1.5 * s, ty2 + 5 * s); ctx.lineTo(tx2 + 7 * s, ty2 - 5.5 * s); ctx.lineWidth = 3.4 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ui.text('APPLIED', fx + fw / 2 + 9 * s, fy + fh / 2 + 0.5 * s, { size: 13.5 * s, align: 'center', color: '#fff', stroke: '#145c1e', strokeW: 3 * s, maxW: fw - 30 * s, noRecord: true });
+      ctx.restore();
+      if (q > 0.6) ui.buttons.push({ id: 'bag:on:' + R.id, x: rx, y, w: rw, h: RH });
+    }
     else if (R.ok && q > 0.6) ui.button('bag:use:' + R.j, on ? 'Picked' : 'Use', bx, by, bw, 42 * s, { kind: on ? 'gold' : 'primary', size: 18 * s });
     ctx.restore();
     y += RH + 6 * s; i++;
@@ -11302,6 +11319,9 @@ function xfDraw() { // after the frame is drawn: the leaving picture, easing out
 function renderAll() { if (G.typing && G.screen !== 'coop') G.typing.fin(); brightApply(); xfWatch(); themeTick(G.t, save.calm || PERF.low); render(); drawSkipChip(); if ((fxOn() || coopFxOn()) && !(G.infoFrom === 'wonder' && G.screen === 'info')) menuFxFront(ctx, fxSkin(), save, ui.buttons, H_, ui.u, G.t, ui.rects); purse.draw(ctx, ui.u, ui.A, drawCoin, ui); spendDraw(); LAND_KIT.ui = ui; prizePop.draw(ctx, ui.u, ui.A, LAND_KIT); if (G.breakCard && !G.adBusy) drawBreakCard(); if (G.vidCard) drawVidCard(); else if (G.adBusy) drawAdWait(W_, H_); xfDraw(); tapFxDraw(); } // + snow piles on the buttons, the gold sweep; the ad wait over every screen (title, map, Wonder included)
 // 2026-12-09 COMPARE (mykee 10:53): the packs side by side, over the shop; it slides in from the right and out again.
 const cmpEase = (p) => 1 - Math.pow(1 - p, 3);
+// 2026-12-18 (mykee: no stale blue; "the home screen background changes based upon the bird they choose ... do the same for this
+// window"): the page stands on the home's own scene, the outfit's when one is on, else the world's sky and meadow
+function cmpBack() { const gy = H_ * 0.86; if (!themeBack(ctx, ui.skin, W_, H_, gy, true)) { G.backdrop.draw(ctx, G.t, { x: 0, y: 0, zoom: 1 }); G.backdrop.drawGround(ctx, 0, gy, W_, H_ - gy, G.t); } }
 // Returns true while the shop under it still has to be drawn (the slide), false when the page covers it.
 function cmpScreen() {
   const C = G.cmp, e = save.calm ? 1 : C.out != null ? 1 - cmpEase(clamp((G.t - C.out) / 0.28, 0, 1)) : cmpEase(clamp((G.t - C.t0) / 0.32, 0, 1));
@@ -11310,7 +11330,7 @@ function cmpScreen() {
     G.cmp = null; drawStoreScreen(); G.cmp = C; ui.buttons.length = 0; ui.rects.length = 0;
     ctx.save(); ctx.fillStyle = `rgba(10,4,30,${0.45 * e})`; ctx.fillRect(0, 0, W_, H_); ctx.translate(Math.round((1 - e) * W_), 0);
   }
-  drawCompare(ui, ctx, W_, H_, { wallet: save.wallet, t: G.t, price: storeState().price, area: ui.A, enterT: G.t - C.t0 - 0.12 });
+  drawCompare(ui, ctx, W_, H_, { wallet: save.wallet, t: G.t, price: storeState().price, area: ui.A, enterT: G.t - C.t0 - 0.12, back: cmpBack });
   if (e < 1) { ctx.restore(); if (C.out != null) { ui.buttons.length = 0; ui.rects.length = 0; } }
   const n0 = ui.rects.length; drawToast(); ui.rects.length = n0;
   return false;
@@ -14473,6 +14493,8 @@ function drawLevelIntro1(L, acc) {
   // ---- the header: back, the level ribbon (its number and name), the coins; floating on the scene
   const HDR = 56 * s; // (card819: a kid's thumb: 56 px)
   let skipAt = null; // (the stage's top right corner, once it is laid out: the Skip chip's place)
+  const cardSkipW = () => Math.max(126 * s, ui.measure('Skip', 21 * s) + (ads.premium ? 60 : 92) * s); // (the chip's width: the stage's caption keeps clear of it)
+  const skipAt0 = land ? { left: 1 } : null; // (which corner it takes: landscape the stage's top left)
   const header = (x, y, w) => {
     const ha = calm ? 1 : clamp(st / 0.18, 0, 1), dy = calm ? 0 : -10 * s * (1 - ease01(clamp(st / 0.25, 0, 1)));
     ctx.save(); ctx.globalAlpha *= ha; ctx.translate(0, dy);
@@ -14480,8 +14502,8 @@ function drawLevelIntro1(L, acc) {
     const cbw = early ? 0 : Math.max(104 * s, ui.measure(String(save.wallet.coins), 21 * s) + 64 * s);
     if (cbw) purseBtn(x + w - cbw, y, cbw, HDR, 21 * s);
     if (!pick && skipAt && cardSkipOk()) { // 2026-12-14 the Skip chip in the stage's top right corner: it pops in late, its arrows nudge on (coins or a video: the sheet)
-      const ch = Math.max(46, 46 * s), cw = Math.max(126 * s, ui.measure('Skip', 21 * s) + (ads.premium ? 60 : 92) * s), cx = skipAt.left ? skipAt.x : skipAt.x - cw, cy = skipAt.y, k = calm ? 1 : CB.backOut(clamp((st - 0.6) / 0.4, 0, 1));
-      if (k > 0.01) { ctx.save(); ctx.translate(cx + cw / 2, cy + ch / 2); ctx.scale(k, k); ctx.translate(-(cx + cw / 2), -(cy + ch / 2)); const nx = calm ? 0 : Math.max(0, Math.sin(G.t * 3.2)) * 2.5 * s; ui.button('lc:skip', 'Skip', cx, cy, cw, ch, { face: ui.faceOf('#5a6ee0'), ad: !ads.premium && skipWays()[0] === 'ad', icon: (c, X, Y, S) => ICON.next(c, X + nx, Y, S), iconS: 1.2, size: 21 * s, round: ch / 2 }); ctx.restore();
+      const ch = Math.max(46, 46 * s), cw = cardSkipW(), cx = skipAt.left ? skipAt.x : skipAt.x - cw, cy = skipAt.y, k = calm ? 1 : CB.backOut(clamp((st - 0.6) / 0.4, 0, 1));
+      if (k > 0.01) { ctx.save(); ctx.translate(cx + cw / 2, cy + ch / 2); ctx.scale(k, k); ctx.translate(-(cx + cw / 2), -(cy + ch / 2)); const nx = calm ? 0 : Math.max(0, Math.sin(G.t * 3.2)) * 2.5 * s; ui.button('lc:skip', 'Skip', cx, cy, cw, ch, { face: ui.faceOf('#e0782a'), ad: !ads.premium && skipWays()[0] === 'ad', icon: (c, X, Y, S) => ICON.next(c, X + nx, Y, S), iconS: 1.2, size: 21 * s, round: ch / 2 }); ctx.restore();
         if (skipNudge()) { const ph = calm ? 0.5 : (G.t % 1.4) / 1.4; teachHand(ctx, cx + cw * 0.72, cy + ch * 0.7, 50 * s, ph > 0.35 && ph < 0.6, k); } } // (2-3 losses here: a finger taps it)
     }
     const tail = 16 * s, L0 = x + HDR + 8 * s + tail, R0 = x + w - (cbw ? cbw + 8 * s : HDR + 8 * s) - tail, fs = 22 * s, lw = ui.measure(label, fs);
@@ -14694,9 +14716,19 @@ function drawLevelIntro1(L, acc) {
     // what beats it through the answer (howto.js o._phase); two lines at most, never cut off, each animated in as it comes
     const RQ = H.cur.plan, RI = RQ && RQ.move === 'rogue' && VILLAIN_INFO[RQ.kind];
     if (RI) {
-      const harm = ho._phase === 'harm', fs = 18 * s, ls = wrapText(harm ? RI.does : RI.beat, fs, V.w * 0.9).slice(0, 2);
+      // 2026-12-18 (mykee on 0.8.40: "the skip button is overlapping on the text shown on the pre-level card"): with the Skip
+      // chip in the stage's corner the two lines keep to the rest of the stage's top, beside it (three lines, a size down, if
+      // they need them), so the chip never sits on a word
+      const harm = ho._phase === 'harm', txt = harm ? RI.does : RI.beat, chip = !pick && cardSkipOk() ? cardSkipW() + 12 * s : 0, land2 = !!(skipAt0 && skipAt0.left);
+      const cx0 = V.x + (land2 ? chip : 0) + 8 * s, cx1 = V.x + V.w - (land2 ? 0 : chip) - 8 * s, cw0 = cx1 - cx0;
+      let fs = 18 * s, ls = wrapText(txt, fs, cw0 * 0.96); if (ls.length > 2) { fs = 15.5 * s; ls = wrapText(txt, fs, cw0 * 0.97); }
+      ls = ls.slice(0, 3); const lh = fs * 1.28;
       ctx.save(); ctx.globalAlpha *= fa * Math.min(1, st / 0.12 + (calm ? 1 : 0));
-      ls.forEach((l, i) => ui.text(l, V.x + V.w / 2, V.y + 16 * s + i * 23 * s, { size: fs, align: 'center', maxW: V.w * 0.94, color: harm ? '#ffd2c4' : '#e4ffc8', stroke: INK, strokeW: 4.5 * s, tag: 'intro:rgcap' + (i || ''), group: 'intro:rgcap' }));
+      { // (a soft dark plate behind the lines, so they read on any sky; it keeps inside the space beside the chip)
+        const tw = Math.min(cw0, Math.max(...ls.map((l) => ui.measure(l, fs))) + 26 * s), ph = ls.length * lh + 14 * s;
+        ui.roundRect((cx0 + cx1) / 2 - tw / 2, V.y + 16 * s - lh / 2 - 7 * s, tw, ph, Math.min(18 * s, ph / 2)); ctx.fillStyle = harm ? 'rgba(70,14,10,0.42)' : 'rgba(16,50,12,0.40)'; ctx.fill();
+      }
+      ls.forEach((l, i) => ui.text(l, (cx0 + cx1) / 2, V.y + 16 * s + i * lh, { size: fs, align: 'center', maxW: cw0, color: harm ? '#ffd2c4' : '#e4ffc8', stroke: INK, strokeW: 4.5 * s, tag: 'intro:rgcap' + (i || ''), group: 'intro:rgcap' }));
       ctx.restore();
     }
   };
@@ -15257,7 +15289,7 @@ function drawPause() {
       px += pw + 12 * q;
     }
     if (sk && skipNudge()) { const ph = save.calm ? 0.5 : (G.t % 1.4) / 1.4, hx = px + pw * 0.7, hy = py + PH * 0.7; G.pauseSkipHand = { x: hx, y: hy, down: ph > 0.35 && ph < 0.6, s: q }; } else G.pauseSkipHand = null; // (drawn over the pill once it is drawn)
-    if (sk) { ui.button('pause:skip', 'Skip', px, py, pw, PH, { ...(tk ? { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.6 } : { face: ui.faceOf('#5a6ee0'), ad: !ads.premium && skipWays()[0] === 'ad', icon: ICON.next, iconS: 1.5 }), size: ps, round: PH / 2 }); px += pw + 12 * q; }
+    if (sk) { ui.button('pause:skip', 'Skip', px, py, pw, PH, { ...(tk ? { kind: 'orange', icon: (c, X, Y, S) => drawItemArt(c, 'skip', X, Y, S * 1.5, G.t), iconS: 1.6 } : { face: ui.faceOf('#e0782a'), ad: !ads.premium && skipWays()[0] === 'ad', icon: ICON.next, iconS: 1.5 }), size: ps, round: PH / 2 }); px += pw + 12 * q; }
     if (G.pauseSkipHand) { const H = G.pauseSkipHand; teachHand(ctx, H.x, H.y, 50 * H.s, H.down, 1); }
     // 2026-12-05 (mykee 13:00: "in the pause add a simple button to go 'ad free'"): "No ads" with the struck video mark,
     // the last pill of the row; it opens the shop's Featured page on The Whole Coop. Gone once ad-free is owned.
@@ -15751,7 +15783,7 @@ const SHARE_LINES = {
   ]; return F[(save.shareN || 0) % F.length]; },
   boss: (o) => { const nm = o.name ? o.name.replace(/^The /, 'the ') : 'the boss'; return [`I beat ${nm}!`, `I just beat ${nm} in ${GAME_NAME}${o.stars ? ` with ${o.stars} star${o.stars > 1 ? 's' : ''}` : ''}. Can you? ${STORE_LINK}`]; },
   coop: (o) => [o.line || 'We won together!', `We just played ${GAME_NAME} co-op on one phone: ${o.line || 'what a match'}! Grab a friend: ${STORE_LINK}`],
-  finale: () => [`All ${LEVELS.length} levels won!`, `I won all ${LEVELS.length} levels of ${GAME_NAME}! Can you? ${STORE_LINK}`],
+  finale: () => [`Every level won!`, `I won every level of ${GAME_NAME}! Can you? ${STORE_LINK}`], // (2026-12-18 mykee: never show the total number of levels)
 };
 function shareNow(kind, o = {}) {
   if (!shareCan()) return;
@@ -15934,7 +15966,7 @@ function brightSlider(x, y, w, h, s, o = {}) {
   ui.buttons.push({ id: 'br:track', x: x + aw + gp, y: y - 8 * s, w: x + w - (x + aw + gp), h: h + 16 * s });
   if (o.hl >= 0) { const q = (o.hl % 2.4) / 2.4, f = q < 0.5 ? q / 0.5 : (1 - q) / 0.5, hx = a0 + (a1 - a0) * (0.15 + 0.7 * ease01(f)), a = Math.min(1, Math.max(0, (4.5 - o.hl) / 0.4)); ctx.save(); ctx.translate(hx, ty + 10 * s); teachHand(ctx, 0, 0, 54 * s, true, a); ctx.restore(); }
 }
-const BRIGHT_AUTO_V = 0.42; // where Auto sits on the track (its brightness 1.07: brightNow)
+const BRIGHT_AUTO_V = 0.7; // where Auto sits on the track (70%: its brightness 1.18, brightNow)
 const brightV = () => clamp(Number.isFinite(+save.brightV) ? +save.brightV : BRIGHT_AUTO_V, 0, 1);
 function brightSet(x) { const T = G.brTrack; if (!T) return; const v = Math.round(clamp((x - T.x0) / (T.x1 - T.x0), 0, 1) * 100) / 100; const was = brightV(); save.bright = 'own'; save.brightV = v; if (Math.floor(was * 10) !== Math.floor(v * 10)) buzz('tick'); }
 function brightSun(c, x, y, r, a = 1, dark = false) {
@@ -18439,6 +18471,13 @@ function trailPrizeShow() {
   startGot({ name: S.name + ' egg', key: 'skin:' + skin, art: 'egg:' + skin, items: [], line: 'On your eggs now' });
 }
 // where the hen sits: her nest, on the road or on a loop (map space; w: its world)
+// the worlds beside hers that the camera's landing on her also shows (at the resting zoom the view is taller than a world:
+// often both neighbours), nearest first; -1 for none
+function landNb(L = mapLayoutNow(), k = 0) {
+  const sp = curSpot(L), half = H_ / 2 / mapRestZoom(L, sp.w), top = L.bandTop(sp.w), bot = top + L.BH + (sp.w ? 0 : L.FOOT || 0);
+  const nb = [[sp.w + 1, top - (sp.y - half)], [sp.w - 1, sp.y + half - bot]].filter(([w, d]) => d > 0 && w >= 0 && w < L.nw).sort((a, b) => b[1] - a[1]);
+  return nb[k] ? nb[k][0] : -1;
+}
 function curSpot(L = mapLayoutNow()) { const i = curI0(), st = L.stops[i]; return { x: st.x, y: st.y, w: envOf(i) }; }
 // the camera's x that brings a spot in a side room to the middle of the view (null for a spot on the screen's own column)
 function spotCamX(L, sp, z = mapZoom()) { const A = ui.A; if (sp.x >= A.x && sp.x <= A.x1) return null; const PX = Math.max(0, (L.x1 - L.x0 - W_ / z) / 2); return clamp(sp.x - W_ / 2, -PX, PX); }
@@ -18455,7 +18494,10 @@ const WARM = [() => audio.warm(), () => { mapLayoutNow(); }, () => { const L = L
 // (the level card is at least two taps away: it is built at home or on the map); the map's layout stays (the map and its
 // tiles need it) only for a player who opens on the map; home builds it in its quiet moments (WARM, mapHomeWarm)
 const OPWARM = [() => audio.warm(), () => { if (G.screen === 'levels') mapLayoutNow(); },
-  () => { if (G.screen !== 'levels' || (G.opWarmN = (G.opWarmN | 0) + 1) > 24) return false; const L = mapLayoutNow(), vt = levelPageTop(); return MS.warmTiles(L, snapPx(G.mscroll.y - vt, DPR), vt, ui.A.y1, DPR, 1); }];
+  // 2026-12-18 (mykee on 0.8.40, his recording: the camera froze three times as it landed on the hen): the arrival tour
+  // lands at her world's resting zoom and opens on the overview; those two sharpnesses of her world are painted here
+  // first, under the still opening, so neither the overview nor the landing ever paints
+  () => { if (G.screen !== 'levels' || (G.opWarmN = (G.opWarmN | 0) + 1) > 30) return false; const L = mapLayoutNow(), w = curSpot(L).w; mapHideSync(L); if (MS.warmWorld(L, w, MS.tileQ(mapRestZoom(L, w)), DPR) || MS.warmWorld(L, w, 0.5, DPR) || MS.warmWorld(L, landNb(L), MS.tileQ(mapRestZoom(L, w)), DPR) || MS.warmWorld(L, landNb(L, 1), MS.tileQ(mapRestZoom(L, w)), DPR) || MS.warmWorld(L, w + 1, 0.5, DPR)) return true; const vt = levelPageTop(); return MS.warmTiles(L, snapPx(G.mscroll.y - vt, DPR), vt, ui.A.y1, DPR, 1); }];
 let opWarmI = 0;
 function opWarmStep() { if (opWarmI >= OPWARM.length) return; let again = false; const t0 = performance.now(); try { again = OPWARM[opWarmI]() === true; } catch (e) { /* built when it is needed */ } if (DEV) (window.__opw = window.__opw || []).push([opWarmI, Math.round(performance.now() - t0)]); if (!again) opWarmI++; if (opWarmI >= OPWARM.length) G.warmI = Math.max(G.warmI | 0, 1); } // (the sound is done; the layout and the backdrop are left for home)
 const opWarmDone = () => opWarmI >= OPWARM.length;
@@ -18463,12 +18505,14 @@ const opWarmDone = () => opWarmI >= OPWARM.length;
 // home screen, while nothing is touched, the map's pictures the visit opens on are painted ahead, one every quarter second:
 // the overview of her world and the two beside it, then her world as sharp as the camera lands on it
 function mapHomeWarm() {
+  try { mapHideSync(); } catch (e) { /* the map syncs it when it draws */ }
   if (TEST || G.opening || G.screen !== 'title' || G.screenT < 2 || PERF.low) return; // (2026-12-16: from 2 s, after home's own entrance: the first piece builds the map's layout)
   if (G.t - (G.touchAt ?? -99) < 0.6 || G.t - (G.mapWarmT ?? -9) < 0.25) return;
   const L = mapLayoutNow(), w = curSpot(L).w, key = w + ':' + L.W + ':' + L.u;
   if (G.mapWarmK === key) return;
   G.mapWarmT = G.t;
-  for (const [ww, q] of [[w, 0.5], [w + 1, 0.5], [w - 1, 0.5], [w + 2, 0.5], [w - 2, 0.5], [w, MS.tileQ(mapRestZoom(L, w))], [w, MS.tileQ(mapRestZoom(L, w) * 0.86)]]) if (MS.warmWorld(L, ww, q, DPR)) return;
+  const rq = MS.tileQ(mapRestZoom(L, w)); // (2026-12-18: and the world beside her that the landing shows, as sharp: his recording froze on it)
+  for (const [ww, q] of [[w, 0.5], [w + 1, 0.5], [w - 1, 0.5], [w, rq], [landNb(L), rq], [landNb(L, 1), rq], [w + 2, 0.5], [w - 2, 0.5], [w, MS.tileQ(mapRestZoom(L, w) * 0.86)]]) if (MS.warmWorld(L, ww, q, DPR)) return;
   G.mapWarmK = key; // (all ready: nothing more until her world or the screen changes)
 }
 function warmStep() {
@@ -18507,8 +18551,29 @@ function mapZoomStep(dt, L, vt, vh) {
     S.z = A.z0 + (A.z1 - A.z0) * e; S.x = A.x0 + (A.x1 - A.x0) * e; S.y = A.y0 + (A.y1 - A.y0) * e; S.v = 0; S.vx = 0; S.to = null; if (k >= 1) { MZ.anim = null; if (A.done) A.done(); } }
   else if (!MZ.pinch && S.z && (S.z < mapZoomMin(L) || S.z > MZ.max)) { const M = mapZoomAt(W_ / 2, H_ / 2, vt); S.z += (clamp(S.z, mapZoomMin(L), MZ.max) - S.z) * Math.min(1, dt * 12); mapZoomPut(M, W_ / 2, H_ / 2, vt); }
   if (S.z && Math.abs(S.z - 1) < 0.004 && !MZ.pinch && !MZ.anim) S.z = 1;
-  if ((S.z || 1) < 1) { const room = (vh / S.z - vh) / 2; S.y = clamp(S.y, -room, S.max + Math.min(room, Math.max(0, (L.FOOT || 0) - L.BOT - 20 * ui.u))); } // (zoomed out: the top of the map may come to the middle of the view (the clouds go on up there); at the foot, only as far as the painted ground)
+  if ((S.z || 1) < 1) { const room = (vh / S.z - vh) / 2; S.y = clamp(S.y, -room, Math.max(-room, mapFootY(L, vt, vh, S.z))); } // (zoomed out: the top of the map may come to the middle of the view (the clouds go on up there); at the foot, only as far as the painted ground)
 }
+// 2026-12-18 (mykee on 0.8.40: "a cloudy kind of a thing ... from the second world ... when the user unlocks the gate the
+// clouds should go away"): every shut world lies under clouds (render/mapclouds.js). mapCloudFirst: the lowest shut world
+// (L.nw: none); the world whose gate is opening parts its clouds (G.cloudLift, CLOUD_T s from the gate's padlock). The map
+// neither paints nor holds pictures of a world wholly under cloud (MS.HIDE): the opening's overview then needs only the
+// open worlds, and the tile budget never fills with ground nobody can see
+const CLOUD_T = 2.6;
+// (2026-12-18 mykee: "once they get unlocked, they're unlocked completely": a world once open is remembered (save.wOpen), so
+// its clouds never come back, whatever mode or replay changes after)
+function mapCloudFirst(L = mapLayoutNow()) {
+  let m = save.wOpen | 0; const m0 = m;
+  for (let w = 0; w < L.nw; w++) { if (envOpen(w)) m |= 1 << w; else if (!((m >> w) & 1)) { if (m !== m0) { save.wOpen = m; persist(); } return w; } }
+  if (m !== m0) { save.wOpen = m; persist(); }
+  return L.nw;
+}
+function mapCloudLift() { const C = G.cloudLift, GA = G.mapGate; if (C) return { w: C.w, k: save.calm ? 1 : clamp((G.t - C.t0) / CLOUD_T, 0, 1) }; if (GA) return { w: GA.w, k: 0 }; return { w: -1, k: 0 }; }
+function mapHideSync(L = mapLayoutNow()) { const f = mapCloudFirst(L); MS.HIDE.from = f + 1; MS.HIDE.sky = f < L.nw; MS.HIDE.cut = f < L.nw && !G.cloudLift && !G.mapGate ? MC.cloudEdge(L, f) - 80 * L.u : null; return f; } // (cut: the clouded world's land above this map y lies under the opaque cloud sea: not drawn, 2026-12-18 one layer less while the overview glides)
+// 2026-12-18 (mykee on 0.8.40: "the greenish colour, a white line at the very bottom" in the opening's overview): the old
+// limit counted the view's growth as if it grew evenly about its middle; the map's view sits under the header, so pulled
+// right back the camera looked well past the painted ground under World 1 (its plain grass fill and the tile's edge).
+// The largest camera y at zoom z whose view still ends inside that ground
+const mapFootY = (L, vt, vh, z) => L.bandTop(0) + L.BH + (L.FOOT || 0) - 8 * ui.u + vt - H_ / 2 - (vt + vh - H_ / 2) / z;
 // 2026-12-10 (mykee 06:51: "an opening zoom-out animation showing the map's scale"), 2026-12-11 (mykee on 0.8.29: "when
 // the user first lands on the world map, a high level overview, then it slowly moves into the level; whenever he enters
 // the application again and again, the same"; "where there are side levels, zoom out and show all the world"): the first
@@ -18531,13 +18596,14 @@ function mapRestCam(L, vt, vh, z) {
   return { x, y: z < 1 ? y : clamp(y, 0, S.max) };
 }
 function mapZoomTourMaybe(L, vt, vh) {
-  if (TEST || !MZ.fromHome || MZ.tour || MZ.anim || G.screenT > 0.6 || G.mapTravel || G.gateMoment || G.treasure || G.sideReveal || G.mapInvite || G.finale || G.settingsOpen || G.pdrag) return;
+  if (TEST || !MZ.fromHome || MZ.tour || MZ.anim || G.screenT > 0.6 || (G.mapTravel && !MZ.afterWin) || G.gateMoment || G.treasure || G.sideReveal || G.mapInvite || G.finale || G.settingsOpen || G.pdrag) return;
   const S = G.mscroll, st = curSpot(L), zr = mapRestZoom(L, st.w), home = mapRestCam(L, vt, vh, zr);
   // the camera was sent elsewhere (a bonus door, a shut world's gate card): no tour over it. (2026-12-13, mykee 18:38 "the
   // camera zoom in and zoom out missed on the map again": the old test compared the camera with the road's column, so
   // with her nest on a trail loop in the side room the tour never played)
   if (G.sideFocus != null || !envOpen(st.w) || G.world !== st.w) { MZ.fromHome = false; return; } // (and the camera left panned across by the last visit's resting view no longer stops it)
   MZ.fromHome = false;
+  if (MZ.afterWin) { MZ.afterWin = false; save.seen = { ...(save.seen || {}), tourWin: 1 }; persist(); }
   const ease = (k) => 1 - (1 - k) ** 3;
   if (save.calm) { // Calm motion: it only settles in onto her nest, at the world's resting zoom
     MZ.anim = { t0: G.t, dur: 0.7, z0: zr * 0.86, z1: zr, x0: home.x, y0: home.y, x1: home.x, y1: home.y, ease }; return;
@@ -18546,9 +18612,9 @@ function mapZoomTourMaybe(L, vt, vh) {
   // nudge); the first of a launch holds the overview a little longer
   const first = MZ_LAUNCH; MZ_LAUNCH = false;
   const zo = clamp(W_ / Math.max(1, L.x1 - L.x0), 0.3, 0.5), w = st.w, mid = L.bandTop(w) + L.BH * 0.5; // the overview: the whole ground's width
-  const far = { x: 0, y: mid + vt - H_ / 2 + (vh * 0.08) }, sm = (k) => k * k * (3 - 2 * k);
+  const far = { x: 0, y: Math.min(mid + vt - H_ / 2 + (vh * 0.08), mapFootY(L, vt, vh, zo)) }, sm = (k) => k * k * (3 - 2 * k); // (never past the painted ground)
   S.z = zo; S.x = far.x; S.y = far.y; // (it opens pulled back: the first picture he sees is the whole world)
-  MZ.tour = { home, zr, w };
+  MZ.tour = { home, zr, w, win: !!G.mapTravel }; // (win: after level 1, the hen's walk to level 2 waits for it)
   MZ.anim = { t0: G.t, dur: 0.01, z0: zo, z1: zo, x0: far.x, y0: far.y, x1: far.x, y1: far.y, ease: sm, zmin: zo, done: () => {
     MZ.anim = { t0: G.t + (first ? 0.9 : 0.5), dur: first ? 1.9 : 1.6, z0: zo, z1: zr, x0: far.x, y0: far.y, x1: home.x, y1: home.y, ease: sm, zmin: zo, done: () => { MZ.tour = null; } }; } };
   audio.play('ui_open', { vol: 0.35 });
@@ -18661,7 +18727,7 @@ function drawMapFinPage(F, k) {
   if (rk > 0.01) { ctx.save(); ctx.translate(tx, titleY + hs * 0.85); ctx.scale(rk, rk); ctx.translate(-tx, -(titleY + hs * 0.85)); ui.ribbon('YOU MADE IT!', tx, titleY, ribW, hs * 1.7, { color: '#d89a1c', size: hs, tag: 'fin:ribbon' }); ctx.restore(); }
   const la = calm ? 1 : clamp((a - 0.7) / 0.35, 0, 1), INK = 'rgba(60,28,6,0.9)';
   const l1 = wide ? titleY + hs * 1.7 + 44 * u : syc + hh * 0.6 + gp + 12 * u;
-  ui.text('All ' + LEVELS.length + ' levels won!', tx, l1, { size: 27 * u, align: 'center', color: '#fff6c8', stroke: INK, strokeW: 5 * u, alpha: la, maxW: tw, tag: 'fin:line1' });
+  ui.text('Every level won!', tx, l1, { size: 27 * u, align: 'center', color: '#fff6c8', stroke: INK, strokeW: 5 * u, alpha: la, maxW: tw, tag: 'fin:line1' });
   const l2 = wide ? l1 + 48 * u : l1 + 12 * u + gp + 10 * u, lb = calm ? 1 : clamp((a - 1.1) / 0.35, 0, 1);
   ui.text('New levels are coming very soon', tx, l2, { size: 20 * u, align: 'center', color: '#ffe0a8', stroke: INK, strokeW: 4 * u, alpha: lb, maxW: tw, tag: 'fin:line2' });
   const bw = Math.min(tw, 320 * u), bxx = wide ? tx : cx, byy = wide ? Math.min(by, l2 + 50 * u) : l2 + 10 * u + gp, bk = calm ? 1 : backK(clamp((a - 1.4) / 0.35, 0, 1)) * (F.close != null ? 1 - clamp((t - F.close) / 0.25, 0, 1) : 1), beat = !calm && a > 2 ? 1 + 0.03 * Math.sin((a - 2) * 5) : 1;
@@ -18732,12 +18798,20 @@ function drawLevels0() {
     if (GA.t0 == null && Math.abs(S.y - clamp(MS.gateSpot(L, GA.w).y - 30 * u - vh * 0.5, 0, S.max)) < 40 * u) GA.t0 = G.t; // the gate on screen first, then it opens
     const gs = GA.t0 == null ? -1 : G.t - GA.t0;
     if (gs >= 0.32 && !GA.snd) { GA.snd = 1; audio.play('unlock', { pitch: 0.85 }); buzz('tap'); }
+    if (gs >= 0.45 && !G.cloudLift) { G.cloudLift = { w: GA.w, t0: G.t }; audio.play('ui_open', { pitch: 0.7, vol: 0.55 }); } // 2026-12-18 its clouds part
     if (gs >= 1.2 && !GA.snd2) { GA.snd2 = 1; audio.play('tada'); }
     if (gs >= GATE_T) {
       SN.w |= 1 << GA.w; G.mapGate = null;
-      if (GA.w > 0 && !(save.seen && save.seen['ww' + GA.w])) { save.seen = { ...(save.seen || {}), ['ww' + GA.w]: 1 }; G.worldWin = { w: GA.w, t0: G.t, n: Math.min(36, Math.max(12, envNeed(GA.w) || 24)) }; persist(); } // 2026-12-15 the world's own celebration (once per world)
+      if (GA.w > 0 && !(save.seen && save.seen['ww' + GA.w])) { save.seen = { ...(save.seen || {}), ['ww' + GA.w]: 1 }; G.worldWinDue = { w: GA.w, n: Math.min(36, Math.max(12, envNeed(GA.w) || 24)) }; persist(); } // 2026-12-15 the world's own celebration (once per world; 2026-12-18: once its clouds have parted)
     }
   } else if (!TR) SN.top = Math.max(SN.top, topPlay());
+  // 2026-12-18 the opened world's clouds part (CLOUD_T): the camera rises with them over the world coming out, then the
+  // world's own celebration, then the hen walks in
+  if (G.cloudLift) {
+    const C = G.cloudLift, k = save.calm ? 1 : clamp((G.t - C.t0) / CLOUD_T, 0, 1);
+    if (!G.mapGate && !save.calm) camTo(MS.gateSpot(L, C.w).y - 30 * u - ss01(k / 0.85) * L.BH * 0.32, 0.5, false);
+    if (k >= 1) { G.cloudLift = null; const D = G.worldWinDue; if (D) { G.worldWinDue = null; G.worldWin = { ...D, t0: G.t }; } }
+  } else if (G.worldWinDue && !G.mapGate) { const D = G.worldWinDue; G.worldWinDue = null; G.worldWin = { ...D, t0: G.t }; }
   // 0.8.21 gates821: a mid gate newer than what the map has shown open opens on screen: the camera eases to it, its last star
   // slots fill, the padlock breaks, the arch bursts into stars, the road behind lights up stop by stop (the world gate's
   // timings and sounds); Calm: no glide, a plain fade. Then the hen walks through (the trip waits for it)
@@ -18783,7 +18857,7 @@ function drawLevels0() {
     if (!GM.fast && ms >= END - 0.3 && ms < END + 1.2 && GM.marks.length) camTo(gy, 0.3, false); // back to the gate (high on the screen: the road below, with its lit stops, in view)
     if (ms > END + 1.8) { G.gateMoment = null; G.gmLit = null; if (!(G.gaSeen || (G.gaSeen = {}))[g] && !earlyDays() && have < need) { G.gaSeen[g] = 1; G.gateAsk = { g, t0: G.t, marks: (GM.marks || []).slice().sort((a, b) => a - b) }; audio.play('ui_open'); } } // 2026-12-15 the "33 of 36" card
   }
-  const gateHold = !!(TR && (G.mapGate || G.midOpen || G.worldWin)); // (2026-12-15: and the world's celebration) // a world (or a mid gate) opening first, then the trip
+  const gateHold = !!(TR && (G.mapGate || G.midOpen || G.worldWin || G.cloudLift || G.worldWinDue || (MZ.tour && MZ.tour.win))); // (2026-12-15: and the world's celebration) // a world (or a mid gate) opening first, then the trip
   // a boss was just beaten and its treasure is still shut: the chest opens first, then the hen walks on (2026-11-20:
   // the win chain walked straight past it to the next level, so most players never saw their boss reward)
   if (TR && !TR.tr) {
@@ -18855,12 +18929,12 @@ function drawLevels0() {
   // 2026-12-10 the continuous map: the camera pans across too (map x -> screen x is (x - sx)); 0 when the ground is the screen
   // 2026-12-10 pinch zoom (Z < 1 out, > 1 in), about the screen's middle: what the zoomed view takes in, in the unzoomed
   // picture (VTz..VBz, VLz..VRz: every cull below uses these), and the recorded tap rects follow (XF)
-  if (MZ.tour && (G.mapTravel || G.gateMoment || G.treasure || G.sideReveal || G.mapInvite || G.finale)) mapZoomTourSkip(); // (something else takes the camera: the overview gives way)
+  if (MZ.tour && ((G.mapTravel && !MZ.tour.win) || G.gateMoment || G.treasure || G.sideReveal || G.mapInvite || G.finale)) mapZoomTourSkip(); // (something else takes the camera: the overview gives way)
   mapZoomTourMaybe(L, vt, vh);
   // 2026-12-14 (mykee on 0.8.32: "the camera movements are stuttering"): while the overview holds still, the world it glides
   // into is painted at the sharpness it lands on, one tile a frame; the hold waits for it (a little, at most), so the glide
-  // itself never stops to paint
-  if (MZ.tour && MZ.anim && MZ.anim.t0 > G.t && MS.warmWorld(L, MZ.tour.w, MS.tileQ(MZ.tour.zr), DPR) && MZ.anim.t0 - G.t < 0.05 && (MZ.tour.ext || 0) < 0.8) { MZ.anim.t0 += dt; MZ.tour.ext = (MZ.tour.ext || 0) + dt; }
+  // itself never stops to paint (2026-12-18: the worlds beside hers that the landing shows too: his recording froze on them)
+  if (MZ.tour && MZ.anim && MZ.anim.t0 > G.t && (MS.warmWorld(L, MZ.tour.w, MS.tileQ(MZ.tour.zr), DPR) || MS.warmWorld(L, landNb(L), MS.tileQ(MZ.tour.zr), DPR) || MS.warmWorld(L, landNb(L, 1), MS.tileQ(MZ.tour.zr), DPR)) && MZ.anim.t0 - G.t < 0.05 && (MZ.tour.ext || 0) < 0.8) { MZ.anim.t0 += dt; MZ.tour.ext = (MZ.tour.ext || 0) + dt; }
   mapZoomStep(dt, L, vt, vh);
   const Z = mapZoom(), zc = { x: W_ / 2, y: H_ / 2 }, VTz = Z === 1 ? vt : zc.y - (zc.y - vt) / Z, VBz = Z === 1 ? H_ : zc.y + (H_ - zc.y) / Z, VLz = Z === 1 ? 0 : zc.x - zc.x / Z, VRz = Z === 1 ? W_ : zc.x + (W_ - zc.x) / Z;
   const PX = mapPanMax(L); S.x = clamp(S.x || 0, -PX, PX); // (2026-12-10, mykee on 0.8.28: a stutter and smeared strips past the left end: the camera never looks past the ground's edges)
@@ -18875,6 +18949,7 @@ function drawLevels0() {
   ctx.translate(-sx, 0); ui.xf = XF; // (the map's layer: drawn in map x, recorded where it shows)
   const VT0z = Z === 1 ? 0 : zc.y - zc.y / Z; // (the map runs up behind the header: its land is drawn from the screen's top, 2026-12-10: culled from the header's foot, the band above showed the page's dark behind the header)
   const camMoving = !!(MZ.anim || MZ.pinch || (G.pdrag && G.pdrag.moved) || Math.abs(S.v || 0) >= 5 || Math.abs(S.vx || 0) >= 5);
+  const cloudF = mapHideSync(L), cloudL = mapCloudLift(); // (the shut worlds' clouds: what is under them is not painted)
   MS.drawLand(ctx, L, sy, VT0z, VBz, DPR, sx + VLz, sx + VRz, Z, camMoving); // (2026-12-14: no tile painted mid-glide or mid-scroll while any picture of it stands in)
   // (2026-12-10: a quiet frame now and then paints a tile the view will want next, so a pan, fling or pinch finds it ready)
   if (G.screenT > 0.6 && !MZ.anim && !MZ.pinch && !(G.pdrag && G.pdrag.moved) && Math.abs(S.v || 0) < 5 && Math.abs(S.vx || 0) < 5 && !TR && ((G.warmMapF = (G.warmMapF | 0) + 1) % 5 === 0)) MS.warmTiles(L, sy, VTz, VBz, DPR, Z);
@@ -18927,7 +19002,7 @@ function drawLevels0() {
     if (mv && !C.mv) C.seq = (C.seq || 0) + 1; C.mv = mv; // (each move makes its pictures anew: the clock ran on in between)
     C.t += clamp(t - C.last, 0, 0.1); C.last = t; // 0.8.24 (mykee 2026-12-07: "not all the animals on the world map are moving"): the cast's clock runs on while the map moves too; its pictures are made anew twelve times a second (render/mapscene.js castCached)
     const fS = FIN ? mapFinState(FIN) : null, fsp = fS ? MS.finaleSpot(L) : null;
-    MS.drawCast(ctx, L, sy, VTz, VBz, C.t, calm, DPR, { moving: mv, now: G.t, vx0: sx + VLz, vx1: sx + VRz, fin: fS ? { part: fS.part, x: fsp.x, y: fsp.y - sy } : null });
+    MS.drawCast(ctx, L, sy, VTz, VBz, C.t, calm, DPR, { moving: mv, glide: !!(MZ.tour && MZ.anim && MZ.anim.t0 <= G.t), now: G.t, vx0: sx + VLz, vx1: sx + VRz, fin: fS ? { part: fS.part, x: fsp.x, y: fsp.y - sy } : null });
     if (fS) {
       MS.drawFinale(ctx, L, sy, fS.rise, t, calm);
       if (!calm && fS.el > 2.5 && fS.out <= 0) CB.confetti(ctx, fsp.x, fsp.y - sy - 30 * u, fS.el - 2.5, { n: 80, speed: vh * 0.9, g: vh * 0.8, life: 2.8, seed: 23, size: Math.max(6, 8 * u), spread: Math.PI * 1.4, dir: -Math.PI / 2 });
@@ -18967,6 +19042,7 @@ function drawLevels0() {
   for (let i = 0; i < LEVELS.length; i++) {
     const st0 = L.stops[i], x = st0.x, y = st0.y - sy;
     if (y < VTz - 90 * u || y > VBz + 60 * u) continue;
+    if (st0.w >= cloudF && st0.w !== cloudL.w) continue; // (under the clouds: not drawn)
     const Lv = LEVELS[i], w = st0.w, gated = !envOpen(w) || w === gateW || midShutAt(i) || (!!G.midOpen && i >= G.midOpen.g && w === envOf(G.midOpen.g)), open = playable(i), boss = !!Lv.boss; // (0.8.21 gates821: behind a shut mid gate, or one opening)
     const state = gated ? 'far' : open && i === curI ? 'cur' : bestStarsOf(Lv.id) > 0 ? 'won' : open && SK.isSkipped(save, Lv.id) ? 'skip' : open ? 'open' : 'far';
     const bx = MS.stopBox(L, state, boss);
@@ -19073,11 +19149,17 @@ function drawLevels0() {
   // worlds behind their gate: fog, and the gate across the road at the world's foot (0.8.17: no card over the map)
   const totalStars = bestTotal();
   let firstShut = -1; for (let w = 0; w < L.nw; w++) if (!envOpen(w)) { firstShut = w; break; }
+  MC.drawCloudCover(ctx, L, sy, VTz, VBz, t, calm, cloudF, cloudL.w, cloudL.k, sx + VLz, sx + VRz, DPR);
+  const gaBase = ctx.globalAlpha;
   for (let w = 0; w < L.nw; w++) {
+    ctx.globalAlpha = gaBase;
     const top = L.bandTop(w) - sy, bot = top + L.BH;
     if (bot < VTz - 40 * u || top > VBz + 80 * u) continue;
     const opening = w === gateW, gs = opening && G.mapGate.t0 != null ? G.t - G.mapGate.t0 : -1, locked = !envOpen(w) || opening;
-    if (locked) MS.drawFog(ctx, L, w, sy, t, calm, gs < 0 ? 0 : ss01((gs - 0.45) / 0.95)); // opening: the fog rolls away upward
+    if (locked && w > cloudF) continue; // (a gate under the clouds: not shown; 2026-12-18 the clouds replace the old fog)
+    const gA = locked && w === cloudF && cloudL.w >= 0 ? ss01(cloudL.k * 1.4 - 0.25) : 1; // (the next gate comes out as the clouds part)
+    if (gA <= 0.01) continue;
+    ctx.globalAlpha = gaBase * gA;
     // the world sign at its foot: number and name on a wooden board (opening: it drops in once the gate has swung open)
     const sp = MS.signSpot(L, w), name = WORLDS[w] || '', ns = 15 * u, sk = opening ? clamp((gs - 0.85) / 0.5, 0, 1) : locked ? 0 : 1;
     const syy = sp.y - sy - (calm ? 0 : (1 - sk) * (1 - sk) * 60 * u);
@@ -19135,6 +19217,7 @@ function drawLevels0() {
       }
     }
   }
+  ctx.globalAlpha = gaBase;
   // 0.8.21 gates821: the mid gates, a small star arch across the road before a world's 4th level: its missing stars as
   // empty slots on the crown, the board beside it (a star, have / need, a thin bar: the world gate's), the coin button under
   // it only when it may be bought (the gate he stands at, not in the early days)
@@ -19234,7 +19317,7 @@ function drawLevels0() {
   const HB = Math.max(46 * u, 48); // (lint819: the header's buttons a thumb's size on a small screen: back 48, the row 46)
   ui.button('back', '', X0, Y0, HB, HB, { kind: 'hud', icon: ICON.left, iconS: 1.3, round: 15 * u });
   const remB = remChipOn() ? HB + 8 * u : 0; if (remB) drawRemChip(X0 + HB + 8 * u, Y0, HB); // 0.8.17: reminders are off: the bell with a slash, beside back
-  const starTxt = `${totalStars} / ${LEVELS.length * 3 + SQ.SIDE_MAX}`, stw = ui.measure(starTxt, 17 * u); // (0.8.17: the side quests' bonus stars count too)
+  const starTxt = `${totalStars}`, stw = ui.measure(starTxt, 17 * u); // (0.8.17: the side quests' bonus stars count too)
   const chipW = 9 * u + 22 * u + 4 * u + stw + 12 * u, chipX = X1 - chipW;
   ui.glass(chipX, hy - 18 * u, chipW, 36 * u); ui.record({ x: chipX, y: hy - 18 * u, w: chipW, h: 36 * u }, 'levels:chip', 'levels:stars'); // (the chip itself: the header row's right end)
   drawStar(ctx, chipX + 9 * u + 11 * u, hy, 9.5 * u, true);
@@ -21070,7 +21153,7 @@ async function boot() {
 }
 
 // test hook (used by the QA bot and screenshot tools); compiled out of release builds
-if (DEV || PHONE_LAB) window.__egg = { MZ, shareCard,
+if (DEV || PHONE_LAB) window.__egg = { MZ, shareCard, mapSpot: () => { const L = mapLayoutNow(), sp = curSpot(L); return { sp, nb: landNb(L), top: [0, 1, 2].map((w) => L.bandTop(w)), BH: L.BH, FOOT: L.FOOT, z: mapRestZoom(L, sp.w), H: H_ }; },
   gset: () => { if (!G.gset) return null; const R = gsetTray(), sim = G.sim; return { phase: G.gset.phase, slots: [0, 1, 2].map((i) => R.slot(i)), go: R.go, spots: gsetSpots(sim, -1).map((q) => ({ ...q, s: toScreen(q.x, q.y) })), towers: sim.rogues.filter((T) => T.ours).map((T) => ({ id: T.id, off: !!T.off, ring: T.ring, s: T.off ? null : toScreen(towerAt(sim, T).x, towerAt(sim, T).y) })) }; }, // 2026-12-14 QA: the guards' placement
   diag, rec: REC, gotIap: (sku) => gotIap(sku),
   howto: { drawHowTo, howToPlan, chickPlan, BASIC: HOWTO_BASIC, ROOSTER: HOWTO_ROOSTER, rooster: (c, x, y, s) => allyIcon(c, x, y, s) },

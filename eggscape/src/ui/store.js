@@ -2383,17 +2383,30 @@ function cmpCell(sku) {
 const CMP_ROWS = [['outfits', 'Outfits'], ['eggs', 'Eggs'], ['chicks', 'Power chicks'], ['boosts', 'Boosts'], ['charges', 'Chick Charges'], ['coins', 'Coins'], ['noads', 'No ad breaks'], ['levels', 'All levels'], ['value', 'You save']];
 export function drawCompare(ui, ctx, W, H, state) {
   const { wallet, t = 0 } = state, A = state.area || { x: 0, y: 0, w: W, h: H }, calm = ui.calm, T = calm ? 9 : state.enterT ?? 9;
-  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2c64cf'); bg.addColorStop(0.55, '#1a3f99'); bg.addColorStop(1, '#0e2460');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-  const P = ui.pageBox(Math.min(A.w - 2 * 16 * ui.u, 760 * ui.u), A), s = P.s;
+  // 2026-12-18 (mykee: "rather than showing the blue background"): the home's own scene (the hen's outfit paints it, as on the
+  // home page; main.js state.back), and each pack its own card, roomier and a little wider
+  if (state.back) state.back(); else { const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#9c0a2c'); bg.addColorStop(1, '#3a0614'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); }
+  const P = ui.pageBox(Math.min(A.w - 2 * 10 * ui.u, 780 * ui.u), A), s = P.s;
   ui.pageHeader(P, { back: 'cmp:back', title: 'Compare packs', color: '#e8a020', tag: 'cmp:title' });
   const x = P.x, w = P.w, bottom = A.y + A.h - 14 * s;
-  const labW = Math.min(124 * s, w * 0.3), colW = (w - labW) / 3, btnH = Math.max(44, 54 * s), avail = bottom - (P.bottom + 22 * s) - btnH - 14 * s;
+  const labW = Math.min(116 * s, w * 0.27), colW = (w - labW) / 3, btnH = Math.max(44, 54 * s), avail = bottom - (P.bottom + 22 * s) - btnH - 14 * s;
   // the rows take what they need (up to 60), the heads (the packs' hens) the rest, up to 220; what is still left goes above and below
   const rowH = Math.max(22 * s, Math.min(62 * s, (avail - Math.min(150 * s, avail * 0.3)) / CMP_ROWS.length)), headH = Math.max(64 * s, Math.min(colW * 1.3 + 40 * s, avail - rowH * CMP_ROWS.length));
   const top = P.bottom + 22 * s + Math.max(0, (avail - headH - rowH * CMP_ROWS.length) / 2);
   const bodyY = top + headH, tableH = headH + rowH * CMP_ROWS.length, cells = CMP_SKUS.map(cmpCell);
   const ci = 2, cx0 = (i) => x + labW + i * colW, fade = (d) => (calm ? 1 : clamp01((T - d) / 0.25));
+  { // the words' column on a dark glass panel, the two other packs on ruby velvet cards of their own (the Coop's is gold, below)
+    const k = fade(0.05), gy = top - 4 * s, gh = tableH + 16 * s + btnH + 8 * s;
+    ctx.save(); ctx.globalAlpha *= k;
+    ui.roundRect(x - 2 * s, bodyY - 6 * s, labW - 2 * s, rowH * CMP_ROWS.length + 12 * s, 14 * s); ctx.fillStyle = 'rgba(74,14,22,0.78)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(255,210,120,0.45)'; ctx.stroke();
+    for (let i = 0; i < 3; i++) { if (i === ci) continue;
+      const gx = cx0(i) + 3 * s, gw = colW - 6 * s, gg = ctx.createLinearGradient(0, gy, 0, gy + gh); gg.addColorStop(0, '#e0264e'); gg.addColorStop(0.45, '#b5153a'); gg.addColorStop(1, '#6e0820');
+      ctx.save(); ctx.shadowColor = 'rgba(40,0,10,0.45)'; ctx.shadowBlur = 10 * s; ctx.shadowOffsetY = 4 * s; ui.roundRect(gx, gy, gw, gh, 18 * s); ctx.fillStyle = gg; ctx.fill(); ctx.restore();
+      ctx.save(); ui.roundRect(gx, gy, gw, gh, 18 * s); ctx.clip(); const sh = ctx.createLinearGradient(0, gy, 0, gy + headH); sh.addColorStop(0, 'rgba(255,255,255,0.22)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sh; ctx.fillRect(gx, gy, gw, headH); ctx.restore();
+      ui.roundRect(gx, gy, gw, gh, 18 * s); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#ffc23a'; ctx.stroke();
+    }
+    ctx.restore();
+  }
   // the Coop's column, lit gold from its tag to its button
   { const gx = cx0(ci) + 3 * s, gy = top - 4 * s, gw = colW - 6 * s, gh = tableH + 16 * s + btnH + 8 * s, k = fade(0.15);
     ctx.save(); ctx.globalAlpha *= k; ui.roundRect(gx, gy, gw, gh, 18 * s); const gg = ctx.createLinearGradient(0, gy, 0, gy + gh); gg.addColorStop(0, '#ffd85e'); gg.addColorStop(0.5, '#ffc23a'); gg.addColorStop(1, '#f39b1d'); ctx.fillStyle = gg; ctx.fill();
@@ -2411,7 +2424,7 @@ export function drawCompare(ui, ctx, W, H, state) {
     }
     ctx.restore(); }
   // the stripes behind the rows
-  CMP_ROWS.forEach((r, j) => { if (j % 2) return; ctx.save(); ctx.globalAlpha *= fade(0.1); ctx.fillStyle = 'rgba(255,255,255,0.06)'; ui.roundRect(x, bodyY + j * rowH, w, rowH, 8 * s); ctx.fill(); ctx.restore(); });
+  CMP_ROWS.forEach((r, j) => { if (j % 2) return; ctx.save(); ctx.globalAlpha *= fade(0.1); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ui.roundRect(x, bodyY + j * rowH, w, rowH, 8 * s); ctx.fill(); ctx.restore(); });
   // the heads: each pack's hens (the Coop's eggs orbit) and its name
   CMP_SKUS.forEach((sku, i) => {
     const cx = cx0(i) + colW / 2, d = 0.1 + i * 0.08, k = calm ? 1 : backOut((T - d) / 0.4); if (k <= 0) return;
@@ -2419,7 +2432,7 @@ export function drawCompare(ui, ctx, W, H, state) {
     const art = sku === 'eggscape_collector' ? COOP_HERO[sku] : FEAT_ART[sku], ah = headH - 40 * s, one = { starter_nest: 'cocoa', eggscape_premium: 'golden', eggscape_collector: 'royal' }[sku];
     drawCoopHero(ctx, { hens: [one], eggs: art.eggs.slice(0, 3), chicks: [] }, cx, top + 10 * s + ah / 2, colW * 1.6, ah, t + i, T - d, calm, 'cmp' + i); // (one hen a column, large, her eggs circling)
     const nz = Math.min(16 * s, ...CMP_SKUS.map((k2) => (16 * s * (colW - 10 * s)) / Math.max(1, ui.measure(IAP[k2].name, 16 * s)))); // (one size for the three names)
-    ui.text(IAP[sku].name, cx, top + headH - 16 * s, { size: nz, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: '#0e2460', strokeW: 3.5 * s, tag: 'cmp:name:' + sku });
+    ui.text(IAP[sku].name, cx, top + headH - 16 * s, { size: nz, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: '#4a0a16', strokeW: 3.5 * s, tag: 'cmp:name:' + sku });
     ctx.restore();
   });
   featTag(ui, ctx, 'BEST VALUE', cx0(ci) + colW / 2, top - 4 * s, s * 0.8, '#e8402e', 'cmp:best');
@@ -2427,13 +2440,13 @@ export function drawCompare(ui, ctx, W, H, state) {
   CMP_ROWS.forEach(([key, label], j) => {
     const ry = bodyY + j * rowH, cy = ry + rowH / 2, q = fade(0.25 + j * 0.04); if (q <= 0) return;
     ctx.save(); ctx.globalAlpha *= q;
-    ui.text(label, x + 8 * s, cy, { size: Math.min(15.5 * s, rowH * 0.36), maxW: labW - 12 * s, color: '#ffe9c0', tag: 'cmp:lab:' + key });
+    ui.text(label, x + 8 * s, cy, { size: Math.min(15.5 * s, rowH * 0.5), maxW: labW - 14 * s, color: '#fff', stroke: '#3a0c04', strokeW: 3 * s, tag: 'cmp:lab:' + key });
     cells.forEach((C, i) => {
-      const cx = cx0(i) + colW / 2, v = C[key], gold = i === ci, fs = Math.min(19 * s, rowH * 0.42);
+      const cx = cx0(i) + colW / 2, v = C[key], gold = i === ci, fs = Math.min(19 * s, rowH * 0.55); // (a short landscape page: the rows' words as big as the row allows)
       if (key === 'outfits' || key === 'eggs' || key === 'chicks') {
         const all = v.n >= v.of, str = !v.n ? '—' : all ? 'ALL ' + v.n : String(v.n), bw = colW * 0.62, bh = 6 * s, by = cy + rowH * 0.22;
         ui.text(str, cx, cy - (v.n ? rowH * 0.1 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: all || gold ? '#7a3a00' : null, strokeW: all || gold ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
-        if (v.n) { ctx.save(); ui.roundRect(cx - bw / 2, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill(); const f = calm ? v.n / v.of : (v.n / v.of) * outCubic((T - 0.4 - j * 0.04) / 0.6); if (f > 0) { ui.roundRect(cx - bw / 2, by, Math.max(bh, bw * f), bh, bh / 2); ctx.fillStyle = gold ? '#fff' : all ? '#ffcf3a' : '#6fc0ff'; ctx.fill(); } ctx.restore(); }
+        if (v.n) { ctx.save(); ui.roundRect(cx - bw / 2, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill(); const f = calm ? v.n / v.of : (v.n / v.of) * outCubic((T - 0.4 - j * 0.04) / 0.6); if (f > 0) { ui.roundRect(cx - bw / 2, by, Math.max(bh, bw * f), bh, bh / 2); ctx.fillStyle = gold ? '#fff' : all ? '#ffcf3a' : '#ffe39a'; ctx.fill(); } ctx.restore(); }
       } else if (key === 'noads' || key === 'levels') {
         if (v) featCheck(ctx, cx, cy, Math.min(11 * s, rowH * 0.28));
         else { ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round'; const r = Math.min(7 * s, rowH * 0.18); ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke(); ctx.restore(); }
@@ -2444,7 +2457,7 @@ export function drawCompare(ui, ctx, W, H, state) {
       } else if (key === 'charges') {
         const two = !!C.daily && !!v;
         if (v || C.daily) ui.text(v || C.daily, cx, cy - (two ? rowH * 0.14 : 0), { size: fs, align: 'center', maxW: colW - 8 * s, color: '#fff', stroke: gold ? '#7a3a00' : null, strokeW: gold ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
-        if (two) ui.text(C.daily, cx, cy + rowH * 0.24, { size: fs * 0.72, align: 'center', maxW: colW - 8 * s, color: gold ? '#6b3000' : '#cfe4ff', tag: 'cmp:daily:' + i });
+        if (two) ui.text(C.daily, cx, cy + rowH * 0.24, { size: fs * 0.72, align: 'center', maxW: colW - 8 * s, color: gold ? '#6b3000' : '#ffe39a', tag: 'cmp:daily:' + i });
         if (!v && !C.daily) ui.text('—', cx, cy, { size: fs, align: 'center', color: 'rgba(255,255,255,0.5)', tag: 'cmp:' + key + ':' + i });
       } else ui.text(v || '—', cx, cy, { size: fs, align: 'center', maxW: colW - 8 * s, color: !v ? 'rgba(255,255,255,0.5)' : '#fff', stroke: v && gold ? '#7a3a00' : null, strokeW: v && gold ? 3 * s : 0, tag: 'cmp:' + key + ':' + i });
     });

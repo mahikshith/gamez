@@ -605,9 +605,12 @@ function joinItem(c, kind, x, y, s, r, u, lo, up) {
 // screen's column (0, the picture it always was) and the side room on the right (1). A side tile is only painted once the
 // camera looks there. Each is the same painting (the whole band, clipped to the tile), so what stands across an edge is
 // whole on both sides: no seam, nothing cut.
+// 2026-12-18 the shut worlds' clouds (render/mapclouds.js): worlds from HIDE.from up lie wholly under cloud (and the sky
+// above the map, HIDE.sky): their land is neither drawn nor painted nor prefetched; main.js keeps it in step (mapHideSync)
+export const HIDE = { from: 99, sky: false, cut: null }; // (cut: map y above which the last drawn world's land is under the cloud sea)
 let TILE_FR = 0; // drawLand's frame count: a tile drawn this frame is never the one given back
 const TILE_Q = [1, 0.7, 0.5]; // the sharpnesses a tile is kept at
-export const tileQ = (Z) => (Z >= 0.85 ? 1 : Z >= 0.62 ? 0.7 : 0.5);
+export const tileQ = (Z) => (Z >= 0.8 ? 1 : Z >= 0.62 ? 0.7 : 0.5); // (2026-12-18: 0.8, so a world's resting zoom (0.84) lands on the sharp tiles the map already holds, never a fresh sharpness to paint as the camera arrives)
 export const TILE_LOG = { paints: 0, blits: 0, full: 0 }; // (counters for the tools: tiles painted, tiles scaled from a sharper one)
 let TILE_PAINTS = 0; // tiles painted this frame (2026-12-10: at most one a frame while another picture of it can stand in)
 const tileX = (L, part) => (part < 0 ? [L.x0, 0] : part > 0 ? [L.W, L.x1] : [0, L.W]);
@@ -630,12 +633,13 @@ const tileH = (L, w) => L.BH + (EDGE + HEAD) * L.u + (w === 0 ? L.FOOT || 0 : 0)
 // more than the cap: each prefetch paint gave back a tile the next one wanted, so a tile was painted every fifth
 // frame for as long as the map stayed open (0.34 s each on his phone: the map ran at 2 to 3 frames a second).
 // Now a wish list bigger than the budget is simply cut short: once nothing fits, the prefetch stops.
-const TILE_CAP = 14e6, TILE_STALE = 90;
+const TILE_CAP = 16e6, TILE_STALE = 90; // (2026-12-18: 16e6, was 14e6: her world sharp + the world above it sharp + both soft for the overview = 14.7e6 on a 2x phone, so the arrival tour painted the upper world's tiles as it landed (his recording: 233, 148, 115 ms frames). 64 MB of pictures at most)
 function cachePx() { let px = 0; for (const e of cache.values()) px += e.canvas.width * e.canvas.height; return px; }
 function tilePx(L, w, part, q, DPR) { const [tx0, tx1] = tileX(L, part), d = (part ? Math.min(DPR, 2) : Math.min(DPR, 2.5)) * q; return Math.ceil((tx1 - tx0 + 2 * BLEED) * d) * Math.ceil(tileH(L, w) * d); }
 // a prefetch: touch what it wants and holds, then paint the first wanted tile it lacks if it fits the budget
 function prefetch(L, want, DPR) {
   let miss = null;
+  want = want.filter(([w]) => w < HIDE.from);
   for (const [w, part, q] of want) { const e = cache.get(w + ':' + part + ':' + q); if (e) e.fr = Math.max(e.fr, TILE_FR - 1); else if (!miss) miss = [w, part, q]; }
   if (!miss) return false;
   const [w, part, q] = miss, need = tilePx(L, w, part, q, DPR);
@@ -712,15 +716,18 @@ export function drawLand(ctx, L, sy, vt, vb, DPR, vx0 = 0, vx1 = L.W, Z = 1, mov
   const q = tileQ(Z);
   // the beyond (0.8.25): a dawn sky over World 10, the far islands half seen in it
   if (-sy > vt) { ctx.fillStyle = '#dfe7ef'; ctx.fillRect(X0, vt, XW, -sy - vt + 1); } // (over the map's very top: the mist goes on)
-  if (L.TOP + EDGE * u - sy > vt) { const bc = beyondCanvas(L, DPR); if (bc) ctx.drawImage(bc, X0, -sy, XW, L.TOP + EDGE * u); }
+  if (L.TOP + EDGE * u - sy > vt && !HIDE.sky) { const bc = beyondCanvas(L, DPR); if (bc) ctx.drawImage(bc, X0, -sy, XW, L.TOP + EDGE * u); }
   for (let w = L.nw - 1; w >= 0; w--) {
     const th = tileH(L, w), top = L.bandTop(w) - (EDGE + HEAD) * u - sy, bot = top + th;
-    if (bot < vt - 4 || top > vb + 4) continue;
+    if (bot < vt - 4 || top > vb + 4 || w >= HIDE.from) continue;
     for (const part of [-1, 0, 1]) {
       const [tx0, tx1] = tileX(L, part);
       if (tx1 - tx0 <= 0 || tx1 <= vx0 + 0.5 || tx0 >= vx1 - 0.5) continue; // (2026-12-14, mykee on 0.8.34: the map lagged from level 17: a side room's tile was drawn whole for the 3 px of its bleed that showed, three more full pictures a frame; its bleed only covers the column's own edge, which the column's tile paints anyway)
+      const cy = w === HIDE.from - 1 && HIDE.cut != null ? clamp(HIDE.cut - sy - top, 0, th) : 0; // (2026-12-18: under the cloud sea: only the part below it)
+      if (cy >= th - 0.5 || top + cy > vb + 4) continue;
       const cv = bandCanvas(L, w, DPR, part, q, moving ? 'move' : true);
-      if (cv) ctx.drawImage(cv, tx0 - BLEED, top, tx1 - tx0 + 2 * BLEED, th); // (its bleed lies over the neighbour's edge)
+      if (cv && cy > 0) { const k = cv.height / th; ctx.drawImage(cv, 0, cy * k, cv.width, cv.height - cy * k, tx0 - BLEED, top + cy, tx1 - tx0 + 2 * BLEED, th - cy); }
+      else if (cv) ctx.drawImage(cv, tx0 - BLEED, top, tx1 - tx0 + 2 * BLEED, th); // (its bleed lies over the neighbour's edge)
     }
   }
   // under World 1's foot (only ever seen past the camera's reach): the farm's grass
@@ -1122,11 +1129,11 @@ export function drawCast(ctx, L, sy, vt, vb, t, calm, DPR = 1, o = {}) {
   CAST_FR++;
   if (hold) castHoldAt = now; else if (!PERF.low && CASTC.size && now - castHoldAt > 3) { for (const [w, e] of CASTC) { freeCanvas(e.cv); CASTC.delete(w); } } // (still for a while: the pictures go back to the phone)
   L.t = t; L.calm = calm; // (the beyond's land is drawn before the cast: it takes the cast's clock from here, a frame late)
-  if (L.TOP + 60 * L.u - sy > vt) BEY.drawBeyond(ctx, L, sy, vt, vb, t, calm, o.fin || null, (x, y, num) => drawStop(ctx, L, x, y, 'far', { w: L.nw - 1, num, stars: 0, boss: false, DPR }));
+  if (L.TOP + 60 * L.u - sy > vt && !HIDE.sky) BEY.drawBeyond(ctx, L, sy, vt, vb, t, calm, o.fin || null, (x, y, num) => drawStop(ctx, L, x, y, 'far', { w: L.nw - 1, num, stars: 0, boss: false, DPR }));
   for (let w = 0; w < L.nw; w++) {
     const top = L.bandTop(w) - 120 * L.u - sy, bot = L.bandTop(w) + L.BH + 40 * L.u - sy;
-    if (bot < vt || top > vb) continue;
-    if (hold) { castCached(ctx, L, w, sy, t, calm, Math.min(DPR, 2), true, o.vx0, o.vx1); continue; }
+    if (bot < vt || top > vb || w >= HIDE.from) continue;
+    if (hold) { castCached(ctx, L, w, sy, t, calm, Math.min(DPR, 2), true, o.vx0, o.vx1, !!o.glide); continue; }
     if (PERF.low && typeof document !== 'undefined') { castCached(ctx, L, w, sy, t, calm, DPR, false, o.vx0, o.vx1); continue; }
     castBand(ctx, L, w, sy, t, calm, vt, vb);
   }
@@ -1188,7 +1195,10 @@ const CASTC = new Map();
 // 2026-12-11 (mykee on 0.8.29: "the moving animals cut off at that line"): the picture used to span the screen's column
 // only, so a creature in a side room, or walking across the column's edge, was cut there. It spans what the view shows
 // (vx0..vx1, map x, in steps so a pan does not remake it every frame), at fewer pixels when that is wider than the column
-function castCached(ctx, L, w, sy, t, calm, DPR, hold = false, vx0 = 0, vx1 = L.W) {
+// 2026-12-18 (mykee on 0.8.40: the arrival tour's glide stuttered): glide: the tour's camera glide (under two seconds). Each
+// band's strip, painted in the overview's hold over the whole ground, is kept as it is until the camera lands: a strip
+// painted mid-glide (twelve a second, up to four bands) was a frame's worth of drawing every other frame on his phone
+function castCached(ctx, L, w, sy, t, calm, DPR, hold = false, vx0 = 0, vx1 = L.W, glide = false) {
   const u = L.u, y0 = L.bandTop(w) - 120 * u, h = L.BH + 160 * u, st = 64 * u;
   const cx0 = Math.max(L.x0 ?? 0, Math.floor((Math.min(vx0, 0) - 60 * u) / st) * st), cx1 = Math.min(L.x1 ?? L.W, Math.ceil((Math.max(vx1, L.W) + 60 * u) / st) * st), CW = cx1 - cx0;
   const d = DPR * Math.min(1, Math.sqrt((L.W * 1.3) / CW)), key = `${cx0.toFixed(0)}x${CW.toFixed(0)}x${h.toFixed(1)}x${d.toFixed(2)}`; // (no more pixels than 1.3 columns' worth)
@@ -1202,7 +1212,7 @@ function castCached(ctx, L, w, sy, t, calm, DPR, hold = false, vx0 = 0, vx1 = L.
   // view narrows, so each band's strip changed its span every few frames and was painted again then, besides its twelve
   // a second, two or three bands in the same frame now and then: the stutter. Now at most ONE strip is painted a frame
   // (CAST_ONE); a strip waiting its turn is still drawn, where it was painted, from its own last span
-  const due = E.t < 0 || E.key !== key || t - E.t >= 1 / 12 || t < E.t;
+  const due = E.t < 0 || (!glide && (E.key !== key || t - E.t >= 1 / 12 || t < E.t));
   if (due && (E.t < 0 || CAST_ONE.fr !== CAST_FR)) { // (twelve times a second, held or not: 0.8.24, the cast lives on while the map moves)
     CAST_ONE.fr = CAST_FR;
     const cv = E.cv; if (cv.width < pw || cv.height < ph || cv.width * cv.height > pw * ph * 2.2) { cv.width = pw; cv.height = ph; }
