@@ -60,15 +60,15 @@ import java.util.Set;
  * the page could not take (not loaded yet, a crash) stays unconsumed and is granted by the next restore(), which runs
  * on every billing connect and every game start. PENDING purchases are never granted until Play reports them PURCHASED.
  *
- * The ad unit ids below are Google's public TEST ids (they always fill with a test ad and never pay). Before a store
- * release: replace APP_ID in AndroidManifest.xml and the two unit ids with the real ones from the AdMob console, and
+ * Ad ids come from app/build.gradle: Google's public TEST ids (always fill, never pay) in every tester APK, the real
+ * Okey Yolkey ids only in the store build (gradle -PstoreAds). Before a store release also
  * create every product in CONSUMABLE / ONE_TIME in the Play Console (one-time products, the ids exactly as below).
  */
 public class Monetization {
-    static final String REWARDED_UNIT = "ca-app-pub-3940256099942544/5224354917"; // TEST id
+    static final String REWARDED_UNIT = BuildConfig.AD_REWARDED; // real only with -PstoreAds
     // 2026-12-15 (mykee 13:46): the bonus break, a rewarded interstitial (the game shows its own intro card with No thanks first)
     static final String REWARDED_INTER_UNIT = "ca-app-pub-3940256099942544/5354046379"; // TEST id
-    static final String INTERSTITIAL_UNIT = "ca-app-pub-3940256099942544/8691691433"; // TEST id: Google's VIDEO interstitial (2026-12-15: the still-picture test id 1033173712 made every break look like a banner; the real unit: AdMob ad type Video)
+    static final String INTERSTITIAL_UNIT = BuildConfig.AD_INTERSTITIAL; // real only with -PstoreAds; test = Google's VIDEO interstitial (2026-12-15: the still-picture test id 1033173712 made every break look like a banner; the real unit: AdMob ad type Video)
     static final String PREMIUM_SKU = "eggscape_premium";
     /** bought again and again: consumed after the grant (keep in sync with IAP in src/economy.js) */
     static final Set<String> CONSUMABLE = new HashSet<>(Arrays.asList(

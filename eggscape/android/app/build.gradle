@@ -13,7 +13,15 @@ android {
         // -Punlocked: the separate everything-unlocked test app; it installs beside the normal one under its own id and name
         if (project.hasProperty('unlocked')) { applicationIdSuffix '.unlocked'; versionNameSuffix '-unlocked' }
         resValue 'string', 'app_label', project.hasProperty('unlocked') ? 'Okey Yolkey UNLOCKED' : 'Okey Yolkey'
+        // 2026-12-18 AdMob: -PstoreAds = the REAL ad ids (Play Store build only). Every tester APK (no flag) keeps
+        // Google's public TEST ids, so nobody taps a real ad in their own build (AdMob bans that).
+        def storeAds = project.hasProperty('storeAds')
+        manifestPlaceholders = [admobAppId: storeAds ? 'ca-app-pub-1216291375436590~5188533756' : 'ca-app-pub-3940256099942544~3347511713']
+        buildConfigField 'String', 'AD_REWARDED', storeAds ? '"ca-app-pub-1216291375436590/1084482260"' : '"ca-app-pub-3940256099942544/5224354917"'
+        buildConfigField 'String', 'AD_INTERSTITIAL', storeAds ? '"ca-app-pub-1216291375436590/6856838641"' : '"ca-app-pub-3940256099942544/8691691433"'
+        buildConfigField 'boolean', 'STORE_ADS', storeAds ? 'true' : 'false'
     }
+    buildFeatures { buildConfig true }
     // throwaway proof key kept in the repo so every proof build installs over the last one; NOT for store releases
     signingConfigs { proof { storeFile rootProject.file('proof.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
     buildTypes { debug { debuggable true; signingConfig signingConfigs.proof } }
