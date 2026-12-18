@@ -17,8 +17,9 @@ const hx = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, k) => { const A = hx(a), B = hx(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 
 // a world's cloud colours, from its own ground and hills: light (sunlit tops), body, shade (undersides), deep (high up)
-const TONE = {}; // (a few worlds are nudged so their clouds read as that place: ash over the Volcano, storm over the Peaks)
-const NUDGE = { 4: ['#c9a49a', '#8a5a50'], 5: ['#c7ccd6', '#6c7486'], 6: ['#c2b8a0', '#6a5a46'], 3: ['#cdbfe6', '#6c5aa0'], 9: ['#c9c3dc', '#5e5880'] };
+const TONE = {}; // (a few worlds are nudged so their clouds read as that place: ash over the Volcano, storm over the Peaks, snow-cloud grey
+// over the Frozen Lake, whose white hills made a pure white sheet that read as an empty screen)
+const NUDGE = { 2: ['#dde3ea', '#7a8799'], 4: ['#c9a49a', '#8a5a50'], 5: ['#c7ccd6', '#6c7486'], 6: ['#c2b8a0', '#6a5a46'], 3: ['#cdbfe6', '#6c5aa0'], 9: ['#c9c3dc', '#5e5880'] };
 function tone(w) {
   if (TONE[w]) return TONE[w];
   const k = WORLD_LOOK[w] || WORLD_LOOK[1], n = NUDGE[w];
@@ -136,7 +137,8 @@ export function drawCloudCover(ctx, L, sy, vt, vb, t, calm, first, liftW = -1, l
   if (first < 0 || first >= L.nw) { if (liftW < 0) return; }
   const u = L.u, X0 = Math.max(L.x0, vx0 - 8 * u), X1 = Math.min(L.x1, vx1 + 8 * u), cx = (L.x0 + L.x1) / 2, s = Math.min(2, DPR) * u * 0.75;
   const lo = liftW >= 0 ? liftW : first, tt = calm ? 0 : t;
-  for (let w = L.nw - 1; w >= lo; w--) {
+  for (let w = lo; w < L.nw; w++) { // (nearest world first: each world's front billows then hang over the top of the sheet below
+    // them, so no straight seam shows where one world's clouds meet the next; 2026-12-18)
     if (w < first && w !== liftW) continue;
     const E = cloudEdge(L, w) - sy, top = w === L.nw - 1 ? Math.min(vt, -sy) - 40 * u : cloudEdge(L, w + 1) - sy - 150 * u; // (each world's body fades in over the edge of the one above)
     const fy = E - (FB + 66) * u; // the front's top (its billows' undersides reach the edge): the body runs from here up
@@ -154,10 +156,10 @@ export function drawCloudCover(ctx, L, sy, vt, vb, t, calm, first, liftW = -1, l
       if (w !== L.nw - 1) { const fz = Math.min(150 * u, bb - top), g = ctx.createLinearGradient(0, top, 0, top + fz); const T = tone(w); g.addColorStop(0, T.deep + '00'); g.addColorStop(1, T.deep); ctx.fillStyle = g; ctx.fillRect(X0, Math.max(top, vt - 4 * u), X1 - X0, Math.max(0, top + fz - Math.max(top, vt - 4 * u))); if (!under) ctx.drawImage(bs, 0, 0, 2, 128, X0, top + fz, X1 - X0, Math.max(1, bb - top - fz)); }
       else if (!under) ctx.drawImage(bs, 0, 0, 2, 128, X0, bt, X1 - X0, bb - bt);
     }
-    // the cloud sea over the body, drifting slowly; parting, its tiles slide out to their sides
+    // the cloud sea over the body, drifting slowly (from its very top: the world above's billows hang over it, no strip between); parting, its tiles slide out to their sides
     const sea = seaSprite(w, s);
     if (sea && bodyA > 0.01) {
-      const tw = SW * u, th = SH * u, y0 = Math.max(w === L.nw - 1 ? bt : top + Math.min(150 * u, bb - top), vt - th), y1 = fy + (FB - 10) * u, ox = ((tt * 3 * u) % tw + tw) % tw;
+      const tw = SW * u, th = SH * u, y0 = Math.max(w === L.nw - 1 ? bt : top, vt - th), y1 = fy + (FB - 10) * u, ox = ((tt * 3 * u) % tw + tw) % tw;
       if (y1 > y0) {
         // far from its edge the sea takes on the world's colour (depth): there the pre-tinted tile, near the edge the plain one
         // under a gradient into that colour; each part clipped to its own rows, so nothing is painted twice
