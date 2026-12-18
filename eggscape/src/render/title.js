@@ -63,7 +63,7 @@ export function drawEggFriend(ctx, x, y, h, o = {}) {
     for (let i = 0; i < 12; i++) { ctx.beginPath(); ctx.ellipse((R() - 0.5) * h * 0.7, (R() - 0.5) * h * 0.9, h * 0.025, h * 0.018, R() * 3, 0, TAU); ctx.fill(); }
     ctx.restore();
   }
-  ctx.lineWidth = Math.max(1.5, h * 0.05);
+  ctx.lineWidth = Math.max(1.5, h * (o.bold ? 0.1 : 0.05)); // (bold: the title's egg friends match its letters' thick outline)
   ctx.strokeStyle = LINE;
   eggPath(ctx, h);
   ctx.stroke();
@@ -145,33 +145,53 @@ function star(ctx, x, y, r, rot, col) {
 export const LOGO_LEAD = 0.96;
 export function logoLines(text) { return String(text).split('\n'); }
 const TF = (f) => `"${f}", "Fredoka", "Arial Rounded MT Bold", sans-serif`;
-//          face top   face bottom  extrusion  rim
-const CANDY = [['#ff6a5a', '#d81e2a', '#7a0a10', '#ffd24a'], ['#ffb24a', '#f06a0a', '#7a2e04', '#fff07a'], ['#9af05a', '#2fae1e', '#0e4a08', '#e8ff9a'], ['#ff7ad0', '#d61e8e', '#6a0a44', '#ffd0f0'], ['#c08aff', '#7a2ee0', '#360a6a', '#e8d0ff']];
+// 07:28 (mykee: "these don't look good at all, make the edges smooth and curvy and more funny, proper graphics"): round
+// bubbly fonts, puffy letters (a soft top light and a bottom shade inside each letter, a round shine, a thick soft
+// outline and a drop edge), and the game's own egg friends standing in for the O's, blinking and looking about.
+//            face top   face bottom  drop edge  outline
+const GUMMY = [['#ff7a6a', '#e0203a', '#8a0a1e', '#4a0610'], ['#ffc04a', '#f26a0a', '#8a3a04', '#4a1a04'], ['#a6f25a', '#36b41e', '#16600a', '#0a3006'], ['#ff8ad8', '#d8209a', '#7a0a52', '#40062a'], ['#c89aff', '#8238e8', '#40107a', '#200840']];
 export const LOOKS = {
-  candy: { font: TF('Titan One'), egg: true, sp: 0.02, pal: (i, li) => CANDY[(i + li * 2) % 5], sub: ['#ffffff', '#ffe0ec', '#7a0a30', '#ff4a8a'], spark: true },
-  sunny: { font: TF('Lilita One'), egg: (li) => li > 0, sp: 0.02, pal: () => ['#fff27a', '#ff9a12', '#8a3a04', '#ffffff'], sub: ['#ffffff', '#ffe9b0', '#8a3a04', '#ff9a12'], chick: true },
-  ruby: { font: TF('Luckiest Guy'), egg: true, sp: 0.03, pal: (i) => (i % 2 ? ['#ff4a6a', '#b00c34', '#5a0418', '#ffd24a'] : ['#ff5a4a', '#c8181e', '#5a0a04', '#ffd24a']), sub: ['#fff27a', '#ffb312', '#7a3a04', '#5a0418'], spark: true },
+  gummy: { font: TF('Modak'), wt: 400, base: 0.56, lead: 1.04, egg: true, sp: 0.05, pal: (i, li) => GUMMY[(i + li * 2) % 5], sub: ['#ffffff', '#ffd8ea', '#a01050', '#4a0626'], subFont: TF('Sniglet'), subWt: 800, spark: true },
+  yolk: { font: TF('Gluten'), wt: 800, base: 0.5, egg: true, sp: 0.05, pal: () => ['#ffe85a', '#ff9a12', '#a8460a', '#3a1606'], white: true, sub: ['#ffffff', '#fff0c0', '#a8460a', '#3a1606'], chick: true },
+  // 07:31 (mykee: "take references from the Subway Surfers logo, but don't make the edges sharp, make it suitable for our
+  // own game"): the two words stacked and rising to the right (a tilt, an italic lean, the lower word stepped right),
+  // chunky round letters, a yolk-yellow to orange face, a thick white rim, a deep dark-brown edge (never blue), the
+  // egg friends as the O's and a chick hatching on the top word.
+  surf: { font: TF('Sniglet'), wt: 800, base: 0.5, egg: true, sp: 0.03, lead: 1.0, tilt: -0.09, skew: -0.14, stagger: 0.22, pal: (i, li) => (li ? ['#ffd84a', '#ff7a0a', '#9a3404', '#2e1004'] : ['#fff36a', '#ffa812', '#a8460a', '#2e1004']), white: true, sub: ['#ffffff', '#ffe9b0', '#a8460a', '#2e1004'], subPal: [['#ff8ab0', '#e8206a', '#7a0a34', '#2e0414'], ['#ffc04a', '#f26a0a', '#8a3a04', '#2e1004'], ['#a6f25a', '#36b41e', '#16600a', '#0a2a04']], subFont: TF('Sniglet'), subWt: 800, chick: true, spark: true, runner: true },
+  bubble: { font: TF('Sniglet'), wt: 800, base: 0.5, egg: true, sp: 0.04, pal: (i) => [['#ff6a8a', '#d0104a', '#70061e', '#3a0410'], ['#ff9a5a', '#f0401e', '#7a1404', '#3a0a04'], ['#ffd84a', '#ff9a0a', '#8a4404', '#3a1a04']][i % 3], sub: ['#fff27a', '#ffb312', '#7a3a04', '#3a1a04'], spark: true },
 };
-export const LOGO_LOOK = 'candy';
+export const LOGO_LOOK = 'surf';
+const lookNow = (o = {}) => LOOKS[(typeof window !== 'undefined' && window.__logoLook) || o.look || LOGO_LOOK] || LOOKS.gummy;
+export const logoLead = (o) => lookNow(o).lead || LOGO_LEAD; // the line spacing of the look in use
 const SPR = new Map(); // sprite cache: look, letter, colours, size in device px
 function sprite(key, w, h, paint) {
   let c = SPR.get(key); if (c) return c;
   if (SPR.size > 160) SPR.clear();
   c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); paint(c.getContext('2d'), c.width, c.height); SPR.set(key, c); return c;
 }
-function letterSprite(ch, font, P, z) { // z: font size in device px
-  const W = z * 1.5, H = z * 1.7;
-  return sprite(`L|${ch}|${font}|${P.join()}|${Math.round(z)}`, W, H, (c, w, h) => {
-    const x = w / 2, y = h * 0.44; c.font = `${z}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    c.lineWidth = z * 0.2; c.strokeStyle = '#2a0e04';
-    for (let k = 8; k > 0; k--) c.strokeText(ch, x, y + k * z * 0.016); // the deep edge
-    c.strokeText(ch, x, y);
-    c.lineWidth = z * 0.09; c.strokeStyle = P[3]; c.strokeText(ch, x, y);
-    const g = c.createLinearGradient(0, y - z * 0.4, 0, y + z * 0.4); g.addColorStop(0, P[0]); g.addColorStop(1, P[1]); c.fillStyle = g; c.fillText(ch, x, y);
-    const o = document.createElement('canvas'); o.width = w; o.height = h; const q = o.getContext('2d'); // gloss over the top half, only on the face
-    q.font = c.font; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(ch, x, y); q.globalCompositeOperation = 'source-in';
-    const gg = q.createLinearGradient(0, y - z * 0.4, 0, y); gg.addColorStop(0, 'rgba(255,255,255,0.5)'); gg.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = gg; q.fillRect(0, 0, w, y - z * 0.02);
-    c.drawImage(o, 0, 0);
+// one puffy letter: drop edge, soft outline, (an egg-white band for the yolk look), the face, a top light, a bottom shade, a shine
+function letterSprite(ch, font, wt, P, z, white) {
+  const W = z * 1.6, H = z * 1.8;
+  return sprite(`L|${ch}|${font}|${wt}|${P.join()}|${Math.round(z)}|${white ? 1 : 0}`, W, H, (c, w, h) => {
+    const x = w / 2, y = h * 0.46, F = `${wt} ${z}px ${font}`, ol = z * (white ? 0.3 : 0.17);
+    c.font = F; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineCap = 'round';
+    c.lineWidth = ol; c.strokeStyle = P[3]; c.fillStyle = P[3];
+    c.strokeText(ch, x, y + z * 0.09); c.fillText(ch, x, y + z * 0.09); // the drop edge: the outline's colour, lower
+    c.strokeStyle = P[2]; c.strokeText(ch, x, y + z * 0.06); // ...its lit side
+    c.strokeStyle = P[3]; c.strokeText(ch, x, y);
+    if (white) { c.lineWidth = ol * 0.62; const gw = c.createLinearGradient(0, y - z * 0.5, 0, y + z * 0.5); gw.addColorStop(0, '#ffffff'); gw.addColorStop(1, '#e6ecf4'); c.strokeStyle = gw; c.strokeText(ch, x, y); }
+    const face = document.createElement('canvas'); face.width = w; face.height = h; const f = face.getContext('2d');
+    f.font = F; f.textAlign = 'center'; f.textBaseline = 'middle';
+    const g = f.createLinearGradient(0, y - z * 0.42, 0, y + z * 0.42); g.addColorStop(0, P[0]); g.addColorStop(1, P[1]); f.fillStyle = g; f.fillText(ch, x, y);
+    const band = (dy, col, a) => { // the letter minus itself shifted: a crescent along the top (dy > 0) or the bottom (dy < 0)
+      const b = document.createElement('canvas'); b.width = w; b.height = h; const q = b.getContext('2d'); q.font = F; q.textAlign = 'center'; q.textBaseline = 'middle';
+      q.fillStyle = col; q.fillText(ch, x, y); q.globalCompositeOperation = 'destination-out'; q.fillText(ch, x, y + dy);
+      f.save(); f.globalAlpha = a; f.globalCompositeOperation = 'source-atop'; f.drawImage(b, 0, 0); f.restore();
+    };
+    band(z * 0.07, '#ffffff', 0.55); band(-z * 0.08, '#000000', 0.22);
+    f.save(); f.globalCompositeOperation = 'source-atop'; f.fillStyle = 'rgba(255,255,255,0.6)'; // a round shine, top left
+    f.beginPath(); f.ellipse(x - z * 0.12, y - z * 0.2, z * 0.11, z * 0.06, -0.6, 0, TAU); f.fill(); f.beginPath(); f.arc(x + z * 0.02, y - z * 0.27, z * 0.025, 0, TAU); f.fill(); f.restore();
+    c.drawImage(face, 0, 0);
   });
 }
 function eggSprite(z) { // a fried egg standing in for an O: wobbly white, a glossy yolk with a shine
@@ -198,19 +218,20 @@ function chickSprite(z) { // a chick hatching from half a shell (the sunny look,
 function sparkle(ctx, x, y, r, col) { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, rr = i % 2 ? r * 0.3 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = col; ctx.fill(); }
 // o.sub: the subtitle (one colour for every letter, no eggs); o.look: a LOOKS key; font: the fallback for the old callers
 export function drawLogo(ctx, text, cx, cy, size, t, enter, font, dress, o = {}) {
-  const L = LOOKS[o.look || LOGO_LOOK] || LOOKS.candy, F = L.font, sub = !!o.sub;
+  const L = LOOKS[(typeof window !== 'undefined' && window.__logoLook) || o.look || LOGO_LOOK] || LOOKS.gummy, sub = !!o.sub, F = sub && L.subFont ? L.subFont : L.font, WT = sub && L.subWt ? L.subWt : L.wt;
   const tr = ctx.getTransform(), dpr = Math.max(1, Math.min(4, Math.hypot(tr.a, tr.b) || 1)), z = size * dpr;
   ctx.save();
-  ctx.font = `${Math.round(size)}px ${F}`;
-  const lines = logoLines(text), n = lines.reduce((a, l) => a + [...l].length, 0), lead = size * LOGO_LEAD;
+  ctx.font = `${WT} ${Math.round(size)}px ${F}`;
+  const lines = logoLines(text), n = lines.reduce((a, l) => a + [...l].length, 0), lead = size * (L.lead || LOGO_LEAD);
   const eggOn = (li) => !sub && (typeof L.egg === 'function' ? L.egg(li) : L.egg);
   let wMax = 0, k = 0;
   const marks = [];
+  if (L.tilt || L.skew) { const q = sub ? 0.6 : 1; ctx.translate(cx, cy); ctx.rotate((L.tilt || 0) * q); ctx.transform(1, 0, (L.skew || 0) * q, 1, 0, 0); ctx.translate(-cx, -cy); } // the badge leans and rises to the right (the subtitle with it, a little less)
   lines.forEach((line, li) => {
-    const chars = [...line], egg = eggOn(li), ws = chars.map((c) => (c === ' ' ? size * 0.36 : c === 'O' && egg ? size * 0.82 : ctx.measureText(c).width) + size * L.sp);
+    const chars = [...line], egg = eggOn(li), ws = chars.map((c) => (c === ' ' ? size * 0.36 : c === 'O' && egg ? size * 0.72 : ctx.measureText(c).width) + size * L.sp);
     const total = ws.reduce((a, b) => a + b, 0), ly = cy + (li - (lines.length - 1) / 2) * lead;
     wMax = Math.max(wMax, total);
-    let x = cx - total / 2;
+    let x = cx - total / 2 + (!sub && L.stagger && lines.length > 1 ? (li ? 1 : -1) * size * L.stagger / 2 : 0) - (sub && L.runner ? size * 0.75 : 0); // (the lower word steps right; the subtitle makes room for its runner)
     chars.forEach((c, j) => {
       const i = k++, lx = x + ws[j] / 2;
       x += ws[j];
@@ -218,19 +239,28 @@ export function drawLogo(ctx, text, cx, cy, size, t, enter, font, dress, o = {})
       const p = (enter - i * 0.07) / 0.55;
       if (p <= 0) return;
       const drop = (1 - back(p)) * -size * 1.4;
-      const bob = Math.sin(t * 3.2 - i * 0.7) * size * 0.045;
+      const bob = sub && L.subPal ? -Math.max(0, Math.sin(t * 4.2 - i * 0.55)) * size * 0.16 : Math.sin(t * 3.2 - i * 0.7) * size * 0.045; // (the subtitle: a hop running along the words)
       const rot = Math.sin(t * 2.1 - i * 0.9) * 0.06 + (sub ? 0 : (i % 2 ? 0.05 : -0.05)); // (a toy-block tilt, alternating)
       ctx.save();
       ctx.translate(lx, ly + drop + bob);
       ctx.rotate(rot);
-      if (c === 'O' && egg) { const e = eggSprite(z); ctx.drawImage(e, -e.width / dpr / 2, -e.height / dpr / 2 + size * 0.02, e.width / dpr, e.height / dpr); }
-      else { const P = sub ? L.sub : L.pal(i, li), S = letterSprite(c, F, P, z); ctx.drawImage(S, -S.width / dpr / 2, -S.height / dpr * 0.44, S.width / dpr, S.height / dpr); }
+      if (c === 'O' && egg) { // an egg friend: blinks now and then, glances about, a squash on the beat
+        const ph = t * 0.9 + i * 1.7, bl = ((ph % 3.1) < 0.14) ? 1 : 0, eh = size * 0.92;
+        ctx.save(); ctx.lineWidth = size * 0.1; ctx.strokeStyle = '#3a1606'; ctx.translate(0, size * 0.42); drawEggFriend(ctx, 0, 0, eh, { kind: li ? 'golden' : 'classic', blink: bl, look: Math.sin(t * 0.7 + i) * 0.8, mouth: Math.sin(t * 1.3 + i) > 0.6 ? 'open' : 'smile', sq: Math.max(0, Math.sin(t * 3.2 - i * 0.7)) * 0.05, line: '#3a1606', bold: true }); ctx.restore(); }
+      else { const P = sub ? (L.subPal ? L.subPal[(i - (text.slice(0, j).split(' ').length - 1)) % L.subPal.length] : L.sub) : L.pal(i, li), S = letterSprite(c, F, WT, P, z, L.white && (!sub || !!L.subPal)); ctx.drawImage(S, -S.width / dpr / 2, -S.height / dpr * 0.46 - size * (L.base - 0.5) * (sub ? 0 : 1), S.width / dpr, S.height / dpr); }
       if (!sub && L.chick && li === 0 && j === chars.length - 1) { const C = chickSprite(z * 0.42); ctx.drawImage(C, -C.width / dpr / 2 + size * 0.05, -size * 0.5 - C.height / dpr * 0.8, C.width / dpr, C.height / dpr); }
       if (dress) dress(ctx, c, i, size, n); // the skin pack's dressing: a hat, snow, a crown
       ctx.restore();
       if (j === 0 || j === chars.length - 1) marks.push([lx, ly, j === 0 ? -1 : 1, li]);
     });
   });
+  if (sub && L.runner && enter > n * 0.07 + 0.3 && marks.length) { // an egg friend running after the words: hops, squashes on landing, puffs of dust
+    const m = marks[marks.length - 1], hop = Math.abs(Math.sin(t * 7)), ex = m[0] + size * 1.15, ey = m[1] + size * 0.5 - hop * size * 0.45;
+    ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let d = 0; d < 3; d++) { const ph = (t * 2.2 + d / 3) % 1; ctx.globalAlpha = 0.8 * (1 - ph); ctx.beginPath(); ctx.arc(ex - size * (0.5 + ph * 0.9), m[1] + size * 0.42 - ph * size * 0.1, size * (0.08 + ph * 0.1), 0, TAU); ctx.fill(); }
+    ctx.restore();
+    drawEggFriend(ctx, ex, ey, size * 1.05, { kind: 'classic', rot: 0.18 + Math.sin(t * 7) * 0.08, sq: hop < 0.15 ? 0.12 : -0.03, mouth: 'open', look: 1, bold: true });
+  }
   if (!sub && L.spark && enter > n * 0.07 + 0.4) { // two sparkles at the badge's corners, twinkling in turn
     const tw = (q) => 0.55 + 0.45 * Math.sin(t * 4 + q);
     const a = marks.find((m) => m[3] === 0 && m[2] < 0), b = marks.find((m) => m[3] === lines.length - 1 && m[2] > 0);
@@ -406,13 +436,13 @@ export function titleTap(x, y) {
 // the logo's widest line and its height per unit of size (for laying the title out without guessing at the font)
 const MEAS = new Map();
 export function logoMeasure(ctx, text, o = {}) {
-  const L = LOOKS[o.look || LOGO_LOOK] || LOOKS.candy, key = `${o.look || LOGO_LOOK}|${o.sub ? 1 : 0}|${text}`;
+  const lk = (typeof window !== 'undefined' && window.__logoLook) || o.look || LOGO_LOOK, L = LOOKS[lk] || LOOKS.gummy, key = `${lk}|${o.sub ? 1 : 0}|${text}`, F = o.sub && L.subFont ? L.subFont : L.font, WT = o.sub && L.subWt ? L.subWt : L.wt;
   if (MEAS.has(key)) return MEAS.get(key);
-  ctx.save(); ctx.font = `100px ${L.font}`;
+  ctx.save(); ctx.font = `${WT} 100px ${F}`;
   const lines = logoLines(text), egg = (li) => !o.sub && (typeof L.egg === 'function' ? L.egg(li) : L.egg);
-  const w = Math.max(...lines.map((line, li) => [...line].reduce((a, c) => a + (c === ' ' ? 36 : c === 'O' && egg(li) ? 82 : ctx.measureText(c).width) + 100 * L.sp, 0))) / 100;
+  const w = Math.max(...lines.map((line, li) => [...line].reduce((a, c) => a + (c === ' ' ? 36 : c === 'O' && egg(li) ? 72 : ctx.measureText(c).width) + 100 * L.sp, 0))) / 100;
   ctx.restore();
-  const r = { w: w + 0.2, h: 1.2 + (lines.length - 1) * LOGO_LEAD };
-  if (document.fonts && document.fonts.check(`100px ${L.font}`)) MEAS.set(key, r); // (kept only once the real font is in)
+  const r = { w: w + 0.2 + (!o.sub && lines.length > 1 ? (L.stagger || 0) : 0) + (o.sub && L.runner ? 1.5 : 0), h: 1.2 + (lines.length - 1) * (L.lead || LOGO_LEAD) + (!o.sub && L.tilt ? Math.abs(L.tilt) * w : 0) };
+  if (document.fonts && document.fonts.check(`${WT} 100px ${F}`)) MEAS.set(key, r); // (kept only once the real font is in)
   return r;
 }
