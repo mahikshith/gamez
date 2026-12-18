@@ -14726,7 +14726,7 @@ function drawLevelIntro1(L, acc) {
       ctx.save(); ctx.globalAlpha *= fa * Math.min(1, st / 0.12 + (calm ? 1 : 0));
       { // (a soft dark plate behind the lines, so they read on any sky; it keeps inside the space beside the chip)
         const tw = Math.min(cw0, Math.max(...ls.map((l) => ui.measure(l, fs))) + 26 * s), ph = ls.length * lh + 14 * s;
-        ui.roundRect((cx0 + cx1) / 2 - tw / 2, V.y + 16 * s - lh / 2 - 7 * s, tw, ph, Math.min(18 * s, ph / 2)); ctx.fillStyle = harm ? 'rgba(70,14,10,0.42)' : 'rgba(16,50,12,0.40)'; ctx.fill();
+        ui.roundRect((cx0 + cx1) / 2 - tw / 2, V.y + 16 * s - lh / 2 - 7 * s, tw, ph, Math.min(18 * s, ph / 2)); ctx.fillStyle = harm ? 'rgba(92,14,18,0.55)' : 'rgba(74,34,6,0.52)'; ctx.fill();
       }
       ls.forEach((l, i) => ui.text(l, (cx0 + cx1) / 2, V.y + 16 * s + i * lh, { size: fs, align: 'center', maxW: cw0, color: harm ? '#ffd2c4' : '#e4ffc8', stroke: INK, strokeW: 4.5 * s, tag: 'intro:rgcap' + (i || ''), group: 'intro:rgcap' }));
       ctx.restore();
