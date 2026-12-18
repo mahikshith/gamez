@@ -222,15 +222,24 @@ const ctx = (o = {}) => ({ levelId: 12, now: T0, nearMiss: false, timeout: false
   const DRSRC = (await import('node:fs')).readFileSync(new URL('../src/director.js', import.meta.url), 'utf8'), PA = (await import('node:fs')).readFileSync(new URL('../src/engine/pacer.js', import.meta.url), 'utf8');
   ok(!/stkFast|CHARGE\.own/.test(PA), 'the Pacer never reads it');
 }
-{ // 2026-12-10 the Christmas hen: a gift for one day, once per player, wins do not use it up, it goes when the day is up
+{ // 2026-12-18 the Christmas hen: a gift for 6 finished levels (was a day), once per player, then its own goodbye card
   const s = mk({ wallet: { coins: 0, skins: ['classic'], owned: {}, henSkins: ['classic'] } }), G = DR.XMAS_GIFT;
-  ok(DR.giftHen(s, G.hen, G.ms, T0) && DR.trialHen(s) === G.hen, 'the gift is worn at once');
-  ok(!DR.giftHen(s, G.hen, G.ms, T0 + 1), 'only once per player');
-  for (let i = 0; i < 5; i++) DR.tickTrial(s, T0 + 1000);
-  ok(DR.trialHen(s) === G.hen, 'wins in its day do not use it up');
-  ok(!DR.henExpire(s, T0 + G.ms - 1) && DR.trialHen(s) === G.hen, 'still worn a moment before the day is up');
-  ok(DR.henExpire(s, T0 + G.ms) && DR.trialHen(s) === null, 'gone when the day is up');
-  ok(!DR.giftHen(s, G.hen, G.ms, T0 + 2 * G.ms), 'not given again after it went');
+  ok(G.levels >= 6 && G.levels <= 7, 'the gift lasts 6-7 levels');
+  ok(DR.giftHen(s, G.hen, G.levels, T0) && DR.trialHen(s) === G.hen, 'the gift is worn at once');
+  ok(!DR.giftHen(s, G.hen, G.levels, T0 + 1), 'only once per player');
+  ok(!DR.henExpire(s, T0 + 9e12) && DR.trialHen(s) === G.hen, 'no clock: time alone does not end it');
+  for (let i = 0; i < G.levels - 1; i++) DR.tickTrial(s, T0 + 1000);
+  ok(DR.trialHen(s) === G.hen, 'still worn one level before the end');
+  DR.tickTrial(s, T0 + 2000);
+  ok(DR.trialHen(s) === null, 'gone after its levels');
+  const n = DR.homeNudge(s, { now: T0 + 3000 });
+  ok(n && n.kind === 'keep' && n.what === 'hen' && n.id === G.hen && n.gift, 'home: the gift\'s own goodbye card');
+  DR.clearKeepAsk(s, 'hen'); DR.setWish(s, 'hen:' + G.hen);
+  ok(!DR.homeNudge(s, { now: T0 + 4000, wishPrice: 1250 }), 'saving for it: nothing while the coins are short');
+  s.wallet.coins = 1300;
+  const w = DR.homeNudge(s, { now: T0 + 5000, wishPrice: 1250 });
+  ok(w && w.wish && w.id === G.hen, 'saved enough: home says so');
+  ok(!DR.giftHen(s, G.hen, G.levels, T0 + 6000), 'not given again after it went');
 }
 console.log(bad ? `${bad} FAILED` : 'all director checks passed');
 process.exit(bad ? 1 : 0);

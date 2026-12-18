@@ -1765,10 +1765,13 @@ export function drawV3Ring(ctx, ring, k, t, theme, o = null) {
   let run = null;
   const holes = [];
   for (const sg of ring.segs) {
-    if (sg.melt > 0) { if (run && Math.abs(run.a1 - sg.a0) < 1e-4) { run.a1 = sg.a1; run.m = Math.max(run.m, sg.melt); run.v = run.v || sg.vh; } else holes.push((run = { a0: sg.a0, a1: sg.a1, m: sg.melt, v: sg.vh })); }
+    if (sg.melt > 0) { if (run && Math.abs(run.a1 - sg.a0) < 1e-4) { run.a1 = sg.a1; run.m = Math.max(run.m, sg.melt); run.v = run.v || sg.vh; run.bh = run.bh || sg.bh; } else holes.push((run = { a0: sg.a0, a1: sg.a1, m: sg.melt, v: sg.vh, bh: sg.bh })); }
     else run = null;
   }
-  for (const h of holes) onRing(ctx, k, r, A + (h.a0 + h.a1) / 2, () => drawMeltHole(ctx, 0, 0, (h.a1 - h.a0) * r * k, RING_TH * k, t, Math.min(1, h.m / 5), !!h.v));
+  for (const h of holes) {
+    if (h.bh > 0) { mendHole(ctx, ring, k, r, A, h, t, ringColors(ring, theme)); continue; }
+    onRing(ctx, k, r, A + (h.a0 + h.a1) / 2, () => drawMeltHole(ctx, 0, 0, (h.a1 - h.a0) * r * k, RING_TH * k, t, Math.min(1, h.m / 5), !!h.v));
+  }
   // one-way chevrons on the solid parts, every ~1.3 m
   if (ring.oneway) {
     const n = Math.max(3, Math.round((TAU * r) / 1.3));
@@ -1791,6 +1794,34 @@ function drawNarrowBar(ctx, len, th) {
   ctx.stroke();
   ctx.fillStyle = '#c9ced6';
   for (const x of [-len * 0.3, 0, len * 0.3]) { ctx.beginPath(); ctx.arc(x, 0, h * 0.28, 0, TAU); ctx.fill(); }
+}
+// 2026-12-18 (mykee: on the laser levels "the healing was not properly shown ... greenish kind of a thing that was melted
+// away ... directly show that the rings are getting healed back"): a beam's cut is a clean open slot for its first half;
+// then the ring grows back into it from both cut ends in its own colours (two slabs creeping toward the middle, their
+// fronts glowing white with sparks) until it is whole; a faint outline shows the ring's shape across the slot meanwhile.
+function mendHole(ctx, ring, k, r, A, h, t, col) {
+  const ro = r + RING_TH / 2, ri = r - RING_TH / 2, px = 1 / k, a0 = A + h.a0, a1 = A + h.a1, span = a1 - a0;
+  const left = clamp01(h.m / h.bh), grow = clamp01((0.6 - left) / 0.6), e = grow * grow * (3 - 2 * grow); // 0 open .. 1 whole
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, 0, ro, a0, a1); ctx.arc(0, 0, ri, a1, a0, true); ctx.closePath();
+  ctx.setLineDash([RING_TH * 0.35, RING_TH * 0.3]); ctx.lineWidth = Math.max(px, RING_TH * 0.06); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.stroke(); ctx.setLineDash([]);
+  if (e > 0) {
+    const reach = (span / 2) * e;
+    for (const [b0, b1] of [[a0, a0 + reach], [a1 - reach, a1]]) {
+      ctx.beginPath(); ctx.arc(0, 0, ro, b0, b1); ctx.arc(0, 0, ri, b1, b0, true); ctx.closePath();
+      const g = ctx.createRadialGradient(0, 0, ri, 0, 0, ro); g.addColorStop(0, col.dark); g.addColorStop(0.5, col.base); g.addColorStop(1, col.light);
+      ctx.fillStyle = g; ctx.fill();
+    }
+    if (e < 1) for (const fa of [a0 + reach, a1 - reach]) { // the growing fronts: a white-hot seam and a few sparks
+      const mx = Math.cos(fa) * (ro + ri) / 2, my = Math.sin(fa) * (ro + ri) / 2, th = (ro - ri);
+      const gl = ctx.createRadialGradient(mx, my, 0, mx, my, th * 1.1); gl.addColorStop(0, 'rgba(255,255,255,0.95)'); gl.addColorStop(0.4, 'rgba(255,246,190,0.6)'); gl.addColorStop(1, 'rgba(255,246,190,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(mx, my, th * 1.1, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5 * px, th * 0.12); ctx.beginPath(); ctx.moveTo(Math.cos(fa) * ri, Math.sin(fa) * ri); ctx.lineTo(Math.cos(fa) * ro, Math.sin(fa) * ro); ctx.stroke();
+      for (let i = 0; i < 4; i++) { const q = (t * 2.2 + i * 0.25) % 1, an = fa + (i % 2 ? 1 : -1) * 0.04 * q, rr = (ri + ro) / 2 + (i - 1.5) * th * 0.3 * q; ctx.globalAlpha = 1 - q; ctx.fillStyle = '#fff6c0'; ctx.beginPath(); ctx.arc(Math.cos(an) * rr, Math.sin(an) * rr + q * th * 0.8, Math.max(px, th * 0.07), 0, TAU); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
 }
 function liveAtV3(ring, a) {
   a = ((a % TAU) + TAU) % TAU;

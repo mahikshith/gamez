@@ -121,7 +121,7 @@ export const beamMethods = {
           if (!(ring.stun > 0.3)) { ring.stun = Math.max(ring.stun || 0, B.freeze || 2.2); B.cuts.push({ ring: ring.i, la, band, t: B.freeze || 2.2, max: B.freeze || 2.2 }); this.emit('beamFreeze', { x: sx, y: Y, ring: ring.i }); }
           continue;
         }
-        for (const g of ring.segs) if (g.alive && Math.abs(wrapA((g.a0 + g.a1) / 2 - la)) < band + (g.a1 - g.a0) / 2) { if (!(g.melt > 0)) cut = true; g.melt = Math.max(g.melt || 0, B.hole); g.vh = 0; }
+        for (const g of ring.segs) if (g.alive && Math.abs(wrapA((g.a0 + g.a1) / 2 - la)) < band + (g.a1 - g.a0) / 2) { if (!(g.melt > 0)) cut = true; g.melt = Math.max(g.melt || 0, B.hole); g.vh = 0; g.bh = B.hole; } // (bh: a beam's cut, drawn healing back: render/world.js)
         if (cut) { B.cuts.push({ ring: ring.i, la, band, t: B.hole, max: B.hole }); this.emit('beamBurn', { x: sx, y: Y, ring: ring.i, kind: B.kind }); }
       }
     }

@@ -35,6 +35,13 @@ import { CREEP_HIT } from './movethorn.js'; // 0.8.18 the moving thorn
 import { rgLoop, rgHarm, RS as RG_STRIKE, rogueScene, rogueStrikeScene, TW as TOWER_SC, towerScene } from './howact.js'; // 0.8.23 the rogue chicks' scene (its harm and its answer on one clock); Guard the Nest's towers
 
 const TAU = Math.PI * 2;
+// 2026-12-18 (mykee: on the chick slides "the raccoon is quite small ... a branch kind of a brown thing on top of the rings
+// ... make the raccoon bigger and do not add the brown arc"; the kits too): on a stage where a villain stands as its
+// portrait, Bandit is himself (no rim of his practice tile under him) and he and the kits stand this much bigger
+const BIG_FOE = { 'boss:raccoon': ['raccoon', 1.6], raccoon: ['raccoon', 1.6], kits: [null, 1.45] };
+const foeArt = (k) => (BIG_FOE[k] && BIG_FOE[k][0]) || k;
+const foePan = (k) => (BIG_FOE[k] || BIG_FOE[String(k).split(':')[0]] ? 0.15 : 0.05); // (the camera steps further to a big one's side, so he is whole inside the soft edge)
+
 const BEAM_ZM = 0.74; // 2026-12-13 the beam card's camera, a step back: the emitter shows outside the ring
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (u) => { u = clamp(u, 0, 1); return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u); };
@@ -242,7 +249,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   const C = { x: cx, y: y + U * (Wd ? 0.6 : 0.64) - R };
   const at = (phi, lift) => ({ x: C.x + Math.sin(phi) * (floor - lift), y: C.y + Math.cos(phi) * (floor - lift) });
   const nest = { x: cx, y: y + U * 0.93 };
-  const eggS = Wd ? 0.56 * 1.06 * kW : Z * 0.24, vD = Z * (Wd ? 0.8 : 0.5);
+  const eggS = Wd ? 0.56 * 1.06 * kW : Z * 0.24, vD = Z * (Wd ? 0.8 : 0.5) * ((BIG_FOE[plan.kind] || BIG_FOE[String(plan.kind).split(':')[0]] || [0, 1])[1]);
   const m = hp ? 'harm' : !Wd && (plan.move === 'frog' || plan.move === 'fish' || plan.move === 'rogue' || plan.move === 'tower' || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.move === 'floor' || plan.move === 'beam') ? 'basic' : plan.move; // the rigs need the game's art
   const vLift = vD * (Wd ? 0.3 : 0.42);
   // where the villain stops: its nose just short of the egg, worked out in pixels so a big villain never overlaps it
@@ -290,7 +297,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     // from the villain, its foot just over the ring's arm, never on the basket or an egg; it pops in as the loop starts,
     // and once its chick (or Papa Rooster) has flown it shrinks away, back only when the loop begins again.
     {
-      const zB = o.zoom || (Wd ? 0.8 : 1), pB = SG && SG.pan ? SG.pan * w : !act && plan.kind && zB !== 1 ? 0.05 * w : 0; // (the camera below: its step back and its step to the villain's side)
+      const zB = o.zoom || (Wd ? 0.8 : 1), pB = SG && SG.pan ? SG.pan * w : !act && plan.kind && zB !== 1 ? foePan(plan.kind) * w : 0; // (the camera below: its step back and its step to the villain's side)
       const pre = (X) => cx + (X - cx - pB) / zB, gp = Math.max(4, btn.r * 0.12), e0 = at(SG && SG.egg ? SG.egg(1.5) : 0, eggS * 0.5); // (the egg where it stands as the finger taps: the rats have rolled theirs)
       const vP = act && act.aim ? act.aim(SA) : at(vEnd, vLift), side = vP.x > e0.x ? -1 : 1; // the villain's side of the egg; the button takes the other
       const mk = Math.min(w, h) * 0.14 + 6, armY = (X) => { const s = clamp((X - C.x) / floor, -0.98, 0.98); return C.y + Math.sqrt(1 - s * s) * floor; }; // mk: the page's soft edge (main.js heroDemo); armY: the ring's inner face under X
@@ -727,7 +734,7 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
   }
 
   { // the camera (see the veil above): a step back for a scene with a villain, and a step to the villain's side
-    const zm = o.zoom || (plan.move === 'beam' ? o._bzm || BEAM_ZM : 0) || (Wd && toy && toy.zoom) || (Wd && (hp || ['turn', 'tap', 'rooster', 'stone', 'drop', 'frog', 'fish', 'faceoff'].includes(plan.move) || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.kind === 'spider') ? 0.8 : Wd && plan.move === 'floor' ? 0.86 : 1), pan = SG && SG.pan ? SG.pan * w : Wd && toy && toy.pan ? toy.pan * w : !act && plan.kind && vAlpha > 0 && zm !== 1 ? 0.05 * w : 0; // a portrait villain stands on the left
+    const zm = o.zoom || (plan.move === 'beam' ? o._bzm || BEAM_ZM : 0) || (Wd && toy && toy.zoom) || (Wd && (hp || ['turn', 'tap', 'rooster', 'stone', 'drop', 'frog', 'fish', 'faceoff'].includes(plan.move) || (plan.move === 'toy' && NEW_TOYS.includes(plan.toy)) || plan.kind === 'spider') ? 0.8 : Wd && plan.move === 'floor' ? 0.86 : 1), pan = SG && SG.pan ? SG.pan * w : Wd && toy && toy.pan ? toy.pan * w : !act && plan.kind && vAlpha > 0 && zm !== 1 ? foePan(plan.kind) * w : 0; // a portrait villain stands on the left
     if (zm !== 1 || pan) { ctx.translate(cx + pan, y + h); ctx.scale(zm, zm); ctx.translate(-cx, -(y + h)); }
     o._btnS = btn ? { x: cx + pan + zm * (btn.x - cx), y: y + h + zm * (btn.y - y - h), r: btn.r * zm, x0: x, y0: y, w, h } : null; // card819: where the tap button lands (the card's audit checks it is on the stage)
   }
@@ -818,8 +825,8 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
     if (vFx === 'flee') ctx.scale(-1, 1);
     const held = vFx === 'freeze' || vFx === 'stop' || vFx === 'glue';
     // frozen: the game's own ice (status.js): the villain's colours go icy inside a shell that follows its outline
-    if (vFx === 'freeze' && fxK > 0) statusDraw(ctx, { x0: -vD * 0.56, y0: -vD * 0.56, x1: vD * 0.56, y1: vD * 0.56 }, (c) => drawVillainPortrait(c, plan.kind, 0, 0, vD, 0), { k: 'ice', age: fxK * 1.2, left: 9, hold: 0, zap: -1, crack: 0, seed: 7 + plan.kind.length }, {});
-    else drawVillainPortrait(ctx, plan.kind, 0, 0, vD, held ? 0 : t);
+    if (vFx === 'freeze' && fxK > 0) statusDraw(ctx, { x0: -vD * 0.56, y0: -vD * 0.56, x1: vD * 0.56, y1: vD * 0.56 }, (c) => drawVillainPortrait(c, foeArt(plan.kind), 0, 0, vD, 0), { k: 'ice', age: fxK * 1.2, left: 9, hold: 0, zap: -1, crack: 0, seed: 7 + plan.kind.length }, {});
+    else drawVillainPortrait(ctx, foeArt(plan.kind), 0, 0, vD, held ? 0 : t);
     if (vFx === 'glue' && fxK > 0) { ctx.globalAlpha *= 0.6; ctx.fillStyle = '#c9a3ff'; ctx.beginPath(); ctx.ellipse(0, vD * 0.3, vD * 0.5, vD * 0.16, 0, 0, TAU); ctx.fill(); }
     if (vFx === 'bubble' && fxK > 0) { ctx.strokeStyle = 'rgba(160,230,255,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, vD * 0.55, 0, TAU); ctx.stroke(); }
     ctx.restore();

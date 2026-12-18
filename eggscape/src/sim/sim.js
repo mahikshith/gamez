@@ -25,7 +25,7 @@ import { perkMethods, PERK } from './perks.js'; // 0.8.10 egg skin powers
 import { pipMethods } from './pip.js'; // 0.8.17 pip: Pip the penguin (level 16)
 import { cocoMethods } from './coco.js'; // 0.8.17 coco: Coco the monkey (level 10)
 import { rogueMethods } from './rogue.js'; // 0.8.23 rogue chicks: a star trail's guardians
-import { furyMethods } from './fury.js';
+import { furyMethods, FURY } from './fury.js';
 import { beamMethods } from './beam.js'; // 2026-12-12 DRAFT the Sweeper beam // 2026-12-04 FURY: a snake shut out melts its way in
 import { creepMethods } from './creeper.js'; // 0.8.18 the moving thorn: one of the ring's own thorns, sliding in a groove
 import { reachMethods } from './henreach.js'; // the hen runs the basket under an egg (nest.reach)
@@ -1617,8 +1617,8 @@ export class Sim {
     if (S.rival > 0) { S.rival -= dt; S.strike = 0; S.blocked = 0; S.mouthOpen = Math.max(S.mouthOpen, 0.55 + 0.45 * Math.sin(this.t * 9)); return; } // face-off with the salamander
     if (S.back > 0) { S.back -= dt; const d = 0.5 * S.speed * dt; if (this.snakeBack(S, d) < d - 1e-6) S.back = 0; S.blocked = 0; return; } // backing off, head still forward; its tail meets a body: it stops backing there (snakeBack)
     if (S.spit) { this.spitStep(S, dt, br); return; }
-    if (S.vsF) { if (S.vsK >= 0) { this.venomOn(S, dt); return; } this.furyOff(S); } // FURY: rearing up and spitting (sim/fury.js); cut short: the token goes back
-    if (S.wait > 0) { S.wait -= dt; return; }
+    if (S.vsF) { if (S.vsK >= 0) { const spat = S.vsK >= S.vsF; this.venomOn(S, dt); if (!spat || this.level.rule !== 'brawl') return; } else this.furyOff(S); } // FURY: rearing up and spitting (sim/fury.js); cut short: the token goes back. 2026-12-18 (mykee on 0.8.40, the Brawl: an angry snake "is stuck there for a couple of seconds"): once the glob is out it moves on while it flies
+    if (S.wait > 0) { S.wait -= dt; if (S.wait <= 0) S.dazeW = 0; return; }
     if (!S.inside) {
       if (this.snakeCrowd()) for (let k = 0; k < 8; k++) { // 0.8.21 it comes down beside the others, never through one
         const m = this.snakeBody(S, S.rad * Math.cos(S.a), S.rad * Math.sin(S.a), 1.5); if (!m) break;
@@ -1759,7 +1759,8 @@ export class Sim {
       let cross = false; for (let k = 1; k <= 24 && !cross; k++) cross = onPerch(S.a + (w * k) / 24);
       if (cross && !onPerch(S.a)) { ga = S.a - Math.sign(w) * 0.5; if (fz.shut && S.prowl) S.prowl.dir = -Math.sign(w) || S.prowl.dir; }
     }
-    const sp = S.speed * pace * (S.drowsy > 0 ? DUEL.slow : 1) * dt, ar = Math.max(S.rad, 0.3);
+    const fzK = this.level.rule === 'brawl' && S.fz >= FURY.show && !(S.drowsy > 0) && !(S.vsK >= 0) && !(S.fzCd > 0) ? 1 + FURY.dash * clamp((S.fz - FURY.show) / (1 - FURY.show), 0, 1) : 1; // 2026-12-18 (mykee: an angry snake "is not moving fast enough"): its anger shows in its pace too
+    const sp = S.speed * pace * fzK * (S.drowsy > 0 ? DUEL.slow : 1) * dt, ar = Math.max(S.rad, 0.3);
     let da = clamp(wrap(ga - S.a), -sp / ar, sp / ar);
     if (perch && perch.length && onPerch(S.a + da) && !onPerch(S.a)) da = 0;
     const bar = this.barrierAt(S, hc, da, br);
@@ -3376,7 +3377,7 @@ export class Sim {
       for (const sg of ring.segs) {
         if (!(sg.melt > 0)) continue;
         // a melted hole re-forms after HOLE_T, but never into an egg
-        if ((sg.melt -= dt) <= 0) { sg.melt = this.eggOnSeg(ring, sg) ? 0.05 : 0; if (!sg.melt) { sg.vh = 0; this.emit('meltHeal', { ring: ring.i }); } }
+        if ((sg.melt -= dt) <= 0) { sg.melt = this.eggOnSeg(ring, sg) ? 0.05 : 0; if (!sg.melt) { sg.vh = 0; sg.bh = 0; this.emit('meltHeal', { ring: ring.i }); } }
       }
       for (const g of ring.gaps) {
         const C = g.curtain;

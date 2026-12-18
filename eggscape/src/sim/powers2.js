@@ -260,7 +260,7 @@ export const p2Methods = {
     } else if (kind === 'spin' || kind === 'out') {
       this.p2Fling(S, kind === 'out' ? this.outerR + 0.9 : this.outerR + 0.35);
       S.stun = Math.max(S.stun, kind === 'out' ? 1.5 : T * f); S.hurt = kind === 'out' ? 'ice' : 'drop';
-      if (kind === 'out') { const B = this.p2B && this.p2B.t === this.t && this.p2B.L[S.id]; S.wait = Math.max(S.wait, T * f * (OUT_WAIT[S.brain] || 1) + (B ? B.late : 0)); }
+      if (kind === 'out') { const B = this.p2B && this.p2B.t === this.t && this.p2B.L[S.id]; S.wait = Math.max(S.wait, T * f * (OUT_WAIT[S.brain] || 1) + (B ? B.late : 0)); S.dazeW = 1; } // (dazeW: it lies dizzy through that wait, render/snake.js; 2026-12-18 mykee: a blasted snake just standing there looked stuck)
       this.p2Mark(key, kind === 'out' ? 'ice' : 'spin', kind === 'out' ? 1.5 : 1, S.pts[0].x, S.pts[0].y);
     }
   },

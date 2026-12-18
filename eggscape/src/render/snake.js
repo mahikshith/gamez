@@ -1084,6 +1084,7 @@ function snakeWant(S, A, sim) {
   const sa = STRIKE_FACE[strikeActOf(S)]; if (sa) return sa;
   if (S.mood === 'ouch' || S.mood === 'shock') return S.mood;
   if (S.stun > 0) return S.hurt === 'burn' ? 'ouch' : S.hurt === 'ice' ? 'frozen' : 'dizzy';
+  if (S.dazeW && S.wait > 0) return 'dizzy'; // (thrown out by a blast: dizzy till it moves again)
   if (S.daze > 0) return 'dizzy';
   if (S.rival > 0) { const el = (S.rivalD || 3.3) - S.rival; return el < 1.3 ? 'hiss' : el < 1.6 ? 'strike' : 'snarl'; }
   const sp = sim.spitPhase && sim.spitPhase(S);
@@ -1278,7 +1279,7 @@ export function drawSnakes(ctx, sim, t, k) {
     if (!iced) A.at += A.dt;
     const at = A.at;
     A.blk += (S.blocked - A.blk) * Math.min(1, A.dt * 2.5);
-    const dizzy = !iced && (S.stun > 0 && S.hurt !== 'burn' || S.daze > 0);
+    const dizzy = !iced && (S.stun > 0 && S.hurt !== 'burn' || S.daze > 0 || (S.dazeW && S.wait > 0));
     if (!iced) A.slack += ((dizzy ? 1 : S.drowsy > 0 && !S.duel ? 0.5 : 0) - A.slack) * Math.min(1, A.dt * 4);
     const dOdo = Math.abs((S.odo || 0) - A.odo); A.odo = S.odo || 0;
     if (!iced) A.drift += A.dt * (dOdo > 1e-4 || entering ? 0.5 : 0.08) * 1.35;

@@ -87,7 +87,9 @@ const strip = ({ pick, proof, forge: f, ...s }) => s; // (a forged stop's record
 // Nest last. Vault ids: B5 / B6 are the Farm's 60-road levels 5 and 6 (the weasel boss and Midnight Raid) on this road.
 const B5 = from60(5), B6 = from60(6);
 const FARM = [
-    { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 45 }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
+    // 2026-12-18 (mykee: "properly introduce one of the lasers in the first 10 levels"): Honeycomb carries the road's first
+    // LASER BEAM, a gentle one (a long warning, a short shot, long rests, from the right) with two Mirror Shields to learn on
+    { base: 4, name: 'Honeycomb', shape: 'hex', creep: [[1, { baby: 1, len: 20, v: 0.3, rest: 1.6, delay: 3 }]], target: 3, time: 50, set: { beam: { kind: 'laser', side: 1, warn: 1.6, fire: 0.8, rest: 1.0, every: 5.2, delay: 5 }, beamMirrors: 2 } }, // (the thorn on ring 2 left the planner one egg short on Medium; on ring 1 it wins all three in 33 s)
     { base: B5, name: 'Frost Guard', target: 3, time: 42, set: { rogue: [{ k: 'freeze' }], lend: 'freeze' } },
     // LUCKY RUN (mykee 03:19: "integrate bean stack lucky run into the farm star trail but ditch the ladder, but integrate the
     // levels and like I said make them harder"): its two twists as stops, each with a villain AND a moving thorn on top of the

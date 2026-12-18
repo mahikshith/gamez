@@ -51,6 +51,8 @@ export function dirState(save) {
     tasteN: Math.max(0, Number(d.tasteN) || 0),
     keepAsk: d.keepAsk && SKINS[d.keepAsk] ? d.keepAsk : null,
     keepAskHen: d.keepAskHen && HEN_SKINS[d.keepAskHen] ? d.keepAskHen : null,
+    keepGift: d.keepGift ? 1 : 0, // 2026-12-18: the hen outfit whose try just ended was the Christmas gift (its own goodbye card)
+    wish: typeof d.wish === 'string' && /^(hen|skin|set):/.test(d.wish) ? d.wish : null, // "Save for it": told once the coins are there
     winsToSkin: Number.isFinite(d.winsToSkin) ? d.winsToSkin : DIR.skinEvery[0] + 1, // (0.8.9: the wins until the next taste)
     lastSeen: Number(d.lastSeen) || 0,
     welcomeAt: Number(d.welcomeAt) || 0,
@@ -234,9 +236,9 @@ export function startSkinTrial(save, id, now, rand = Math.random) {
 export function tickTrial(save, now = 0) {
   const D = dirState(save), w = save.wallet || {};
   if (D.henTrial && !D.henTrial.until && --D.henTrial.left <= 0) { // (a gift for a time is not counted in levels: henExpire)
-    const h = D.henTrial.id, won = D.henTrial.won || 0;
+    const h = D.henTrial.id, won = D.henTrial.won || 0, gift = D.henTrial.loan === 'gift';
     D.henTrial = null;
-    if (!(Array.isArray(w.henSkins) && w.henSkins.includes(h))) { D.keepAskHen = h; noteEnded(D, 'hen:' + h, won, now); }
+    if (!(Array.isArray(w.henSkins) && w.henSkins.includes(h))) { D.keepAskHen = h; D.keepGift = gift ? 1 : 0; noteEnded(D, 'hen:' + h, won, now); }
   }
   if (D.chickTrial && --D.chickTrial.left <= 0) { // a chick on trial goes back to locked: no ask, but it is remembered as tried
     const c = D.chickTrial.id, won = D.chickTrial.won || 0;
@@ -255,10 +257,12 @@ function noteEnded(D, key, won, now) { D.ended = [...D.ended.filter((e) => e.key
 // 2026-12-10 (mykee 07:03: "provide the christmas hen skin as a limited gift for 1 day to the user right after they
 // finished the level 5"): a hen outfit given for a time (ms), worn at once; when the time is up it goes, like a try that
 // ended unbought ("Keep it?" on home). Once per player (D.xg). The caller checks the season and that it is not owned.
-export const XMAS_GIFT = { hen: 'santa', level: 5, ms: 24 * 3600 * 1000 }; // (Santa Hen: the first of the season's looks)
-export function giftHen(save, id, ms, now) {
+// 2026-12-18 (mykee: "the christmas skin should not be free forever ... expire after 6-7 levels, then a pop-up: buy it,
+// save for it, unlock the whole set, try other skins"): the gift is counted in levels now (6 finished levels), not a day
+export const XMAS_GIFT = { hen: 'santa', level: 5, levels: 6 }; // (Santa Hen: the first of the season's looks)
+export function giftHen(save, id, levels, now) {
   const D = dirState(save); if (D.xg) return false;
-  D.henTrial = { id, left: 1, from: now, until: now + ms, loan: 'gift' }; D.trials.hens = [...D.trials.hens.filter((h) => h !== id), id].slice(-40); D.xg = 1;
+  D.henTrial = { id, left: Math.max(1, levels | 0), from: now, loan: 'gift' }; D.trials.hens = [...D.trials.hens.filter((h) => h !== id), id].slice(-40); D.xg = 1;
   if (D.keepAskHen === id) D.keepAskHen = null;
   return true;
 }
@@ -266,9 +270,12 @@ export function henExpire(save, now) { // -> true when a timed gift just ran out
   const D = dirState(save), T = D.henTrial, w = save.wallet || {};
   if (!T || !T.until || now < T.until) return false;
   D.henTrial = null;
-  if (!(Array.isArray(w.henSkins) && w.henSkins.includes(T.id))) { D.keepAskHen = T.id; noteEnded(D, 'hen:' + T.id, T.won || 0, now); }
+  if (!(Array.isArray(w.henSkins) && w.henSkins.includes(T.id))) { D.keepAskHen = T.id; D.keepGift = T.loan === 'gift' ? 1 : 0; noteEnded(D, 'hen:' + T.id, T.won || 0, now); }
   return true;
 }
+// "Save for it" (the gift's goodbye card): the key is remembered; home says so once the coins reach its price (wishDue)
+export function setWish(save, key) { dirState(save).wish = key || null; }
+export const wishOf = (save) => dirState(save).wish;
 export const trialSkin = (save) => { const D = dirState(save); return D.trial ? D.trial.id : null; };
 export const trialHen = (save) => { const D = dirState(save); return D.henTrial ? D.henTrial.id : null; };
 export const trialChick = (save) => { const D = dirState(save); return D.chickTrial ? D.chickTrial.id : null; };
@@ -356,7 +363,7 @@ export function startLoan(save, id, levels, now = 0, src = 'spin') {
   if (D.keepAsk === id) D.keepAsk = null;
   return true;
 }
-export function clearKeepAsk(save, kind = 'skin') { const D = dirState(save); if (kind === 'hen') D.keepAskHen = null; else D.keepAsk = null; }
+export function clearKeepAsk(save, kind = 'skin') { const D = dirState(save); if (kind === 'hen') { D.keepAskHen = null; D.keepGift = 0; } else D.keepAsk = null; }
 
 // ---- "Try it free" in the shop (2026-11-20): any egg skin or hen outfit the player does not own, worn for the next
 // DIR.skinLevels levels. Each one once (trials.skins / trials.hens remember it); one trial per kind at a time: trying
@@ -387,7 +394,8 @@ export function trials(save) { const D = dirState(save); return { skin: D.trial 
 export function homeNudge(save, ctx) {
   const D = dirState(save), now = ctx.now || Date.now(), coins = (save.wallet && save.wallet.coins) || 0;
   if (D.keepAsk) return { kind: 'keep', what: 'skin', id: D.keepAsk, name: SKINS[D.keepAsk].name, price: SKINS[D.keepAsk].price };
-  if (D.keepAskHen) return { kind: 'keep', what: 'hen', id: D.keepAskHen, name: HEN_SKINS[D.keepAskHen].name, price: HEN_SKINS[D.keepAskHen].price };
+  if (D.keepAskHen) return { kind: 'keep', what: 'hen', id: D.keepAskHen, name: HEN_SKINS[D.keepAskHen].name, price: HEN_SKINS[D.keepAskHen].price, gift: !!D.keepGift };
+  if (D.wish && ctx.wishPrice > 0 && coins >= ctx.wishPrice) { const [k, id] = D.wish.split(':'); if (k === 'hen' && HEN_SKINS[id]) return { kind: 'keep', what: 'hen', id, name: HEN_SKINS[id].name, price: HEN_SKINS[id].price, wish: true }; }
   if (welcomeDue(save, now)) return { kind: 'welcome', coins: welcomeCoins(now - D.lastSeen) };
   // the first time the coins reach a locked chick (the strongest pull) or a skin: say so once
   // 0.8.7: and at most one of these a day. A player sitting on a pile of coins used to get one on every visit to the

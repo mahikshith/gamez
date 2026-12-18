@@ -103,20 +103,28 @@ export const WONDER_LEVELS = [
     // rolls through it burns every thorn it touches, so a pinned egg is never a dead end; miss one and the next comes. In
     // return it is tougher: 41 s (was 46), the snake comes at 8 s (was 10) and quicker. Proven: the planner's replayed
     // Medium clear below wins in 37.6 s (tools/wonder-check.mjs); the naive orders still fail.
-    id: 905, key: 'hatch', name: 'Thorn Mill', theme: 'bramble', material: 'wood', eggs: 4, target: 3, time: 41, r0: 1.05, spacing: 1.0, seed: 9, nest: { w: 2.6 },
-    pitch: 'Locked doors, sliding thorns, a snake', tip: 'Roll through the mill\'s flame: it burns thorns',
-    wonder: { kind: 'run' },
-    snake: { delay: 8, speed: 0.34 },
-    portals: [{ a: [1.78, -3.07], b: [1.78, -3.07], emit: ['fire_red'], every: 7, pull: 0 }], // the mill
+    // 2026-12-18 (mykee on 0.8.40: "it is impossible to beat the thorn mill ... the thorn in the center ring ... one egg
+    // will definitely get cracked ... thorns on both the sides [of the penultimate ring's gap] ... put the chicks from the
+    // first world, two chicks sitting at the top attacking the eggs ... do not add any power-ups ... power chicks ... they need
+    // to beat it on their own. Only boosters are allowed."): no thorn in the inner ring, no sliding thorns on the geared third
+    // ring (its door and its fixed pair stay), the flame mill is gone; two rogue chicks (Frost and Twister, World 1's pair)
+    // sit on the rim throwing at the lead egg; no power chick (noChick) and no power-up orbs, boosters only. It is now played
+    // on the road's own level card (main.js side vault, li -6) with the booster strip. Proven by the planner (no taps).
+    id: 905, key: 'hatch', name: 'Thorn Mill', theme: 'bramble', material: 'wood', eggs: 4, target: 3, time: 58, r0: 1.05, spacing: 1.0, seed: 9, nest: { w: 2.6 },
+    pitch: 'Locked doors, sliding thorns, rogue chicks', tip: 'Move the lead egg before the ice lands',
+    wonder: { kind: 'run' }, noChick: true, campaign: true,
+    // 12-18 (mykee): beatable by skill, World 1's two rogue chicks up top, boosters only (no fire orb, no chick).
+    // Planner proof (tools/planner.mjs, aggro 1): won on hard, medium and easy with this clock/snake/rogue pace
+    snake: { delay: 14, speed: 0.3 },
+    rogue: [{ k: 'freeze', side: 0, first: 6, every: 8 }, { k: 'tornado', side: 1, first: 9, every: 8 }],
     rings: [
-      { gaps: [{ a: 30, shut: { period: 4, open: 0.6, lock: 1 } }], thorns: [{ a: -150, n: 1 }] },
+      { gaps: [{ a: 30, shut: { period: 4, open: 0.6, lock: 1 } }] },
       { motor: 20, gaps: [{ a: -35, len: 0.9 }] },
-      { gear: 3, gaps: [{ a: 10, shut: { period: 5, open: 0.55, phase: 1.5, lock: 1 } }], thorns: [{ a: -130, n: 2 }], creep: { a0: 40, a1: 100, v: 0.5, rest: 1, delay: 5 } },
+      { gear: 3, gaps: [{ a: 10, len: 0.9 }], thorns: [{ a: -130, n: 2 }] }, // one thorn, well clear of the gap
       { gaps: [{ a: 20, len: 0.9 }], thorns: [{ a: -40, n: 2 }], pads: [{ a: -90, len: 1.2 }], creep: { a0: -170, a1: -110, v: 0.5, rest: 1, delay: 4 } },
     ],
-    // the planner's Medium clear (tools/planner.mjs, depth 2, played on one sim): ['act', ring, turn (degrees)]
-    solve: [['act', 0, -140], ['act', 0, 35], ['act', 2, 140], ['act', 2, 220], ['act', 2, 35], ['act', 2, -140], ['act', 3, 80], ['act', 3, 35], ['act', -1, 0, 0.4], ['act', 3, 35], ['act', -1, 0, 0.4]],
-    fails: [[['down', -1, 1.5]], [['down', 1, 1.5]]],
+    solve: [['down', -1, 1.5]],
+    fails: [],
   },
   // ---- the second vaults (0.8.17): side quests further down the road (src/side.js). Each is an earlier vault drawn in
   // the mirror (the same rules, a new board) and stepped up: every egg must come home, a tighter clock, more thorns.

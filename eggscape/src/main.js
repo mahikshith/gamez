@@ -460,7 +460,7 @@ const strikesOpen = () => STRIKES.filter((S) => (!S.premium && strikeReach() >= 
 // level; a retry of the same level keeps the choice (G.stkSel is per level id).
 function strikeFor(L, i) {
   const open = strikesOpen();
-  if (!open.length || (i >= 0 && L.id < STRIKE_FROM)) return null;
+  if (!open.length || (L && L.noChick) || (i >= 0 && L.id < STRIKE_FROM)) return null;
   const sel = G.stkSel && G.stkSel.lid === (L && L.id) ? G.stkSel.id : null;
   if (sel && open.some((S) => S.id === sel)) return sel;
   return L && L.lend && STRIKE[L.lend] ? L.lend : null; // (a lent chick is on unless he picks another)
@@ -868,7 +868,7 @@ function startLevel(i, opts = {}) {
   G.run = (G.run || 0) + 1;
   G.li = i;
   if (i !== -2) G.demo = null; // 0.8.17: a practice vault played before does not follow into the road (it turned off the skip and the Pacer there)
-  G.level = i === -2 && G.demo ? G.demo : i === -3 ? luckyLevel() : i === -5 && G.coopLv ? G.coopLv : i < 0 ? dailyLevel() : LEVELS[i]; // -2: a dev chick demo (v3.2); -3: a vault of a Lucky Run (0.8.22)
+  G.level = i === -2 && G.demo ? G.demo : i === -3 ? luckyLevel() : i === -5 && G.coopLv ? G.coopLv : i === -6 && G.sideQ ? G.sideQ.lv : i < 0 ? dailyLevel() : LEVELS[i]; // -2: a dev chick demo (v3.2); -3: a vault of a Lucky Run (0.8.22)
   G.theme = themeFor(G.level);
   if (DEV && BG_FORCE) G.theme = THEMES.find((th) => th.id === BG_FORCE) || G.theme; // dev: ?bg=coop forces a level's backdrop theme
   G.boost = i === -3 ? { ...RUN.runBoost(luckyS()), ...(opts.boost || {}) } : opts.boost || {}; // (a run's lent powers start every vault of it)
@@ -2036,6 +2036,7 @@ async function press(id) {
       if (G.li === -3 && (G.screen === 'pause' || G.screen === 'play')) { luckyEnd(); break; } // leaving a run's vault in play ends the run (the chest stays his)
       if (G.li === -3 && G.screen === 'intro') { luckyOpen(); break; } // from a run vault's card: back to the run's page, nothing lost
       if (G.screen !== 'title' && G.demo && G.level === G.demo) { setScreen('practice'); break; } // a practice vault goes back to the Practice screen, where it was opened
+      if (G.li === -6) { sideLevelHome(); break; } // a side vault: back to the map at its door
       G.world = clamp(envOf(nextIdx()), 0, ROAD.WORLD_N - 1);
       setScreen('levels');
       break;
@@ -2240,7 +2241,19 @@ async function press(id) {
       });
       break;
     }
-    case 'nudge:no': if (G.nudge && G.nudge.kind === 'keep') DR.clearKeepAsk(save, G.nudge.what); if (G.nudge && G.nudge.kind === 'bundle' && G.nudge.what) DR.clearKeepAsk(save, G.nudge.what); G.nudge = null; persist(); break;
+    case 'nudge:set': { // 2026-12-18 the gift's goodbye card: the whole Winter set (the outfit + its egg) at the set's saving
+      const n = G.nudge, S = E.SETS.winter; if (!n || n.kind !== 'keep' || n.bought || !E.setAvailable(save.wallet, 'winter')) break;
+      const price = E.setPrice(save.wallet, 'winter'), w = E.buySet(save.wallet, 'winter');
+      if (!w) { needCoins(price); break; }
+      save.wallet = w; n.bought = true; DR.clearKeepAsk(save, 'hen'); DR.endTrial(save, 'hen'); DR.setWish(save, null); W.setSkin(w.skin); persist();
+      BR.why(save, 'home', 'set:winter', `bought the Winter set from the gift's goodbye card for ${price}`);
+      const r = ui.rects.find((q) => q.tag === 'nudge:art');
+      spendThen(r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null, () => { if (G.nudge === n) G.nudge = null; startGot({ name: 'Winter set', key: 'hen:' + S.hen, items: [{ art: 'hen:' + S.hen, label: E.HEN_SKINS[S.hen].name }, { art: 'egg:' + S.egg, label: E.SKINS[S.egg].name + ' egg' }], line: 'Your hen and your eggs wear it now' }); });
+      break;
+    }
+    case 'nudge:save': { const n = G.nudge; if (!n || n.kind !== 'keep') break; DR.clearKeepAsk(save, 'hen'); DR.setWish(save, 'hen:' + n.id); G.nudge = null; persist(); audio.play('ui_open'); toast(`Saving for the ${n.name}: we tell you at ${n.price} coins`, 3.2); break; }
+    case 'nudge:try': { const n = G.nudge; if (!n || n.kind !== 'keep') break; DR.clearKeepAsk(save, 'hen'); G.nudge = null; persist(); openStore('hens'); break; }
+    case 'nudge:no': if (G.nudge && G.nudge.wish) DR.setWish(save, null); if (G.nudge && G.nudge.kind === 'keep') DR.clearKeepAsk(save, G.nudge.what); if (G.nudge && G.nudge.kind === 'bundle' && G.nudge.what) DR.clearKeepAsk(save, G.nudge.what); G.nudge = null; persist(); break;
     case 'nudge:bundle': { // 2026-12-04 the keep card's "All N": the bundle of everything he tried
       const n = G.nudge; if (!n || n.kind !== 'keep') break;
       const keys = DR.triedKeys(save, (n.what === 'hen' ? 'hen:' : 'skin:') + n.id), B = E.triedBundle(save.wallet, keys, today());
@@ -2271,7 +2284,7 @@ async function press(id) {
         if (n.bought) break;
         const hen = n.what === 'hen', w = hen ? E.buyHenSkin(save.wallet, n.id) : E.buySkin(save.wallet, n.id);
         if (!w) { needCoins(n.price); break; }
-        save.wallet = w; DR.clearKeepAsk(save, n.what); if (!hen) W.setSkin(w.skin); n.bought = true; persist(); spendTake('keep', true);
+        save.wallet = w; DR.clearKeepAsk(save, n.what); if (n.wish || n.gift) DR.setWish(save, null); if (!hen) W.setSkin(w.skin); n.bought = true; persist(); spendTake('keep', true);
         // 0.8.17: the purse counts down, its coins fly into the picture, then the reveal (worn)
         const r = ui.rects.find((q) => q.tag === 'nudge:art');
         spendThen(r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null, () => {
@@ -2578,6 +2591,7 @@ async function press(id) {
       if (G.screen === 'win') await breakThen(() => {});
       const n = Math.min(LEVELS.length - 1, G.li + 1);
       if (G.li === -3) { luckyNext(); break; }
+      if (G.li === -6) { sideLevelHome(); break; }
       if (G.li < 0) { setScreen(G.demo && G.level === G.demo ? 'practice' : 'title'); break; }
       if (G.li === LEVELS.length - 1) { setScreen('levels'); break; }
       { // 0.8.21 gates821: at a shut gate (the level before it, or a replay for stars) the map opens ON the gate and shows
@@ -3022,6 +3036,12 @@ function rewound(back) {
   popPrize(`Back ${REWIND_S} seconds`, (c, x, y, S) => rewindArt(c, x, y, S), 'hud:clock', 0.7); // 0.8.17: it flies onto the clock
 }
 
+// 2026-12-18 (mykee: the Thorn Mill "pre-level card ... completely gone haywire ... add a pre-level card with boosters and
+// everything"): a side vault marked campaign (wonder-levels.js) is played on the road's own path (li -6): the level card
+// with its booster strip, the HUD, the pause, fail and win pages; its win files the side quest's stars and pay (side.js),
+// and every way out goes back to the map at its door.
+function sideLevelGo(q) { G.sideQ = { q, lv: { ...q.level, world: q.w + 1 } }; startLevel(-6); }
+function sideLevelHome() { const q = G.sideQ && G.sideQ.q; if (q) { G.world = q.w; G.sideFocus = q.w; G.sideHome = q.w; G.mapTravel = null; } setScreen('levels'); }
 function wonderLeave(side) { if (G.theme) audio.music(G.theme.music); audio.setMaterial((G.level && G.level.material) || 'wood'); if (side) { G.world = side.w; G.sideFocus = side.w; G.sideHome = side.w; G.mapTravel = null; setScreen('levels'); } else setScreen('extras'); }
 // 2026-12-14 the WEB portals (Poki: commercialBreak only on the way back INTO play, never leaving it for a menu or the
 // map; CrazyGames: none before a fair bit of play): a natural end only marks the break; it plays as the next level starts
@@ -3050,7 +3070,7 @@ async function breakThen(fn, info = {}) {
   try { shown = await ads.between(I); } catch (_) {}
   G.adBusy = false; G.breakCard = null;
   fn();
-  if (shown === true && !noAdsCardTry()) breakChip(); // 2026-12-13: the 3rd break (then every 4th) brings the No ads card
+  if (shown === true && !noAdsCardTry()) breakChip(); // 12-18: every break brings the No ads card (NOADS)
   if (shown === true && !G.noAdsCard) shopPushArm('ad'); // 2026-12-15 (mykee: "users must visit the shop ... right after a hard level or after an ad")
 }
 const BREAK_LEAD = 1.1;
@@ -3722,10 +3742,18 @@ async function takeHelp() {
     if (await rewarded('booster')) { helpUse('video booster'); G.failHelp = null; boostRun(H.id); popPrize(E.BOOSTERS[H.id].name, (c, x, y, S, t) => drawBoosterIcon(c, H.id, x, y, S, t), null, 0.5); } // 0.8.17: it pops over the level it starts
   }
 }
+// 2026-12-18 "Save for it" (the Christmas gift's goodbye card): the look's price while it can still be bought (a season look
+// only in its season), else the wish is dropped
+function wishPrice() {
+  const k = DR.wishOf(save); if (!k) return 0;
+  const id = k.slice(4), H = k.startsWith('hen:') && E.HEN_SKINS[id];
+  if (!H || E.ownsHenSkin(save.wallet, id) || (E.XMAS_ONLY.includes(k) && !xmasOn())) { DR.setWish(save, null); return 0; }
+  return H.price;
+}
 // home: the Director's one nudge (keep a trial skin, welcome back, you can afford a chick or skin)
 function homeNudge(now) {
   const chicks = strikeReach() >= STRIKE_FROM ? STRIKES.filter((S) => !strikesOpen().includes(S) && E.CHICK_PRICES[S.id]).map((S) => ({ id: S.id, name: S.name, price: E.CHICK_PRICES[S.id] })).sort((a, b) => a.price - b.price) : [];
-  const n = DR.homeNudge(save, { now, chicks });
+  const n = DR.homeNudge(save, { now, chicks, wishPrice: wishPrice() });
   if (!n || n.kind === 'afford') return false; // 0.8.17: "you can unlock it now" is no longer a popup: the Shop button shows it (spend moment 'afford')
   if (n.kind !== 'keep') DR.noteNudge(save, n, now);
   BR.note(save, 'ask', { id: 'nudge:' + n.kind, kind: 'nudge' }, now); BR.why(save, 'home', 'nudge:' + n.kind, 'the Director\'s nudge comes before any paid offer', now);
@@ -3822,10 +3850,11 @@ function drawNudge() {
   // tried (the true saving, economy.js triedBundle), beside it. Calm motion: the ghost and its outline, still.
   const keepK = n.kind === 'keep' ? (n.what === 'hen' ? 'hen:' : 'skin:') + n.id : null;
   if (n.t0 == null) n.t0 = G.t;
-  const age = save.calm ? 9 : G.t - n.t0, TB = keepK && !n.bought ? E.triedBundle(save.wallet, DR.triedKeys(save, keepK), today()) : null;
-  const byeK = c01g(age / 1.3), bye = keepK ? { rot: n.bought ? 0 : 0.26 * Math.sin(age * 9) * (1 - byeK), lift: n.bought ? 0 : Math.abs(Math.sin(age * 9)) * (1 - byeK), ghost: n.bought ? 0 : CB.smooth((age - 1.1) / 0.5) } : null;
-  const title = n.kind === 'keep' ? (n.what === 'hen' ? `Keep the ${n.name}?` : `Keep the ${n.name} Egg?`) : n.kind === 'welcome' ? 'Welcome back!' : 'You can unlock it now!';
-  const line = n.kind === 'keep' ? 'Your free try is over. Keep it for good:' : n.kind === 'welcome' ? `A gift for coming back: ${n.coins} coins and a free booster.` : `You have the coins for ${n.name}.`;
+  const age = save.calm ? 9 : G.t - n.t0, TB = keepK && !n.bought && !n.gift && !n.wish ? E.triedBundle(save.wallet, DR.triedKeys(save, keepK), today()) : null;
+  const giftSet = n.gift && !n.bought && E.SETS.winter.hen === n.id && E.setAvailable(save.wallet, 'winter') ? E.setPrice(save.wallet, 'winter') : 0;
+  const byeK = c01g(age / 1.3), bye = keepK && !n.wish ? { rot: n.bought ? 0 : 0.26 * Math.sin(age * 9) * (1 - byeK), lift: n.bought ? 0 : Math.abs(Math.sin(age * 9)) * (1 - byeK), ghost: n.bought ? 0 : CB.smooth((age - 1.1) / 0.5) } : null;
+  const title = n.gift ? 'Your gift is over!' : n.wish ? 'You saved enough!' : n.kind === 'keep' ? (n.what === 'hen' ? `Keep the ${n.name}?` : `Keep the ${n.name} Egg?`) : n.kind === 'welcome' ? 'Welcome back!' : 'You can unlock it now!';
+  const line = n.gift ? `${n.name} was yours for ${DR.XMAS_GIFT.levels} levels. Keep the look:` : n.wish ? `${n.name} is waiting for you:` : n.kind === 'keep' ? 'Your free try is over. Keep it for good:' : n.kind === 'welcome' ? `A gift for coming back: ${n.coins} coins and a free booster.` : `You have the coins for ${n.name}.`;
   // 0.8.17 spend moment 'keep': the thing waves goodbye, then a keep tag with its coin price swings on it (the Brain may hold it back)
   if (n.kind === 'keep' && !n.bought && G.got == null && save.wallet.coins >= n.price) spendOnce('keep', 'home', [{ id: 'keep', kind: 'wave', slot: 'keep', key: (n.what === 'hen' ? 'hen:' : 'skin:') + n.id, price: n.price, taste: 'looks' }]);
   stackCard(title, (s, iw) => [
@@ -3858,14 +3887,23 @@ function drawNudge() {
       ctx.restore();
     } }] : []),
     ...wrapText(line, 16.5 * s, iw).slice(0, 2).map((l, i) => lineBlock(l, 16.5 * s, { color: ui.C.ink, tag: 'nudge:line' + i, gap: i ? 2 * s : 10 * s })),
-    { h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => n.kind === 'keep' && TB ? (() => { // keep it | the bundle of everything tried
+    // 2026-12-18 the Christmas gift's goodbye: keep it | the Winter set, then save for it | try other looks
+    ...(n.gift ? [{ h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => {
+      const hw = giftSet ? (w - 10 * s) / 2 : w, can = save.wallet.coins >= n.price || n.bought;
+      ui.button('nudge:yes', String(n.price), x, y, hw, 58 * s, { kind: can ? 'gold' : 'off', dim: 1, shimmer: can && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 22 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) });
+      if (giftSet) ui.button('nudge:set', `Set ${giftSet}`, x + hw + 10 * s, y, hw, 58 * s, { kind: 'primary', size: 20 * s, shimmer: true, icon: (c, X, Y, S) => { keyArt('hen:' + E.SETS.winter.hen, X - S * 0.2, Y, S * 0.7); keyArt('skin:' + E.SETS.winter.egg, X + S * 0.24, Y + S * 0.06, S * 0.55); }, iconS: 1.5 });
+    } }, { h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => {
+      const hw = (w - 10 * s) / 2;
+      ui.button('nudge:save', 'Save for it', x, y, hw, 52 * s, { kind: 'secondary', size: 19 * s, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.42, G.t) });
+      ui.button('nudge:try', 'Other looks', x + hw + 10 * s, y, hw, 52 * s, { kind: 'secondary', size: 19 * s, icon: (c, X, Y, S) => keyArt('hen:' + (n.id === 'reindeer' ? 'elf' : 'reindeer'), X, Y, S * 0.8) });
+    } }] : [{ h: 58 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => n.kind === 'keep' && TB ? (() => { // keep it | the bundle of everything tried
       const hw = (w - 10 * s) / 2;
       ui.button('nudge:yes', String(n.price), x, y, hw, 58 * s, { kind: save.wallet.coins >= n.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= n.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 22 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) });
       ui.button('nudge:bundle', `All ${TB.items.length}`, x + hw + 10 * s, y, hw, 58 * s, { kind: 'primary', size: 20 * s, icon: (c, X, Y, S) => { TB.keys.slice(0, 3).forEach((k, i) => keyArt(k, X - S * 0.32 + i * S * 0.32, Y + Math.sin(G.t * 3 + i) * S * 0.04, S * 0.62)); }, iconS: 1.5 });
     })() : n.kind === 'keep'
       ? ui.button('nudge:yes', String(n.price), x, y, w, 58 * s, { kind: save.wallet.coins >= n.price || n.bought ? 'gold' : 'off', dim: 1, shimmer: save.wallet.coins >= n.price && !n.bought, icon: (c, X, Y, S) => drawCoin(c, X, Y, S * 0.5, G.t), size: 24 * s, ...(n.bought ? { disabled: true, keepFace: true } : {}) })
-      : ui.button('nudge:yes', n.kind === 'welcome' ? 'Collect' : 'See it', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s }) },
-    ...(n.kind === 'welcome' ? [] : [{ h: 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:no', n.kind === 'keep' ? 'No thanks' : 'Later', x, y, w, 52 * s, { kind: 'tertiary', size: 20 * s }) }]),
+      : ui.button('nudge:yes', n.kind === 'welcome' ? 'Collect' : 'See it', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 22 * s }) }]),
+    ...(n.kind === 'welcome' ? [] : [{ h: n.gift ? 44 * s : 52 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('nudge:no', n.kind === 'keep' ? 'No thanks' : 'Later', x, y, w, n.gift ? 44 * s : 52 * s, { kind: 'tertiary', size: (n.gift ? 18 : 20) * s }) }]),
   ], { ribbon: n.kind === 'welcome' ? '#3cb043' : '#d89a1c', mid: false });
 }
 // a shop key's picture at (cx, cy), h tall: an egg skin, a hen outfit, a power chick
@@ -3973,10 +4011,12 @@ const ADFREE_STREAK = 3;
 // moment later its Compare button shows itself with a tapping hand. Never for a payer or an ad-free owner.
 // 2026-12-15 (mykee: show the remove-ads pop-up more often): from the 2nd break, then every 2nd, up to 3 a day (was the
 // 3rd, every 4th, once a day)
-const NOADS = { after: 2, every: 2, perDay: 3 };
+// 12-18 (mykee: "show the pop-up of no ads ever with the proper animations" after an interstitial): after EVERY break,
+// up to 4 a day (was from the 2nd, every 2nd, 3 a day)
+const NOADS = { after: 1, every: 1, perDay: 4 };
 const noAdsOn = () => ads.moneyShop && !ads.premium && !ads.payer && ads.breaksAll >= NOADS.after && E.iapAvailable(save.wallet, 'eggscape_collector');
 function noAdsCardTry() {
-  if (!noAdsOn() || modalOpen()) return false;
+  if (!noAdsOn() || modalOpen() || G.screen === 'coop') return false; // (not over a two-player match's end: it waits for a solo break)
   const n = ads.breaksAll, due = n === NOADS.after || (n > NOADS.after && (n - NOADS.after) % NOADS.every === 0);
   const nd = save.noAdsN && save.noAdsN.d === today() ? save.noAdsN.n | 0 : 0;
   if (!due || nd >= NOADS.perDay) return false;
@@ -3985,22 +4025,62 @@ function noAdsCardTry() {
   return true;
 }
 function openNoAds() { G.noAdsCard = null; G.settingsOpen = false; openStore('deals', 'iap:eggscape_collector', true); G.cmpHint = { t0: G.t + 3.6 }; }
+// 12-18 (mykee: "the no ads break looks completely stale ... should kind of look like a celebratory ... instead of showing no
+// ads, we could be showing that no ads ever ... proper text animation, proper visualization, and proper animations"):
+// on the money pages' ruby velvet, an ad's video screen flickers, a red NO stamp slams down on it (a shake, a burst of
+// sparks), the screen goes dark and the coop's three hens bounce for joy under it; "No ads. Ever!" pops in word by word in
+// gold and keeps a slow pulse; confetti keeps falling. (G.noAdsCard.t0 drives the whole show.)
+function adScreen(cx, cy, w, h, t, dead, shake) {
+  ctx.save(); ctx.translate(cx + shake, cy);
+  ui.roundRect(-w / 2, -h / 2, w, h, h * 0.16); ctx.fillStyle = '#2a1018'; ctx.fill(); ctx.lineWidth = Math.max(2, h * 0.06); ctx.strokeStyle = '#ffd84a'; ctx.stroke();
+  ui.roundRect(-w / 2 + h * 0.1, -h / 2 + h * 0.1, w - h * 0.2, h * 0.8, h * 0.1);
+  const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, dead ? '#3a2a30' : '#5ad0ff'); g.addColorStop(1, dead ? '#1e1418' : '#2a7ad8'); ctx.fillStyle = g; ctx.fill();
+  if (!dead) { // a flickering video: its play mark and the big "AD"
+    ctx.globalAlpha *= 0.75 + 0.25 * Math.abs(Math.sin(t * 13));
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-w * 0.3, -h * 0.16); ctx.lineTo(-w * 0.3, h * 0.16); ctx.lineTo(-w * 0.16, 0); ctx.closePath(); ctx.fill();
+    ui.text('AD', w * 0.08, h * 0.02, { size: h * 0.42, align: 'center', color: '#fff', stroke: '#14406e', strokeW: h * 0.06, noRecord: true });
+  } else ui.text('AD', 0, h * 0.02, { size: h * 0.42, align: 'center', color: 'rgba(255,255,255,0.22)', noRecord: true }); // (switched off: what was banned still shows, faint)
+  ctx.restore();
+}
+function noStamp(cx, cy, r, k) { // the red circle and bar, slammed down (k: 0 = high and big, 1 = landed)
+  if (k <= 0) return;
+  const sc = 1 + 1.4 * Math.pow(1 - Math.min(1, k), 2);
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.rotate(-0.12); ctx.globalAlpha *= Math.min(1, k * 3);
+  ctx.lineWidth = r * 0.2; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+  ctx.lineWidth = r * 0.15; ctx.strokeStyle = '#e8213a'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.moveTo(-r * 0.7, -r * 0.7); ctx.lineTo(r * 0.7, r * 0.7); ctx.stroke();
+  ctx.restore();
+}
 function drawNoAdsCard() {
   dim(0.55); G.hudBottom = 0; // (the page under it is dimmed: the card takes the whole height)
-  stackCard('No ad breaks', (s, iw) => [
-    { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => {
-      const aw = Math.min(w, h * 1.29);
-      artGlow(x + (w - aw) / 2, y, aw, h, '#ffd86a');
-      drawOfferArt(ctx, 'eggscape_collector', x + w / 2, y + h * 0.62, Math.min(h * 0.72, aw * 0.8), G.t, save.wallet);
-      const r = Math.min(h * 0.17, 27 * s), bx = x + w / 2, by = y + r * 1.1; // the struck-through video: what goes away
-      ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#e7b04a'; ctx.stroke();
-      drawPart(ctx, 'novideo', bx, by, r * 1.6, G.t);
+  const N = G.noAdsCard, calm = save.calm, el = calm ? 9 : G.t - (N.t0 ?? G.t), SL = 0.55; // SL: when the stamp lands
+  if (!calm && !N.slam && el >= SL) { N.slam = 1; audio.play('boss_slam', { vol: 0.5 }); audio.play('tada'); buzz('settle'); }
+  stackCard('No ads ever', (s, iw) => [
+    { h: 250 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 250 * s) => {
+      const aw = Math.min(w, h * 1.2), cx = x + w / 2, landK = calm ? 1 : clamp((el - SL + 0.22) / 0.22, 0, 1), after = el - SL;
+      const shake = !calm && after > 0 && after < 0.35 ? Math.sin(after * 70) * 6 * s * (1 - after / 0.35) : 0;
+      const sw = Math.min(aw * 0.66, h * 0.62), sh = sw * 0.62, sy = y + sh / 2 + 10 * s;
+      CB.glow(ctx, cx, sy, sw * 1.1, 0.7);
+      if (after > 0) CB.rays(ctx, cx, sy, sw * 1.2, calm ? 0 : G.t * 0.4, 'rgba(255,220,120,0.28)', 14);
+      adScreen(cx, sy, sw, sh, G.t, after > 0.05, shake);
+      noStamp(cx, sy, sh * 0.62, landK);
+      if (!calm && after > 0 && after < 0.6) CB.burst(ctx, cx, sy, sw * (0.5 + after), 1 - after / 0.6, '#ffe39a');
+      if (!calm) CB.confetti(ctx, cx, sy, after, { n: 50, speed: 560 * s, g: 640 * s, life: 2.2, size: 8 * s, seed: 5 });
+      // the coop's hens and eggs under it, bouncing for joy once the ads are gone
+      const hy = y + h * 0.78, joy = calm || after <= 0 ? 0 : Math.abs(Math.sin(G.t * 5)) * 7 * s;
+      drawOfferArt(ctx, 'eggscape_collector', cx, hy - joy, Math.min(h * 0.5, aw * 0.75), G.t, save.wallet);
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'na:art');
     } },
-    lineBlock('End them for good', 16.5 * s, { color: ui.C.ink, tag: 'na:line0', gap: 10 * s }), // (12 words a page at most)
+    { h: 50 * s, gap: 6 * s, draw: (x, y, w) => { // the words, popping in once the stamp is down, then breathing
+      const pul = calm ? 1 : 1 + 0.04 * Math.sin(G.t * 3);
+      ctx.save(); ctx.translate(x + w / 2, y + 25 * s); ctx.scale(pul, pul);
+      popWords('No ads. Ever!', 0, 0, 38 * s, el, { delay: SL + 0.15, grad: ['#fff4a0', '#ffb12a'], stroke: '#5a0a16', strokeW: 6, maxW: w });
+      ctx.restore();
+      ui.record({ x, y, w, h: 50 * s }, 'na:words');
+    } },
+    lineBlock('Every level, not a single break', 17 * s, { color: '#ffffff', shadow: 'rgba(60,6,14,0.85)', tag: 'na:line0', gap: 8 * s }),
     { h: 62 * s, gap: 14 * s, thumb: true, draw: (x, y, w) => ui.button('na:see', 'See plans', x, y, w, 62 * s, { kind: 'gold', shimmer: true, size: 24 * s }) },
     { h: 56 * s, gap: 10 * s, thumb: true, draw: (x, y, w) => ui.button('na:no', 'Not now', x, y, w, 56 * s, { kind: 'tertiary', size: 21 * s }) },
-  ], { ribbon: '#e8402e', mid: false });
+  ], { ribbon: '#c81e3c', mid: false, scene: (at, a) => { payScene(at.cx, at.sy, a); if (!calm) CB.confettiCurtain(ctx, 0, ui.w, 0, ui.h, ((G.t - (N.t0 ?? G.t)) - SL) % 4.2, { n: 70, size: 8 * ui.u, life: 4.2, seed: 9 }); } });
 }
 // the shop's Compare button shows itself (G.cmpHint, after openNoAds): a gold ring pulses round it and the hand taps it, ~5 s
 // 2026-12-14 (mykee 08:16: "show the ghost finger every single time, because ... people even forget to click on the
@@ -4171,13 +4251,21 @@ function drawSpendAsk() {
   dim(0.55);
   stackCard('You can get it!', (s) => [
     { h: 190 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 190 * s) => { // the thing, big and alive: the hen wearing it, the egg, the chick
-      const aw = Math.min(w, h * 1.29), cx = x + w / 2, bob = calm ? 0 : Math.sin(G.t * 2.4) * 3 * s;
-      artGlow(x + (w - aw) / 2, y, aw, h, '#ffd86a');
-      ctx.save(); ctx.globalAlpha *= cl(pop * 2); ctx.translate(cx, y + h * 0.92); ctx.scale(Math.max(0.01, pop), Math.max(0.01, pop)); ctx.translate(-cx, -(y + h * 0.92));
-      if (k === 'hen') drawHenSkinPreview(ctx, id, cx, y + h * 0.56 + bob, h * 0.74, G.t);
-      else if (k === 'skin') drawSkinPreview(ctx, id, cx, y + h * 0.52 + bob, h * 0.7, G.t);
-      else drawStrikeChick(ctx, id, cx, y + h * 0.55 + bob, h * 0.8, G.t, {});
+      // 12-18 (mykee: "the chick a lot more bigger, and it is overlapping on the text ... make them a bit smaller, make them kind
+      // of a celebratory"): the thing keeps a size of its own (never the whole grown block), low in the block, well under the
+      // ribbon; behind it turning rays and a ring of sparkles, a burst of confetti as it pops in, and it hops for joy
+      const aw = Math.min(w, h * 1.29), cx = x + w / 2, Z = Math.min(h * 0.6, aw * 0.6, 175 * s), cy = y + h - Z * 0.62;
+      const hop = calm ? 0 : Math.max(0, Math.sin(G.t * 4.2)) * Z * 0.07, bob = -hop;
+      artGlow(x + (w - aw) / 2, y + h - Z * 1.3, aw, Z * 1.3, '#ffd86a');
+      ctx.save(); ctx.globalAlpha *= cl(pop * 2); CB.rays(ctx, cx, cy, Z * 0.95, calm ? 0 : G.t * 0.5, 'rgba(255,214,90,0.32)', 12); ctx.restore();
+      if (!calm) CB.confetti(ctx, cx, cy, el - 0.3, { n: 36, speed: 420 * s, g: 520 * s, life: 1.8, size: 7 * s, seed: 11 });
+      ctx.save(); ctx.globalAlpha *= cl(pop * 2); ctx.translate(cx, cy + Z * 0.5); ctx.scale(Math.max(0.01, pop), Math.max(0.01, pop)); ctx.translate(-cx, -(cy + Z * 0.5));
+      ctx.beginPath(); ctx.ellipse(cx, cy + Z * 0.5, Z * 0.34 * (1 - hop / Z), Z * 0.06, 0, 0, TAU); ctx.fillStyle = 'rgba(60,30,10,0.22)'; ctx.fill();
+      if (k === 'hen') drawHenSkinPreview(ctx, id, cx, cy + bob, Z * 0.95, G.t);
+      else if (k === 'skin') drawSkinPreview(ctx, id, cx, cy + bob, Z * 0.8, G.t);
+      else drawStrikeChick(ctx, id, cx, cy + bob, Z * 0.78, G.t, {});
       ctx.restore();
+      if (!calm) CB.sparkleRing(ctx, cx, cy, Z * 0.62, Z * 0.26, G.t, 10, 7 * s);
       ui.record({ x: x + (w - aw) / 2, y, w: aw, h }, 'sa:art');
     } },
     { h: 44 * s, gap: 12 * s, draw: (x, y, w) => { // its price against the purse: the bar fills to it, a tick when it is there
@@ -8657,6 +8745,7 @@ function drawGateAsk() {
 // keyhole of light; the keyhole opens like a door onto the new world's sky (its own colours), the world's sign drops on
 // ropes, she bursts out of the light jumping for joy, fireworks in the new world's colours, then "Let's go!".
 const WW = { stream: 1.6, key: 2.05, open: 2.6, sign: 2.9, end: 3.8 };
+const hash1 = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 function drawWorldWin() {
   const W = G.worldWin, calm = save.calm, u = ui.u, A = ui.A, t = calm ? WW.end + 1 : G.t - W.t0;
   if (G.screen !== 'levels') { G.worldWin = null; return; }
@@ -8702,32 +8791,85 @@ function drawWorldWin() {
     }
     if (t >= WW.open - 0.05 && !W.snd1) { W.snd1 = 1; audio.play('unlock', { pitch: 1.1 }); audio.play('treasure_open'); buzz('treasure'); }
   }
-  // fireworks in the new world's colours, and confetti as the door opens
+  // fireworks in the new world's colours, and confetti as the door opens. 12-18 (mykee: "proper celebrations, awesome
+  // celebrations"): the show keeps going while the page is up: fireworks round after round on both sides, a confetti curtain
+  // over the whole width, and a ring of light that pulses out from the door
   if (op > 0) {
-    const cols = [sky0, '#ffd84a', '#ff7aa8', '#9fe8ff'];
-    for (let q = 0; q < 4; q++) CB.firework(ctx, A.x + A.w * (0.2 + 0.2 * q), A.y + A.h * (0.16 + 0.07 * (q % 2)), 70 * u, t - WW.open - 0.15 - q * 0.28, cols[q], q + 1);
+    const cols = [sky0, '#ffd84a', '#ff7aa8', '#9fe8ff', '#ff5a3c', '#c8ff6a'], to = t - WW.open - 0.15;
+    for (let q = 0; q < 4; q++) CB.firework(ctx, A.x + A.w * (0.2 + 0.2 * q), A.y + A.h * (0.16 + 0.07 * (q % 2)), 70 * u, to - q * 0.28, cols[q], q + 1);
+    if (!calm && to > 1.6) for (let q = 0; q < 6; q++) { const per = 2.3, tq = to - 1.6 - q * 0.38, cyc = Math.floor(tq / per), k = tq - cyc * per, h1 = hash1(cyc * 13 + q); if (tq > 0) CB.firework(ctx, A.x + A.w * (q % 2 ? 0.62 + 0.3 * h1 : 0.08 + 0.3 * h1), A.y + A.h * (0.1 + 0.22 * hash1(cyc * 7 + q * 3)), (52 + 30 * h1) * u, k, cols[(q + cyc) % cols.length], q + cyc * 5); }
     CB.confetti(ctx, cx, cy, t - WW.open, { n: 70, speed: 620 * u, g: 700 * u, life: 2.4, size: 9 * u, seed: 7 });
+    if (!calm) { const per = 4.2, tc = t - WW.open - 0.3; if (tc > 0) CB.confettiCurtain(ctx, A.x, A.w, A.y, A.y1, tc % per, { n: 90, size: 8 * u, life: per, seed: 3 + Math.floor(tc / per) }); }
+    if (!calm && op >= 1) for (let q = 0; q < 2; q++) { const k = ((t - WW.open) * 0.6 + q * 0.5) % 1; ctx.save(); ctx.globalAlpha = 0.35 * (1 - k); ctx.lineWidth = 8 * u * (1 - k) + 1; ctx.strokeStyle = '#fff3a0'; ctx.beginPath(); ctx.arc(cx, cy, R0 * (0.6 + 2.4 * k), 0, TAU); ctx.stroke(); ctx.restore(); }
   }
-  // the world's sign drops on its ropes; then she jumps for joy out of the light
+  // the world's sign drops in from the top and bounces (12-18 mykee: no dangling lines over the ribbon any more)
   const sg = clamp((t - WW.sign) / 0.5, 0, 1);
+  const sgY = A.y + A.h * 0.1, nameY = sgY + 8 * u + 78 * u;
   if (sg > 0) {
-    const bounce = 1 + (calm ? 0 : Math.sin(sg * Math.PI * 2.5) * (1 - sg) * 0.25), sy = A.y + A.h * 0.12 + (1 - Math.min(1, sg * 1.4)) * -A.h * 0.25;
-    ctx.save(); ctx.strokeStyle = '#6b4a22'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.moveTo(cx - 90 * u, A.y); ctx.lineTo(cx - 90 * u, sy); ctx.moveTo(cx + 90 * u, A.y); ctx.lineTo(cx + 90 * u, sy); ctx.stroke(); ctx.restore();
+    const bounce = 1 + (calm ? 0 : Math.sin(sg * Math.PI * 2.5) * (1 - sg) * 0.25), sy = sgY + (1 - Math.min(1, sg * 1.4)) * -A.h * 0.25;
+    const wob = calm ? 0 : Math.sin(G.t * 2.2) * 0.025;
+    ctx.save(); ctx.translate(cx, sy + 8 * u); ctx.rotate(wob); ctx.translate(-cx, -(sy + 8 * u));
     ui.ribbon('World ' + (W.w + 1) + ' unlocked!', cx, sy + 8 * u, Math.min(A.w - 40 * u, 340 * u), 54 * u * bounce, { color: '#d93a2b', size: 26 * u, noRecord: true });
-    ui.text(WORLDS[W.w] || '', cx, sy + 96 * u, { size: 30 * u, align: 'center', color: '#fff', stroke: '#3a2408', strokeW: 6 * u, tag: 'ww:name', noRecord: true });
+    ctx.restore();
+    const nk = calm ? 1 : clamp((t - WW.sign - 0.25) / 0.35, 0, 1);
+    if (nk > 0) { ctx.save(); ctx.translate(cx, nameY + (sy - sgY)); const sc = 0.5 + 0.5 * backK(nk) + (calm ? 0 : 0.03 * Math.sin(G.t * 3)); ctx.scale(sc, sc); ui.text(WORLDS[W.w] || '', 0, 0, { size: 32 * u, align: 'center', color: '#fff', grad: ['#fff7b0', '#ffc12a'], stroke: '#3a2408', strokeW: 6 * u, tag: 'ww:name', noRecord: true }); ctx.restore(); }
     if (!W.snd2) { W.snd2 = 1; audio.play('tada'); }
   }
+  // the way on (where the button stands: the art keeps above it)
+  const bw = Math.min(A.w - 48 * u, 320 * u), bh = 60 * u, by = A.y1 - bh - Math.max(24 * u, A.h * 0.05);
+  // 12-18 (mykee: "why do we have to go with the hens ... show the villains ... a simple preview of the villain that you are
+  // facing"): out of the light comes the new world's BOSS: its card flips in, "BOSS AHEAD" pops over it, its name under it,
+  // and every couple of seconds it rears up with a red pulse. (A world without a boss card keeps her jumping for joy.)
   const hj = clamp((t - WW.open - 0.25) / 0.45, 0, 1);
-  if (hj > 0) {
+  const bossL = LEVELS.slice(wStart(W.w), wStart(W.w + 1)).find((L) => L.boss), bossK = bossL ? 'boss:' + bossL.boss : '';
+  if (hj > 0 && bossL && hasPortrait(bossK)) {
+    const nk = newKindsFor(W.w).filter((k) => k !== bossL.boss && (VILLAIN_INFO[k] || {}).group !== 'hazard').slice(0, 4), rowH = nk.length ? 96 * u : 0;
+    const wide = A.w > A.h * 1.15, top = nameY + 34 * u, bot = by - 22 * u, tagH = 30 * u, nmH = 34 * u, room = bot - top - tagH - nmH - 16 * u - (wide ? 0 : rowH);
+    const ch = Math.max(90 * u, Math.min(room, A.w * 0.8, 360 * u)), cw = ch * 0.86, ccy = top + tagH + 8 * u + ch / 2 + Math.max(0, room - ch) * 0.35;
+    // a phone on its side: the boss stands left of the middle, its crew to the right of it (the button keeps the floor)
+    const bxC = wide && nk.length ? cx - Math.min(A.w * 0.2, 220 * u) : cx;
+    const fk = calm ? 1 : clamp((t - WW.open - 0.25) / 0.55, 0, 1), flip = calm ? 1 : Math.abs(Math.cos((1 - fk) * Math.PI * 1.5)) * (0.6 + 0.4 * backK(fk));
+    const per = 2.6, rq = calm ? 1 : ((t - WW.open - 1) % per) / per, rear = !calm && t > WW.open + 1 && rq < 0.22 ? Math.sin((rq / 0.22) * Math.PI) : 0;
+    ctx.save(); ctx.globalAlpha = Math.min(1, hj * 1.5);
+    CB.glow(ctx, bxC, ccy, ch * 0.95, 0.75);
+    CB.rays(ctx, bxC, ccy, ch * 0.95, calm ? 0 : G.t * 0.5, 'rgba(255,90,60,0.22)', 12);
+    if (rear > 0) { ctx.save(); ctx.globalAlpha *= 0.55 * rear; ctx.lineWidth = 7 * u; ctx.strokeStyle = '#ff3a2a'; ctx.beginPath(); ctx.arc(bxC, ccy, ch * (0.55 + 0.25 * rear), 0, TAU); ctx.stroke(); ctx.restore(); }
+    ctx.save(); ctx.translate(bxC + (calm ? 0 : Math.sin(G.t * 40) * 3 * u * rear), ccy); ctx.scale(flip * (1 + 0.06 * rear), 1 + 0.06 * rear); ctx.rotate(calm ? 0 : -0.04 * rear + 0.02 * Math.sin(G.t * 1.6));
+    bossPortrait(ctx, bossL.boss, -cw / 2, -ch / 2, cw, ch, calm ? 0 : G.t);
+    ctx.restore();
+    const tk = calm ? 1 : clamp((t - WW.open - 0.7) / 0.3, 0, 1);
+    if (tk > 0) { // the tag over the card
+      const tw = Math.max(150 * u, ui.measure('BOSS AHEAD', 17 * u) + 40 * u), ty = top + tagH / 2, sc = 0.5 + 0.5 * backK(tk);
+      ctx.save(); ctx.translate(bxC, ty); ctx.scale(sc, sc);
+      ctx.fillStyle = '#b3122e'; ui.roundRect(-tw / 2, -tagH / 2, tw, tagH, tagH / 2); ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = '#ffd84a'; ctx.stroke();
+      ui.text('BOSS AHEAD', 0, 1 * u, { size: 17 * u, align: 'center', color: '#fff', noRecord: true });
+      ctx.restore();
+      const nm = (VILLAIN_INFO[bossK] || {}).name || bossL.name || '';
+      if (nm) ui.text(nm, bxC, ccy + ch / 2 + 6 * u + nmH / 2, { size: 22 * u, align: 'center', color: '#fff', stroke: '#4a0a16', strokeW: 5 * u, maxW: wide && nk.length ? A.w * 0.4 : A.w - 40 * u, tag: 'ww:boss', noRecord: true });
+    }
+    if (nk.length) { // the world's new villains under it, hopping in one by one, each bobbing on its own beat
+      const cols = wide ? Math.min(2, nk.length) : nk.length, P = wide ? Math.min(90 * u, (bot - top) / 2 - 16 * u) : Math.min(78 * u, (A.w - 60 * u) / nk.length - 12 * u);
+      const rows = Math.ceil(nk.length / cols), gx = wide ? cx + Math.min(A.w * 0.2, 220 * u) : cx, gy0 = wide ? (top + bot) / 2 - (rows * P + (rows - 1) * 16 * u) / 2 + P / 2 : ccy + ch / 2 + nmH + 14 * u + P / 2;
+      nk.forEach((k, q) => {
+        const cq = q % cols, rq2 = Math.floor(q / cols), nIn = Math.min(cols, nk.length - rq2 * cols), x0 = gx - (nIn * P + (nIn - 1) * 12 * u) / 2, ry = gy0 + rq2 * (P + 16 * u);
+        const pk = calm ? 1 : backK(clamp((t - WW.open - 1.1 - q * 0.16) / 0.35, 0, 1)); if (pk <= 0) return;
+        const px = x0 + cq * (P + 12 * u) + P / 2, hop = calm ? 0 : Math.max(0, Math.sin(G.t * 3.4 - q * 0.9)) * 6 * u, fl = ry + P * 0.46;
+        ctx.save(); ctx.globalAlpha *= 0.3; ctx.fillStyle = '#1a2a10'; ctx.beginPath(); ctx.ellipse(px, fl, P * 0.36, P * 0.07, 0, 0, TAU); ctx.fill(); ctx.restore();
+        ctx.save(); ctx.translate(px, fl); ctx.scale(pk, pk); ctx.translate(-px, -fl);
+        drawVillainPortrait(ctx, k, px, ry - hop, P, G.t + q * 0.7);
+        ctx.restore();
+      });
+    }
+    if (!W.snd3 && fk >= 1) { W.snd3 = 1; audio.play('boss_roar', { vol: 0.5 }); }
+    ctx.restore();
+  } else if (hj > 0) {
     const hh = Math.min(A.h * 0.2, 170 * u), hop = calm ? 0 : Math.abs(Math.sin(G.t * 5.2)) * 26 * u, hy = A.y + A.h * 0.62 - hop + (1 - hj) * 60 * u;
     ctx.save(); ctx.globalAlpha = hj;
     try { setHenSkin(G.henSkinCur || save.wallet.henSkin || 'classic'); drawHenAnim(ctx, 'dance', cx, hy, hh, G.t, { key: 'ww:hen', face: 1, calm, shadow: 0.25 }); } finally { setHenSkin(G.henSkinCur || 'classic'); }
     CB.sparkleRing(ctx, cx, hy, hh * 0.62, hh * 0.3, calm ? 0 : G.t, 10, 9 * u);
     ctx.restore();
   }
-  // the way on
   const bk = clamp((t - WW.end + 0.3) / 0.35, 0, 1);
-  const bw = Math.min(A.w - 48 * u, 320 * u), bh = 60 * u, by = A.y1 - bh - Math.max(24 * u, A.h * 0.05);
   if (bk > 0) { ctx.save(); ctx.globalAlpha = bk; ui.button('ww:go', "Let's go!", cx - bw / 2, by, bw, bh, { kind: 'primary', shimmer: true, size: 24 * u, icon: ICON.play }); ctx.restore(); }
   else ui.buttons.push({ id: 'ww:go', x: 0, y: 0, w: ui.w, h: ui.h }); // (a tap anywhere jumps to the end)
 }
@@ -8743,34 +8885,49 @@ function drawStreakAsk() {
   if (r.more3 > 0) items.push({ art: (X, Y, z) => { winHeap(X, Y + z * 0.18, z * 0.2, calm ? 0 : G.t, 4); }, label: '+' + r.more3.toLocaleString('en-US') + ' coins' });
   const title = miss === 1 ? '1 star short!' : `${miss} stars short!`;
   stackCard(title, (s) => [
-    { h: n ? 150 * s : 96 * s, gap: 6 * s, draw: (x, y, w) => {
-      const cx = x + w / 2, R = 30 * s, sy = y + 40 * s;
+    { h: n ? 262 * s : 96 * s, gap: 6 * s, draw: (x, y, w) => {
+      const cx = x + w / 2, R = 28 * s, sy = y + 36 * s;
       ctx.save(); ctx.globalAlpha *= 0.3 + 0.7 * e;
-      for (let q = 0; q < 3; q++) { const on = q < (r.stars | 0), px = cx + (q - 1) * R * 2.3, pul = on || calm ? 1 : 1 + 0.12 * Math.sin(G.t * 6 + q); ctx.save(); ctx.translate(px, sy); ctx.scale(pul, pul); MS.brightStar(ctx, 0, 0, R, on); ctx.restore(); if (!on && !calm) { ctx.globalAlpha = 0.35 + 0.35 * Math.sin(G.t * 6 + q); ctx.beginPath(); ctx.arc(px, sy, R * 1.25, 0, TAU); ctx.lineWidth = 3 * s; ctx.strokeStyle = '#ffd23a'; ctx.stroke(); ctx.globalAlpha = 1; } }
-      if (n) { // the streak's flame, flickering as if it could go out
-        const fl = calm ? 1 : 0.82 + 0.18 * Math.abs(Math.sin(G.t * 7.3) * Math.sin(G.t * 3.1));
-        ctx.globalAlpha *= fl; streakFlame(ctx, 'sr:flame', cx, y + 112 * s, 44 * s, n, G.t, calm); ctx.globalAlpha /= fl;
+      for (let q = 0; q < 3; q++) { const on = q < (r.stars | 0), px = cx + (q - 1) * R * 2.4, pul = on || calm ? 1 : 1 + 0.12 * Math.sin(G.t * 6 + q); ctx.save(); ctx.translate(px, sy); ctx.scale(pul, pul); MS.brightStar(ctx, 0, 0, R, on); ctx.restore(); if (!on && !calm) { ctx.globalAlpha = 0.35 + 0.35 * Math.sin(G.t * 6 + q); ctx.beginPath(); ctx.arc(px, sy, R * 1.25, 0, TAU); ctx.lineWidth = 3 * s; ctx.strokeStyle = '#ffd23a'; ctx.stroke(); ctx.globalAlpha = 1; } }
+      if (n) { // 12-18 (mykee: "make the flame a bit bigger ... flame animations a bit bigger"): the streak's flame, big, its
+        // count in the core; every few seconds a gust bends it low as if it could go out, then it roars back with a burst
+        const FS = 128 * s, fy = y + 262 * s - FS * 0.45 - 8 * s, gp = calm ? 1 : (el % 3.4) / 3.4;
+        const gust = calm ? 0 : gp > 0.62 && gp < 0.86 ? Math.sin(((gp - 0.62) / 0.24) * Math.PI) : 0;
+        const roar = calm ? 0 : gp >= 0.86 ? Math.sin(((gp - 0.86) / 0.14) * Math.PI) : 0;
+        const k = 1 - 0.3 * gust + 0.12 * roar, fl = calm ? 1 : (0.86 + 0.14 * Math.abs(Math.sin(G.t * 7.3) * Math.sin(G.t * 3.1))) * (1 - 0.35 * gust);
+        const ring = ctx.createRadialGradient(cx, fy, FS * 0.1, cx, fy, FS * 1.25); // the heat round it, pulsing with the fire
+        ring.addColorStop(0, `rgba(255,190,80,${0.42 * fl + 0.2 * roar})`); ring.addColorStop(0.55, 'rgba(255,100,30,0.16)'); ring.addColorStop(1, 'rgba(255,80,20,0)');
+        ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(cx, fy, FS * 1.25, 0, TAU); ctx.fill();
+        if (roar > 0) for (let q = 0; q < 10; q++) { // the burst as it roars back
+          const ang = -Math.PI / 2 + (q - 4.5) * 0.3, d = FS * (0.5 + 0.9 * (gp - 0.86) / 0.14);
+          ctx.globalAlpha = 0.9 * roar; ctx.fillStyle = q % 2 ? '#ffd23a' : '#ff7a24';
+          ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * d, fy - FS * 0.2 + Math.sin(ang) * d, 3.2 * s * roar + 1, 0, TAU); ctx.fill();
+        }
+        ctx.globalAlpha = (0.3 + 0.7 * e) * fl;
+        ctx.save(); ctx.translate(cx, fy + FS * 0.45); ctx.rotate(-0.22 * gust); ctx.scale(1 + 0.08 * gust, k); ctx.translate(-cx, -(fy + FS * 0.45));
+        streakFlame(ctx, 'sr:flame', cx, fy, FS, n, G.t, calm, { num: true });
+        ctx.restore();
       }
       ctx.restore();
-      ui.record({ x: cx - R * 3.6, y: sy - R, w: R * 7.2, h: (n ? 150 : 80) * s - 10 * s }, 'sr:stage');
+      ui.record({ x: cx - R * 3.6, y: sy - R, w: R * 7.2, h: (n ? 262 : 80) * s - 10 * s }, 'sr:stage');
     } },
-    lineBlock(n ? `Your 3-star streak of ${n} is about to end.` : 'Get 3 stars on this level to win these.', 17 * s, { color: ui.C.ink, tag: 'sr:line', gap: 8 * s }),
-    ...(n ? [lineBlock('Get 3 stars to keep it and win:', 15 * s, { color: ui.C.ink2, tag: 'sr:line2', gap: 4 * s })] : []),
+    lineBlock(n ? `Your 3-star streak of ${n} is about to end.` : 'Get 3 stars on this level to win these.', 18 * s, { color: '#ffffff', shadow: 'rgba(40,4,6,0.85)', tag: 'sr:line', gap: 8 * s }),
+    ...(n ? [lineBlock('Get 3 stars to keep it and win:', 16 * s, { color: '#ffd84a', shadow: 'rgba(40,4,6,0.85)', tag: 'sr:line2', gap: 4 * s })] : []),
     ...(items.length ? [{ h: 92 * s, gap: 8 * s, draw: (x, y, w) => {
       const m = items.length, sp = Math.min(104 * s, w / m), z = 56 * s;
       items.forEach((it, j) => {
         const X = x + w / 2 + (j - (m - 1) / 2) * sp, pop = calm ? 1 : backK(clamp((el - 0.25 - j * 0.12) / 0.35, 0, 1));
         if (pop <= 0) return;
         ctx.save(); ctx.translate(X, y + 34 * s); ctx.scale(pop, pop);
-        ctx.beginPath(); ctx.arc(0, 0, z * 0.62, 0, TAU); ctx.fillStyle = 'rgba(255,214,90,0.22)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, z * 0.66, 0, TAU); ctx.fillStyle = 'rgba(70,10,14,0.9)'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#ffb43c'; ctx.stroke();
         it.art(0, 0, z);
         ctx.restore();
-        ui.text(it.label, X, y + 80 * s, { size: 13.5 * s, align: 'center', color: ui.C.ink, maxW: sp - 6 * s, tag: 'sr:it' + j });
+        ui.text(it.label, X, y + 82 * s, { size: 14 * s, align: 'center', color: '#ffffff', shadow: 'rgba(40,4,6,0.85)', maxW: sp - 6 * s, tag: 'sr:it' + j });
       });
     } }] : []),
     { h: 58 * s, gap: 12 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('sr:retry', 'Retry for 3 stars', x, y, w, 58 * s, { kind: 'primary', shimmer: true, size: 20 * s, icon: ICON.retry }) },
     { h: 50 * s, gap: 10 * s, right: true, thumb: true, draw: (x, y, w) => ui.button('sr:on', n ? 'Continue, end my streak' : 'Not now', x, y, w, 50 * s, { kind: 'tertiary', size: 18 * s }) },
-  ], { ribbon: '#e4572a', twoCol: true, mid: false });
+  ], { ribbon: '#c81e3c', twoCol: true, mid: false, scene: emberScene });
 }
 function drawFeatFinger(ready) {
   if (!G.featShow) {
@@ -10779,7 +10936,8 @@ function computeResult() {
   // 2026-12-15 the "1 star short" card: what the same win would have paid with 3 stars (a first 3-star win of this level)
   const more3 = G.li >= 0 && stars < 3 && stars > 0 ? Math.max(0, E.levelCoins({ stars: 3, saved: st.total, eggs: st.total, perfect: true, levelId: L.id, hard: isHardLevel(L), fresh: true, easy: sim.mode === 'easy' }).total - (rpOff ? 0 : coins - bonusCoins)) : 0;
   const stamp = G.li === -3 ? luckyStamp() : G.li === -1 && stars && save.daily.paid !== today() ? dailyStamp() : null; // 0.8.22 the Daily's stamp card (a Lucky Run's vault: its place on the run's row)
-  if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // (0.8.23 a star trail's level pays the side quest's first-win coins once, then its replay coins)
+  if (G.li === -6) coins = stars && G.sideQ ? SQ.sideCoins(save, G.sideQ.q.key) : 0; // (a side vault on the road's path: the side quest's first-win coins, then its replay coins)
+  else if (G.li < 0) coins = G.li === -1 && stars && save.daily.paid !== today() ? coins + DAILY_COINS + stamp.coins : 0; // (0.8.23 a star trail's level pays the side quest's first-win coins once, then its replay coins)
   // the Daily Vault pays once a day (and stamps its card); a lab vault pays nothing
   const cracked = sim.savedLog.filter((q) => q.cracks > 0).length, used = sim.timeLimit ? Math.max(0, sim.timeLimit - Math.max(0, sim.timeLeft)) : sim.t;
   return { more3, replay, rpOff, broken: st.broken, cracked, used, fast: !!sim.timeLimit && stars === 3 && used <= sim.timeLimit * BR.RATE.fast, stars, saved: st.saved, eggs: st.total, eggScore: st.score, timeBonus, streak, streakMult, total, shownTotal: 0, t: 0, target: st.target, perfect: st.perfect, rewound: G.usedRewind, coins, bonus, stamp, hasBonus: !!L.bonus && !goals.some((g) => g.kind === L.bonus.kind || (g.b && g.b.kind === L.bonus.kind)), // a bonus that is a star goal is not listed twice
@@ -10792,6 +10950,8 @@ function recordResult() {
   G.gatePre = G.li >= 0 ? gateStand() : -1; // (0.8.21 gates821: the gate he stood at before this run's stars count)
   if (G.li === -2) {
     // a lab vault (test build) touches no save
+  } else if (G.li === -6) {
+    if (r.stars > 0 && G.sideQ) { const k = G.sideQ.q.key; SQ.sideWin(save, k, r.stars); if (!SQ.sideTried(save, k)) SQ.markTried(save, k); }
   } else if (G.li === -3) {
     save.run = { ...save.run, live: RUN.runWin(luckyS()) }; // the chest grows; the run moves on (or is whole)
   } else if (G.li < 0) {
@@ -10899,7 +11059,7 @@ function onWin() {
       G.result.gift = T; persist();
     }
   }
-  if (G.li >= 0 && L.id >= DR.XMAS_GIFT.level && xmasOn() && !(save.wallet.henSkins || []).includes(DR.XMAS_GIFT.hen) && DR.giftHen(save, DR.XMAS_GIFT.hen, DR.XMAS_GIFT.ms, Date.now())) { // 2026-12-10 (mykee 07:03): the Christmas hen, a gift for one day right after level 5 (a player already past it: at the next win); once per player
+  if (G.li >= 0 && L.id >= DR.XMAS_GIFT.level && xmasOn() && !(save.wallet.henSkins || []).includes(DR.XMAS_GIFT.hen) && DR.giftHen(save, DR.XMAS_GIFT.hen, DR.XMAS_GIFT.levels, Date.now())) { // 2026-12-10 (mykee 07:03): the Christmas hen, a gift right after level 5 (12-18: for 6 levels, not a day) (a player already past it: at the next win); once per player
     G.xmasGiftDue = true; G.result.xmasGift = DR.XMAS_GIFT.hen; BR.why(save, 'gift', 'hen:' + DR.XMAS_GIFT.hen, `the Christmas gift after level ${L.id}`); persist();
   }
   if (G.li >= 0) { // 0.8.21 the perfect run (prize.js): a first-try three-star win counts; the sixth in a row opens the Perfect chest
@@ -11197,7 +11357,7 @@ const MENU_FX = { title: 1, levels: 1, store: 1, extras: 1, practice: 1, info: 1
 const SCENE_SCREENS = { title: 1, store: 1, practice: 1, levels: 1, spin: 1 }; // these paint a full themed scene (0.8.10: the map paints its own whole picture too, and the wash, drawn after it, dimmed its header and PLAY); the others keep the game behind and get a wash
 // 2026-12-17 (mykee: "each hen has its own environment ... the snow is constant everywhere ... only their own
 // environment in the background"): on the shop's Hens stage no season snow falls; each outfit's world shows as itself
-const fxOn = () => MENU_FX[G.screen] && !(G.screen === 'store' && G.storeTab === 'hens');
+const fxOn = () => MENU_FX[G.screen] && !(G.screen === 'store' && G.storeTab === 'hens') && !G.streakAsk; // (12-18: no snow over the streak's fire page)
 function menuFx() { if (fxOn() && !SCENE_SCREENS[G.screen]) themeWash(ctx, ui.skin, W_, H_); if (fxOn()) { const sk = fxSkin(); menuFxBack(ctx, sk, save, W_, H_, ui.u, DPR, G.t); if (sk && sk.fx === 'snow' && MARKS.t === G.t) for (const m of MARKS.list) { ctx.save(); if (m[6]) ctx.setTransform(m[6]); markBadge(m[0], m[1], m[2], m[3], m[4], m[5], true); ctx.restore(); } } } // (the marks over the settled snow)
 // 2026-12-08 (mykee 18:15: "push the Christmas skins, the snowy effects and everything"): in the Christmas season every
 // menu snows, whatever she wears (an outfit with its own effect keeps it)
@@ -12399,6 +12559,7 @@ const restLeftWords = (ms) => { const h = Math.floor(ms / 3600e3), m = Math.max(
 const playVid = () => portal.name !== 'crazygames';
 function allyShown() {
   const A = G.sim && G.sim.ally;
+  if (G.level && G.level.noChick) return false; // (12-18 a vault beaten on boosters alone: no farm friends either)
   if (G.li >= 0 && G.li < 4 && G.level && G.level.id < 5) return false; // the first-five ladder: Papa Rooster arrives with the L5 boss
   if (!playVid() && !G.allyAd && !G.roosterFirst && !(save.wallet.tickets.ally > 0) && !(G.sim && allyFree())) return false; // (CrazyGames: only a call that needs no video)
   return !!(A && G.sim.state === 'play' && A.avail.length && !A.act && !A.used.rooster && !A.used.goose);
@@ -13106,11 +13267,18 @@ function drawMirrorBtn() {
   ctx.save(); const bx = x + bs - 6 * u, by = y + 6 * u; ctx.fillStyle = n > 0 ? '#c9342c' : '#7a6a60'; ctx.beginPath(); ctx.arc(bx, by, 9 * u, 0, TAU); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
   ui.text(String(n), bx, by + 0.5 * u, { size: 12 * u, align: 'center', color: '#fff', noRecord: true });
   const warn = sim.beams.some((B) => B.ph === 'warn' && !B.mirror);
-  if (can && warn && G.mirrorUsedRun !== G.run && !(save.seen || {}).mirrorTap && !G.lesson) {
+  // 12-18 (mykee: "add a ghost finger on the mirror as well for all these laser levels"): on EVERY beam level (not only the
+  // first ever), until the mirror is used in this run: the hand taps it while a beam charges ("Block it!") and, between
+  // shots, comes back for a moment every few seconds with a pulsing ring. The bubble is ruby (no cream).
+  const between = !warn && sim.state === 'play' && (sim.t % 6) < 1.8;
+  if (can && (warn || between) && G.mirrorUsedRun !== G.run && !G.lesson) {
+    if (between) { const q = (G.t * 1.4) % 1; ctx.save(); ctx.globalAlpha = 0.7 * (1 - q); ctx.lineWidth = 3.5 * u; ctx.strokeStyle = '#ffd34a'; ui.roundRect(x - 4 * u - q * 8 * u, y - 4 * u - q * 8 * u, bs + 8 * u + q * 16 * u, bs + 8 * u + q * 16 * u, 18 * u + q * 8 * u); ctx.stroke(); ctx.restore(); }
     const msg = 'Block it!', ts = 15 * u, tw = ui.measure(msg, ts) + 28 * u, th2 = 34 * u, bx2 = x + bs / 2 - tw / 2, by2 = y - th2 - 26 * u;
-    ui.roundRect(bx2, by2, tw, th2, th2 / 2); ctx.fillStyle = '#fff8e6'; ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = '#c9342c'; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x + bs / 2 - 8 * u, by2 + th2); ctx.lineTo(x + bs / 2, by2 + th2 + 10 * u); ctx.lineTo(x + bs / 2 + 8 * u, by2 + th2); ctx.closePath(); ctx.fillStyle = '#fff8e6'; ctx.fill();
-    ui.text(msg, bx2 + tw / 2, by2 + th2 / 2 + 0.5 * u, { size: ts, align: 'center', color: '#7a1f12', maxW: tw - 16 * u, tag: 'coach:mirror' });
+    if (warn) {
+      ui.roundRect(bx2, by2, tw, th2, th2 / 2); ctx.fillStyle = '#c81e3c'; ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + bs / 2 - 8 * u, by2 + th2); ctx.lineTo(x + bs / 2, by2 + th2 + 10 * u); ctx.lineTo(x + bs / 2 + 8 * u, by2 + th2); ctx.closePath(); ctx.fillStyle = '#c81e3c'; ctx.fill();
+      ui.text(msg, bx2 + tw / 2, by2 + th2 / 2 + 0.5 * u, { size: ts, align: 'center', color: '#ffffff', maxW: tw - 16 * u, tag: 'coach:mirror' });
+    }
     const ph = (G.t * 1.1) % 1, press = ph > 0.35 && ph < 0.6;
     if (!save.calm) teachHand(ctx, x + bs * 0.62, y + bs * (press ? 0.3 : 0.42), bs * 0.8, press, 1);
   }
@@ -13514,7 +13682,7 @@ function pageScene(crestY, sunY, o = {}) {
   const u = ui.u, hh = 120 * u, a = save.calm || o.dx || o.dy ? 1 : clamp(G.screenT / 0.18, 0, 1);
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; // (the screen's own frame: a card that rises or grows moves, its scene never does)
   if (a < 1) { ctx.fillStyle = '#1c120a'; ctx.globalAlpha = 0.45 * (1 - a); ctx.fillRect(0, 0, ui.w, ui.h); ctx.globalAlpha = 1; } // (under a fade-in: the board sinks first)
-  sceneBack({ cx: ui.A.cx, gy: crestY - hh * 0.03, hh, sy: sunY }, a, !o.evening);
+  if (o.scene) o.scene({ cx: ui.A.cx, gy: crestY - hh * 0.03, hh, sy: sunY }, a); else sceneBack({ cx: ui.A.cx, gy: crestY - hh * 0.03, hh, sy: sunY }, a, !o.evening);
   ctx.restore();
   if (a >= 1 && ui.texts) ui.texts.length = 0; // (dev builds, the layout rules: words the scene covers edge to edge are no longer on the page)
 }
@@ -13760,7 +13928,7 @@ function drawIntro() {
       const dnB = { h: 16 * z * 1.25, gap: 4 * s, draw: (x, y, w) => ui.text(one([S.down && 'Downside: ' + S.down, S.down && 'Downside: ' + shortTip(S.down), 'Downside: ' + PW[1]], 16 * z, w), x + w / 2, y + 16 * z * 0.62, { size: 16 * z, align: 'center', maxW: w, color: ui.C.warn, tag: 'stkdown:0' }) };
       const btnB = { h: 72 * z, gap: 16 * s, thumb: true, draw: (x, y, w) => ui.button('stk:gotit', 'GOT IT', x, y, w, 72 * z, { kind: 'primary', shimmer: true, icon: ICON.play, size: 28 * z }) }; // 0.8.21: bigger, and under the thumb on every card
       const chickB = (h) => ({ h, gap: 8 * s, draw: (x, y, w) => { artStage(x, y, w, h, s, () => drawStrikeStage(ctx, S.id, x, y + 8 * s, w, h - 14 * s, G.t)); const bz = 46 * s; ctx.beginPath(); ctx.arc(x + w - bz * 0.7, y + h - bz * 0.7, bz * 0.56, 0, 7); ctx.fillStyle = '#25355c'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#fff'; ctx.stroke(); pictoPower(ctx, S.id, x + w - bz * 0.7, y + h - bz * 0.7, bz * 0.95, G.t); ui.record({ x, y, w, h }, 'stk:art'); } });
-      const powB = (h) => ({ h, gap: 10 * s, draw: (x, y, w) => { heroDemo(plan, G.t - G.stkShow.t0, x, y, w, h, 1, ho, true); ui.record({ x, y, w, h }, 'stk:power'); } });
+      const powB = (h) => ({ h, gap: 10 * s, draw: (x, y, w) => { heroDemo(plan, G.t - G.stkShow.t0, x, y, w, h, 1, ho, false); ui.record({ x, y, w, h }, 'stk:power'); } });
       const sum = (B) => B.reduce((a, b) => a + b.gap + b.h, 0);
       if (wideC) { // two columns: each fills the card's height
         const lh = Math.max(120 * s, room - sum([nameB]) - 8 * s), rh = Math.max(110 * s, room - sum([upB, dnB, btnB]) - 10 * s);
@@ -13830,7 +13998,7 @@ function introStage(P, s, iw, lines = 3) {
     if (!save.calm && n > 1 && G.t - I.t0 >= (P[I.i % n].loop || HOWTO_LOOP)) { I.i = (I.i + 1) % n; I.t0 = G.t; }
     const plan = P[I.i % n], th = G.theme && G.theme.palette;
     const ho = { rooster: allyIcon, goose: (c, x, y, s) => { allyIconLive = true; try { gooseIcon(c, x, y, s); } finally { allyIconLive = false; } }, beam: howBeam, world: howWorld(), calm: save.calm, sky0: th && th.skyTop, sky1: th && th.skyBottom, ground: th && th.groundTop, ring: th && th.ring && th.ring.base, ringEdge: th && th.ring && th.ring.dark };
-    heroDemo(plan, G.t - I.t0, x, y, w, stH, 1, ho, true); // (frame818: no box; its edges melt into the page)
+    heroDemo(plan, G.t - I.t0, x, y, w, stH, 1, ho, false); // 2026-12-18 (mykee: the frog card's scene sat in a grey box): no world panel at all, the scene stands on the card's own page
     ui.record({ x, y, w, h: stH }, 'wintro:stage');
     const harmNow = plan.kind && !save.calm && (ho._phase === 'harm' || (!plan.harm && ho._pt < 1.6));
     { const ls = capL(harmNow ? threatWords(plan.kind) : plan.cap), y0 = y + stH + capH / 2 + 1 * s - (ls.length - 1) * 11 * s; ls.forEach((l, i) => ui.text(l, x + w / 2, y0 + i * 22 * s, { size: 18 * s, align: 'center', color: harmNow ? '#b8321e' : '#2d6a1c', maxW: w, tag: 'wintro:cap' + (i || ''), group: 'wintro:cap' })); }
@@ -14332,7 +14500,9 @@ const HD = { mk: '', cv: null, mask: null };
 function heroDemo(plan, tt, x, y, w, h, a, ho, own) {
   if (a <= 0.01 || !(w > 24 && h > 24)) return; // no room for a demo (a squat screen with a long caption): nothing, never a negative box
   if (!own) { if (ho.world) ho.world = { ...ho.world, back: () => true }; ho.bare = true; } // no panel: the scene's things stand on the page's world (own: frame818, the demo keeps its own world, its edges melting into the page's sky)
-  if (PERF.low && !own) { ctx.save(); ctx.globalAlpha *= a; drawHowTo(ctx, plan, x, y, w, h, tt, ho); ctx.restore(); return; } // (a demo with its own world keeps the soft mask on Low: drawn straight it would be a box again; it is a card, not play)
+  // 2026-12-18 (mykee on Low: "the card is shown like as if it is been cut off ... do not make this mistake in any of the pre-level
+  // cards ever again"): Low drew the scene straight into its box, so whatever crossed the box's top (a mirror, a beam, a
+  // raccoon) ended on a hard line. Every quality now draws it through the soft mask (at Low's own 1x / 0.8x pixels: cheap).
   const mk = Math.round(w) + 'x' + Math.round(h) + '@' + DPR;
   if (HD.mk !== mk) {
     for (const cv of [HD.cv, HD.mask]) if (cv) freeCanvas(cv);
@@ -14448,8 +14618,8 @@ function drawLevelIntro1(L, acc) {
   const u = ui.u, A = ui.A, C = ui.C, calm = save.calm, low = PERF.low, st = G.screenT;
   const land = A.w > A.h * 1.15;
   G.introAcc = tintHex(/^#[0-9a-f]{6}$/i.test((ui.skin && ui.skin.ribbon) || '') ? ui.skin.ribbon : acc);
-  const kinds = isTrailLv(L) ? trailKinds(L) : (G.li >= 0 || ((G.li === -1 || G.li === -3) && L.twist)) && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : []; // (0.8.22 the Daily Twist shows today's villain: the vault is one he knows, the villain in it is new there)
-  const label = G.li === -2 ? 'Lab' : G.li === -3 ? `Lucky Run · ${luckyS() ? luckyS().at + 1 : 1} of ${RUN.RUN_LEN}` : G.li < 0 ? (L.twist ? 'Daily Twist' : 'Daily Vault') : `${L.id} · ${L.name}`;
+  const kinds = isTrailLv(L) ? trailKinds(L) : (G.li >= 0 || G.li === -6 || ((G.li === -1 || G.li === -3) && L.twist)) && G.infoKinds ? G.infoKinds.filter((k) => hasPortrait(k) || VILLAIN_INFO[k]).slice(0, 8) : []; // (0.8.22 the Daily Twist shows today's villain: the vault is one he knows, the villain in it is new there)
+  const label = G.li === -6 ? `Bonus · ${L.name}` : G.li === -2 ? 'Lab' : G.li === -3 ? `Lucky Run · ${luckyS() ? luckyS().at + 1 : 1} of ${RUN.RUN_LEN}` : G.li < 0 ? (L.twist ? 'Daily Twist' : 'Daily Vault') : `${L.id} · ${L.name}`;
   const hardLv = isHardLevel(L) && G.li >= 0 && save.mode !== 'easy'; // 0.8.15: the level before each boss (sim.js HARD_LEVEL)
   const INK = 'rgba(40,20,5,0.9)';
   const pg = G.ipage || (G.ipage = { y: 0, v: 0, max: 0, t: G.t, lid: null });
@@ -14457,7 +14627,7 @@ function drawLevelIntro1(L, acc) {
   G.ipRect = null; G.ipRectR = null; G.ipAnchor = {}; G.carRect = null; G.carS = null; // (nothing on this page scrolls up and down)
   const T = introChicks(), locked = lockedChicks();
   if (!T.open.length && locked.length) T.id = null;
-  const items = [...T.open.map((S) => ({ S })), ...locked.map((c) => ({ S: STRIKE[c.id], locked: c }))];
+  const items = L.noChick ? [] : [...T.open.map((S) => ({ S })), ...locked.map((c) => ({ S: STRIKE[c.id], locked: c }))]; // (12-18 a vault played on boosters alone: no chick face, no picker)
   const hasCh = items.length > 0, pick = hasCh && G.itab === 'chicks';
   const early = earlyDays(), lite = replayLite(L), showBoost = !!save.wallet && !early && !pick && !lite; // 0.8.23: the boosters live on the level page; the chicks have the second page to themselves (2026-12-17: not on a light replay card, replayLite)
   G.introPages = hasCh; // (the pager: a sideways drag turns the page only when there is a second one)
@@ -14778,7 +14948,7 @@ function drawLevelIntro1(L, acc) {
   // a proper animation of what exactly needs to be done"): each plays a small picture by itself, in turn, and lights its
   // star: eggs dropping into the basket, an egg's crack struck out, a clock sweeping to its mark, a ring turning with the
   // count; then they rest in a row with their numbers, and play again slowly. Calm: the resting row. A tap plays one again.
-  const goals = G.li >= 0 ? G.goals || GL.levelGoals(L, 1, G.li >= 0, save.mode) : null, tl = G.sim && G.sim.timeLimit;
+  const goals = G.li >= 0 || G.li === -6 ? G.goals || GL.levelGoals(L, 1, G.li >= 0, save.mode) : null, tl = G.sim && G.sim.timeLimit;
   const GP = G.lcGoals && G.lcGoals.lid === LT.lid ? G.lcGoals : (G.lcGoals = { lid: LT.lid, t0: G.t, lit: 0, tap: null });
   const G_AT = 0.5, G_BEAT = 1.1, G_REST = 7.5;
   const goalPic = (kd, g, cx, cy, P, p) => { // the picture at progress p (0..1; 1: at rest)
@@ -15639,6 +15809,10 @@ function drawBeams(c, sim, t, calm) {
     for (const q of B.cuts) {
       const ring = sim.rings[q.ring]; if (!ring) continue;
       const a = q.la + ring.body.getAngle(), f = Math.max(0, q.t / q.max), sp = q.band * 2.6;
+      // 12-18 (mykee: "the healing was not properly shown ... greenish kind of a thing that was melted away"): a cutting
+      // beam's slot only flashes white-hot for a moment as it is cut; the ring growing back is drawn by the ring itself
+      // (render/world.js mendHole). The frost beam's iced ring keeps its glow.
+      if (B.kind !== 'frost') { const fl = (f - 0.86) / 0.14; if (fl > 0) { c.strokeStyle = `rgba(255,250,225,${0.9 * fl})`; c.lineWidth = RING_TH * 1.25; c.lineCap = 'round'; c.beginPath(); c.arc(0, 0, ring.r, a - sp * 0.7, a + sp * 0.7); c.stroke(); } continue; }
       const cc = BEAM_CUT[B.kind] || BEAM_CUT.lava; c.strokeStyle = `rgba(${cc[0]},${Math.min(255, cc[1] + 80 * f) | 0},${cc[2]},${0.85 * f})`; c.lineWidth = RING_TH * (1.1 + 0.6 * f); c.lineCap = 'round';
       c.beginPath(); c.arc(0, 0, ring.r, a - sp, a + sp); c.stroke();
       c.strokeStyle = `rgba(255,240,200,${0.7 * f * f})`; c.lineWidth = RING_TH * 0.35; c.beginPath(); c.arc(0, 0, ring.r, a - sp * 0.6, a + sp * 0.6); c.stroke();
@@ -16374,6 +16548,53 @@ function bigStage(side) {
 }
 
 // slow rays behind a celebration (still when reduced motion is on); clip first if they must stay in a box
+// 12-18 (mykee: the streak-break page "looks completely stale ... add some background to it, add some visualizations"):
+// the streak's own night. A deep crimson dusk that burns orange at the horizon, slow fire rays behind the flame, a charred
+// ridge with a glowing crest and embers drifting up off it the whole time. Same call shape as sceneBack (pageScene o.scene).
+function emberScene(at, a) {
+  if (a <= 0.01) return;
+  const W = ui.w, H = ui.h, u = ui.u, t = save.calm ? 0 : G.t, { cx, gy, hh } = at, base = gy + hh * 0.2, crest = gy + hh * 0.03, sy = at.sy ?? gy - hh * 0.55;
+  ctx.save(); ctx.globalAlpha = a;
+  const sk = ctx.createLinearGradient(0, 0, 0, base);
+  sk.addColorStop(0, '#2c0510'); sk.addColorStop(0.45, '#6e1018'); sk.addColorStop(0.8, '#c3361c'); sk.addColorStop(1, '#f2762a');
+  ctx.fillStyle = sk; ctx.fillRect(0, 0, W, base + 2);
+  const br = save.calm ? 0.5 : 0.5 + 0.5 * Math.sin(G.t * 1.7);
+  const gl = ctx.createRadialGradient(cx, sy, 0, cx, sy, hh * 2.6);
+  gl.addColorStop(0, `rgba(255,170,60,${0.55 + 0.15 * br})`); gl.addColorStop(0.45, 'rgba(255,90,30,0.22)'); gl.addColorStop(1, 'rgba(255,60,20,0)');
+  ctx.fillStyle = gl; ctx.fillRect(0, 0, W, base + 2);
+  sunburst(cx, sy, Math.hypot(W, H), 'rgba(255,150,60,0.13)', 18);
+  // far peaks, one darker ridge in front of another, each lit along its edge by the fire below
+  const ridge = (y0, amp, seed, col, rim) => {
+    ctx.beginPath(); ctx.moveTo(-2, base + 2);
+    for (let i = 0; i <= 12; i++) { const x = (i / 12) * (W + 4) - 2, h1 = ((i * 7919 + seed) % 101) / 101; ctx.lineTo(x, y0 - amp * (0.35 + 0.65 * h1) * (i % 2 ? 1 : 0.55)); }
+    ctx.lineTo(W + 2, base + 2); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = 2 * u; ctx.strokeStyle = rim; ctx.stroke();
+  };
+  ridge(base - hh * 0.05, hh * 0.55, 31, '#5a0e16', 'rgba(255,120,50,0.35)');
+  ridge(base, hh * 0.32, 77, '#3e0a10', 'rgba(255,150,60,0.4)');
+  // the charred ground the page's buttons stand on, its crest glowing
+  const ground = (dy) => { ctx.beginPath(); ctx.moveTo(-2, base + dy); ctx.bezierCurveTo(cx * 0.45, base + dy, cx * 0.55, crest + dy, cx, crest + dy); ctx.bezierCurveTo(cx + (W - cx) * 0.45, crest + dy, cx + (W - cx) * 0.55, base + dy, W + 2, base + dy); };
+  const g = ctx.createLinearGradient(0, crest, 0, H);
+  g.addColorStop(0, '#4a0e0e'); g.addColorStop(0.35, '#2a0809'); g.addColorStop(1, '#140405');
+  ground(0); ctx.lineTo(W + 2, H + 2); ctx.lineTo(-2, H + 2); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+  ground(1.5 * u); ctx.lineWidth = 4 * u; ctx.strokeStyle = `rgba(255,${130 + 40 * br | 0},50,0.75)`; ctx.stroke();
+  for (let i = 0; i < 14; i++) { // glowing cinders in the ground, each breathing on its own
+    const h1 = ((i * 7919 + 5) % 101) / 101, h2 = ((i * 4271 + 9) % 97) / 97, x = h1 * W, y = base + 14 * u + h2 * (H - base - 24 * u), d = 0.6 + 0.8 * (y - base) / Math.max(1, H - base);
+    const k = save.calm ? 0.6 : 0.45 + 0.55 * Math.abs(Math.sin(G.t * (1.3 + h2) + i));
+    ctx.fillStyle = `rgba(255,${100 + 80 * h2 | 0},40,${0.25 + 0.5 * k})`; ctx.beginPath(); ctx.ellipse(x, y, 3.2 * u * d, 1.6 * u * d, 0, 0, TAU); ctx.fill();
+  }
+  if (!save.calm) for (let i = 0; i < 34; i++) { // embers drifting up off the ridge, swaying, burning out as they rise
+    const sp = 0.07 + 0.08 * (((i * 131) % 97) / 97), ph = t * sp + ((i * 7919) % 101) / 101, k = ph - Math.floor(ph), cyc = Math.floor(ph);
+    const r1 = ((cyc * 53 + i * 7919) % 101) / 101, x = r1 * W + Math.sin(t * 1.3 + i * 2.1) * 14 * u * k, y = base + 20 * u - k * (base + 40 * u);
+    const al = Math.sin(Math.min(1, k * 5) * Math.PI * 0.5) * (1 - k), r = (1.2 + 2.2 * (((i * 37) % 11) / 11)) * u * (1 - 0.5 * k);
+    ctx.globalAlpha = a * al; ctx.fillStyle = i % 4 ? '#ffb43c' : '#ff5a1e';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = a;
+  const sh = ctx.createLinearGradient(0, 0, 0, H * 0.25); sh.addColorStop(0, 'rgba(20,2,6,0.45)'); sh.addColorStop(1, 'rgba(20,2,6,0)');
+  ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H * 0.25);
+  ctx.restore();
+}
 function sunburst(cx, cy, R, col, n = 12) {
   ctx.save();
   ctx.translate(cx, cy);
@@ -19300,7 +19521,7 @@ function drawLevels0() {
     G.mapHen = { x: P.x, y: gy - hop, side: SW.q.w };
     if (SW.k >= 1 && !SW.done) { SW.done = G.screenT; audio.play('hen_land'); }
     if (SW.done && SW.back) G.sideWalk = null; // home: she sits in her nest again
-    else if (SW.done && G.screenT - SW.done > 0.25) { G.sideWalk = null; if (!SQ.sideTried(save, SW.q.key)) { SQ.markTried(save, SW.q.key); persist(); } wonder.start(SW.q.key, { side: { w: SW.q.w } }); }
+    else if (SW.done && G.screenT - SW.done > 0.25) { G.sideWalk = null; if (!SQ.sideTried(save, SW.q.key)) { SQ.markTried(save, SW.q.key); persist(); } if (SW.q.level && SW.q.level.campaign) sideLevelGo(SW.q); else wonder.start(SW.q.key, { side: { w: SW.q.w } }); }
   } else if (curAt) {
     const fy = curAt.y + MS.nestSeat(L, 'cur', curAt.boss, hh); // 0.8.16: sitting IN the nest, her lower half in the straw
     ctx.save(); MS.nestClip(ctx, L, curAt.x, curAt.y, 'cur', curAt.boss);
@@ -20835,7 +21056,7 @@ function frame(now) {
   try {
     if (!(G.giftChk > G.t - 5)) { G.giftChk = G.t; if (DR.henExpire(save, Date.now())) persist(); } // the Christmas gift's day is up: it goes ("Keep it?" on home)
     if (BRIGHT_POP.on && G.screen === 'levels' && !modalOpen() && !G.party && !G.mapTravel && G.screenT > 1.6 && (save.unlocked || 1) >= BRIGHT_POP.from && !(save.seen || {}).brightPop && !G.tutorial) { save.seen = { ...(save.seen || {}), brightPop: 1 }; persist(); G.brightPop = { t0: G.t }; } // 2026-12-17 the brightness pop-up, once
-    if (G.xmasGiftDue && (G.screen === 'levels' || G.screen === 'title') && !modalOpen() && !G.party) { G.xmasGiftDue = false; const id = DR.trialHen(save); if (id) startGot({ name: (E.HEN_SKINS[id] || {}).name || id, key: 'hen:' + id, items: [], what: 'A Christmas gift: yours for one day', line: 'Your hen wears it now' }); }
+    if (G.xmasGiftDue && (G.screen === 'levels' || G.screen === 'title') && !modalOpen() && !G.party) { G.xmasGiftDue = false; const id = DR.trialHen(save); if (id) startGot({ name: (E.HEN_SKINS[id] || {}).name || id, key: 'hen:' + id, items: [], what: `A Christmas gift: free for ${DR.XMAS_GIFT.levels} levels`, line: 'Your hen wears it now' }); }
     { const hs = DR.trialHen(save) || save.wallet.henSkin; if (G.henSkinCur !== hs) { G.henSkinCur = hs; setHenSkin(hs); ui.skin = skinUI(hs); } } setCastWear(setOfHen(G.henSkinCur), save.calm); // 2026-12-09: the hen's set dresses the cast (render/castwear.js) // hen + rooster skin (an outfit on trial too), and the menus' theme
     const w0 = performance.now(), b0 = stampStats.builds;
     warmStep();
@@ -21153,7 +21374,7 @@ async function boot() {
 }
 
 // test hook (used by the QA bot and screenshot tools); compiled out of release builds
-if (DEV || PHONE_LAB) window.__egg = { MZ, shareCard, mapSpot: () => { const L = mapLayoutNow(), sp = curSpot(L); return { sp, nb: landNb(L), top: [0, 1, 2].map((w) => L.bandTop(w)), BH: L.BH, FOOT: L.FOOT, z: mapRestZoom(L, sp.w), H: H_ }; },
+if (DEV || PHONE_LAB) window.__egg = { MZ, sideGo: (k) => sideLevelGo(SQ.sideByKey(k)), shareCard, openStore: (t, w) => openStore(t, w), mapSpot: () => { const L = mapLayoutNow(), sp = curSpot(L); return { sp, nb: landNb(L), top: [0, 1, 2].map((w) => L.bandTop(w)), BH: L.BH, FOOT: L.FOOT, z: mapRestZoom(L, sp.w), H: H_ }; },
   gset: () => { if (!G.gset) return null; const R = gsetTray(), sim = G.sim; return { phase: G.gset.phase, slots: [0, 1, 2].map((i) => R.slot(i)), go: R.go, spots: gsetSpots(sim, -1).map((q) => ({ ...q, s: toScreen(q.x, q.y) })), towers: sim.rogues.filter((T) => T.ours).map((T) => ({ id: T.id, off: !!T.off, ring: T.ring, s: T.off ? null : toScreen(towerAt(sim, T).x, towerAt(sim, T).y) })) }; }, // 2026-12-14 QA: the guards' placement
   diag, rec: REC, gotIap: (sku) => gotIap(sku),
   howto: { drawHowTo, howToPlan, chickPlan, BASIC: HOWTO_BASIC, ROOSTER: HOWTO_ROOSTER, rooster: (c, x, y, s) => allyIcon(c, x, y, s) },

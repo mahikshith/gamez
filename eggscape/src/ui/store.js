@@ -16,6 +16,7 @@ import { drawEggSkinArt } from '../render/eggskins.js';
 import { pictoPerk } from './picto.js'; // an egg skin's power as one glyph
 import { ICON, C, tint, drawAdBadge } from './ui.js';
 import { themeBack } from './theme.js';
+import { skinUI } from '../data/skin-ui.js';
 import { BOOSTERS, BOOSTER_ORDER, pageOf, stripView, stripStep, SKINS, SKIN_ORDER, TRAIL_SKINS, AD_REWARDS, MAX_OWNED, canAfford, canAffordSkin, ownedCount, ownsSkin, equippedSkin,
   CHARGE_PACKS, MAX_CHARGES, HEN_SKINS, HEN_SKIN_ORDER, ownsHenSkin, ITEMS, ITEM_ORDER, itemCount, CHICK_PRICES, ownsChick, skinPerk,
   IAP, COIN_PACKS, iapAvailable, usdHint, BANK_OPEN, BANK_CAP, BUNDLES, bundleParts, bundleTimes, CHICK_IDS,
@@ -1468,7 +1469,7 @@ function tileLook(item, i) {
 // first clear move picks the axis); here it glides, then springs into the ring with a little overshoot.
 const CAR0 = { y: 0, v: 0, max: 0, t: 0 }; // a stand-in when the game passes none (the node tests)
 const WORLD_THEME = ['farm', 'bramble', 'frozen', 'crystal', 'volcano', 'storm', 'vault', 'reef', 'bayou', 'lab'];
-const HEN_ROOM = { classic: 'coop', cocoa: 'coop', santa: 'blizzard', snowy: 'blizzard', elf: 'blizzard', reindeer: 'blizzard', royal: 'room', golden: 'room' };
+const HEN_ROOM = { classic: 'coop', cocoa: 'coop', santa: 'blizzard', snowy: 'blizzard', elf: 'blizzard', reindeer: 'blizzard', royal: 'pack:royal', golden: 'pack:golden' }; // (2026-12-18 mykee: "there is no background for the golden hen": the castle hall of their outfit's own theme)
 const EGG_ROOM = { dino: 'jungle', bauble: 'blizzard', candy: 'blizzard', frosty: 'frozen', galaxy: 'crystal', lava: 'volcano', thunder: 'storm', treasure: 'cove', pearl: 'reef', gator: 'bayou', robot: 'lab' };
 const henRoom = (id) => HEN_ROOM[id] || (HEN_SKINS[id] && HEN_SKINS[id].world ? WORLD_THEME[HEN_SKINS[id].world - 1] : 'room');
 function roomOf(key) {
@@ -1507,6 +1508,7 @@ function stagePic(key, w, h, build) {
   c.setTransform(1, 0, 0, 1, 0, 0);
   try {
     if (key === 'room') paintRoom(c, w, h);
+    else if (key.startsWith('pack:')) { if (!themeBack(c, skinUI(key.slice(5)), w, h, Math.round(h * 0.86))) paintRoom(c, w, h); }
     else { const b = createBackdrop(key, 7); b.resize(w, h, 1); b.draw(c, 0, { x: 0, y: 0, zoom: 1 }); if (b.dispose) b.dispose(); }
   } catch (_) { paintRoom(c, w, h); }
   PICS.delete(key); PICS.set(key, { cv, sz });
@@ -2398,7 +2400,17 @@ export function drawCompare(ui, ctx, W, H, state) {
   { // the words' column on a dark glass panel, the two other packs on ruby velvet cards of their own (the Coop's is gold, below)
     const k = fade(0.05), gy = top - 4 * s, gh = tableH + 16 * s + btnH + 8 * s;
     ctx.save(); ctx.globalAlpha *= k;
-    ui.roundRect(x - 2 * s, bodyY - 6 * s, labW - 2 * s, rowH * CMP_ROWS.length + 12 * s, 14 * s); ctx.fillStyle = 'rgba(74,14,22,0.78)'; ctx.fill(); ctx.lineWidth = 1.5 * s; ctx.strokeStyle = 'rgba(255,210,120,0.45)'; ctx.stroke();
+    // 2026-12-18 (mykee: the empty corner over the words "looks kind of odd"; "do not show any transparent kind of effect"): the
+    // words' column is one SOLID card the height of the packs' cards, its top holding a gift and "What you get"
+    { const lx = x - 2 * s, lw = labW - 6 * s, lh = gh, lg = ctx.createLinearGradient(0, gy, 0, gy + lh); lg.addColorStop(0, '#7a1430'); lg.addColorStop(1, '#3e0818');
+      ctx.save(); ctx.shadowColor = 'rgba(40,0,10,0.45)'; ctx.shadowBlur = 10 * s; ctx.shadowOffsetY = 4 * s; ui.roundRect(lx, gy, lw, lh, 18 * s); ctx.fillStyle = lg; ctx.fill(); ctx.restore();
+      ui.roundRect(lx, gy, lw, lh, 18 * s); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#ffc23a'; ctx.stroke();
+      const gcx = lx + lw / 2, gb = Math.min(lw * 0.42, headH * 0.34), bob = calm ? 0 : Math.sin(t * 2.2) * 3 * s, gyc = gy + headH * 0.4 + bob;
+      const roomy = headH >= 120 * s; // (a short landscape head: the two words alone, centred)
+      if (roomy) cmpGift(ctx, gcx, gyc, gb, s, calm ? 0 : t);
+      const wz = Math.min(17 * s, (17 * s * (lw - 22 * s)) / Math.max(1, ui.measure('WHAT YOU', 17 * s))), wy = roomy ? gy + headH - 30 * s : gy + headH / 2 - wz * 0.55;
+      ui.text('WHAT YOU', gcx, wy, { size: wz, align: 'center', color: '#ffd84a', stroke: '#3a0410', strokeW: 3.5 * s, tag: 'cmp:wyg' });
+      ui.text('GET', gcx, wy + wz * 1.1, { size: wz, align: 'center', color: '#ffd84a', stroke: '#3a0410', strokeW: 3.5 * s, tag: 'cmp:wyg2' }); }
     for (let i = 0; i < 3; i++) { if (i === ci) continue;
       const gx = cx0(i) + 3 * s, gw = colW - 6 * s, gg = ctx.createLinearGradient(0, gy, 0, gy + gh); gg.addColorStop(0, '#e0264e'); gg.addColorStop(0.45, '#b5153a'); gg.addColorStop(1, '#6e0820');
       ctx.save(); ctx.shadowColor = 'rgba(40,0,10,0.45)'; ctx.shadowBlur = 10 * s; ctx.shadowOffsetY = 4 * s; ui.roundRect(gx, gy, gw, gh, 18 * s); ctx.fillStyle = gg; ctx.fill(); ctx.restore();
@@ -2440,7 +2452,7 @@ export function drawCompare(ui, ctx, W, H, state) {
   CMP_ROWS.forEach(([key, label], j) => {
     const ry = bodyY + j * rowH, cy = ry + rowH / 2, q = fade(0.25 + j * 0.04); if (q <= 0) return;
     ctx.save(); ctx.globalAlpha *= q;
-    ui.text(label, x + 8 * s, cy, { size: Math.min(15.5 * s, rowH * 0.5), maxW: labW - 14 * s, color: '#fff', stroke: '#3a0c04', strokeW: 3 * s, tag: 'cmp:lab:' + key });
+    ui.text(label, x + 8 * s, cy, { size: Math.min(15.5 * s, rowH * 0.5), maxW: labW - 22 * s, color: '#fff', stroke: '#3a0c04', strokeW: 3 * s, tag: 'cmp:lab:' + key });
     cells.forEach((C, i) => {
       const cx = cx0(i) + colW / 2, v = C[key], gold = i === ci, fs = Math.min(19 * s, rowH * 0.55); // (a short landscape page: the rows' words as big as the row allows)
       if (key === 'outfits' || key === 'eggs' || key === 'chicks') {
@@ -2465,6 +2477,11 @@ export function drawCompare(ui, ctx, W, H, state) {
   });
   // the price under each column: buy right here (an owned pack says so)
   const by = bodyY + rowH * CMP_ROWS.length + 12 * s;
+  { const q = fade(0.5), lx = x - 2 * s, lw = labW - 6 * s, fz = Math.min(14 * s, btnH * 0.3); // (the words' column's foot, beside the prices: what a pack is)
+    ctx.save(); ctx.globalAlpha *= q;
+    ui.text('Pay once,', lx + lw / 2, by + btnH / 2 - fz * 0.62, { size: fz, align: 'center', maxW: lw - 14 * s, color: '#ffd84a', stroke: '#3a0410', strokeW: 3 * s, tag: 'cmp:once' });
+    ui.text('yours forever', lx + lw / 2, by + btnH / 2 + fz * 0.62, { size: fz, align: 'center', maxW: lw - 14 * s, color: '#fff', stroke: '#3a0410', strokeW: 3 * s, tag: 'cmp:once2' });
+    ctx.restore(); }
   CMP_SKUS.forEach((sku, i) => {
     const bx = cx0(i) + 6 * s, bw = colW - 12 * s, q = calm ? 1 : backOut((T - 0.5 - i * 0.06) / 0.4); if (q <= 0) return;
     ctx.save(); ctx.translate(bx + bw / 2, by + btnH / 2); ctx.scale(q, q); ctx.translate(-(bx + bw / 2), -(by + btnH / 2));
@@ -2472,6 +2489,22 @@ export function drawCompare(ui, ctx, W, H, state) {
     else ui.button('owned:' + sku, 'Owned', bx, by, bw, btnH, { kind: 'tertiary', disabled: true, keepFace: true, icon: ICON.check, size: 14 * s });
     ctx.restore();
   });
+}
+
+// the Compare page's gift (the words' column top): a ruby box, gold ribbon and bow, the lid lifting a little now and then
+function cmpGift(ctx, x, y, r, s, t) {
+  const lift = t ? Math.max(0, Math.sin(t * 1.6)) ** 6 * r * 0.18 : 0, w = r * 1.5, h = r * 1.05, by = y - h * 0.15;
+  ctx.save();
+  if (t) { const gl = ctx.createRadialGradient(x, y, 0, x, y, r * 1.6); gl.addColorStop(0, `rgba(255,220,90,${0.35 + 0.25 * Math.sin(t * 2.4)})`); gl.addColorStop(1, 'rgba(255,220,90,0)'); ctx.fillStyle = gl; ctx.fillRect(x - r * 1.6, y - r * 1.6, r * 3.2, r * 3.2); }
+  const box = ctx.createLinearGradient(0, by, 0, by + h); box.addColorStop(0, '#ff4a6e'); box.addColorStop(1, '#b0123a');
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, by, w, h, r * 0.12) : ctx.rect(x - w / 2, by, w, h); ctx.fillStyle = box; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = '#5a0418'; ctx.stroke();
+  ctx.fillStyle = '#ffd23a'; ctx.fillRect(x - r * 0.13, by, r * 0.26, h);
+  const ly = by - r * 0.32 - lift, lw2 = w * 1.12, lh = r * 0.34;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - lw2 / 2, ly, lw2, lh, r * 0.1) : ctx.rect(x - lw2 / 2, ly, lw2, lh); ctx.fillStyle = '#ff5a7a'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffd23a'; ctx.fillRect(x - r * 0.13, ly, r * 0.26, lh);
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + sd * r * 0.3, ly - r * 0.16, r * 0.3, r * 0.17, sd * 0.5, 0, Math.PI * 2); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = 1.6 * s; ctx.strokeStyle = '#a86a00'; ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(x, ly - r * 0.12, r * 0.12, 0, Math.PI * 2); ctx.fillStyle = '#ffe46a'; ctx.fill(); ctx.stroke();
+  ctx.restore();
 }
 
 // a line too long for one: split at the space nearest its middle

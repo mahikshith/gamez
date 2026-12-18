@@ -4,6 +4,7 @@
 import { WonderGame } from '../src/sim/wonder.js';
 import { WONDER_LEVELS } from '../src/data/wonder-levels.js';
 import { DT } from '../src/sim/sim.js';
+import { solve as planSolve } from './planner.mjs';
 
 const deg = (d) => (d * Math.PI) / 180;
 const V = process.argv.includes('-v');
@@ -156,6 +157,17 @@ const bad = (g) => {
   return null;
 };
 
+function campaignProof(L) {
+  let all = true;
+  for (const mode of ['hard', 'medium', 'easy']) {
+    let ok = false, line = '';
+    for (const depth2 of [false, true]) { const r = planSolve(L, { mode, aggro: 1, depth2 }); line += ` ${depth2 ? 'd2' : 'd1'}:${r.state}/${r.saved}`; if (r.saved >= L.target) { ok = true; break; } }
+    console.log(`        planner ${mode}: ${ok ? 'PROVEN' : 'UNPROVEN'}${line}`);
+    all = all && ok;
+  }
+  return all;
+}
+
 // random input: rings (or the hen) are thrown about for the whole fuse
 export function soak(level, seed) {
   let s = seed >>> 0;
@@ -184,7 +196,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const L of WONDER_LEVELS) {
     if (only && !only.includes(L.key)) continue;
     const t0 = Date.now(), g = play(L), st = g.stats();
-    const won = g.state === 'won';
+    // 12-18: a campaign side vault (Thorn Mill) is played by the campaign engine (li -6, boosters, rogue chicks,
+    // snake), so its proof is the planner's, as for trail levels: a win on hard, medium and easy
+    const won = L.campaign ? campaignProof(L) : g.state === 'won';
     ok = ok && won;
     console.log(`${L.key.padEnd(7)} ${(won ? 'WON' : g.state.toUpperCase()).padEnd(6)} stars=${g.stars()} saved=${st.saved}/${st.total} (need ${st.target}) broken=${st.broken} t=${g.t.toFixed(1)}s of ${L.time || '-'}${g.kind === 'plan' ? ' attempts=' + st.attempts : ''} g=${g.sim.g} (${Date.now() - t0} ms)`);
     if (V) console.log('   ' + g.log.join(' | '));

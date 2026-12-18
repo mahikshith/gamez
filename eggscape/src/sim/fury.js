@@ -56,6 +56,7 @@ export const FURY = {
   show: 0.6, // fury from which it shows (render/snake.js)
   fall: 2, // s from 1 to 0 once it is through
   rear: 0.8, // s of rear-up on Medium (x the table's tell)
+  dash: 0.8, // the Villain Brawl: its pace x(1 + dash) at full fury while shut out (from FURY.show up, never in its rear-up or cool-down; 2026-12-18 mykee: "not moving fast enough" when angry)
   cd: 4, // s after a spit before it can get angry again
   start: 6, // s of a level before the first fury spit
   again: 0.4, // fury after its own hole was turned away

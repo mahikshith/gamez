@@ -29,7 +29,7 @@ import { drawChick } from './characters.js';
 import { RING_MAT_BASE, drawEgg } from './world.js';
 import { POWER_INFO } from './powers.js';
 
-export const FROG_ART = 0.96; // 100 art units = FROG.w * FROG_ART metres (about 1.09 m)
+export const FROG_ART = 1.14; // 100 art units = FROG.w * FROG_ART metres (2026-12-18 mykee "a bit bigger": was 0.96)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const sstep = (v) => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -112,19 +112,23 @@ function plump(ctx, a, b, ra, rb, o, fill, shade, hi) {
     ctx.lineTo(lerp(a[0], b[0], 0.7) + nx * rb * 0.5, lerp(a[1], b[1], 0.7) + ny * rb * 0.5);
     ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.6, Math.min(ra, rb) * 0.34); ctx.strokeStyle = hi; ctx.stroke();
   }
-  capPath(ctx, a, b, ra, rb);
-  ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
+  if (o > 0) { capPath(ctx, a, b, ra, rb); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke(); }
 }
 function disc(ctx, x, y, r, o, fill) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke(); }
 // splayed toes ending in round pads (the tree frog's sticky fingertips)
-function toes(ctx, wx, wy, n, len, w, pr, o, spread = 0.36) {
+// sil: the silhouette pass (every toe and pad as one dark shape, grown by the line width); else the fills on top
+function toes(ctx, wx, wy, n, len, w, pr, o, spread = 0.36, sil = false) {
+  const tip = (i) => { const a = (i - (n - 1) / 2) * spread; return [wx + Math.cos(a) * len, wy + Math.sin(a) * len * 0.55]; };
+  ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const a = (i - (n - 1) / 2) * spread, tx = wx + Math.cos(a) * len, ty = wy + Math.sin(a) * len * 0.55;
+    const [tx, ty] = tip(i);
     ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(tx, ty);
-    ctx.lineCap = 'round'; ctx.lineWidth = w + o * 2; ctx.strokeStyle = LINE; ctx.stroke();
-    ctx.lineWidth = w; ctx.strokeStyle = C.base; ctx.stroke();
+    ctx.lineWidth = sil ? w + o * 2 : w; ctx.strokeStyle = sil ? LINE : C.base; ctx.stroke();
   }
-  for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * spread; disc(ctx, wx + Math.cos(a) * len, wy + Math.sin(a) * len * 0.55, pr, o * 0.8, C.pad); }
+  for (let i = 0; i < n; i++) {
+    const [tx, ty] = tip(i);
+    ctx.beginPath(); ctx.arc(tx, ty, sil ? pr + o : pr, 0, TAU); ctx.fillStyle = sil ? LINE : C.pad; ctx.fill();
+  }
 }
 function star(ctx, x, y, r, rot, o, fill) {
   ctx.beginPath();
@@ -150,7 +154,7 @@ function tongue(ctx, root, tp, o, k) {
     const off = bow * 4 * u * (1 - u) + amp * env * Math.sin(TAU * (u * 1.4 - t * (md === 'reel' ? 7 : 5)));
     pts.push({ x: root[0] + dx * u + nx * off, y: root[1] + dy * u + ny * off });
   }
-  pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; p.nx = (b.y - a.y) / l; p.ny = -(b.x - a.x) / l; const u = i / N; p.h = (w * (1.2 - 0.25 * Math.min(1, u * 2.2)) + (u > 0.8 ? (u - 0.8) * 5 * (R * 0.9 - w) * 0.5 : 0)) / 2; });
+  pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; p.nx = (b.y - a.y) / l; p.ny = -(b.x - a.x) / l; const u = i / N; p.h = (w * (1.2 - 0.25 * Math.min(1, u * 2.2)) + (u > 0.8 ? (u - 0.8) * 5 * (R * 0.9 - w) * 0.5 : 0)) / 2 * (u < 0.12 ? 0.6 + 0.4 * (u / 0.12) : 1); });
   const shaft = () => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x + p.nx * p.h, p.y + p.ny * p.h) : ctx.moveTo(p.x + p.nx * p.h, p.y + p.ny * p.h))); for (let i = N; i >= 0; i--) ctx.lineTo(pts[i].x - pts[i].nx * pts[i].h, pts[i].y - pts[i].ny * pts[i].h); ctx.closePath(); };
   const line = (off, from, to) => { ctx.beginPath(); for (let i = from; i <= to; i++) { const p = pts[i]; i === from ? ctx.moveTo(p.x + p.nx * p.h * off, p.y + p.ny * p.h * off) : ctx.lineTo(p.x + p.nx * p.h * off, p.y + p.ny * p.h * off); } };
   // the shaft: the darker underside, the lit pink top, a wet streak
@@ -159,7 +163,7 @@ function tongue(ctx, root, tp, o, k) {
   line(0.42, 0, N); ctx.lineCap = 'round'; ctx.lineWidth = w * 0.75; ctx.strokeStyle = C.tongue; ctx.stroke();
   line(0.5, 1, N - 3); ctx.lineWidth = Math.max(2.4, w * 0.16); ctx.strokeStyle = C.tongueHi; ctx.stroke();
   ctx.restore();
-  shaft(); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.lineJoin = 'round'; line(1, 0, N); ctx.stroke(); line(-1, 0, N); ctx.stroke(); // its two edges only: the root runs on into the mouth
   // the club: its axis follows the shaft's end
   const q = pts[N], qa = pts[N - 2], ax = q.x - qa.x, ay = q.y - qa.y, al = Math.hypot(ax, ay) || 1, ang = Math.atan2(ay / al, ax / al);
   const club = (rx, ry, cx, cy) => {
@@ -227,6 +231,9 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
   const look = op.look || { x: 0.3, y: 0 }, tip = op.tongue || null;
   const greed = clamp(op.greed || 0, 0, 1), smug = clamp(op.smug || 0, 0, 1) * (1 - stun), off = clamp(op.off || 0, 0, 1) * (1 - stun), bonk = clamp(op.bonk || 0, 0, 1);
   const cheek = clamp(op.cheek || 0, 0, 1.3), spit = op.spit == null ? -1 : clamp(op.spit, 0, 1);
+  // 2026-12-18 (mykee: "make it furious"): its resting face is a scowl (slanted lids, heavy brows, a frown, steam from
+  // the nostrils); fear, a daze, a smug sit or greed take over the face when they come
+  const fury = clamp(op.fury ?? 1, 0, 1) * (1 - scared) * (1 - stun) * (1 - smug) * (1 - 0.6 * greed);
   const U = s / 100, o = clamp(1.9 / U, 2.8, 7);
   const skinName = SKINS[op.skin] ? op.skin : 'tree', ice = op.tint === 'ice';
   C = ice ? iced(skinName) : SKINS[skinName];
@@ -293,32 +300,35 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
       } else {
         // iris: the lower half a shade darker (a hard cel crescent), then a big round pupil that follows `look`
         if (!far) { ctx.fillStyle = C.eyeLo; ctx.beginPath(); ctx.arc(ex, ey + R * 0.28, R * 0.98, 0, Math.PI); ctx.fill(); ctx.beginPath(); ctx.arc(ex, ey, R, 0, TAU); ctx.fillStyle = C.eye; ctx.save(); ctx.clip(); ctx.beginPath(); ctx.arc(ex - R * 0.1, ey - R * 0.12, R * 0.98, 0, TAU); ctx.fill(); ctx.restore(); }
-        const pr = R * (0.62 - 0.2 * scared + 0.1 * greed), px = ex + look.x * R * 0.3, py = ey + look.y * R * 0.26;
+        const pr = R * (0.62 - 0.2 * scared + 0.1 * greed - 0.12 * fury), px = ex + look.x * R * 0.3, py = ey + look.y * R * 0.26;
         ctx.fillStyle = C.pupil; ctx.beginPath(); ctx.ellipse(px, py, pr * (far ? 0.85 : 1), pr * 0.96, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.arc(px - pr * 0.36, py - pr * 0.4, pr * (far ? 0.26 : 0.34), 0, TAU); ctx.fill(); // the glossy glint
         if (!far) { ctx.beginPath(); ctx.arc(px + pr * 0.42, py + pr * 0.38, pr * 0.14, 0, TAU); ctx.fill(); }
         if (greed > 0.3 && !far) { ctx.beginPath(); ctx.arc(px + pr * 0.2, py - pr * 0.5, pr * 0.16 * greed, 0, TAU); ctx.fill(); } // a greedy sparkle
       }
       // the eyelid slides down from the top (a blink, or shut for a gulp); the brow ridge always covers a bit
-      const cover = clamp(0.1 - 0.1 * scared - 0.1 * greed + lid * 0.95 + 0.3 * stun + 0.42 * off + 0.36 * smug, 0, 1.1);
+      const cover = clamp(0.1 - 0.1 * scared - 0.1 * greed + lid * 0.95 + 0.3 * stun + 0.42 * off + 0.36 * smug + 0.2 * fury, 0, 1.1);
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(0.42 * fury * (1 - lid)); ctx.translate(-ex, -ey); // the scowl: the lid slants down toward the nose
       ctx.fillStyle = far ? C.shade : C.base;
-      ctx.fillRect(ex - R * 1.4, ey - R * 1.4, R * 2.8, R * (0.2 + cover * 1.8));
+      ctx.fillRect(ex - R * 1.6, ey - R * 1.6, R * 3.2, R * (0.4 + cover * 1.8));
       ctx.fillStyle = far ? C.deep : C.shade;
-      ctx.fillRect(ex - R * 1.4, ey - R * 1.4 + R * (0.2 + cover * 1.8) - 2.4, R * 2.8, 2.4);
+      ctx.fillRect(ex - R * 1.6, ey - R * 1.6 + R * (0.4 + cover * 1.8) - 2.4, R * 3.2, 2.4);
+      ctx.restore();
       if (lid > 0.5 || stun > 0.3) { ctx.strokeStyle = LINE; ctx.lineWidth = o * 0.8; ctx.beginPath(); ctx.moveTo(ex - R * 0.9, ey + R * 0.05); ctx.quadraticCurveTo(ex, ey + R * 0.5, ex + R * 0.9, ey + R * 0.05); ctx.stroke(); }
       ctx.restore();
       ctx.beginPath(); ctx.arc(ex, ey, R, 0, TAU); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
-      if (off > 0.05) { // an offended brow: slanted down toward the nose
-        ctx.save(); ctx.globalAlpha *= clamp(off * 2, 0, 1); ctx.strokeStyle = LINE; ctx.lineWidth = o * 1.25; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(ex - R * 0.85, ey - R * 1.18); ctx.lineTo(ex + R * 0.8, ey - R * 0.82); ctx.stroke(); ctx.restore();
+      const browK = Math.max(off, fury * (1 - lid));
+      if (browK > 0.05) { // the brow: a heavy wedge slanted down toward the nose (offended, or the resting scowl)
+        ctx.save(); ctx.globalAlpha *= clamp(browK * 2, 0, 1); ctx.fillStyle = LINE;
+        const bx0 = ex - R * 1.0, by0 = ey - R * (1.2 - 0.05 * fury), bx1 = ex + R * 0.95, by1 = ey - R * (0.8 - 0.32 * fury);
+        ctx.beginPath(); ctx.moveTo(bx0, by0 - o * 0.4); ctx.quadraticCurveTo((bx0 + bx1) / 2, (by0 + by1) / 2 - o * 1.4, bx1, by1 - o * 1.1);
+        ctx.lineTo(bx1 - o * 0.3, by1 + o * 0.6); ctx.quadraticCurveTo((bx0 + bx1) / 2, (by0 + by1) / 2 + o * 0.2, bx0, by0 + o * 0.35); ctx.closePath(); ctx.fill();
+        ctx.restore();
       }
     };
     // ---- body and head, tilted up on the straight arms like a sitting frog (drawn in the body's own frame) ----
     const tilt = (0.55 - 0.27 * crouch - 0.2 * plug - 0.28 * stun) * (1 - st) + 0.08 * st;
     const rot = (x, y) => { const c = Math.cos(tilt), s = Math.sin(tilt), dx = x - PV[0], dy = y - PV[1]; return [PV[0] + dx * c + dy * s, PV[1] - dx * s + dy * c]; };
-    ctx.save();
-    ctx.translate(PV[0], PV[1]); ctx.rotate(-tilt); ctx.translate(-PV[0], -PV[1]);
-    eyeAt(32, -37, 8.8, true);
     const body = () => {
       ctx.beginPath();
       ctx.moveTo(-30, -4);
@@ -330,6 +340,28 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
       ctx.bezierCurveTo(-8, 1, -24, 0, -30, -4);
       ctx.closePath();
     };
+    const [hh, hk, ha, ht] = H, [fs, fe, fw, ft] = F;
+    // 2026-12-18 (mykee: "build the frog properly rather than attaching things limb by limb ... one body"): ONE outline round
+    // the whole frog. Every piece is first laid down as a dark shape grown by the line width, then the pieces are filled on
+    // top without their own outlines, so the head, the eye bumps, the haunch, the arm and the feet read as one body.
+    {
+      ctx.save(); ctx.fillStyle = LINE; ctx.strokeStyle = LINE; ctx.lineWidth = o * 2; ctx.lineJoin = 'round';
+      const both = () => { ctx.fill(); ctx.stroke(); };
+      ctx.save(); ctx.translate(PV[0], PV[1]); ctx.rotate(-tilt); ctx.translate(-PV[0], -PV[1]);
+      body(); both();
+      for (const [ex, ey, er] of [[32, -37, 8.8], [16, -40, 11.5]]) {
+        const yy = ey + eyeSink; ctx.beginPath(); ctx.ellipse(ex, yy + er * 0.62, er * 1.12, er * 0.55, 0, 0, TAU); both();
+        ctx.beginPath(); ctx.arc(ex, yy, er * bulge, 0, TAU); both();
+      }
+      ctx.restore();
+      for (const [a, b, ra, rb] of [[ha, ht, 5, 4.2], [hk, ha, 7, 5.5], [hh, hk, 15, 8.5], [fs, fe, 7, 5.8], [fe, fw, 5.8, 5]]) { capPath(ctx, a, b, ra, rb); both(); }
+      toes(ctx, ht[0], ht[1], 4, 10, 4.2, 3.5, o, 0.34, true);
+      toes(ctx, ft[0] - 1, ft[1] - 1, 3, 7, 3.6, 3.1, o, 0.42, true);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(PV[0], PV[1]); ctx.rotate(-tilt); ctx.translate(-PV[0], -PV[1]);
+    eyeAt(32, -37, 8.8, true);
     body();
     ctx.fillStyle = C.shade; ctx.fill();
     ctx.save();
@@ -350,9 +382,8 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
       ctx.globalAlpha = 1;
     }
     ctx.restore();
-    body(); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
-    // cheek blush and ear drum
-    ctx.beginPath(); ctx.ellipse(17, -18.5, 5, 3.2, 0.1, 0, TAU); ctx.fillStyle = C.blush; ctx.fill();
+    // cheek blush (an angry flush when it scowls) and ear drum
+    ctx.beginPath(); ctx.ellipse(17, -18.5, 5 + 1.2 * fury, 3.2 + 0.8 * fury, 0.1, 0, TAU); ctx.fillStyle = fury > 0.4 ? 'rgba(255,64,64,0.55)' : C.blush; ctx.fill();
     ctx.beginPath(); ctx.arc(1, -25, 5.2, 0, TAU); ctx.fillStyle = C.shade; ctx.fill(); ctx.lineWidth = o * 0.8; ctx.strokeStyle = LINE; ctx.stroke();
     ctx.beginPath(); ctx.arc(0.6, -25.4, 2.6, 0, TAU); ctx.fillStyle = C.base; ctx.fill();
 
@@ -387,6 +418,9 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
       ctx.beginPath(); ctx.moveTo(7, -11); ctx.quadraticCurveTo(26, -9.5 + jaw * 0.7, 40, -9.5 + jaw); ctx.bezierCurveTo(41, -5 + jaw, 36, -1 + jaw * 0.6, 28, -1.5); ctx.lineTo(8, -2); ctx.closePath();
       ctx.fillStyle = C.belly; ctx.fill(); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
       ctx.beginPath(); lipTop(); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
+    } else if (fury > 0.4) { // the scowl: the long lip turned down hard at the corner, a crease above it
+      ctx.beginPath(); ctx.moveTo(43.5, -18.5); ctx.quadraticCurveTo(28, -15.5, 10, -14.5); ctx.quadraticCurveTo(4, -14, 2, -9.5); ctx.lineWidth = o * 1.05; ctx.strokeStyle = LINE; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(8, -19.5); ctx.quadraticCurveTo(4.5, -18.5, 3, -15.5); ctx.lineWidth = o * 0.6; ctx.stroke();
     } else {
       ctx.beginPath(); lipTop(); ctx.quadraticCurveTo(3, -15.5, 0, -21); ctx.lineWidth = o * 0.9; ctx.strokeStyle = LINE; ctx.stroke();
       if (smug > 0.3) { ctx.beginPath(); ctx.moveTo(2.5, -23.5); ctx.quadraticCurveTo(-1, -22, -1.5, -18); ctx.lineWidth = o * 0.7; ctx.stroke(); } // the grin's dimple
@@ -397,10 +431,28 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
       ctx.fillStyle = '#d6f4ff'; ctx.fill(); ctx.lineWidth = o * 0.55; ctx.strokeStyle = LINE; ctx.stroke();
     }
     if (cheek > 0.02) drawCheek(ctx, cheek, o, op.cheekEgg);
-    ctx.fillStyle = LINE; ctx.beginPath(); ctx.ellipse(40, -24, 1.8, 1.3, 0.3, 0, TAU); ctx.fill(); // nostril
+    ctx.fillStyle = LINE; ctx.beginPath(); ctx.ellipse(40, -24, 1.8 + 0.5 * fury, 1.3 + 0.4 * fury, 0.3, 0, TAU); ctx.fill(); // nostril (flared when it scowls)
     eyeAt(16, -40, 11.5, false); // the near eye, the big one
     ctx.restore();
 
+    // hind leg, folded compactly at the side: a rounded triangle of thigh with the knee out front, the foot pointing forward
+    plump(ctx, ha, ht, 5, 4.2, 0, C.base, C.shade, null); // the foot, lying along the ground (no outline of its own: see the silhouette pass)
+    toes(ctx, ht[0], ht[1], 4, 10, 4.2, 3.5, o, 0.34);
+    plump(ctx, hk, ha, 7, 5.5, 0, C.shade, C.deep, null); // the shin, folded back under the thigh
+    plump(ctx, hh, hk, 15, 8.5, 0, C.base, C.shade, C.hi); // the thigh: a plump haunch
+    { // the haunch's crease: a soft fold line along its top where it meets the flank (not an outline)
+      const ang = Math.atan2(hk[1] - hh[1], hk[0] - hh[0]);
+      ctx.beginPath(); ctx.arc(hh[0], hh[1], 15, ang - Math.PI * 0.95, ang - Math.PI * 0.35); ctx.lineWidth = o * 0.55; ctx.strokeStyle = C.deep; ctx.stroke();
+    }
+    ctx.save(); // two bright flank stripes across the thigh
+    ctx.strokeStyle = C.flank; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+    for (const d of [-3.2, 3.2]) { const nx = hk[1] - hh[1], ny = hh[0] - hk[0], l = Math.hypot(nx, ny) || 1; ctx.beginPath(); ctx.moveTo(lerp(hh[0], hk[0], 0.28) + (nx / l) * d, lerp(hh[1], hk[1], 0.28) + (ny / l) * d + 1); ctx.lineTo(lerp(hh[0], hk[0], 0.7) + (nx / l) * d, lerp(hh[1], hk[1], 0.7) + (ny / l) * d + 1); ctx.stroke(); }
+    ctx.restore();
+
+    // front leg: straight arm propping the chest up, a hand of toe pads
+    plump(ctx, fs, fe, 7, 5.8, 0, C.base, C.shade, C.hi);
+    plump(ctx, fe, fw, 5.8, 5, 0, C.base, C.shade, null);
+    toes(ctx, ft[0] - 1, ft[1] - 1, 3, 7, 3.6, 3.1, o, 0.42);
     // 0.8.21 the tongue leaves the FRONT of the mouth (the lips), never the throat
     const me = rot(...EXIT_B), mx = rot(EXIT_B[0] - 7, EXIT_B[1] + 1.5);
     let tp = tip, md = op.tmode || 'out';
@@ -412,24 +464,15 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
     if (tp) {
       const small = md === 'lick' || md === 'loll';
       tongue(ctx, mx, tp, o, { mode: md, w: small ? 13 : 18, R: small ? 8 : 15, e: op.tongueE, t, burst: op.burst || 0, pr: op.preyR || 0, prey: tip && op.prey ? op.prey : null });
+      if (md !== 'lick') { // 2026-12-18 (mykee: "the tongue is not attached"): it is drawn last, in front of the arm, and the upper lip
+        // goes back over its root, so it comes out of the mouth itself
+        ctx.save(); ctx.translate(PV[0], PV[1]); ctx.rotate(-tilt); ctx.translate(-PV[0], -PV[1]);
+        ctx.beginPath(); ctx.moveTo(46, -22); ctx.lineTo(45, -18.5); ctx.quadraticCurveTo(28, -13.5, 8, -15); ctx.lineTo(8, -22); ctx.closePath(); ctx.fillStyle = C.base; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(43.5, -18.5); ctx.quadraticCurveTo(28, -13.5, 8, -15); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    // hind leg, folded compactly at the side: a rounded triangle of thigh with the knee out front, the foot pointing forward
-    const [hh, hk, ha, ht] = H;
-    plump(ctx, ha, ht, 5, 4.2, o, C.base, C.shade, null); // the foot, lying along the ground
-    toes(ctx, ht[0], ht[1], 4, 10, 4.2, 3.5, o, 0.34);
-    plump(ctx, hk, ha, 7, 5.5, o, C.shade, C.deep, null); // the shin, folded back under the thigh
-    plump(ctx, hh, hk, 15, 8.5, o, C.base, C.shade, C.hi); // the thigh: a plump haunch
-    ctx.save(); // two bright flank stripes across the thigh
-    ctx.strokeStyle = C.flank; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
-    for (const d of [-3.2, 3.2]) { const nx = hk[1] - hh[1], ny = hh[0] - hk[0], l = Math.hypot(nx, ny) || 1; ctx.beginPath(); ctx.moveTo(lerp(hh[0], hk[0], 0.28) + (nx / l) * d, lerp(hh[1], hk[1], 0.28) + (ny / l) * d + 1); ctx.lineTo(lerp(hh[0], hk[0], 0.7) + (nx / l) * d, lerp(hh[1], hk[1], 0.7) + (ny / l) * d + 1); ctx.stroke(); }
-    ctx.restore();
-
-    // front leg: straight arm propping the chest up, a hand of toe pads
-    const [fs, fe, fw, ft] = F;
-    plump(ctx, fs, fe, 7, 5.8, o, C.base, C.shade, C.hi);
-    plump(ctx, fe, fw, 5.8, 5, o, C.base, C.shade, null);
-    toes(ctx, ft[0] - 1, ft[1] - 1, 3, 7, 3.6, 3.1, o, 0.42);
     stars(false);
     if (op.burp > 0 && op.burp < 1) { // a little burp bubble from the lips, tinted like the orb
       const b = op.burp, bx = 46 + 8 * b, by = -34 - 24 * b, br = 3 + 5 * sstep(b / 0.4);
