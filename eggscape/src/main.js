@@ -25,7 +25,10 @@ import * as W from './render/world.js';
 import { themeBack, themeWash, themeTick, logoDress } from './ui/theme.js';
 import { menuFxBack, menuFxFront, menuFxStats, snowKeep } from './ui/menufx.js'; // the skin's living effect over the menus
 import { UI, FONT, ICON, drawStar, drawEggIcon, drawAdBadge, setAdOff } from './ui/ui.js';
-import { drawTitleScene, drawLogo, titleTap, logoLines, LOGO_LEAD } from './render/title.js';
+import { drawTitleScene, drawLogo, titleTap, logoLines, logoMeasure, LOGO_LEAD } from './render/title.js';
+import titanUrl from '../assets/fonts/titan-one-latin.woff2';
+import lilitaUrl from '../assets/fonts/lilita-one-latin.woff2';
+import luckiestUrl from '../assets/fonts/luckiest-guy-latin.woff2';
 // 2026-12-18 (mykee): the game is OKEY YOLKEY (Eggscape was taken on the Play Store). Players and stores see GAME_NAME;
 // save keys, product ids and the code's own names keep the old word on purpose (renaming them would lose saves).
 export const GAME_NAME = 'Okey Yolkey', LOGO_TEXT = 'OKEY\nYOLKEY', LOGO_K = { tall: 0.9, other: 0.8 }, GAME_SUB = 'Eggs on the Run'; // GAME_SUB (12-18, his pick): the line under the title, in the title's own letters
@@ -15724,7 +15727,7 @@ function shareCard(kind, o = {}) {
   c.save(); c.translate(cx, 560); for (let i = 0; i < 20; i++) { c.rotate(Math.PI / 10); c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.moveTo(0, 0); c.lineTo(-90, -900); c.lineTo(90, -900); c.closePath(); c.fill(); } c.restore();
   const gl = c.createRadialGradient(cx, 600, 20, cx, 600, 420); gl.addColorStop(0, 'rgba(255,246,200,0.85)'); gl.addColorStop(1, 'rgba(255,246,200,0)'); c.fillStyle = gl; c.fillRect(0, 0, N, N);
   c.fillStyle = '#6fae44'; c.beginPath(); c.ellipse(cx, 1010, 760, 190, 0, Math.PI, 0); c.lineTo(N, N); c.lineTo(0, N); c.fill();
-  try { drawLogo(c, GAME_NAME.toUpperCase(), cx, 110, 104, 9, 9, FONT, null); drawLogo(c, GAME_SUB.toUpperCase(), cx, 196, 40, 9, 9, FONT, null); } catch (_) { /* the words alone */ }
+  try { drawLogo(c, GAME_NAME.toUpperCase(), cx, 112, Math.min(110, 900 / logoMeasure(c, GAME_NAME.toUpperCase()).w), 9, 9, FONT, null); drawLogo(c, GAME_SUB.toUpperCase(), cx, 204, 40, 9, 9, FONT, null, { sub: true }); } catch (_) { /* the words alone */ }
   const hen = (skin, x, y, h, face, key) => { setHenSkin(skin || 'classic'); try { for (let t = 0; t < 1.2; t += 1 / 30) drawHenAnim(document.createElement('canvas').getContext('2d'), 'dance', x, y, h, t, { key, face }); drawHenAnim(c, 'dance', x, y, h, 1.2, { key, face, shadow: 0.25 }); } finally { setHenSkin(G.henSkinCur || 'classic'); } };
   const mine = save.wallet.henSkin || 'classic';
   if (kind === 'coop') { hen((CO.hens && CO.hens[0]) || mine, cx - 200, 690, 320, 1, 'shr0'); hen((CO.hens && CO.hens[1]) || 'santa', cx + 200, 690, 320, -1, 'shr1'); }
@@ -18285,16 +18288,16 @@ function drawTitle() {
   // spans the page column, the buttons' own edges, and stands clear under the Settings button; nothing shares its
   // row any more (Unlock all moved down into the button block). Shorter screens keep the title between the corners.
   const tall = !wide && A.h >= A.w * 1.9, SETZ = A.w < 380 ? 44 : Math.max(40 * u, 48), SETO = A.w < 380 ? 0 : 10 * u; // SETZ (lint819): the Settings corner button, a thumb's 48 px at least; SETO: its corner gap, smaller on a narrow phone so it clears the logo
-  const logoS = LOGO_K[tall ? 'tall' : 'other'] * (tall ? bw / 5.02 : wide ? Math.min(80 * u, A.w * 0.5 / 7.3, A.h / 5.4) : Math.min(66 * u, A.w / 7.3, A.h / 6, (A.w - 2 * (SETO + SETZ + 6 * u)) / 5.02)); // (phone lab 2026-12-11: on a 320 px phone the title's E sat under the Settings corner; the title spans ~5 x its size, so it stays between the corners)
+  const logoS = Math.min((tall ? bw * 0.86 : wide ? A.w * 0.42 : A.w - 2 * (SETO + SETZ + 6 * u)) / logoMeasure(ctx, LOGO_TEXT).w, LOGO_K[tall ? 'tall' : 'other'] * (tall ? bw / 5.02 : wide ? Math.min(80 * u, A.w * 0.5 / 7.3, A.h / 5.4) : Math.min(66 * u, A.w / 7.3, A.h / 6, (A.w - 2 * (SETO + SETZ + 6 * u)) / 5.02))); // (phone lab 2026-12-11: on a 320 px phone the title's E sat under the Settings corner; the title spans ~5 x its size, so it stays between the corners)
   const lead2 = (logoLines(LOGO_TEXT).length - 1) * LOGO_LEAD * logoS / 2; // (two lines: the block's centre sits half a line lower, its top where the old one-line title's was)
   const ty = lead2 + (tall ? A.y + 20 * u + SETZ + logoS * 0.57 : A.y + Math.max(16 * u + logoS / 2, Math.min(A.h * 0.12, 72 * u)));
   const opw = !!G.opening && (G.opening.word() || G.opening.covers()); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
   const logo = drawLogo(ctx, LOGO_TEXT, lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
   ui.record(logo, 'title:logo');
-  const subS = Math.min(logoS * 0.44, ((wide ? A.w * 0.5 : A.w) - 40 * u) / 9.6), subY = ty + lead2 + logoS * 0.62 + 6 * u + subS * 0.6; // 12-18 (mykee: "the same font style, animation style and colors" as the title): the subtitle is the title's own gold letters, smaller, under it
+  const subS = Math.min(logoS * 0.4, ((wide ? A.w * 0.5 : A.w) - 40 * u) / logoMeasure(ctx, GAME_SUB.toUpperCase(), { sub: true }).w), subY = ty + lead2 + logoS * 0.72 + 6 * u + subS * 0.6; // 12-18 (mykee: "the same font style, animation style and colors" as the title): the subtitle is the title's own gold letters, smaller, under it
   G.titleToastY = subY + subS * 0.6 + 10 * u;
   { const p = ent(0.3, 0.32); ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, (1 - p) * 14 * u); // the tagline slides up under the title
-    ui.record(drawLogo(ctx, GAME_SUB.toUpperCase(), lx, subY, subS, G.t + 0.5, opw ? -1 : intro ? T * 1.7 - 0.75 : 9, FONT, null), 'title:sub'); ctx.restore(); }
+    ui.record(drawLogo(ctx, GAME_SUB.toUpperCase(), lx, subY, subS, G.t + 0.5, opw ? -1 : intro ? T * 1.7 - 0.75 : 9, FONT, null, { sub: true }), 'title:sub'); ctx.restore(); }
   // the toy vault: centred between the subtitle and the meadow, or to the left of the buttons on a wide screen
   const eggH = Math.min(46 * u, (ground - subY) * 0.22);
   let vx = cx, vy, R;
@@ -20958,6 +20961,7 @@ async function boot() {
   try {
     const face = new FontFace('Fredoka', `url(${fontUrl})`, { weight: '600' });
     document.fonts.add(await face.load());
+    for (const [fam, url] of [['Titan One', titanUrl], ['Lilita One', lilitaUrl], ['Luckiest Guy', luckiestUrl]]) new FontFace(fam, `url(${url})`).load().then((f) => document.fonts.add(f)).catch(() => {}); // the title's fonts (12-18): not waited on, the title falls back to Fredoka for a frame
   } catch (_) { /* fallback fonts are fine */ }
   await portal.init();
   try {

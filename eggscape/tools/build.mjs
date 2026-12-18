@@ -100,6 +100,8 @@ Game code, art and audio: original (art drawn in code, audio synthesized with We
 Third-party:
 - planck.js (Box2D port) - MIT License - https://github.com/piqnt/planck.js
 - Fredoka font (subset, embedded) - SIL Open Font License 1.1 - see LICENSE-font.txt
+- Titan One and Lilita One fonts (title, embedded) - SIL Open Font License 1.1
+- Luckiest Guy font (title, embedded) - Apache License 2.0
 `);
   const ofl = join(ROOT, 'assets/fonts/OFL.txt');
   if (existsSync(ofl)) copyFileSync(ofl, join(dir, 'LICENSE-font.txt'));
