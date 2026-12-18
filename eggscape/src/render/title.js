@@ -169,19 +169,60 @@ export const logoDrip = (o) => (lookNow(o).drip ? 0.14 : 0); // room under the t
 const SPR = new Map(); // sprite cache: look, letter, colours, size in device px
 function sprite(key, w, h, paint) {
   let c = SPR.get(key); if (c) return c;
-  if (SPR.size > 160) SPR.clear();
+  if (SPR.size > 320) SPR.clear();
   c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); paint(c.getContext('2d'), c.width, c.height); SPR.set(key, c); return c;
 }
 // one puffy letter: drop edge, soft outline, (an egg-white band for the yolk look), the face, a top light, a bottom shade, a shine
-// drip: bake a drop of the letter's own colour melting off its bottom INTO the letter's shape (one outline round both, one
-// face over both: no seam where they meet; 08:15 mykee: the drips "are not properly attached")
-function letterSprite(ch, font, wt, P, z, white, drip) {
-  const W = z * 1.6, H = z * (drip ? 2.0 : 1.8);
-  return sprite(`L|${ch}|${font}|${wt}|${P.join()}|${Math.round(z)}|${white ? 1 : 0}|${drip ? 1 : 0}`, W, H, (c, w, h) => {
-    const x = w / 2, y = z * 0.83, F = `${wt} ${z}px ${font}`, ol = z * (white ? 0.3 : 0.17);
-    let D = null;
-    if (drip) { const dx = x + z * 0.05, top = y + z * 0.2, len = z * 0.36, dw = z * 0.09; D = new Path2D(); D.moveTo(dx - dw, top); D.bezierCurveTo(dx - dw, top + len * 0.55, dx - dw * 0.55, top + len * 0.7, dx - dw * 0.55, top + len); D.arc(dx, top + len, dw * 0.55, Math.PI, 0, true); D.bezierCurveTo(dx + dw * 0.55, top + len * 0.7, dx + dw, top + len * 0.55, dx + dw, top); D.closePath(); }
-    const T = (q, dy, fill) => { q.save(); q.translate(0, dy); if (fill) { q.fillText(ch, x, y); if (D) q.fill(D); } else { q.strokeText(ch, x, y); if (D) q.stroke(D); } q.restore(); };
+// 08:29 (mykee: the snow and the drips looked "put on top" of the letters: "integrate proper snow melt ... proper melting,
+// not just adding on top"): both are now made OUT of the letter. The glyph is scanned column by column for its real top
+// and bottom edge; the snow is a pile that follows the letter's own top (one outline round letter and snow) and turns
+// into the letter's face along a wavy melt line, with tongues of melt running down INTO the letter; the yolk melt grows
+// out of the letter's lowest edge (flared where it leaves the letter, the letter's own gradient running into it). Both
+// creep on a slow clock (fr: one of MELT_FR frames, each painted once and kept), and at the end of a round the drop at
+// the tip lets go (meltDrop) and the melt starts over short.
+export const MELT_FR = 16;
+const PROF = new Map();
+function profile(ch, F, w, h, x, y) { // each column's first and last inked row (-1: empty)
+  const key = `${ch}|${F}|${w}|${h}`; if (PROF.has(key)) return PROF.get(key);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d', { willReadFrequently: true });
+  q.font = F; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(ch, x, y);
+  const d = q.getImageData(0, 0, w, h).data, top = new Int16Array(w).fill(-1), bot = new Int16Array(w).fill(-1);
+  for (let cx = 0; cx < w; cx++) for (let cy = 0; cy < h; cy++) if (d[(cy * w + cx) * 4 + 3] > 128) { if (top[cx] < 0) top[cx] = cy; bot[cx] = cy; }
+  const r = { top, bot }; PROF.set(key, r); return r;
+}
+const hsh = (a) => { const v = Math.sin(a * 127.1 + 31.7) * 43758.5453; return v - Math.floor(v); };
+function letterSprite(ch, font, wt, P, z, white, melt, snow, fr = 0) {
+  const W = Math.ceil(z * 1.6), H = Math.ceil(z * (melt ? 2.1 : 1.8));
+  return sprite(`L|${ch}|${font}|${wt}|${P.join()}|${Math.round(z)}|${white ? 1 : 0}|${melt ? 1 : 0}|${snow ? 1 : 0}|${fr}`, W, H, (c, w, h) => {
+    const x = w / 2, y = z * 0.83, F = `${wt} ${z}px ${font}`, ol = z * (white ? 0.3 : 0.17), k = fr / MELT_FR;
+    const pr = (melt || snow) ? profile(ch, F, w, h, x, y) : null;
+    const cols = pr ? [...pr.top.keys()].filter((q) => pr.top[q] >= 0) : [], x0 = cols[0], x1 = cols[cols.length - 1];
+    // the yolk melt: two drips where the letter reaches lowest, a flared neck leaving the letter, a round tip
+    let M = null; const tips = [];
+    if (melt && cols.length) {
+      const low = Math.max(...cols.map((q) => pr.bot[q])), cand = cols.filter((q) => pr.bot[q] >= low - z * 0.04 && q > x0 + z * 0.06 && q < x1 - z * 0.06);
+      const picks = []; for (const q of cand) if (!picks.length || q - picks[picks.length - 1] > z * 0.22) picks.push(q);
+      const use = picks.length > 2 ? [picks[0], picks[picks.length - 1]] : picks;
+      M = new Path2D();
+      use.forEach((dx, n) => {
+        const b = pr.bot[dx], seed = hsh(ch.charCodeAt(0) + n * 7.3), len = z * (0.1 + 0.08 * seed + 0.2 * ((k + seed) % 1)), nw = z * (0.1 + 0.03 * seed), tw = z * 0.05;
+        M.moveTo(dx - nw * 1.6, b - z * 0.1);
+        M.bezierCurveTo(dx - nw * 1.1, b - z * 0.02, dx - tw, b + z * 0.02, dx - tw, b + len * 0.6);
+        M.bezierCurveTo(dx - tw, b + len * 0.85, dx - tw * 1.25, b + len, dx, b + len + tw);
+        M.bezierCurveTo(dx + tw * 1.25, b + len, dx + tw, b + len * 0.85, dx + tw, b + len * 0.6);
+        M.bezierCurveTo(dx + tw, b + z * 0.02, dx + nw * 1.1, b - z * 0.02, dx + nw * 1.6, b - z * 0.1);
+        M.closePath(); tips.push([dx - x, b + len + tw - y]);
+      });
+    }
+    // the snow (08:29 round 2): it lies on EVERY ledge of the letter (the K's arms, each bar of the E), because it is the
+    // letter itself, raised a little (the pile) minus the letter lowered (what is left uncovered): a band that follows the
+    // glyph's own top edges exactly. Tongues of melt run down from it into the letter's face and creep with the clock.
+    const SP = snow ? z * 0.045 : 0, SD = z * 0.11, CAP = z * 0.075, tongues = [];
+    if (snow && cols.length) for (let n = 0; n < 3; n++) {
+      const q = Math.round(x0 + (x1 - x0) * (0.2 + 0.3 * n + 0.08 * (hsh(ch.charCodeAt(0) + n) - 0.5)));
+      if (pr.top[q] >= 0) tongues.push([q, pr.top[q], z * (0.05 + 0.04 * hsh(n + ch.charCodeAt(0) * 3) + 0.13 * ((k + hsh(n * 5.1 + ch.charCodeAt(0))) % 1))]);
+    }
+    const T = (q, dy, fill) => { q.save(); q.translate(0, dy); if (fill) { q.fillText(ch, x, y); if (SP) { q.fillText(ch, x - z * 0.015, y - SP); q.fillText(ch, x + z * 0.015, y - SP); } if (M) q.fill(M); } else { q.strokeText(ch, x, y); if (SP) { q.strokeText(ch, x - z * 0.015, y - SP); q.strokeText(ch, x + z * 0.015, y - SP); } if (M) q.stroke(M); } q.restore(); };
     c.font = F; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineCap = 'round';
     c.lineWidth = ol; c.strokeStyle = P[3]; c.fillStyle = P[3];
     T(c, z * 0.09); T(c, z * 0.09, true); // the drop edge: the outline's colour, lower
@@ -190,18 +231,38 @@ function letterSprite(ch, font, wt, P, z, white, drip) {
     if (white) { c.lineWidth = ol * 0.62; const gw = c.createLinearGradient(0, y - z * 0.5, 0, y + z * 0.5); gw.addColorStop(0, '#ffffff'); gw.addColorStop(1, '#e6ecf4'); c.strokeStyle = gw; T(c, 0); }
     const face = document.createElement('canvas'); face.width = w; face.height = h; const f = face.getContext('2d');
     f.font = F; f.textAlign = 'center'; f.textBaseline = 'middle';
-    const g = f.createLinearGradient(0, y - z * 0.42, 0, y + z * 0.42); g.addColorStop(0, P[0]); g.addColorStop(1, P[1]); f.fillStyle = g; T(f, 0, true);
+    const g = f.createLinearGradient(0, y - z * 0.42, 0, y + z * 0.42 + (M ? z * 0.4 : 0)); g.addColorStop(0, P[0]); g.addColorStop(M ? 0.68 : 1, P[1]); if (M) g.addColorStop(1, P[2]); f.fillStyle = g; T(f, 0, true);
+    if (SP) { // the snow band: the raised letter minus the lowered one, plus the melt tongues inside the letter
+      const sc = document.createElement('canvas'); sc.width = w; sc.height = h; const q = sc.getContext('2d'); q.font = F; q.textAlign = 'center'; q.textBaseline = 'middle';
+      const gs = q.createLinearGradient(0, y - z * 0.6, 0, y + z * 0.3); gs.addColorStop(0, '#ffffff'); gs.addColorStop(1, '#efebf2'); q.fillStyle = gs;
+      q.fillText(ch, x - z * 0.015, y - SP); q.fillText(ch, x + z * 0.015, y - SP);
+      q.globalCompositeOperation = 'destination-out'; q.fillText(ch, x, y + SD);
+      // snow settles only where the sky can reach: keep a thin cap under each column's topmost ink, its lower edge lumpy
+      q.globalCompositeOperation = 'destination-in'; q.beginPath(); q.moveTo(x0, 0);
+      for (const cq of cols) q.lineTo(cq, pr.top[cq] + CAP * (0.85 + 0.25 * Math.sin(cq / z * 21 + ch.charCodeAt(0))));
+      q.lineTo(x1 + 1, 0); q.closePath(); q.fill();
+      q.globalCompositeOperation = 'source-over';
+      for (const [tx, ty, len] of tongues) { const tw = z * 0.045; q.beginPath(); q.moveTo(tx - tw * 1.8, ty + SD * 0.6); q.bezierCurveTo(tx - tw, ty + SD, tx - tw, ty + SD + len * 0.6, tx, ty + SD + len); q.bezierCurveTo(tx + tw, ty + SD + len * 0.6, tx + tw, ty + SD, tx + tw * 1.8, ty + SD * 0.6); q.closePath(); q.fill(); }
+      f.save(); f.globalCompositeOperation = 'source-atop'; f.drawImage(sc, 0, 0); f.restore();
+      // a soft wet line where the snow gives way to the colour: the band's lower edge, a touch darker
+      const wl = document.createElement('canvas'); wl.width = w; wl.height = h; const r = wl.getContext('2d'); r.font = F; r.textAlign = 'center'; r.textBaseline = 'middle';
+      r.drawImage(sc, 0, 0); r.globalCompositeOperation = 'destination-out'; r.drawImage(sc, 0, -z * 0.025);
+      f.save(); f.globalAlpha = 0.28; f.globalCompositeOperation = 'source-atop'; f.filter = 'none'; f.drawImage(wl, 0, 0); f.restore();
+      f.save(); f.globalCompositeOperation = 'source-atop'; f.globalAlpha = 0.3; f.fillStyle = '#7a4a60'; f.drawImage(wl, 0, 0); f.restore();
+    }
     const band = (dy, col, a) => { // the shape minus itself shifted: a crescent along the top (dy > 0) or the bottom (dy < 0)
       const b = document.createElement('canvas'); b.width = w; b.height = h; const q = b.getContext('2d'); q.font = F; q.textAlign = 'center'; q.textBaseline = 'middle';
       q.fillStyle = col; T(q, 0, true); q.globalCompositeOperation = 'destination-out'; T(q, dy, true);
       f.save(); f.globalAlpha = a; f.globalCompositeOperation = 'source-atop'; f.drawImage(b, 0, 0); f.restore();
     };
     band(z * 0.07, '#ffffff', 0.55); band(-z * 0.08, '#000000', 0.22);
-    f.save(); f.globalCompositeOperation = 'source-atop'; f.fillStyle = 'rgba(255,255,255,0.6)'; // a round shine, top left (and one on the drop's tip)
-    f.beginPath(); f.ellipse(x - z * 0.12, y - z * 0.2, z * 0.11, z * 0.06, -0.6, 0, TAU); f.fill(); f.beginPath(); f.arc(x + z * 0.02, y - z * 0.27, z * 0.025, 0, TAU); f.fill();
-    if (D) { f.beginPath(); f.arc(x + z * 0.035, y + z * 0.54, z * 0.022, 0, TAU); f.fill(); }
+    f.save(); f.globalCompositeOperation = 'source-atop'; f.fillStyle = 'rgba(255,255,255,0.6)'; // a round shine, top left (and one on each melt's tip)
+    if (!SP) { f.beginPath(); f.ellipse(x - z * 0.12, y - z * 0.2, z * 0.11, z * 0.06, -0.6, 0, TAU); f.fill(); }
+    if (!SP) { f.beginPath(); f.arc(x + z * 0.02, y - z * 0.27, z * 0.025, 0, TAU); f.fill(); }
+    for (const [tx, ty] of tips) { f.beginPath(); f.arc(x + tx - z * 0.015, y + ty - z * 0.05, z * 0.018, 0, TAU); f.fill(); }
     f.restore();
     c.drawImage(face, 0, 0);
+    c.__tips = tips; // (the drop that lets go starts at these tips)
   });
 }
 function eggSprite(z) { // a fried egg standing in for an O: wobbly white, a glossy yolk with a shine
@@ -236,28 +297,7 @@ function shellHat(ctx, s, t) { // the cracked-off top of an eggshell sitting on 
   ctx.beginPath(); ctx.ellipse(-w * 0.35, -hh * 0.6, s * 0.07, s * 0.035, -0.5, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
   ctx.restore();
 }
-// 08:19 (mykee: "the melting kind of animation for OKEY ... the snow effect, or whenever the user changes the hen from the
-// shop, that kind of change on the title as well; for now the snow falling on top of OKEY and melting"): snow settles on
-// OKEY's letters (a cap with the letter's own dark outline), a tongue of it slowly melting down the letter's face, now
-// and then a drop letting go, and flakes falling onto the title. The hen's outfit decides the dressing (logoDress in
-// ui/theme.js: beanie, crown, leaves, bubbles, gems); the winter outfit and the plain hen get this snow.
-function snowCap(ctx, s, w, t, i, P) {
-  const hw = w * 0.5 + s * 0.06, y0 = -s * 0.31, melt = s * (0.2 + 0.07 * Math.sin(t * 0.8 + i * 1.3)), tx = (i % 2 ? 0.16 : -0.14) * w;
-  ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = s * 0.06; ctx.strokeStyle = P[3];
-  ctx.beginPath(); ctx.moveTo(-hw, y0 + s * 0.05);
-  ctx.bezierCurveTo(-hw - s * 0.08, y0 - s * 0.16, -hw * 0.45, y0 - s * 0.24, -hw * 0.1, y0 - s * 0.13);
-  ctx.bezierCurveTo(hw * 0.05, y0 - s * 0.28, hw * 0.75, y0 - s * 0.26, hw * 0.7, y0 - s * 0.1);
-  ctx.bezierCurveTo(hw + s * 0.09, y0 - s * 0.14, hw + s * 0.08, y0 + s * 0.03, hw, y0 + s * 0.06);
-  ctx.bezierCurveTo(hw * 0.6, y0 + s * 0.1, tx + s * 0.12, y0 + s * 0.06, tx + s * 0.07, y0 + s * 0.08); ctx.bezierCurveTo(tx + s * 0.065, y0 + melt * 0.7, tx + s * 0.045, y0 + melt, tx, y0 + melt + s * 0.02);
-  ctx.bezierCurveTo(tx - s * 0.045, y0 + melt, tx - s * 0.065, y0 + melt * 0.7, tx - s * 0.07, y0 + s * 0.08); ctx.bezierCurveTo(tx - s * 0.12, y0 + s * 0.06, -hw * 0.6, y0 + s * 0.11, -hw, y0 + s * 0.05); ctx.closePath();
-  const g = ctx.createLinearGradient(0, y0 - s * 0.26, 0, y0 + melt); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#e6e8ec'); ctx.fillStyle = g; ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(-hw * 0.35, y0 - s * 0.12, s * 0.06, s * 0.025, -0.3, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,1)'; ctx.fill();
-  const ph = (t * 0.33 + i * 0.29) % 1; // a melt drop: swells at the tongue's tip, lets go, falls, fades
-  ctx.fillStyle = '#ffffff'; ctx.lineWidth = s * 0.035;
-  if (ph < 0.6) { const r = s * 0.026 * (ph / 0.6); if (r > 0.4) { ctx.beginPath(); ctx.arc(tx, y0 + melt + s * 0.02 + r * 0.5, r, 0, TAU); ctx.fill(); } }
-  else { const q = (ph - 0.6) / 0.4, r = s * 0.03; ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(tx, y0 + melt + s * 0.05 + q * q * s * 0.6, r * 0.8, r * 1.1, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
-  ctx.restore();
-}
+// flakes falling onto the title (08:19); the snow they land on is part of the letters (letterSprite)
 function snowfall(ctx, cx, top, land, w, s, t) { // flakes drifting down over the title, gone where they land on the snow caps
   ctx.save(); ctx.fillStyle = '#ffffff';
   for (let f = 0; f < 11; f++) {
@@ -267,12 +307,10 @@ function snowfall(ctx, cx, top, land, w, s, t) { // flakes drifting down over th
   }
   ctx.restore();
 }
-function yolkDrop(ctx, s, t, i, P) { // now and then a drop swells at the drip's tip, lets go and falls, fading
-  const ph = (t * 0.4 + i * 0.37) % 1, tipX = s * 0.05, tipY = s * 0.6;
-  ctx.save(); ctx.lineWidth = s * 0.05; ctx.strokeStyle = P[3]; ctx.fillStyle = P[1];
-  if (ph < 0.55) { const r = s * 0.03 * (ph / 0.55); if (r > 0.5) { ctx.beginPath(); ctx.arc(tipX, tipY + r * 0.6, r, 0, TAU); ctx.fill(); } }
-  else { const q = (ph - 0.55) / 0.45, r = s * 0.035; ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(tipX, tipY + r + q * q * s * 0.55, r * 0.85, r * 1.15, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
-  ctx.restore();
+function meltDrop(ctx, x, y, s, ph, P) { // the drop that was the melt's tip, falling away as the melt starts over (ph 0..1)
+  if (ph >= 1) return; const r = s * 0.045;
+  ctx.save(); ctx.globalAlpha = 1 - ph; ctx.lineWidth = s * 0.04; ctx.strokeStyle = P[3]; ctx.fillStyle = P[1];
+  ctx.beginPath(); ctx.ellipse(x, y + ph * ph * s * 0.7, r * 0.85, r * 1.15, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore();
 }
 // o.sub: the subtitle (one colour for every letter, no eggs); o.look: a LOOKS key; font: the fallback for the old callers
 export function drawLogo(ctx, text, cx, cy, size, t, enter, font, dress, o = {}) {
@@ -313,10 +351,10 @@ export function drawLogo(ctx, text, cx, cy, size, t, enter, font, dress, o = {})
       if (c === 'O' && egg) { // an egg friend: blinks now and then, glances about, a squash on the beat
         const ph = t * 0.9 + i * 1.7, bl = ((ph % 3.1) < 0.14) ? 1 : 0, eh = size * 0.92;
         ctx.save(); ctx.lineWidth = size * 0.1; ctx.strokeStyle = '#3a1606'; ctx.translate(0, size * 0.42); drawEggFriend(ctx, 0, 0, eh, { kind: li ? 'golden' : 'classic', blink: bl, look: Math.sin(t * 0.7 + i) * 0.8, mouth: Math.sin(t * 1.3 + i) > 0.6 ? 'open' : 'smile', sq: Math.max(0, Math.sin(t * 3.2 - i * 0.7)) * 0.05, line: '#3a1606', bold: true }); ctx.restore(); }
-      else { const P = sub ? (L.subW ? L.subW[(line.slice(0, j).split(' ').length - 1) % L.subW.length] : L.subPal ? L.subPal[(i - (text.slice(0, j).split(' ').length - 1)) % L.subPal.length] : L.sub) : L.pal(i, li), S = letterSprite(c, F, WT, P, z, L.white && (!sub || !!L.subPal), !sub && L.drip && li === lines.length - 1 && j % 3 === 1); ctx.drawImage(S, -S.width / dpr / 2, -z * 0.83 / dpr - size * (L.base - 0.5) * (sub ? 0 : 1), S.width / dpr, S.height / dpr); }
+      else { const P = sub ? (L.subW ? L.subW[(line.slice(0, j).split(' ').length - 1) % L.subW.length] : L.subPal ? L.subPal[(i - (text.slice(0, j).split(' ').length - 1)) % L.subPal.length] : L.sub) : L.pal(i, li), mfr = Math.floor((((t * 0.11 + i * 0.173) % 1) + 1) % 1 * MELT_FR), S = letterSprite(c, F, WT, P, z, L.white && (!sub || !!L.subPal), !sub && L.drip && li === lines.length - 1 && j % 2 === 1, !sub && L.snow && li === 0 && !(L.shell && c === 'O'), !sub && (L.drip || L.snow) ? mfr : 0); ctx.drawImage(S, -S.width / dpr / 2, -z * 0.83 / dpr - size * (L.base - 0.5) * (sub ? 0 : 1), S.width / dpr, S.height / dpr);
+        if (S.__tips && S.__tips.length && mfr <= 2) { const ph = ((t * 0.11 + i * 0.173) % 1) * MELT_FR / 3; for (const [tx, ty] of S.__tips) meltDrop(ctx, tx / dpr, ty / dpr, size, ph, P); } }
       if (!sub && L.shell && !o.noShell && li === 0 && c === 'O' && j === chars.indexOf('O')) shellHat(ctx, size, t);
-      if (!sub && L.snow && o.snow !== false && li === 0 && c !== 'O' && !(L.chick && j === chars.length - 1) && enter > n * 0.07 + 0.6) snowCap(ctx, size, ws[j] - size * L.sp, t, i, L.pal(i, li));
-      if (!sub && L.drip && li === lines.length - 1 && j % 3 === 1) yolkDrop(ctx, size, t, i, L.pal(i, li));
+      
       if (!sub && L.chick && li === 0 && j === chars.length - 1) { const C = chickSprite(z * 0.42); ctx.drawImage(C, -C.width / dpr / 2 + size * 0.02, -size * 0.38 - C.height / dpr * 0.62, C.width / dpr, C.height / dpr); } // (the shell sits down on the Y's arms)
       if (dress) dress(ctx, c, i, size, n); // the skin pack's dressing: a hat, snow, a crown
       ctx.restore();
