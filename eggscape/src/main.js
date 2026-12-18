@@ -26,9 +26,6 @@ import { themeBack, themeWash, themeTick, logoDress } from './ui/theme.js';
 import { menuFxBack, menuFxFront, menuFxStats, snowKeep } from './ui/menufx.js'; // the skin's living effect over the menus
 import { UI, FONT, ICON, drawStar, drawEggIcon, drawAdBadge, setAdOff } from './ui/ui.js';
 import { drawTitleScene, drawLogo, titleTap, logoLines, logoMeasure, logoLead, logoRows, logoDrip } from './render/title.js';
-import modakUrl from '../assets/fonts/modak-latin.woff2';
-import glutenUrl from '../assets/fonts/gluten-800-latin.woff2';
-import snigletUrl from '../assets/fonts/sniglet-800-latin.woff2';
 // 2026-12-18 (mykee): the game is OKEY YOLKEY (Eggscape was taken on the Play Store). Players and stores see GAME_NAME;
 // save keys, product ids and the code's own names keep the old word on purpose (renaming them would lose saves).
 export const GAME_NAME = 'Okey Yolkey', LOGO_TEXT = 'OKEY\nYOLKEY', LOGO_K = { tall: 0.9, other: 1.0 }, GAME_SUB = 'Eggs on the Run'; // GAME_SUB (12-18, his pick): the line under the title, in the title's own letters
@@ -20961,7 +20958,6 @@ async function boot() {
   try {
     const face = new FontFace('Fredoka', `url(${fontUrl})`, { weight: '600' });
     document.fonts.add(await face.load());
-    for (const [fam, url, wt] of [['Modak', modakUrl, '400'], ['Gluten', glutenUrl, '800'], ['Sniglet', snigletUrl, '800']]) new FontFace(fam, `url(${url})`, { weight: wt }).load().then((f) => document.fonts.add(f)).catch(() => {}); // the title's fonts (12-18): not waited on, the title falls back to Fredoka for a frame
   } catch (_) { /* fallback fonts are fine */ }
   await portal.init();
   try {

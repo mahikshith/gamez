@@ -100,7 +100,6 @@ Game code, art and audio: original (art drawn in code, audio synthesized with We
 Third-party:
 - planck.js (Box2D port) - MIT License - https://github.com/piqnt/planck.js
 - Fredoka font (subset, embedded) - SIL Open Font License 1.1 - see LICENSE-font.txt
-- Modak, Gluten and Sniglet fonts (title, embedded) - SIL Open Font License 1.1
 `);
   const ofl = join(ROOT, 'assets/fonts/OFL.txt');
   if (existsSync(ofl)) copyFileSync(ofl, join(dir, 'LICENSE-font.txt'));
