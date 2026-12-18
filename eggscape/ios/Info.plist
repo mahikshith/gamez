@@ -4,9 +4,9 @@
 <dict>
 	<!-- keep in step with android/app/build.gradle (versionName, versionCode) -->
 	<key>CFBundleShortVersionString</key>
-	<string>0.8.39</string>
+	<string>0.8.40</string>
 	<key>CFBundleVersion</key>
-	<string>47</string>
+	<string>48</string>
 	<!-- merged over xtool's defaults (bundle ID, version, executable) -->
 	<key>CFBundleDisplayName</key>
 	<string>Okey Yolkey</string>
