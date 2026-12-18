@@ -755,15 +755,20 @@ export const BEST_COIN_RATE = Math.max(...['coins_250', 'coins_850', 'coins_3300
 // px(sku): a price ladder (default the US table). 2026-12-18: tools/test-regional.mjs runs the badges on every country's
 // ladder (src/data/regional-prices.js) and checks the shop's US-worked badges never claim more than his own prices give
 const USD = (k) => IAP[k].usd;
+// 2026-12-18 (mykee kept the drafted local prices, ₹29/59/89/119 etc., which drift off the US steps): the badges are
+// worked out from the US table, so they show only where the store sells in US dollars (ads.js turns them off otherwise)
+let BADGES = true;
+export function setBadges(on) { BADGES = !!on; }
+export const badgesOn = () => BADGES;
 export function bundleSave(sku, px = USD) {
   const P = IAP[sku], v = bundleValue(sku);
-  if (!P || !v) return 0;
+  if (!P || !v || (px === USD && !BADGES)) return 0;
   const best = px === USD ? BEST_COIN_RATE : Math.max(...['coins_250', 'coins_850', 'coins_3300'].map((k) => IAP[k].coins / px(k)));
   return Math.max(0, Math.floor(100 * (1 - px(sku) / (v / best))));
 }
 export function bundleTimes(sku, px = USD) {
   const P = IAP[sku];
-  if (!P || P.bank || COIN_PACKS.includes(sku)) return 0;
+  if (!P || P.bank || COIN_PACKS.includes(sku) || (px === USD && !BADGES)) return 0;
   return Math.floor(bundleValue(sku) / (px(sku) * (IAP.coins_250.coins / px('coins_250'))));
 }
 

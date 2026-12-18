@@ -23,7 +23,7 @@
 // shell consumes or acknowledges a purchase only after that call returned true (so a crash mid-way never loses one).
 // Payers (any purchase) and No Ads owners get no interstitials; rewarded ads stay their choice.
 import portal from './sdk/portal.js';
-import { IAP, grantIap, usdHint, SKIP_PRICE, PRICE_WAIT, usLocale, priceGap } from './economy.js';
+import { IAP, grantIap, usdHint, SKIP_PRICE, PRICE_WAIT, usLocale, priceGap, setBadges } from './economy.js';
 import { WORLD_N, firstOf, sizeOf, ROAD_N } from './road.js';
 import * as GD from './guard.js'; // 0.8.17: refunds take the unlock back (the store's own record decides)
 
@@ -85,6 +85,7 @@ const breakPoints = () => { const at = [7]; for (let w = 0; w < WORLD_N; w++) { 
 export const INTER = { on: true, from: 5, at: breakPoints(), bonusEvery: 0, bonusLead: 5, gapS: 100, levels: 3, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 3, gapS: 100 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
 
 const locale = () => { try { return (typeof navigator !== 'undefined' && (navigator.language || (navigator.languages || [])[0])) || 'en-US'; } catch (_) { return 'en-US'; } };
+if (!usLocale(locale())) setBadges(false); // (until the store says it sells in US dollars)
 const st = { busy: false, lastInter: Date.now(), sinceInter: 0, sessN: 0, lastEnd: Date.now(), lastVideo: 0, lastBonus: 0, sinceBonus: 0, prices: {}, amt: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};
 
@@ -110,7 +111,7 @@ if (typeof window !== 'undefined') {
   window.__eggGrant = (sku, token, again) => grant(String(sku || ''), String(token || ''), again === true);
   // older shells only report Premium ownership (no token): the entitlement is applied, nothing is paid twice
   window.__eggOwned = (sku, on) => { if (on && sku === PREMIUM_SKU) grant(PREMIUM_SKU, ''); };
-  window.__eggPrice = (sku, price, micros, cur) => { if (IAP[sku] && price) { st.prices[sku] = String(price); if (Number(micros) > 0 && /^[A-Z]{3}$/.test(String(cur || ''))) st.amt[sku] = { m: Number(micros), cur: String(cur), f: String(price) }; } };
+  window.__eggPrice = (sku, price, micros, cur) => { if (IAP[sku] && price) { st.prices[sku] = String(price); if (Number(micros) > 0 && /^[A-Z]{3}$/.test(String(cur || ''))) st.amt[sku] = { m: Number(micros), cur: String(cur), f: String(price) }; setBadges(String(cur) === 'USD'); } }; // (12-18: the US-worked badges only in a US-dollar store)
   // 0.8.17: the one-time products the store lists for this account, after a SUCCESSFUL query only (Monetization.java
   // restore). A purchase it stops listing is taken back after two such checks an hour apart (src/guard.js).
   window.__eggStore = (json) => {
