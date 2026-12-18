@@ -33,18 +33,24 @@ function twinkle(ctx, x, y, s, col) { if (s <= 0.004) return; ctx.fillStyle = co
 /* ---------------------------------------------------------------- the effects (local frame at the anchor, y up) */
 // u 0..1 through the effect; px = metres per pixel; E = { x, y, o, seed }
 const FX = {
-  // GLOW chick FLASH: hard-edged beams of light swing out of it like a lamp's shutters opening (no disc, no ring)
+  // GLOW chick FLASH: crystals of hard light burst out of it (the same crystals as its crown), a white star at its heart (no disc, no ring)
   beams(ctx, E, u, px) {
-    const R = (E.o.r || 2) * (0.3 + 0.7 * out3(u / 0.45)), n = low() ? 6 : 8;
-    ctx.rotate(0.12 + 0.35 * out3(u));
+    const R = (E.o.r || 2) * (0.3 + 0.7 * out3(u / 0.4)), n = low() ? 6 : 10, fade = 1 - ss(0.55, 1, u);
+    ctx.rotate(0.12 + 0.3 * out3(u));
     for (let i = 0; i < n; i++) {
-      const L = R * (i % 2 ? 0.6 : 1), w = L * 0.16;
+      const L = R * (i % 2 ? 0.62 : 1), w = Math.min(0.16, L * 0.09) * (1 + 0.4 * (1 - u));
       ctx.save(); ctx.rotate((i / n) * TAU);
-      const r0 = 0.42, w0 = w * r0 / L; // (starts clear of the chick and its neighbours: the eggs stay seen through the light)
-      poly(ctx, [[-w0, r0], [-w, L], [w, L], [w0, r0]]); ink(ctx, 'rgba(255,236,110,0.62)', px, 2.6, '#b27a0e');
-      poly(ctx, [[0, r0 + 0.05], [-w * 0.35, L * 0.86], [w * 0.35, L * 0.86]]); ctx.fillStyle = 'rgba(255,251,224,0.8)'; ctx.fill();
+      const r0 = 0.42; // (starts clear of the chick and its neighbours: the eggs stay seen through the light)
+      ctx.globalAlpha = fade;
+      poly(ctx, [[-w * 0.6, r0], [-w, r0 + (L - r0) * 0.25], [-w * 0.7, L * 0.85], [0, L], [w * 0.7, L * 0.85], [w, r0 + (L - r0) * 0.25], [w * 0.6, r0]]); ink(ctx, 'rgba(255,214,70,0.7)', px, 2.6, '#9a5a08');
+      poly(ctx, [[-w * 0.6, r0], [-w, r0 + (L - r0) * 0.25], [-w * 0.7, L * 0.85], [0, L], [0, r0]]); ctx.fillStyle = 'rgba(255,246,170,0.85)'; ctx.fill();
+      poly(ctx, [[-w * 0.35, r0 + 0.05], [-w * 0.45, L * 0.75], [-w * 0.1, L * 0.9], [-w * 0.05, r0 + 0.05]]); ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
       ctx.restore();
     }
+    ctx.globalAlpha = 1;
+    const st = (1 - ss(0, 0.5, u)) * 0.95; // the white star at its heart, shrinking away
+    if (st > 0.02) { ctx.save(); ctx.rotate(-0.4 * u); star(ctx, 4, st, st * 0.16); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill(); ctx.rotate(Math.PI / 4); star(ctx, 4, st * 0.55, st * 0.1); ctx.fill(); ctx.restore(); }
+    if (!low()) for (let i = 0; i < 8; i++) { const a = rnd(i + 3) * TAU, d = 0.5 + R * 0.9 * out3(u) * (0.6 + 0.4 * rnd(i + 9)); twinkle(ctx, Math.cos(a) * d, Math.sin(a) * d, 0.09 * (1 - u) * (0.6 + 0.4 * Math.sin(u * 30 + i)), '#ffffff'); }
   },
   // SWOOP chick: two feather fans beat down once (the lift), air streaks shoot out below it
   wings(ctx, E, u, px) {
@@ -59,31 +65,46 @@ const FX = {
     }
     ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) { const y0 = -0.35 - u * 0.9 - i * 0.08, x0 = (i - 1) * 0.17; line(ctx, [[x0, y0], [x0, y0 - 0.32 * (1 - u * 0.5)]], 4 * px, `rgba(230,246,255,${0.9 * (1 - u)})`); }
+    for (let i = 0; i < 2; i++) { const g = clamp(u * 1.6 - i * 0.25, 0, 1); if (g <= 0 || g >= 1) continue; const r = 0.35 + g * 0.8, y0 = -0.1 - g * 0.5; // two gusts of air rolling away under it
+      ctx.beginPath(); ctx.ellipse(0, y0, r, r * 0.32, 0, Math.PI * 0.15, Math.PI * 0.85); ctx.lineWidth = (7 - i * 2) * px * (1 - g * 0.5); ctx.strokeStyle = `rgba(255,255,255,${0.85 * (1 - g)})`; ctx.stroke(); }
+    if (!low()) for (let i = 0; i < 5; i++) { const g = clamp(u * 1.3, 0, 1), a = -Math.PI / 2 + (rnd(i + 21) - 0.5) * 2.2, d = 0.4 + g * 1.1 * (0.6 + 0.4 * rnd(i + 5)); // loose feathers fluttering off
+      ctx.save(); ctx.translate(Math.cos(a) * d + Math.sin(u * 9 + i) * 0.08, Math.sin(a) * d - g * 0.2); ctx.rotate(u * 6 + i * 1.3); ctx.globalAlpha = 1 - g; leaf(ctx, 0.2, 0.05, 0.45); ink(ctx, '#7cc2ff', px, 1.6, '#2f72cc'); ctx.restore(); }
+    ctx.globalAlpha = 1;
   },
-  // BULK chick PUFF: it swells: four fat arrowheads shove out from it on the diagonals (bigger!), with a heavy overshoot
+  // BULK chick PUFF: it swells: four riveted, rusty iron arrowheads shove out from it on the diagonals (bigger!) with a heavy
+  // overshoot, steam bursting out between them
   stomp(ctx, E, u, px) {
-    const g = back(u / 0.3, 2.6), d = 0.42 + 0.38 * g;
+    const g = back(u / 0.3, 2.6), d = 0.42 + 0.38 * g, fade = 1 - ss(0.7, 1, u);
+    ctx.globalAlpha = fade;
+    if (!low()) for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2, v = clamp(u * 1.4, 0, 1); for (let j = 0; j < 2; j++) { const r = 0.08 + v * 0.16 - j * 0.04, dd = 0.4 + v * 0.7 + j * 0.16; ctx.fillStyle = `rgba(245,245,240,${0.75 * (1 - v)})`; ctx.beginPath(); ctx.arc(Math.cos(a) * dd, Math.sin(a) * dd, Math.max(0.01, r), 0, TAU); ctx.fill(); } }
     for (let i = 0; i < 4; i++) {
       ctx.save(); ctx.rotate(Math.PI / 4 + (i * Math.PI) / 2); ctx.translate(0, d); ctx.scale(1.4, 1.4);
-      poly(ctx, [[-0.2, 0], [0, 0.17], [0.2, 0], [0.09, 0], [0.09, -0.1], [-0.09, -0.1], [-0.09, 0]]); ink(ctx, '#8ad44c', px, 3, '#2f6a16');
-      poly(ctx, [[-0.11, 0.02], [0, 0.11], [0.03, 0.08], [-0.06, 0.02]]); ctx.fillStyle = '#e8f8c8'; ctx.fill();
+      poly(ctx, [[-0.2, 0], [0, 0.17], [0.2, 0], [0.09, 0], [0.09, -0.1], [-0.09, -0.1], [-0.09, 0]]); ink(ctx, '#8d939a', px, 3, '#2c3036');
+      poly(ctx, [[-0.16, 0.01], [0, 0.14], [0.02, 0.11], [-0.1, 0.01]]); ctx.fillStyle = '#c8cdd3'; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0.07, 0.04, 0.045, 0.025, 0.4, 0, TAU); ctx.fillStyle = '#b8642c'; ctx.fill(); // rust
+      for (const [x, y] of [[-0.12, 0.02], [0.12, 0.02], [0, -0.06]]) { ctx.beginPath(); ctx.arc(x, y, 0.022, 0, TAU); ctx.fillStyle = '#dfe3e8'; ctx.fill(); ctx.lineWidth = 1.4 * px; ctx.strokeStyle = '#2c3036'; ctx.stroke(); }
       ctx.restore();
     }
+    ctx.globalAlpha = 1;
   },
   // DRILL chick: a bit spins into the ring under it, chips thrown back out along its bore in a spiral
   drill(ctx, E, u, px) {
     const d = Math.hypot(E.x, E.y) || 1, dx = E.x / d, dy = E.y / d;
     ctx.rotate(Math.atan2(dy, dx) - Math.PI / 2); // +y = into the ring
     const sp = u * 40;
-    poly(ctx, [[-0.14, 0.18], [0.14, 0.18], [0, 0.62]]); ink(ctx, '#ad78ea', px, 2.6, '#3a1670');
+    poly(ctx, [[-0.14, 0.18], [0.14, 0.18], [0, 0.62]]); ink(ctx, '#8a929c', px, 2.6, '#2c323a');
     ctx.save(); poly(ctx, [[-0.14, 0.18], [0.14, 0.18], [0, 0.62]]); ctx.clip();
-    for (let i = -3; i < 4; i++) { const y = 0.2 + ((i * 0.09 + (sp * 0.02)) % 0.45 + 0.45) % 0.45; line(ctx, [[-0.16, y], [0.16, y + 0.07]], 3 * px, '#7444ba'); }
+    poly(ctx, [[-0.14, 0.18], [0, 0.18], [0, 0.62]]); ctx.fillStyle = '#c8d0d8'; ctx.fill();
+    for (let i = -3; i < 4; i++) { const y = 0.2 + ((i * 0.09 + (sp * 0.02)) % 0.45 + 0.45) % 0.45; line(ctx, [[-0.16, y], [0.16, y + 0.07]], 3 * px, '#4a525c'); line(ctx, [[-0.16, y - 0.02], [0.16, y + 0.05]], 1.6 * px, '#f4f7fa'); }
     ctx.restore();
+    poly(ctx, [[-0.17, 0.12], [0.17, 0.12], [0.15, 0.2], [-0.15, 0.2]]); ink(ctx, '#b4622a', px, 2.2, '#2c323a'); // its rusty collar
+    if (!low()) { ctx.lineCap = 'round'; for (let i = 0; i < 9; i++) { const k = ((i / 9) + u * 2.2) % 1, a = (rnd(i + 40) - 0.5) * 2.6 + Math.PI / 2, r0 = 0.6, r1 = r0 - 0.15 - k * 0.6; // orange sparks spraying back off the bit
+      const x0 = Math.cos(a) * (r0 - r1) * 0.9, y0 = r0 - Math.abs(Math.sin(a)) * (r0 - r1) * 0.2 - k * 0.7; line(ctx, [[x0, y0], [x0 * 1.15, y0 + 0.08]], 2.6 * px, `rgba(255,${180 + (i % 3) * 25},60,${1 - k})`); } }
     const n = low() ? 7 : 12;
     for (let i = 0; i < n; i++) {
       const s = ((i / n) + u * 1.4) % 1, y = 0.55 - s * 1.35, x = Math.sin(s * 13 + i * 0.7 + u * 20) * 0.2 * (0.25 + s), r = 0.065 + 0.025 * (i % 3);
       ctx.globalAlpha *= 1; ctx.save(); ctx.translate(x, y); ctx.rotate(s * 9 + i);
-      poly(ctx, [[r, 0], [-r * 0.6, r * 0.8], [-r * 0.7, -r * 0.7]]); ink(ctx, i % 2 ? '#e8d2a0' : '#dcc2ff', px, 1.6, '#3a1670');
+      poly(ctx, [[r, 0], [-r * 0.6, r * 0.8], [-r * 0.7, -r * 0.7]]); ink(ctx, i % 2 ? '#e8d2a0' : '#a89a8a', px, 1.6, '#3a2a1a');
       ctx.restore();
     }
   },

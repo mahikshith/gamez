@@ -10,6 +10,7 @@ import { POWER_INFO, ORB_ART } from './powers.js';
 import { stamp } from './stamp.js';
 import { bake } from './castkit.js';
 import { powerFx, HATCH_ART } from './powerfx.js'; // 0.8.21 fx821: each power's own effect and sound
+import { drawHatchChick } from './strike.js'; // 2026-12-18 the hatch chicks drawn on the strike chicks' rig
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const mod = (a, b) => ((a % b) + b) % b;
@@ -1228,8 +1229,76 @@ function hatchShell(ctx, kind, h, k, front) {
 
 // Draws one chick kind at (cx, cy) (y-down px), egg size s. st as above.
 HATCH_ART.draw = (...a) => drawKindChick(...a); // (a hatch orb's power moment shows the chick: render/powerfx.js)
+// 2026-12-18 (mykee: the chicks that hatch out of eggs "does not go with the art and style of the power chicks ... make them
+// proper ... each one has its own character, its own power"): every kind is drawn on the strike chicks' rig (render/strike.js
+// drawHatchChick), in px, at the old chick's size; the old 100-unit poses (hatchPose, hatchCap) still frame it. RIG_B: the
+// rig's body height for s (the old box is 1.5 s). The old per-kind art below stays only as reference until it is dropped.
+const RIG_B = 1.12, RIG_Y = -0.04;
+const sm01 = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+function rigPose(kind, t, st) { // the old pose fields -> the rig's: mood, squash, stretch, trail, wing, pow, spin, turn, lift
+  const o = { mood: st.ready ? 'ready' : 'idle', squash: 0, stretch: 0, trail: 0, wing: (st.flap || 0) > 0.6 ? 0.55 + 0.25 * Math.sin(t * 24) : 0, pow: 0, spin: 0, turn: 0, lift: 0, look: { x: clamp(0.5 + HLOOK.x * 0.55, -1, 1), y: HLOOK.y } };
+  if (HLOOK.shut) o.blink = HLOOK.shut;
+  if (HMOOD.scare > 0.5) o.mood = 'crouch'; else if (HMOOD.happy) o.mood = 'smug'; else if (HMOOD.wow > 0.3) o.mood = 'yell';
+  const pw = st.pow || 0;
+  if (kind === 'glow') { if (pw) { o.pow = 1; o.mood = 'yell'; o.wing = 0.7; } else if (st.ready) o.pow = 0.15 + 0.1 * Math.sin(t * 4); }
+  else if (kind === 'sun') { if (pw) { o.pow = 1; o.mood = 'yell'; } }
+  else if (kind === 'dash') { if (pw) { o.mood = 'crouch'; o.stretch = 0.3 + 0.05 * Math.sin(t * 40); o.trail = 1; o.wing = 0.3; } }
+  else if (kind === 'swoop') {
+    if (pw === 1) { o.mood = 'yell'; o.wing = 0.3 + 0.7 * Math.abs(Math.sin(t * 13)); o.trail = 0.8; o.stretch = -0.08; } // the climb: hard beats
+    else if (pw === 2) { o.mood = 'smug'; o.wing = 0.75 + 0.08 * Math.sin(t * 5); o.trail = 0.5; } // the glide: wings held up, a little rock
+    else if (st.land !== undefined) o.squash = 0.35 * Math.sin(Math.PI * clamp(st.land / 0.6, 0, 1)) * (1 - st.land / 0.6);
+  } else if (kind === 'bulk') {
+    if (st.inhale) { o.mood = 'crouch'; o.squash = -0.15 * st.inhale; }
+    if (st.deflate !== undefined) { const d = clamp(st.deflate / 0.6, 0, 1); o.squash = 0.3 * Math.sin(d * Math.PI * 3) * (1 - d); o.mood = 'hit'; }
+  } else if (kind === 'pick') {
+    let tgt = st.drillA ?? Math.PI / 2; if (st.face === -1) tgt = Math.PI - tgt;
+    const R = Math.atan2(Math.sin(tgt - 0.15), Math.cos(tgt - 0.15)); // (the beak sits a little below the body's middle: aim it, not the body)
+    if (pw === 1) {
+      const e = PICK_T - clamp(st.powT || 0, 0, PICK_T), A = 0.14, TIP = 0.1;
+      o.mood = 'crouch';
+      if (e < A) { const q = sm01(e / A); o.turn = -0.16 * q; o.squash = 0.15 * q; o.spin = t * 30 * q; }
+      else if (e < A + TIP) { const u = (e - A) / TIP, k = 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2); o.turn = -0.16 + (R + 0.16) * k; o.spin = t * 90; o.open = 0.6; o.wing = 0.6 * u; }
+      else { o.turn = R + 0.06 * Math.sin(t * 71) + 0.035 * Math.sin(t * 43); o.spin = t * 150; o.open = 0.6; o.wing = 0.9 + 0.1 * Math.sin(t * 30); o.squash = 0.05 * Math.sin(t * 59); }
+    } else if (pw === 2) { const e = 0.35 - clamp(st.powT || 0, 0, 0.35); o.turn = R * Math.exp(-e * 13) * Math.cos(e * 11); o.lift = 0.25 * Math.sin(Math.PI * clamp(e / 0.27, 0, 1)); o.mood = 'hit'; o.spin = t * 40 * (1 - e / 0.35); }
+    else if (st.after !== undefined) { o.mood = st.after < 0.7 ? 'hit' : 'smug'; o.look = { x: Math.cos(t * 9), y: Math.sin(t * 9) }; }
+  }
+  return o;
+}
+function rigChick(ctx, kind, s, t, st) { // px space, y down, centred where the old chick was
+  const B = s * RIG_B, o = rigPose(kind, t, st);
+  ctx.save();
+  if (st.hatch !== undefined) { const k = (s * 1.5) / 100; ctx.scale(k, k); hatchPose(ctx, st.hatch); ctx.scale(1 / k, 1 / k); }
+  const bob = st.pow ? 0 : Math.sin(t * (st.ready ? 5 : 3) + (st.flap || 0) * 9) * (st.ready ? 0.03 : 0.012) * s; // idle flutter; the ready pose bounces eagerly
+  ctx.translate(0, RIG_Y * s + bob - (o.lift || 0) * s);
+  if (st.face === -1) ctx.scale(-1, 1);
+  if (o.turn) { ctx.translate(0, 0.1 * B); ctx.rotate(o.turn); ctx.translate(0, -0.1 * B); }
+  if (kind === 'bulk') ctx.scale(1.08, 1); // the Tank is stockier
+  drawHatchChick(ctx, kind, 0, 0, B, t, o);
+  if (st.hatch !== undefined) { const k = (s * 1.5) / 100; ctx.scale(k, k); hatchCap(ctx, kind, st.hatch, outlineW(s * 1.5)); }
+  ctx.restore();
+}
+function rigPuffed(ctx, s, t, st) { // the Tank blown up big along its channel: the rig stretched over the fixture's ellipse
+  const u = (s * 1.5) / 100, rx = (st.rx || 70) * u, ry = (st.ry || 40) * u, B = s * RIG_B;
+  ctx.save(); ctx.rotate(st.rot || 0);
+  const wob = 1 + 0.03 * Math.sin(t * 9);
+  ctx.scale((2 * rx) / (1.2 * B) * wob, (2 * ry) / (1.05 * B) / wob);
+  drawHatchChick(ctx, 'bulk', 0, 0, B, t, { mood: 'crouch', squash: 0.1, look: { x: 0.6, y: 0.2 } });
+  ctx.restore();
+}
 export function drawKindChick(ctx, kind, cx, cy, s, t = 0, st = {}) {
   if (!(s > 0) || !KIND[kind]) return;
+  if (!st.oldArt) { // the rig
+    ctx.save();
+    try {
+      ctx.translate(cx, cy - s * 0.04);
+      HMOOD.scare = clamp(st.scare || 0, 0, 1); HMOOD.happy = st.happy ? 1 : 0;
+      HMOOD.wow = st.hatch !== undefined ? Math.sin(Math.PI * clamp((st.hatch - H_HIT) / 0.5, 0, 1)) : 0;
+      if (kind === 'bulk' && st.pow) rigPuffed(ctx, s, t, st); else rigChick(ctx, kind, s, t, st);
+    } catch (e) { /* art must never break the frame */ }
+    HLOOK.x = HLOOK.y = HLOOK.shut = 0; HMOOD.wow = HMOOD.scare = HMOOD.happy = 0;
+    ctx.restore();
+    return;
+  }
   ctx.save();
   try {
     ctx.translate(cx, cy - s * 0.04);
@@ -1821,6 +1890,9 @@ export function drawRoar(ctx, W, t, px, Rmax) {
       }
     }
   }
+  { const e = clamp(T / 1.1, 0, 1); if (e > 0 && e < 1) { // 2026-12-18 the Sun chick is live flame: embers flung out of it, arcing and falling
+    for (let i = 0; i < 18; i++) { const an = rnd(i * 5 + 1) * TAU, sp = 1.4 + 2.2 * rnd(i * 3 + 2), d = sp * e, ex = x + Math.cos(an) * d, ey = y + Math.sin(an) * d - 1.6 * e * e, r = (0.05 + 0.04 * rnd(i + 7)) * (1 - e * 0.7);
+      ctx.fillStyle = `rgba(255,${i % 3 ? 120 : 210},${i % 3 ? 20 : 60},${1 - e})`; ctx.beginPath(); ctx.arc(ex, ey, Math.max(r, 2 * px), 0, TAU); ctx.fill(); } } }
   const b = clamp(T / 0.42, 0, 1); // the burst at the chick: a bright heart and rays thrown out
   if (b < 1) {
     const ab = 1 - b, R0 = 0.3 + 0.9 * b;
@@ -1917,6 +1989,18 @@ export function drawChickFX(ctx, sim, t, k) {
           if (j < 1) continue;
           ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - sh)})`;
           ctx.beginPath(); ctx.moveTo(A.x - (dy / l) * off, A.y + (dx / l) * off); ctx.lineTo(B.x - (dy / l) * off, B.y + (dx / l) * off); ctx.stroke();
+        }
+        // 2026-12-18 the Dash chick wears lightning bolts: two crackling bolts run down its tail, jumping to new shapes a dozen times a second
+        const fr = Math.floor(t * 14), m = Math.min(n, 14);
+        for (let b = 0; b < 2; b++) {
+          for (const [col, w] of [['rgba(255,190,30,0.75)', Math.max(5 * px, 0.06)], ['#ffffff', Math.max(2 * px, 0.022)]]) {
+            ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
+            for (let i = 1; i < m; i += 2) {
+              const A = T[Math.max(0, i - 1)], B = T[Math.min(n - 1, i + 1)], dx = A.x - B.x, dy = A.y - B.y, l = Math.hypot(dx, dy) || 1, j = mod(Math.sin((fr * 13 + i * 7 + b * 31) * 12.9898) * 43758.5, 1), o = (b ? -1 : 1) * 0.05 + (j - 0.5) * 0.22 * (1 - i / m);
+              const X = T[i].x - (dy / l) * o, Y = T[i].y + (dx / l) * o; if (i === 1) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+            }
+            ctx.stroke();
+          }
         }
       }
       ctx.strokeStyle = `rgba(255,255,255,${0.55 + 0.35 * Math.sin(t * 40)})`; ctx.lineWidth = Math.max(3 * px, 0.04); ctx.lineJoin = 'round';

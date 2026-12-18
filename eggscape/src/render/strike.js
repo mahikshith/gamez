@@ -79,7 +79,7 @@ function shard(ctx, bx, by, tx, ty, hw, lw) {
 }
 // a stubby wing that acts: back = swept behind (a: down .. up), or thrown forward as a fist
 function frWing(ctx, s, x, y, a, far, lw, fwd) {
-  ctx.save(); ctx.translate(x * s, y * s); if (!fwd) ctx.scale(-1, 1); ctx.rotate(a);
+  ctx.save(); ctx.translate(x * s, y * s); if (!fwd) ctx.scale(-1, 1); ctx.rotate(a); if (CID === 'h_swoop') ctx.scale(WINGK, WINGK); // (the Flyer's wings: half as big again, near twice spread in flight)
   const p = (c) => {
     c.beginPath(); c.moveTo(-0.04 * s, -0.08 * s); c.quadraticCurveTo(0.14 * s, -0.16 * s, 0.29 * s, -0.05 * s);
     c.quadraticCurveTo(0.31 * s, -0.01 * s, 0.22 * s, 0.01 * s); c.quadraticCurveTo(0.3 * s, 0.05 * s, 0.25 * s, 0.08 * s); c.quadraticCurveTo(0.2 * s, 0.08 * s, 0.17 * s, 0.07 * s); c.quadraticCurveTo(0.21 * s, 0.13 * s, 0.14 * s, 0.14 * s);
@@ -213,8 +213,10 @@ function frostChick(ctx, s, t, o) {
     ctx.restore();
   }
   if (CID === 'phoenix') phoenixTail(ctx, s, t, tr, sw, lw);
+  if (isHatch(CID)) hatchBack(ctx, s, t, tr, sw, lw);
   if (CID === 'tock') windKey(ctx, s, t, lw);
-  if (wing > 0.25) frWing(ctx, s, -0.1, -0.02, lerp(0.5, -0.85, wing), true, lw);
+  const FLY = CID === 'h_swoop' && wing > 0.25; WINGK = FLY ? 1.5 + 0.4 * wing : 1.5; // (the Flyer in the air: wings from the shoulders, up over its back)
+  if (wing > 0.25) frWing(ctx, s, FLY ? -0.2 : -0.1, FLY ? -0.12 : -0.02, FLY ? lerp(0.1, -1.15, wing) : lerp(0.5, -0.85, wing), true, lw);
   form(ctx, (c) => frBody(c, s), { d: s * 0.085, lo: FR.lo, base: FR.base, hi: FR.hi, line: FR.line, lw, noWeight: true, hiK: 0.55, key: 'stkB' + CID + s.toFixed(2), box: [-0.62 * s, -0.45 * s, 0.54 * s, 0.46 * s],
     inner: (c) => {
       // the downy chest: a ruff of pale tufts
@@ -228,7 +230,7 @@ function frostChick(ctx, s, t, o) {
   if (castWear()) wearScarf(ctx, 0.0 * s, 0.25 * s, 0.8 * s, 0.13 * s, t, -1, 0.5); // 2026-12-09 a bought set dresses the chicks (render/castwear.js)
   // the near wing: tucked, flapping, swept back, or thrown forward as a fist when it grits its beak
   if (M.grit && wing < 0.5) frWing(ctx, s, -0.02, 0.2, -0.75, false, lw, true);
-  else frWing(ctx, s, -0.2, 0.14, lerp(0.8, -0.5, wing) + (wing > 0.9 ? Math.sin(t * 30) * 0.06 : 0), false, lw);
+  else frWing(ctx, s, FLY ? -0.28 : -0.2, FLY ? 0.0 : 0.14, FLY ? lerp(0.3, -1.0, wing) : lerp(0.8, -0.5, wing) + (wing > 0.9 ? Math.sin(t * 30) * 0.06 : 0), false, lw);
   const e0 = { cx: 0.27 * s, cy: -0.07 * s, rx: 0.108 * s, ry: 0.15 * s, sd: -1 }, e1 = { cx: 0.03 * s, cy: -0.065 * s, rx: 0.15 * s, ry: 0.168 * s, sd: 1 };
   if (o.mask) { frMask(ctx, s, t * 2.6, tr, lw); MASKC = MASK.lid; }
   if (CID === 'freeze') { frEye(ctx, s, e0, M, lk, bl, lw); frEye(ctx, s, e1, M, lk, bl, lw); frBeak(ctx, s, M, lw); frHelmet(ctx, s, t, M, tr, sw, lw); }
@@ -269,6 +271,283 @@ const CAST = {
   glue: { ...CAST_COMMON, base: '#a866ee', lo: '#6f34bc', hi: '#d6acff', line: '#3f1680', down: '#ecd6ff', downLo: '#c096f0', wing: '#7e3fd0', wingLo: '#52209a', wingHi: '#b07af0', brow: '#2c0c5e', lid: '#9450e0', iris: '#4a1a90', irisHi: '#b46aff', goo: '#8cf56a', gooLo: '#3fb83a', gooLine: '#1f7a22' },
 };
 let CID = 'freeze', FUSE = 1; // the chick being drawn; how much of the Boom Chick's fuse is left
+
+// ---------------------------------------------------------------- the hatch chicks: the same rig, their own gear
+// 2026-12-18 (mykee: the chicks that hatch out of the eggs "does not go with the art and style of the power chicks ... make
+// them properly built ... each one of them has its own character, each one of it has its own power"). The chicks a hatch
+// orb gives are drawn on the Frost Chick's rig (render/strike.js: pear body, cel bands, thin same-hue lines, acting wings,
+// big feet) so they sit beside the strike chicks as one cast. They wear no eggshell helmet (that is the strike chicks'
+// mark): each one wears its power instead.
+//   h_glow  Sunflower: a ring of sunflower petals round its head (they flare and spin when it flashes), a sprout on top
+//   h_dash  Racer: goggles pushed up on the forehead, a swept crest, a scarf streaming behind it
+//   h_swoop Flyer: a leather flying cap with ear flaps and goggles, wings half as big again
+//   h_bulk  Tank: a battered, rusty iron pot of a helmet with rivets; a stockier body
+//   h_pick  Driller: a rusty miner's hat with a lamp, a steel drill for a beak (it spins when it drills)
+//   h_sun   Flame: a crest of live flame feathers growing from its head, flame-tipped tail
+const HATCH_CAST = {
+  h_glow: { ...CAST_COMMON, base: '#ffd83a', lo: '#e8960e', hi: '#fff5a8', line: '#7a4a04', down: '#fff8d2', downLo: '#f5d26a', wing: '#f4ae1c', wingLo: '#c27806', wingHi: '#ffd85a', brow: '#5a3400', lid: '#f2b81c', iris: '#7a3e06', irisHi: '#d4881a',
+    ray: '#ffd23a', rayLo: '#ffab1a', rayHi: '#fff8d6', rayLine: '#a8620a', crys: '#fff2a0', crysLo: '#ffc23a', crysHi: '#ffffff', crysLine: '#9a5a08', band: '#f0a81a', bandLo: '#b8700a', bandHi: '#ffe27a' },
+  h_dash: { ...CAST_COMMON, base: '#ff6a2a', lo: '#c93a10', hi: '#ffb070', line: '#7a2406', down: '#ffe0b8', downLo: '#f5b27a', wing: '#e5501a', wingLo: '#a8320a', wingHi: '#ff9450', brow: '#4a1404', lid: '#ec5a1e', iris: '#24306a', irisHi: '#5a78e0',
+    strap: '#3b2b2b', strapHi: '#6a5252', lens: '#8fe6ff', lensLo: '#2a86c4', rim: '#d6dae2', rimLo: '#7c828e', rimLine: '#33373e', scarf: '#ffe14a', scarfLo: '#d99a14', scarfLine: '#7a5004' },
+  h_swoop: { ...CAST_COMMON, base: '#62a8ff', lo: '#2f68d0', hi: '#c2e2ff', line: '#13398a', down: '#eef7ff', downLo: '#b8d8f8', wing: '#3a7fe6', wingLo: '#2050b0', wingHi: '#8cc4ff', brow: '#0e2a66', lid: '#4c90ee', iris: '#173f8a', irisHi: '#4fa2ff',
+    cap: '#9a5a2a', capLo: '#6a3614', capHi: '#c98a4e', capLine: '#3e1e08', fur: '#fff1d8', furLo: '#d8bf94', lens: '#ffd86a', lensLo: '#c8861a', rim: '#d6dae2', rimLo: '#7c828e', rimLine: '#33373e' },
+  h_bulk: { ...CAST_COMMON, base: '#7ccc44', lo: '#4a8e22', hi: '#c4f08a', line: '#285a0a', down: '#e6f8c4', downLo: '#b4e07a', wing: '#5aa82c', wingLo: '#3a7414', wingHi: '#94dc58', brow: '#1c3a06', lid: '#62b232', iris: '#4a2a08', irisHi: '#a0681e',
+    iron: '#8d939a', ironLo: '#5a6068', ironHi: '#c8cdd3', ironLine: '#2c3036', rust: '#b8642c', rustLo: '#7c3c14' },
+  h_pick: { ...CAST_COMMON, base: '#b07ae8', lo: '#7448b8', hi: '#dcc0ff', line: '#3c1a78', down: '#f2e6ff', downLo: '#cdb0f0', wing: '#8a58d4', wingLo: '#5c32a0', wingHi: '#c09af2', brow: '#2a0c5a', lid: '#9a64e0', iris: '#3a1a7a', irisHi: '#9a6aff',
+    hat: '#ffc21e', hatLo: '#d0820a', hatHi: '#fff08a', hatLine: '#6a3a04', rust: '#b4622a', rustLo: '#7a3a14', steel: '#b8c0ca', steelLo: '#6e7682', steelHi: '#f4f7fa', steelLine: '#2c323a', lamp: '#fff6c0' },
+  h_sun: { ...CAST_COMMON, base: '#ff9424', lo: '#d64e0c', hi: '#ffd07a', line: '#7a2404', down: '#fff0b4', downLo: '#ffbe5a', wing: '#f06a18', wingLo: '#b03c08', wingHi: '#ffac48', brow: '#4a1400', lid: '#f07a1e', iris: '#8a1a04', irisHi: '#ff7a1a',
+    flame: '#ff4a12', flameHi: '#ffb21e', flameCore: '#fff6c8', flameDeep: '#c81e08', flameDeepHi: '#ff6a1a' },
+};
+Object.assign(CAST, HATCH_CAST);
+const isHatch = (id) => id.charCodeAt(0) === 104 && id[1] === '_'; // 'h_...'
+let HPOW = 0, HSPIN = 0, HT = 0, WINGK = 1.5; // the hatch chick's power (0..1: petals flare, flames roar) and its drill's turn (rad)
+// behind the body: what stands out round the head and behind the neck
+function hatchBack(ctx, s, t, tr, sw, lw) {
+  const id = CID;
+  if (id === 'h_glow') { // the Glow chick is pure power: a fan of hard light rays behind its head, light crystals growing out of its crown
+    const cx = 0.06 * s, cy = -0.12 * s, P = Math.max(0, HPOW), n = 9, sway = Math.sin(t * 0.8) * 0.06;
+    for (let i = 0; i < n; i++) { // the rays: long and short by turns; a pulse of light runs along them
+      const a = Math.PI * (0.86 + i / (n - 1) * 1.28) + sway, lg = i % 2 === 0, pul = Math.max(0, Math.sin(t * 3.2 - i * 0.8)), r0 = 0.34 * s;
+      const L = (lg ? 0.3 : 0.17) * (1 + 0.14 * pul + P * 0.8) * s, w = (lg ? 0.075 : 0.05) * s * (1 + P * 0.3);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(r0 - 0.04 * s, -w); ctx.lineTo(r0 + L, 0); ctx.lineTo(r0 - 0.04 * s, w); ctx.closePath(); ctx.fillStyle = lg ? FR.ray : FR.rayLo; ctx.fill(); ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.strokeStyle = FR.rayLine; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r0 - 0.02 * s, -w * 0.38); ctx.lineTo(r0 + L * 0.8, 0); ctx.lineTo(r0 - 0.02 * s, w * 0.38); ctx.closePath(); ctx.fillStyle = P > 0.3 || pul > 0.8 ? '#ffffff' : FR.rayHi; ctx.fill();
+      ctx.restore();
+    }
+    // three crystals of light out of the crown (their roots hide behind the head); a glint climbs them now and then
+    for (const [x, L, w, a, k] of [[-0.1, 0.3, 0.07, -0.42, 0], [0.07, 0.42, 0.085, 0.02, 1], [0.24, 0.26, 0.065, 0.46, 2]]) {
+      const l = L * (1 + 0.06 * Math.sin(t * 2.4 + k * 2) + P * 0.25) * s, W = w * s;
+      ctx.save(); ctx.translate(x * s, -0.3 * s); ctx.rotate(a + Math.sin(t * 1.6 + k) * 0.03);
+      const gem = (c) => { c.beginPath(); c.moveTo(-W, 0.08 * s); c.lineTo(-W, -l * 0.72); c.lineTo(0, -l); c.lineTo(W, -l * 0.72); c.lineTo(W, 0.08 * s); c.closePath(); };
+      gem(ctx); ctx.fillStyle = FR.crysLo; ctx.fill(); ctx.save(); gem(ctx); ctx.clip();
+      ctx.beginPath(); ctx.moveTo(-W, 0.08 * s); ctx.lineTo(-W, -l * 0.72); ctx.lineTo(0, -l); ctx.lineTo(0.1 * W, 0.08 * s); ctx.closePath(); ctx.fillStyle = FR.crys; ctx.fill(); // the lit facet
+      ctx.beginPath(); ctx.moveTo(-W * 0.55, -0.02 * s); ctx.lineTo(-W * 0.55, -l * 0.66); ctx.lineTo(-W * 0.1, -l * 0.86); ctx.lineTo(-W * 0.1, -0.02 * s); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * Math.sin(t * 4 + k * 1.7)).toFixed(3) + ')'; ctx.fill();
+      const g = (t * 0.45 + k * 0.23) % 1; if (g < 0.3) { const y = 0.08 * s - (g / 0.3) * (l + 0.2 * s); ctx.beginPath(); ctx.moveTo(-W * 1.2, y + 0.05 * s); ctx.lineTo(W * 1.2, y - 0.03 * s); ctx.lineTo(W * 1.2, y - 0.08 * s); ctx.lineTo(-W * 1.2, y); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill(); }
+      ctx.restore(); gem(ctx); ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.strokeStyle = FR.crysLine; ctx.stroke();
+      ctx.restore();
+    }
+    glowMotes(ctx, s, t, P, false);
+  } else if (id === 'h_dash') { // the scarf streams behind the neck (longer and flatter at speed), then the swept crest
+    const n = 12, fast = Math.max(0, tr), x0 = -0.3 * s, y0 = 0.12 * s, P = [];
+    for (let i = 0; i <= n; i++) { // at rest it hangs down the back and sways; at speed it streams out behind and flaps
+      const u = i / n, len = 0.42 + 0.38 * fast, ang = lerp(0.85, 0.12, fast) + Math.sin(t * 2.2) * 0.08 * (1 - fast);
+      const wv = Math.sin(t * lerp(3, 16, fast) - u * lerp(3, 7, fast)) * lerp(0.035, 0.07, fast) * u;
+      P.push([x0 - Math.cos(ang) * u * len * s - Math.sin(ang) * wv * s, y0 + Math.sin(ang) * u * len * s + Math.cos(ang) * wv * s]);
+    }
+    const W = 0.24 * s, side = (k) => P.map(([x, y], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, w = W * (0.62 + 0.38 * (1 - i / n)) * 0.5 * k; return [x - (dy / l) * w, y + (dx / l) * w]; });
+    const A = side(1), B = side(-1), band = () => { ctx.beginPath(); A.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); for (let i = n; i >= 0; i--) ctx.lineTo(B[i][0], B[i][1]); ctx.closePath(); };
+    band(); ctx.fillStyle = FR.scarfLo; ctx.fill(); ctx.save(); ctx.clip();
+    const C = side(-0.15); ctx.beginPath(); A.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); for (let i = n; i >= 0; i--) ctx.lineTo(C[i][0], C[i][1]); ctx.closePath(); ctx.fillStyle = FR.scarf; ctx.fill();
+    for (let i = 2; i < n; i += 3) { ctx.beginPath(); ctx.moveTo(A[i][0], A[i][1]); ctx.lineTo(B[i][0], B[i][1]); ctx.lineWidth = s * 0.03; ctx.strokeStyle = '#e8402a'; ctx.stroke(); } // red stripes across it
+    ctx.restore(); band(); ctx.lineWidth = lw; ctx.strokeStyle = FR.scarfLine; ctx.lineJoin = 'round'; ctx.stroke();
+    const [ex, ey] = P[n], [px2, py2] = P[n - 1], ea = Math.atan2(ey - py2, ex - px2); // its fringe
+    ctx.strokeStyle = FR.scarfLo; ctx.lineWidth = s * 0.018; ctx.lineCap = 'round';
+    for (let k = -2; k <= 2; k++) { const bx = ex + Math.cos(ea + Math.PI / 2) * k * W * 0.13, by = ey + Math.sin(ea + Math.PI / 2) * k * W * 0.13; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(ea) * 0.06 * s, by + Math.sin(ea) * 0.06 * s); ctx.stroke(); }
+    dashBolts(ctx, s, t, tr, sw, lw); // its crest: two swept lightning bolts that crackle
+  } else if (id === 'h_sun') { // live flame: a two-row crest (deep red behind, gold in front), the tail feathers burning at their tips
+    const P = HPOW, fl = (i) => (0.84 + 0.16 * Math.sin(t * 13 + i * 2.1) * Math.sin(t * 7.3 + i)) * (1 + P * 0.55);
+    for (let i = 0; i < 4; i++) { const x = -0.22 + i * 0.15, L = (0.4 + (i === 1 || i === 2 ? 0.12 : 0)) * fl(i + 11); flameTongue(ctx, x * s, -0.34 * s, L * s, 0.11 * s, -0.5 + i * 0.32 - tr * 0.6 + Math.sin(t * 4 + i) * 0.1, FR.flameDeep, FR.flameDeepHi, FR.flameHi); }
+    for (let i = 0; i < 5; i++) { const x = -0.26 + i * 0.13, L = (0.28 + (i === 2 ? 0.16 : i % 2 ? 0.08 : 0)) * fl(i); flameTongue(ctx, x * s, -0.36 * s, L * s, 0.095 * s, -0.55 + i * 0.27 - tr * 0.6 + Math.sin(t * 5 + i) * 0.08, FR.flame, FR.flameHi, FR.flameCore); }
+    for (let i = 0; i < 3; i++) { const b = (0.95 - i * 0.5) * (1 - Math.max(0, tr) * 0.7) - Math.min(0, tr) * 0.5 + sw * 0.05, L = 0.24 * s, x = -0.46 * s - Math.cos(b) * L, y = 0.24 * s - Math.sin(b) * L; flameTongue(ctx, x, y, 0.2 * s * fl(i + 5), 0.06 * s, -Math.PI / 2 - b + Math.sin(t * 6 + i) * 0.1, FR.flame, FR.flameHi, FR.flameCore); }
+  }
+}
+// the Glow chick's motes of light circling its head (back half behind it, front half in front)
+function glowMotes(ctx, s, t, P, front) {
+  for (let i = 0; i < 3; i++) {
+    const a = t * (1.3 + P * 2) + i * TAU / 3, z = Math.sin(a); if (front ? z < 0 : z >= 0) continue;
+    const x = 0.06 * s + Math.cos(a) * 0.5 * s, y = -0.5 * s + Math.sin(a) * 0.09 * s + Math.cos(a) * 0.08 * s, r = (0.04 + 0.015 * z + P * 0.03) * s;
+    ctx.fillStyle = 'rgba(255,236,120,0.7)'; ctx.beginPath(); ctx.arc(x, y, r * 0.9, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x, y - r * 1.5); ctx.quadraticCurveTo(x, y, x + r * 1.5, y); ctx.quadraticCurveTo(x, y, x, y + r * 1.5); ctx.quadraticCurveTo(x, y, x - r * 1.5, y); ctx.quadraticCurveTo(x, y, x, y - r * 1.5); ctx.fill();
+  }
+}
+// the Racer's crest: two swept-back lightning bolts; now and then (and all the time at speed) a crackle of sparks jumps off them
+function dashBolts(ctx, s, t, tr, sw, lw) {
+  const fast = Math.max(0, tr);
+  for (const [x, y, k, a] of [[-0.06, -0.38, 1.3, 1.0], [-0.22, -0.32, 1.0, 1.3]]) {
+    ctx.save(); ctx.translate(x * s, y * s); ctx.rotate(-(a + fast * 0.35 + sw * 0.04 + Math.sin(t * 5 + k * 3) * 0.04)); ctx.scale(k * s, k * s);
+    const bolt = (c) => { c.beginPath(); c.moveTo(-0.06, 0.04); c.lineTo(0.05, 0.02); c.lineTo(0.0, -0.13); c.lineTo(0.1, -0.15); c.lineTo(0.03, -0.42); c.lineTo(-0.02, -0.2); c.lineTo(-0.11, -0.19); c.closePath(); };
+    bolt(ctx); ctx.fillStyle = '#ffd21e'; ctx.fill(); ctx.save(); bolt(ctx); ctx.clip();
+    ctx.beginPath(); ctx.moveTo(-0.06, 0.04); ctx.lineTo(0.0, -0.13); ctx.lineTo(0.03, -0.42); ctx.lineTo(-0.02, -0.2); ctx.lineTo(-0.11, -0.19); ctx.closePath(); ctx.fillStyle = '#fff6a0'; ctx.fill();
+    ctx.restore(); bolt(ctx); ctx.lineWidth = lw / (k * s); ctx.lineJoin = 'round'; ctx.strokeStyle = '#7a3a04'; ctx.stroke();
+    ctx.restore();
+  }
+  const cr = (t * 0.9) % 1;
+  if (fast > 0.3 || cr < 0.12) {
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let j = 0; j < 3; j++) {
+      const ph = Math.floor(t * 18) + j * 7, r = (q) => { const v = Math.sin((ph + q) * 91.7) * 43758.5; return v - Math.floor(v); };
+      let x = (-0.2 - r(1) * 0.15) * s, y = (-0.55 - r(2) * 0.2) * s; ctx.beginPath(); ctx.moveTo(x, y);
+      for (let q = 0; q < 3; q++) { x -= (0.05 + r(q + 3) * 0.05) * s; y += (r(q + 6) - 0.5) * 0.1 * s; ctx.lineTo(x, y); }
+      ctx.lineWidth = s * 0.03; ctx.strokeStyle = 'rgba(255,210,40,0.6)'; ctx.stroke(); ctx.lineWidth = s * 0.012; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+// a glint sweeping across a lens (inside the caller's clip)
+function lensGlint(ctx, s, t, x, y, r, ph) {
+  const g = (t * 0.5 + ph) % 1; if (g > 0.25) return;
+  const u = x + (g / 0.25 * 2.4 - 1.2) * r; ctx.beginPath(); ctx.moveTo(u - r * 0.25, y - r * 1.2); ctx.lineTo(u + r * 0.1, y - r * 1.2); ctx.lineTo(u + r * 0.45, y + r * 1.2); ctx.lineTo(u + 0.1 * r, y + r * 1.2); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fill();
+}
+// in front: the gear on the head (and the face's extras)
+function hatchFront(ctx, s, t, M, tr, sw, lw) {
+  const id = CID;
+  const tip = (c) => { c.translate(0, (-0.3 + M.lid * 0.06) * s); c.rotate(0.02 + M.brow * 0.25 - tr * 0.08); }; // gear tips down over the eyes when it means business, as the helmets do
+  if (id === 'h_glow') { // a gold circlet with a blazing gem on its brow, a core of light on its chest; its eyes flare when it flashes
+    const P = Math.max(0, HPOW), pul = 0.5 + 0.5 * Math.sin(t * 3.2);
+    ctx.save(); tip(ctx);
+    ctx.beginPath(); ctx.moveTo(-0.42 * s, 0.1 * s); ctx.bezierCurveTo(-0.28 * s, -0.05 * s, 0.12 * s, -0.1 * s, 0.42 * s, 0.0); two(ctx, s * 0.085, FR.bandLo, s * 0.06, FR.band);
+    ctx.beginPath(); ctx.moveTo(-0.4 * s, 0.075 * s); ctx.bezierCurveTo(-0.28 * s, -0.065 * s, 0.12 * s, -0.11 * s, 0.4 * s, -0.018 * s); ctx.lineWidth = s * 0.018; ctx.strokeStyle = FR.bandHi; ctx.stroke();
+    glowGem(ctx, 0.14 * s, -0.07 * s, 0.075 * s, pul, P, lw);
+    ctx.restore();
+    glowGem(ctx, 0.3 * s, 0.27 * s, 0.085 * s, 0.5 + 0.5 * Math.sin(t * 3.2 - 1.2), P, lw); // the chest core
+    if (P > 0.25) for (const [x, y, r] of [[0.27, -0.07, 0.15], [0.03, -0.065, 0.19]]) { const k = clamp((P - 0.25) / 0.5, 0, 1), gl = ctx.createRadialGradient(x * s, y * s, 0, x * s, y * s, r * 1.4 * s); gl.addColorStop(0, 'rgba(255,255,255,' + (0.9 * k).toFixed(3) + ')'); gl.addColorStop(0.55, 'rgba(255,240,140,' + (0.55 * k).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,220,90,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x * s, y * s, r * 1.4 * s, 0, TAU); ctx.fill(); }
+    glowMotes(ctx, s, t, P, true);
+  } else if (id === 'h_dash') { // racing goggles pushed up on the forehead, on a strap round the head
+    ctx.save(); tip(ctx);
+    ctx.beginPath(); ctx.moveTo(-0.44 * s, 0.1 * s); ctx.bezierCurveTo(-0.3 * s, -0.02 * s, 0.1 * s, -0.06 * s, 0.42 * s, 0.03 * s); two(ctx, s * 0.1, FR.rimLine, s * 0.075, FR.strap);
+    ctx.beginPath(); ctx.moveTo(-0.4 * s, 0.07 * s); ctx.bezierCurveTo(-0.28 * s, -0.02 * s, 0.1 * s, -0.05 * s, 0.4 * s, 0.01 * s); ctx.lineWidth = s * 0.018; ctx.strokeStyle = FR.strapHi; ctx.stroke();
+    for (const [x, y, rx, ry] of [[0.05, -0.04, 0.12, 0.1], [0.29, -0.02, 0.085, 0.09]]) {
+      ctx.beginPath(); ctx.ellipse(x * s, y * s, (rx + 0.03) * s, (ry + 0.03) * s, 0, 0, TAU); ctx.fillStyle = FR.rimLo; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.rimLine; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse((x - 0.008) * s, (y - 0.01) * s, (rx + 0.018) * s, (ry + 0.018) * s, 0, 0, TAU); ctx.fillStyle = FR.rim; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(x * s, y * s, rx * s, ry * s, 0, 0, TAU); ctx.fillStyle = FR.lensLo; ctx.fill(); ctx.clip();
+      ctx.beginPath(); ctx.ellipse((x - 0.025) * s, (y - 0.025) * s, rx * s, ry * s, 0, 0, TAU); ctx.fillStyle = FR.lens; ctx.fill();
+      ctx.beginPath(); ctx.ellipse((x - rx * 0.35) * s, (y - ry * 0.35) * s, rx * 0.32 * s, ry * 0.18 * s, -0.6, 0, TAU); ctx.fillStyle = '#ffffff'; ctx.fill();
+      lensGlint(ctx, s, t, x * s, y * s, rx * s, x);
+      ctx.restore(); ctx.beginPath(); ctx.ellipse(x * s, y * s, rx * s, ry * s, 0, 0, TAU); ctx.lineWidth = lw; ctx.strokeStyle = FR.rimLine; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(0.17 * s, -0.04 * s); ctx.lineTo(0.205 * s, -0.035 * s); ctx.lineWidth = s * 0.035; ctx.strokeStyle = FR.rimLine; ctx.stroke(); // the bridge
+    ctx.restore();
+    // the scarf wrapped round its neck, knotted at the back (its end streams behind: hatchBack)
+    const wrap = () => { ctx.beginPath(); ctx.moveTo(-0.36 * s, 0.06 * s); ctx.bezierCurveTo(-0.1 * s, 0.24 * s, 0.2 * s, 0.26 * s, 0.4 * s, 0.14 * s); ctx.lineTo(0.42 * s, 0.24 * s); ctx.bezierCurveTo(0.2 * s, 0.36 * s, -0.12 * s, 0.34 * s, -0.36 * s, 0.17 * s); ctx.closePath(); };
+    wrap(); ctx.fillStyle = FR.scarfLo; ctx.fill(); ctx.save(); ctx.clip(); ctx.translate(-0.01 * s, -0.025 * s); wrap(); ctx.fillStyle = FR.scarf; ctx.fill();
+    for (const x of [-0.18, 0.02, 0.22]) { ctx.beginPath(); ctx.moveTo(x * s, 0.1 * s); ctx.lineTo((x + 0.02) * s, 0.4 * s); ctx.lineWidth = s * 0.035; ctx.strokeStyle = '#e8402a'; ctx.stroke(); }
+    ctx.restore(); wrap(); ctx.lineWidth = lw; ctx.strokeStyle = FR.scarfLine; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-0.36 * s, 0.12 * s, 0.07 * s, 0.075 * s, 0, 0, TAU); ctx.fillStyle = FR.scarfLo; ctx.fill(); ctx.stroke(); // the knot
+  } else if (id === 'h_swoop') { // a leather flying cap: fur trim, an ear flap with its strap, goggles up on top
+    ctx.save(); tip(ctx);
+    const dome = (c) => { c.beginPath(); c.moveTo(-0.44 * s, 0.06 * s); c.bezierCurveTo(-0.46 * s, -0.26 * s, -0.22 * s, -0.44 * s, 0.02 * s, -0.44 * s); c.bezierCurveTo(0.26 * s, -0.44 * s, 0.44 * s, -0.26 * s, 0.43 * s, 0.03 * s); c.quadraticCurveTo(0, -0.04 * s, -0.44 * s, 0.06 * s); c.closePath(); };
+    form(ctx, dome, { d: s * 0.06, lo: FR.capLo, base: FR.cap, hi: FR.capHi, line: FR.capLine, lw, noWeight: true, hiK: 0.5, key: 'hSwCap' + s.toFixed(2), box: [-0.47 * s, -0.45 * s, 0.45 * s, 0.08 * s],
+      inner: (c) => { c.beginPath(); c.moveTo(0.0, -0.44 * s); c.quadraticCurveTo(0.04 * s, -0.2 * s, 0.02 * s, -0.02 * s); c.setLineDash([s * 0.03, s * 0.025]); c.lineWidth = Math.max(0.8, s * 0.014); c.strokeStyle = FR.capLine; c.stroke(); c.setLineDash([]); } });
+    ctx.beginPath(); ctx.moveTo(-0.45 * s, 0.07 * s); ctx.quadraticCurveTo(0, -0.05 * s, 0.44 * s, 0.04 * s); two(ctx, s * 0.085, FR.furLo, s * 0.06, FR.fur); // the fur trim
+    form(ctx, (c) => { c.beginPath(); c.moveTo(-0.43 * s, 0.05 * s); c.lineTo(-0.25 * s, 0.03 * s); c.quadraticCurveTo(-0.22 * s, 0.26 * s, -0.31 * s, 0.3 * s); c.quadraticCurveTo(-0.43 * s, 0.28 * s, -0.43 * s, 0.05 * s); c.closePath(); }, { d: s * 0.035, lo: FR.capLo, base: FR.cap, hi: FR.capHi, line: FR.capLine, lw, noWeight: true }); // the ear flap
+    ctx.beginPath(); ctx.moveTo(-0.3 * s, 0.29 * s); ctx.quadraticCurveTo(-0.2 * s + Math.sin(t * 4) * 0.02 * s, 0.38 * s, -0.12 * s, 0.34 * s); two(ctx, s * 0.04, FR.capLine, s * 0.022, FR.capLo); // its loose strap
+    for (const [x, r] of [[-0.04, 0.085], [0.17, 0.075]]) { ctx.beginPath(); ctx.arc(x * s, -0.2 * s, (r + 0.025) * s, 0, TAU); ctx.fillStyle = FR.rim; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.rimLine; ctx.stroke(); ctx.beginPath(); ctx.arc(x * s, -0.2 * s, r * s, 0, TAU); ctx.fillStyle = FR.lensLo; ctx.fill(); ctx.beginPath(); ctx.arc((x - 0.015) * s, -0.215 * s, r * 0.85 * s, 0, TAU); ctx.fillStyle = FR.lens; ctx.fill(); ctx.beginPath(); ctx.ellipse((x - r * 0.4) * s, (-0.2 - r * 0.4) * s, r * 0.3 * s, r * 0.16 * s, -0.6, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill(); }
+    ctx.beginPath(); ctx.moveTo(0.04 * s, -0.2 * s); ctx.lineTo(0.1 * s, -0.2 * s); ctx.lineWidth = s * 0.03; ctx.strokeStyle = FR.rimLine; ctx.stroke();
+    for (const [x, r] of [[-0.04, 0.085], [0.17, 0.075]]) { ctx.save(); ctx.beginPath(); ctx.arc(x * s, -0.2 * s, r * s, 0, TAU); ctx.clip(); lensGlint(ctx, s, t, x * s, -0.2 * s, r * s, 0.3 + x); ctx.restore(); }
+    skyBadge(ctx, s, t, 0.3 * s, -0.06 * s, lw); // a gold pilot's wings pin on the front of the cap
+    ctx.restore();
+    skyWind(ctx, s, t, tr);
+  } else if (id === 'h_bulk') { // a battered iron pot of a helmet: rivets round the brim, rust, a dent
+    ctx.save(); tip(ctx);
+    tankHorns(ctx, s, lw);
+    const dome = (c) => { c.beginPath(); c.moveTo(-0.43 * s, 0.0); c.bezierCurveTo(-0.45 * s, -0.3 * s, -0.24 * s, -0.47 * s, 0.01 * s, -0.47 * s); c.bezierCurveTo(0.26 * s, -0.47 * s, 0.46 * s, -0.3 * s, 0.44 * s, 0.0); c.closePath(); };
+    form(ctx, dome, { d: s * 0.07, lo: FR.ironLo, base: FR.iron, hi: FR.ironHi, line: FR.ironLine, lw, noWeight: true, hiK: 0.45, key: 'hBkHelm' + s.toFixed(2), box: [-0.46 * s, -0.48 * s, 0.46 * s, 0.02 * s],
+      inner: (c) => {
+        for (const [x, y, rx, ry, a] of [[0.22, -0.18, 0.09, 0.05, 0.4], [-0.25, -0.1, 0.07, 0.04, -0.3], [-0.02, -0.36, 0.05, 0.03, 0.1]]) { c.beginPath(); c.ellipse(x * s, y * s, rx * s, ry * s, a, 0, TAU); c.fillStyle = FR.rustLo; c.fill(); c.beginPath(); c.ellipse((x - 0.01) * s, (y - 0.008) * s, rx * 0.75 * s, ry * 0.7 * s, a, 0, TAU); c.fillStyle = FR.rust; c.fill(); }
+        c.beginPath(); c.moveTo(0.06 * s, -0.42 * s); c.quadraticCurveTo(0.13 * s, -0.36 * s, 0.1 * s, -0.28 * s); c.lineWidth = Math.max(0.8, s * 0.016); c.strokeStyle = FR.ironLine; c.stroke(); // the dent
+        c.beginPath(); c.moveTo(0.075 * s, -0.41 * s); c.quadraticCurveTo(0.14 * s, -0.35 * s, 0.115 * s, -0.29 * s); c.strokeStyle = FR.ironHi; c.stroke();
+      } });
+    form(ctx, (c) => { c.beginPath(); c.ellipse(0.01 * s, 0.0, 0.5 * s, 0.075 * s, 0.02, 0, TAU); }, { d: s * 0.03, lo: FR.ironLo, base: FR.iron, hi: FR.ironHi, line: FR.ironLine, lw, noWeight: true, key: 'hBkBrim' + s.toFixed(2), box: [-0.5 * s, -0.08 * s, 0.52 * s, 0.08 * s] }); // the brim
+    for (let i = 0; i < 7; i++) { const a = Math.PI * (0.08 + i * 0.14), x = Math.cos(a) * -0.46 * s + 0.01 * s, y = Math.sin(a) * 0.05 * s; ctx.beginPath(); ctx.arc(x, y, 0.022 * s, 0, TAU); ctx.fillStyle = FR.ironHi; ctx.fill(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = FR.ironLine; ctx.stroke(); }
+    tankHelm(ctx, s, t, M, lw);
+    ctx.restore();
+  } else if (id === 'h_pick') { // a rusty miner's hard hat with its lamp
+    ctx.save(); tip(ctx);
+    const dome = (c) => { c.beginPath(); c.moveTo(-0.42 * s, 0.0); c.bezierCurveTo(-0.44 * s, -0.3 * s, -0.24 * s, -0.46 * s, 0.0, -0.46 * s); c.bezierCurveTo(0.24 * s, -0.46 * s, 0.44 * s, -0.3 * s, 0.42 * s, 0.0); c.closePath(); };
+    form(ctx, dome, { d: s * 0.07, lo: FR.hatLo, base: FR.hat, hi: FR.hatHi, line: FR.hatLine, lw, noWeight: true, hiK: 0.5, key: 'hPkHat' + s.toFixed(2), box: [-0.45 * s, -0.47 * s, 0.45 * s, 0.02 * s],
+      inner: (c) => {
+        c.beginPath(); c.moveTo(-0.02 * s, -0.46 * s); c.quadraticCurveTo(0.0, -0.2 * s, -0.01 * s, 0.0); c.lineWidth = s * 0.05; c.strokeStyle = FR.hatLo; c.stroke(); // the ridge
+        for (const [x, y, r] of [[-0.28, -0.12, 0.05], [0.3, -0.08, 0.035], [-0.12, -0.32, 0.03], [0.18, -0.3, 0.025]]) { c.beginPath(); c.arc(x * s, y * s, r * s, 0, TAU); c.fillStyle = FR.rustLo; c.fill(); c.beginPath(); c.arc((x - 0.008) * s, (y - 0.008) * s, r * 0.7 * s, 0, TAU); c.fillStyle = FR.rust; c.fill(); }
+      } });
+    form(ctx, (c) => { c.beginPath(); c.ellipse(0.04 * s, 0.0, 0.5 * s, 0.07 * s, 0.03, 0, TAU); }, { d: s * 0.03, lo: FR.hatLo, base: FR.hat, hi: FR.hatHi, line: FR.hatLine, lw, noWeight: true, key: 'hPkBrim' + s.toFixed(2), box: [-0.47 * s, -0.08 * s, 0.55 * s, 0.08 * s] });
+    // the lamp: a steel housing on the front, its lens lit
+    ctx.save(); ctx.translate(0.3 * s, -0.2 * s); ctx.rotate(0.35);
+    form(ctx, (c) => { c.beginPath(); c.roundRect(-0.07 * s, -0.06 * s, 0.14 * s, 0.12 * s, 0.03 * s); }, { d: s * 0.02, lo: FR.steelLo, base: FR.steel, hi: FR.steelHi, line: FR.steelLine, lw, noWeight: true });
+    const fl = 0.85 + 0.15 * Math.sin(t * 7);
+    { const gl = ctx.createRadialGradient(0.08 * s, 0, 0, 0.08 * s, 0, 0.14 * s); gl.addColorStop(0, 'rgba(255,236,150,' + (0.7 * fl).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,220,120,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0.08 * s, 0, 0.14 * s, 0, TAU); ctx.fill(); }
+    ctx.beginPath(); ctx.ellipse(0.075 * s, 0, 0.03 * s, 0.05 * s, 0, 0, TAU); ctx.fillStyle = FR.lamp; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.steelLine; ctx.stroke();
+    { const sweep = Math.sin(t * 0.9) * 0.12, fl2 = 0.8 + 0.2 * Math.sin(t * 11) * Math.sin(t * 3.7); ctx.save(); ctx.rotate(sweep); ctx.globalAlpha = 0.22 * fl2; ctx.beginPath(); ctx.moveTo(0.09 * s, -0.04 * s); ctx.lineTo(0.95 * s, -0.24 * s); ctx.quadraticCurveTo(1.02 * s, 0, 0.95 * s, 0.24 * s); ctx.lineTo(0.09 * s, 0.04 * s); ctx.closePath(); ctx.fillStyle = '#fff2a8'; ctx.fill(); ctx.globalAlpha = 0.3 * fl2; ctx.beginPath(); ctx.moveTo(0.09 * s, -0.02 * s); ctx.lineTo(0.8 * s, -0.09 * s); ctx.lineTo(0.8 * s, 0.09 * s); ctx.lineTo(0.09 * s, 0.02 * s); ctx.closePath(); ctx.fill(); ctx.restore(); } // its beam sweeps the dark
+    ctx.restore();
+    minerGoggles(ctx, s, t, lw);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(60,40,50,0.28)'; for (const [x, y, rx, ry] of [[-0.24, 0.14, 0.07, 0.035], [0.4, 0.06, 0.04, 0.022], [-0.1, 0.3, 0.05, 0.025]]) { ctx.beginPath(); ctx.ellipse(x * s, y * s, rx * s, ry * s, 0.2, 0, TAU); ctx.fill(); } // soot from the mine
+  } else if (id === 'h_sun') { // embers always rising off it (a shower of them on the roar); its eyes burn
+    const P = Math.max(0, HPOW), n = 7 + Math.round(P * 7);
+    for (let i = 0; i < n; i++) { const u = (t * (0.55 + P * 0.6) + i / n) % 1, x = (Math.sin(i * 2.3 + 1) * 0.3 + 0.02 + Math.sin(t * 2 + i) * 0.06 * u) * s, y = (-0.45 - u * 0.6) * s, r = (0.03 + 0.014 * (i % 2)) * s * (1 - u * 0.6); ctx.globalAlpha = Math.min(1, (1 - u) * 1.6); ctx.fillStyle = i % 2 ? '#ffd23a' : '#ff7a1a'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+}
+// the Flyer's gold wings pin: two swept wings on a round boss; a shine runs across it
+function skyBadge(ctx, s, t, x, y, lw) {
+  ctx.save(); ctx.translate(x, y);
+  for (const sd of [-1, 1]) { ctx.save(); ctx.scale(sd, 1); ctx.beginPath(); ctx.moveTo(0.03 * s, -0.02 * s); ctx.quadraticCurveTo(0.1 * s, -0.06 * s, 0.17 * s, -0.045 * s); ctx.lineTo(0.13 * s, -0.02 * s); ctx.lineTo(0.15 * s, -0.005 * s); ctx.lineTo(0.1 * s, 0.005 * s); ctx.lineTo(0.11 * s, 0.022 * s); ctx.quadraticCurveTo(0.06 * s, 0.03 * s, 0.03 * s, 0.02 * s); ctx.closePath(); ctx.fillStyle = '#f2b52a'; ctx.fill(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = '#7a4a04'; ctx.stroke(); ctx.restore(); }
+  ctx.beginPath(); ctx.arc(0, 0, 0.04 * s, 0, TAU); ctx.fillStyle = '#ffd84a'; ctx.fill(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = '#7a4a04'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(-0.01 * s, -0.01 * s, 0.018 * s, 0, TAU); ctx.fillStyle = '#fff6c0'; ctx.fill();
+  const g = (t * 0.4 + 0.5) % 1; if (g < 0.2) { const u = (g / 0.2 * 2 - 1) * 0.2 * s; ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.moveTo(u - 0.012 * s, -0.06 * s); ctx.lineTo(u + 0.02 * s, -0.06 * s); ctx.lineTo(u + 0.01 * s, 0.04 * s); ctx.lineTo(u - 0.022 * s, 0.04 * s); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+}
+// curls of wind always playing round the Flyer (streaming straight back when it flies)
+function skyWind(ctx, s, t, tr) {
+  ctx.save(); ctx.lineCap = 'round'; const fast = Math.max(0, tr);
+  for (let i = 0; i < 2; i++) {
+    const u = (t * 0.45 + i * 0.5) % 1, a = Math.sin(u * Math.PI), x = (-0.45 - u * 0.6) * s, y = (i ? 0.3 : -0.55) * s + Math.sin(u * 6 + i) * 0.04 * s;
+    ctx.globalAlpha = 0.9 * a; ctx.lineWidth = s * 0.028; ctx.strokeStyle = '#ffffff'; ctx.beginPath();
+    if (fast > 0.3) { ctx.moveTo(x, y); ctx.lineTo(x - 0.35 * s, y); }
+    else { ctx.moveTo(x + 0.22 * s, y + 0.02 * s); ctx.quadraticCurveTo(x + 0.05 * s, y + 0.05 * s, x, y - 0.03 * s); ctx.arc(x + 0.05 * s, y - 0.03 * s, 0.05 * s, Math.PI, Math.PI * 2.6); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+// the Tank's helmet extras (in the helmet's frame): two stubby iron horns, a riveted ridge, rust running from the rivets, steam out of a vent
+function tankHelm(ctx, s, t, M, lw) {
+  ctx.beginPath(); ctx.moveTo(-0.28 * s, -0.33 * s); ctx.quadraticCurveTo(0.01 * s, -0.54 * s, 0.3 * s, -0.33 * s); two(ctx, s * 0.06, FR.ironLine, s * 0.04, FR.ironLo);
+  for (let i = 0; i < 5; i++) { const u = 0.15 + i * 0.175, x = lerp(-0.28, 0.3, u) * s, y = (-0.33 - Math.sin(u * Math.PI) * 0.105) * s; ctx.beginPath(); ctx.moveTo(x, y + 0.02 * s); ctx.quadraticCurveTo(x + 0.01 * s, y + 0.06 * s, x, y + (0.07 + (i % 2) * 0.04) * s); ctx.lineWidth = s * 0.014; ctx.strokeStyle = 'rgba(184,100,44,0.75)'; ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 0.02 * s, 0, TAU); ctx.fillStyle = FR.ironHi; ctx.fill(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = FR.ironLine; ctx.stroke(); }
+  const u = (t * (M.brow > 0.3 ? 0.9 : 0.45)) % 1; if (u < 0.55) for (let i = 0; i < 3; i++) { const v = clamp(u / 0.55 * 1.3 - i * 0.15, 0, 1); if (v <= 0) continue; ctx.globalAlpha = 0.7 * (1 - v); ctx.fillStyle = '#f2f2ee'; ctx.beginPath(); ctx.arc((-0.36 - v * 0.2 - i * 0.03) * s, (-0.2 - v * 0.35) * s, (0.04 + v * 0.07) * s, 0, TAU); ctx.fill(); } // a puff of steam off the vent
+  ctx.globalAlpha = 1;
+  ctx.beginPath(); ctx.ellipse(-0.36 * s, -0.17 * s, 0.035 * s, 0.025 * s, -0.5, 0, TAU); ctx.fillStyle = FR.ironLine; ctx.fill();
+}
+function tankHorns(ctx, s, lw) { // two stubby iron horns rising out of the helmet's sides (roots behind the dome)
+  for (const sd of [-1, 1]) { ctx.save(); ctx.translate((0.01 + sd * 0.35) * s, -0.2 * s); ctx.scale(sd, 1); ctx.rotate(0.3); ctx.scale(1.45, 1.45);
+    form(ctx, (c) => { c.beginPath(); c.moveTo(-0.07 * s, 0.05 * s); c.quadraticCurveTo(0.02 * s, -0.02 * s, 0.1 * s, -0.17 * s); c.quadraticCurveTo(0.09 * s, -0.02 * s, 0.07 * s, 0.07 * s); c.closePath(); }, { d: s * 0.02, lo: FR.ironLo, base: FR.iron, hi: FR.ironHi, line: FR.ironLine, lw: lw / 1.45, noWeight: true });
+    ctx.beginPath(); ctx.moveTo(0.06 * s, -0.08 * s); ctx.quadraticCurveTo(0.075 * s, -0.04 * s, 0.07 * s, 0.0); ctx.lineWidth = s * 0.018; ctx.strokeStyle = FR.rust; ctx.stroke();
+    ctx.restore(); }
+}
+// the Driller's welding goggles strapped round its hard hat (in the hat's frame)
+function minerGoggles(ctx, s, t, lw) {
+  ctx.beginPath(); ctx.moveTo(-0.42 * s, -0.12 * s); ctx.quadraticCurveTo(-0.1 * s, -0.2 * s, 0.2 * s, -0.17 * s); two(ctx, s * 0.06, FR.steelLine, s * 0.04, '#4a3a30');
+  for (const [x, y, r] of [[-0.2, -0.155, 0.075], [0.02, -0.175, 0.07]]) {
+    ctx.beginPath(); ctx.arc(x * s, y * s, (r + 0.022) * s, 0, TAU); ctx.fillStyle = FR.rust; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.steelLine; ctx.stroke();
+    ctx.save(); ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, TAU); ctx.fillStyle = '#2e3a2c'; ctx.fill(); ctx.clip();
+    ctx.beginPath(); ctx.arc((x - 0.02) * s, (y - 0.02) * s, r * 0.8 * s, 0, TAU); ctx.fillStyle = '#4e6a48'; ctx.fill(); lensGlint(ctx, s, t, x * s, y * s, r * s, 0.6 + x);
+    ctx.restore(); ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, TAU); ctx.lineWidth = lw; ctx.strokeStyle = FR.steelLine; ctx.stroke();
+  }
+}
+// a cut gem of light: a rounded diamond in a gold setting, a star in its heart that pulses
+function glowGem(ctx, x, y, r, pul, P, lw) {
+  const R = r * (1 + 0.08 * pul + 0.25 * P);
+  const gl = ctx.createRadialGradient(x, y, 0, x, y, R * 2.4); gl.addColorStop(0, 'rgba(255,250,200,' + (0.5 + 0.3 * pul + 0.2 * P).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,220,90,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, R * 2.4, 0, TAU); ctx.fill();
+  const d = (k) => { ctx.beginPath(); ctx.moveTo(x, y - R * k); ctx.quadraticCurveTo(x + R * 0.2 * k, y - R * 0.2 * k, x + R * k, y); ctx.quadraticCurveTo(x + R * 0.2 * k, y + R * 0.2 * k, x, y + R * k); ctx.quadraticCurveTo(x - R * 0.2 * k, y + R * 0.2 * k, x - R * k, y); ctx.quadraticCurveTo(x - R * 0.2 * k, y - R * 0.2 * k, x, y - R * k); ctx.closePath(); };
+  ctx.beginPath(); ctx.arc(x, y, R * 0.95, 0, TAU); ctx.fillStyle = FR.bandLo; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.crysLine; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x - R * 0.06, y - R * 0.06, R * 0.78, 0, TAU); ctx.fillStyle = FR.crys; ctx.fill();
+  d(0.85 + 0.3 * pul + P * 0.4); ctx.fillStyle = '#ffffff'; ctx.fill();
+}
+// the Driller's beak: a steel drill, rusty at its collar; it spins (HSPIN) when it drills
+function hatchDrill(ctx, s, M, lw) {
+  if (!HSPIN) { const r = (HT * 0.35) % 1; if (r < 0.18) HSPIN = HT * 60; } // at rest it revs its drill now and then
+  ctx.save(); ctx.translate(0.3 * s, 0.1 * s); ctx.rotate(-0.06 * M.smirk);
+  const L = 0.34 * s, R = 0.085 * s;
+  ctx.beginPath(); ctx.ellipse(0, 0, 0.05 * s, R * 1.25, 0, 0, TAU); ctx.fillStyle = FR.rustLo; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = FR.steelLine; ctx.stroke(); // the collar
+  ctx.beginPath(); ctx.ellipse(-0.006 * s, -0.01 * s, 0.035 * s, R * 1.05, 0, 0, TAU); ctx.fillStyle = FR.rust; ctx.fill();
+  const cone = () => { ctx.beginPath(); ctx.moveTo(0.02 * s, -R); ctx.lineTo(L, 0); ctx.lineTo(0.02 * s, R); ctx.quadraticCurveTo(-0.01 * s, 0, 0.02 * s, -R); ctx.closePath(); };
+  cone(); ctx.fillStyle = FR.steelLo; ctx.fill(); ctx.save(); ctx.clip();
+  ctx.beginPath(); ctx.moveTo(0.02 * s, -R); ctx.lineTo(L, 0); ctx.lineTo(0.02 * s, -R * 0.15); ctx.closePath(); ctx.fillStyle = FR.steel; ctx.fill();
+  const ph = ((HSPIN / TAU) % 1 + 1) % 1; // the thread: diagonal ridges sliding along as it turns
+  for (let i = -1; i < 6; i++) { const x = 0.02 * s + (i + ph) * 0.06 * s; ctx.beginPath(); ctx.moveTo(x, -R * 1.1); ctx.lineTo(x + 0.05 * s, R * 1.1); ctx.lineWidth = s * 0.016; ctx.strokeStyle = FR.steelLine; ctx.globalAlpha = 0.55; ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - 0.012 * s, -R * 1.1); ctx.lineTo(x + 0.038 * s, R * 1.1); ctx.lineWidth = s * 0.01; ctx.strokeStyle = FR.steelHi; ctx.globalAlpha = 0.8; ctx.stroke(); }
+  ctx.globalAlpha = 1; ctx.fillStyle = FR.rust; for (const [x, y, r] of [[0.07, 0.03, 0.014], [0.12, -0.03, 0.01]]) { ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, TAU); ctx.fill(); }
+  ctx.restore(); cone(); ctx.lineWidth = lw; ctx.strokeStyle = FR.steelLine; ctx.lineJoin = 'round'; ctx.stroke();
+  if (HSPIN > 20) { ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = s * 0.012; for (let i = 0; i < 3; i++) { const y = (-0.6 + i * 0.6) * R; ctx.beginPath(); ctx.moveTo(L * 0.4, y * 1.6); ctx.lineTo(L * 0.85, y * 1.25); ctx.stroke(); } } // a blur of speed
+  ctx.restore();
+}
 function spike(ctx, bx, by, tx, ty, hw, c1, c2, line, lw) { // a pointed feather / shell prong: lit half, shaded half, thin edge
   const dx = tx - bx, dy = ty - by, l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * hw, ny = (dx / l) * hw, k = nx * -0.5 + ny * -0.87 > 0 ? 1 : -1;
   ctx.beginPath(); ctx.moveTo(bx + nx, by + ny); ctx.lineTo(tx, ty); ctx.lineTo(bx - nx, by - ny); ctx.closePath(); ctx.fillStyle = c2; ctx.fill();
@@ -410,6 +689,7 @@ function windKey(ctx, s, t, lw) {
 // sticky chick's is half glued shut
 function castFace(ctx, s, t, M, lk, bl, lw, tr, sw, e0, e1, o) {
   const id = CID, calm = M === MOODS.idle; let l0 = lk, l1 = lk, M1 = M;
+  if (isHatch(id)) { frEye(ctx, s, e0, M, lk, bl, lw); frEye(ctx, s, e1, M, lk, bl, lw); if (id === 'h_pick') hatchDrill(ctx, s, M, lw); else frBeak(ctx, s, M, lw); hatchFront(ctx, s, t, M, tr, sw, lw); return; }
   if (id === 'decoy') {
     frHelmet(ctx, s, t, M, tr, sw, lw);
     ctx.fillStyle = '#3b2812'; for (const E of [e0, e1]) { ctx.beginPath(); ctx.ellipse(E.cx, E.cy, E.rx * 1.22, E.ry * 1.16, 0, 0, TAU); ctx.fill(); }
@@ -476,6 +756,10 @@ function castWake(ctx, id, a, tgt, ue, k, S, t) {
 }
 
 // o: see the rig (frostChick), plus rot, flip, shadow
+// a hatch chick on the rig: kind = glow | dash | swoop | bulk | pick | sun; o as drawStrikeChick plus pow (0..1) and spin (rad)
+export function drawHatchChick(ctx, kind, x, y, s, t, o = {}) { HPOW = clamp(o.pow || 0, -0.6, 1); HT = t;
+  if (kind === 'glow' && HPOW > 0.02) { const cy = y - 0.15 * s, gl = ctx.createRadialGradient(x, cy, 0.2 * s, x, cy, 1.2 * s); gl.addColorStop(0, 'rgba(255,250,200,' + (0.8 * HPOW).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,220,90,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, cy, 1.2 * s, 0, TAU); ctx.fill(); } // the flash: a warm light behind the whole chick // (below 0: the Flame chick's crest burns low, its roar spent)
+  HSPIN = o.spin || 0; drawStrikeChick(ctx, 'h_' + kind, x, y, s, t, { fog: false, ...o }); HPOW = 0; HSPIN = 0; }
 export function drawStrikeChick(ctx, id, x, y, s, t, o = {}) {
   ctx.save();
   ctx.translate(x, y);

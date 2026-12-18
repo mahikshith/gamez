@@ -25,7 +25,7 @@ import { FROG, FROG_MODE } from '../sim/frog.js';
 import { drawOrb } from './powers.js';
 import { PERF } from '../perf.js';
 import { drawKindChick } from './chicks.js';
-import { drawChick } from './characters.js';
+import { drawHatchChick } from './strike.js';
 import { RING_MAT_BASE, drawEgg } from './world.js';
 import { POWER_INFO } from './powers.js';
 
@@ -822,7 +822,7 @@ function frogPrey(ctx, kind, type, x, y, um, e, t) {
   ctx.globalAlpha = clamp(e / 0.25, 0, 1);
   ctx.translate(x, y);
   if (kind === 'orb') drawOrb(ctx, type, 0, 0, 0.2 * um * sc, t, true);
-  else if (type === 'peck') drawChick(ctx, 0, 0, 0.5 * um * sc, t, 1, 0, 1);
+  else if (type === 'peck') drawHatchChick(ctx, 'sun', 0, 0, 0.56 * um * sc, t, { mood: 'crouch', wing: 0.6 + 0.3 * Math.sin(t * 24) }); // (the Flame chick, as in the vault)
   else drawKindChick(ctx, type, 0, 0, 0.5 * um * sc, t, { flap: 1 });
   ctx.restore();
 }

@@ -2,7 +2,7 @@
 import { stamp, stampStats } from './stamp.js';
 import { freeCanvas } from './cvfree.js';
 import { EGG_H, EGG_W, RING_TH, TAU, eggPoint, rng } from '../sim/geom.js';
-import { drawChick } from './characters.js';
+import { drawHatchChick } from './strike.js'; // 2026-12-18 the Flame chick on the strike chicks' rig
 import { isSpriteCalm } from './sprites.js';
 import { drawEagle, drawEagleShadow, drawBarrier, drawVenom } from './v3art.js';
 import { statusClock, statusDraw, boltStroke } from './status.js';
@@ -875,7 +875,12 @@ export function drawEgg(ctx, egg, t, k) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(px, -px); // helpers draw in pixels, y down
-    drawChick(ctx, 0, 0, 0.5 * k, t, v.y < -0.3 ? 1 : 0.3, egg.peckK ? Math.min(1, (egg.peckT || 0) / 0.6) : 0, egg.powU ? 0.3 : 1); // v3: 1.5x inside drawChick; peck 0..1; 0.8.21: in a vault it is the sun flame chick (its crest burns high until the roar is spent)
+    { // 2026-12-18 (mykee: the flame chick "a red colour ball attached on top ... rebuild"): the Flame chick on the strike chicks'
+      // rig (render/strike.js), its crest of live flame burning high until its roar is spent, roaring up on the roar
+      const sz = 0.5 * k, roar = egg.peckK ? Math.min(1, (egg.peckT || 0) / 0.6) : 0, fall = v.y < -0.3;
+      ctx.translate(0, -0.08 * sz + Math.sin(t * 3) * 0.012 * sz); if ((egg.face || 1) < 0) ctx.scale(-1, 1);
+      drawHatchChick(ctx, 'sun', 0, 0, sz * 1.12, t + (egg.id || 0) * 0.37, { mood: roar > 0 ? 'yell' : fall ? 'crouch' : egg.powU ? 'smug' : 'ready', pow: roar > 0 ? 1 : egg.powU ? -0.5 : 0, wing: fall ? 0.55 + 0.3 * Math.sin(t * 24) : 0 });
+    }
     ctx.restore();
     return;
   }
