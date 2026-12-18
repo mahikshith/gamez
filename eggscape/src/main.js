@@ -18294,7 +18294,7 @@ function drawTitle() {
   const opw = !!G.opening && (G.opening.word() || G.opening.covers()); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
   const logo = drawLogo(ctx, LOGO_TEXT, lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
   ui.record(logo, 'title:logo');
-  const subS = Math.min(logoS * 0.4, ((wide ? A.w * 0.5 : A.w) - 40 * u) / logoMeasure(ctx, GAME_SUB.toUpperCase(), { sub: true }).w), subY = ty + lead2 + logoS * (0.62 + logoDrip()) + 6 * u + subS * 0.6; // 12-18 (mykee: "the same font style, animation style and colors" as the title): the subtitle is the title's own gold letters, smaller, under it
+  const subS = Math.min(logoS * 0.4, ((wide ? A.w * 0.5 : A.w) - 40 * u) / logoMeasure(ctx, GAME_SUB.toUpperCase(), { sub: true }).w), subY = ty + lead2 + logoS * (0.62 + (wide ? 0.04 : logoDrip())) + 6 * u + subS * 0.6; // 12-18 (mykee: "the same font style, animation style and colors" as the title): the subtitle is the title's own gold letters, smaller, under it
   G.titleToastY = subY + subS * 0.6 + 10 * u;
   { const p = ent(0.3, 0.32); ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, (1 - p) * 14 * u); // the tagline slides up under the title
     ui.record(drawLogo(ctx, GAME_SUB.toUpperCase(), lx, subY, subS, G.t + 0.5, opw ? -1 : intro ? T * 1.7 - 0.75 : 9, FONT, null, { sub: true }), 'title:sub'); ctx.restore(); }
