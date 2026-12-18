@@ -19456,7 +19456,7 @@ function ticketPopDue(from) {
 // a pop-up shows the dancing hen and the same Auto / five suns row as Settings: a tap changes the whole game at once,
 // behind it, so the player sees it live. A ghost finger slides along the row. "Done" keeps what is picked (Auto by
 // default); "Settings" opens Settings with the finger on its Brightness row.
-const BRIGHT_POP = { from: 3 };
+const BRIGHT_POP = { on: false, from: 3 }; // (off on his 12-18 word: Auto brightens the picture by itself and the slider waits in Settings, no pop-up or finger)
 function drawBrightPop() {
   if (G.screen !== 'levels') { G.brightPop = null; return; } // (it belongs to the map: any other screen closes it)
   const P = G.brightPop, A = ui.A, u = ui.u, calm = !!save.calm, el = G.t - P.t0;
@@ -20746,7 +20746,7 @@ function frame(now) {
   if (REC.want && !G.adBusy && !G.opening && G.t > 3 && (G.screen !== 'play' || REC.state !== 'ok')) recProbe({ n: gpuProbe() }); // rare: three early on, then on the menus about every two minutes, and whenever the watchdog asks
   try {
     if (!(G.giftChk > G.t - 5)) { G.giftChk = G.t; if (DR.henExpire(save, Date.now())) persist(); } // the Christmas gift's day is up: it goes ("Keep it?" on home)
-    if (G.screen === 'levels' && !modalOpen() && !G.party && !G.mapTravel && G.screenT > 1.6 && (save.unlocked || 1) >= BRIGHT_POP.from && !(save.seen || {}).brightPop && !G.tutorial) { save.seen = { ...(save.seen || {}), brightPop: 1 }; persist(); G.brightPop = { t0: G.t }; } // 2026-12-17 the brightness pop-up, once
+    if (BRIGHT_POP.on && G.screen === 'levels' && !modalOpen() && !G.party && !G.mapTravel && G.screenT > 1.6 && (save.unlocked || 1) >= BRIGHT_POP.from && !(save.seen || {}).brightPop && !G.tutorial) { save.seen = { ...(save.seen || {}), brightPop: 1 }; persist(); G.brightPop = { t0: G.t }; } // 2026-12-17 the brightness pop-up, once
     if (G.xmasGiftDue && (G.screen === 'levels' || G.screen === 'title') && !modalOpen() && !G.party) { G.xmasGiftDue = false; const id = DR.trialHen(save); if (id) startGot({ name: (E.HEN_SKINS[id] || {}).name || id, key: 'hen:' + id, items: [], what: 'A Christmas gift: yours for one day', line: 'Your hen wears it now' }); }
     { const hs = DR.trialHen(save) || save.wallet.henSkin; if (G.henSkinCur !== hs) { G.henSkinCur = hs; setHenSkin(hs); ui.skin = skinUI(hs); } } setCastWear(setOfHen(G.henSkinCur), save.calm); // 2026-12-09: the hen's set dresses the cast (render/castwear.js) // hen + rooster skin (an outfit on trial too), and the menus' theme
     const w0 = performance.now(), b0 = stampStats.builds;
