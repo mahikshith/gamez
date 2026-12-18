@@ -18838,7 +18838,7 @@ function mapZoomStep(dt, L, vt, vh) {
     S.z = A.z0 + (A.z1 - A.z0) * e; S.x = A.x0 + (A.x1 - A.x0) * e; S.y = A.y0 + (A.y1 - A.y0) * e; S.v = 0; S.vx = 0; S.to = null; if (k >= 1) { MZ.anim = null; if (A.done) A.done(); } }
   else if (!MZ.pinch && S.z && (S.z < mapZoomMin(L) || S.z > MZ.max)) { const M = mapZoomAt(W_ / 2, H_ / 2, vt); S.z += (clamp(S.z, mapZoomMin(L), MZ.max) - S.z) * Math.min(1, dt * 12); mapZoomPut(M, W_ / 2, H_ / 2, vt); }
   if (S.z && Math.abs(S.z - 1) < 0.004 && !MZ.pinch && !MZ.anim) S.z = 1;
-  if ((S.z || 1) < 1) { const room = (vh / S.z - vh) / 2; S.y = clamp(S.y, -room, Math.max(-room, mapFootY(L, vt, vh, S.z))); } // (zoomed out: the top of the map may come to the middle of the view (the clouds go on up there); at the foot, only as far as the painted ground)
+  if ((S.z || 1) < 1) { const room = (vh / S.z - vh) / 2, foot = Math.max(-room, mapFootY(L, vt, vh, S.z)); S.y = clamp(S.y, Math.min(S.min > 0 ? S.min + room : -room, foot), foot); } // (zoomed out: the top of the map may come to the middle of the view (the clouds go on up there), but no higher than the next shut world's clouds (S.min, its view top kept there); at the foot, only as far as the painted ground)
 }
 // 2026-12-18 (mykee on 0.8.40: "a cloudy kind of a thing ... from the second world ... when the user unlocks the gate the
 // clouds should go away"): every shut world lies under clouds (render/mapclouds.js). mapCloudFirst: the lowest shut world
@@ -18853,6 +18853,15 @@ function mapCloudFirst(L = mapLayoutNow()) {
   for (let w = 0; w < L.nw; w++) { if (envOpen(w)) m |= 1 << w; else if (!((m >> w) & 1)) { if (m !== m0) { save.wOpen = m; persist(); } return w; } }
   if (m !== m0) { save.wOpen = m; persist(); }
   return L.nw;
+}
+// 2026-12-18 (mykee: "users can't scroll past the clouds ... if the user is in world 1 they could only see the clouds until
+// world 2 ... once they unlock the second world only then they should see the clouds of world 3"): the map scrolls up only
+// until the next shut world's cloud edge is 62% down the view (its gate and board in sight below it). While the camera is
+// carried (a gate opening, the parting clouds, the world's celebration, the overview, the map's finale) there is no stop
+function mapScrollMin(L, vh, max) {
+  if (G.mapGate || G.cloudLift || G.worldWin || G.worldWinDue || G.gateMoment || G.midOpen || G.mapFin || MZ.tour) return 0;
+  const f = mapCloudFirst(L); if (f >= L.nw) return 0;
+  return clamp(MC.cloudEdge(L, f) - vh * 0.62, 0, max);
 }
 function mapCloudLift() { const C = G.cloudLift, GA = G.mapGate; if (C) return { w: C.w, k: save.calm ? 1 : clamp((G.t - C.t0) / CLOUD_T, 0, 1) }; if (GA) return { w: GA.w, k: 0 }; return { w: -1, k: 0 }; }
 function mapHideSync(L = mapLayoutNow()) { const f = mapCloudFirst(L); MS.HIDE.from = f + 1; MS.HIDE.sky = f < L.nw; MS.HIDE.cut = f < L.nw && !G.cloudLift && !G.mapGate ? MC.cloudEdge(L, f) - 80 * L.u : null; return f; } // (cut: the clouded world's land above this map y lies under the opaque cloud sea: not drawn, 2026-12-18 one layer less while the overview glides)
@@ -19026,6 +19035,7 @@ function drawLevels0() {
   ui.calm = save.calm;
   const L = mapLayoutNow(), vt = levelPageTop(), vb = A.y1, vh = vb - vt;
   S.max = Math.max(0, L.H - vh);
+  S.min = mapScrollMin(L, vh, S.max);
   let fresh = false;
   if (G.screenT < S.seenT || S.focus !== G.world + ':' + S.enter) { mapFocusWorld(G.world); S.focus = G.world + ':' + S.enter; fresh = true; } // just opened: show where the player is
   const SIDES = MSIDE.sidePlan(L); // 0.8.17: the side quests' doors and trails

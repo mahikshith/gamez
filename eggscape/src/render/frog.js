@@ -40,7 +40,7 @@ const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 // dark spots and black eyes where the rings or the backdrop are green (bramble, jungle, vines), so it never melts into them.
 const LINE0 = '#0b2012';
 let LINE = LINE0; // the skin's outline (set per draw)
-const COMMON = { pupil: '#0b1509', mouth: '#5e1426', tongue: '#ec4d70', tongueLo: '#bd2f55', tongueHi: '#ff9db4', sweat: '#a8e4ff', blush: 'rgba(255,112,136,0.55)' };
+const COMMON = { pupil: '#0b1509', mouth: '#5e1426', tongue: '#ec4d70', tongueRim: '#ac334f', tongueCrease: '#ba3956', tongueLo: '#bd2f55', tongueHi: '#ff9db4', sweat: '#a8e4ff', blush: 'rgba(255,112,136,0.55)' };
 const SKINS = {
   tree: { ...COMMON, base: '#62c94a', shade: '#3d9a42', deep: '#2a6e35', hi: '#b4f07c', belly: '#f4f8c4', bellyLo: '#d3e594', spot: '#2f7d37', flank: '#f7a63a', eye: '#ffd23a', eyeLo: '#e8961a', pad: '#f3ffb0' },
   gold: { ...COMMON, line: '#2a0f06', base: '#ffb02e', shade: '#e8761a', deep: '#b04a10', hi: '#ffe28a', belly: '#fff3d0', bellyLo: '#f0d49a', spot: '#4a1c08', flank: '#8a3010', eye: '#4a2410', eyeLo: '#2a1408', pupil: '#070302', pad: '#fff0b8' },
@@ -150,40 +150,39 @@ function tongue(ctx, root, tp, o, k) {
     const off = bow * 4 * u * (1 - u) + amp * env * Math.sin(TAU * (u * 1.4 - t * (md === 'reel' ? 7 : 5)));
     pts.push({ x: root[0] + dx * u + nx * off, y: root[1] + dy * u + ny * off });
   }
-  pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; p.nx = (b.y - a.y) / l; p.ny = -(b.x - a.x) / l; const u = i / N; p.h = (w * (1.2 - 0.25 * Math.min(1, u * 2.2)) + (u > 0.8 ? (u - 0.8) * 5 * (R * 0.9 - w) * 0.5 : 0)) / 2 * (u < 0.12 ? 0.6 + 0.4 * (u / 0.12) : 1); });
-  const shaft = () => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x + p.nx * p.h, p.y + p.ny * p.h) : ctx.moveTo(p.x + p.nx * p.h, p.y + p.ny * p.h))); for (let i = N; i >= 0; i--) ctx.lineTo(pts[i].x - pts[i].nx * pts[i].h, pts[i].y - pts[i].ny * pts[i].h); ctx.closePath(); };
-  const line = (off, from, to) => { ctx.beginPath(); for (let i = from; i <= to; i++) { const p = pts[i]; i === from ? ctx.moveTo(p.x + p.nx * p.h * off, p.y + p.ny * p.h * off) : ctx.lineTo(p.x + p.nx * p.h * off, p.y + p.ny * p.h * off); } };
-  // the shaft: the darker underside, the lit pink top, a wet streak
-  shaft(); ctx.fillStyle = C.tongueLo; ctx.fill();
-  ctx.save(); ctx.clip();
-  line(0.42, 0, N); ctx.lineCap = 'round'; ctx.lineWidth = w * 0.75; ctx.strokeStyle = C.tongue; ctx.stroke();
-  line(0.5, 1, N - 3); ctx.lineWidth = Math.max(2.4, w * 0.16); ctx.strokeStyle = C.tongueHi; ctx.stroke();
+  pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; p.nx = (b.y - a.y) / l; p.ny = -(b.x - a.x) / l; });
+  // 2026-12-18 (mykee: "use the salamander tongue but make it slim"): the salamander's tongue, a slim round tube with no ink
+  // edge (a darker rim, the pink core, a crease down its middle, a wet streak), so where it goes into the mouth nothing shows
+  // a cut; its root lies inside the mouth (the caller clips it to the open mouth, and the rest to outside the lips)
+  const path = (off, from, to) => { ctx.beginPath(); for (let i = from; i <= to; i++) { const p = pts[i], x = p.x + p.nx * off, y = p.y + p.ny * off; i === from ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } };
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  path(0, 0, N); ctx.strokeStyle = C.tongueRim; ctx.lineWidth = w; ctx.stroke();
+  ctx.strokeStyle = C.tongue; ctx.lineWidth = w * 0.8; ctx.stroke();
+  path(w * 0.06, 2, N - 2); ctx.strokeStyle = C.tongueCrease; ctx.lineWidth = Math.max(0.9, w * 0.09); ctx.stroke();
+  path(-w * 0.22, 3, N - 4); ctx.strokeStyle = C.tongueHi; ctx.lineWidth = Math.max(1.2, w * 0.13); ctx.globalAlpha = 0.85; ctx.stroke();
   ctx.restore();
-  ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.lineJoin = 'round'; line(1, 0, N); ctx.stroke(); line(-1, 0, N); ctx.stroke(); // its two edges only: the root runs on into the mouth
   // the club: its axis follows the shaft's end
   const q = pts[N], qa = pts[N - 2], ax = q.x - qa.x, ay = q.y - qa.y, al = Math.hypot(ax, ay) || 1, ang = Math.atan2(ay / al, ax / al);
   const club = (rx, ry, cx, cy) => {
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.fillStyle = C.tongueLo; ctx.fill();
-    ctx.save(); ctx.clip(); ctx.beginPath(); ctx.ellipse(-rx * 0.12, -ry * 0.22, rx * 0.98, ry * 0.9, 0, 0, TAU); ctx.fillStyle = C.tongue; ctx.fill(); ctx.restore();
-    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.fillStyle = C.tongueRim; ctx.fill(); // (the tube's own rim, no ink)
+    ctx.beginPath(); ctx.ellipse(-rx * 0.06, -ry * 0.06, rx * 0.8, ry * 0.8, 0, 0, TAU); ctx.fillStyle = C.tongue; ctx.fill();
     ctx.beginPath(); ctx.ellipse(rx * 0.1, -ry * 0.45, rx * 0.36, ry * 0.18, 0, 0, TAU); ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1; // the wet glint
     ctx.beginPath(); ctx.arc(rx * 0.45, -ry * 0.12, Math.max(1.2, ry * 0.08), 0, TAU); ctx.fillStyle = '#ffffff'; ctx.fill();
     ctx.restore();
   };
   if (md === 'slap') { // flat on the wall: a pancake across the line, two wet splats
     club(R * 0.5, R * 1.45, q.x, q.y);
-    ctx.fillStyle = C.tongueHi; ctx.strokeStyle = LINE; ctx.lineWidth = o * 0.6;
-    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.arc(q.x + nx * sd * R * 1.9 + ux * 2, q.y + ny * sd * R * 1.9 + uy * 2, R * 0.22, 0, TAU); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = C.tongueHi;
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.arc(q.x + nx * sd * R * 1.9 + ux * 2, q.y + ny * sd * R * 1.9 + uy * 2, R * 0.22, 0, TAU); ctx.fill(); }
   } else if ((md === 'stick' || md === 'reel') && k.prey) { // the pad wraps the catch: the prey, then the pad cupped round its near side
     const pr = k.pr || R, cx = q.x + ux * pr * 0.75, cy = q.y + uy * pr * 0.75;
     k.prey(ctx, cx, cy);
     const sq = md === 'stick' ? 1 : 0.85, a0 = ang + Math.PI, wr = 1.15 * sq;
     ctx.save(); ctx.translate(cx, cy);
     const cup = () => { ctx.beginPath(); ctx.arc(0, 0, pr + R * 0.45, a0 - wr, a0 + wr); ctx.arc(0, 0, pr - R * 0.25, a0 + wr, a0 - wr, true); ctx.closePath(); };
-    cup(); ctx.fillStyle = C.tongue; ctx.fill();
+    ctx.save(); cup(); ctx.lineWidth = R * 0.3; ctx.lineJoin = 'round'; ctx.strokeStyle = C.tongueRim; ctx.stroke(); ctx.restore(); cup(); ctx.fillStyle = C.tongue; ctx.fill();
     ctx.save(); cup(); ctx.clip(); ctx.beginPath(); ctx.arc(0, 0, pr - R * 0.25, 0, TAU); ctx.lineWidth = R * 0.5; ctx.strokeStyle = C.tongueLo; ctx.stroke(); ctx.restore();
-    cup(); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.lineJoin = 'round'; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, pr + R * 0.15, a0 - wr * 0.55, a0 - wr * 0.1); ctx.lineWidth = Math.max(2, R * 0.16); ctx.strokeStyle = C.tongueHi; ctx.lineCap = 'round'; ctx.stroke();
     ctx.restore();
     club(R * 0.62, R * 0.95, q.x - ux * R * 0.1, q.y - uy * R * 0.1); // the root of the pad, squashed against it
@@ -316,6 +315,20 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
     // ---- body and head, tilted up on the straight arms like a sitting frog (drawn in the body's own frame) ----
     const tilt = (0.55 - 0.27 * crouch - 0.2 * plug - 0.28 * stun) * (1 - st) + 0.08 * st;
     const rot = (x, y) => { const c = Math.cos(tilt), s = Math.sin(tilt), dx = x - PV[0], dy = y - PV[1]; return [PV[0] + dx * c + dy * s, PV[1] - dx * s + dy * c]; };
+    const irot = (x, y) => { const c = Math.cos(tilt), s = Math.sin(tilt), dx = x - PV[0], dy = y - PV[1]; return [PV[0] + dx * c - dy * s, PV[1] + dx * s + dy * c]; };
+    // the tongue (2026-12-18, mykee: "it should come from within its body or mouth"): its root lies deep in the open mouth on
+    // the line through the lips toward the tip; drawn twice, clipped: inside the mouth's dark cavity (under the jaw), then
+    // the part out past the lips (over the legs), so it slides out from between the lips
+    const me = rot(...EXIT_B);
+    let tp = tip, md = op.tmode || 'out', tRoot = null, jawO = 0;
+    if (!tp && stun > 0.3) { const q = rot(EXIT_B[0] + 13, EXIT_B[1] + 12); tp = { x: q[0], y: q[1] }; md = 'loll'; } // (hanging out of the lips, forward and down)
+    else if (!tp && lick >= 0) { // the lip-lick: the tip sweeps up over the lip and back, twice
+      const a = Math.sin(lick * TAU * 2) * 0.5 + 0.35, e = 12 + 6 * Math.sin(lick * Math.PI);
+      tp = { x: me[0] + Math.cos(a) * e * 0.9, y: me[1] - 4 - Math.sin(a) * e }; md = 'lick';
+    }
+    if (tp) { const b = irot(tp.x, tp.y); let dx = b[0] - EXIT_B[0], dy = b[1] - EXIT_B[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy = clamp(dy / l, -0.35, 0.35); const l2 = Math.hypot(dx, dy) || 1; tRoot = rot(EXIT_B[0] - (dx / l2) * 16, EXIT_B[1] - (dy / l2) * 16); }
+    const drawT = () => { const small = md === 'lick' || md === 'loll'; tongue(ctx, tRoot, tp, o, { mode: md, w: small ? 8 : 10, R: small ? 6 : 8.5, e: op.tongueE, t, burst: op.burst || 0, pr: op.preyR || 0, prey: tip && op.prey ? op.prey : null }); };
+    const toArt = () => { ctx.translate(PV[0], PV[1]); ctx.rotate(tilt); ctx.translate(-PV[0], -PV[1]); };
     ctx.save();
     ctx.translate(PV[0], PV[1]); ctx.rotate(-tilt); ctx.translate(-PV[0], -PV[1]);
     eyeAt(32, -37, 8.8, true);
@@ -383,7 +396,8 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
     } else if (mO > 0.04) {
       const jaw = (tip ? 9.5 : 6.5) * mO; // 0.8.21: wide open for the shot
       ctx.beginPath(); lipTop(); ctx.lineTo(7, -11); ctx.quadraticCurveTo(26, -9.5 + jaw * 0.7, 40, -9.5 + jaw); ctx.closePath();
-      ctx.fillStyle = C.mouth; ctx.fill();
+      ctx.fillStyle = C.mouth; ctx.fill(); jawO = jaw;
+      if (tRoot) { ctx.save(); ctx.clip(); toArt(); drawT(); ctx.restore(); } // its root, inside the mouth
       ctx.beginPath(); ctx.moveTo(7, -11); ctx.quadraticCurveTo(26, -9.5 + jaw * 0.7, 40, -9.5 + jaw); ctx.bezierCurveTo(41, -5 + jaw, 36, -1 + jaw * 0.6, 28, -1.5); ctx.lineTo(8, -2); ctx.closePath();
       ctx.fillStyle = C.belly; ctx.fill(); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
       ctx.beginPath(); lipTop(); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();
@@ -417,18 +431,11 @@ export function drawFrog(ctx, x, y, s, t = 0, op = {}) {
     plump(ctx, fs, fe, 7, 5.8, o, C.base, C.shade, C.hi);
     plump(ctx, fe, fw, 5.8, 5, o, C.base, C.shade, null);
     toes(ctx, ft[0] - 1, ft[1] - 1, 3, 7, 3.6, 3.1, o, 0.42);
-    // 0.8.21 the tongue leaves the FRONT of the mouth (the lips), never the throat
-    const me = rot(...EXIT_B), mx = rot(EXIT_B[0] - 7, EXIT_B[1] + 1.5);
-    let tp = tip, md = op.tmode || 'out';
-    if (!tp && stun > 0.3) { tp = { x: me[0] + 8, y: Math.min(-3, me[1] + 30) }; md = 'loll'; }
-    else if (!tp && lick >= 0) { // the lip-lick: the club sweeps up over the lip and back, twice
-      const a = Math.sin(lick * TAU * 2) * 0.5 + 0.35, e = 12 + 6 * Math.sin(lick * Math.PI);
-      tp = { x: me[0] + Math.cos(a) * e * 0.9, y: me[1] - 4 - Math.sin(a) * e }; md = 'lick';
-    }
-    if (tp) {
-      const small = md === 'lick' || md === 'loll';
-      tongue(ctx, mx, tp, o, { mode: md, w: small ? 13 : 18, R: small ? 8 : 15, e: op.tongueE, t, burst: op.burst || 0, pr: op.preyR || 0, prey: tip && op.prey ? op.prey : null });
-      if (md !== 'lick') { // 2026-12-18 (mykee: "the tongue is not attached"): drawn after the legs, the upper lip back over its root
+    if (tRoot) { // out past the lips: everything in front of the open mouth's front edge, the upper lip then back over it
+      ctx.save(); ctx.translate(PV[0], PV[1]); ctx.rotate(-tilt); ctx.translate(-PV[0], -PV[1]);
+      ctx.beginPath(); ctx.moveTo(43.5, -400); ctx.lineTo(43.5, -18.5); ctx.lineTo(40, -9.5 + jawO); ctx.lineTo(40, 400); ctx.lineTo(4000, 400); ctx.lineTo(4000, -400); ctx.closePath(); ctx.clip();
+      toArt(); drawT(); ctx.restore();
+      if (md !== 'lick') {
         ctx.save(); ctx.translate(PV[0], PV[1]); ctx.rotate(-tilt); ctx.translate(-PV[0], -PV[1]);
         ctx.beginPath(); ctx.moveTo(46, -22); ctx.lineTo(45, -18.5); ctx.quadraticCurveTo(28, -13.5, 8, -15); ctx.lineTo(8, -22); ctx.closePath(); ctx.fillStyle = C.base; ctx.fill();
         ctx.beginPath(); ctx.moveTo(43.5, -18.5); ctx.quadraticCurveTo(28, -13.5, 8, -15); ctx.lineWidth = o; ctx.strokeStyle = LINE; ctx.stroke();

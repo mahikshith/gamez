@@ -137,10 +137,13 @@ export function drawCloudCover(ctx, L, sy, vt, vb, t, calm, first, liftW = -1, l
   if (first < 0 || first >= L.nw) { if (liftW < 0) return; }
   const u = L.u, X0 = Math.max(L.x0, vx0 - 8 * u), X1 = Math.min(L.x1, vx1 + 8 * u), cx = (L.x0 + L.x1) / 2, s = Math.min(2, DPR) * u * 0.75;
   const lo = liftW >= 0 ? liftW : first, tt = calm ? 0 : t;
-  for (let w = lo; w < L.nw; w++) { // (nearest world first: each world's front billows then hang over the top of the sheet below
+  // only the next shut world's clouds show, its sheet running on up past the map's top (2026-12-18 mykee: world 3's clouds
+  // only once world 2 is open); while a world's clouds part, the next world's sheet waits behind them
+  const hi = Math.min(L.nw - 1, Math.max(first, liftW >= 0 ? liftW + 1 : first));
+  for (let w = lo; w <= hi; w++) { // (nearest world first: each world's front billows then hang over the top of the sheet below
     // them, so no straight seam shows where one world's clouds meet the next; 2026-12-18)
     if (w < first && w !== liftW) continue;
-    const E = cloudEdge(L, w) - sy, top = w === L.nw - 1 ? Math.min(vt, -sy) - 40 * u : cloudEdge(L, w + 1) - sy - 150 * u; // (each world's body fades in over the edge of the one above)
+    const E = cloudEdge(L, w) - sy, top = w === hi ? Math.min(vt, -sy) - 40 * u : cloudEdge(L, w + 1) - sy - 150 * u; // (each world's body fades in over the edge of the one above)
     const fy = E - (FB + 66) * u; // the front's top (its billows' undersides reach the edge): the body runs from here up
     if (E + 30 * u < vt || top > vb) continue;
     const parting = w === liftW, k = parting ? clamp(lift, 0, 1) : 0, layerA = 1 - ss(k / 0.62), fade = 1, bodyA = 1; // (parting: the whole sheet, painted whole into one layer, thins away in place while round banks roll out to both sides: partBurst)
@@ -153,13 +156,13 @@ export function drawCloudCover(ctx, L, sy, vt, vb, t, calm, first, liftW = -1, l
     if (bs && bb > bt && bodyA > 0.01) {
       ctx.globalAlpha = bodyA;
       const under = !!seaSprite(w, s); // (the sea is opaque and covers the body below its fade: the strip is drawn only without it)
-      if (w !== L.nw - 1) { const fz = Math.min(150 * u, bb - top), g = ctx.createLinearGradient(0, top, 0, top + fz); const T = tone(w); g.addColorStop(0, T.deep + '00'); g.addColorStop(1, T.deep); ctx.fillStyle = g; ctx.fillRect(X0, Math.max(top, vt - 4 * u), X1 - X0, Math.max(0, top + fz - Math.max(top, vt - 4 * u))); if (!under) ctx.drawImage(bs, 0, 0, 2, 128, X0, top + fz, X1 - X0, Math.max(1, bb - top - fz)); }
+      if (w !== hi) { const fz = Math.min(150 * u, bb - top), g = ctx.createLinearGradient(0, top, 0, top + fz); const T = tone(w); g.addColorStop(0, T.deep + '00'); g.addColorStop(1, T.deep); ctx.fillStyle = g; ctx.fillRect(X0, Math.max(top, vt - 4 * u), X1 - X0, Math.max(0, top + fz - Math.max(top, vt - 4 * u))); if (!under) ctx.drawImage(bs, 0, 0, 2, 128, X0, top + fz, X1 - X0, Math.max(1, bb - top - fz)); }
       else if (!under) ctx.drawImage(bs, 0, 0, 2, 128, X0, bt, X1 - X0, bb - bt);
     }
     // the cloud sea over the body, drifting slowly (from its very top: the world above's billows hang over it, no strip between); parting, its tiles slide out to their sides
     const sea = seaSprite(w, s);
     if (sea && bodyA > 0.01) {
-      const tw = SW * u, th = SH * u, y0 = Math.max(w === L.nw - 1 ? bt : top, vt - th), y1 = fy + (FB - 10) * u, ox = ((tt * 3 * u) % tw + tw) % tw;
+      const tw = SW * u, th = SH * u, y0 = Math.max(w === hi ? bt : top, vt - th), y1 = fy + (FB - 10) * u, ox = ((tt * 3 * u) % tw + tw) % tw;
       if (y1 > y0) {
         // far from its edge the sea takes on the world's colour (depth): there the pre-tinted tile, near the edge the plain one
         // under a gradient into that colour; each part clipped to its own rows, so nothing is painted twice

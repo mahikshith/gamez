@@ -18,7 +18,10 @@ for (const [W, H, tag] of [[390, 844, 'phone'], [1024, 768, 'tablet']]) {
   await open(40);
   ok(await ev(() => { const L = __egg.G.mapL; return L.TOP > L.BH * 1.2 && L.TOP < L.H; }), pre + 'above World 10 the map goes on (the beyond is over a screen tall)');
   await ev(() => { __egg.G.mscroll.y = 0; F(40); }); // (as a long drag up would leave it)
-  ok(await ev(() => __egg.G.mscroll.y < 5 && HAS('map:beyond') && !__egg.G.mapFin), pre + 'it scrolls up into the clouds; no finale before the end');
+  // 2026-12-18 (mykee: "users can't scroll past the clouds of the current level"): with worlds still shut it stops at the next one's clouds
+  ok(await ev(() => { const S = __egg.G.mscroll; return S.min > 0 && S.y >= S.min - 1 && !HAS('map:beyond') && !__egg.G.mapFin; }), pre + 'a world still shut: the map stops at its clouds, nothing past them; no finale');
+  await open(110); await ev(() => { __egg.G.mscroll.y = 0; F(40); }); // every world open, the last level not won yet
+  ok(await ev(() => __egg.G.mscroll.y < 5 && HAS('map:beyond') && !__egg.G.mapFin), pre + 'every world open: it scrolls up into the clouds; no finale before the end');
   ok(await ev(() => __egg.ui.rects.some((q) => q.tag === 'levels:title') && __egg.ui.texts !== null), pre + 'the header still names a world up there');
   await ev(() => { __egg.press('map:beyond'); F(5); });
   ok(await ev(() => !__egg.G.mapFin && !!(__egg.G.toast || (__egg.G.toasts || []).length)), pre + 'a tap in the clouds before the end: a word that more is up here, no finale');
