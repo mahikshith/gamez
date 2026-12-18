@@ -23,7 +23,7 @@
 // shell consumes or acknowledges a purchase only after that call returned true (so a crash mid-way never loses one).
 // Payers (any purchase) and No Ads owners get no interstitials; rewarded ads stay their choice.
 import portal from './sdk/portal.js';
-import { IAP, grantIap, usdHint, SKIP_PRICE } from './economy.js';
+import { IAP, grantIap, usdHint, SKIP_PRICE, PRICE_WAIT, usLocale, priceGap } from './economy.js';
 import { WORLD_N, firstOf, sizeOf, ROAD_N } from './road.js';
 import * as GD from './guard.js'; // 0.8.17: refunds take the unlock back (the store's own record decides)
 
@@ -84,7 +84,8 @@ const breakPoints = () => { const at = [7]; for (let w = 0; w < WORLD_N; w++) { 
 // on every part of the road (was every 2), the same 100 s floor, the same fixed points, caps and rules.
 export const INTER = { on: true, from: 5, at: breakPoints(), bonusEvery: 0, bonusLead: 5, gapS: 100, levels: 3, perDay: 30, perSession: 10, sessionGapS: 1800, afterVideoS: 60, early: { below: 20, levels: 3, gapS: 100 }, late: { from: 60, gapS: 90 }, whale: 3, whaleGapS: 360, coopGapS: 120, bonus: { gapS: 240, levels: 3 } };
 
-const st = { busy: false, lastInter: Date.now(), sinceInter: 0, sessN: 0, lastEnd: Date.now(), lastVideo: 0, lastBonus: 0, sinceBonus: 0, prices: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
+const locale = () => { try { return (typeof navigator !== 'undefined' && (navigator.language || (navigator.languages || [])[0])) || 'en-US'; } catch (_) { return 'en-US'; } };
+const st = { busy: false, lastInter: Date.now(), sinceInter: 0, sessN: 0, lastEnd: Date.now(), lastVideo: 0, lastBonus: 0, sinceBonus: 0, prices: {}, amt: {}, fails: {}, seq: 0, pending: new Map(), adWait: new Set(), childSafe: false };
 let save = null, persist = () => {}, onGrant = () => {}, onRevoke = () => {};
 
 // the Android shell answers through these globals: window.__eggAd(id, ok), window.__eggBuy(id, ok, state),
@@ -96,7 +97,7 @@ function bridge() { try { return APP && typeof window !== 'undefined' && window.
 // comes back, its coins and boosts are not paid twice (the token list went with the old save)
 function grant(sku, token, again) {
   if (!save || !save.wallet || !IAP[sku]) return false;
-  const before = save.wallet, r = grantIap(before, sku, again === true && IAP[sku].type === 'once' ? '' : token, Date.now());
+  const before = save.wallet, r = grantIap(before, sku, again === true && IAP[sku].type === 'once' ? '' : token, Date.now(), again === true ? null : st.amt[sku] || null); // (2026-12-18: the amount he paid, in his store's currency)
   const g = GD.onGrant(save.guard, sku, token, before, r.wallet, r.granted, Date.now()); // remembered with its token (src/guard.js)
   save.wallet = g.wallet; save.guard = g.guard;
   persist();
@@ -109,7 +110,7 @@ if (typeof window !== 'undefined') {
   window.__eggGrant = (sku, token, again) => grant(String(sku || ''), String(token || ''), again === true);
   // older shells only report Premium ownership (no token): the entitlement is applied, nothing is paid twice
   window.__eggOwned = (sku, on) => { if (on && sku === PREMIUM_SKU) grant(PREMIUM_SKU, ''); };
-  window.__eggPrice = (sku, price) => { if (IAP[sku] && price) st.prices[sku] = String(price); };
+  window.__eggPrice = (sku, price, micros, cur) => { if (IAP[sku] && price) { st.prices[sku] = String(price); if (Number(micros) > 0 && /^[A-Z]{3}$/.test(String(cur || ''))) st.amt[sku] = { m: Number(micros), cur: String(cur), f: String(price) }; } };
   // 0.8.17: the one-time products the store lists for this account, after a SUCCESSFUL query only (Monetization.java
   // restore). A purchase it stops listing is taken back after two such checks an hour apart (src/guard.js).
   window.__eggStore = (json) => {
@@ -185,7 +186,15 @@ export const ads = {
   // the app can take real money right now (the Android bridge is there)
   get canBuy() { const b = bridge(); return !!(b && typeof b.buy === 'function'); },
   // the localized price from Google once it arrived, else the USD hint from the table
-  price(sku) { return st.prices[sku] || usdHint(sku); },
+  // (2026-12-18: outside the US a neutral mark until then: prices differ by country)
+  price(sku) { return st.prices[sku] || (usLocale(locale()) ? usdHint(sku) : PRICE_WAIT); },
+  // "Only X more" from sku a up to b: the two store prices' gap in the store's currency; in the US before the store
+  // answered, the table's dollars; else null (the caller says it without a number)
+  priceGap(a, b) {
+    if (st.amt[a] && st.amt[b]) return priceGap(st.amt[a], st.amt[b], locale());
+    if (st.prices[a] || st.prices[b] || !usLocale(locale()) || !IAP[a] || !IAP[b] || !(IAP[b].usd > IAP[a].usd)) return null;
+    return '$' + Math.round((IAP[b].usd - IAP[a].usd) * 100) / 100;
+  },
   get payer() { return !!(save && save.wallet && (save.wallet.payer || save.wallet.noInter)); },
   // child-safe ads (the age gate in offers.js): ad requests are tagged child-directed from now on
   setChildSafe(on) {

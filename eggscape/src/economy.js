@@ -205,6 +205,7 @@ export function sanitizeWallet(w) {
   out.noInter = !!w.noInter;
   out.payer = !!w.payer;
   out.spend = Math.max(0, Math.round((Number(w.spend) || 0) * 100) / 100);
+  out.paid = Object.fromEntries(Object.entries(w.paid && typeof w.paid === 'object' ? w.paid : {}).filter(([k, v]) => /^[A-Z]{3}$/.test(k) && Number(v) > 0).map(([k, v]) => [k, Math.round(Number(v) * 100) / 100]));
   out.lastBuyAt = Math.max(0, Number(w.lastBuyAt) || 0);
   out.starter = !!w.starter;
   out.season = HEN_SKINS[w.season] ? w.season : '';
@@ -712,6 +713,17 @@ export const IAP = {
 export const COIN_PACKS = ['coins_250', 'coins_850', 'coins_3300']; // (2026-12-09: three, nothing above $3.99)
 export const BUNDLES = ['starter_nest', 'eggscape_premium', 'eggscape_collector']; // the shop's good / better / best
 export const usdHint = (sku) => (IAP[sku] ? '$' + IAP[sku].usd.toFixed(2) : '');
+// 2026-12-18 regional prices (mykee picked about a third of the US price in India, Vietnam and similar markets): until the
+// store's own price arrives, a player outside the US sees a neutral mark, never a dollar price that is not his
+export const PRICE_WAIT = '· · ·';
+export const usLocale = (loc) => /[-_]US$/i.test(String(loc || '')) || /^en$/i.test(String(loc || ''));
+// "Only X more": the gap between two store prices in the store's own currency (micros from Play), formatted like its
+// prices (no decimals where the store shows none); null when the two are not known in one currency
+export function priceGap(a, b, loc) {
+  if (!a || !b || !a.cur || a.cur !== b.cur || !(b.m > a.m)) return null;
+  const v = (b.m - a.m) / 1e6, whole = a.f ? !/[.,]\d{1,2}(?!\d)/.test(a.f.replace(/\s/g, '')) : false;
+  try { return new Intl.NumberFormat(loc || undefined, { style: 'currency', currency: a.cur, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(v); } catch (_) { return null; }
+}
 
 // What a bundle holds, counted from the tables (the shop's content strip and its badges): coins, charges, boosts each,
 // ally tickets, the hen, the eggs, the chicks, and the premium perks (no videos, every level, a charge a day)
@@ -740,15 +752,19 @@ export const COIN_RATE = IAP.coins_250.coins / IAP.coins_250.usd;
 // the shop's coins, turned into dollars at the BEST coin pack's rate (the cheapest way to buy those coins), against the
 // pack's real price. Honest by construction: the player could really buy it all that way, only dearer.
 export const BEST_COIN_RATE = Math.max(...['coins_250', 'coins_850', 'coins_3300'].map((k) => IAP[k].coins / IAP[k].usd));
-export function bundleSave(sku) {
+// px(sku): a price ladder (default the US table). 2026-12-18: tools/test-regional.mjs runs the badges on every country's
+// ladder (src/data/regional-prices.js) and checks the shop's US-worked badges never claim more than his own prices give
+const USD = (k) => IAP[k].usd;
+export function bundleSave(sku, px = USD) {
   const P = IAP[sku], v = bundleValue(sku);
   if (!P || !v) return 0;
-  return Math.max(0, Math.floor(100 * (1 - P.usd / (v / BEST_COIN_RATE))));
+  const best = px === USD ? BEST_COIN_RATE : Math.max(...['coins_250', 'coins_850', 'coins_3300'].map((k) => IAP[k].coins / px(k)));
+  return Math.max(0, Math.floor(100 * (1 - px(sku) / (v / best))));
 }
-export function bundleTimes(sku) {
+export function bundleTimes(sku, px = USD) {
   const P = IAP[sku];
   if (!P || P.bank || COIN_PACKS.includes(sku)) return 0;
-  return Math.floor(bundleValue(sku) / (P.usd * COIN_RATE));
+  return Math.floor(bundleValue(sku) / (px(sku) * (IAP.coins_250.coins / px('coins_250'))));
 }
 
 // Can this product be bought right now? (one-time products already owned, the bank before it is full enough)
@@ -788,7 +804,7 @@ function addBoosts(w, n) {
 // nothing again. Non-consumables also carry an entitlement (No Ads, the chicks, a skin) that is (re)applied every time
 // their purchase is reported, with or without a new token; that is what restore() relies on after a reinstall.
 // Consumables are paid only against a new token. Returns { wallet, granted } (granted: coins and items were paid now).
-export function grantIap(wallet, sku, token, now = 0) {
+export function grantIap(wallet, sku, token, now = 0, paid = null) {
   const P = IAP[sku], w = sanitizeWallet(wallet);
   if (!P) return { wallet: w, granted: false };
   const tok = typeof token === 'string' ? token : '';
@@ -814,7 +830,10 @@ export function grantIap(wallet, sku, token, now = 0) {
   if (P.premium && !P.collector) w.henSkin = 'golden';
   w.tokens = [...w.tokens, tok].slice(-MAX_TOKENS);
   w.payer = true;
-  w.spend = Math.round((w.spend + P.usd) * 100) / 100;
+  // 2026-12-18: what he really paid (the store's amount and currency): w.paid per currency; w.spend counts US dollars
+  // actually paid (the table's dollar price only when the store sent no amount: an older shell)
+  if (paid && paid.cur && paid.m > 0) { const v = Math.round(paid.m / 1e4) / 100; w.paid = { ...(w.paid || {}), [paid.cur]: Math.round((((w.paid || {})[paid.cur] || 0) + v) * 100) / 100 }; if (paid.cur === 'USD') w.spend = Math.round((w.spend + v) * 100) / 100; }
+  else w.spend = Math.round((w.spend + P.usd) * 100) / 100;
   w.lastBuyAt = now || w.lastBuyAt;
   return { wallet: w, granted: true };
 }

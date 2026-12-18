@@ -356,7 +356,8 @@ public class Monetization {
             for (ProductDetails d : details) {
                 synchronized (products) { products.put(d.getProductId(), d); }
                 ProductDetails.OneTimePurchaseOfferDetails o = d.getOneTimePurchaseOfferDetails();
-                if (o != null) js("window.__eggPrice&&window.__eggPrice(" + q(d.getProductId()) + "," + q(o.getFormattedPrice()) + ")");
+                // 2026-12-18 regional prices: the amount (micros) and the currency too, for the "Only X more" lines and the spend log
+                if (o != null) js("window.__eggPrice&&window.__eggPrice(" + q(d.getProductId()) + "," + q(o.getFormattedPrice()) + "," + o.getPriceAmountMicros() + "," + q(o.getPriceCurrencyCode()) + ")");
             }
             if (!details.isEmpty()) restore(); // the products are known now: the store's list can be sent (sendOwned)
         });

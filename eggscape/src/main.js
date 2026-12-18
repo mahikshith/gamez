@@ -3469,7 +3469,7 @@ function shopBrain() {
 }
 // forYou ([{ key, why }], the FOR YOU row), hero (a bundle sku) and order ([sku, ...], the BUNDLES row): the Brain's plan. balHold: the balance shown while a purchase reveal's coins fly.
 const XMAS_KEYS = ['set:winter', 'hen:santa', 'hen:reindeer', 'hen:elf', 'skin:bauble', 'skin:candy', 'skin:frosty', 'hen:snowy', 'hen:cocoa'];
-const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) }, sale: earlyDays() ? null : saleToday(), missed: earlyDays() ? [] : DR.endedKeys(save), // (2026-12-04: the day's sale leads Featured; a try he let end glows in its slot)
+const storeState = () => ({ xmas: xmasOn() ? XMAS_KEYS : null, now: CK.now(), wallet: save.wallet, t: G.t, flash: G.storeFlash ? { id: G.storeFlash.id, t: G.t - G.storeFlash.t0 } : null, price: (sku) => ads.price(sku), gap: (a, b) => ads.priceGap(a, b), reach: strikeReach(), money: ads.moneyShop && !earlyDays(), early: earlyDays(), dailyOpen: save.wallet.daily === today(), dailyIn: chestInText(), day: today(), trial: { skin: DR.trialSkin(save), hen: DR.trialHen(save) }, sale: earlyDays() ? null : saleToday(), missed: earlyDays() ? [] : DR.endedKeys(save), // (2026-12-04: the day's sale leads Featured; a try he let end glows in its slot)
  
   ...shopBrain(), goal: (goalNow() || {}).key || null, goalFrac: goalNow() ? purse.shown() / goalNow().price : null, goals: !earlyDays(), balHold: purse.held() ?? (G.got && G.got.coins0 != null && !G.got.flown ? G.got.coins0 : null) });
 // popups and sheets over any screen; while one shows only its own buttons take taps
@@ -5067,8 +5067,8 @@ function payUpsell(sku) {
   if (dc > 0) what.push(dc + (A.chicks.length ? ' rare chicks' : ' power chicks'));
   if (dh > 0 && what.length < 3) what.push(dh + ' more outfits');
   if (de > 0 && what.length < 3) what.push(de + ' more eggs');
-  const pa = String(ads.price(sku)), pb = String(ads.price(nx)), d = Math.round((E.IAP[nx].usd - E.IAP[sku].usd) * 100) / 100;
-  const head = pa.startsWith('$') && pb.startsWith('$') ? 'Only $' + d + ' more' : 'One step up';
+  const gap = ads.priceGap(sku, nx); // (2026-12-18: the two store prices' gap in his currency, not the US table)
+  const head = gap ? 'Only ' + gap + ' more' : 'One step up';
   return { sku: nx, head, name: E.IAP[nx].name, line: what.join(', ').replace(/^./, (c) => c.toUpperCase()) };
 }
 function payUpStrip(U, x, y, w, h, s, age) {
@@ -5096,11 +5096,11 @@ const PAY_DECOY = { coins_250: 'starter_nest', coins_850: PREMIUM_SKU, coins_330
 const PAY_DECOY_COINS = { coins_250: 'coins_3300', coins_850: 'coins_3300' };
 function payDecoy(sku) {
   const P = E.IAP[sku]; if (!P || !E.COIN_PACKS.includes(sku)) return null;
-  const pa = String(ads.price(sku)), $ = (v) => '$' + (Math.round(v * 100) / 100);
+  const pa = String(ads.price(sku));
   const nx = PAY_DECOY[sku];
   if (nx && E.IAP[nx] && E.iapAvailable(save.wallet, nx)) {
-    const B = E.bundleParts(nx), pb = String(ads.price(nx)), d = E.IAP[nx].usd - P.usd, same = pa === pb || Math.abs(d) < 0.005;
-    const head = same ? 'Same ' + pa + ', far more' : pa.startsWith('$') && pb.startsWith('$') ? 'Only ' + $(d) + ' more' : 'Far more';
+    const B = E.bundleParts(nx), pb = String(ads.price(nx)), gap = ads.priceGap(sku, nx), same = pb !== E.PRICE_WAIT && (pa === pb || Math.abs(E.IAP[nx].usd - P.usd) < 0.005);
+    const head = same ? 'Same ' + pa + ', far more' : gap ? 'Only ' + gap + ' more' : 'Far more';
     const l1 = B.coins >= P.coins ? 'The same ' + payNum(P.coins) + ' coins, plus:' : B.premium ? 'No ad breaks, every level open' : payNum(B.coins) + ' coins, plus:';
     const extra = [];
     if (B.chicks.length) extra.push(B.chicks.length + ' power chicks');
@@ -5112,8 +5112,8 @@ function payDecoy(sku) {
   }
   const up = PAY_DECOY_COINS[sku], U = up && E.IAP[up];
   if (!U || !E.iapAvailable(save.wallet, up)) return null;
-  const k = Math.floor((U.coins / P.coins) * 10) / 10, pb = String(ads.price(up));
-  return { sku: up, head: pa.startsWith('$') && pb.startsWith('$') ? 'Only ' + $(U.usd - P.usd) + ' more' : 'One step up', name: U.name, l1: k + 'x the coins: ' + payNum(U.coins), l2: 'The most coins for each dollar', times: 0, art: up };
+  const k = Math.floor((U.coins / P.coins) * 10) / 10, gap = ads.priceGap(sku, up);
+  return { sku: up, head: gap ? 'Only ' + gap + ' more' : 'One step up', name: U.name, l1: k + 'x the coins: ' + payNum(U.coins), l2: 'The most coins for each dollar', times: 0, art: up };
 }
 function payDecoyCard(D, x, y, w, h, s) {
   const t = G.t, calm = save.calm, beat = calm ? 0 : Math.max(0, Math.sin((t % 1.3) / 1.3 * Math.PI * 2 * 2)) * (((t % 1.3) < 0.65) ? 1 : 0); // (a lub-dub, the Compare column's heartbeat)
@@ -5644,8 +5644,8 @@ function drawStepUp() {
   dim(0.55);
   const A = E.bundleParts(PREMIUM_SKU), B = E.bundleParts('eggscape_collector');
   const dh = B.hens.length - A.hens.length, de = B.eggs.length - A.eggs.length, dc = B.chicks.length - A.chicks.length, dco = B.coins - A.coins;
-  const pa = ads.price(PREMIUM_SKU), pb = ads.price('eggscape_collector'), usd = String(pa).startsWith('$') && String(pb).startsWith('$');
-  const diff = usd ? '$' + Math.round((E.IAP.eggscape_collector.usd - E.IAP[PREMIUM_SKU].usd) * 100) / 100 : 'a little';
+  const pa = ads.price(PREMIUM_SKU), pb = ads.price('eggscape_collector');
+  const diff = ads.priceGap(PREMIUM_SKU, 'eggscape_collector') || 'a little';
   stackCard('One step more?', (s, iw) => [
     { h: 200 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 200 * s) => { // the two packs, each with its name and price under it
       const age = save.calm ? 9 : G.t - G.stepUp.t0;

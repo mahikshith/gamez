@@ -2173,9 +2173,8 @@ function featUpLine(st, owned) {
   const what = [dh > 0 && dh + ' more outfits', de > 0 && de + ' more eggs', dc > 0 && dc + ' rare chicks'].filter(Boolean);
   const list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what[what.length - 1] : what[0] || '';
   if (owned) return 'Adds to your Golden Pass: ' + list;
-  const pa = String(st.price(PREMIUM)), pb = String(st.price('eggscape_collector'));
-  const d = IAP.eggscape_collector.usd - IAP[PREMIUM].usd;
-  return (pa.startsWith('$') && pb.startsWith('$') ? 'Only $' + (Math.round(d * 100) / 100).toString() + ' more than the Golden Pass: ' : 'One step up from the Golden Pass: ') + list;
+  const gap = st.gap ? st.gap(PREMIUM, 'eggscape_collector') : null; // (2026-12-18: in his store's currency; a bare "$" no more)
+  return (gap ? 'Only ' + gap + ' more than the Golden Pass: ' : 'One step up from the Golden Pass: ') + list;
 }
 function featCheck(ctx, x, y, r) {
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = '#2fa84a'; ctx.fill();
@@ -2561,7 +2560,7 @@ function drawStore1(ui, ctx, W, H, state) {
   const money = state.money !== false, TABS = money ? STORE_TABS : WEB_TABS;
   const tab = TABS.some(([id]) => id === state.tab) ? state.tab : 'deals';
   if (state.car) state.car.rectX = null; // (set again by whatever carousel this frame draws)
-  const st = { wallet, t, flash, now: state.now || Date.now(), price: state.price || usdHint, reach: state.reach || 1, money, trial: state.trial, day: state.day || '', missed: state.missed || [] };
+  const st = { wallet, t, flash, now: state.now || Date.now(), price: state.price || usdHint, gap: state.gap || null, reach: state.reach || 1, money, trial: state.trial, day: state.day || '', missed: state.missed || [] };
   st.deal = st.day ? dailyDeal(wallet, st.day) : null; // TODAY'S DEAL: its card, and the same price on the item's own tile
   // the room paints edge to edge (W x H); everything in it lays out in the safe rect (state.area, else the whole screen)
   const AR = state.area || { x: 0, y: 0, w: W, h: H }, OX = AR.x, OY = AR.y, AW = AR.w, AH = AR.h;
