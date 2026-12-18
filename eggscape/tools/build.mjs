@@ -93,8 +93,8 @@ function escapeInline(js) {
 
 function writeCredits(dir) {
   writeFileSync(join(dir, 'CREDITS.txt'),
-`Eggscape
-========
+`Okey Yolkey
+===========
 Game code, art and audio: original (art drawn in code, audio synthesized with WebAudio).
 
 Third-party:
@@ -133,7 +133,7 @@ async function buildOne(label, portal, { minify, sourcemap, zip }) {
   writeCredits(dir);
   let zipSize = 0;
   if (zip) {
-    const zp = join(ROOT, 'dist', `eggscape-${label}.zip`);
+    const zp = join(ROOT, 'dist', `okeyyolkey-${label}.zip`);
     zipFiles(dir, ['index.html', 'CREDITS.txt', 'LICENSE-font.txt'].filter((f) => existsSync(join(dir, f))), zp);
     zipSize = statSync(zp).size;
   }

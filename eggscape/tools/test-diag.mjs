@@ -42,5 +42,5 @@ ok(typeof mem['eggscape.diag.v1'] === 'string' && mem['eggscape.diag.v1'].split(
 for (let i = 0; i < 9000; i++) run('play', 121, 16.7);
 ok(diag.stats().kb <= 400 && diag.lines().length > 1000, `it stays under its size limit (${diag.stats().kb} KB, ${diag.lines().length} lines)`);
 const t = diag.text();
-ok(t.startsWith('Eggscape speed log test') && JSON.parse(t.split('\n')[2]).gpu === 'Mali-G52' && t.split('\n').slice(2).filter(Boolean).every((l) => { try { JSON.parse(l); return true; } catch (_) { return false; } }), 'the shared file is a header, the phone (even after hours of play), then one JSON object per line');
+ok(t.startsWith('Okey Yolkey speed log test') && JSON.parse(t.split('\n')[2]).gpu === 'Mali-G52' && t.split('\n').slice(2).filter(Boolean).every((l) => { try { JSON.parse(l); return true; } catch (_) { return false; } }), 'the shared file is a header, the phone (even after hours of play), then one JSON object per line');
 console.log(fails ? `\n${fails} FAILED` : '\nall speed log checks pass'); process.exit(fails ? 1 : 0);

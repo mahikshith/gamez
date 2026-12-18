@@ -12,7 +12,7 @@ const int = (v) => Math.max(0, Math.floor(Number(v) || 0));
 
 export function parseLog(text) {
   let note = null, version = '';
-  const head = /Eggscape speed log (\S+)/.exec(text); if (head) version = head[1];
+  const head = /(?:Eggscape|Okey Yolkey) speed log (\S+)/.exec(text); if (head) version = head[1];
   for (const line of String(text).split('\n')) {
     if (line[0] !== '{' || line.indexOf('"note"') < 0 || (line.indexOf('"tal"') < 0 && line.indexOf('"tries"') < 0)) continue;
     let o; try { o = JSON.parse(line); } catch (_) { continue; }

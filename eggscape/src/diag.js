@@ -163,14 +163,14 @@ export const diag = {
   lines() { return D.lines.slice(); },
   text() {
     const st = diag.stats();
-    return ['Eggscape speed log ' + ((D.env && D.env.version) || '') + ' / ' + new Date().toISOString(), `${st.levels} levels, ${st.lines} lines. One JSON object per line; the kinds are explained at the top of src/diag.js.`, D.dev || '{"k":"dev"}'].join('\n') + '\n' + D.lines.join('\n') + '\n';
+    return ['Okey Yolkey speed log ' + ((D.env && D.env.version) || '') + ' / ' + new Date().toISOString(), `${st.levels} levels, ${st.lines} lines. One JSON object per line; the kinds are explained at the top of src/diag.js.`, D.dev || '{"k":"dev"}'].join('\n') + '\n' + D.lines.join('\n') + '\n';
   },
   // hands the log to the person: Android's share sheet in the app, the browser's share or a download on the web.
   // -> 'app' | 'share' | 'download' | '' (nothing worked)
   share() {
     if (D.L) { const w = winLine('w'); if (w) push(w); resetWin(); }
     save(true);
-    const text = diag.text(), name = 'eggscape-log-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt';
+    const text = diag.text(), name = 'okeyyolkey-log-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt';
     try { const b = typeof window !== 'undefined' && window.EggApp; if (b && typeof b.shareLog === 'function') { b.shareLog(name, text); return 'app'; } } catch (_) { /* fall through */ }
     try {
       if (typeof File !== 'undefined' && navigator.canShare) { const f = new File([text], name, { type: 'text/plain' }); if (navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: name }).catch(() => {}); return 'share'; } }

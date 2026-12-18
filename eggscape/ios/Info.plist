@@ -9,7 +9,7 @@
 	<string>47</string>
 	<!-- merged over xtool's defaults (bundle ID, version, executable) -->
 	<key>CFBundleDisplayName</key>
-	<string>Eggscape</string>
+	<string>Okey Yolkey</string>
 	<key>UIStatusBarHidden</key>
 	<true/>
 	<key>UIRequiresFullScreen</key>

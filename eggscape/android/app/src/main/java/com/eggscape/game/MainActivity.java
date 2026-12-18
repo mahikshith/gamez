@@ -343,10 +343,10 @@ public class MainActivity extends Activity {
             if (uri != null) {
                 send.setType("image/png");
                 send.putExtra(Intent.EXTRA_STREAM, uri);
-                send.setClipData(android.content.ClipData.newRawUri("Eggscape", uri));
+                send.setClipData(android.content.ClipData.newRawUri("Okey Yolkey", uri));
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } else send.setType("text/plain");
-            startActivity(Intent.createChooser(send, "Share Eggscape"));
+            startActivity(Intent.createChooser(send, "Share Okey Yolkey"));
         } catch (Throwable e) {
             Toast.makeText(this, "Could not open sharing", Toast.LENGTH_SHORT).show();
         }
@@ -358,11 +358,11 @@ public class MainActivity extends Activity {
             if (text == null) text = "";
             if (text.length() > 2000000) text = text.substring(text.length() - 2000000);
             Uri uri = null;
-            if (Build.VERSION.SDK_INT >= 29) { // our own file in Downloads/Eggscape: no permission needed, and the tester can find it again
+            if (Build.VERSION.SDK_INT >= 29) { // our own file in Downloads/OkeyYolkey: no permission needed, and the tester can find it again
                 android.content.ContentValues cv = new android.content.ContentValues();
                 cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
                 cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Eggscape");
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/OkeyYolkey");
                 uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri != null) {
                     java.io.OutputStream os = getContentResolver().openOutputStream(uri);
@@ -380,8 +380,8 @@ public class MainActivity extends Activity {
             } else {
                 send.putExtra(Intent.EXTRA_TEXT, text.length() > 60000 ? text.substring(text.length() - 60000) : text); // older Android: the newest part as plain text
             }
-            startActivity(Intent.createChooser(send, "Send the Eggscape speed log"));
-            if (uri != null) Toast.makeText(this, "Also saved in Downloads/Eggscape", Toast.LENGTH_LONG).show();
+            startActivity(Intent.createChooser(send, "Send the Okey Yolkey speed log"));
+            if (uri != null) Toast.makeText(this, "Also saved in Downloads/OkeyYolkey", Toast.LENGTH_LONG).show();
         } catch (Throwable e) {
             Toast.makeText(this, "Could not share the log", Toast.LENGTH_SHORT).show();
         }

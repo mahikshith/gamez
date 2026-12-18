@@ -135,47 +135,59 @@ function star(ctx, x, y, r, rot, col) {
 }
 
 // The logo: each letter bobs on its own beat and drops in with a bounce when the screen opens.
+// text may hold '\n': the lines stack, centred on (cx, cy), LOGO_LEAD font sizes apart (2026-12-18, the game is now
+// OKEY YOLKEY: two words on two lines read as one badge). The letters drop in one cascade across the lines, and the
+// dressing counts them across the lines too (a hat on the first letter, crowns on the first and the last).
+export const LOGO_LEAD = 0.96;
+export function logoLines(text) { return String(text).split('\n'); }
 export function drawLogo(ctx, text, cx, cy, size, t, enter, font, dress) {
   ctx.save();
   ctx.font = `600 ${Math.round(size)}px ${font}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  const ws = [...text].map((c) => ctx.measureText(c).width * 0.98);
-  const total = ws.reduce((a, b) => a + b, 0);
-  let x = cx - total / 2;
-  [...text].forEach((c, i) => {
-    const lx = x + ws[i] / 2;
-    x += ws[i];
-    const p = (enter - i * 0.07) / 0.55;
-    if (p <= 0) return;
-    const drop = (1 - back(p)) * -size * 1.4;
-    const bob = Math.sin(t * 3.2 - i * 0.7) * size * 0.045;
-    const rot = Math.sin(t * 2.1 - i * 0.9) * 0.06;
-    ctx.save();
-    ctx.translate(lx, cy + drop + bob);
-    ctx.rotate(rot);
-    // extruded letter: a deep drop edge, a dark outline, a thin gold rim, then a two-plane glossy face
-    ctx.lineWidth = size * 0.24;
-    ctx.strokeStyle = '#3a1a06';
-    ctx.strokeText(c, 0, size * 0.1);
-    ctx.strokeStyle = '#5a2e0e';
-    ctx.strokeText(c, 0, 0);
-    ctx.lineWidth = size * 0.1;
-    ctx.strokeStyle = '#c96a12';
-    ctx.strokeText(c, 0, size * 0.035);
-    const g = ctx.createLinearGradient(0, -size * 0.38, 0, size * 0.38);
-    g.addColorStop(0, '#fffbe6');
-    g.addColorStop(0.47, '#ffe27a');
-    g.addColorStop(0.5, '#ffc93a');
-    g.addColorStop(1, '#f58e14');
-    ctx.fillStyle = g;
-    ctx.fillText(c, 0, 0);
-    if (dress) dress(ctx, c, i, size, [...text].length); // the skin pack's dressing: a hat, snow, a crown
-    ctx.restore();
+  const lines = logoLines(text), n = lines.reduce((a, l) => a + [...l].length, 0), lead = size * LOGO_LEAD;
+  let wMax = 0, k = 0;
+  lines.forEach((line, li) => {
+    const chars = [...line], ws = chars.map((c) => ctx.measureText(c).width * 0.98);
+    const total = ws.reduce((a, b) => a + b, 0), ly = cy + (li - (lines.length - 1) / 2) * lead;
+    wMax = Math.max(wMax, total);
+    let x = cx - total / 2;
+    chars.forEach((c, j) => {
+      const i = k++, lx = x + ws[j] / 2;
+      x += ws[j];
+      if (c === ' ') return;
+      const p = (enter - i * 0.07) / 0.55;
+      if (p <= 0) return;
+      const drop = (1 - back(p)) * -size * 1.4;
+      const bob = Math.sin(t * 3.2 - i * 0.7) * size * 0.045;
+      const rot = Math.sin(t * 2.1 - i * 0.9) * 0.06;
+      ctx.save();
+      ctx.translate(lx, ly + drop + bob);
+      ctx.rotate(rot);
+      // extruded letter: a deep drop edge, a dark outline, a thin gold rim, then a two-plane glossy face
+      ctx.lineWidth = size * 0.24;
+      ctx.strokeStyle = '#3a1a06';
+      ctx.strokeText(c, 0, size * 0.1);
+      ctx.strokeStyle = '#5a2e0e';
+      ctx.strokeText(c, 0, 0);
+      ctx.lineWidth = size * 0.1;
+      ctx.strokeStyle = '#c96a12';
+      ctx.strokeText(c, 0, size * 0.035);
+      const g = ctx.createLinearGradient(0, -size * 0.38, 0, size * 0.38);
+      g.addColorStop(0, '#fffbe6');
+      g.addColorStop(0.47, '#ffe27a');
+      g.addColorStop(0.5, '#ffc93a');
+      g.addColorStop(1, '#f58e14');
+      ctx.fillStyle = g;
+      ctx.fillText(c, 0, 0);
+      if (dress) dress(ctx, c, i, size, n); // the skin pack's dressing: a hat, snow, a crown
+      ctx.restore();
+    });
   });
   ctx.restore();
-  return { x: cx - total / 2 - size * 0.1, y: cy - size * 0.6, w: total + size * 0.2, h: size * 1.2 };
+  const hh = size * 1.2 + (lines.length - 1) * lead;
+  return { x: cx - wMax / 2 - size * 0.1, y: cy - hh / 2, w: wMax + size * 0.2, h: hh };
 }
 
 // ring layout for the toy vault: gap angle (screen, y-down) of ring i at cycle time

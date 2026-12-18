@@ -2,7 +2,7 @@
 # keeps the zips as one run artifact. Run by hand only (Actions > Web portal zips > Run workflow): nothing here is
 # published anywhere, the zips are uploaded to a portal by hand once that portal has said yes.
 name: Web portal zips
-run-name: "WEB ZIPS: Eggscape for Poki, CrazyGames and other web portals (run ${{ github.run_number }})"
+run-name: "WEB ZIPS: Okey Yolkey for Poki, CrazyGames and other web portals (run ${{ github.run_number }})"
 on:
   workflow_dispatch:
 permissions:
@@ -22,7 +22,7 @@ jobs:
           npm ci
           node tools/build.mjs --target all
           ls -l dist/*.zip
-          echo "ZIP_NAME=eggscape-web-$(sed -n "s/.*versionName '\\(.*\\)'.*/\\1/p" android/app/build.gradle)-${GITHUB_REF_NAME##*/}-run${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "ZIP_NAME=okeyyolkey-web-$(sed -n "s/.*versionName '\\(.*\\)'.*/\\1/p" android/app/build.gradle)-${GITHUB_REF_NAME##*/}-run${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
       - name: Upload the zips as a run artifact
         uses: actions/upload-artifact@v4
         with:

@@ -25,7 +25,10 @@ import * as W from './render/world.js';
 import { themeBack, themeWash, themeTick, logoDress } from './ui/theme.js';
 import { menuFxBack, menuFxFront, menuFxStats, snowKeep } from './ui/menufx.js'; // the skin's living effect over the menus
 import { UI, FONT, ICON, drawStar, drawEggIcon, drawAdBadge, setAdOff } from './ui/ui.js';
-import { drawTitleScene, drawLogo, titleTap } from './render/title.js';
+import { drawTitleScene, drawLogo, titleTap, logoLines, LOGO_LEAD } from './render/title.js';
+// 2026-12-18 (mykee): the game is OKEY YOLKEY (Eggscape was taken on the Play Store). Players and stores see GAME_NAME;
+// save keys, product ids and the code's own names keep the old word on purpose (renaming them would lose saves).
+export const GAME_NAME = 'Okey Yolkey', LOGO_TEXT = 'OKEY\nYOLKEY', LOGO_K = { tall: 0.9, other: 0.8 }; // LOGO_K: the two-line title's size against the old one-line word's (narrower, two lines tall)
 import { createOpening } from './ui/opening.js';
 import { drawSnake } from './render/characters.js';
 import * as MS from './render/mapscene.js'; // the world map: land, road, scenery and cast
@@ -604,7 +607,7 @@ if (typeof window !== 'undefined') window.__eggNotif = (ok) => {
     persist();
     if (ok && from === 'test') remTest();
     else if (ok) { audio.play('unlock'); toast('Reminders are on. Never at night.', 2.8); }
-    else if (from === 'set' || from === 'test') toast('Allow notifications for Eggscape in your phone settings.', 3.4);
+    else if (from === 'set' || from === 'test') toast(`Allow notifications for ${GAME_NAME} in your phone settings.`, 3.4);
   } catch (_) { /* optional */ }
   G.remFrom = null;
 };
@@ -2716,7 +2719,7 @@ async function press(id) {
     case 'win:share': { const R = G.result || {}, L = G.level || {}; shareNow('boss', { boss: L.boss, name: bossNameOf(L), stars: R.stars || 0 }); break; }
     case 'set:adprivacy': { const b = appBridge(); if (b && typeof b.privacyOptions === 'function') { try { b.privacyOptions(); } catch (_) { /* optional */ } } break; }
     case 'set:rate': { const url = rateUrl(); // the player chose to rate: noted, and the automatic ask stops for good
-      if (url && openLink(url)) { const now = Date.now(); BR.rateSelf(save, now); BR.why(save, 'settings', 'rate:self', 'Settings: Rate Eggscape', now); persist(); }
+      if (url && openLink(url)) { const now = Date.now(); BR.rateSelf(save, now); BR.why(save, 'settings', 'rate:self', `Settings: Rate ${GAME_NAME}`, now); persist(); }
       break; }
     case 'set:restore':
       ads.restore(); toast('Checking your purchases...', 2);
@@ -3141,7 +3144,7 @@ function drawBreakCard() {
   ctx.beginPath(); ctx.arc(cx, ry, R, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.lineWidth = 5 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
   ctx.save(); ctx.beginPath(); ctx.arc(cx, ry, R - 3 * u, 0, TAU); ctx.clip(); drawHenAnim(ctx, 'happy', cx, ry + R * 0.8, R * 1.9, G.t, { key: 'brk', calm: save.calm, shadow: 0, face: 1 }); ctx.restore();
   ui.text('Short ad break', cx, ry + R + 30 * u, { size: 25 * u, align: 'center', color: '#fff', stroke: 'rgba(40,16,4,0.9)', strokeW: 4 * u, maxW: w - 30 * u, noRecord: true });
-  ui.text('Thanks for keeping Eggscape free', cx, ry + R + 60 * u, { size: 14.5 * u, align: 'center', color: '#ffe0a8', stroke: 'rgba(40,16,4,0.9)', strokeW: 3 * u, maxW: w - 30 * u, noRecord: true });
+  ui.text(`Thanks for keeping ${GAME_NAME} free`, cx, ry + R + 60 * u, { size: 14.5 * u, align: 'center', color: '#ffe0a8', stroke: 'rgba(40,16,4,0.9)', strokeW: 3 * u, maxW: w - 30 * u, noRecord: true });
   ctx.restore();
 }
 // 2026-12-05 (mykee 13:00: "include these kind of ideas which direct them to shop and ads"): after an ad break closed, a
@@ -4048,7 +4051,7 @@ function rateCardTry() {
 function drawRateCard() {
   dim(0.55); G.hudBottom = 0; // (the win page's header is dimmed under it: the card takes the whole height; drawModals puts it back)
   const R = G.rateCard, age = save.calm ? 9 : G.t - R.t0, LK = R.look || RC_LOOKS[0];
-  stackCard('Help Eggscape grow', (s, iw) => [
+  stackCard(`Help ${GAME_NAME} grow`, (s, iw) => [
     { h: 132 * s, gap: 4 * s, flex: true, draw: (x, y, w, h = 132 * s) => {
       const aw = Math.min(w, h * 1.29);
       artGlow(x + (w - aw) / 2, y, aw, h, '#ffd86a');
@@ -4119,7 +4122,7 @@ function drawAdFree() {
   const w1 = rise(0.3), w2 = rise(0.42), w3 = rise(0.55), w4 = rise(0.68);
   const mid = (id) => at[id].y + at[id].h / 2;
   if (w1.a > 0) { ctx.save(); ctx.globalAlpha *= w1.a;
-    ui.text('Enjoying Eggscape?', colX, mid('title') + w1.dy, { size: ts, align: 'center', color: '#ffffff', stroke: ink, strokeW: 5 * u, maxW: colW - 8 * u, tag: 'af:title' });
+    ui.text(`Enjoying ${GAME_NAME}?`, colX, mid('title') + w1.dy, { size: ts, align: 'center', color: '#ffffff', stroke: ink, strokeW: 5 * u, maxW: colW - 8 * u, tag: 'af:title' });
     ctx.restore(); }
   if (w2.a > 0) { ctx.save(); ctx.globalAlpha *= w2.a; const pk = calm ? 1 : 1 + 0.04 * Math.max(0, Math.sin((t - 0.42) * 2.4)); // "Unlock everything", gold, breathing a little
     ui.text('Unlock everything', colX, mid('big') + w2.dy, { size: bs * pk, align: 'center', color: '#ffd23f', stroke: ink, strokeW: 6 * u, maxW: colW - 8 * u, tag: 'af:big' });
@@ -15703,7 +15706,7 @@ function drawBeamMirror(c, B, R, t, calm) { // the Mirror Shield: flies in on an
 // card of the moment, drawn here from the game's own art. App only (the web portals allow no outside links), never for a
 // child profile, and nothing is ever paid for a share. Where: Settings (Tell a friend), the co-op winner's page, the map's
 // finale, a boss win.
-const STORE_LINK = 'https://play.google.com/store/apps/details?id=com.eggscape.game';
+const STORE_LINK = 'https://play.google.com/store/apps/details?id=com.okeyyolkey.game';
 const shareCan = () => { const b = appBridge(); return !!(b && typeof b.shareGame === 'function') && !OF.childSafe(save); };
 function shareIcon(c, x, y, s, col = '#fff') { // three linked dots
   const p = [[x + s * 0.28, y - s * 0.3], [x - s * 0.3, y], [x + s * 0.28, y + s * 0.3]];
@@ -15720,7 +15723,7 @@ function shareCard(kind, o = {}) {
   c.save(); c.translate(cx, 560); for (let i = 0; i < 20; i++) { c.rotate(Math.PI / 10); c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.moveTo(0, 0); c.lineTo(-90, -900); c.lineTo(90, -900); c.closePath(); c.fill(); } c.restore();
   const gl = c.createRadialGradient(cx, 600, 20, cx, 600, 420); gl.addColorStop(0, 'rgba(255,246,200,0.85)'); gl.addColorStop(1, 'rgba(255,246,200,0)'); c.fillStyle = gl; c.fillRect(0, 0, N, N);
   c.fillStyle = '#6fae44'; c.beginPath(); c.ellipse(cx, 1010, 760, 190, 0, Math.PI, 0); c.lineTo(N, N); c.lineTo(0, N); c.fill();
-  try { drawLogo(c, 'EGGSCAPE', cx, 120, 120, 9, 9, FONT, null); } catch (_) { /* the words alone */ }
+  try { drawLogo(c, GAME_NAME.toUpperCase(), cx, 120, 104, 9, 9, FONT, null); } catch (_) { /* the words alone */ }
   const hen = (skin, x, y, h, face, key) => { setHenSkin(skin || 'classic'); try { for (let t = 0; t < 1.2; t += 1 / 30) drawHenAnim(document.createElement('canvas').getContext('2d'), 'dance', x, y, h, t, { key, face }); drawHenAnim(c, 'dance', x, y, h, 1.2, { key, face, shadow: 0.25 }); } finally { setHenSkin(G.henSkinCur || 'classic'); } };
   const mine = save.wallet.henSkin || 'classic';
   if (kind === 'coop') { hen((CO.hens && CO.hens[0]) || mine, cx - 200, 690, 320, 1, 'shr0'); hen((CO.hens && CO.hens[1]) || 'santa', cx + 200, 690, 320, -1, 'shr1'); }
@@ -15739,15 +15742,15 @@ const SHARE_LINES = {
   // 2026-12-16 (mykee: "more fun into the sentences, more funky ... they should be at least clicking on the link"): a playful
   // dare that changes with every share (his level in it, a villain to blame, a challenge to answer), the link last
   friend: () => { const lv = Math.max(1, (save.unlocked || 1) - 1), F = [
-    ['EGG EMERGENCY!', `\u{1F95A}\u{1F6A8} EGG EMERGENCY! Snakes, raccoons and a very rude frog are stealing eggs and I'm the only hen holding the line. I'm on level ${lv} of Eggscape. Bet you crack before level 5 \u{1F60F} ${STORE_LINK}`],
-    ['A raccoon stole my egg!', `A raccoon just stole my egg and I am NOT okay \u{1F624} Help me get revenge in Eggscape: spin the rings, save the eggs, roast the villains \u{1F414}\u{1F525} ${STORE_LINK}`],
-    [`Beat my level ${lv}?`, `Warning: Eggscape eats your free time. I'm on level ${lv} and my thumbs need a break. Think you can catch me? It's free \u{1F449} ${STORE_LINK}`],
-    ['Spin. Dodge. Save the egg.', `Spin. Dodge. Save the egg. Yell at a snake. Repeat. My new favourite game is Eggscape \u{1F602} Come play, then lose to me in co-op: ${STORE_LINK}`],
-    ['Can you save the eggs?', `I've saved more eggs than a breakfast buffet \u{1F373} Eggscape is ridiculously fun. Your turn, hero: ${STORE_LINK}`],
+    ['EGG EMERGENCY!', `\u{1F95A}\u{1F6A8} EGG EMERGENCY! Snakes, raccoons and a very rude frog are stealing eggs and I'm the only hen holding the line. I'm on level ${lv} of ${GAME_NAME}. Bet you crack before level 5 \u{1F60F} ${STORE_LINK}`],
+    ['A raccoon stole my egg!', `A raccoon just stole my egg and I am NOT okay \u{1F624} Help me get revenge in ${GAME_NAME}: spin the rings, save the eggs, roast the villains \u{1F414}\u{1F525} ${STORE_LINK}`],
+    [`Beat my level ${lv}?`, `Warning: ${GAME_NAME} eats your free time. I'm on level ${lv} and my thumbs need a break. Think you can catch me? It's free \u{1F449} ${STORE_LINK}`],
+    ['Spin. Dodge. Save the egg.', `Spin. Dodge. Save the egg. Yell at a snake. Repeat. My new favourite game is ${GAME_NAME} \u{1F602} Come play, then lose to me in co-op: ${STORE_LINK}`],
+    ['Can you save the eggs?', `I've saved more eggs than a breakfast buffet \u{1F373} ${GAME_NAME} is ridiculously fun. Your turn, hero: ${STORE_LINK}`],
   ]; return F[(save.shareN || 0) % F.length]; },
-  boss: (o) => { const nm = o.name ? o.name.replace(/^The /, 'the ') : 'the boss'; return [`I beat ${nm}!`, `I just beat ${nm} in Eggscape${o.stars ? ` with ${o.stars} star${o.stars > 1 ? 's' : ''}` : ''}. Can you? ${STORE_LINK}`]; },
-  coop: (o) => [o.line || 'We won together!', `We just played Eggscape co-op on one phone: ${o.line || 'what a match'}! Grab a friend: ${STORE_LINK}`],
-  finale: () => [`All ${LEVELS.length} levels won!`, `I won all ${LEVELS.length} levels of Eggscape! Can you? ${STORE_LINK}`],
+  boss: (o) => { const nm = o.name ? o.name.replace(/^The /, 'the ') : 'the boss'; return [`I beat ${nm}!`, `I just beat ${nm} in ${GAME_NAME}${o.stars ? ` with ${o.stars} star${o.stars > 1 ? 's' : ''}` : ''}. Can you? ${STORE_LINK}`]; },
+  coop: (o) => [o.line || 'We won together!', `We just played ${GAME_NAME} co-op on one phone: ${o.line || 'what a match'}! Grab a friend: ${STORE_LINK}`],
+  finale: () => [`All ${LEVELS.length} levels won!`, `I won all ${LEVELS.length} levels of ${GAME_NAME}! Can you? ${STORE_LINK}`],
 };
 function shareNow(kind, o = {}) {
   if (!shareCan()) return;
@@ -18281,12 +18284,13 @@ function drawTitle() {
   // spans the page column, the buttons' own edges, and stands clear under the Settings button; nothing shares its
   // row any more (Unlock all moved down into the button block). Shorter screens keep the title between the corners.
   const tall = !wide && A.h >= A.w * 1.9, SETZ = A.w < 380 ? 44 : Math.max(40 * u, 48), SETO = A.w < 380 ? 0 : 10 * u; // SETZ (lint819): the Settings corner button, a thumb's 48 px at least; SETO: its corner gap, smaller on a narrow phone so it clears the logo
-  const logoS = tall ? bw / 5.02 : wide ? Math.min(80 * u, A.w * 0.5 / 7.3, A.h / 5.4) : Math.min(66 * u, A.w / 7.3, A.h / 6, (A.w - 2 * (SETO + SETZ + 6 * u)) / 5.02); // (phone lab 2026-12-11: on a 320 px phone the title's E sat under the Settings corner; the title spans ~5 x its size, so it stays between the corners)
-  const ty = tall ? A.y + 20 * u + SETZ + logoS * 0.57 : A.y + Math.max(16 * u + logoS / 2, Math.min(A.h * 0.12, 72 * u));
+  const logoS = LOGO_K[tall ? 'tall' : 'other'] * (tall ? bw / 5.02 : wide ? Math.min(80 * u, A.w * 0.5 / 7.3, A.h / 5.4) : Math.min(66 * u, A.w / 7.3, A.h / 6, (A.w - 2 * (SETO + SETZ + 6 * u)) / 5.02)); // (phone lab 2026-12-11: on a 320 px phone the title's E sat under the Settings corner; the title spans ~5 x its size, so it stays between the corners)
+  const lead2 = (logoLines(LOGO_TEXT).length - 1) * LOGO_LEAD * logoS / 2; // (two lines: the block's centre sits half a line lower, its top where the old one-line title's was)
+  const ty = lead2 + (tall ? A.y + 20 * u + SETZ + logoS * 0.57 : A.y + Math.max(16 * u + logoS / 2, Math.min(A.h * 0.12, 72 * u)));
   const opw = !!G.opening && (G.opening.word() || G.opening.covers()); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
-  const logo = drawLogo(ctx, 'EGGSCAPE', lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
+  const logo = drawLogo(ctx, LOGO_TEXT, lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
   ui.record(logo, 'title:logo');
-  const subY = ty + logoS * 0.5 + 23 * u; // (lint819: 6 px clear of the title's letters)
+  const subY = ty + lead2 + logoS * 0.5 + 23 * u; // (lint819: 6 px clear of the title's letters)
   G.titleToastY = subY + 16 * u;
   { const p = ent(0.3, 0.32); ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, (1 - p) * 14 * u); // the tagline slides up under the title
     ui.text(TEST || UNLOCKED ? 'Test build: everything unlocked' : 'Get every egg home to the hen', lx, subY, { size: 17 * u, align: 'center', color: '#fff', stroke: 'rgba(50,24,6,0.8)', strokeW: 4 * u, shadow: 'rgba(50,24,6,0.8)', tag: 'title:sub', maxW: (wide ? A.w * 0.5 : A.w) - 32 * u }); ctx.restore(); }
@@ -20536,7 +20540,7 @@ function supportId() {
   return String(save.sid).slice(0, 8);
 }
 /* global __BUILD__ */
-const verText = () => `Eggscape ${__VERSION__}${typeof __BUILD__ !== 'undefined' && __BUILD__ ? ` (${__BUILD__})` : ''}`;
+const verText = () => `${GAME_NAME} ${__VERSION__}${typeof __BUILD__ !== 'undefined' && __BUILD__ ? ` (${__BUILD__})` : ''}`;
 function copyText(str) {
   const old = () => { try { const ta = document.createElement('textarea'); ta.value = str; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } catch (_) { /* nothing to copy into */ } };
   try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(str).catch(old); return; } } catch (_) { /* older web view */ }
@@ -20570,7 +20574,7 @@ function xsClose() { if (!G.setSub) return; G.setpage = G.setSub.keep || G.setpa
 // opens it in the Play Store app; the shell drops every other scheme, market:// among them). The iPhone: the App Store's
 // write-review page once the app has an App Store id (IOS_APP_ID; its shell opens no outside links yet), until then no
 // row. The web: no row (no store to rate in).
-const ANDROID_APP_ID = 'com.eggscape.game', IOS_APP_ID = '';
+const ANDROID_APP_ID = 'com.okeyyolkey.game', IOS_APP_ID = '';
 function rateUrl() {
   try {
     if ((typeof __APP__ !== 'undefined' && __APP__) || (DEV && /[?&]shop=app\b/.test(location.search || ''))) return 'https://play.google.com/store/apps/details?id=' + ANDROID_APP_ID; // (a dev build previews the app's row with ?shop=app, as the shop does)

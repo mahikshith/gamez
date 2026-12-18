@@ -3,7 +3,7 @@
 # iPhone shell or this file changes (the repository is public, so macOS minutes are free; keep it narrow all the same).
 # Installing on a real iPhone is done with xtool on a computer: eggscape/docs/ios-test.md.
 name: iOS build check
-run-name: "IPHONE APP: Eggscape .ipa for iPhone (run ${{ github.run_number }})"
+run-name: "IPHONE APP: Okey Yolkey .ipa for iPhone (run ${{ github.run_number }})"
 on:
   workflow_dispatch:
   push:
@@ -78,7 +78,7 @@ jobs:
           xcrun simctl bootstatus "$DEV" -b
           xcrun simctl install "$DEV" xtool/Eggscape.app
           mkdir -p shots
-          SIMCTL_CHILD_EGG_TEST_SCRIPT="$(cat ci/smoke.js)" xcrun simctl launch "$DEV" com.eggscape.game
+          SIMCTL_CHILD_EGG_TEST_SCRIPT="$(cat ci/smoke.js)" xcrun simctl launch "$DEV" com.okeyyolkey.game
           for i in $(seq -w 1 30); do sleep 4; xcrun simctl io "$DEV" screenshot --type=jpeg "shots/shot-$i.jpg" >/dev/null 2>&1 || true; done
           ls -l shots | head -50
       - uses: actions/upload-artifact@v4

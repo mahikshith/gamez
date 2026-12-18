@@ -1,5 +1,5 @@
 version: 1
-bundleID: com.eggscape.game
+bundleID: com.okeyyolkey.game
 product: Eggscape
 infoPath: Info.plist
 iconPath: ../store/icon-1024.png

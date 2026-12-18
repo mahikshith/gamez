@@ -10,7 +10,7 @@ export const PRIVACY_CONTACT = '[contact email]';
 // [heading, paragraph, paragraph, ...]
 export const PRIVACY = [
   ['The short version',
-    'Eggscape has no accounts and no game server. The game keeps your progress on your phone and sends nothing anywhere by itself. Ads and purchases in the Android app go through Google, and on a games website through that website.'],
+    'Okey Yolkey has no accounts and no game server. The game keeps your progress on your phone and sends nothing anywhere by itself. Ads and purchases in the Android app go through Google, and on a games website through that website.'],
   ['What stays on your phone',
     'Your progress and settings: levels, stars, coins, items, sound, speed and graphics choices.',
     'A list of what you bought with real money (the store’s purchase codes), so a purchase is never paid twice and comes back after a reset.',
@@ -28,12 +28,12 @@ export const PRIVACY = [
   ['Games websites',
     'When you play on a games website, that website and its ad software run their own ads and statistics under its own privacy policy. The game keeps its save in your browser, and some websites also keep a copy in their own cloud save.'],
   ['Children',
-    'Eggscape collects no personal information from anyone. In child-safe mode (when the game is told the player is under 13) ads are requested as child-directed with family-rated content only, no offers pop up, and a grown-up’s check comes before any purchase and before a reset.'],
+    'Okey Yolkey collects no personal information from anyone. In child-safe mode (when the game is told the player is under 13) ads are requested as child-directed with family-rated content only, no offers pop up, and a grown-up’s check comes before any purchase and before a reset.'],
   ['Reminders',
     'Reminders are optional and off until you say yes. They are set on your phone, at most one a day and never at night. No server sends them.'],
   ['Deleting your data',
     'Settings > Reset progress erases your progress; purchases come back from the store.',
-    'To delete everything the game keeps, uninstall it or clear its storage (Android: Settings > Apps > Eggscape > Storage > Clear storage; in a browser: clear the site’s data). We have no copy to delete, because the game never sends it to us.'],
+    'To delete everything the game keeps, uninstall it or clear its storage (Android: Settings > Apps > Okey Yolkey > Storage > Clear storage; in a browser: clear the site’s data). We have no copy to delete, because the game never sends it to us.'],
   ['Contact',
     'Questions: ' + PRIVACY_CONTACT + '. Please add your support id from the bottom of Settings.'],
   ['Changes',
