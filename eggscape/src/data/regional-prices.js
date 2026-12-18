@@ -5,7 +5,7 @@
 // sell in US dollars (economy.js setBadges, ads.js). tools/test-regional.mjs checks that rule.
 // By US price tier: every product at that US price gets the same local price.
 export const REGIONAL = {
-  IN: { cur: 'INR', tiers: { 0.99: 29, 1.99: 59, 2.99: 89, 3.99: 119 } },
-  VN: { cur: 'VND', tiers: { 0.99: 9000, 1.99: 19000, 2.99: 29000, 3.99: 39000 } },
-  ID: { cur: 'IDR', tiers: { 0.99: 6000, 1.99: 12000, 2.99: 18000, 3.99: 25000 } },
+  IN: { cur: 'INR', tiers: { 0.99: 29, 1.99: 59, 2.99: 69, 3.99: 79 } }, // (17:22 mykee: 69 / 79 so the Golden Pass to Whole Coop step is a small one: the decoy works)
+  VN: { cur: 'VND', tiers: { 0.99: 9000, 1.99: 19000, 2.99: 23000, 3.99: 27000 } }, // (the same shape as India)
+  ID: { cur: 'IDR', tiers: { 0.99: 6000, 1.99: 12000, 2.99: 14000, 3.99: 16000 } }, // (the same shape as India)
 };

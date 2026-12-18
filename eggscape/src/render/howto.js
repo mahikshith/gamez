@@ -23,7 +23,7 @@ import { beamSparks, scorchStub, drawPepperCloud, drawTwister, drawSneeze, drawD
 import { paintVortex } from './warp.js';
 import { drawGoose, goosePose } from './allies.js';
 import { drawMirrorShield } from './mirror.js'; // 2026-12-13 the Goose's card (mykee 03:26)
-import { drawFrog, FROG_ART } from './frog.js';
+import { drawFrog, FROG_ART, FROG_MOUTH } from './frog.js';
 import { FROG } from '../sim/frog.js';
 import { drawFish } from './sea.js';
 import { FISH } from '../sim/sea.js';
@@ -677,13 +677,16 @@ export function drawHowTo(ctx, plan, x, y, w, h, t, o = {}) {
         const op = { face: 1, id: 3, look: { x: 0.9, y: 0.25 }, greed: T < 1.95 ? lock : 0, lick: T > 0.6 && T < 1.9 ? ((T - 0.6) / 1.3) % 1 : -1, puff: 0.6 * lock * (T < 1.95 ? 1 : 0) };
         if (T >= 1.95 && T < 2.3) { // the shot: out to where the egg was, short of it, then back into its face
           const reach = 0.95 * um * (T < 2.15 ? ease(shot) : 1 - ease(back)), e0 = at(0, eggS * 0.5);
-          const sc = sPx / 100, mX = p.x + (30 * Math.cos(phi) - 22 * Math.sin(phi)) * sc, mY = p.y + (-30 * Math.sin(phi) - 22 * Math.cos(phi)) * sc, dx = e0.x - mX, dy = e0.y - mY, a = phi, lx = (dx * Math.cos(a) - dy * Math.sin(a)) / (sPx / 100), ly = (dx * Math.sin(a) + dy * Math.cos(a)) / (sPx / 100), n = Math.hypot(lx, ly) || 1;
-          op.tongue = { x: 30 + (lx / n) * reach, y: -22 + (ly / n) * reach }; op.tout = T < 2.15 ? 1 : 0; op.mouth = 1; // (2026-12-16 mykee: "the tongue looks detached ... not working": the egg's direction into the frog's own turned frame was rotated the wrong way, so the tongue shot down through the ring)
+          // 2026-12-18 (mykee: on the card "it looks like you have taken a tongue apart and attached it to its mouth"): it aims
+          // from the lips (FROG_MOUTH, as in the game), not from a point up by its eye, so it leaves the mouth straight
+          const M = FROG_MOUTH, sc = sPx / 100, mX = p.x + (M.x * Math.cos(phi) + M.y * Math.sin(phi)) * sc, mY = p.y + (-M.x * Math.sin(phi) + M.y * Math.cos(phi)) * sc, dx = e0.x - mX, dy = e0.y - mY, a = phi, lx = (dx * Math.cos(a) - dy * Math.sin(a)) / (sPx / 100), ly = (dx * Math.sin(a) + dy * Math.cos(a)) / (sPx / 100), n = Math.hypot(lx, ly) || 1;
+          const rr = Math.min(reach, Math.max(8, n - (eggS * 0.5) / sc)); // (it stops at the near side of where the egg sat, never through it)
+          op.tongue = { x: M.x + (lx / n) * rr, y: M.y + (ly / n) * rr }; op.tout = T < 2.15 ? 1 : 0; op.mouth = 1; // (2026-12-16 mykee: "the tongue looks detached ... not working": the egg's direction into the frog's own turned frame was rotated the wrong way, so the tongue shot down through the ring)
           if (T > 2.12) { op.bonk = 1; op.lean = -0.3; }
         }
         if (dizzy > 0) op.stun = dizzy;
         if (T < 1.95 && lock > 0) { // the line its tongue will take
-          const e0 = at(0, eggS * 0.5), m0 = { x: p.x + Math.cos(phi) * sPx * 0.42 + Math.sin(phi) * sPx * 0.3, y: p.y - Math.sin(phi) * sPx * 0.42 - Math.cos(phi) * sPx * 0.25 };
+          const e0 = at(0, eggS * 0.5), M = FROG_MOUTH, m0 = { x: p.x + (M.x * Math.cos(phi) + M.y * Math.sin(phi)) * sPx / 100, y: p.y + (-M.x * Math.sin(phi) + M.y * Math.cos(phi)) * sPx / 100 }; // (from its lips)
           ctx.save(); ctx.globalAlpha *= lock * (1 - seg(T, 1.6, 1.95)); ctx.setLineDash([2, eggS * 0.18]); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2.5, eggS * 0.07); ctx.strokeStyle = '#ff7a9c';
           ctx.beginPath(); ctx.moveTo(m0.x, m0.y); ctx.lineTo(e0.x, e0.y); ctx.stroke(); ctx.restore();
         }
