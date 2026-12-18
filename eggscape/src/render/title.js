@@ -149,7 +149,7 @@ export function drawLogo(ctx, text, cx, cy, size, t, enter, font, dress) {
   const lines = logoLines(text), n = lines.reduce((a, l) => a + [...l].length, 0), lead = size * LOGO_LEAD;
   let wMax = 0, k = 0;
   lines.forEach((line, li) => {
-    const chars = [...line], ws = chars.map((c) => ctx.measureText(c).width * 0.98);
+    const chars = [...line], ws = chars.map((c) => ctx.measureText(c).width * (c === ' ' ? 1.8 : 0.98)); // (a space wider: the thick outlines would close it up)
     const total = ws.reduce((a, b) => a + b, 0), ly = cy + (li - (lines.length - 1) / 2) * lead;
     wMax = Math.max(wMax, total);
     let x = cx - total / 2;

@@ -28,7 +28,8 @@ import { UI, FONT, ICON, drawStar, drawEggIcon, drawAdBadge, setAdOff } from './
 import { drawTitleScene, drawLogo, titleTap, logoLines, LOGO_LEAD } from './render/title.js';
 // 2026-12-18 (mykee): the game is OKEY YOLKEY (Eggscape was taken on the Play Store). Players and stores see GAME_NAME;
 // save keys, product ids and the code's own names keep the old word on purpose (renaming them would lose saves).
-export const GAME_NAME = 'Okey Yolkey', LOGO_TEXT = 'OKEY\nYOLKEY', LOGO_K = { tall: 0.9, other: 0.8 }; // LOGO_K: the two-line title's size against the old one-line word's (narrower, two lines tall)
+export const GAME_NAME = 'Okey Yolkey', LOGO_TEXT = 'OKEY\nYOLKEY', LOGO_K = { tall: 0.9, other: 0.8 }, GAME_SUB = 'Eggs on the Run'; // GAME_SUB (12-18, his pick): the line under the title, in the title's own letters
+ // LOGO_K: the two-line title's size against the old one-line word's (narrower, two lines tall)
 import { createOpening } from './ui/opening.js';
 import { drawSnake } from './render/characters.js';
 import * as MS from './render/mapscene.js'; // the world map: land, road, scenery and cast
@@ -15723,7 +15724,7 @@ function shareCard(kind, o = {}) {
   c.save(); c.translate(cx, 560); for (let i = 0; i < 20; i++) { c.rotate(Math.PI / 10); c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.moveTo(0, 0); c.lineTo(-90, -900); c.lineTo(90, -900); c.closePath(); c.fill(); } c.restore();
   const gl = c.createRadialGradient(cx, 600, 20, cx, 600, 420); gl.addColorStop(0, 'rgba(255,246,200,0.85)'); gl.addColorStop(1, 'rgba(255,246,200,0)'); c.fillStyle = gl; c.fillRect(0, 0, N, N);
   c.fillStyle = '#6fae44'; c.beginPath(); c.ellipse(cx, 1010, 760, 190, 0, Math.PI, 0); c.lineTo(N, N); c.lineTo(0, N); c.fill();
-  try { drawLogo(c, GAME_NAME.toUpperCase(), cx, 120, 104, 9, 9, FONT, null); } catch (_) { /* the words alone */ }
+  try { drawLogo(c, GAME_NAME.toUpperCase(), cx, 110, 104, 9, 9, FONT, null); drawLogo(c, GAME_SUB.toUpperCase(), cx, 196, 40, 9, 9, FONT, null); } catch (_) { /* the words alone */ }
   const hen = (skin, x, y, h, face, key) => { setHenSkin(skin || 'classic'); try { for (let t = 0; t < 1.2; t += 1 / 30) drawHenAnim(document.createElement('canvas').getContext('2d'), 'dance', x, y, h, t, { key, face }); drawHenAnim(c, 'dance', x, y, h, 1.2, { key, face, shadow: 0.25 }); } finally { setHenSkin(G.henSkinCur || 'classic'); } };
   const mine = save.wallet.henSkin || 'classic';
   if (kind === 'coop') { hen((CO.hens && CO.hens[0]) || mine, cx - 200, 690, 320, 1, 'shr0'); hen((CO.hens && CO.hens[1]) || 'santa', cx + 200, 690, 320, -1, 'shr1'); }
@@ -18290,15 +18291,15 @@ function drawTitle() {
   const opw = !!G.opening && (G.opening.word() || G.opening.covers()); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
   const logo = drawLogo(ctx, LOGO_TEXT, lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
   ui.record(logo, 'title:logo');
-  const subY = ty + lead2 + logoS * 0.5 + 23 * u; // (lint819: 6 px clear of the title's letters)
-  G.titleToastY = subY + 16 * u;
+  const subS = Math.min(logoS * 0.44, ((wide ? A.w * 0.5 : A.w) - 40 * u) / 9.6), subY = ty + lead2 + logoS * 0.62 + 6 * u + subS * 0.6; // 12-18 (mykee: "the same font style, animation style and colors" as the title): the subtitle is the title's own gold letters, smaller, under it
+  G.titleToastY = subY + subS * 0.6 + 10 * u;
   { const p = ent(0.3, 0.32); ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, (1 - p) * 14 * u); // the tagline slides up under the title
-    ui.text(TEST || UNLOCKED ? 'Test build: everything unlocked' : 'Get every egg home to the hen', lx, subY, { size: 17 * u, align: 'center', color: '#fff', stroke: 'rgba(50,24,6,0.8)', strokeW: 4 * u, shadow: 'rgba(50,24,6,0.8)', tag: 'title:sub', maxW: (wide ? A.w * 0.5 : A.w) - 32 * u }); ctx.restore(); }
+    ui.record(drawLogo(ctx, GAME_SUB.toUpperCase(), lx, subY, subS, G.t + 0.5, opw ? -1 : intro ? T * 1.7 - 0.75 : 9, FONT, null), 'title:sub'); ctx.restore(); }
   // the toy vault: centred between the subtitle and the meadow, or to the left of the buttons on a wide screen
   const eggH = Math.min(46 * u, (ground - subY) * 0.22);
   let vx = cx, vy, R;
   if (wide) {
-    const top = subY + 18 * u, bot = ground - eggH * 2.2;
+    const top = subY + subS * 0.6 + 8 * u, bot = ground - eggH * 2.2;
     R = Math.min((bot - top) / 2, A.w * 0.2);
     // (0.8.18, a 4:3 tablet on its side: the button block reaches further left than on a phone, so the vault steps left of
     // it, and only if there is no room left does it get smaller)
@@ -18306,7 +18307,7 @@ function drawTitle() {
     if (lx + R > edge) { R = Math.min(R, (edge - left) / 2); vx = edge - R; } else vx = lx;
     vy = (top + bot) / 2;
   } else {
-    const top = subY + 22 * u, bot = ground - eggH * 2.4;
+    const top = subY + subS * 0.6 + 12 * u, bot = ground - eggH * 2.4;
     R = Math.min((bot - top) / 2, A.w * 0.4);
     vy = (top + bot) / 2;
   }
@@ -21069,7 +21070,7 @@ async function boot() {
 }
 
 // test hook (used by the QA bot and screenshot tools); compiled out of release builds
-if (DEV || PHONE_LAB) window.__egg = { MZ,
+if (DEV || PHONE_LAB) window.__egg = { MZ, shareCard,
   gset: () => { if (!G.gset) return null; const R = gsetTray(), sim = G.sim; return { phase: G.gset.phase, slots: [0, 1, 2].map((i) => R.slot(i)), go: R.go, spots: gsetSpots(sim, -1).map((q) => ({ ...q, s: toScreen(q.x, q.y) })), towers: sim.rogues.filter((T) => T.ours).map((T) => ({ id: T.id, off: !!T.off, ring: T.ring, s: T.off ? null : toScreen(towerAt(sim, T).x, towerAt(sim, T).y) })) }; }, // 2026-12-14 QA: the guards' placement
   diag, rec: REC, gotIap: (sku) => gotIap(sku),
   howto: { drawHowTo, howToPlan, chickPlan, BASIC: HOWTO_BASIC, ROOSTER: HOWTO_ROOSTER, rooster: (c, x, y, s) => allyIcon(c, x, y, s) },
