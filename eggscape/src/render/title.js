@@ -159,7 +159,7 @@ const SUBW = [['#ff8ab0', '#e8206a', '#7a0a34', '#3a0614'], ['#ffc04a', '#f26a0a
 Object.assign(LOOKS, { // (12-18 08:13 his pick: B, duo; golden and arch kept as alternates in the game's own font)
   golden: { font: TF('Fredoka'), wt: 600, base: 0.5, egg: false, sp: 0.03, lead: 0.98, jig: 0, pal: () => GOLD, subW: SUBW, subFont: TF('Fredoka'), subWt: 600, chick: true, shell: true, drip: true, runner: true, spark: true },
   arch: { font: TF('Fredoka'), wt: 600, base: 0.5, egg: false, sp: 0.03, one: true, arch: 0.42, jig: 0, pal: () => GOLD, subW: SUBW, subFont: TF('Fredoka'), subWt: 600, peek: true, chick: true, runner: true, spark: true },
-  duo: { font: TF('Fredoka'), wt: 600, base: 0.5, egg: false, sp: 0.03, lead: 0.98, jig: 0, pal: (i, li) => (li ? SUN_GOLD : SUN_RUBY), subW: [SUN_RUBY, SUN_GOLD], subFont: TF('Fredoka'), subWt: 600, chick: true, peek: true, drip: true, shell: true, runner: true, spark: true },
+  duo: { font: TF('Fredoka'), wt: 600, base: 0.5, egg: false, sp: 0.03, lead: 0.98, jig: 0, pal: (i, li) => (li ? SUN_GOLD : SUN_RUBY), subW: [SUN_RUBY, SUN_GOLD], subFont: TF('Fredoka'), subWt: 600, chick: true, peek: true, drip: true, shell: true, runner: true, spark: true, snow: true },
 });
 export const LOGO_LOOK = 'duo';
 const lookNow = (o = {}) => LOOKS[(typeof window !== 'undefined' && window.__logoLook) || o.look || LOGO_LOOK] || LOOKS.duo;
@@ -236,6 +236,37 @@ function shellHat(ctx, s, t) { // the cracked-off top of an eggshell sitting on 
   ctx.beginPath(); ctx.ellipse(-w * 0.35, -hh * 0.6, s * 0.07, s * 0.035, -0.5, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
   ctx.restore();
 }
+// 08:19 (mykee: "the melting kind of animation for OKEY ... the snow effect, or whenever the user changes the hen from the
+// shop, that kind of change on the title as well; for now the snow falling on top of OKEY and melting"): snow settles on
+// OKEY's letters (a cap with the letter's own dark outline), a tongue of it slowly melting down the letter's face, now
+// and then a drop letting go, and flakes falling onto the title. The hen's outfit decides the dressing (logoDress in
+// ui/theme.js: beanie, crown, leaves, bubbles, gems); the winter outfit and the plain hen get this snow.
+function snowCap(ctx, s, w, t, i, P) {
+  const hw = w * 0.5 + s * 0.06, y0 = -s * 0.31, melt = s * (0.2 + 0.07 * Math.sin(t * 0.8 + i * 1.3)), tx = (i % 2 ? 0.16 : -0.14) * w;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = s * 0.06; ctx.strokeStyle = P[3];
+  ctx.beginPath(); ctx.moveTo(-hw, y0 + s * 0.05);
+  ctx.bezierCurveTo(-hw - s * 0.08, y0 - s * 0.16, -hw * 0.45, y0 - s * 0.24, -hw * 0.1, y0 - s * 0.13);
+  ctx.bezierCurveTo(hw * 0.05, y0 - s * 0.28, hw * 0.75, y0 - s * 0.26, hw * 0.7, y0 - s * 0.1);
+  ctx.bezierCurveTo(hw + s * 0.09, y0 - s * 0.14, hw + s * 0.08, y0 + s * 0.03, hw, y0 + s * 0.06);
+  ctx.bezierCurveTo(hw * 0.6, y0 + s * 0.1, tx + s * 0.12, y0 + s * 0.06, tx + s * 0.07, y0 + s * 0.08); ctx.bezierCurveTo(tx + s * 0.065, y0 + melt * 0.7, tx + s * 0.045, y0 + melt, tx, y0 + melt + s * 0.02);
+  ctx.bezierCurveTo(tx - s * 0.045, y0 + melt, tx - s * 0.065, y0 + melt * 0.7, tx - s * 0.07, y0 + s * 0.08); ctx.bezierCurveTo(tx - s * 0.12, y0 + s * 0.06, -hw * 0.6, y0 + s * 0.11, -hw, y0 + s * 0.05); ctx.closePath();
+  const g = ctx.createLinearGradient(0, y0 - s * 0.26, 0, y0 + melt); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#e6e8ec'); ctx.fillStyle = g; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(-hw * 0.35, y0 - s * 0.12, s * 0.06, s * 0.025, -0.3, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,1)'; ctx.fill();
+  const ph = (t * 0.33 + i * 0.29) % 1; // a melt drop: swells at the tongue's tip, lets go, falls, fades
+  ctx.fillStyle = '#ffffff'; ctx.lineWidth = s * 0.035;
+  if (ph < 0.6) { const r = s * 0.026 * (ph / 0.6); if (r > 0.4) { ctx.beginPath(); ctx.arc(tx, y0 + melt + s * 0.02 + r * 0.5, r, 0, TAU); ctx.fill(); } }
+  else { const q = (ph - 0.6) / 0.4, r = s * 0.03; ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(tx, y0 + melt + s * 0.05 + q * q * s * 0.6, r * 0.8, r * 1.1, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
+function snowfall(ctx, cx, top, land, w, s, t) { // flakes drifting down over the title, gone where they land on the snow caps
+  ctx.save(); ctx.fillStyle = '#ffffff';
+  for (let f = 0; f < 11; f++) {
+    const sp = 0.16 + ((f * 37) % 10) / 70, ph = (t * sp + f * 0.137) % 1, y = top + ph * (land - top), x = cx + (((f * 0.618) % 1) - 0.5) * w + Math.sin(t * 1.3 + f) * s * 0.12;
+    const r = s * (0.025 + ((f * 13) % 5) * 0.006); ctx.globalAlpha = Math.min(1, ph * 6) * (ph > 0.88 ? (1 - ph) / 0.12 : 1) * 0.95;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
 function yolkDrop(ctx, s, t, i, P) { // now and then a drop swells at the drip's tip, lets go and falls, fading
   const ph = (t * 0.4 + i * 0.37) % 1, tipX = s * 0.05, tipY = s * 0.6;
   ctx.save(); ctx.lineWidth = s * 0.05; ctx.strokeStyle = P[3]; ctx.fillStyle = P[1];
@@ -283,7 +314,8 @@ export function drawLogo(ctx, text, cx, cy, size, t, enter, font, dress, o = {})
         const ph = t * 0.9 + i * 1.7, bl = ((ph % 3.1) < 0.14) ? 1 : 0, eh = size * 0.92;
         ctx.save(); ctx.lineWidth = size * 0.1; ctx.strokeStyle = '#3a1606'; ctx.translate(0, size * 0.42); drawEggFriend(ctx, 0, 0, eh, { kind: li ? 'golden' : 'classic', blink: bl, look: Math.sin(t * 0.7 + i) * 0.8, mouth: Math.sin(t * 1.3 + i) > 0.6 ? 'open' : 'smile', sq: Math.max(0, Math.sin(t * 3.2 - i * 0.7)) * 0.05, line: '#3a1606', bold: true }); ctx.restore(); }
       else { const P = sub ? (L.subW ? L.subW[(line.slice(0, j).split(' ').length - 1) % L.subW.length] : L.subPal ? L.subPal[(i - (text.slice(0, j).split(' ').length - 1)) % L.subPal.length] : L.sub) : L.pal(i, li), S = letterSprite(c, F, WT, P, z, L.white && (!sub || !!L.subPal), !sub && L.drip && li === lines.length - 1 && j % 3 === 1); ctx.drawImage(S, -S.width / dpr / 2, -z * 0.83 / dpr - size * (L.base - 0.5) * (sub ? 0 : 1), S.width / dpr, S.height / dpr); }
-      if (!sub && L.shell && li === 0 && c === 'O' && j === chars.indexOf('O')) shellHat(ctx, size, t);
+      if (!sub && L.shell && !o.noShell && li === 0 && c === 'O' && j === chars.indexOf('O')) shellHat(ctx, size, t);
+      if (!sub && L.snow && o.snow !== false && li === 0 && c !== 'O' && !(L.chick && j === chars.length - 1) && enter > n * 0.07 + 0.6) snowCap(ctx, size, ws[j] - size * L.sp, t, i, L.pal(i, li));
       if (!sub && L.drip && li === lines.length - 1 && j % 3 === 1) yolkDrop(ctx, size, t, i, L.pal(i, li));
       if (!sub && L.chick && li === 0 && j === chars.length - 1) { const C = chickSprite(z * 0.42); ctx.drawImage(C, -C.width / dpr / 2 + size * 0.02, -size * 0.38 - C.height / dpr * 0.62, C.width / dpr, C.height / dpr); } // (the shell sits down on the Y's arms)
       if (dress) dress(ctx, c, i, size, n); // the skin pack's dressing: a hat, snow, a crown
@@ -291,6 +323,7 @@ export function drawLogo(ctx, text, cx, cy, size, t, enter, font, dress, o = {})
       if (j === 0 || j === chars.length - 1) marks.push([lx, ly, j === 0 ? -1 : 1, li]);
     });
   });
+  if (!sub && L.snow && o.snow !== false && enter > n * 0.07 + 0.6) { const l0 = cy - ((lines.length - 1) / 2) * lead; snowfall(ctx, cx, l0 - size * 1.2, l0 - size * 0.5, wMax * 0.9, size, t); }
   if (sub && L.runner && enter > n * 0.07 + 0.3 && marks.length) { // an egg friend running after the words: hops, squashes on landing, puffs of dust
     const m = marks[marks.length - 1], hop = Math.abs(Math.sin(t * 7)), ex = m[0] + size * 1.15, ey = m[1] + size * 0.5 - hop * size * 0.45;
     ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.75)';

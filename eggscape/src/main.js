@@ -28,6 +28,10 @@ import { UI, FONT, ICON, drawStar, drawEggIcon, drawAdBadge, setAdOff } from './
 import { drawTitleScene, drawLogo, titleTap, logoLines, logoMeasure, logoLead, logoRows, logoDrip } from './render/title.js';
 // 2026-12-18 (mykee): the game is OKEY YOLKEY (Eggscape was taken on the Play Store). Players and stores see GAME_NAME;
 // save keys, product ids and the code's own names keep the old word on purpose (renaming them would lose saves).
+// the title's dressing follows the hen's outfit (12-18 08:19): the plain hen and the winter outfit bring snow on OKEY; an
+// outfit with its own title dressing (beanie, crown, leaves, bubbles, gems) shows that instead, and a hat on the first
+// letter takes the place of the eggshell
+const logoDressing = (sk) => { const lg = sk && sk.pack && sk.pack.logo; return { snow: !lg || lg === 'santa', noShell: lg === 'beanie' || lg === 'crown' }; };
 export const GAME_NAME = 'Okey Yolkey', LOGO_TEXT = 'OKEY\nYOLKEY', LOGO_K = { tall: 0.9, other: 1.0 }, GAME_SUB = 'Eggs on the Run'; // GAME_SUB (12-18, his pick): the line under the title, in the title's own letters
  // LOGO_K: the two-line title's size against the old one-line word's (narrower, two lines tall)
 import { createOpening } from './ui/opening.js';
@@ -18289,7 +18293,7 @@ function drawTitle() {
   const lead2 = (logoRows(LOGO_TEXT) - 1) * logoLead() * logoS / 2; // (two lines: the block's centre sits half a line lower, its top where the old one-line title's was)
   const ty = lead2 + (tall ? A.y + 20 * u + SETZ + logoS * 0.57 : A.y + Math.max(16 * u + logoS / 2, Math.min(A.h * 0.12, 72 * u)));
   const opw = !!G.opening && (G.opening.word() || G.opening.covers()); G.logoAt = { x: lx, y: ty, s: logoS }; // the opening's word flies here and becomes this title
-  const logo = drawLogo(ctx, LOGO_TEXT, lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null); // intro: the letters drop in a quicker cascade
+  const logo = drawLogo(ctx, LOGO_TEXT, lx, ty, logoS, G.t, opw ? -1 : intro ? T * 1.7 : 9, FONT, ui.skin && ui.skin.pack && ui.skin.pack.logo && ui.skin.pack.logo !== 'santa' ? (c, ch, i, sz, n) => logoDress(ui.skin, c, ch, i, sz, n) : null, logoDressing(ui.skin)); // intro: the letters drop in a quicker cascade
   ui.record(logo, 'title:logo');
   const subS = Math.min(logoS * 0.4, ((wide ? A.w * 0.5 : A.w) - 40 * u) / logoMeasure(ctx, GAME_SUB.toUpperCase(), { sub: true }).w), subY = ty + lead2 + logoS * (0.62 + (wide ? 0.04 : logoDrip())) + 6 * u + subS * 0.6; // 12-18 (mykee: "the same font style, animation style and colors" as the title): the subtitle is the title's own gold letters, smaller, under it
   G.titleToastY = subY + subS * 0.6 + 10 * u;
