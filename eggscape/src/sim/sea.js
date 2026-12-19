@@ -30,15 +30,16 @@ import { RING_TH, TAU, wrap, clamp } from './geom.js';
 
 export const OCT = {
   reach: 0.75, grab: 1.0, // m (egg centre to the octopus): starts its grab / still gets the egg
-  seek: 0.55, drift: 0.16, carry: 0.3, home: 0.5, // m/s
-  hunt: 0.8, squirt: 0.8, rise: 0.6, // m/s toward prey in another channel; s: ink telegraph, rising from the den
-  warn: 1.0, grab_t: 0.4, let: 0.5, jet: 0.9, jetV: 3.2, rest: 3.5, in: 0.7, // s (jetV m/s)
+  seek: 0.65, drift: 0.16, carry: 0.34, home: 0.5, // m/s (2026-12-11 mykee, every villain but the snakes more aggressive: seek 0.55, carry 0.3)
+  hunt: 0.95, squirt: 0.8, rise: 0.6, /* (2026-12-11: hunt was 0.8) */ // m/s toward prey in another channel; s: ink telegraph, rising from the den
+  warn: 1.0, grab_t: 0.4, let: 0.5, jet: 0.9, jetV: 3.2, rest: 2.6, in: 0.7, // s (jetV m/s; 2026-12-11: rest was 3.5)
   // per difficulty: range = channels away it hunts, speed x, ink = cloud s (inkR m radius, inkCd s between squirts),
   // cd = s it will not retake the egg it let go, wake = [channels, m] a lurking one wakes within, stun = s dazed after a zap
   mode: {
-    easy: { range: 1, speed: 0.8, ink: 1.2, inkR: 0.75, inkCd: 12, cd: 14, wake: [0, 2.2], stun: 2.8 },
-    medium: { range: 2, speed: 1, ink: 2, inkR: 0.95, inkCd: 9, cd: 9, wake: [1, 3.4], stun: 2.2 },
-    hard: { range: 9, speed: 1.2, ink: 2.6, inkR: 1.1, inkCd: 7, cd: 6, wake: [2, 5], stun: 1.6 },
+    easy: { range: 1, speed: 0.9, ink: 1.2, inkR: 0.75, inkCd: 10, cd: 12, wake: [1, 2.6], stun: 2.5 },
+    medium: { range: 2, speed: 1.1, ink: 2, inkR: 0.95, inkCd: 7.5, cd: 8, wake: [1, 3.8], stun: 1.9 },
+    hard: { range: 9, speed: 1.3, ink: 2.6, inkR: 1.1, inkCd: 6, cd: 5, wake: [2, 5.4], stun: 1.4 },
+    // (2026-12-11, was: easy speed 0.8 inkCd 12 cd 14 wake [0, 2.2] stun 2.8; medium 1 / 9 / 9 / [1, 3.4] / 2.2; hard 1.2 / 7 / 6 / [2, 5] / 1.6)
   },
   hold: { easy: 6, medium: 10, hard: 14 }, // s it holds an egg before letting go by itself (0 = until freed; Hard used to never, and the planner could not win)
   wet: 0.8, // m: a water orb or water egg this close frees it
@@ -510,7 +511,7 @@ export const seaMethods = {
       if (k < 0.05) continue;
       va /= k;
       const tx = -p.y / d, ty = p.x / d, v = b.getLinearVelocity(), vt = v.x * tx + v.y * ty;
-      const m = b.getMass(), acc = clamp((va - vt) * FISH.push, -FISH.maxA, FISH.maxA) * Math.min(1, k / 1.2) * S.push * M.push, up = Math.abs(acc) * FISH.lift;
+      const m = b.getMass(), acc = clamp((va - vt) * FISH.push, -FISH.maxA, FISH.maxA) * Math.min(1, k / 1.2) * S.push * M.push * this.gripK(), up = Math.abs(acc) * FISH.lift; // Grip (Robo Egg): the current carries it 35% less
       b.applyForceToCenter({ x: (tx * acc - (p.x / d) * up) * m, y: (ty * acc - (p.y / d) * up) * m }, true); // along, and a little off the floor
     }
   },

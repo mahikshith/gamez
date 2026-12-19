@@ -4,12 +4,23 @@
 const isApp = () => (typeof __APP__ !== 'undefined' && __APP__) || (typeof window !== 'undefined' && window.EGG_APP === true);
 
 // Haptics: through the native bridge when the shell offers it, navigator.vibrate otherwise.
-export function vibrate(ms) {
+export function vibrate(p) { // a number of ms, or a pattern [on, off, on, ...]
   try {
     const b = typeof window !== 'undefined' && window.EggApp;
-    if (isApp() && b && typeof b.vibrate === 'function') { b.vibrate(ms | 0); return; }
-    if (navigator.vibrate) navigator.vibrate(ms);
+    if (isApp() && b) {
+      if (Array.isArray(p) && typeof b.vibratePattern === 'function') { b.vibratePattern(p.map((v) => v | 0).join(',')); return; }
+      if (typeof b.vibrate === 'function') { b.vibrate((Array.isArray(p) ? p.reduce((s, v, i) => s + (i % 2 ? 0 : v), 0) : p) | 0); return; }
+    }
+    if (navigator.vibrate) navigator.vibrate(p);
   } catch (_) { /* haptics are optional */ }
+}
+
+// 0.8.21: the opening is over (or there was none). Only now does the Android shell start ads and billing: started in
+// the app's first seconds they took the main thread and the opening stuttered (MainActivity Bridge.booted, Monetization.start).
+let bootedSent = false;
+export function booted() {
+  if (bootedSent) return; bootedSent = true;
+  try { const b = typeof window !== 'undefined' && window.EggApp; if (isApp() && b && typeof b.booted === 'function') b.booted(); } catch (_) { /* an older shell starts them itself */ }
 }
 
 // ---- FPS overlay: tap the top-left corner 5 times within 2 s to toggle. Zero cost while hidden (no loop, no DOM).

@@ -6,6 +6,7 @@ const MAX = 560;
 const TAU = 6.283185307;
 const easeOut = (u) => 1 - (1 - u) * (1 - u) * (1 - u);
 const backOut = (u) => { const c = 1.9, v = u - 1; return 1 + (c + 1) * v * v * v + c * v * v; };
+import { PERF } from '../perf.js';
 
 // ---- soft puff sprites: one small offscreen canvas per colour (a lumpy cloud with a lit top-left and a shaded
 // underside), so a puff costs one drawImage instead of a per-frame gradient
@@ -66,6 +67,7 @@ export class FX {
   }
 
   burst(x, y, n, f) {
+    if (PERF.low && n > 3) n = Math.ceil(n * 0.5); // 2026-11-19 Low graphics: half the particles
     for (let i = 0; i < n; i++) this.add(f(i, Math.random(), Math.random()));
   }
 
@@ -78,7 +80,7 @@ export class FX {
   kick(tr) { if (tr > this.shake) this.shake = Math.min(1, tr); }
 
   update(dt) {
-    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * (1.3 + 1.6 * this.shake)); // big hits fall off fast, the tail lingers a touch
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * (0.9 + 1.0 * this.shake)); // 0.8.9: slower, so a 0.35 hit is felt for about 0.3 s and a 0.7 one for 0.4 s (it was gone in 0.2)
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 3);
     if (this.punch > 0) this.punch = Math.max(0, this.punch - dt * 2.5);
     const p = this.p;
@@ -306,11 +308,11 @@ export class FX {
   smoke(x, y, n = 4, color = 'rgba(60,55,60,0.55)') {
     this.burst(x, y, n, (i, a, b) => ({ x: x + (a - 0.5) * 0.3, y, vx: (a - 0.5) * 0.6, vy: 0.6 + b * 0.8, drag: 0.8, life: 1 + b * 0.6, size: 0.1 + a * 0.08, grow: 0.25, color, type: 'smoke', flip: i & 1 }));
   }
-  explosion(x, y, R) {
+  explosion(x, y, R, ring = true) { // ring false: a power that draws its own blast (render/powerfx.js)
     this.flash = 1;
     this.flashColor = '#fff2c4';
     this.shake = 1;
-    this.wave(x, y, R * 1.3, '#fff3d0', 0.5, 0.25);
+    if (ring) this.wave(x, y, R * 1.3, '#fff3d0', 0.5, 0.25);
     this.add({ x, y, life: 0.2, size: R * 0.7, color: '#ffd23f', type: 'ray', n: 9, rot: Math.random() * 6 });
     this.burst(x, y, 26, (i, a, b) => {
       const an = a * TAU, sp = 2 + b * 6;
@@ -326,9 +328,9 @@ export class FX {
     this.burst(x, y, n, (i, a, b) => ({ x, y, vx: (a - 0.5) * speed * 2, vy: b * speed, g: 9, life: 0.8 + b * 0.5, size: 0.03 + a * 0.04, color, type: 'chip', rot: a * 6, vr: (b - 0.5) * 20 }));
   }
   // comic hit star + a quick ring at the point of contact
-  impact(x, y, size = 0.45, color = '#ffd76a') {
+  impact(x, y, size = 0.45, color = '#ffd76a', ring = true) {
     this.add({ x, y, life: 0.16, size, color, type: 'ray', n: 6 + ((Math.random() * 3) | 0), rot: Math.random() * 6, fade: false });
-    this.wave(x, y, size * 1.5, color, 0.26, 0.07);
+    if (ring) this.wave(x, y, size * 1.5, color, 0.26, 0.07);
   }
   // shell chips thrown off a crack, away from the surface (nx, ny); power 0..1
   shell(x, y, nx = 0, ny = 1, power = 0.5, n = 7, floor) {
@@ -353,11 +355,10 @@ export class FX {
     }
     this.land(x, y - 0.08, 0, 1, 0.55, 'rgba(250,236,190,0.8)', straw);
   }
-  // an orb is taken: a ring and a spray of streaks in the orb's own colour, a few motes that drift up
+  // an orb is taken: a spray of streaks in the orb's own colour, a few motes that drift up (fx821: no rings; the
+  // power's own emblem jumps out of the egg, render/powerfx.js)
   orbBurst(x, y, color) {
     this.add({ x, y, life: 0.18, size: 0.5, color, type: 'ray', n: 8, rot: Math.random() * 6, fade: false });
-    this.wave(x, y, 1.0, color, 0.4, 0.14);
-    this.wave(x, y, 1.6, '#ffffff', 0.5, 0.05, { delay: 0.06 });
     for (let i = 0; i < 14; i++) {
       const an = (i / 14) * TAU + Math.random() * 0.3, sp = 3.5 + Math.random() * 3.5;
       this.add({ x: x + Math.cos(an) * 0.15, y: y + Math.sin(an) * 0.15, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, drag: 4.5, life: 0.3 + Math.random() * 0.25, size: 0.05, len: 0.05, color: i % 3 ? color : '#ffffff', type: 'spark' });

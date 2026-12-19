@@ -1,0 +1,10 @@
+import * as E from '../src/economy.js';
+const H = 3600e3; let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
+ok(E.pouchHours('stone') === 24 && E.pouchHours('sponge') === 24 && E.pouchHours('scare') === 3 && E.pouchHours('laser') <= 4 && E.pouchHours('time') === 12, 'clock by value: Stone 24 h ... Scarecrow 3 h');
+ok(Object.keys(E.BOOSTERS).every((a) => Object.keys(E.BOOSTERS).every((b) => E.BOOSTERS[a].price <= E.BOOSTERS[b].price || E.pouchHours(a) <= E.pouchHours(b))), 'a dearer booster never keeps longer than a cheaper one');
+let l = []; for (const id of ['scare', 'stone', 'laser']) l = E.pouchAdd(l, id, 0).list;
+const r = E.pouchAdd(l, 'sponge', 0); ok(r.list.length === E.POUCH.max && r.out && E.BOOSTERS[r.out.id].price === 300 && r.list.some((p) => p.id === 'scare'), 'a full pouch drops its cheapest, never the Scarecrow');
+const P = E.pouchLive(l, 3.5 * H); ok(P.gone.map((p) => p.id).join() === 'scare' && P.live.length === 2, 'the 3 h Scarecrow is gone after 3.5 h, the others live');
+ok(E.pouchUse(l, 'laser', 0).length === 2 && !E.pouchUse(l, 'laser', 0).some((p) => p.id === 'laser'), 'one used comes out');
+ok(E.pouchAdd(l, 'nope', 0).list.length === 3, 'an unknown id is refused');
+console.log(bad ? 'FAILED ' + bad : 'all pouch checks passed'); process.exit(bad ? 1 : 0);

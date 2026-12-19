@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2026-12-08 the share card (MainActivity.shareGame): only this one folder of the app's cache is ever handed out -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

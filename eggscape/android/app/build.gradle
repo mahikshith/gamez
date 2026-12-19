@@ -2,19 +2,37 @@ plugins { id 'com.android.application' }
 
 android {
     namespace 'com.eggscape.game'
-    compileSdk 34
+    compileSdk 36
     defaultConfig {
-        applicationId 'com.eggscape.game'
+        applicationId 'com.okeyyolkey.game' // 2026-12-18 renamed (Eggscape was taken); the Java package (namespace) keeps the old name
         minSdk 24
-        targetSdk 34
-        versionCode 3
-        versionName '0.3'
+        targetSdk 36 // 2026-12-15: Play requires Android 16 (API 36) for new apps and updates since 2026-08-31
+        versionCode 50
+        versionName '0.8.42'
         ndk { abiFilters 'arm64-v8a' }
+        // -Punlocked: the separate everything-unlocked test app; it installs beside the normal one under its own id and name
+        if (project.hasProperty('unlocked')) { applicationIdSuffix '.unlocked'; versionNameSuffix '-unlocked' }
+        resValue 'string', 'app_label', project.hasProperty('unlocked') ? 'Okey Yolkey UNLOCKED' : 'Okey Yolkey'
+        // 2026-12-18 AdMob: -PstoreAds = the REAL ad ids (Play Store build only). Every tester APK (no flag) keeps
+        // Google's public TEST ids, so nobody taps a real ad in their own build (AdMob bans that).
+        def storeAds = project.hasProperty('storeAds')
+        manifestPlaceholders = [admobAppId: storeAds ? 'ca-app-pub-1216291375436590~5188533756' : 'ca-app-pub-3940256099942544~3347511713']
+        buildConfigField 'String', 'AD_REWARDED', storeAds ? '"ca-app-pub-1216291375436590/1084482260"' : '"ca-app-pub-3940256099942544/5224354917"'
+        buildConfigField 'String', 'AD_INTERSTITIAL', storeAds ? '"ca-app-pub-1216291375436590/6856838641"' : '"ca-app-pub-3940256099942544/8691691433"'
+        buildConfigField 'boolean', 'STORE_ADS', storeAds ? 'true' : 'false'
     }
+    buildFeatures { buildConfig true }
     // throwaway proof key kept in the repo so every proof build installs over the last one; NOT for store releases
     signingConfigs { proof { storeFile rootProject.file('proof.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
     buildTypes { debug { debuggable true; signingConfig signingConfigs.proof } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
-dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1' // 2026-12-08 FileProvider: the share card picture
+    implementation 'com.google.android.gms:play-services-ads:23.6.0' // AdMob (test ids until the real ones are set)
+    implementation 'com.google.android.ump:user-messaging-platform:3.1.0' // 2026-12-08 Google's consent message (EEA/UK), Monetization.start
+    implementation 'com.android.billingclient:billing:8.0.0' // (Play requires Billing Library 8+ since 2026-08-31) in-app products (coins, bundles, Premium)
+    implementation 'com.google.android.play:review:2.0.2' // 2026-12-05 (mykee): the store's own rating window (In-App Review), src/main.js rateMaybe
+}

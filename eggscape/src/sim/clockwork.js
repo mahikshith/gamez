@@ -32,20 +32,20 @@ import { ringPt, ringSpd, ringNormal, segQuad, rockAt } from './shapes.js';
 const m3 = (easy, medium, hard) => ({ easy, medium, hard });
 export const SPIDER = {
   every: m3(10, 7, 6), // (old cadence, kept for the level field) s
-  crawl: Math.PI / 3, // rad of ring per s: half a ring in about 3 s
+  crawl: Math.PI / 2.6, // rad of ring per s: half a ring in about 2.6 s (2026-12-11 mykee, every villain but the snakes more aggressive: was PI / 3)
   spin: 1.0, open: 0.6, // s spinning the web; s of that the gap is still open
-  rest: m3(3, 1.2, 0.8), // s it rests after its web is gone, before it picks the next gap
+  rest: m3(2.4, 0.95, 0.65), // s it rests after its web is gone, before it picks the next gap (2026-12-11: was 3 / 1.2 / 0.8)
   stand: 0.3, // m from the gap edge to its body while it spins
-  flung: 6, // s away after a spin storm
+  flung: 5, // s away after a spin storm (2026-12-11: was 6)
 };
-export const WEB = { life: m3(6, 9, 11), sag: 0.6 }; // s a web holds; s its last sag (it droops and lets go)
+export const WEB = { life: m3(7, 10, 12), sag: 0.6 }; // (2026-12-11: life was 6 / 9 / 11) // s a web holds; s its last sag (it droops and lets go)
 export const BEETLE = {
   len: 1.25, h: 0.58, // m, body (render/clockwork.js draws it to this): about two eggs long, too tall to roll over
-  speed: m3(0.38, 0.55, 0.66), // m/s along the floor
+  speed: m3(0.44, 0.62, 0.74), // m/s along the floor (2026-12-11: was 0.38 / 0.55 / 0.66)
   per: 1.5, max: 6, // s of run per 30 degrees of ring turn, s at most
   go: 0.6, // s of wind before a sleeping beetle sets off
   flip: 0.14, // rad of turning the other way that turns it round
-  tip: 3.5, // s on its back after a spin storm
+  tip: 3, // s on its back after a spin storm (2026-12-11: was 3.5)
 };
 const WIND_RATE = BEETLE.per / (Math.PI / 6); // s of run per rad of ring turn
 export const JACK = {
@@ -53,9 +53,10 @@ export const JACK = {
   reach: 0.5, // m from the lid an egg sets it off
   pop: m3(3.6, 4.6, 5.0), // m/s up off the floor
   push: m3(1.2, 1.6, 1.8), // m/s along the way the egg was rolling
-  reload: m3(2.4, 2.0, 1.8), // s
-  jam: m3(16, 12, 10), // s a heavy egg keeps it shut
+  reload: m3(2.1, 1.7, 1.5), // s (2026-12-11: was 2.4 / 2.0 / 1.8)
+  jam: m3(14, 10, 8.5), // s a heavy egg keeps it shut (2026-12-11: was 16 / 12 / 10)
   out: 0.45, // s the jack stays out after a pop
+  see: 1.9, // m: an egg in its channel this close makes it rattle and peek (the telegraph; render/clockwork.js). The pop itself is unchanged
 };
 const CAT_CW = 256, MASK_CW = 2; // bodies that touch eggs only (sim.js CAT.FROG: the egg mask has it)
 const WEB_FILT = { filterCategoryBits: 1, filterMaskBits: 2 }; // the web catches eggs only
@@ -104,7 +105,7 @@ export const cwMethods = {
     });
     for (const o of listOf(L.jack)) {
       const fi = clamp(o.ch ?? 1, 0, n - 1);
-      this.cw.jk.push({ id: this.cw.jk.length, fi, la: wrap(((o.a ?? -90) * Math.PI) / 180), ph: 'ready', t: 0, ice: 0, stun: 0 });
+      this.cw.jk.push({ id: this.cw.jk.length, fi, la: wrap(((o.a ?? -90) * Math.PI) / 180), ph: 'ready', t: 0, ice: 0, stun: 0, pk: 0 });
     }
   },
   cwAny() { const C = this.cw; return !!C && (C.sp.length || C.bt.length || C.jk.length); },
@@ -311,10 +312,12 @@ export const cwMethods = {
     if ((J.ph === 'reload' || J.ph === 'jam') && J.t <= 0) { if (J.ph === 'jam') this.emit('jackFree', { ...this.cwFloor(J.fi, J.la, 0) }); J.ph = 'ready'; return; }
     if (J.ph !== 'ready' || !live) return;
     const q = this.cwFloor(J.fi, J.la, 0.1);
+    let seen = 0;
     for (const e of this.aliveEggs()) {
       if (e.thf || this.channelOf(e) !== J.fi) continue;
-      const p = e.body.getPosition();
-      if (Math.hypot(p.x - q.x, p.y - q.y) > JACK.reach + 0.2) continue;
+      const p = e.body.getPosition(), d = Math.hypot(p.x - q.x, p.y - q.y);
+      if (d < JACK.see + (J.pk ? 0.3 : 0)) seen = 1;
+      if (d > JACK.reach + 0.2) continue;
       if (e.iron || e.stone > 0 || e.kind === 'ostrich') { J.ph = 'jam'; J.t = JACK.jam[M]; this.emit('jackJam', { x: q.x, y: q.y }); return; }
       // pop: up off the floor and on the way it was rolling (away from the lid when it sat still)
       const v = e.body.getLinearVelocity(), tx = -q.uy, ty = q.ux, along = v.x * tx + v.y * ty;
@@ -326,6 +329,9 @@ export const cwMethods = {
       this.emit('jackPop', { x: q.x, y: q.y, egg: e });
       return;
     }
+    // the telegraph (a flag for the creak; nothing else reads it): an egg is rolling its way
+    if (seen && !J.pk) this.emit('jackPeek', { x: q.x, y: q.y });
+    J.pk = seen;
   },
 
   // ---------- powers (sim/powers2.js p2All): ice = frozen T s, bolt = stunned T s, spin = flung (spider) / tipped (beetle)

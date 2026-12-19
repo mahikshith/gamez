@@ -92,7 +92,8 @@ export class WonderSim extends Sim {
   // ---------- hatch
   buildHatch(W) {
     const L = W.lamp, ring = this.rings[L.ch], rad = ring.r - RING_TH / 2 - 0.34;
-    this.lamp = { x: rad * Math.cos(deg(L.a)), y: rad * Math.sin(deg(L.a)), r: WALK.lampR, ch: L.ch, a: deg(L.a), glow: 0 };
+    this.lamp = { x: rad * Math.cos(deg(L.a)), y: rad * Math.sin(deg(L.a)), r: WALK.lampR, ch: L.ch, a: deg(L.a), a0: deg(L.a), rad, glow: 0, ride: L.ride && L.ch > 0 ? this.rings[L.ch - 1] : null };
+    if (this.lamp.ride) this.lamp.ra0 = this.lamp.ride.body.getAngle(); // 2026-12-10 (mykee 07:46: "too easy, make it tougher"): the lamp hangs from the ring above it and turns with it
     (W.eggs || []).forEach((s, i) => { // eggs that start further out (below the lamp): they stay eggs
       const egg = this.eggs[i], ring = s && this.rings[s.ch];
       if (egg && ring) this.placeEgg(egg, ring.r - RING_TH / 2 - 0.24, deg(s.a), deg(s.a) + Math.PI / 2);
@@ -165,6 +166,7 @@ export class WonderSim extends Sim {
   walkStep(dt) {
     const L = this.lamp;
     L.glow = Math.max(0, L.glow - dt);
+    if (L.ride) { L.a = L.a0 + L.ride.body.getAngle() - L.ra0; L.x = L.rad * Math.cos(L.a); L.y = L.rad * Math.sin(L.a); } // (the lamp turns with the ring it hangs from)
     for (const egg of this.eggs) {
       if (!egg.alive || egg.saved) continue;
       const b = egg.body, p = b.getPosition();

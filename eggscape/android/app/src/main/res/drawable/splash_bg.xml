@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The start window: the egg from the icon on the flat sky colour of Android 12+'s own start screen (values-v31), at the
+     same size and place as there and as the page's first paint (src/index.template.html #splash), so nothing changes when
+     one hands over to the next (0.8.24: the old sky gradient here was a visible jump after the flat start screen). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><color android:color="#83c0e9" /></item>
+    <item android:drawable="@drawable/ic_fg" android:width="242dp" android:height="242dp" android:gravity="center" />
+</layer-list>

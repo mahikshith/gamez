@@ -21,7 +21,7 @@ export const CHICK_DEMOS = [
     id: 902, kind: 'dash', theme: 'bramble', name: 'Dash: Snake Run', eggs: 3, target: 2, time: 90, spacing: 1.05, material: 'vine', nest: { w: 2.6 }, seed: 9022,
     snake: { delay: 1, speed: 0.4, a: -20 },
     tip: 'Tap the dash chick when the snake comes: it zooms along the channel and knocks the snake dizzy.',
-    intro: { title: 'Dash chick', line: 'The orange chick is fast. Tap it once: it shoots along its channel, bonks snakes dizzy and grabs orbs on the way.' },
+    intro: { title: 'Dash chick', line: 'The orange chick is fast. Tap it once: it shoots along its ring, knocks thorns away and bonks snakes dizzy.' },
     orbs: [{ type: 'hatch_dash', ch: 1, a: -90 }],
     rings: [
       { gaps: [{ a: -90 }] },
@@ -54,7 +54,7 @@ export const CHICK_DEMOS = [
   {
     id: 905, kind: 'pick', theme: 'blizzard', name: 'Pick: Ice Floor', eggs: 3, target: 2, time: 90, spacing: 1.05, material: 'wood', nest: { w: 2.6 }, seed: 9055,
     tip: 'Tap the purple chick on the ice: it drills a hole. Turn the hole under the others before it freezes over.',
-    intro: { title: 'Pick chick', line: 'The purple chick has a drill beak. Tap it once on an ice ring: the ice shatters into a hole for 6 s.' },
+    intro: { title: 'Drill Chick', line: 'The purple chick has a drill beak. Tap it once on an ice ring: the ice shatters into a hole for 6 s.' },
     orbs: [{ type: 'hatch_pick', ch: 1, a: -90 }],
     rings: [
       { gaps: [{ a: -90 }] },

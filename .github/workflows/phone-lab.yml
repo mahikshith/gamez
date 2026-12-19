@@ -1,0 +1,103 @@
+# Phone lab: the real Android app on emulated phones of different sizes, speeds and Android versions. Each screen gets
+# the opening, the main pages (overlap check + layout rules + screenshots) and the frame rate of heavy levels.
+# Results: the run's summary page, and the "phone-lab-results" artifact (index.html shows every screenshot per phone).
+name: Phone lab
+run-name: "PHONE LAB: Eggscape on emulated phones (run ${{ github.run_number }})"
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/project-thread-omhx0f']
+    paths: ['.github/workflows/phone-lab.yml', 'eggscape/tools/phone-lab*', 'eggscape/src/**']
+permissions:
+  contents: read # the lab only reads the code and uploads its results
+concurrency:
+  group: phone-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4 (pinned)
+        with: { gradle-version: '8.14.3' }
+      - name: Build the lab APK (release game + window.__egg for the lab)
+        working-directory: eggscape
+        run: |
+          npm ci
+          EGG_LAB=1 sh android/sync-web.sh
+          cd android && gradle --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../eggscape-lab.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: eggscape-lab-apk, path: eggscape/eggscape-lab.apk, retention-days: 7 }
+
+  phones:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # budget phones: Android 11, 2 cores, 2 GB, the page's CPU slowed 3x (a 2-3 year old budget phone, roughly)
+          - group: budget
+            api: 30
+            cores: 2
+            ram: 2048
+            screens: "budget-720p:720x1600:280:0:3 tiny-old-phone:480x854:240:0:3"
+          # current phones, foldable and tablet: Android 14, 4 cores
+          - group: modern
+            api: 34
+            cores: 4
+            ram: 4096
+            screens: "pixel-7:1080x2400:420:0:1 foldable-open:1768x2208:420:0:1 tablet-portrait:1600x2560:320:0:1 tablet-landscape:2560x1600:320:0:1 phone-landscape:2400x1080:420:0:1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: eggscape-lab-apk, path: eggscape }
+      - name: Playwright (its adb bridge only, no browsers)
+        working-directory: eggscape
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+        run: npm i --no-save playwright@1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Run the lab on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2 (pinned: third-party code that runs beside the repo)
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: ${{ matrix.cores }}
+          ram-size: ${{ matrix.ram }}M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: eggscape
+          script: sh tools/phone-lab-run.sh eggscape-lab.apk qa/phone-lab ${{ matrix.screens }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-lab-${{ matrix.group }}
+          path: eggscape/qa/phone-lab
+          retention-days: 30
+
+  report:
+    needs: phones
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: phone-lab-*, path: eggscape/qa/phone-lab, merge-multiple: true }
+      - name: Summary
+        working-directory: eggscape
+        run: node tools/phone-lab-report.cjs qa/phone-lab >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: phone-lab-results, path: eggscape/qa/phone-lab, retention-days: 30 }
