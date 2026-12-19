@@ -19446,7 +19446,7 @@ function drawLevels0() {
   // worlds behind their gate: fog, and the gate across the road at the world's foot (0.8.17: no card over the map)
   const totalStars = bestTotal();
   let firstShut = -1; for (let w = 0; w < L.nw; w++) if (!envOpen(w)) { firstShut = w; break; }
-  MC.drawCloudCover(ctx, L, sy, VTz, VBz, t, calm, cloudF, cloudL.w, cloudL.k, sx + VLz, sx + VRz, DPR);
+  MC.drawCloudCover(ctx, L, sy, Z === 1 ? 0 : zc.y - zc.y / Z, VBz, t, calm, cloudF, cloudL.w, cloudL.k, sx + VLz, sx + VRz, DPR); // (from the screen's very top: the map shows on behind the bar, so the clouds must too; 2026-12-19 mykee saw a straight edge and the road above it)
   const gaBase = ctx.globalAlpha;
   for (let w = 0; w < L.nw; w++) {
     ctx.globalAlpha = gaBase;

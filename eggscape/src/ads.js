@@ -23,7 +23,7 @@
 // shell consumes or acknowledges a purchase only after that call returned true (so a crash mid-way never loses one).
 // Payers (any purchase) and No Ads owners get no interstitials; rewarded ads stay their choice.
 import portal from './sdk/portal.js';
-import { IAP, grantIap, usdHint, SKIP_PRICE, PRICE_WAIT, usLocale, priceGap, setBadges } from './economy.js';
+import { IAP, grantIap, usdHint, SKIP_PRICE, PRICE_WAIT, usLocale, priceGap, setBadges, localHint } from './economy.js';
 import { WORLD_N, firstOf, sizeOf, ROAD_N } from './road.js';
 import * as GD from './guard.js'; // 0.8.17: refunds take the unlock back (the store's own record decides)
 
@@ -188,7 +188,7 @@ export const ads = {
   get canBuy() { const b = bridge(); return !!(b && typeof b.buy === 'function'); },
   // the localized price from Google once it arrived, else the USD hint from the table
   // (2026-12-18: outside the US a neutral mark until then: prices differ by country)
-  price(sku) { return st.prices[sku] || (usLocale(locale()) ? usdHint(sku) : PRICE_WAIT); },
+  price(sku) { return st.prices[sku] || (usLocale(locale()) ? usdHint(sku) : localHint(sku, locale()) || PRICE_WAIT); },
   // "Only X more" from sku a up to b: the two store prices' gap in the store's currency; in the US before the store
   // answered, the table's dollars; else null (the caller says it without a number)
   priceGap(a, b) {

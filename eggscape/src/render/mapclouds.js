@@ -20,8 +20,22 @@ const mix = (a, b, k) => { const A = hx(a), B = hx(b); return '#' + A.map((v, i)
 const TONE = {}; // (a few worlds are nudged so their clouds read as that place: ash over the Volcano, storm over the Peaks, snow-cloud grey
 // over the Frozen Lake, whose white hills made a pure white sheet that read as an empty screen)
 const NUDGE = { 2: ['#dde3ea', '#7a8799'], 4: ['#c9a49a', '#8a5a50'], 5: ['#c7ccd6', '#6c7486'], 6: ['#c2b8a0', '#6a5a46'], 3: ['#cdbfe6', '#6c5aa0'], 9: ['#c9c3dc', '#5e5880'] };
+// 2026-12-19 (mykee: "we don't have to stick to the white clouds every single world ... orangish, dark clouds with thunderous
+// effects ... green clouds, which would be even more funnier"): every world's clouds have their own colour and mood
+const MOOD = {
+  1: { light: '#e6ffc8', body: '#a8e07e', shade: '#64aa4a', deep: '#4e8e3e', rim: '#3e7432' }, // Wild Woods: leafy green
+  2: { light: '#fff4fa', body: '#e2e3f4', shade: '#aaafd2', deep: '#9097c0', rim: '#7a80a8' }, // Frozen Lake: snow cloud, pink-lit tops
+  3: { light: '#f4e4ff', body: '#ba9ce8', shade: '#7858ba', deep: '#5c4098', rim: '#4a3382' }, // Crystal Caves: amethyst
+  4: { gl: 0.2, light: '#8c7672', body: '#6c5654', shade: '#a6523a', deep: '#3c2c2c', rim: '#ff6a2a' }, // Volcano: ash, lava glowing on its undersides
+  5: { gl: 0.25, light: '#929cb0', body: '#6c768a', shade: '#465064', deep: '#323a4c', rim: '#2a3040' }, // Storm Peaks: thunderheads
+  6: { light: '#ffe2aa', body: '#f6b66c', shade: '#d6723e', deep: '#c25c3a', rim: '#a84630' }, // Thieves' Vault: sunset gold
+  7: { light: '#dafff6', body: '#90e6d8', shade: '#4eb6b4', deep: '#3a9ca6', rim: '#2e8690' }, // Coral Reef: sea-foam
+  8: { light: '#e4ecb2', body: '#b8c47c', shade: '#7c8c4a', deep: '#5e6c3a', rim: '#4c5830' }, // Gator Bayou: swamp mist
+  9: { light: '#ffd2f2', body: '#f28cd2', shade: '#b24ca2', deep: '#8c3c8e', rim: '#72307c' }, // Shape Lab: neon pink
+};
 function tone(w) {
   if (TONE[w]) return TONE[w];
+  if (MOOD[w]) return (TONE[w] = MOOD[w]);
   const k = WORLD_LOOK[w] || WORLD_LOOK[1], n = NUDGE[w];
   const body = n ? mix(n[0], '#ffffff', 0.25) : mix('#ffffff', k.hill, 0.22), shade = n ? mix(body, n[1], 0.38) : mix(body, k.ground[1], 0.42);
   return (TONE[w] = { light: mix(body, '#ffffff', 0.7), body, shade, deep: mix(body, n ? n[1] : k.ground[0], 0.22), rim: mix(shade, '#000000', 0.12) });
@@ -55,7 +69,7 @@ function frontSprite(w, s) {
   c.fillStyle = T.shade; blobs(front, 0, 5);
   c.fillStyle = T.body; blobs(front, 0, 0);
   c.fillStyle = T.light; blobs(front, -7, -9, 0.6);
-  c.globalAlpha = 0.7; c.fillStyle = '#ffffff'; blobs(front, -11, -14, 0.24); c.globalAlpha = 1;
+  c.globalAlpha = T.gl != null ? T.gl : 0.7; c.fillStyle = '#ffffff'; blobs(front, -11, -14, 0.24); c.globalAlpha = 1;
   FRONT.set(key, cv); return cv;
 }
 // a loose puff for the body's texture (a cluster of soft rounds)
@@ -122,7 +136,12 @@ function life(ctx, w, x0, x1, y0, y1, t, u, a) {
       case 2: { const y = by + ((t * 18 * sp * u) % (110 * u)), x = bx + Math.sin(t * 0.8 * sp + ph) * 10 * u; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, (1.8 + sp) * u, 0, TAU); ctx.fill(); break; } // snow
       case 3: case 6: case 9: { const k = (Math.sin(t * 1.6 * sp + ph) + 1) / 2, r = (3 + 4 * k) * u; ctx.fillStyle = w === 6 ? '#ffd35a' : w === 9 ? '#d9a8ff' : '#e6c8ff'; ctx.globalAlpha = a * k; ctx.beginPath(); ctx.ellipse(bx, by, r, r * 0.22, 0, 0, TAU); ctx.ellipse(bx, by, r * 0.22, r, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = a; break; } // glints
       case 4: { const k = (t * 0.35 * sp + ph) % 1, y = by - k * 120 * u, x = bx + Math.sin(t * 2 * sp + ph) * 6 * u; ctx.fillStyle = k < 0.5 ? '#ffb04a' : '#ff6a3a'; ctx.globalAlpha = a * (1 - k); ctx.beginPath(); ctx.arc(x, y, (1.6 + sp) * u, 0, TAU); ctx.fill(); ctx.globalAlpha = a; break; } // embers rising
-      case 5: { if (i === 0) { const f = (t * 0.23) % 1; if (f < 0.06) { const k = 1 - Math.abs(f - 0.03) / 0.03, g = ctx.createRadialGradient(bx, by, 0, bx, by, 160 * u); g.addColorStop(0, `rgba(255,255,240,${(0.55 * k).toFixed(3)})`); g.addColorStop(1, 'rgba(255,255,240,0)'); ctx.fillStyle = g; ctx.fillRect(bx - 160 * u, by - 160 * u, 320 * u, 320 * u); } } break; } // lightning glowing inside
+      case 5: { if (i === 0) { const f = (t * 0.23) % 1; if (f < 0.06) { const k = 1 - Math.abs(f - 0.03) / 0.03, g = ctx.createRadialGradient(bx, by, 0, bx, by, 160 * u); g.addColorStop(0, `rgba(255,255,240,${(0.55 * k).toFixed(3)})`); g.addColorStop(1, 'rgba(255,255,240,0)'); ctx.fillStyle = g; ctx.fillRect(bx - 160 * u, by - 160 * u, 320 * u, 320 * u);
+        // and the bolt itself, forking down out of the thunderhead
+        const fr = Math.floor(t * 20); let X = bx, Y = by - 150 * u; ctx.beginPath(); ctx.moveTo(X, Y); const P = [];
+        for (let j = 1; j <= 6; j++) { X += (Math.sin(fr * 3.1 + j * 2.7) * 22) * u; Y += 38 * u; ctx.lineTo(X, Y); if (j === 3) P.push([X, Y]); }
+        if (P.length) { ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(P[0][0] + 34 * u, P[0][1] + 46 * u); ctx.lineTo(P[0][0] + 26 * u, P[0][1] + 80 * u); }
+        ctx.globalAlpha = a * k; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,240,160,0.7)'; ctx.lineWidth = 9 * u; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.2 * u; ctx.stroke(); ctx.globalAlpha = a; } } break; } // lightning: a glow inside, then the bolt
       case 7: { const k = (t * 0.25 * sp + ph) % 1, y = by - k * 140 * u, x = bx + Math.sin(t * 1.5 * sp + ph) * 7 * u; ctx.globalAlpha = a * (1 - k) * 0.9; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4 * u; ctx.beginPath(); ctx.arc(x, y, (2.5 + 2 * sp) * u, 0, TAU); ctx.stroke(); ctx.globalAlpha = a; break; } // bubbles
       case 8: { const k = (Math.sin(t * 1.3 * sp + ph) + 1) / 2, x = bx + Math.sin(t * 0.5 * sp + ph) * 20 * u, y = by + Math.cos(t * 0.4 * sp + ph) * 12 * u, g = ctx.createRadialGradient(x, y, 0, x, y, 7 * u); g.addColorStop(0, `rgba(235,255,140,${(0.9 * k).toFixed(3)})`); g.addColorStop(1, 'rgba(235,255,140,0)'); ctx.fillStyle = g; ctx.fillRect(x - 7 * u, y - 7 * u, 14 * u, 14 * u); break; } // fireflies
       default: break;

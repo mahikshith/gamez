@@ -8,6 +8,7 @@
 // Google Play later: each booster carries a `sku` id. Real-money coin packs would be added as
 // new products that call addCoins(); buy() / useBooster() stay the only spend paths.
 
+import { REGIONAL } from './data/regional-prices.js';
 import { WORLD_N, bossOf } from './road.js'; // 0.8.17: sixty levels, six a world
 import { worldOfId } from './road.js'; // 0.8.17 bandit
 import { FAUCETS, COIN_X, shopPrice, winParts, treasureCoins, chestCoins } from './engine/mint.js'; // 0.8.17: the coin loop's one table
@@ -717,6 +718,14 @@ export const usdHint = (sku) => (IAP[sku] ? '$' + IAP[sku].usd.toFixed(2) : '');
 // store's own price arrives, a player outside the US sees a neutral mark, never a dollar price that is not his
 export const PRICE_WAIT = '· · ·';
 export const usLocale = (loc) => /[-_]US$/i.test(String(loc || '')) || /^en$/i.test(String(loc || ''));
+// 2026-12-19 (mykee: "I don't see any prices in the shop"): a phone that did not install the game from Play gets no price
+// from Play, so where we already know the price he set for that country (src/data/regional-prices.js) the shop shows it
+// in the local currency; anywhere else it keeps the neutral mark until Play answers
+export function localHint(sku, loc) {
+  const P = IAP[sku], cc = (String(loc || '').match(/[-_]([A-Za-z]{2})$/) || [])[1], R = cc && REGIONAL[cc.toUpperCase()];
+  if (!P || !R || !(R.tiers[P.usd] > 0)) return '';
+  try { return new Intl.NumberFormat(String(loc).replace('_', '-'), { style: 'currency', currency: R.cur, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(R.tiers[P.usd]); } catch (_) { return R.cur + ' ' + R.tiers[P.usd]; }
+}
 // "Only X more": the gap between two store prices in the store's own currency (micros from Play), formatted like its
 // prices (no decimals where the store shows none); null when the two are not known in one currency
 export function priceGap(a, b, loc) {
